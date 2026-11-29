@@ -3083,7 +3083,8 @@ To paste:
 - It can be pasted again: a second paste finds the patch in place and
   re-creates the same view.
 
-Not pasted yet. Hash to check: `sha256 87d527cc1f6ae49039b2201e4ae14070fc3593d8f0e4ee7531a921431d7a5c8a`.
+Pasted on the demo and production, 29 Nov 2026, from 8de9c085. Hash-checked:
+`sha256 87d527cc1f6ae49039b2201e4ae14070fc3593d8f0e4ee7531a921431d7a5c8a`. Merged in #417 (f3e99a4d).
 <!-- ── end db/177 ── -->
 
 ### 5 · Cloud Run, the first time
