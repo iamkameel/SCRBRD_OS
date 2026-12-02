@@ -15,19 +15,24 @@ let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
 const group = (/** @type {string} */ t) => console.log("\n" + t);
 
+/** @param {unknown} v */
+const nameOf = (v) => { const c = cleanPlayerName(v); return c.ok ? c.name : null; };
+/** @param {unknown} v */
+const reasonOf = (v) => { const c = cleanPlayerName(v); return c.ok ? null : c.reason; };
+
 group("The name rule");
 {
-  ok("a name is trimmed", cleanPlayerName("  Test Boy  ").name === "Test Boy");
-  ok("...and runs of spaces become one", cleanPlayerName("Test \t  Boy").name === "Test Boy");
-  ok("an empty name is refused", cleanPlayerName("").reason === "name_required");
-  ok("...as is one of spaces only", cleanPlayerName("   ").reason === "name_required");
-  ok("...and a missing one", cleanPlayerName(undefined).reason === "name_required" && cleanPlayerName(null).reason === "name_required");
-  ok("one letter is refused, as adding a player refuses it", cleanPlayerName("A").reason === "name_required");
+  ok("a name is trimmed", nameOf("  Test Boy  ") === "Test Boy");
+  ok("...and runs of spaces become one", nameOf("Test \t  Boy") === "Test Boy");
+  ok("an empty name is refused", reasonOf("") === "name_required");
+  ok("...as is one of spaces only", reasonOf("   ") === "name_required");
+  ok("...and a missing one", reasonOf(undefined) === "name_required" && reasonOf(null) === "name_required");
+  ok("one letter is refused, as adding a player refuses it", reasonOf("A") === "name_required");
   ok("two letters are taken", cleanPlayerName("Al").ok === true);
   ok(`${NAME_MAX} characters are taken`, cleanPlayerName("a".repeat(NAME_MAX)).ok === true);
-  ok(`${NAME_MAX + 1} are refused`, cleanPlayerName("a".repeat(NAME_MAX + 1)).reason === "name_too_long");
+  ok(`${NAME_MAX + 1} are refused`, reasonOf("a".repeat(NAME_MAX + 1)) === "name_too_long");
   ok("the limit is counted after trimming", cleanPlayerName(`  ${"a".repeat(NAME_MAX)}  `).ok === true);
-  ok("a name with an apostrophe or hyphen is kept as typed", cleanPlayerName("Test O'Boy-Name").name === "Test O'Boy-Name");
+  ok("a name with an apostrophe or hyphen is kept as typed", nameOf("Test O'Boy-Name") === "Test O'Boy-Name");
 }
 
 group("A refused name never reaches the database");
