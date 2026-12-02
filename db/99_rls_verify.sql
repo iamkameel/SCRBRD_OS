@@ -21729,6 +21729,7 @@ $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
 
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -55091,6 +55092,24 @@ $m130$;
   --               none, at 08:30 one, the last retracted; acknowledged (here
   --               confirmed by him, no umpire on SCRBRD), the next sweep
   --               retracts it and writes none
+  --
+  -- Broken by hand (2 Dec 2026), one db/182 function each, each red for its own reason:
+  --   match_umpire_is() without the assignment's end date          → (is) red: the ended umpire is still F's
+  --   match_umpire_is() not tying the duty to this fixture        → (is) red: a school-wide official appointed to G is F's
+  --   match_confirmable() without result_hand_on_log()            → (who) red: the umpire who scored S answered ok
+  --   result_official_at() without the acknowledgement            → (confirm) red: the public reads the umpire's confirmation as official
+  --   match_result_confirm() saying "official" for the umpire     → (confirm) red: the row carries notices
+  --   match_result_dispute() without the umpire                   → (query) red: the umpire answered not_permitted
+  --   the acknowledgement without the confirmer's test (both)     → (ack) red: the away director acknowledged
+  --   result_ack_refusal() without the standing query             → (query) red: a queried result was acknowledged
+  --   result_lapse() never saying the reopening                   → (lapse) red: no medium "Result reopened"
+  --   match_result_confirm() not keeping the coach line           → (coach) red: the record does not say so
+  --   match_official_state() giving the coach line to a follower  → (coach) red: a follower reads it
+  --   result_pending_since() without the 48 hours                 → (confirm) red: F reads Pending at once
+  --   match_official_state() giving Pending to a follower         → (pending) red: a follower reads Pending
+  --   the sweep without its once-a-day test                       → (remind) red: the ledger refuses a second (duplicate key)
+  --   the sweep without its 08:00 test                            → (remind) red: no reminder the next morning
+  --   the sweep not taking a reminder back                        → (remind) red: nothing outstanding, the reminder stands
   DECLARE
     y   jsonb := _v182_stage();
     F   uuid := (y->>'F')::uuid;
@@ -55271,6 +55290,7 @@ $m130$;
     PERFORM _v182_remind(D0 + interval '1 day 7 hours');
     PERFORM _assert(jsonb_array_length(_v182_reminders(HDOS)) = 1, format('§157 (remind): more than one a day, or before 08:00: %s', _v182_reminders(HDOS)));
     PERFORM _v182_remind(D0 + interval '1 day 8 hours 30 minutes');
+    PERFORM _v182_remind(D0 + interval '1 day 8 hours 45 minutes');
     j := _v182_reminders(HDOS);
     PERFORM _assert(jsonb_array_length(j) = 2 AND j->0->>'retracted' = 'superseded' AND j->1->>'retracted' IS NULL,
       format('§157 (remind): the next morning''s reminder: %s', j));
