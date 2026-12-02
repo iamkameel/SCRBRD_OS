@@ -23,6 +23,10 @@
  *                                 …/guardians/:link/revoke, under
  *                                 user.role.assign or guardian.link.manage:
  *                                 familylinks.jsx (db/109)
+ *   - that he has left the school  POST /api/players/:id/leave, the office
+ *                                 (player.profile.manage): playerleave.jsx
+ *                                 (db/180); "He has come back" is on Squad's
+ *                                 "Left the school" list
  *   - his own sign-in              GET/POST /api/players/:id/own-signin[/office],
  *                                 under guardian.link.manage: the form on
  *                                 file (who signed it, when), a withdrawal,
@@ -48,6 +52,7 @@ import { PublicNameStaff } from "./publicname.jsx";
 import { GuardianLinks } from "./guardianlink.jsx";
 import { FamilyLinks, mayFamilyLinks } from "./familylinks.jsx";
 import { OfficeOwnSignIn } from "./ownsignin.jsx";
+import { RecordLeaving } from "./playerleave.jsx";
 import { holds } from "../lib/family.js";
 import { NAME_MAX, nameSaveable, tidyName } from "../lib/playerName.js";
 
@@ -89,8 +94,8 @@ function Go({ children, disabled, onClick, testid }) {
   );
 }
 
-/** @param {{ role: string, player: { id: string, name: string, team: string, born?: string|null }, teams: string[], onMoved: (team: string) => void, onRenamed?: () => void }} props */
-export function EditProfile({ role, player, teams, onMoved, onRenamed }) {
+/** @param {{ role: string, player: { id: string, name: string, team: string, born?: string|null }, teams: string[], onMoved: (team: string) => void, onRenamed?: () => void, onLeft?: () => void }} props */
+export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft }) {
   const mayManage = holdsCapability(role, "player.profile.manage");
   const mayContacts = holdsCapability(role, "player.emergency.manage");
   return (
@@ -109,6 +114,7 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed }) {
       {holdsCapability(role, "guardian.link.manage") && <GuardianLinks role={role} player={player}/>}
       {holdsCapability(role, "guardian.link.manage") && <OfficeOwnSignIn player={player}/>}
       {mayPublicName(role) && <PublicNameStaff player={player}/>}
+      {mayManage && <RecordLeaving key={`leave-${player.id}`} role={role} player={player} onLeft={onLeft}/>}
     </div>
   );
 }

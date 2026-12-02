@@ -1,6 +1,7 @@
 /**
- * SCRBRD — moving a boy between sides, with the date it took effect; and
- * correcting his name (rename, below: full_name and nothing else).
+ * SCRBRD — moving a boy between sides, with the date it took effect;
+ * correcting his name (rename, below: full_name and nothing else); and his
+ * leaving the school and coming back (leave and return, below: db/180).
  *
  * There was no route for this. A boy's side changed through the CSV import or
  * not at all, which is how a promotion in March became a re-import of a
@@ -47,8 +48,78 @@ export function cleanPlayerName(v) {
   return { ok: true, name };
 }
 
-/** @param {RouteDeps} deps @returns {Record<string, Handler>} */
-export function rosterRoutes({ pool, secret }) {
+// ── A pupil leaving the school, and coming back (db/180) ─────────────
+// ACCOUNT_LIFECYCLE §3, D7: one door each, player_leave() and
+// player_return(), under player.profile.manage held school-wide (the office).
+// The route checks the shape of the request and nothing about the boy; who
+// may, the date rules and every consequence are the database's.
+
+/** What a departure may be called (D6). */
+export const LEAVE_KINDS = Object.freeze(["finished", "moved", "withdrawn", "transferred", "other"]);
+/** The longest note the office may keep (D6). */
+export const NOTE_MAX = 300;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day, yyyy-mm-dd ("2026-02-30" is not one). */
+const isDay = (/** @type {string} */ s) => {
+  if (!DAY.test(s)) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A leaving request, made ready for player_leave(), or why not. Pure, so the
+ * rule is tested alone.
+ * @param {any} b  the request body, unvalidated
+ * @returns {{ ok: true, leftOn: string, kind: string, toSchoolId: string|null, note: string|null, publicNameOff: boolean }
+ *         | { ok: false, reason: string }}
+ */
+export function leaveRequest(b) {
+  const body = b && typeof b === "object" ? b : {};
+  const leftOn = String(body.leftOn ?? "").trim();
+  if (!leftOn) return { ok: false, reason: "left_on_required" };
+  if (!isDay(leftOn)) return { ok: false, reason: "left_on_invalid" };
+  const kind = String(body.kind ?? "").trim().toLowerCase();
+  if (!LEAVE_KINDS.includes(kind)) return { ok: false, reason: "kind_not_allowed" };
+  const to = body.toSchoolId == null || body.toSchoolId === "" ? null : String(body.toSchoolId);
+  if (to != null && !UUID.test(to)) return { ok: false, reason: "to_school_unknown" };
+  if (kind === "transferred" && to == null) return { ok: false, reason: "to_school_required" };
+  if (kind !== "transferred" && to != null) return { ok: false, reason: "to_school_not_for_kind" };
+  const note = String(body.note ?? "").trim();
+  if (note.length > NOTE_MAX) return { ok: false, reason: "note_too_long" };
+  if (body.publicNameOff != null && typeof body.publicNameOff !== "boolean") return { ok: false, reason: "public_name_off_invalid" };
+  return { ok: true, leftOn, kind, toSchoolId: to, note: note || null, publicNameOff: body.publicNameOff === true };
+}
+
+/**
+ * A return request, made ready for player_return(), or why not. Pure.
+ * @param {any} b  the request body, unvalidated
+ * @returns {{ ok: true, joinedOn: string, teamCode: string } | { ok: false, reason: string }}
+ */
+export function returnRequest(b) {
+  const body = b && typeof b === "object" ? b : {};
+  const joinedOn = String(body.joinedOn ?? "").trim();
+  if (!joinedOn) return { ok: false, reason: "joined_on_required" };
+  if (!isDay(joinedOn)) return { ok: false, reason: "joined_on_invalid" };
+  const teamCode = String(body.teamCode ?? "").trim();
+  if (!teamCode || teamCode.length > 20) return { ok: false, reason: "team_required" };
+  return { ok: true, joinedOn, teamCode };
+}
+
+/**
+ * The HTTP status for each of the two doors' refusals: who may (401, 403),
+ * the state he is in (409), and everything else the request got wrong (422).
+ * @param {string} reason
+ */
+export function leaveStatus(reason) {
+  if (reason === "not_signed_in") return 401;
+  if (reason === "not_permitted" || reason === "public_name_not_permitted") return 403;
+  if (reason === "already_left" || reason === "not_departed") return 409;
+  return 422;
+}
+
+/** @param {RouteDeps & { onChange?: (note: { k: string, id: string }) => void }} deps @returns {Record<string, Handler>} */
+export function rosterRoutes({ pool, secret, onChange }) {
   return {
     // POST /api/players/:id/team { teamCode, effectiveOn? }
     //
@@ -139,6 +210,52 @@ export function rosterRoutes({ pool, secret }) {
       } catch (/** @type {any} */ e) {
         // 22P02: an id that is not a uuid is no player this caller may change.
         if (e.code === "22P02") return res.status(403).json({ error: "not_permitted" });
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // POST /api/players/:id/leave { leftOn, kind, toSchoolId?, note?, publicNameOff? }
+    //
+    // The office records that he has left (db/180 player_leave(), D7): his
+    // memberships closed, his side cleared, his selection refused, his
+    // future seats voided, his `player` role ended (selfaccess kept), his
+    // parents and his side's coaches told, naming no reason. The answer
+    // carries the departure's id and nothing about the boy; the note never
+    // comes back.
+    leave: async (req, res) => {
+      const id = String(req.params.id ?? "");
+      if (!UUID.test(id)) return res.status(403).json({ error: "not_permitted" });
+      const v = leaveRequest(req.body);
+      if (!v.ok) return res.status(v.reason === "to_school_unknown" ? 422 : 400).json({ error: v.reason });
+      try {
+        const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
+          `select ok, reason, departure_id from player_leave($1::uuid, $2::date, $3, $4::uuid, $5, $6)`,
+          [id, v.leftOn, v.kind, v.toSchoolId, v.note, v.publicNameOff])).rows[0]);
+        if (!r?.ok) return res.status(leaveStatus(r?.reason ?? "")).json({ error: r?.reason ?? "refused" });
+        if (v.publicNameOff) onChange?.({ k: "player", id });
+        res.json({ ok: true, playerId: id, departureId: r.departure_id, leftOn: v.leftOn });
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // POST /api/players/:id/return { joinedOn, teamCode }
+    //
+    // He has come back (db/180 player_return()): the departure closed, his
+    // side opened from joinedOn, his `player` role appointed again.
+    return: async (req, res) => {
+      const id = String(req.params.id ?? "");
+      if (!UUID.test(id)) return res.status(403).json({ error: "not_permitted" });
+      const v = returnRequest(req.body);
+      if (!v.ok) return res.status(400).json({ error: v.reason });
+      try {
+        const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
+          `select ok, reason from player_return($1::uuid, $2::date, $3)`, [id, v.joinedOn, v.teamCode])).rows[0]);
+        if (!r?.ok) return res.status(leaveStatus(r?.reason ?? "")).json({ error: r?.reason ?? "refused" });
+        res.json({ ok: true, playerId: id, teamCode: v.teamCode, joinedOn: v.joinedOn });
+      } catch (/** @type {any} */ e) {
         const status = e.code === "42501" ? 403 : (e.status || 500);
         res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
       }

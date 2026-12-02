@@ -580,11 +580,14 @@ BEGIN
     -- (8) The notices: no reason, never the note.
     v_words := 'The school office recorded that ' || p.full_name || ' left ' || v_school || ' on ' || v_day
             || '. What you can still see is in Family.';
+    -- About him (subject_person_id), so db/176's terms gate holds it from a
+    -- guardian who has not agreed to the terms, as every notice about him is.
     FOREACH g IN ARRAY v_guards LOOP
       INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
-                                required_capability, is_public, subject_kind, subject_id, recipient_id)
+                                required_capability, is_public, subject_kind, subject_id, recipient_id,
+                                subject_person_id)
       VALUES (p.school_id, NULL, 'school', 'system', 'medium', 'Recorded as having left ' || v_school, v_words,
-              'news.read', false, 'system', v_id, g)
+              'news.read', false, 'system', v_id, g, p.id)
       RETURNING id INTO v_notice;
       v_notices := v_notices || v_notice;
     END LOOP;

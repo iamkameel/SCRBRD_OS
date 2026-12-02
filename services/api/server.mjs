@@ -38,6 +38,7 @@
  *   POST /api/targets/:id/withdraw                withdraw a target, with a reason (db/105)
  *   POST /api/training/:id/plan                   a session's plan from the drill library (db/105)
  *   POST /api/training/:id/attendance             a session's register; never `injured` (db/105)
+ *   POST /api/players/:id/leave · /return          the office records that a pupil left, or came back (db/180)
  *   POST /api/players/:id/access-request          ask that player's coach for access
  *   POST /api/players/:id/guardians/:link/revoke { kind, reason }   the office ends one guardian link, saying how and why (db/109)
  *   POST /api/access-requests/:id/decide          answer such a request
@@ -491,7 +492,7 @@ const rewards  = rewardWeightRoutes({ pool, secret: SECRET });
 // capability in five roles with nothing it could act on.
 const fixtures = fixtureRoutes({ pool, secret: SECRET });
 // Moving a boy between sides, dated. The history row is the trigger's.
-const roster   = rosterRoutes({ pool, secret: SECRET });
+const roster   = rosterRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const dobCapture = dobCaptureRoutes({ pool, secret: SECRET });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
@@ -825,6 +826,10 @@ const PLAYER_ROUTES = [
   // Correcting his name. Writes only player.full_name, under player_update
   // (db/09, player.profile.manage); see roster-api.mjs rename.
   [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
+  // A pupil leaving the school, and coming back (db/180, ACCOUNT_LIFECYCLE
+  // D7): the office's two doors, player_leave() and player_return().
+  [/^\/api\/players\/([^/]+)\/leave$/,          "POST", roster.leave],
+  [/^\/api\/players\/([^/]+)\/return$/,         "POST", roster.return],
   // The one door back from a NULL date of birth. Refuses whenever born is
   // already set — see dob-capture-api.mjs for why that is the WHERE clause
   // rather than a check here.
