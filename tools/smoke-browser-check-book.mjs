@@ -76,7 +76,7 @@ await dbq(`
 await dbq(`INSERT INTO match_toss (match_id, school_id, won_by, decision, called_at) VALUES ($1, $2, 'home', 'bat', now())`, [MATCH, HIL]);
 await dbq(`INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
   ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), ($1, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2),
-  ($1, 'aaaaaaaa-0000-0000-0000-000000000003', 'home', 3), ($1, 'aaaaaaaa-0000-0000-0000-000000000004', 'home', 4),
+  ($1, 'aaaaaaaa-0000-0000-0000-000000000003', 'home', 3), ($1, 'aaaaaaaa-0000-0000-0000-000000000005', 'home', 4),
   ($1, 'bbbbbbbb-0000-0000-0000-000000000001', 'away', 1), ($1, 'bbbbbbbb-0000-0000-0000-000000000002', 'away', 2)`, [MATCH]);
 await dbq(`INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('check_book', $1, true, 'The check book walk: on at Hilton')`, [HIL]);
 const [wes] = await dbq(`INSERT INTO app_user (school_id, email, name, role, teams) VALUES ($1, $2, 'R Moodley', 'scorer', '{1XI}') RETURNING id`, [WES, WES_SCORER]);
@@ -114,7 +114,7 @@ const until = async (page, fn, ms = 20000, step = 400) => {
 
 /** One phone, signed in by email (dev login), with its own storage and console trap. */
 async function phone(email, label) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext();
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -174,15 +174,22 @@ async function basic(who) {
   await tid(who.page, "pad-basic-scoring").click({ timeout: 2500 }).catch(() => {});
   await who.page.waitForTimeout(400);
 }
-/** One delivery: a run face ("1", "2", "4", "6"). */
+/** The pad's board, "20 for 0, 1.5 overs". */
+const board = async (who) => ((await who.page.locator('[role="status"][aria-live="polite"]').filter({ hasText: / for \d+, / })
+  .first().textContent({ timeout: 1500 }).catch(() => "")) || "").trim();
+/** One delivery: a run face ("1", "2", "4", "6"), tried again if the pad took nothing (a sheet still closing). */
 async function face(who, f) {
-  await clearBlockers(who);
-  await basic(who);
-  const btn = who.page.locator('[data-testid="basic-pad"] button:not([disabled])', { hasText: new RegExp(`^${f}$`) }).first();
-  if (!(await btn.count())) return false;
-  try { await btn.click({ timeout: 2500 }); } catch { return false; }
-  await who.page.waitForTimeout(320);
-  return true;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await clearBlockers(who);
+    await basic(who);
+    const before = await board(who);
+    const btn = who.page.locator('[data-testid="basic-pad"] button:not([disabled])', { hasText: new RegExp(`^${f}$`) }).first();
+    if (!(await btn.count())) continue;
+    try { await btn.click({ timeout: 2500 }); } catch { continue; }
+    await who.page.waitForTimeout(350);
+    if ((await board(who)) !== before) return true;
+  }
+  return false;
 }
 async function wicket(who) {
   await clearBlockers(who);
@@ -192,20 +199,32 @@ async function wicket(who) {
   await who.page.waitForTimeout(600);
   await clearBlockers(who);
 }
-async function undo(who, n) {
-  for (let i = 0; i < n; i++) {
-    await tid(who.page, "key-undo").first().click({ timeout: 3000 });
+/** Undo on the pad until its board reads `at` overs (the bowler named for the next over goes first). */
+async function undoTo(who, at) {
+  for (let i = 0; i < 10; i++) {
+    if ((await board(who)).includes(`, ${at} overs`)) return true;
+    if (await who.page.locator('[role="dialog"]').count()) { await who.page.keyboard.press("Escape"); await who.page.waitForTimeout(300); }
+    await tid(who.page, "key-undo").first().click({ timeout: 3000 }).catch(() => {});
     await who.page.waitForTimeout(450);
-    // An undo that asks first: say yes.
     await who.click(/^Undo$|^Yes, undo/i, 800);
   }
+  return (await board(who)).includes(`, ${at} overs`);
 }
 const over = async (who, faces) => { for (const f of faces) ok(`${who.label}: a ${f} taken`, await face(who, f)); };
 const line = async (who) => ((await tid(who.page, "check-line").first().innerText({ timeout: 800 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
 const flagged = async (who) => ((await tid(who.page, "check-flagged").first().innerText({ timeout: 800 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
 const card = async (who) => ((await tid(who.page, "confer-card").first().innerText({ timeout: 800 }).catch(() => "")) || "");
 const waitLine = (who, re, ms = 25000) => until(who.page, async () => re.test(await line(who)), ms);
-const waitCard = (who, ms = 25000) => until(who.page, async () => (await tid(who.page, "confer-card").count()) > 0, ms);
+// The card waits behind the next over's bowler sheet (a sheet over the pad), so
+// the bowler is named first, as the scorer would.
+const waitCard = async (who, ms = 25000) => {
+  await clearBlockers(who);
+  return until(who.page, async () => {
+    // The innings' end sheet, likewise: closed, and the card is under it.
+    if (await who.page.locator('[role="dialog"]').count()) await who.page.keyboard.press("Escape").catch(() => {});
+    return (await tid(who.page, "confer-card").count()) > 0;
+  }, ms);
+};
 const checkRows = () => dbq(`select idempotency_key, resolved_at, resolution from ball_event_quarantine where match_id = $1 and kind = 'check' order by id`, [MATCH]);
 const settlements = () => dbq(`select actor_id, at, detail from scoring_audit where match_id = $1 and event = 'check_book_settlement' order by at, id`, [MATCH]);
 
@@ -230,7 +249,11 @@ try {
   ok("A holds the pen", await until(A.page, async () => (await dbq(`select 1 from scoring_session where match_id = $1 and state = 'active'`, [MATCH])).length === 1));
 
   B = await phone(WES_SCORER, "check");
-  await B.page.goto(`http://localhost:${WEB_PORT}/app/matches/${MATCH}`, { waitUntil: "networkidle" });
+  // In the app (a reload would lose the session's token): Matches, then today's fixture.
+  await B.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(B.page, 1500);
+  const shown = await B.page.locator(`[data-testid="mc-open-${MATCH}"]`).first().click({ timeout: 5000 }).then(() => true, () => false);
+  ok("B opens today's fixture from his Match Centre", shown, (await B.text()).slice(0, 400));
   await afterReads(B.page, 2500);
   ok("B, Westville's scorer, is offered Keep the check book", await until(B.page, async () => (await tid(B.page, "mc-keep-check-book").count()) > 0, 15000), (await B.text()).slice(0, 300));
   ok("...and not Enter scoring", (await tid(B.page, "mc-enter-scoring").count()) === 0);
@@ -268,7 +291,7 @@ try {
   ok("the settlement is recorded: over 2, settled at the over's end, by B", s1.length === 1 && s1[0].detail.over === 1 && s1[0].detail.outcome === "settled"
      && s1[0].detail.trigger === "over_end" && s1[0].actor_id === wes.id && /end of over 2/.test(s1[0].detail.note ?? ""), JSON.stringify(s1));
   if (await tid(A.page, "confer-card").count()) await tid(A.page, "confer-later").click({ timeout: 2000 }).catch(() => {});
-  await undo(B, 4);
+  ok("B undoes his own book back to 1.2", await undoTo(B, "1.2"), await board(B));
   await over(B, ["4", "2", "1", "2"]);
   ok("B's line: Over 2 · books agree, after his correction", await waitLine(B, /Over 2 · books agree/), await line(B));
   ok("A's line agrees too", await waitLine(A, /Over 2 · books agree/), await line(A));

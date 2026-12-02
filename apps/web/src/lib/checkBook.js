@@ -188,15 +188,6 @@ export function triggerBetween(before, after) {
   return null;
 }
 
-// ── The server ─────────────────────────────────────────────────────
-
-/** @param {string} matchId */
-export const checkBookState = (matchId) => api(`/api/matches/${matchId}/check-book`);
-/** @param {string} matchId */
-export const openCheckBook = (matchId) => api(`/api/matches/${matchId}/check-book/open`, { method: "POST", body: {} });
-/** @param {string} matchId */
-export const checkBookOvers = (matchId) => api(`/api/matches/${matchId}/check-book/overs`, { timeoutMs: 8000 });
-/** @param {string} matchId @param {{innings: number, over: number, outcome: "settled"|"waived", trigger: string, note?: string}} b */
-export const settleOver = (matchId, b) => api(`/api/matches/${matchId}/check-book/settle`, { method: "POST", body: b });
-/** @param {string} matchId */
-export const checkBookSides = (matchId) => api(`/api/matches/${matchId}/check-book/sides`);
+// The server's doors, in their own module so a page that only offers the
+// door (the match page) never pulls the outbox into its chunk.
+export { checkBookState, openCheckBook, checkBookOvers, settleOver, checkBookSides } from "./checkBookApi.js";

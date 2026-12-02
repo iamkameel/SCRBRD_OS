@@ -28,7 +28,7 @@ import { termsOf } from "../../lib/captain.js";
 import { cockpitGate, withSwitches } from "../../lib/cockpit.js";
 import { useFeatures } from "../../lib/features.js";
 import { couldConfirmResult, profile } from "../../lib/session.js";
-import { checkBookState, openCheckBook } from "../../lib/checkBook.js";
+import { checkBookState, openCheckBook } from "../../lib/checkBookApi.js";
 import { CoachTab } from "../cockpit/CoachTab.jsx";
 import { clockWords, correctedAt, correctionsOf, inningsWords, correctionText, withCorrectionLines } from "../../lib/corrections.js";
 import { ballLine } from "../../lib/correctionEffect.js";
