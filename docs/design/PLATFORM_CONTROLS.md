@@ -251,6 +251,18 @@ emails when one has stood for more than 24 hours.
   on/off, reason)` under `platform.tenant.manage`. While held, `public_listing_set(school, true)` answers
   `held_by_platform` and the office's switch reads "Held by SCRBRD; ask us." The platform never sets
   `listed = true`.
+- **The switch and the hold write the control log** (built in db/179, 2 Dec 2026). Each change of the
+  platform-wide switch is a `control_change` row of kind `public_pages`, and each hold or lift of a
+  school's listing one of kind `listing_hold`, both with the caller's reason (ten characters or more, a
+  lift's too). A call that changes nothing writes no row. The change was made on 2 Dec after review.
+- **A platform role never publishes or lists for a school** (built in db/179, 2 Dec 2026). A person who
+  holds a live platform-wide role, or a live support session, does not publish or withdraw a school's
+  fixture and does not set a school's listing, even if he also holds the school's own publishing role;
+  the school's own publishers do. The platform's way off at a school is the hold, and lifting it gives
+  back the school's own choice.
+- **An unreadable switch serves nothing** (built in db/179, 2 Dec 2026). When the database cannot answer
+  within two seconds, public paths answer 503 `unavailable`, and `/api/health` says `public_switch` is
+  `unreadable`, so an outage reads apart from a decision (`on` or `off`).
 - **Withdraw** in Match Details, db/47's names-off and the Render variable all stand; the production sheet
   (INCIDENTS §9.4) is rewritten to name the in-app switch first and Render second.
 
@@ -318,6 +330,11 @@ day: "**{Module} is off for {School} from today.**"
 before jsonb, after jsonb, reason, changed_by, changed_at, seconded_by, seconded_at). Append-only: RLS
 with INSERT only through the definer functions and triggers, no UPDATE or DELETE policy and no privilege.
 Flags and grants write it by trigger on UPDATE and INSERT; everything new writes it inside its function.
+
+**The public switch and the listing hold** (built in db/179, 2 Dec 2026). `platform_control_set()` writes a
+row of kind `public_pages`, before and after `{value}`, and `public_listing_hold()` one of kind
+`listing_hold`, with the school and before and after `{held, listed}`, each with the caller's reason. An
+unchanged call writes none. A school's `audit.read` holders read the hold's reason there.
 
 **Who reads it.** `superadmin` and `platformadmin` read all of it (this is the platform's own record of
 its own acts, not a school's access log, so INCIDENTS D22's narrowing of `platformadmin`'s `audit.read`
