@@ -146,6 +146,7 @@ import { schemaRefusal } from "./schema-guard.mjs";
 import { revisionFromEnv } from "./revision.mjs";
 import { appUrl, port } from "../../tools/db-url.mjs";
 import { safeErr } from "./log-safe.mjs";
+import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { Handler, IdHandler, ExactHandler } from "./api-types.mjs" */
 
@@ -1829,6 +1830,11 @@ const server = createServer(async (req, res) => {
 
 await assertRlsApplies();
 await assertSchemaCurrent();
+
+// The two lapse notices of a grant with an end date (db/178): the database
+// writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
+const lapseSweep = startLapseSweep(pool);
+server.on("close", () => lapseSweep.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);
