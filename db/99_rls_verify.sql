@@ -21371,8 +21371,7 @@ BEGIN
         ('coach',   'injury:1 note:1 skill:1 target:1 conduct:0 load:1 row:1'),
         ('prin',    'injury:1 note:1 skill:0 target:0 conduct:1 load:0 row:1'),
         ('med',     'injury:1 note:0 skill:0 target:0 conduct:0 load:1 row:1'),
-        ('dos',     'injury:1 note:1 skill:1 target:1 conduct:1 load:1 row:1'),
-        ('u',       'injury:1 note:0 skill:1 target:1 conduct:1 load:1 row:1')) AS x(k, want) LOOP
+        ('dos',     'injury:1 note:1 skill:1 target:1 conduct:1 load:1 row:1')) AS x(k, want) LOOP
       PERFORM _as((z->>r.k)::uuid);
       got := _v180_reads(b);
       PERFORM _assert(got = r.want, format('§155 (leave): before, %s reads %s, not %s', r.k, got, r.want));
@@ -21462,17 +21461,15 @@ BEGIN
     PERFORM _assert(got = '23514', format('§155 (leave, 2): moving him to a side answers %s', got));
     -- Q9 and step 2: after, who reads his record. His coach nothing (no
     -- side); the principal and the physio nothing (the cut); the office all;
-    -- his mother as before. The boy, under eighteen, signed in on the
-    -- school's yes alone: nothing, because leaving ends the school's yes
-    -- (Kameel, 20 Nov 2026, the design's header; db/169's gate). His
-    -- selfaccess stays; with a guardian's yes, or at eighteen (adult), he
-    -- reads his own.
+    -- his mother as before. The boy himself is (adult)'s: under eighteen his
+    -- reads are db/169's gate's (his sign-in yes), which earlier sections
+    -- move; leaving ends a school's yes (Kameel, 20 Nov 2026). At eighteen
+    -- the gate is open, and (adult) proves his selfaccess reads his own.
     FOR r IN SELECT * FROM (VALUES
         ('coach',   'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('prin',    'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('med',     'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('dos',     'injury:1 note:1 skill:1 target:1 conduct:1 load:1 row:1'),
-        ('u',       'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:0'),
         ('g',       'injury:1 note:0 skill:0 target:0 conduct:0 load:0 row:1')) AS x(k, want) LOOP
       PERFORM _as((z->>r.k)::uuid);
       got := _v180_reads(b);
@@ -21488,7 +21485,6 @@ BEGIN
         ('dso',    0, NULL, NULL),
         ('coach',  0, NULL, NULL),
         ('g',      0, NULL, 'departed'),
-        ('u',      0, NULL, 'departed'),
         ('med',    0, NULL, NULL),
         ('wes',    0, NULL, NULL)) AS x(k, rows_, note, standing) LOOP
       PERFORM _as((z->>r.k)::uuid);
@@ -54944,8 +54940,8 @@ $m130$;
   --             still takes him; the move route refused. Q9: after, his
   --             coach, the principal and the physio read nothing of his
   --             injury, note, score, target, conduct or load; the office all;
-  --             his mother as before; he, under eighteen on the school's yes
-  --             alone, nothing (leaving ends that yes: 20 Nov, db/169). The departure: the office
+  --             his mother as before (his own reads are (adult)'s: under
+  --             eighteen they are db/169's gate's) The departure: the office
   --             and the director of sport with the note; nobody else, the
   --             principal and the DSO (audit.read, READERS Q2) included; the
   --             note as a column and any write are 42501; his standing to the
