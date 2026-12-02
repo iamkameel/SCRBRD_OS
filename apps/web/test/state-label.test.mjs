@@ -120,7 +120,9 @@ group("The screens use it");
     const at = s.indexOf(`data-testid="${id}"`);
     ok(`${f}: a panel the person may read but not change says Read only, and why (${id})`, at > 0 && /<StateLabel kind="readonly" why="/.test(s.slice(at, at + 400)), s.slice(at, at + 200));
   }
-  ok("the school's home-page listing says Read only, with its reason", /<StateLabel kind="readonly"[^>]*testid="listing-why"[^>]*why=\{LISTING_READ_ONLY_WHY\}/.test(read("../src/views/listing.jsx")));
+  // db/179: the reason is the role's, or the platform's (the school lists itself); a hold says its own words instead.
+  ok("the school's home-page listing says Read only, with its reason", /<StateLabel kind="readonly"[^>]*testid="listing-why"[^>]*why=\{why\}/.test(read("../src/views/listing.jsx"))
+     && /const why = held \? LISTING_HELD : data\.platform \? LISTING_PLATFORM_WHY : LISTING_READ_ONLY_WHY;/.test(read("../src/views/listing.jsx")));
 }
 
 group("The bowling-ceiling refusal is in words, for every code the route can answer");

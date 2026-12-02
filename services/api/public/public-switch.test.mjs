@@ -79,7 +79,7 @@ console.log("\n── The switch's cache ──");
   const sw = publicSwitch({ now: () => t, readMs: 30, read: () => new Promise((r) => { release = r; }) });
   const started = Date.now();
   const got = await sw.on();
-  ok("FAIL CLOSED: a database that does not answer within the read's time is off", got === false && Date.now() - started < 1000, Date.now() - started);
+  ok("FAIL CLOSED: a database that does not answer within the read's time is off", got === false && Date.now() - started < 1000, String(Date.now() - started));
   release(true);
   await new Promise((r) => setTimeout(r, 5));
   ok("...and the late answer is not held as on", sw.peek() === false);
@@ -108,7 +108,7 @@ console.log("\n── The switch's cache ──");
   sw.forget();
   const after = sw.on();
   await new Promise((r) => setTimeout(r, 0));
-  ok("a request after forget() starts a read of its own", reads === 2, reads);
+  ok("a request after forget() starts a read of its own", reads === 2, String(reads));
   pending[0](true);   // the read from before the change says on
   pending[1](false);  // the read after it says off
   ok("...the request before the change gets the old read's answer", (await before) === true);
