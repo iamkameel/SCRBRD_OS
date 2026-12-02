@@ -309,9 +309,9 @@ try {
   group("The fake actions are gone, and so is the line that said disabling was coming");
   const buttons = await off.page.locator('[data-testid="os-main"] button').allInnerTexts();
   ok("no Edit, Promote, Suspend, Restore or Delete anywhere on the screen", !buttons.some((b) => /^(Edit|Promote|Suspend|Restore|Delete)\b/i.test(b.trim())), buttons.join(" | "));
-  ok("no per-row status toggle or role dropdown on a row: only Add role, and End role beside each live appointment",
+  ok("no per-row status toggle or role dropdown on a row: only Add role, End role beside each live appointment, and Sign-in code",
      await sarahRow.locator("select").count() === 0
-     && (await sarahRow.locator("button").allInnerTexts()).every((t) => /^(Add role|End role)$/.test(t.trim()))
+     && (await sarahRow.locator("button").allInnerTexts()).every((t) => /^(Add role|End role|Sign-in code)$/.test(t.trim()))
      && await sarahRow.locator('[data-testid^="add-role-"]').count() === 1,
      (await sarahRow.locator("button").allInnerTexts()).join(" | "));
   // Disable account and Enable account are real now (smoke-browser-accounts.mjs).
