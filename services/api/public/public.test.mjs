@@ -503,7 +503,8 @@ const fakePool = {
 let clock = 1_000_000;
 /** @param {Partial<import("./public-api.mjs").PublicOptions>} o */
 async function serve(o) {
-  const site = publicPages({ pool: /** @type {any} */ (fakePool), enabled: true, secret: SECRET, trustProxyHops: 1, now: () => clock, ...o });
+  const site = publicPages({ pool: /** @type {any} */ (fakePool), enabled: true, secret: SECRET, trustProxyHops: 1, now: () => clock,
+    inApp: async () => true, ...o });
   const srv = createServer(async (req, res) => { if (!(await site.handle(req, res))) { res.writeHead(599); res.end("not public"); } });
   await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(null)));
   const port = /** @type {any} */ (srv.address()).port;
@@ -529,7 +530,8 @@ async function serve(o) {
   ok("a path that is not public is not answered", (await off.get("/api/health")).status === 599);
   await off.close();
 }
-ok("on without a secret refuses to start", (() => { try { publicPages({ pool: /** @type {any} */ (fakePool), enabled: true, secret: null }); return false; } catch { return true; } })());
+ok("on without a secret refuses to start", (() => { try { publicPages({ pool: /** @type {any} */ (fakePool), enabled: true, secret: null, inApp: async () => true }); return false; } catch { return true; } })());
+ok("on without the platform's in-app switch refuses to start (db/179)", (() => { try { publicPages({ pool: /** @type {any} */ (fakePool), enabled: true, secret: SECRET }); return false; } catch (e) { return /inApp/.test(String(e)); } })());
 
 const on = await serve({});
 {
@@ -938,7 +940,7 @@ const livePool = {
   }),
 };
 {
-  const site = publicPages({ pool: /** @type {any} */ (livePool), enabled: true, secret: SECRET, trustProxyHops: 1, now: () => clock });
+  const site = publicPages({ pool: /** @type {any} */ (livePool), enabled: true, secret: SECRET, trustProxyHops: 1, now: () => clock, inApp: async () => true });
   const srv = createServer(async (req, res) => { if (!(await site.handle(req, res))) { res.writeHead(599); res.end(); } });
   await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(null)));
   const port = /** @type {any} */ (srv.address()).port;
@@ -1112,7 +1114,7 @@ const newsPool = {
   }),
 };
 {
-  const site = publicPages({ pool: /** @type {any} */ (newsPool), enabled: true, secret: SECRET, trustProxyHops: 1, now: () => clock });
+  const site = publicPages({ pool: /** @type {any} */ (newsPool), enabled: true, secret: SECRET, trustProxyHops: 1, now: () => clock, inApp: async () => true });
   const srv = createServer(async (req, res) => { if (!(await site.handle(req, res))) { res.writeHead(599); res.end(); } });
   await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(null)));
   const port = /** @type {any} */ (srv.address()).port;

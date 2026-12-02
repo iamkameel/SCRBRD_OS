@@ -287,7 +287,8 @@ function usePublished(match, on) {
       .then(([r, s]) => {
         if (cancelled) return;
         const side = (/** @type {string} */ k) => (r?.sides ?? []).some((/** @type {any} */ x) => x.side === k && x.published === true);
-        const pagesOn = s?.health?.public === "on" || s?.health?.public === "on_without_notifications";
+        // The variable and the platform's in-app switch (db/179) must both be on.
+        const pagesOn = (s?.health?.public === "on" || s?.health?.public === "on_without_notifications") && s?.health?.public_switch !== "off";
         setPub({ home: pagesOn && side("home"), any: pagesOn && (side("home") || side("away")) });
       })
       .catch(() => { if (!cancelled) setPub(null); });

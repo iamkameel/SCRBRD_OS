@@ -21,12 +21,32 @@ import { asPublicMatch, foldable, unnamedToPositions } from "./publicLog.js";
  * decides who is named, and nothing here can ask for more.
  */
 
-/** Same origin, no credentials, JSON or a thrown status. @param {string} path */
+/**
+ * Same origin, no credentials, JSON or a thrown status. A refusal's `code` is
+ * its body's `error`: "not_available" while the platform has switched the
+ * public pages off in the app (PLATFORM_CONTROLS §4.4, db/179), the same for
+ * every path. @param {string} path
+ */
 export async function read(path) {
   const res = await fetch(path, { credentials: "omit", headers: { accept: "application/json" } });
-  if (!res.ok) throw Object.assign(new Error(`http_${res.status}`), { status: res.status });
+  if (!res.ok) {
+    let code = null;
+    try { code = (await res.json())?.error ?? null; } catch { /* no body we can read */ }
+    throw Object.assign(new Error(`http_${res.status}`), { status: res.status, code });
+  }
   return res.json();
 }
+
+/** The public pages are switched off in the app: every read answers this (§5: "Not available right now."). @param {any} e */
+export const switchedOff = (e) => e?.status === 404 && e?.code === "not_available";
+
+/**
+ * The feed's state once the pages are switched off (§4.4, §5): the one line,
+ * and nothing held that names anybody — no events, no labels, no par. The
+ * header (two schools, team facts) may stay; the next read is a whole one.
+ * @template {object} S @param {S} s @returns {S}
+ */
+export const offState = (s) => ({ ...s, loading: false, off: true, events: [], people: {}, par: null, last: 0 });
 
 /**
  * The match, folded and told, from what the public reads returned: the
@@ -104,12 +124,14 @@ const pollMs = () => {
  *
  * `stop` ends the reading (the sleep after full time, D12). A 404 after the
  * page had data is `gone`: the publication was withdrawn, and reading stops.
- * A tab coming back into view reads in full.
+ * A tab coming back into view reads in full. The pages switched off in the
+ * app is `off`, not gone: reading goes on, in full at the live poll's pace, so the
+ * screen comes back by itself when the switch does (§4.4).
  * @param {string} matchId  @param {{stop?: boolean}} [o]
  */
 export function usePublicFeed(matchId, { stop = false } = {}) {
   const [state, setState] = useState(() => ({
-    loading: true, missing: false, gone: false, error: /** @type {string | null} */ (null),
+    loading: true, missing: false, gone: false, off: false, error: /** @type {string | null} */ (null),
     header: /** @type {any} */ (null), fold: {}, events: /** @type {any[]} */ ([]), people: /** @type {Record<string, string>} */ ({}),
     last: 0, okAt: /** @type {number | null} */ (null), par: /** @type {any} */ (null),
   }));
@@ -159,28 +181,38 @@ export function usePublicFeed(matchId, { stop = false } = {}) {
       if (!alive) return;
       if (busy) { wantWhole = wantWhole || whole; return; }
       busy = true;
+      let offNow = false;
       try {
         const next = await step(whole);
         if (!alive) return;
-        setState({ ...next, loading: false, missing: false, gone: false, error: null, okAt: Date.now() });
+        setState({ ...next, loading: false, missing: false, gone: false, off: false, error: null, okAt: Date.now() });
         held.current = { ...held.current, ...next };
       } catch (/** @type {any} */ e) {
         if (!alive) return;
-        // Not found is one answer: unpublished and no such fixture read alike.
-        // After a first answer it means the publication was withdrawn: stop.
-        if (e?.status === 404) {
+        // Switched off in the app: one line, and read again later, in full.
+        if (switchedOff(e)) {
+          offNow = true;
+          wantWhole = true;
+          held.current = offState(held.current);
+          setState(offState);
+        } else if (e?.status === 404) {
+          // Not found is one answer: unpublished and no such fixture read alike.
+          // After a first answer it means the publication was withdrawn: stop.
           held.current = { ...held.current, gone: true };
           setState((s) => (s.header ? { ...s, gone: true, loading: false } : { ...s, loading: false, missing: true }));
           return;
+        } else {
+          setState((s) => ({ ...s, loading: false, error: e?.status === 429 ? "busy" : "unreachable" }));
         }
-        setState((s) => ({ ...s, loading: false, error: e?.status === 429 ? "busy" : "unreachable" }));
       } finally {
         busy = false;
       }
       if (!alive || held.current.gone) return;
       const again = wantWhole;
       wantWhole = false;
-      timer = setTimeout(() => tick(again), again ? 0 : held.current.header?.status === "live" ? pollMs() : HEADER_MS);
+      // Off: the next read is in full (`again`), at the live poll's pace (an
+      // answer that costs the server no database read while it is off).
+      timer = setTimeout(() => tick(again), offNow ? pollMs() : again ? 0 : held.current.header?.status === "live" ? pollMs() : HEADER_MS);
     };
     tick(true);
     const onVis = () => {
