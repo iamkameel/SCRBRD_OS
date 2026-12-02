@@ -10,6 +10,10 @@
  *   psql … -f demo-players-330.sql            (kept out of this repository)
  *   node tools/demo-cast.mjs demo-cast.sql && psql … -f demo-cast.sql
  *   node tools/smoke-demo-cast.mjs             the API proof
+ *   node tools/demo-cast-2.mjs demo-cast-2.sql && psql … -f demo-cast-2.sql
+ *   node tools/smoke-demo-cast.mjs --cast2     the second cast's API proof: every
+ *                                              role it adds signs in, holds its role
+ *                                              at its school, and its home's read opens
  *   pnpm build && flock /tmp/scrbrd-browser.lock node tools/smoke-demo-cast.mjs --browser
  *                                              the coach's card and the scorer, in a browser
  *
@@ -32,6 +36,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const BROWSER = process.argv.includes("--browser");
+const CAST2 = process.argv.includes("--cast2");
 const API_PORT = port(8873);
 const WEB_PORT = port(4373);
 const API = `http://127.0.0.1:${API_PORT}`;
@@ -98,6 +103,7 @@ try {
   ok("today's Westville v Kearsney 1XI fixture is there", !!today);
 
   if (BROWSER) await browserCheck();
+  else if (CAST2) await cast2Check();
   else await apiCheck();
 } catch (e) {
   fail++;
@@ -106,7 +112,7 @@ try {
   server.kill();
   await owner.end();
   if (fail && serverErr.length) console.log("\nAPI stderr (tail):\n" + serverErr.join("").slice(-1500));
-  console.log(`\n${"─".repeat(52)}\nDEMO CAST ${BROWSER ? "BROWSER" : "API"}: ${pass} passed, ${fail} failed`);
+  console.log(`\n${"─".repeat(52)}\nDEMO CAST ${BROWSER ? "BROWSER" : CAST2 ? "PART TWO" : "API"}: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }
 
@@ -244,6 +250,107 @@ async function apiCheck() {
   ok("device A is signed out", (await call("/api/session", { token: a })).status === 401);
   ok("device B is signed out", (await call("/api/session", { token: b })).status === 401);
   ok("signing in again works", (await call("/api/session", { token: await login("transport.wes@example.invalid", "device-a") })).status === 200);
+}
+
+/**
+ * The second cast (tools/demo-cast-2.mjs): each role it adds signs in, holds
+ * that role at its school (GET /api/session), and the read its home opens
+ * with answers, reaching what the role reaches and no further.
+ */
+async function cast2Check() {
+  const [{ n: loaded }] = await q(`select count(*)::int n from app_user where email = 'sportsadmin.wes@example.invalid'`);
+  if (!loaded) { fail++; console.log("  ✗ the second cast is not loaded here (paste demo-cast-2.sql first)"); return; }
+  const union = (await q(`select ra.school_id from role_assignment ra join app_user u on u.id = ra.person_id
+                           where u.email = 'selector.kzn@example.invalid' and ra.role = 'unionselector' and ra.active`))[0]?.school_id;
+  const tag = (id) => (id === WES ? "WES" : id === KEA ? "KEA" : id === union ? "UNION" : id ?? "none");
+  const session = async (t) => (await call("/api/session", { token: t })).body;
+  const roles = async (t) => ((await session(t))?.assignments ?? [])
+    .map((a) => `${a.role}@${tag(a.school)}${a.team ? "/" + a.team : ""}${a.fixture ? "/fixture" : ""}`).sort();
+
+  const who = {};
+  const people = ["sportsadmin.wes", "sportsadmin.kea", "finance.wes", "sponsorship.wes", "analyst.wes", "fitness.wes",
+                  "facilities.wes", "media.wes", "spectator.wes", "spectator", "scout.wes", "selector.kzn", "join.wes",
+                  "coach.wes.2xi", "official.wes", "registrar.wes"];
+  group("Every new account signs in by email, the code left blank");
+  for (const e of people) { who[e] = await login(`${e}@example.invalid`); ok(`${e} signs in`, !!who[e]); }
+
+  group("Each holds its role at its school (GET /api/session)");
+  const expect = {
+    "sportsadmin.wes": ["sportsadmin@WES"], "sportsadmin.kea": ["sportsadmin@KEA"], "finance.wes": ["finance@WES"],
+    "sponsorship.wes": ["sponsorship@WES"], "analyst.wes": ["analyst@WES"], "fitness.wes": ["fitness@WES"],
+    "facilities.wes": ["facilities@WES"], "media.wes": ["media@WES"], "spectator.wes": ["spectator@WES"],
+    "spectator": ["spectator@WES"], "scout.wes": ["scout@WES"],
+    "selector.kzn": ["spectator@WES", "unionselector@UNION"], "join.wes": [],
+  };
+  for (const [e, want] of Object.entries(expect)) {
+    const got = await roles(who[e]);
+    ok(`${e}: ${want.join(", ") || "no role yet"}`, JSON.stringify(got) === JSON.stringify(want), got.join(", "));
+  }
+  const c2 = await roles(who["coach.wes.2xi"]);
+  ok("coach.wes.2xi: coach of the 2XI, and a granted enquiry at WES", c2.includes("coach@WES/2XI") && c2.includes("enquiry@WES"), c2.join(", "));
+  const fin = (await q(`select m.id from match m join match_official mo on mo.match_id = m.id and mo.duty = 'umpire' and not mo.withdrawn
+                         join app_user u on u.id = mo.person_id and u.email = 'official.wes@example.invalid'
+                        where m.school_id = $1 and m.away_school_id = $2 and m.status = 'complete' limit 1`, [WES, KEA]))[0]?.id;
+  const of = ((await session(who["official.wes"]))?.assignments ?? []);
+  ok(`official.wes: umpire on a finished WES v KEA fixture, linked to his account (${fin ? "found" : "no finished fixture"})`,
+     !!fin && of.some((a) => a.role === "official" && a.fixture === fin), of.map((a) => a.role + (a.fixture ? "/fixture" : "")).join(", "));
+  const scored = fin ? (await q(`select count(*)::int n from ball_event b join app_user u on u.id = b.scorer_user_id
+                                  where b.match_id = $1 and u.email = 'official.wes@example.invalid'`, [fin]))[0].n : -1;
+  ok(`...and he scored no ball of it (${scored})`, scored === 0);
+
+  group("The home's first read opens for each, and reaches no further");
+  const read = async (t, r) => { const x = await call(`/api/read/${r}`, { token: t }); return { status: x.status, rows: x.body?.rows ?? [] }; };
+  const wesN = await playersAt(WES), keaN = await playersAt(KEA);
+  const sa = await read(who["sportsadmin.wes"], "players");
+  ok(`sportsadmin.wes reads Westville's roll (${sa.rows.length} of ${wesN}), no Kearsney boy`,
+     sa.rows.filter((r) => r.school_id === WES).length === wesN && sa.rows.every((r) => r.school_id !== KEA));
+  const sk = await read(who["sportsadmin.kea"], "players");
+  ok(`sportsadmin.kea reads Kearsney's roll (${sk.rows.length} of ${keaN}), no Westville boy`,
+     sk.rows.length === keaN && sk.rows.every((r) => r.school_id === KEA));
+  const all = await fixturesBy(null);
+  const sm = (await read(who["sportsadmin.wes"], "matches")).rows.filter((m) => m.school_id === WES && m.away_school_id === KEA);
+  ok(`sportsadmin.wes sees every WES v KEA fixture (${sm.length} of ${all})`, sm.length === all);
+  for (const [e, r] of [["finance.wes", "users"], ["sponsorship.wes", "sponsorships"], ["analyst.wes", "matches"],
+                        ["fitness.wes", "workload"], ["facilities.wes", "grounds"], ["media.wes", "news"],
+                        ["spectator.wes", "matches"], ["spectator", "matches"], ["scout.wes", "scouting_candidates"],
+                        ["selector.kzn", "passport_union_list"]]) {
+    const x = await read(who[e], r);
+    ok(`${e}: /api/read/${r} answers (${x.status}, ${x.rows.length} rows)`, x.status === 200, x.status);
+  }
+  for (const e of ["spectator.wes", "spectator", "selector.kzn", "finance.wes", "sponsorship.wes", "facilities.wes", "scout.wes"]) {
+    const x = await read(who[e], "players");
+    ok(`${e} reads no boy's row (${x.status}, ${x.rows.length})`, x.rows.length === 0);
+  }
+  const fw = await read(who["fitness.wes"], "players");
+  ok(`fitness.wes reads Westville's roll (${fw.rows.length}), no Kearsney boy`, fw.rows.length > 0 && fw.rows.every((r) => r.school_id === WES));
+  const spm = (await read(who["spectator"], "matches")).rows.filter((m) => m.school_id === WES && m.away_school_id === KEA);
+  ok(`spectator@ follows Westville's fixtures (${spm.length} of ${all})`, spm.length === all);
+
+  group("The enquiry: one named boy, for the coach who asked");
+  const boy = (await q(`select p.id from player p where p.school_id = $1 and p.team_code = '1XI' and p.squad_no = 12
+                         and p.id::text like 'de300000-0000-4000-8000-%'`, [WES]))[0]?.id;
+  const c2p = (await read(who["coach.wes.2xi"], "players")).rows;
+  const theBoy = c2p.find((r) => r.id === boy);
+  ok("coach.wes.2xi reads the 1XI boy he asked about, with a fitness word", !!theBoy && theBoy.fitness != null);
+  ok("...and no other 1XI boy's fitness word", c2p.filter((r) => r.team_code === "1XI" && r.id !== boy && r.fitness != null).length === 0);
+
+  group("No school yet: the joiner's request waits in the Westville office's queue");
+  const mine = (await read(who["join.wes"], "role_requests")).rows;
+  ok(`join.wes reads his own request: scorer at Westville, pending (${mine.length})`,
+     mine.length === 1 && mine[0].role === "scorer" && mine[0].school_id === WES && mine[0].state === "pending");
+  const jp = await read(who["join.wes"], "players");
+  ok(`...and reads no boy (${jp.status}, ${jp.rows.length})`, jp.rows.length === 0);
+  const queue = (await read(who["registrar.wes"], "role_requests")).rows.filter((r) => r.email === "join.wes@example.invalid");
+  ok("registrar.wes has it in the queue, his to grant", queue.length === 1 && queue[0].state === "pending" && queue[0].decidable === true);
+
+  group("Every account holds a live role at a school, but the platform's three and the joiner");
+  const none = (await q(`select u.email from app_user u
+                          where not exists (select 1 from role_assignment ra join school s on s.id = ra.school_id and s.kind = 'school'
+                                             where ra.person_id = u.id and ra.active
+                                               and (ra.valid_until is null or ra.valid_until >= current_date))
+                          order by u.email`)).map((r) => r.email);
+  const want = ["join.wes@example.invalid", "league@example.invalid", "owner@example.invalid", "platform@example.invalid"];
+  ok(`no live school role: ${none.join(", ")}`, JSON.stringify(none) === JSON.stringify(want), none.join(", "));
 }
 
 async function browserCheck() {
