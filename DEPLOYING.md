@@ -3252,7 +3252,7 @@ coaches).
   and production behaves exactly as today. The demo turns it on for one
   school (a `feature_grant` row, with a note).
 
-Its proof is db/99 §155; its walk is `smoke-browser-check-book`.
+Its proof is db/99 §158; its walk is `smoke-browser-check-book`.
 
 To paste:
 
