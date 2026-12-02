@@ -188,6 +188,5 @@ export function triggerBetween(before, after) {
   return null;
 }
 
-// The server's doors, in their own module so a page that only offers the
-// door (the match page) never pulls the outbox into its chunk.
-export { checkBookState, openCheckBook, checkBookOvers, settleOver, checkBookSides } from "./checkBookApi.js";
+// The server's doors are lib/checkBookApi.js, in their own module so a page
+// that only offers the door (the match page) never pulls the outbox in.

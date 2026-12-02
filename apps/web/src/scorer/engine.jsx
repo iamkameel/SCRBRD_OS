@@ -53,7 +53,8 @@ import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
-import { CheckBookSync, checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver, checkLine, differences, triggerBetween } from "../lib/checkBook.js";
+import { CheckBookSync, checkLine, differences, triggerBetween } from "../lib/checkBook.js";
+import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
 import { CheckBookLine, ConferCard } from "./checkBook.jsx";
 import { TossSheet } from "./toss.jsx";
 import { areaWords } from "./field.js";
