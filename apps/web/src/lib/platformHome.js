@@ -79,8 +79,11 @@ export function healthRows(h) {
  * school, which role borrowed. `roleLabel` turns a role key into its word.
  * @param {{ mine?: boolean, schoolName?: string | null, role: string }} s  @param {(r: string) => string} roleLabel
  */
-export const supportWho = (s, roleLabel) =>
-  `${s.mine ? "You" : "Another SCRBRD account"} at ${s.schoolName ?? "a school"}, as ${roleLabel(s.role)}`;
+export const supportWho = (s, roleLabel) => {
+  const who = s.mine ? "You" : "Another SCRBRD account";
+  const where = s.schoolName ?? "a school";
+  return `${who} at ${where}, as ${roleLabel(s.role)}`;
+};
 
 /** Only the sessions that are live, soonest to end first. @param {any[]} rows */
 export const liveSessions = (rows) =>
@@ -100,7 +103,8 @@ export function featuresWords(rows) {
   const n = rows.length;
   if (n === 0) return "No switch is on record.";
   const on = rows.filter((r) => r.enabled === true).length;
-  return `${n} ${n === 1 ? "switch" : "switches"}: ${on} on by default for every school, ${n - on} off.`;
+  const noun = n === 1 ? "switch" : "switches";
+  return `${n} ${noun}: ${on} on by default for every school, ${n - on} off.`;
 }
 
 /** What the features section cannot show yet. */
@@ -118,7 +122,8 @@ export function dlsWords(tables) {
   const head = pub.length
     ? pub.map((t) => `Version ${t.version} is published: ${t.title}.`).join(" ")
     : "No DLS table is published. The pad asks the umpires for every figure.";
-  return drafts ? `${head} ${drafts} ${drafts === 1 ? "draft is" : "drafts are"} waiting to be published.` : head;
+  const waiting = drafts === 1 ? "draft is" : "drafts are";
+  return drafts ? `${head} ${drafts} ${waiting} waiting to be published.` : head;
 }
 
 /**

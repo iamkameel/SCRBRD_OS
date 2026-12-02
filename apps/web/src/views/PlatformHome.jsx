@@ -37,6 +37,10 @@ import {
 //  Floors: 12px text, 44px targets, no motion of its own.
 // ══════════════════════════════════════════════════════
 
+// Said when nobody is waiting (the requests panel's own words as a section, SchoolRequestsView). A binding of the
+// prop's own name, so the import check reads the attribute as the name it is.
+const emptyWords = "Nobody is waiting for a school to be added.";
+
 const SUB = () => ({ fontFamily: D.body, fontSize: "12px", color: D.textMuted, lineHeight: 1.5 });
 const TONE = () => ({ good: textOn(D.emerald), bad: textOn(D.rose), quiet: D.textSecondary });
 
@@ -270,7 +274,7 @@ export function PlatformHome({ role, onNav }) {
         : <Quiet key={s.key} k={s.key} title={s.title} line="Sign in to the live platform to see support sessions."/>;
       case "schools":  return <Part key={s.key} k={s.key} title={s.title}><Schools/></Part>;
       case "features": return <Part key={s.key} k={s.key} title={s.title}><Features reach={reach} onNav={onNav}/></Part>;
-      case "requests": return <Part key={s.key} k={s.key} title={s.title}><SchoolRequestsPanel emptyWords="Nobody is waiting for a school to be added."/></Part>;
+      case "requests": return <Part key={s.key} k={s.key} title={s.title}><SchoolRequestsPanel emptyWords={emptyWords}/></Part>;
       case "dls":      return <Part key={s.key} k={s.key} title={s.title}><Dls onNav={onNav}/></Part>;
       case "roadmap":  return (
         <Part key={s.key} k={s.key} title={s.title}>
