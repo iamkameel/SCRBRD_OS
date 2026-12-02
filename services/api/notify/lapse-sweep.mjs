@@ -23,8 +23,8 @@ export const SWEEP_EVERY_MS = 60 * 60 * 1000;
 /**
  * Start the sweep: once now, then every `everyMs`. Returns stop().
  * @param {{ query: (text: string) => Promise<{ rows: any[] }> }} pool  the application's pool (scrbrd_app)
- * @param {{ everyMs?: number, log?: (msg: string) => void, setInterval?: typeof globalThis.setInterval,
- *           clearInterval?: typeof globalThis.clearInterval }} [opts]
+ * @param {{ everyMs?: number, log?: (msg: string) => void,
+ *           setInterval?: (fn: () => unknown, ms: number) => any, clearInterval?: (timer: any) => void }} [opts]
  */
 export function startLapseSweep(pool, opts = {}) {
   const everyMs = opts.everyMs ?? SWEEP_EVERY_MS;

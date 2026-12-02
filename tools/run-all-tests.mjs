@@ -343,6 +343,8 @@ const SUITES = [
   // Ending a role (SCRBRD-132 C1, db/77): EndRoleButton asks for the reason,
   // posts, shows refusals in the route's words; every code db/77 answers has them.
   ["end-role", "apps/web/test/end-role.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // db/178 (PLATFORM_CONTROLS slice 1): a reason for every switch, a grant's end date.
+  ["module-switch", "apps/web/test/module-switch.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["decide-words", "apps/web/test/decide-words.test.mjs"],
   // Q22 (db/158): "Ask SCRBRD to add my school": every refusal's status and
   // words, one job list, the note's three fields, and where the screens draw it.
@@ -493,6 +495,8 @@ const SUITES = [
   // publish and push routes closed (410), the one-tap report, every push a
   // pointer, an expired notice never sent.
   ["push-api", "services/api/notify/push-api.test.mjs"],
+  // db/178 (PLATFORM_CONTROLS slice 1): the lapse notices' hourly sweep.
+  ["lapse-sweep", "services/api/notify/lapse-sweep.test.mjs"],
   // Notifications S2 (D9, D11): a post's urgency is never high; withdrawing
   // one asks news_post_withdraw() (db/91).
   ["news-api", "services/api/write/news-api.test.mjs"],

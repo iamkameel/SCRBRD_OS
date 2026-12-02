@@ -442,4 +442,4 @@ function HideFromPerson({ module, role, schoolId, onClose, onDone }) {
   );
 }
 
-export { ModulesView };
+export { ModulesView, SwitchSheet };
