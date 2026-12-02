@@ -3169,7 +3169,7 @@ slice 4 of §12 (D6, D7, D8, D10, Q4, Q9; Kameel, 7 Oct and 2 Dec 2026).
   but to the office, his live guardians and himself.
 
 No existing row is changed; no boy has a departure. Its proof is db/99 §155;
-its walk is `smoke-roster`.
+its walks are `smoke-roster` and `smoke-browser-cleanup`.
 
 To paste:
 
@@ -3187,7 +3187,7 @@ To paste:
   each policy created only when missing, the triggers `CREATE OR REPLACE`.
   Nothing is dropped.
 
-Not pasted yet. Hash: `sha256 PENDING`.
+Not pasted yet. Hash: `sha256 c069ce967848b7463c92c7f05dd8d705457a7ad848db5f2e7ec5450ebc3312f5`.
 <!-- ── end db/180 ── -->
 
 ### 5 · Cloud Run, the first time

@@ -54966,7 +54966,15 @@ $m130$;
   --             write; the doors the application's, the triggers nobody's,
   --             every definer pinned, nothing to PUBLIC or a managed host's
   --             roles; the seven restrictive cuts; the refusal fires second
-  -- Broken by hand (2 Dec 2026): see the report beside this branch.
+  -- Broken by hand (2 Dec 2026), each went red for its own reason:
+  --   the squad trigger answering NEW whatever        → (leave, 6) red: selecting him answers ok
+  --   the cut's exception without reader_linked_to()  → (leave, Q9) red: his mother reads injury:0
+  --   development_note's cut dropped                  → (leave, Q9) red: the principal reads note:1
+  --   the note in the application's column grant      → (leave, reads) red: the note as a column answers ok 1
+  --   thirty days back tested as thirty-one           → (dates) red: 31 days back is taken
+  --   the sheets left as they were                    → (leave, 6) red: the next sheet still names him
+  --   the departure read under audit.read as well     → (leave, reads) red: the principal reads 1 row
+  --   the role end finding none of his accounts       → (who) red: no role ending is written
   PERFORM _v180_case('who');
   PERFORM _v180_case('dates');
   PERFORM _v180_case('leave');
