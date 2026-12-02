@@ -71,7 +71,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * A leaving request, made ready for player_leave(), or why not. Pure, so the
  * rule is tested alone.
  * @param {any} b  the request body, unvalidated
- * @returns {{ ok: true, leftOn: string, kind: string, toSchoolId: string|null, note: string|null, publicNameOff: boolean }
+ * @returns {{ ok: true, leftOn: string, kind: string, toSchoolId: string|null, note: string|null, publicNameOff: boolean, tellParents: boolean }
  *         | { ok: false, reason: string }}
  */
 export function leaveRequest(b) {
@@ -88,7 +88,11 @@ export function leaveRequest(b) {
   const note = String(body.note ?? "").trim();
   if (note.length > NOTE_MAX) return { ok: false, reason: "note_too_long" };
   if (body.publicNameOff != null && typeof body.publicNameOff !== "boolean") return { ok: false, reason: "public_name_off_invalid" };
-  return { ok: true, leftOn, kind, toSchoolId: to, note: note || null, publicNameOff: body.publicNameOff === true };
+  // The office's choice (Kameel, 2 Dec 2026): his parents are told through
+  // the app unless the office says it will tell them itself.
+  if (body.tellParents != null && typeof body.tellParents !== "boolean") return { ok: false, reason: "tell_parents_invalid" };
+  return { ok: true, leftOn, kind, toSchoolId: to, note: note || null, publicNameOff: body.publicNameOff === true,
+           tellParents: body.tellParents !== false };
 }
 
 /**
@@ -114,7 +118,7 @@ export function returnRequest(b) {
 export function leaveStatus(reason) {
   if (reason === "not_signed_in") return 401;
   if (reason === "not_permitted" || reason === "public_name_not_permitted") return 403;
-  if (reason === "already_left" || reason === "not_departed") return 409;
+  if (reason === "already_left" || reason === "not_departed" || reason === "scoring_now") return 409;
   return 422;
 }
 
@@ -215,7 +219,29 @@ export function rosterRoutes({ pool, secret, onChange }) {
       }
     },
 
-    // POST /api/players/:id/leave { leftOn, kind, toSchoolId?, note?, publicNameOff? }
+    // GET /api/players/:id/leave-preview
+    //
+    // What the leaving sheet says before the tap (db/180
+    // player_leave_preview()): the roles of his that will end, whether he is
+    // scoring a live match now, whether the public-pages tick can be
+    // offered, whether a school's yes for his own sign-in ends. The office's
+    // alone; anyone else, and an id that is nobody's, is not_permitted.
+    preview: async (req, res) => {
+      const id = String(req.params.id ?? "");
+      if (!UUID.test(id)) return res.status(403).json({ error: "not_permitted" });
+      try {
+        const p = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
+          `select player_leave_preview($1::uuid) as p`, [id])).rows[0]?.p);
+        if (!p) return res.status(403).json({ error: "not_permitted" });
+        res.json({ playerId: id, roles: Array.isArray(p.roles) ? p.roles : [], scoringNow: p.scoringNow === true,
+                   publicNameTick: String(p.publicNameTick ?? "not_permitted"), signinYesEnds: p.signinYesEnds === true });
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // POST /api/players/:id/leave { leftOn, kind, toSchoolId?, note?, publicNameOff?, tellParents? }
     //
     // The office records that he has left (db/180 player_leave(), D7): his
     // memberships closed, his side cleared, his selection refused, his
@@ -230,9 +256,9 @@ export function rosterRoutes({ pool, secret, onChange }) {
       if (!v.ok) return res.status(v.reason === "to_school_unknown" ? 422 : 400).json({ error: v.reason });
       try {
         const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
-          `select ok, reason, departure_id from player_leave($1::uuid, $2::date, $3, $4::uuid, $5, $6)`,
-          [id, v.leftOn, v.kind, v.toSchoolId, v.note, v.publicNameOff])).rows[0]);
-        if (!r?.ok) return res.status(leaveStatus(r?.reason ?? "")).json({ error: r?.reason ?? "refused" });
+          `select ok, reason, departure_id, detail from player_leave($1::uuid, $2::date, $3, $4::uuid, $5, $6, $7)`,
+          [id, v.leftOn, v.kind, v.toSchoolId, v.note, v.publicNameOff, v.tellParents])).rows[0]);
+        if (!r?.ok) return res.status(leaveStatus(r?.reason ?? "")).json({ error: r?.reason ?? "refused", ...(r?.detail ? { detail: r.detail } : {}) });
         if (v.publicNameOff) onChange?.({ k: "player", id });
         res.json({ ok: true, playerId: id, departureId: r.departure_id, leftOn: v.leftOn });
       } catch (/** @type {any} */ e) {
@@ -252,8 +278,8 @@ export function rosterRoutes({ pool, secret, onChange }) {
       if (!v.ok) return res.status(400).json({ error: v.reason });
       try {
         const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
-          `select ok, reason from player_return($1::uuid, $2::date, $3)`, [id, v.joinedOn, v.teamCode])).rows[0]);
-        if (!r?.ok) return res.status(leaveStatus(r?.reason ?? "")).json({ error: r?.reason ?? "refused" });
+          `select ok, reason, detail from player_return($1::uuid, $2::date, $3)`, [id, v.joinedOn, v.teamCode])).rows[0]);
+        if (!r?.ok) return res.status(leaveStatus(r?.reason ?? "")).json({ error: r?.reason ?? "refused", ...(r?.detail ? { detail: r.detail } : {}) });
         res.json({ ok: true, playerId: id, teamCode: v.teamCode, joinedOn: v.joinedOn });
       } catch (/** @type {any} */ e) {
         const status = e.code === "42501" ? 403 : (e.status || 500);

@@ -42,6 +42,9 @@ export const LEAVE_SAY = Object.freeze({
   to_school_unknown: "That is not a school on SCRBRD.",
   note_too_long: "Keep the note to 300 characters.",
   public_name_off_invalid: "The public pages tick was not understood.",
+  public_name_off_not_possible: "His name on public pages cannot be taken off here: from 18 it is his own to change, and with no parent linked there is nobody's answer to record.",
+  tell_parents_invalid: "The tick about telling his parents was not understood.",
+  scoring_now: "He is scoring a match that is live now. Record his leaving once that match is over.",
   left_before_joining: "He joined his side after that day. Choose a later day.",
   joined_on_required: "Give the day he came back.",
   joined_on_invalid: "That day is not a date.",
@@ -55,7 +58,8 @@ export const LEAVE_SAY = Object.freeze({
 
 /** The words for a refusal (an api() error), or the server's own detail. */
 export const leaveRefusal = (/** @type {any} */ e) =>
-  LEAVE_SAY[/** @type {keyof typeof LEAVE_SAY} */ (e?.code)] || (typeof e?.code === "string" && e.code.startsWith("public_name_")
+  (e?.code === "refused" && e?.detail ? `${e.detail} Nothing was changed.` : "")
+  || LEAVE_SAY[/** @type {keyof typeof LEAVE_SAY} */ (e?.code)] || (typeof e?.code === "string" && e.code.startsWith("public_name_")
     ? "His name could not be taken off public pages, so nothing was recorded."
     : e?.detail || LEAVE_SAY.refused);
 
@@ -73,14 +77,33 @@ export const daysBefore = (/** @type {string} */ iso, /** @type {number} */ n) =
 
 /**
  * What recording a leaving does, said before the tap (D7): one sentence each.
+ * `opts` is the sheet's preview and ticks: whether his parents are told
+ * through the app, and whether a school's yes for his own sign-in ends.
  * @param {string} name
+ * @param {{ tellParents?: boolean, signinYesEnds?: boolean }} [opts]
  */
-export function leavingSays(name) {
+export function leavingSays(name, { tellParents = true, signinYesEnds = false } = {}) {
   return [
-    `${name} comes off his side's list, and nobody can pick him for a fixture after that day.`,
+    `${name} comes off his side's list, and nobody can pick him for a fixture from that day on.`,
     "His coaches stop seeing his injuries, notes, ratings and load.",
     "His seats on lifts to later fixtures are withdrawn, and whoever asked for them is told.",
-    "His parents keep their link to his record until his 18th birthday (if he is 18 already, it ends on the day he left), and are told he has left. The reason and your note are not shown to them or to any coach.",
+    "His parents keep their link to his record until his 18th birthday (if he is 18 already, it ends on the day he left). "
+      + (tellParents ? "The app tells them he has left." : "The app does not tell them: the office will.")
+      + " The reason and your note are not shown to them or to any coach.",
+    ...(signinYesEnds
+      ? ["The school's permission for his own sign-in ends. Only a parent's own yes in the app lets him keep signing in."]
+      : []),
     "Every match he played stays exactly as it was scored.",
   ];
 }
+
+/** What recording a return does, said before the tap. */
+export const returnSays = Object.freeze([
+  "His record is the same one: nothing was lost when he left. His parents' links to him open again where they ran to his 18th birthday.",
+  "His pupil role is given back on his new side. Any other role he held at the school, a scorer's say, is not: grant it again if it is wanted.",
+  "If he is under 18, he needs a new yes for his own sign-in: a parent's in the app, or the office's from a signed form. The old one does not come back.",
+]);
+
+/** A role that will end, in words: "Player (U15A)". */
+export const roleEndWords = (/** @type {{ words?: string, role?: string, team?: string|null }} */ r) =>
+  `${r?.words || r?.role || "A role"}${r?.team ? ` (${r.team})` : ""}`;

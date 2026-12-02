@@ -39,6 +39,7 @@
  *   POST /api/training/:id/plan                   a session's plan from the drill library (db/105)
  *   POST /api/training/:id/attendance             a session's register; never `injured` (db/105)
  *   POST /api/players/:id/leave · /return          the office records that a pupil left, or came back (db/180)
+ *   GET  /api/players/:id/leave-preview            what the leaving sheet says before the tap (db/180)
  *   POST /api/players/:id/access-request          ask that player's coach for access
  *   POST /api/players/:id/guardians/:link/revoke { kind, reason }   the office ends one guardian link, saying how and why (db/109)
  *   POST /api/access-requests/:id/decide          answer such a request
@@ -855,6 +856,7 @@ const PLAYER_ROUTES = [
   // D7): the office's two doors, player_leave() and player_return().
   [/^\/api\/players\/([^/]+)\/leave$/,          "POST", roster.leave],
   [/^\/api\/players\/([^/]+)\/return$/,         "POST", roster.return],
+  [/^\/api\/players\/([^/]+)\/leave-preview$/,  "GET",  roster.preview],
   // The one door back from a NULL date of birth. Refuses whenever born is
   // already set — see dob-capture-api.mjs for why that is the WHERE clause
   // rather than a check here.

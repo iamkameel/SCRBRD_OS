@@ -1232,6 +1232,7 @@ function asDeparture(r) {
   return { id: r.id, playerId: r.player_id, school: r.school_id, fullName: r.full_name,
            leftOn: d(r.left_on), kind: r.kind, toSchoolId: r.to_school_id ?? null,
            toSchoolName: r.to_school_name ?? null, publicNameOff: r.public_name_off === true,
+           parentsTold: r.parents_told !== false,
            note: r.note ?? null, live: true };
 }
 

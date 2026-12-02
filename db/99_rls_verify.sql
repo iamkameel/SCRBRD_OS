@@ -21834,6 +21834,98 @@ CREATE OR REPLACE FUNCTION _v180_notices_read(p_boy uuid) RETURNS text AS $$
      AND n.subject_id IN (SELECT d.id FROM _v180_departure_ids(p_boy) d(id))
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 
+-- Is a yes for his own sign-in in force (db/169), past row security.
+CREATE OR REPLACE FUNCTION _v180_signin(p_boy uuid) RETURNS boolean AS $$
+  SELECT pupil_signin_in_force(p_boy)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The school's yes for his own sign-in: the office's tick, the form on file.
+CREATE OR REPLACE FUNCTION _v180_school_yes(p_boy uuid) RETURNS void AS $$
+  INSERT INTO pupil_signin_consent (player_id, answer, how, school_id, form_on_file, given_by_name)
+  VALUES (p_boy, 'yes', 'office', '11111111-1111-1111-1111-111111111111', true, 'V180 Office')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A Hilton boy on no side (no membership record at all), 14.
+CREATE OR REPLACE FUNCTION _v180_sideless(p_tag text) RETURNS uuid AS $$
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES ('11111111-1111-1111-1111-111111111111', NULL, 'Thabo Nkosi ' || initcap(p_tag), 'Nkosi', 182, 'batter',
+          (sa_today() - interval '14 years' - interval '30 days')::date)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A school administrator at Hilton under a live support session, and one who
+-- also holds a platform-wide role: neither is the office.
+CREATE OR REPLACE FUNCTION _v180_support(p_tag text) RETURNS uuid AS $$
+DECLARE u uuid; a uuid;
+BEGIN
+  u := _v180_person(p_tag, 'schooladmin', '11111111-1111-1111-1111-111111111111', NULL);
+  UPDATE role_assignment SET expires_at = now() + interval '1 hour' WHERE person_id = u RETURNING id INTO a;
+  INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at)
+  VALUES (u, '11111111-1111-1111-1111-111111111111', 'schooladmin', 'Verify 155: a support hour at the school', a,
+          now() + interval '1 hour');
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v180_two_hats(p_tag text) RETURNS uuid AS $$
+DECLARE u uuid;
+BEGIN
+  u := _v180_person(p_tag, 'schooladmin', '11111111-1111-1111-1111-111111111111', NULL);
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (u, 'platformadmin', NULL);
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A Hilton match live now, its scoring token held by p_scorer: its id.
+CREATE OR REPLACE FUNCTION _v180_live(p_team text, p_scorer uuid) RETURNS uuid AS $$
+DECLARE m uuid;
+BEGIN
+  INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'V180 live XI', now() - interval '1 hour', 'T20', 20, 'live')
+  RETURNING id INTO m;
+  INSERT INTO scoring_session (match_id, school_id, state, holder_user_id, holder_device, lease_until)
+  VALUES (m, '11111111-1111-1111-1111-111111111111', 'active', p_scorer, 'v180-pad', now() + interval '1 hour');
+  RETURN m;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A Hilton fixture for p_team at one minute to midnight in Johannesburg today.
+CREATE OR REPLACE FUNCTION _v180_tonight(p_team text, p_tag text) RETURNS uuid AS $$
+  INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'V180 ' || p_tag || ' XI',
+          (sa_today()::timestamp + time '23:59') AT TIME ZONE 'Africa/Johannesburg', 'T20', 20, 'scheduled')
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His account disabled (p_unlink false), or found not to be him: unlinked
+-- from his roster row and his own record ended (p_unlink true).
+CREATE OR REPLACE FUNCTION _v180_account_off(p_user uuid, p_unlink boolean) RETURNS void AS $$
+BEGIN
+  IF p_unlink THEN
+    UPDATE app_user SET player_id = NULL WHERE id = p_user;
+    UPDATE role_assignment SET active = false WHERE person_id = p_user AND role = 'selfaccess';
+  ELSE
+    UPDATE app_user SET active = false WHERE id = p_user;
+  END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A school-wide role at Hilton for a person, as the owner.
+CREATE OR REPLACE FUNCTION _v180_grant(p_user uuid, p_role text) RETURNS void AS $$
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (p_user, p_role, '11111111-1111-1111-1111-111111111111')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The live match over: complete, its token back to idle.
+CREATE OR REPLACE FUNCTION _v180_match_over(p_match uuid) RETURNS void AS $$
+BEGIN
+  UPDATE scoring_session SET state = 'idle', holder_user_id = NULL, holder_device = NULL, lease_until = NULL WHERE match_id = p_match;
+  UPDATE match SET status = 'complete' WHERE id = p_match;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The office's choice on a boy's departure, past row security.
+CREATE OR REPLACE FUNCTION _v180_parents_told(p_boy uuid) RETURNS boolean AS $$
+  SELECT d.parents_told FROM player_departure d WHERE d.player_id = p_boy ORDER BY d.recorded_at DESC LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- How many of a person's role endings carry this reason, past row security.
+CREATE OR REPLACE FUNCTION _v180_endings(p_person uuid, p_reason text) RETURNS bigint AS $$
+  SELECT count(*) FROM role_assignment_ending e WHERE e.person_id = p_person AND e.reason = p_reason
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Whether the departure records that his name came off public pages.
+CREATE OR REPLACE FUNCTION _v180_public_name_off(p_boy uuid) RETURNS boolean AS $$
+  SELECT d.public_name_off FROM player_departure d WHERE d.player_id = p_boy ORDER BY d.recorded_at DESC LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A person's live roles, past row security: "role[:side]" in order.
+CREATE OR REPLACE FUNCTION _v180_roles(p_person uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(a.role || coalesce(':' || a.team_code, ''), ',' ORDER BY a.role, a.team_code), '')
+    FROM role_assignment a WHERE a.person_id = p_person AND a.active
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- One case of section 155, run as scrbrd_app (an invoker) under each
 -- person's session.
 CREATE OR REPLACE FUNCTION _v180_case(p_case text) RETURNS void AS $$
@@ -21841,7 +21933,7 @@ DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
   WES uuid := '22222222-2222-2222-2222-222222222222';
   z jsonb; f jsonb; r record; got text; v text; was text; n bigint; who text; k text;
-  b uuid; dep uuid; D date := sa_today() - 2;
+  b uuid; b2 uuid; dep uuid; fm uuid; ft uuid; z2 jsonb; D date := sa_today() - 2;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
 
@@ -21851,16 +21943,25 @@ BEGIN
     -- the DSO, the boy himself, the principal, the physio and another
     -- school's office are refused, and learn nothing; the sports
     -- administrator, who may not end a role through db/77, records it.
+    -- Nor is the office anybody holding a platform-wide role (the
+    -- superadmin, a school administrator who is also a platform
+    -- administrator) or anybody under a support session at the school
+    -- (Kameel, 2 Dec 2026): refused at every door, and after the leaving
+    -- they read no departure, no note, no standing, and none of the record
+    -- the cut keeps for the office.
     z := _v180_stage('who', 14, 'U15A'); b := (z->>'b')::uuid;
+    z := z || jsonb_build_object('plat', _v180_person('who.plat', 'superadmin', NULL, NULL),
+                                 'sup', _v180_support('who.sup'), 'hats', _v180_two_hats('who.hats'));
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
     PERFORM _assert(NOT r.ok AND r.reason = 'not_signed_in', format('§155 (who): nobody signed in answers %s', r.reason));
-    FOREACH k IN ARRAY ARRAY['coach', 'g', 'dso', 'u', 'prin', 'med', 'wes', 'coach14'] LOOP
+    FOREACH k IN ARRAY ARRAY['coach', 'g', 'dso', 'u', 'prin', 'med', 'wes', 'coach14', 'plat', 'sup', 'hats'] LOOP
       PERFORM _as((z->>k)::uuid);
       SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
       PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted' AND r.departure_id IS NULL,
                       format('§155 (who): %s answers %s', k, r.reason));
       SELECT * INTO r FROM player_return(b, sa_today(), 'U15A');
       PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§155 (who): %s''s return answers %s', k, r.reason));
+      PERFORM _assert(player_leave_preview(b) IS NULL, format('§155 (who): %s reads the leaving sheet''s preview', k));
     END LOOP;
     -- An id that is nobody's answers as a stranger's boy does.
     PERFORM _as((z->>'office')::uuid);
@@ -21870,14 +21971,28 @@ BEGIN
     f := _v180_facts(z);
     PERFORM _assert((f->>'departures')::int = 0 AND f->>'team' = 'U15A', format('§155 (who): a refusal wrote something: %s', f));
     PERFORM _as((z->>'sports')::uuid);
+    PERFORM _assert(player_leave_preview(b)->>'publicNameTick' = 'not_permitted',
+                    format('§155 (who): the sports administrator is offered the tick: %s', player_leave_preview(b)));
     SELECT * INTO r FROM player_leave(b, D, 'finished', NULL, NULL, false);
     PERFORM _assert(r.ok AND r.departure_id IS NOT NULL, format('§155 (who): the sports administrator answers %s', r.reason));
+    dep := r.departure_id;
     PERFORM set_config('app.user_id', '', true);
     f := _v180_facts(z);
     PERFORM _assert(f->>'open_departure' LIKE 'finished|' || D || '|' || (z->>'sports') || '|',
                     format('§155 (who): the departure reads %s', f->>'open_departure'));
-    PERFORM _assert(f->>'ending' = 'left the school on ' || to_char(D, 'FMDD FMMonth YYYY') || ' (finished)|' || (z->>'sports'),
+    -- The role's ending names the day, never the kind: audit.read reads it.
+    PERFORM _assert(f->>'ending' = 'left the school on ' || to_char(D, 'FMDD FMMonth YYYY') || '|' || (z->>'sports'),
                     format('§155 (who): the role''s ending reads %s', f->>'ending'));
+    FOREACH k IN ARRAY ARRAY['plat', 'sup', 'hats'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      n := (SELECT count(*) FROM player_departure d WHERE d.player_id = b);
+      PERFORM _assert(n = 0 AND player_departure_note(dep) IS NULL AND player_standing(b) IS NULL,
+                      format('§155 (who): %s reads %s departure row(s), note %s, standing %s', k, n,
+                             coalesce(player_departure_note(dep), 'none'), coalesce(player_standing(b), 'none')));
+      got := _v180_reads(b);
+      PERFORM _assert(got LIKE '%skill:0 target:0 conduct:0 load:0%',
+                      format('§155 (who): after the leaving, %s reads %s', k, got));
+    END LOOP;
 
   ELSIF p_case = 'dates' THEN
     -- (dates) Q4: up to thirty days back, never ahead; the kind from the
@@ -21937,8 +22052,15 @@ BEGIN
       PERFORM _assert(got = r.want, format('§155 (leave): before, %s reads %s, not %s', r.k, got, r.want));
     END LOOP;
     PERFORM set_config('app.user_id', '', true);
+    -- A match yesterday, after the day he will be recorded as leaving, that
+    -- he played: its sheet is what happened, and stays editable.
+    fm := _v180_fixture('U15A', sa_today() - 1, 'leave mid');
+    INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES (fm, b, 'home', 4), (fm, (z->>'b2')::uuid, 'home', 5);
     was := _v180_record(z);
     PERFORM _as((z->>'office')::uuid);
+    PERFORM _assert(player_leave_preview(b) = jsonb_build_object('roles', jsonb_build_array(jsonb_build_object('role', 'player', 'team', 'U15A', 'words', role_words('player'))),
+                                                                 'scoringNow', false, 'publicNameTick', 'ok', 'signinYesEnds', false),
+                    format('§155 (leave): the sheet''s preview reads %s', player_leave_preview(b)));
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, '  Family relocating to Durban; fees settled  ', false);
     PERFORM _assert(r.ok AND r.departure_id IS NOT NULL, format('§155 (leave): the office answers %s', r.reason));
     dep := r.departure_id;
@@ -21961,7 +22083,7 @@ BEGIN
     -- (4) his `player` role ended with db/77's row and notice; selfaccess kept.
     PERFORM _assert(NOT (f->>'player_role')::boolean AND (f->>'player_live')::int = 0 AND (f->>'self_role')::boolean,
                     format('§155 (leave, 4): player %s (live %s), selfaccess %s', f->>'player_role', f->>'player_live', f->>'self_role'));
-    PERFORM _assert(f->>'ending' = 'left the school on ' || to_char(D, 'FMDD FMMonth YYYY') || ' (moved)|' || (z->>'office'),
+    PERFORM _assert(f->>'ending' = 'left the school on ' || to_char(D, 'FMDD FMMonth YYYY') || '|' || (z->>'office'),
                     format('§155 (leave, 4): the ending reads %s', f->>'ending'));
     PERFORM _assert(f->>'ending_notice' = 'A role of yours has ended|Your Player role (U15A) at Hilton College ended on '
                                          || to_char(sa_today(), 'FMDD FMMonth YYYY') || '. If you did not expect this, ask the school office.',
@@ -21975,11 +22097,13 @@ BEGIN
                     AND (f->>'driver_told')::int = 1,
                     format('§155 (leave, 7): his mother was told %s; the driver %s', f->>'seat_told', f->>'driver_told'));
     -- (8) two notices: his mother's, addressed to her; his side's staff's. No kind, no note.
+    -- His side's staff are told which fixture's sheet he came off.
     PERFORM _assert(f->>'notices' = 'team:U15A|system|player.roster.read|Off the U15A list|'
-                                   || 'Rohan Pillay Leave has left the school; he is off the U15A list. ; '
+                                   || 'Rohan Pillay Leave has left the school; he is off the U15A list. He was taken off the team sheet for: '
+                                   || 'V180 leave next XI on ' || to_char(sa_today() + 5, 'FMDD FMMonth') || '. ; '
                                    || (z->>'g') || '|system|news.read|Recorded as having left Hilton College|The school office recorded that '
                                    || 'Rohan Pillay Leave left Hilton College on ' || to_char(D, 'FMDD FMMonth YYYY')
-                                   || '. What you can still see is in Family.',
+                                   || '. His record there stays yours to read.',
                     format('§155 (leave, 8): the notices read %s', f->>'notices'));
     PERFORM _assert(position('moved' IN f->>'notices') = 0 AND position('Durban' IN f->>'notices') = 0
                     AND position('Durban' IN coalesce(f->>'seat_told', '')) = 0,
@@ -22012,9 +22136,26 @@ BEGIN
     PERFORM _assert(got LIKE '23514 player_departed %', format('§155 (leave, 6): putting him back on the next sheet answers %s', got));
     got := _v180_pick((z->>'fp')::uuid, b);
     PERFORM _assert(got = 'ok', format('§155 (leave, 6): the past sheet answers %s', got));
+    -- Yesterday's match, played after the day he left: not withdrawn, and
+    -- his coach may still correct the sheet (the batting order), and save
+    -- the whole sheet again (the squad route withdraws, then re-picks).
+    PERFORM _assert((SELECT NOT q.withdrawn FROM match_squad q WHERE q.match_id = fm AND q.player_id = b),
+                    '§155 (leave, 6): the leaving took him off a sheet of a match already played');
     PERFORM _as((z->>'coach')::uuid);
+    got := _v180_try(format('UPDATE match_squad SET batting_no = 6 WHERE match_id = %L AND player_id = %L', fm, b));
+    PERFORM _assert(got = 'ok 1', format('§155 (leave, 6): his coach correcting a played sheet answers %s', got));
+    got := _v180_try(format('UPDATE match_squad SET withdrawn = true WHERE match_id = %L', fm));
+    PERFORM _assert(got = 'ok 2', format('§155 (leave, 6): his coach clearing a played sheet answers %s', got));
+    got := _v180_try(format('INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES (%L, %L, ''home'', 4) '
+                            'ON CONFLICT (match_id, player_id) DO UPDATE SET withdrawn = false, batting_no = excluded.batting_no', fm, b));
+    PERFORM _assert(got = 'ok 1', format('§155 (leave, 6): his coach saving a played sheet again answers %s', got));
     got := _v180_try(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home'')', z->>'fs', b));
     PERFORM _assert(got = '23514', format('§155 (leave, 6): his old coach''s selection answers %s', got));
+    -- Somebody who may not pick the U15A is refused as the insert policy
+    -- refuses him, and is never told the boy's name or the day he left.
+    PERFORM _as((z->>'coach14')::uuid);
+    got := _v180_try(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home'')', z->>'fs', b));
+    PERFORM _assert(got = '42501', format('§155 (leave, 6): another side''s coach''s selection answers %s', got));
     -- (2) a side only by return: the move route's write is refused.
     PERFORM set_config('app.user_id', '', true);
     got := _v180_move(b, 'U15A');
@@ -22113,24 +22254,39 @@ BEGIN
     SELECT * INTO r FROM player_leave(b, sa_today(), 'other', NULL, NULL, false);
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(r.ok AND (_v180_facts(z)->>'departures')::int = 2, format('§155 (return): leaving again answers %s', r.reason));
+    -- Recorded as leaving today: a fixture later today is on the day he
+    -- left, and is refused too (checked while it is still to come).
+    ft := _v180_tonight('U15A', 'back tonight');
+    IF (sa_today()::timestamp + time '23:59') AT TIME ZONE 'Africa/Johannesburg' > now() THEN
+      got := _v180_pick(ft, b);
+      PERFORM _assert(got LIKE '23514 player_departed %', format('§155 (return): a fixture later on the day he left answers %s', got));
+    END IF;
 
   ELSIF p_case = 'adult' THEN
     -- (adult) A boy of eighteen at school: his mother's link, carried past
-    -- his birthday while he was enrolled (db/62), ends the day he leaves; the
-    -- office's tick records her "no" on the departure form while he is still
-    -- at school; her notice reaches her after her link has ended.
+    -- his birthday while he was enrolled (db/62), ends the day he leaves;
+    -- the public-pages tick is not offered and is refused (his name there is
+    -- his own to change from eighteen), and nothing is recorded; her notice
+    -- reaches her after her link has ended.
     z := _v180_stage('adult', 18, '1XI'); b := (z->>'b')::uuid;
     PERFORM _as((z->>'office')::uuid);
+    PERFORM _assert(player_leave_preview(b)->>'publicNameTick' = 'adult',
+                    format('§155 (adult): the tick is offered: %s', player_leave_preview(b)));
     SELECT * INTO r FROM player_leave(b, sa_today(), 'finished', NULL, NULL, true);
+    PERFORM _assert(NOT r.ok AND r.reason = 'public_name_off_not_possible', format('§155 (adult): the tick answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((_v180_facts(z)->>'departures')::int = 0 AND _v180_public_name(b) IS NULL,
+                    '§155 (adult): a refused tick wrote something');
+    PERFORM _as((z->>'office')::uuid);
+    SELECT * INTO r FROM player_leave(b, sa_today(), 'finished', NULL, NULL, false);
     PERFORM _assert(r.ok, format('§155 (adult): the office answers %s', r.reason));
     SET CONSTRAINTS team_membership_closes_guardian_links, team_membership_opens_guardian_links IMMEDIATE;
     SET CONSTRAINTS team_membership_closes_guardian_links, team_membership_opens_guardian_links DEFERRED;
     PERFORM set_config('app.user_id', '', true);
     f := _v180_facts(z);
     PERFORM _assert((f->>'link_until')::date = sa_today(), format('§155 (adult): his mother''s link ends %s', f->>'link_until'));
-    got := _v180_public_name(b);
-    PERFORM _assert(got = 'guardian|departure|' || sa_today() || '|' || sa_today() || '|refused',
-                    format('§155 (adult): the public-name record reads %s', got));
+    PERFORM _assert(_v180_public_name(b) IS NULL AND _v180_public_name_off(b) = false,
+                    format('§155 (adult): the public-name record reads %s', _v180_public_name(b)));
     PERFORM _as((z->>'g')::uuid);
     got := _v180_notices_read(b);
     PERFORM _assert(got = 'Recorded as having left Hilton College', format('§155 (adult): his mother reads "%s"', got));
@@ -22144,6 +22300,141 @@ BEGIN
     PERFORM _as((z->>'coach')::uuid);
     got := _v180_reads(b);
     PERFORM _assert(got = 'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1', format('§155 (adult): his old coach reads %s', got));
+
+  ELSIF p_case = 'between' THEN
+    -- (between) "Departed" is a recorded departure and nothing else (Kameel,
+    -- 2 Dec 2026): a boy taken off his side and not yet placed is still a
+    -- pupil, and the principal still reads his conduct record and notes, the
+    -- physio his load. db/116's reading stays on injury alone.
+    z := _v180_stage('between', 14, 'U15A'); b := (z->>'b')::uuid;
+    PERFORM set_config('app.effective_on', (sa_today() - 1)::text, true);
+    PERFORM _v180_move(b, NULL);
+    PERFORM set_config('app.effective_on', '', true);
+    f := _v180_facts(z);
+    PERFORM _assert((f->>'open_memberships')::int = 0 AND (f->>'departures')::int = 0,
+                    format('§155 (between): the stage reads %s', f));
+    FOR r IN SELECT * FROM (VALUES
+        ('prin', 'injury:0 note:1 skill:0 target:0 conduct:1 load:0 row:1'),
+        ('med',  'injury:0 note:0 skill:0 target:0 conduct:0 load:1 row:1')) AS x(k, want) LOOP
+      PERFORM _as((z->>r.k)::uuid);
+      got := _v180_reads(b);
+      PERFORM _assert(got = r.want, format('§155 (between): %s reads %s, not %s', r.k, got, r.want));
+    END LOOP;
+
+  ELSIF p_case = 'signin' THEN
+    -- (signin) The school's yes for his own sign-in ends when he leaves,
+    -- whether or not he was ever on a side; a return does not bring it back,
+    -- even one dated the day he left: a new yes is needed. The tick is not
+    -- possible for a boy with no live guardian.
+    z := _v180_stage('signin', 14, 'U15A'); b := (z->>'b')::uuid;
+    b2 := _v180_sideless('signin');
+    PERFORM _v180_school_yes(b2);
+    PERFORM _v180_school_yes(b);
+    PERFORM _assert(_v180_signin(b2) AND _v180_signin(b), '§155 (signin): the school''s yes is not in force before');
+    PERFORM _as((z->>'office')::uuid);
+    PERFORM _assert(player_leave_preview(b2)->>'publicNameTick' = 'no_guardian'
+                    AND (player_leave_preview(b2)->>'signinYesEnds')::boolean,
+                    format('§155 (signin): the sheet for a boy on no side reads %s', player_leave_preview(b2)));
+    SELECT * INTO r FROM player_leave(b2, D, 'moved', NULL, NULL, true);
+    PERFORM _assert(NOT r.ok AND r.reason = 'public_name_off_not_possible',
+                    format('§155 (signin): the tick with no guardian answers %s', r.reason));
+    SELECT * INTO r FROM player_leave(b2, D, 'moved', NULL, NULL, false);
+    PERFORM _assert(r.ok, format('§155 (signin): the boy on no side''s leaving answers %s', r.reason));
+    PERFORM _assert(NOT _v180_signin(b2), '§155 (signin): a boy on no side keeps the school''s yes after leaving');
+    SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
+    PERFORM _assert(r.ok, format('§155 (signin): the leaving answers %s', r.reason));
+    SET CONSTRAINTS team_membership_closes_guardian_links, team_membership_opens_guardian_links IMMEDIATE;
+    SET CONSTRAINTS team_membership_closes_guardian_links, team_membership_opens_guardian_links DEFERRED;
+    PERFORM _assert(NOT _v180_signin(b), '§155 (signin): he keeps the school''s yes after leaving');
+    SELECT * INTO r FROM player_return(b, D, 'U15A');
+    PERFORM _assert(r.ok, format('§155 (signin): a return dated the day he left answers %s', r.reason));
+    SET CONSTRAINTS team_membership_closes_guardian_links, team_membership_opens_guardian_links IMMEDIATE;
+    SET CONSTRAINTS team_membership_closes_guardian_links, team_membership_opens_guardian_links DEFERRED;
+    PERFORM _assert(NOT _v180_signin(b), '§155 (signin): the return brought the old yes back');
+    PERFORM _v180_school_yes(b);
+    PERFORM _assert(_v180_signin(b), '§155 (signin): a new yes after the return is not in force');
+
+  ELSIF p_case = 'quiet' THEN
+    -- (quiet) The office ticks that it will tell his parents itself: the
+    -- choice is on the row, his mother is sent nothing about the leaving,
+    -- and his seat's withdrawal says no more than that it was withdrawn. His
+    -- side's staff are still told.
+    z := _v180_stage('quiet', 14, 'U15A'); b := (z->>'b')::uuid;
+    PERFORM _as((z->>'office')::uuid);
+    SELECT * INTO r FROM player_leave(b, D, 'withdrawn', NULL, NULL, false, false);
+    PERFORM _assert(r.ok, format('§155 (quiet): the office answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    f := _v180_facts(z);
+    PERFORM _assert(_v180_parents_told(b) = false,
+                    '§155 (quiet): the departure does not record that the app told his parents nothing');
+    PERFORM _assert(f->>'notices' LIKE 'team:U15A|system|player.roster.read|Off the U15A list|%' AND position(' ; ' IN f->>'notices') = 0,
+                    format('§155 (quiet): the notices read %s', f->>'notices'));
+    PERFORM _assert(f->>'seat_told' LIKE 'A seat on a lift was withdrawn|%: his seat has been withdrawn.'
+                    AND position('no longer at the school' IN f->>'seat_told') = 0,
+                    format('§155 (quiet): his mother was told %s', f->>'seat_told'));
+    PERFORM _as((z->>'g')::uuid);
+    got := _v180_notices_read(b);
+    PERFORM _assert(got = '', format('§155 (quiet): his mother reads "%s"', got));
+
+  ELSIF p_case = 'reappoint' THEN
+    -- (reappoint) A return appoints `player` again only to an account that
+    -- is still his and active: not to an account disabled since, nor to one
+    -- found since not to be him (unlinked, his own record ended).
+    z := _v180_stage('reapp', 14, 'U15A'); b := (z->>'b')::uuid;
+    z2 := _v180_stage('reapp2', 14, 'U15A');
+    PERFORM _as((z->>'office')::uuid);
+    SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
+    PERFORM _assert(r.ok, format('§155 (reappoint): the leaving answers %s', r.reason));
+    PERFORM _as((z2->>'office')::uuid);
+    SELECT * INTO r FROM player_leave((z2->>'b')::uuid, D, 'moved', NULL, NULL, false);
+    PERFORM _assert(r.ok, format('§155 (reappoint): the second leaving answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v180_account_off((z->>'u')::uuid, false);
+    PERFORM _v180_account_off((z2->>'u')::uuid, true);
+    PERFORM _as((z->>'office')::uuid);
+    SELECT * INTO r FROM player_return(b, sa_today(), 'U15A');
+    PERFORM _assert(r.ok, format('§155 (reappoint): the return answers %s', r.reason));
+    PERFORM _as((z2->>'office')::uuid);
+    SELECT * INTO r FROM player_return((z2->>'b')::uuid, sa_today(), 'U15A');
+    PERFORM _assert(r.ok, format('§155 (reappoint): the second return answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((_v180_facts(z)->>'player_live')::int = 0,
+                    format('§155 (reappoint): a disabled account was appointed again: %s', _v180_roles((z->>'u')::uuid)));
+    PERFORM _assert((_v180_facts(z2)->>'player_live')::int = 0,
+                    format('§155 (reappoint): an account no longer his was appointed again: %s', _v180_roles((z2->>'u')::uuid)));
+
+  ELSIF p_case = 'roles' THEN
+    -- (roles) Every role of his at the school ends but his own record, each
+    -- with db/77's row; the sheet says which before the tap. While he is
+    -- scoring a live match the leaving waits, by name, and writes nothing.
+    -- A return gives back `player` alone.
+    z := _v180_stage('roles', 16, 'U16A'); b := (z->>'b')::uuid;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v180_grant((z->>'u')::uuid, 'scorer');
+    fm := _v180_live('U16A', (z->>'u')::uuid);
+    PERFORM _as((z->>'office')::uuid);
+    got := (SELECT string_agg(e->>'role', ',' ORDER BY e->>'role') FROM jsonb_array_elements(player_leave_preview(b)->'roles') e);
+    PERFORM _assert(got = 'player,scorer' AND (player_leave_preview(b)->>'scoringNow')::boolean,
+                    format('§155 (roles): the sheet''s preview reads %s', player_leave_preview(b)));
+    SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
+    PERFORM _assert(NOT r.ok AND r.reason = 'scoring_now', format('§155 (roles): leaving mid-match answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((_v180_facts(z)->>'departures')::int = 0 AND _v180_roles((z->>'u')::uuid) = 'player:U16A,scorer,selfaccess',
+                    format('§155 (roles): a refusal mid-match changed %s', _v180_roles((z->>'u')::uuid)));
+    PERFORM _v180_match_over(fm);
+    PERFORM _as((z->>'office')::uuid);
+    SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
+    PERFORM _assert(r.ok, format('§155 (roles): after the match, the leaving answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v180_roles((z->>'u')::uuid) = 'selfaccess', format('§155 (roles): after, his roles are %s', _v180_roles((z->>'u')::uuid)));
+    PERFORM _assert(_v180_endings((z->>'u')::uuid, 'left the school on ' || to_char(D, 'FMDD FMMonth YYYY')) = 2,
+                    '§155 (roles): an ended role has no db/77 row');
+    PERFORM _as((z->>'office')::uuid);
+    SELECT * INTO r FROM player_return(b, sa_today(), 'U16A');
+    PERFORM _assert(r.ok, format('§155 (roles): the return answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v180_roles((z->>'u')::uuid) = 'player:U16A,selfaccess',
+                    format('§155 (roles): after the return, his roles are %s', _v180_roles((z->>'u')::uuid)));
 
   ELSIF p_case = 'grants' THEN
     -- (grants) The table's ACL and row security; the doors the
@@ -22167,12 +22458,15 @@ BEGIN
       END IF;
     END LOOP;
     FOR r IN SELECT x.f, x.app FROM (VALUES
-        ('player_leave(uuid,date,text,uuid,text,boolean)', true), ('player_return(uuid,date,text)', true),
+        ('player_leave(uuid,date,text,uuid,text,boolean,boolean)', true), ('player_return(uuid,date,text)', true),
+        ('player_leave_preview(uuid)', true), ('player_departure_office(uuid)', true),
         ('player_standing(uuid)', true), ('player_departure_note(uuid)', true),
-        ('player_departure_open(uuid,uuid)', true), ('player_left_school(uuid,uuid)', true),
+        ('player_departure_open(uuid,uuid)', true),
         ('player_left_own_school(uuid)', true), ('player_departed_reader_kept(uuid,uuid)', true),
         ('player_departure_notice_is_mine(uuid)', true),
-        ('match_squad_not_departed()', false), ('player_departed_no_side()', false)) AS x(f, app) LOOP
+        ('match_squad_not_departed()', false), ('player_departed_no_side()', false),
+        ('player_leave_guardians(uuid)', false), ('player_scoring_now(uuid)', false),
+        ('player_leave_roles(uuid)', false), ('player_school_signin_yes(uuid)', false)) AS x(f, app) LOOP
       PERFORM _assert(has_function_privilege('scrbrd_app', r.f, 'EXECUTE') = r.app,
                       format('§155 (grants): the application %s call %s', CASE WHEN r.app THEN 'cannot' ELSE 'can' END, r.f));
       PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
@@ -22199,6 +22493,14 @@ BEGIN
     PERFORM _assert((SELECT t.tgname FROM pg_trigger t WHERE t.tgrelid = 'match_squad'::regclass AND NOT t.tgisinternal
                       AND t.tgtype & 2 = 2 ORDER BY t.tgname LIMIT 1 OFFSET 1) = 'match_squad_01_not_departed',
                     '§155 (grants): the departure refusal is not the second squad trigger to fire');
+    -- A selection racing a leaving: the trigger takes his row's key-share
+    -- lock (which waits on the leaving's lock for update) before it reads
+    -- the departure; the leaving takes his row first.
+    PERFORM _assert(pg_get_functiondef('match_squad_not_departed()'::regprocedure) ~ 'FROM player x WHERE x\.id = NEW\.player_id FOR KEY SHARE'
+                    AND position('FOR KEY SHARE' IN pg_get_functiondef('match_squad_not_departed()'::regprocedure))
+                        < position('FROM player_departure dp' IN pg_get_functiondef('match_squad_not_departed()'::regprocedure))
+                    AND pg_get_functiondef('player_leave(uuid,date,text,uuid,text,boolean,boolean)'::regprocedure) ~ 'FROM player x WHERE x\.id = p_player FOR UPDATE',
+                    '§155 (grants): a selection racing a leaving is not held until the leaving commits');
   ELSE
     RAISE EXCEPTION '§155: no case %', p_case;
   END IF;
@@ -55599,6 +55901,11 @@ $m130$;
   PERFORM _v180_case('leave');
   PERFORM _v180_case('return');
   PERFORM _v180_case('adult');
+  PERFORM _v180_case('between');
+  PERFORM _v180_case('signin');
+  PERFORM _v180_case('quiet');
+  PERFORM _v180_case('reappoint');
+  PERFORM _v180_case('roles');
   PERFORM _v180_case('grants');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/180 (section 155) ─────────────────────────────────────────

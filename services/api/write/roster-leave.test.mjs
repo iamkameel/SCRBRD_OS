@@ -23,7 +23,11 @@ group("A leaving request");
 {
   const good = leaveRequest({ leftOn: "2026-11-30", kind: "moved" });
   ok("a day and a kind are enough", good.ok === true && good.ok && good.kind === "moved" && good.toSchoolId === null
-     && good.note === null && good.publicNameOff === false, good);
+     && good.note === null && good.publicNameOff === false && good.tellParents === true, good);
+  ok("his parents are told unless the office says it will tell them",
+     leaveRequest({ leftOn: "2026-11-30", kind: "moved", tellParents: false }).ok
+     && /** @type {any} */ (leaveRequest({ leftOn: "2026-11-30", kind: "moved", tellParents: false })).tellParents === false);
+  ok("...and that tick is a yes or no", why(leaveRequest({ leftOn: "2026-11-30", kind: "moved", tellParents: "no" })) === "tell_parents_invalid");
   ok("no day is refused", why(leaveRequest({ kind: "moved" })) === "left_on_required");
   ok("...as is a day that is not one", why(leaveRequest({ leftOn: "30/11/2026", kind: "moved" })) === "left_on_invalid");
   ok("...or one the calendar does not have", why(leaveRequest({ leftOn: "2026-02-30", kind: "moved" })) === "left_on_invalid");
@@ -62,6 +66,7 @@ group("How a refusal is answered");
   ok("not signed in is 401", leaveStatus("not_signed_in") === 401);
   ok("not the office is 403", leaveStatus("not_permitted") === 403 && leaveStatus("public_name_not_permitted") === 403);
   ok("the boy's state is 409", leaveStatus("already_left") === 409 && leaveStatus("not_departed") === 409);
+  ok("...and so is a live match he is scoring", leaveStatus("scoring_now") === 409);
   ok("a date the database refuses is 422", ["left_on_in_future", "left_on_too_early", "left_before_joining",
      "joined_before_left", "joined_before_season", "to_school_unknown", "refused"].every((r) => leaveStatus(r) === 422));
 }
@@ -89,6 +94,8 @@ group("A refused request never reaches the database");
   const d = await call("return", id, { joinedOn: "2026-12-01" });
   ok("return with no side is a 400", d.status === 400 && d.body?.error === "team_required", d);
   ok("...and none of them asked Postgres anything", asked === 0, asked);
+  const e = await call(/** @type {any} */ ("preview"), "not-a-uuid", undefined);
+  ok("the sheet's preview for an id that is not one is not_permitted", e.status === 403 && e.body?.error === "not_permitted" && asked === 0, e);
 }
 
 group("The routes call the two doors, and write nothing else");
@@ -96,12 +103,18 @@ group("The routes call the two doors, and write nothing else");
   const src = readFileSync(new URL("./roster-api.mjs", import.meta.url), "utf8");
   const leave = src.slice(src.indexOf("leave: async"), src.indexOf("return: async"));
   const back = src.slice(src.indexOf("return: async"));
-  ok("leave calls player_leave() alone", /from player_leave\(\$1::uuid, \$2::date, \$3, \$4::uuid, \$5, \$6\)/.test(leave)
-     && !/insert into|update |delete from/i.test(leave));
+  ok("leave calls player_leave() alone, with the office's choice to tell his parents",
+     /from player_leave\(\$1::uuid, \$2::date, \$3, \$4::uuid, \$5, \$6, \$7\)/.test(leave)
+     && /v\.tellParents\]/.test(leave) && !/insert into|update |delete from/i.test(leave));
+  const pre = src.slice(src.indexOf("preview: async"), src.indexOf("leave: async"));
+  ok("the preview reads player_leave_preview() alone", /select player_leave_preview\(\$1::uuid\) as p/.test(pre)
+     && !/insert into|update |delete from/i.test(pre));
   ok("return calls player_return() alone", /from player_return\(\$1::uuid, \$2::date, \$3\)/.test(back)
      && !/insert into|update |delete from/i.test(back));
   ok("neither answer carries the note", !/note:/.test(leave.slice(leave.indexOf("res.json"))) && !/\bnote\b/.test(back));
   const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  ok("the preview is GET /api/players/:id/leave-preview",
+     /\[\/\^\\\/api\\\/players\\\/\(\[\^\/\]\+\)\\\/leave-preview\$\/,\s+"GET",\s+roster\.preview\]/.test(server));
   ok("the routes are POST /api/players/:id/leave and /return",
      /\[\/\^\\\/api\\\/players\\\/\(\[\^\/\]\+\)\\\/leave\$\/,\s+"POST", roster\.leave\]/.test(server)
      && /\[\/\^\\\/api\\\/players\\\/\(\[\^\/\]\+\)\\\/return\$\/,\s+"POST", roster\.return\]/.test(server));
