@@ -90,7 +90,8 @@ group("After the coach's confirm: who the official result waits on (Kameel, 25 N
 
 group("Every door's refusal has words (db/114)");
 {
-  const sql = readFileSync(new URL("../../../db/114_official_result.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../../db/114_official_result.sql", import.meta.url), "utf8")
+    + readFileSync(new URL("../../../db/182_results_umpire_confirms.sql", import.meta.url), "utf8");
   const codes = new Set([...sql.matchAll(/SELECT false, '([a-z_]+)'::text/g)].map((m) => m[1]));
   for (const c of ["not_permitted", "not_finished", "innings_unsealed", "amendment_pending", "ball_held", "already_official", "you_wrote_this_log"])
     codes.add(c);
