@@ -3288,6 +3288,72 @@ To paste:
 Not pasted yet. Hash: `sha256 198aa8beff0c167ce5cffbab642276ba4c11c7f363d8b772b84df98b6fc3165f`.
 <!-- ── end db/180 ── -->
 
+<!-- ── db/181: platform controls, the follow-ups ── -->
+#### Platform controls: the follow-ups to db/178 and db/179 (db/181)
+
+`db/181_platform_controls_followups.sql` (branch claude/wip-db181, on
+db/180). docs/design/PLATFORM_CONTROLS.md §3, §4.1, §5 and §6, on Kameel's
+word of 2 Dec 2026. db/178 and db/179 are shipped and do not move; what they
+do changes here.
+
+- **A reason counts its letters** (`control_reason_ok()`): ten characters or
+  more once every space, tab, line break, non-breaking and zero-width
+  character is out. Asked by the switches' trigger, the platform's two doors
+  (`platform_control_set()`, `public_listing_hold()`, each patched by needle)
+  and a CHECK on every new row of the control log (`NOT VALID`: old rows are
+  not asked).
+- **A change needs a reason of its own.** A change to a flag or a grant whose
+  reason is the last change's is refused ("say why again"); the API answers
+  `reason_same_as_last` in words. A write that moves only the stamp, by a
+  signed-in person, keeps the stamp it had.
+- **Nothing deleted without a record.** The application deletes no switch.
+  The schema owner's delete of a flag or a grant leaves a row in the control
+  log (the reason from `SET LOCAL scrbrd.control_reason = '…'`, or "Deleted
+  by the schema owner; no reason was given."). A truncate of either, or of the
+  log, is refused; the log is append-only, the owner included.
+- **A school's auditor is a school-wide one**: the log's read asks
+  `audit.read` with no side, so an auditor narrowed to a side or a fixture
+  reads none of the school's rows.
+- **A lapse notice goes when its lapse does.** A new end date, a revoke, the
+  date taken off, the default switched on or the flag locked expire the
+  notices of the date that no longer holds; the writer asks whether that
+  school's office notice is live, not whether some row with its subject
+  exists.
+- **`support_access_begin()` on Johannesburg's day** where db/57's body is
+  still live: the body becomes db/128's exactly (the md5 db/128 pins), so
+  db/128's own guard still passes. A database already holding db/128's is
+  left alone.
+
+With it, in the API and the screens: a flag's reason and a grant's note come
+back on the Modules read to the platform alone (K3), and each sheet says who
+reads its reason; the public switch is read on a connection of its own, so a
+busy pool cannot time it out; the walks that switch a module on and off give
+each change its own reason.
+
+No row is changed or backfilled. Its proof is db/99 §156; its walk is
+`smoke-modules`.
+
+To paste:
+
+- **After db/180.** It refuses to run without db/178, db/179, db/180 and
+  db/128, and as any role but the schema owner. Each body it replaces is
+  checked by md5 first (db/178's, db/179's, db/57's or db/128's, or its own);
+  anything else stops the paste.
+- **As one transaction:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. Short locks on `feature_flag`,
+  `feature_grant` and `control_change` (ten-second `lock_timeout`, reset by
+  its last statement).
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  181. The API with it reads the same tables; the Modules read's change needs
+  nothing new from the database.
+- **A switch moved by hand afterwards** says why afresh each time; the same
+  words as the last change are refused.
+- It can be pasted again: `CREATE OR REPLACE`, the triggers and the read
+  policy re-made, the CHECK added only when missing.
+
+Not pasted yet. Hash: `sha256 73d477a91362b03965b8399e36c391086dfb50e2db9f381ecf76b1be9dddbf63`.
+<!-- ── end db/181 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
