@@ -821,6 +821,9 @@ const PLAYER_ROUTES = [
   // Which side he is in, from a date. Writes only player.team_code; the
   // membership history is recorded by the trigger on that column.
   [/^\/api\/players\/([^/]+)\/team$/,           "POST", roster.move],
+  // Correcting his name. Writes only player.full_name, under player_update
+  // (db/09, player.profile.manage); see roster-api.mjs rename.
+  [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
   // The one door back from a NULL date of birth. Refuses whenever born is
   // already set — see dob-capture-api.mjs for why that is the WHERE clause
   // rather than a check here.

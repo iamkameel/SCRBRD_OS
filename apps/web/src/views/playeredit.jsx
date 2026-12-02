@@ -5,6 +5,7 @@
  * route's own policy asks for (the server decides again; this only keeps from
  * drawing a control the person could never use):
  *
+ *   - correcting his name          POST /api/players/:id/name (full_name only)
  *   - which side he plays for     POST /api/players/:id/team
  *   - a missing date of birth     POST /api/players/:id/date-of-birth
  *                                 (writes only where there is none)
@@ -27,8 +28,8 @@
  *                                 file (who signed it, when), a withdrawal,
  *                                 or opening him now: ownsignin.jsx (db/169)
  *
- * Name, squad number, playing role and the rest have no route, so they have no
- * field here. The first two need player.profile.manage, the third
+ * Squad number, playing role and the rest have no route, so they have no
+ * field here. The name, the side and the birthday need player.profile.manage, the third
  * player.emergency.manage, and the public-name section guardian.link.manage
  * or player.public.withhold (it draws only what its read returns). A
  * demonstration offers no writes at all.
@@ -48,6 +49,7 @@ import { GuardianLinks } from "./guardianlink.jsx";
 import { FamilyLinks, mayFamilyLinks } from "./familylinks.jsx";
 import { OfficeOwnSignIn } from "./ownsignin.jsx";
 import { holds } from "../lib/family.js";
+import { NAME_MAX, nameSaveable, tidyName } from "../lib/playerName.js";
 
 /** Does this person hold anything Edit Profile could offer? Signed out: nothing. */
 export function mayEditProfile(role) {
@@ -67,6 +69,9 @@ const SAY = {
   effective_on_in_future: "A move cannot be dated in the future.",
   born_required: "Give a date of birth.",
   not_found: "That player is not on record.",
+  name_required: "Give his name, two letters at least.",
+  name_too_long: "That name is too long. Keep it to 80 characters.",
+  already_on_the_roster: "Another player at the school already has that name.",
 };
 const words = (e) => e?.detail || SAY[e?.code] || BIRTH_DATE_MESSAGE[e?.code] || "The change was refused.";
 
@@ -84,12 +89,13 @@ function Go({ children, disabled, onClick, testid }) {
   );
 }
 
-/** @param {{ role: string, player: { id: string, name: string, team: string, born?: string|null }, teams: string[], onMoved: (team: string) => void }} props */
-export function EditProfile({ role, player, teams, onMoved }) {
+/** @param {{ role: string, player: { id: string, name: string, team: string, born?: string|null }, teams: string[], onMoved: (team: string) => void, onRenamed?: () => void }} props */
+export function EditProfile({ role, player, teams, onMoved, onRenamed }) {
   const mayManage = holdsCapability(role, "player.profile.manage");
   const mayContacts = holdsCapability(role, "player.emergency.manage");
   return (
     <div data-testid="edit-profile" style={{ display: "grid", gap: "16px", marginTop: "12px", paddingTop: "12px", borderTop: `1px solid ${D.border}` }}>
+      {mayManage && <EditName key={player.id} player={player} onRenamed={onRenamed}/>}
       {mayManage && <MoveSide player={player} teams={teams} onMoved={onMoved}/>}
       {mayManage && <CaptureBirthday role={role} player={player}/>}
       {mayCorrectBirthday(role) && <CorrectBirthday player={player}/>}
@@ -103,6 +109,54 @@ export function EditProfile({ role, player, teams, onMoved }) {
       {holdsCapability(role, "guardian.link.manage") && <GuardianLinks role={role} player={player}/>}
       {holdsCapability(role, "guardian.link.manage") && <OfficeOwnSignIn player={player}/>}
       {mayPublicName(role) && <PublicNameStaff player={player}/>}
+    </div>
+  );
+}
+
+/**
+ * Correcting his name (a misspelling, the name he goes by). Closed until
+ * "Edit name" is pressed, so a slip of the thumb changes nothing. The route
+ * writes full_name alone (roster-api.mjs rename); what is shown on a public
+ * page is still the public-name rule's, below.
+ */
+function EditName({ player, onRenamed }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState(player.name ?? "");
+  const [said, setSaid] = useState({ text: "", bad: false });
+  const [busy, setBusy] = useState(false);
+  const next = tidyName(v);
+  const save = async () => {
+    setBusy(true); setSaid({ text: "", bad: false });
+    try {
+      await api(`/api/players/${player.id}/name`, { method: "POST", body: { fullName: next } });
+      setOpen(false);
+      setSaid({ text: "Name saved.", bad: false });
+      onRenamed?.();
+    } catch (e) { setSaid({ text: words(e), bad: true }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div data-testid="edit-name">
+      <p style={heading()}>Name</p>
+      {!open && (
+        <button type="button" className="pressBtn" data-testid="edit-name-open"
+          onClick={() => { setV(player.name ?? ""); setSaid({ text: "", bad: false }); setOpen(true); }}
+          style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: "pointer", background: "transparent",
+            border: `1px solid ${D.border}`, color: D.textPrimary, fontFamily: D.head, fontSize: "12px", fontWeight: 700 }}>Edit name</button>
+      )}
+      {open && <>
+        <label htmlFor={id} style={{ ...note(false), display: "block" }}>Full name</label>
+        <input id={id} value={v} maxLength={120} autoComplete="off" onChange={(e) => setV(e.target.value)} style={field()} data-testid="edit-name-input"/>
+        {next.length > NAME_MAX && <p role="alert" style={note(true)}>{SAY.name_too_long}</p>}
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <Go disabled={busy || !nameSaveable(v, player.name)} onClick={save} testid="edit-name-save">{busy ? "Saving…" : "Save name"}</Go>
+          <button type="button" className="pressBtn" data-testid="edit-name-cancel" onClick={() => { setOpen(false); setSaid({ text: "", bad: false }); }}
+            style={{ minHeight: "44px", padding: "8px 16px", marginTop: "8px", borderRadius: D.pill, cursor: "pointer", background: "transparent",
+              border: `1px solid ${D.border}`, color: D.textSecondary, fontFamily: D.head, fontSize: "12px", fontWeight: 700 }}>Cancel</button>
+        </div>
+      </>}
+      {said.text && <p role={said.bad ? "alert" : "status"} style={note(said.bad)}>{said.text}</p>}
     </div>
   );
 }
