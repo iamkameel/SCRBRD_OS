@@ -20706,6 +20706,322 @@ BEGIN
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- └── db/177 (section 152) ─────────────────────────────────────────────
 
+-- ┌── db/178 (section 153): the control log, a reason for every switch, a grant's end date ──
+-- Helpers. The owner's are definers (staging past row security); the
+-- case and _v178_try are invokers, so what they prove is the application's.
+
+-- Run p_sql as the owner: staging and putting things back.
+CREATE OR REPLACE FUNCTION _v178_owner(p_sql text) RETURNS void AS $$
+BEGIN
+  EXECUTE p_sql;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The log's rows about one key, past row security, oldest first.
+CREATE OR REPLACE FUNCTION _v178_log(p_key text) RETURNS SETOF control_change AS $$
+  SELECT * FROM control_change WHERE key = p_key ORDER BY changed_at, id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The notices the lapse writer left at a school, past row security: title|urgency.
+CREATE OR REPLACE FUNCTION _v178_notices(p_school uuid, p_like text) RETURNS text AS $$
+  SELECT string_agg(n.title || '|' || n.urgency, ' ; ' ORDER BY n.published_at, n.title)
+    FROM notification n
+   WHERE n.school_id = p_school AND n.subject_kind = 'system' AND n.title LIKE p_like
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- scorebook_reader_on() and family_list_links_on() are internal (nobody's but
+-- the owner's): asked as the owner, at one school.
+CREATE OR REPLACE FUNCTION _v178_reader_links(p_school uuid) RETURNS text AS $$
+  SELECT scorebook_reader_on(p_school)::text || '|' || family_list_links_on(p_school)::text
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The notices whose title is like p_like at a school, whole, past row security.
+CREATE OR REPLACE FUNCTION _v178_notice_rows(p_school uuid, p_like text) RETURNS SETOF notification AS $$
+  SELECT * FROM notification n WHERE n.school_id = p_school AND n.title LIKE p_like
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- One statement as the caller: 'ok n' (rows), or its SQLSTATE.
+CREATE OR REPLACE FUNCTION _v178_try(p_sql text) RETURNS text AS $$
+DECLARE n bigint;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN 'ok ' || n;
+EXCEPTION WHEN OTHERS THEN
+  RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+
+-- One case of section 153, run as scrbrd_app (an invoker) under each
+-- person's session.
+CREATE OR REPLACE FUNCTION _v178_case(p_case text) RETURNS void AS $$
+DECLARE
+  HIL       uuid := '11111111-1111-1111-1111-111111111111';
+  WES       uuid := '22222222-2222-2222-2222-222222222222';
+  U_PLAT    uuid := '88888888-0000-0000-0000-000000000014';   -- platformadmin: platform.feature.manage
+  U_OWNER   uuid := '88888888-0000-0000-0000-000000000022';   -- superadmin
+  U_REG     uuid := '88888888-0000-0000-0000-00000000000c';   -- Hilton's schooladmin: school.feature.manage, audit.read
+  U_REG_WES uuid := '88888888-0000-0000-0000-00000000000d';   -- Westville's schooladmin
+  U_PRIN    uuid := '88888888-0000-0000-0000-000000000016';   -- Hilton's principal: audit.read
+  U_COACH   uuid := '88888888-0000-0000-0000-000000000004';   -- a Hilton coach: neither
+  got text; c control_change%ROWTYPE; n bigint; v text; f text; D date := date '2027-03-10';
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+
+  IF p_case = 'reason' THEN
+    -- (reason) Every change says why, ten characters or more, whoever writes it.
+    PERFORM _as(U_PLAT);
+    got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted) VALUES ('analytics', '11111111-1111-1111-1111-111111111111', true)$q$);
+    PERFORM _assert(got = '23514', format('§153 (reason): a grant with no note answers %s', got));
+    got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('analytics', '11111111-1111-1111-1111-111111111111', true, '  9 chars  ')$q$);
+    PERFORM _assert(got = '23514', format('§153 (reason): a grant whose note is nine characters, trimmed, answers %s', got));
+    -- A flag written before anybody kept a reason (db/08's seed): moving it needs one.
+    n := (SELECT count(*) FROM _v178_log('fields'));
+    got := _v178_try($q$UPDATE feature_flag SET enabled = false WHERE key = 'fields'$q$);
+    PERFORM _assert(got = '23514', format('§153 (reason): turning off a flag that has no reason, giving none, answers %s', got));
+    got := _v178_try($q$UPDATE feature_flag SET enabled = false, reason = 'too short' WHERE key = 'fields'$q$);
+    PERFORM _assert(got = '23514', format('§153 (reason): a reason of nine characters answers %s', got));
+    PERFORM _assert((SELECT enabled FROM feature_flag WHERE key = 'fields') AND (SELECT count(*) FROM _v178_log('fields')) = n,
+      '§153 (reason): a refused change moved the flag or reached the log');
+    got := _v178_try($q$UPDATE feature_flag SET enabled = false, reason = 'Off for section 153.' WHERE key = 'fields'$q$);
+    PERFORM _assert(got = 'ok 1' AND (SELECT count(*) FROM _v178_log('fields')) = n + 1,
+      format('§153 (reason): a reason of ten characters or more is refused (%s), or not logged', got));
+    -- A write that moves nothing but the stamp is not a change.
+    got := _v178_try($q$UPDATE feature_flag SET changed_at = now() WHERE key = 'fields'$q$);
+    PERFORM _assert(got = 'ok 1' AND (SELECT count(*) FROM _v178_log('fields')) = n + 1,
+      format('§153 (reason): a write of the stamp alone answers %s or was logged', got));
+    -- And the owner, writing with no person, meets the same rule.
+    PERFORM set_config('app.user_id', '', true);
+    BEGIN
+      PERFORM _v178_owner($q$UPDATE feature_flag SET locked = true WHERE key = 'competitions'$q$);
+      PERFORM _assert(false, '§153 (reason): the owner moved a flag that has no reason without giving one');
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = true, reason = 'Back on after section 153.' WHERE key = 'fields'$q$);
+
+  ELSIF p_case = 'log' THEN
+    -- (log) One row per change: who, when, before and after, why.
+    PERFORM _as(U_PLAT);
+    got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note, until, changed_by)
+                        VALUES ('training', '22222222-2222-2222-2222-222222222222', true, 'Westville''s plan, section 153.', date '2030-01-31', app_user_id())$q$);
+    PERFORM _assert(got = 'ok 1', format('§153 (log): the platform could not grant (%s)', got));
+    SELECT * INTO c FROM _v178_log('training') x WHERE x.reason = 'Westville''s plan, section 153.';
+    PERFORM _assert(c.kind = 'feature_grant' AND c.school_id = WES AND c.changed_by = U_PLAT AND c.changed_at = now()
+                    AND c.before IS NULL AND c.after->>'granted' = 'true' AND c.after->>'until' = '2030-01-31'
+                    AND c.reason = 'Westville''s plan, section 153.' AND c.match_id IS NULL AND c.person_id IS NULL,
+      format('§153 (log): the grant''s row reads %s', row_to_json(c)));
+    -- An update: before is the old row, after the new.
+    got := _v178_try($q$UPDATE feature_grant SET granted = false, until = NULL, note = 'Westville''s plan ended, section 153.'
+                         WHERE key = 'training' AND school_id = '22222222-2222-2222-2222-222222222222'$q$);
+    SELECT * INTO c FROM _v178_log('training') x WHERE x.reason = 'Westville''s plan ended, section 153.';
+    PERFORM _assert(got = 'ok 1' AND c.before->>'granted' = 'true' AND c.before->>'until' = '2030-01-31'
+                    AND c.after->>'granted' = 'false' AND c.after->>'until' IS NULL AND c.changed_by = U_PLAT
+                    AND (SELECT count(*) FROM _v178_log('training')) = 2,
+      format('§153 (log): the revoke answers %s and its row reads %s', got, row_to_json(c)));
+    -- A flag: no school.
+    got := _v178_try($q$UPDATE feature_flag SET enabled = false, reason = 'Training off for section 153.' WHERE key = 'training'$q$);
+    SELECT * INTO c FROM _v178_log('training') x WHERE x.reason = 'Training off for section 153.';
+    PERFORM _assert(got = 'ok 1' AND c.kind = 'feature_flag' AND c.school_id IS NULL AND c.before->>'enabled' = 'true' AND c.after->>'enabled' = 'false'
+                    AND c.reason = 'Training off for section 153.',
+      format('§153 (log): the flag''s row reads %s', row_to_json(c)));
+    -- The owner, naming the person on the row: that person is who.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = true, reason = 'Training back, section 153.', changed_by = '88888888-0000-0000-0000-000000000022' WHERE key = 'training'$q$);
+    SELECT * INTO c FROM _v178_log('training') x WHERE x.reason = 'Training back, section 153.';
+    PERFORM _assert(c.changed_by = U_OWNER AND c.after->>'enabled' = 'true',
+      format('§153 (log): a write as the owner naming a person logs %s', row_to_json(c)));
+    -- Append-only: the application may not write the log, change it or remove it, platform or not.
+    PERFORM _as(U_PLAT);
+    got := _v178_try($q$INSERT INTO control_change (kind, key, reason) VALUES ('feature_flag', 'training', 'Written by hand, section 153.')$q$);
+    PERFORM _assert(got = '42501', format('§153 (log): the platform writing the log by hand answers %s', got));
+    got := _v178_try($q$UPDATE control_change SET reason = 'Rewritten by hand, section 153.' WHERE key = 'training'$q$);
+    PERFORM _assert(got = '42501', format('§153 (log): the platform rewriting the log answers %s', got));
+    got := _v178_try($q$DELETE FROM control_change WHERE key = 'training'$q$);
+    PERFORM _assert(got = '42501', format('§153 (log): the platform removing the log answers %s', got));
+    PERFORM _v178_owner($q$DELETE FROM feature_grant WHERE key = 'training'$q$);
+
+  ELSIF p_case = 'write' THEN
+    -- (write) Only platform.feature.manage moves a flag or a grant; a school's
+    -- office, its principal and a coach do not, with a reason or without.
+    n := (SELECT count(*) FROM _v178_log('skills'));
+    FOREACH f IN ARRAY ARRAY[U_REG::text, U_PRIN::text, U_COACH::text] LOOP
+      PERFORM _as(f::uuid);
+      got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('skills', '11111111-1111-1111-1111-111111111111', true, 'Our own grant, section 153.')$q$);
+      PERFORM _assert(got = '42501', format('§153 (write): %s granting its own school answers %s', f, got));
+      got := _v178_try($q$UPDATE feature_flag SET enabled = false, reason = 'Off from a school, section 153.' WHERE key = 'skills'$q$);
+      PERFORM _assert(got = 'ok 0', format('§153 (write): %s moving the platform switch answers %s', f, got));
+    END LOOP;
+    PERFORM _assert((SELECT enabled FROM feature_flag WHERE key = 'skills') AND (SELECT count(*) FROM _v178_log('skills')) = n,
+      '§153 (write): a refused writer moved the switch or reached the log');
+    PERFORM _as(U_PLAT);
+    got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('skills', '11111111-1111-1111-1111-111111111111', true, 'Platform grant, section 153.')$q$);
+    PERFORM _assert(got = 'ok 1', format('§153 (write): the platform granting answers %s', got));
+    -- A revoke has nothing to end.
+    got := _v178_try($q$UPDATE feature_grant SET granted = false, note = 'Revoked with a date, section 153.' WHERE key = 'skills'
+                          AND school_id = '11111111-1111-1111-1111-111111111111' AND until IS NULL$q$);
+    got := _v178_try($q$UPDATE feature_grant SET until = date '2030-01-01', note = 'A revoke with an end, section 153.' WHERE key = 'skills'$q$);
+    PERFORM _assert(got = '23514', format('§153 (write): a revoke given an end date answers %s', got));
+    PERFORM _v178_owner($q$DELETE FROM feature_grant WHERE key = 'skills'$q$);
+
+  ELSIF p_case = 'read' THEN
+    -- (read) The platform reads all of the log; a school's audit.read reads
+    -- its own school's rows; nobody reads a row that names himself.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v178_owner($q$INSERT INTO control_change (kind, key, school_id, person_id, reason, changed_by) VALUES
+      ('feature_suppression', 'v178read', '11111111-1111-1111-1111-111111111111', '88888888-0000-0000-0000-00000000000c',
+       'Hidden from one person, section 153.', '88888888-0000-0000-0000-000000000016'),
+      ('feature_grant', 'v178read', '11111111-1111-1111-1111-111111111111', NULL, 'Hilton row, section 153.', '88888888-0000-0000-0000-000000000014'),
+      ('feature_grant', 'v178read', '22222222-2222-2222-2222-222222222222', NULL, 'Westville row, section 153.', '88888888-0000-0000-0000-000000000014'),
+      ('feature_flag', 'v178read', NULL, NULL, 'A platform row, section 153.', '88888888-0000-0000-0000-000000000014')$q$);
+    FOR f, v IN SELECT * FROM (VALUES
+        (U_PLAT::text,    'A platform row, section 153.|Hidden from one person, section 153.|Hilton row, section 153.|Westville row, section 153.'),
+        (U_OWNER::text,   'A platform row, section 153.|Hidden from one person, section 153.|Hilton row, section 153.|Westville row, section 153.'),
+        (U_PRIN::text,    'Hidden from one person, section 153.|Hilton row, section 153.'),
+        (U_REG::text,     'Hilton row, section 153.'),
+        (U_REG_WES::text, 'Westville row, section 153.'),
+        (U_COACH::text,   NULL)) x(who, want) LOOP
+      PERFORM _as(f::uuid);
+      SELECT string_agg(l.reason, '|' ORDER BY l.reason) INTO got FROM control_change l WHERE l.key = 'v178read';
+      PERFORM _assert(got IS NOT DISTINCT FROM v, format('§153 (read): %s reads %s, not %s', f, coalesce(got, 'nothing'), coalesce(v, 'nothing')));
+    END LOOP;
+
+  ELSIF p_case = 'lapse' THEN
+    -- (lapse) A grant counts until midnight Johannesburg on its end date; an
+    -- unknown key is off.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(feature_enabled('v178_no_such_key', HIL, NULL) = false AND feature_enabled('v178_no_such_key') = false,
+      '§153 (lapse): an unknown key is not off');
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = false, reason = 'Paid tier for section 153.' WHERE key = 'scouting'$q$);
+    PERFORM _v128_clock(timestamptz '2027-01-15 12:00+02');
+    PERFORM _as(U_PLAT);
+    got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note, until)
+                        VALUES ('scouting', '11111111-1111-1111-1111-111111111111', true, 'Hilton''s plan, section 153.', date '2027-03-10')$q$);
+    PERFORM _assert(got = 'ok 1', format('§153 (lapse): the platform could not grant until a date (%s)', got));
+    PERFORM set_config('app.user_id', '', true);
+    FOR v, f IN SELECT * FROM (VALUES
+        ('2027-03-09 23:59:59+02', 'on'),    -- the last second of the day before, in Johannesburg
+        ('2027-03-10 00:00:00+02', 'off'),   -- midnight Johannesburg on the end date
+        ('2027-03-09 22:30:00+00', 'off'),   -- still the 9th in UTC, the 10th in Johannesburg
+        ('2027-03-09 21:59:59+00', 'on'))    -- 23:59:59 on the 9th in Johannesburg
+        x(at_, want) LOOP
+      PERFORM _v128_clock(v::timestamptz);
+      PERFORM _assert(feature_enabled('scouting', HIL, NULL) = (f = 'on'),
+        format('§153 (lapse): at %s the grant ending 10 March 2027 reads %s, not %s', v,
+               CASE WHEN feature_enabled('scouting', HIL, NULL) THEN 'on' ELSE 'off' END, f));
+      -- The other school, never granted, is off throughout.
+      PERFORM _assert(NOT feature_enabled('scouting', WES, NULL), format('§153 (lapse): at %s Westville reads scouting on', v));
+    END LOOP;
+    -- The two functions that also ask for a grant row of their own learn the
+    -- date: with the platform default ON, a lapsed grant no longer counts.
+    PERFORM _v128_clock(timestamptz '2027-01-15 12:00+02');
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = true, locked = false, reason = 'On by default for section 153.' WHERE key IN ('scorebook_reader', 'family_list_links')$q$);
+    PERFORM _v178_owner($q$INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES
+      ('scorebook_reader', '11111111-1111-1111-1111-111111111111', true, 'Reader plan, section 153.', date '2027-03-10'),
+      ('family_list_links', '11111111-1111-1111-1111-111111111111', true, 'Links plan, section 153.', date '2027-03-10')
+      ON CONFLICT (key, school_id) DO UPDATE SET granted = true, until = excluded.until, note = excluded.note$q$);
+    PERFORM _v128_clock(timestamptz '2027-03-09 23:59:59+02');
+    PERFORM _assert(_v178_reader_links(HIL) = 'true|true',
+      format('§153 (lapse): before the end, the reader and the family list read %s', _v178_reader_links(HIL)));
+    PERFORM _v128_clock(timestamptz '2027-03-10 00:00:00+02');
+    PERFORM _assert(_v178_reader_links(HIL) = 'false|false',
+      format('§153 (lapse): after the end, with the default on, the reader and the family list read %s', _v178_reader_links(HIL)));
+    -- A grant with no end does not lapse.
+    PERFORM _v178_owner($q$UPDATE feature_grant SET until = NULL, note = 'No end now, section 153.' WHERE key = 'scorebook_reader'$q$);
+    PERFORM _assert(_v178_reader_links(HIL) = 'true|false', format('§153 (lapse): a grant with no end reads %s', _v178_reader_links(HIL)));
+    PERFORM _v128_clock(NULL);
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = false, reason = 'Off again after section 153.' WHERE key IN ('scorebook_reader', 'family_list_links')$q$);
+    PERFORM _v178_owner($q$DELETE FROM feature_grant WHERE key IN ('scouting', 'scorebook_reader', 'family_list_links')$q$);
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = true, reason = 'Base tier again after section 153.' WHERE key = 'scouting'$q$);
+
+  ELSIF p_case = 'notices' THEN
+    -- (notices) The office is told fourteen days before and on the day, once
+    -- each, by the hourly sweep; only a lapse that switches something off.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = false, reason = 'Paid tier for section 153.' WHERE key IN ('scouting', 'sponsors')$q$);
+    PERFORM _v128_clock(timestamptz '2027-01-15 12:00+02');
+    PERFORM _as(U_PLAT);
+    got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note, until)
+                        VALUES ('scouting', '11111111-1111-1111-1111-111111111111', true, 'Hilton''s plan, section 153.', date '2027-03-10'),
+                               ('training', '11111111-1111-1111-1111-111111111111', true, 'Default on, section 153.', date '2027-03-10'),
+                               ('sponsors', '22222222-2222-2222-2222-222222222222', true, 'Westville''s plan, section 153.', date '2027-03-10')$q$);
+    PERFORM _assert(got = 'ok 3', format('§153 (notices): the grants answer %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v178_notices(HIL, 'Scouting %') IS NULL, '§153 (notices): a grant months out told the office already');
+    -- Fifteen days before: nothing.
+    PERFORM _v128_clock(timestamptz '2027-02-23 08:00+02');
+    PERFORM _assert(feature_grant_lapse_notices() = 0 AND _v178_notices(HIL, 'Scouting %') IS NULL,
+      '§153 (notices): fifteen days before, the sweep wrote a notice');
+    -- Fourteen days before: the notice, to the office alone.
+    PERFORM _v128_clock(timestamptz '2027-02-24 08:00+02');
+    n := feature_grant_lapse_notices();
+    PERFORM _assert(n = 2 AND _v178_notices(HIL, 'Scouting %') = 'Scouting switches off for Hilton College on 10 March 2027|low'
+                    AND _v178_notices(WES, 'Sponsors %') = 'Sponsors switches off for Westville Boys'' High on 10 March 2027|low',
+      format('§153 (notices): fourteen days before, the sweep wrote %s; Hilton reads %s', n, _v178_notices(HIL, 'Scouting %')));
+    PERFORM _assert(_v178_notices(HIL, 'Training %') IS NULL,
+      '§153 (notices): a grant whose lapse switches nothing off (the default is on) told the office');
+    PERFORM _assert((SELECT count(*) FROM _v178_notice_rows(HIL, 'Scouting switches off%') x
+                      WHERE x.kind = 'system'
+                        AND x.scope_level = 'school' AND x.team_code IS NULL AND x.recipient_id IS NULL
+                        AND x.subject_person_id IS NULL AND NOT x.is_public
+                        AND x.required_capability = 'school.feature.manage'
+                        AND x.body = 'Scouting switches off for Hilton College on 10 March 2027, when your plan ends. Nothing recorded in it is deleted; it is shown again when the plan is renewed.'
+                        AND x.expires_at = timestamptz '2027-03-10 00:00+02') = 1,
+      format('§153 (notices): the fourteen-day notice is not the office''s, in §5''s words, ending on the day: %s',
+             (SELECT jsonb_agg(to_jsonb(x) - 'id') FROM _v178_notice_rows(HIL, 'Scouting switches off%') x)));
+    FOR f, v IN SELECT * FROM (VALUES (U_REG::text, '1'), (U_PRIN::text, '1'), (U_COACH::text, '0'), (U_REG_WES::text, '0')) x(who, want) LOOP
+      PERFORM _as(f::uuid);
+      got := (SELECT count(*)::text FROM my_notifications m WHERE m.title LIKE 'Scouting switches off for Hilton College%');
+      PERFORM _assert(got = v, format('§153 (notices): %s reads %s of Hilton''s notice, not %s', f, got, v));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(feature_grant_lapse_notices() = 0, '§153 (notices): the sweep wrote the fourteen-day notice twice');
+    -- On the day.
+    PERFORM _v128_clock(timestamptz '2027-03-10 07:00+02');
+    n := feature_grant_lapse_notices();
+    PERFORM _assert(n = 2 AND _v178_notices(HIL, 'Scouting is off%') = 'Scouting is off for Hilton College from today|medium',
+      format('§153 (notices): on the day, the sweep wrote %s; Hilton reads %s', n, _v178_notices(HIL, 'Scouting is off%')));
+    PERFORM _assert(feature_grant_lapse_notices() = 0, '§153 (notices): the sweep wrote the day''s notice twice');
+    -- A server that slept: two days late it still says so, by date; three, never.
+    PERFORM _v128_clock(timestamptz '2027-01-15 12:00+02');
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = false, reason = 'Paid tier for section 153.' WHERE key IN ('skills', 'logistics')$q$);
+    PERFORM _v178_owner($q$INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES
+      ('skills', '11111111-1111-1111-1111-111111111111', true, 'Skills plan, section 153.', date '2027-03-10'),
+      ('logistics', '11111111-1111-1111-1111-111111111111', true, 'Logistics plan, section 153.', date '2027-03-09')$q$);
+    PERFORM _v128_clock(timestamptz '2027-03-12 07:00+02');
+    n := feature_grant_lapse_notices();
+    PERFORM _assert(n = 1 AND _v178_notices(HIL, 'Skills is off%') = 'Skills is off for Hilton College from 10 March 2027|medium'
+                    AND _v178_notices(HIL, 'Logistics is off%') IS NULL,
+      format('§153 (notices): late, the sweep wrote %s; Skills reads %s, Logistics %s', n,
+             _v178_notices(HIL, 'Skills is off%'), _v178_notices(HIL, 'Logistics is off%')));
+    PERFORM _v128_clock(NULL);
+    PERFORM _v178_owner($q$DELETE FROM feature_grant WHERE key IN ('scouting', 'training', 'sponsors', 'skills', 'logistics')$q$);
+    PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = true, reason = 'Base tier again after section 153.' WHERE key IN ('scouting', 'sponsors', 'skills', 'logistics')$q$);
+
+  ELSIF p_case = 'grants' THEN
+    -- (grants) The log the application reads and nobody writes; the sweep
+    -- its one door; the rest nobody's; nothing to a managed host's roles.
+    PERFORM _assert(has_table_privilege('scrbrd_app', 'control_change', 'SELECT')
+                    AND NOT has_table_privilege('scrbrd_app', 'control_change', 'INSERT, UPDATE, DELETE, TRUNCATE')
+                    AND (SELECT pc.relrowsecurity FROM pg_class pc WHERE pc.oid = 'control_change'::regclass),
+      '§153 (grants): the application may do more than read the log, or its row security is off');
+    PERFORM _assert(_v168_acl('feature_grant_lapse_notices()') = 'scrbrd_app:EXECUTE' AND _v172_definer('feature_grant_lapse_notices()'),
+      format('§153 (grants): the sweep is granted %s', _v168_acl('feature_grant_lapse_notices()')));
+    FOREACH f IN ARRAY ARRAY['feature_grant_lapse_notice_write(text,uuid)', 'feature_switch_log()',
+                             'feature_grant_lapse_notice()', 'feature_switch_reason_required()'] LOOP
+      PERFORM _assert(_v168_acl(f) = '', format('§153 (grants): %s is granted %s', f, _v168_acl(f)));
+    END LOOP;
+    PERFORM _assert((SELECT bool_and(p.proconfig = ARRAY['search_path=pg_catalog, public, pg_temp']) FROM pg_proc p
+                      WHERE p.oid IN ('feature_grant_lapse_notices()'::regprocedure, 'feature_grant_lapse_notice_write(text,uuid)'::regprocedure,
+                                      'feature_switch_log()'::regprocedure, 'feature_grant_lapse_notice()'::regprocedure,
+                                      'feature_switch_reason_required()'::regprocedure,
+                                      'feature_enabled(text,uuid,uuid)'::regprocedure, 'scorebook_reader_on(uuid)'::regprocedure,
+                                      'family_list_links_on(uuid)'::regprocedure)),
+      '§153 (grants): a function of db/178 lost its pinned path');
+    FOREACH f IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_roles x WHERE x.rolname = f)
+                      OR NOT has_table_privilege(f, 'control_change', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'),
+                      format('§153 (grants): the log is open to %s', f));
+    END LOOP;
+  ELSE
+    RAISE EXCEPTION '§153: no case %', p_case;
+  END IF;
+  PERFORM set_config('app.user_id', '', true);
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/178 (section 153) ─────────────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -53912,6 +54228,62 @@ $m130$;
   PERFORM _v177_case('body');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/177 (section 152) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§153 Platform controls, slice 1: a reason for every switch, the control log, a grant''s end date');
+  -- ┌── db/178 (section 153) ─────────────────────────────────────────
+  -- ── 153. Platform controls, slice 1 (db/178; PLATFORM_CONTROLS §9 slice 1, D3, D4, D19, §4.1, §6) ──
+  -- Each case stages as the owner and runs as scrbrd_app (_v178_case, an
+  -- invoker) under each person's session. Labels:
+  --   (reason)  a grant with no note, or one under ten characters trimmed, is
+  --             refused (23514); moving a flag that has no reason, giving
+  --             none or nine characters, is refused and logs nothing; ten or
+  --             more moves it; a write of the stamp alone is no change and
+  --             no row; the owner meets the same rule
+  --   (log)     a grant, its revoke and a flag change each write one row:
+  --             kind, school (none for a flag), who (the session's person;
+  --             as the owner, the row's own changed_by), when, before (none
+  --             on an insert) and after as the whole row, why; the
+  --             application, platform or not, cannot write, rewrite or
+  --             remove a row (42501)
+  --   (write)   a school's office, its principal and a coach cannot grant or
+  --             move the platform switch, with a reason or without; the
+  --             platform can; a revoke given an end date is refused
+  --   (read)    the platform and the owner read every row; Hilton's
+  --             principal its school's rows; Hilton's office its school's
+  --             rows but not the one that names him; Westville's office its
+  --             own; a coach nothing
+  --   (lapse)   an unknown key is off; a grant ending 10 March 2027 is on at
+  --             23:59:59 on the 9th in Johannesburg and off at midnight,
+  --             also at 22:30 UTC on the 9th; with the platform default on,
+  --             a lapsed grant keeps neither the scorebook reader nor the
+  --             family list on; a grant with no end does not lapse
+  --   (notices) nothing at fifteen days; at fourteen, one notice per school
+  --             whose lapse switches the module off (not where the default
+  --             is on), §5's words, kind system, the office's capability, no
+  --             team, no recipient, ending on the day; read by Hilton's
+  --             office and principal, not a coach or Westville; on the day,
+  --             "from today"; each once; two days late "from {date}", three
+  --             never
+  --   (grants)  the log's ACL and row security, the sweep the application's
+  --             one door, the rest nobody's, paths pinned, nothing to a
+  --             managed host's roles
+  -- Broken by hand (2 Dec 2026), each went red for its own reason but one:
+  --   the reason trigger dropped from feature_grant  → (reason) red: a grant with no note answers 23502 (the log's NOT NULL)
+  --   the reason test at length() without btrim()   → still green: the log's own CHECK refuses the padded nine (23514)
+  --   the grant branch without the date              → (lapse) red: at midnight Johannesburg on the 10th the grant reads on
+  --   the date test as >= (a day late)               → (lapse) red: the same
+  --   scorebook_reader_on() as db/66 left it         → (lapse) red: after the end the reader and the family list read true|false
+  --   the log's read at audit.read anywhere          → (read) red: Hilton's principal reads Westville's row
+  --   the log's read without the person test         → (read) red: Hilton's office reads the row that names him
+  --   the notice without the default-on test         → (notices) red: fourteen days before, the sweep wrote 3
+  PERFORM _v178_case('reason');
+  PERFORM _v178_case('log');
+  PERFORM _v178_case('write');
+  PERFORM _v178_case('read');
+  PERFORM _v178_case('lapse');
+  PERFORM _v178_case('notices');
+  PERFORM _v178_case('grants');
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/178 (section 153) ─────────────────────────────────────────
   PERFORM set_config('app.user_id', '', true);
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
