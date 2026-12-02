@@ -15,7 +15,7 @@ import { T } from "../../design/tokens.js";
 import { PERSONA_NAV, ROLE_IDENTITY } from "../../design/roles.js";
 import { api } from "../../lib/api.js";
 import { useLive } from "../../lib/live.js";
-import { humanDate } from "../../lib/format.js";
+import { humanDay, humanDob } from "../../lib/format.js";
 import { holds, linkEndWords, longDate, takeDoor } from "../../lib/family.js";
 import { phaseWord, severityWord } from "../../lib/injury.js";
 import { PassportTab } from "../SettingsView.jsx";
@@ -224,7 +224,7 @@ export function TheirRecord({ child, role, self = false }) {
   const rowsOf = [
     ["Full name", p.name],
     ["Known as", child.knownAs],
-    ["Date of birth", p.born ? longDate(p.born) : null],
+    ["Date of birth", p.born ? humanDob(p.born) : null],
     ["Address", p.address ?? null],
     ["Home town", p.hometown ?? null],
     ["Height", p.height ? `${p.height} cm` : null],
@@ -281,7 +281,7 @@ export function Health({ child, role, self = false }) {
         <div key={i.id} data-testid={`injury-${i.id}`} style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
           <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{i.type ?? "An injury"}</span>
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }} data-testid={`injury-line-${i.id}`}>
-            {[phaseWord(i.phase), severityWord(i.severity), i.rtw ? `back ${humanDate(String(i.rtw).slice(0, 10))}` : null].filter(Boolean).join(" · ")}
+            {[phaseWord(i.phase), severityWord(i.severity), i.rtw ? `back ${humanDay(i.rtw)}` : null].filter(Boolean).join(" · ")}
           </span>
           {(i.notes || i.physio) && (open === i.id
             ? <p data-testid="injury-notes" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>{[i.notes, i.physio ? `Physio: ${i.physio}` : null].filter(Boolean).join(" · ")}</p>

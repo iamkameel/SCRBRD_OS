@@ -17,8 +17,8 @@ import { api, signedIn } from "../../lib/api.js";
 import { useLive, useWeather } from "../../lib/live.js";
 import { observedStamp } from "../../lib/weatherStamp.js";
 import { profile } from "../../lib/session.js";
-import { humanDate, humanDateTime } from "../../lib/format.js";
-import { injuredAnswer, saToday } from "../../lib/injury.js";
+import { humanDay, humanWhen } from "../../lib/format.js";
+import { injuredAnswer } from "../../lib/injury.js";
 import { endOf, holds } from "../../lib/family.js";
 import { Icon } from "../../ui/icons.jsx";
 import { ReadState } from "../../ui/primitives.jsx";
@@ -206,8 +206,7 @@ export function StateChip({ status, testid }) {
 /** The day an answer was given, in words, on South Africa's calendar (not the UTC day of the timestamp). */
 const whenSaid = (at) => {
   if (!at) return null;
-  const ms = Date.parse(at);
-  return humanDate(Number.isNaN(ms) ? String(at).slice(0, 10) : saToday(new Date(ms)));
+  return humanDay(at);
 };
 
 /**
@@ -357,7 +356,7 @@ export function AvailabilityBlock({ match, child, role, self = false, onSent = n
       <p role="status" aria-live="polite" data-testid={`availability-by-${pid}`} style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 }}>
         {asking && row.wasLine ? <span data-testid={`availability-was-${pid}`} style={{ color: T.content.primary }}>The fixture has changed: {row.wasLine}.</span>
           : line ? <>{status && !sending && <Icon name="check"/>} {line}</>
-          : hint ? <span id={hintId} data-testid={`availability-suggest-${pid}`}>Injured · back {humanDate(hint.back)}. Not available is suggested; nothing is sent until you tap an answer.</span>
+          : hint ? <span id={hintId} data-testid={`availability-suggest-${pid}`}>Injured · back {humanDay(hint.back)}. Not available is suggested; nothing is sent until you tap an answer.</span>
           : "No answer yet"}
       </p>
       {said && <p role="alert" style={{ ...T.role.body, color: T.semantic.criticalText, margin: 0 }}>{said}</p>}
@@ -553,4 +552,7 @@ export function WeatherLine({ match, role }) {
 }
 
 /** "Sat 3 Oct · 09:00". */
-export const whenOf = (m) => humanDateTime(m.date, m.time);
+export const whenOf = (m) => humanWhen(m.date, m.time);
+
+/** The day a fixture was set for, always as the date ("Sat 5 Dec, 09:30"), never "Today": a postponed fixture's old day. */
+export const setForOf = (m) => (m.time ? `${humanDay(m.date)}, ${m.time}` : humanDay(m.date));

@@ -42,7 +42,7 @@ import { useLive } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { isOff, useFeatures } from "../lib/features.js";
 import { profile, schoolsWhere } from "../lib/session.js";
-import { humanDateTime } from "../lib/format.js";
+import { humanDay, humanWhen } from "../lib/format.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { isTheirs } from "../lib/family.js";
 import { EXCEPTION_WORDS } from "../lib/liftWords.js";
@@ -300,7 +300,7 @@ function SelfLifts({ upcoming }) {
       </p>
       {shown.map((m) => (
         <div key={m.id} style={{ marginTop: "12px" }}>
-          <div style={{ ...body(), fontWeight: 600 }}>v {m.awayTeam} · {humanDateTime(m.date, m.time)}</div>
+          <div style={{ ...body(), fontWeight: 600 }}>v {m.awayTeam} · {humanWhen(m.date, m.time)}</div>
           <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
             {byMatch[m.id].map((o) => <OfferRow key={o.id} o={o} act={act} said={said}/>)}
           </div>
@@ -340,14 +340,14 @@ function LiftsForFixture({ match, upcoming, onPick, familySchool, office }) {
         <div>
           <div style={label()}>Lifts</div>
           <div data-testid="lifts-fixture" style={{ ...body(), marginTop: "4px" }}>
-            v {match.awayTeam} · {humanDateTime(match.date, match.time)}
+            v {match.awayTeam} · {humanWhen(match.date, match.time)}
           </div>
         </div>
       </div>
       {upcoming.length > 1 && (
         <div style={{ marginTop: "10px", maxWidth: "360px" }}>
           <Select label="Fixture" value={match.id} onChange={onPick}
-            options={upcoming.map((m) => ({ value: m.id, label: `v ${m.awayTeam} · ${humanDateTime(m.date, m.time)}` }))}/>
+            options={upcoming.map((m) => ({ value: m.id, label: `v ${m.awayTeam} · ${humanWhen(m.date, m.time)}` }))}/>
         </div>
       )}
       <p style={{ ...muted(), margin: "8px 0 0" }} data-testid="lifts-facilitates">
@@ -611,7 +611,7 @@ function LiftPolicyForSchool({ school }) {
       </p>
       <div data-testid="lift-policy-state" style={{ ...body(), marginBottom: "10px" }}>
         {policy === undefined ? "Loading…"
-          : policy ? `Version ${policy.version}, signed by ${policy.signedBy ?? "the principal"} on ${new Date(policy.signedAt).toLocaleDateString("en-ZA")}. ${policy.live ? "Lift clubs are live." : "Lift clubs are not switched on by the platform."}`
+          : policy ? `Version ${policy.version}, signed by ${policy.signedBy ?? "the principal"} on ${humanDay(policy.signedAt)}. ${policy.live ? "Lift clubs are live." : "Lift clubs are not switched on by the platform."}`
           : "No policy is signed: lift clubs are off at this school."}
       </div>
       <label htmlFor={`lift-policy-${school.id}`} style={{ ...label(), display: "block", marginBottom: "5px" }}>The school's lift policy</label>
@@ -700,7 +700,7 @@ function LiftDeclarationForSchool({ school, onDeclared }) {
     <Card sx={{ padding: "16px", marginTop: "16px" }} data-testid="lift-declaration-panel">
       <div style={{ fontFamily: D.head, fontSize: "13px", fontWeight: 700, color: D.textPrimary }}>Lift club at {school.name}</div>
       <div data-testid="lift-standing" style={{ ...body(), margin: "6px 0 10px" }}>
-        {standing.mayDrive ? `You may offer lifts to your son's fixtures, in your ${d?.vehicle} (${d?.registration}), with ${d?.seats} seats for other boys. Your declaration runs to ${d?.expiresOn ? String(d.expiresOn).slice(0, 10) : "next year"}.`
+        {standing.mayDrive ? `You may offer lifts to your son's fixtures, in your ${d?.vehicle} (${d?.registration}), with ${d?.seats} seats for other boys. Your declaration runs to ${d?.expiresOn ? humanDay(d.expiresOn) : "next year"}.`
           : standing.words}
       </div>
       {d && !d.policyCurrent && <div style={{ ...muted(), marginBottom: "8px" }}>The school has signed a new policy since your declaration. Read it and declare again.</div>}
@@ -1201,8 +1201,8 @@ function LiftPurgeForSchool({ school }) {
         {rows.map((r) => (
           <div key={r.id} data-testid={`lift-purge-row-${r.id}`} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
             <span style={body()}>
-              {r.kind === "offer" ? `A lift ${r.leg === "out" ? "there" : "home"}, fixture of ${String(r.day).slice(0, 10)}, ${r.seats} seat${r.seats === 1 ? "" : "s"}`
-                : `A driver's declaration that ended ${String(r.day).slice(0, 10)}`}
+              {r.kind === "offer" ? `A lift ${r.leg === "out" ? "there" : "home"}, fixture of ${humanDay(r.day)}, ${r.seats} seat${r.seats === 1 ? "" : "s"}`
+                : `A driver's declaration that ended ${humanDay(r.day)}`}
             </span>
             <Btn variant="ghost" data-testid={`lift-purge-${r.id}`}
               onClick={() => act(r.id, r.kind === "offer" ? `/api/lifts/${r.id}/purge` : `/api/lift-declarations/${r.id}/purge`)}>Purge</Btn>
