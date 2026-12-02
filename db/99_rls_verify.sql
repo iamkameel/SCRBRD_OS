@@ -21139,6 +21139,10 @@ BEGIN
   VALUES (b, HIL, 'technical', 'footwork', 14, c);
   INSERT INTO disciplinary_record (player_id, school_id, match_id, recorded_by, body)
   VALUES (b, HIL, fp, c, 'V180: dissent at the crease');
+  -- The load module on for Hilton, as the platform grants it (db/60).
+  INSERT INTO feature_grant (key, school_id, granted, note)
+  VALUES ('workload_monitoring', HIL, true, 'verify db/180: a load to cut')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, until = NULL, note = excluded.note;
   INSERT INTO load_entry (player_id, kind, on_date, band, rpe, minutes) VALUES (b, 'nets', sa_today() - 3, '24_36', 6, 40);
   PERFORM set_config('app.user_id', '', true);
   -- A lift to the next fixture: his team-mate's mother drives; his mother asked for his seat.
@@ -21458,13 +21462,17 @@ BEGIN
     PERFORM _assert(got = '23514', format('§155 (leave, 2): moving him to a side answers %s', got));
     -- Q9 and step 2: after, who reads his record. His coach nothing (no
     -- side); the principal and the physio nothing (the cut); the office all;
-    -- the boy his own (selfaccess, kept); his mother as before.
+    -- his mother as before. The boy, under eighteen, signed in on the
+    -- school's yes alone: nothing, because leaving ends the school's yes
+    -- (Kameel, 20 Nov 2026, the design's header; db/169's gate). His
+    -- selfaccess stays; with a guardian's yes, or at eighteen (adult), he
+    -- reads his own.
     FOR r IN SELECT * FROM (VALUES
         ('coach',   'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('prin',    'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('med',     'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('dos',     'injury:1 note:1 skill:1 target:1 conduct:1 load:1 row:1'),
-        ('u',       'injury:1 note:0 skill:1 target:1 conduct:1 load:1 row:1'),
+        ('u',       'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:0'),
         ('g',       'injury:1 note:0 skill:0 target:0 conduct:0 load:0 row:1')) AS x(k, want) LOOP
       PERFORM _as((z->>r.k)::uuid);
       got := _v180_reads(b);
@@ -21573,6 +21581,13 @@ BEGIN
     PERFORM _assert(player_standing(b) IS NULL, '§155 (adult): his mother, her link ended, reads his standing');
     PERFORM _as((z->>'u')::uuid);
     PERFORM _assert(player_standing(b) = 'departed', '§155 (adult): he does not read his own standing');
+    -- His selfaccess kept (D7 step 4): his own record is still his to read,
+    -- the cut's own exception; his old coach reads none of it.
+    got := _v180_reads(b);
+    PERFORM _assert(got = 'injury:1 note:0 skill:1 target:1 conduct:1 load:1 row:1', format('§155 (adult): he reads %s of his own', got));
+    PERFORM _as((z->>'coach')::uuid);
+    got := _v180_reads(b);
+    PERFORM _assert(got = 'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1', format('§155 (adult): his old coach reads %s', got));
 
   ELSIF p_case = 'grants' THEN
     -- (grants) The table's ACL and row security; the doors the
@@ -54929,7 +54944,8 @@ $m130$;
   --             still takes him; the move route refused. Q9: after, his
   --             coach, the principal and the physio read nothing of his
   --             injury, note, score, target, conduct or load; the office all;
-  --             he his own; his mother as before. The departure: the office
+  --             his mother as before; he, under eighteen on the school's yes
+  --             alone, nothing (leaving ends that yes: 20 Nov, db/169). The departure: the office
   --             and the director of sport with the note; nobody else, the
   --             principal and the DSO (audit.read, READERS Q2) included; the
   --             note as a column and any write are 42501; his standing to the
@@ -54944,7 +54960,8 @@ $m130$;
   --   (adult)   a boy of eighteen at school: his mother's link ends the day
   --             he leaves; the tick records her "no" on the departure form,
   --             dated, while he is still at school; her notice reaches her
-  --             after her link has ended; his standing is his, not hers
+  --             after her link has ended; his standing is his, not hers;
+  --             his selfaccess reads his own record, his old coach none
   --   (grants)  the table's row security and column grant (no note), no
   --             write; the doors the application's, the triggers nobody's,
   --             every definer pinned, nothing to PUBLIC or a managed host's
