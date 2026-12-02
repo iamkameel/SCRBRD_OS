@@ -179,7 +179,7 @@ try {
   ok("the registrar signs in", await signIn(reg.page, "registrar@example.invalid"));
   ok("...and reaches Settings", await toSettings(reg.page));
   ok("...and reaches School, People (the menu rendered at all)", await openSettingsPart(reg.page, "users") && await tid(reg.page, "part-people").count() === 1);
-  ok("...and there is no Platform home, nor its Support access", await tid(reg.page, "nav-pitchdeck").count() === 0
+  ok("...and there is no Platform home, nor its Support access", await tid(reg.page, "nav-platform").count() === 0
      && (await (await destLocator(reg.page, "support")).count()) === 0);
   // Were a tab drawn by mistake, open it: the panel carries its own gate too,
   // and this is what proves that one rather than a tab nobody clicked.

@@ -262,7 +262,7 @@ try {
   group("F. The operator's DLS table screen (the synthetic table only)");
   const ops = await openAs("platform@example.invalid");
   ok("the Platform home offers the operator the DLS table (Settings' tab before Slice 6)", await openSettingsPart(ops, "dls")
-     && (await ptid(ops, "home-pitchdeck-section-dls").count()) === 1);
+     && (await ptid(ops, "home-platform-section-dls").count()) === 1);
   await afterReads(ops, 1200);
   ok("...whose list is drawn from the server", (await ptid(ops, "dls-tables").count()) === 1);
   const fillMeta = async () => {
@@ -474,9 +474,9 @@ try {
      ? (await psaid(coach, "mc-rain-difference")) === after.differenceWords : (await ptid(coach, "mc-rain-difference").count()) === 0);
   rainWords.push(await psaid(coach, "mc-rain"));
   // Away and back: the tab remounts and reads the server's list again (published now).
-  await ptid(ops, "home-pitchdeck-section-roadmap").click({ timeout: 4000 });
+  await ptid(ops, "home-platform-section-roadmap").click({ timeout: 4000 });
   await ops.waitForTimeout(600);
-  await ptid(ops, "home-pitchdeck-section-dls").click({ timeout: 4000 });
+  await ptid(ops, "home-platform-section-dls").click({ timeout: 4000 });
   ok("the operator's list reads it published", await waitWords(ops, `dls-table-${loadedRow?.version}`, /^published$/im));
   await ptid(ops, `dls-withdraw-note-${loadedRow?.version}`).fill("The walk is done with the synthetic table");
   await ptid(ops, `dls-withdraw-${loadedRow?.version}`).click({ timeout: 4000 });

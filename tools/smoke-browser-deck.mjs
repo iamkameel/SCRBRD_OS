@@ -139,10 +139,13 @@ try {
   // address is typed, the way the login page allows.
   await page.locator('input[type="email"]').first().fill("platform@example.invalid");
   ok("Platform Ops signs in", await click(/^Sign In$/, 5000) && (await afterReads(page, 2000), (await page.locator('[data-testid="os-main"]').count()) > 0));
+  // PLATFORM_CONTROLS §7, slice 5: she lands on the platform's home, which does not lead with the deck.
+  ok("she lands on the platform's home, not on the deck", await page.locator('[data-testid="os-main"]').getAttribute("data-page").catch(() => null) === "platform"
+     && (await count('[data-testid="platform-home"]')) === 1 && (await count('[data-testid="deck"]')) === 0);
   ok("the three.js chunk has not been fetched yet", sceneRequests.length === 0, sceneRequests[0]);
-  // Slice 6: the Pitch deck is a section of the Platform home (EXPERIENCE_PASS §1.3), keyed on its own entry.
+  // The Pitch deck is the Platform home's last section (EXPERIENCE_PASS §1.3; PLATFORM_CONTROLS §7).
   const navBtn = await destLocator(page, "pitchdeck");
-  ok("the Pitch deck is on the menu, as the Platform home", await navBtn.count() === 1 && /Platform/.test(await navBtn.innerText().catch(() => "")));
+  ok("the Pitch deck is the Platform home's last section", await navBtn.count() === 1 && /Pitch deck/.test(await navBtn.innerText().catch(() => "")));
   await navBtn.click({ timeout: 6000 }).catch(() => {});
   await afterReads(page, 2500);
   ok("the deck is on screen", await count('[data-testid="deck"]') === 1);

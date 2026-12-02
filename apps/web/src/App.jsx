@@ -669,7 +669,7 @@ export default function SCRBRD_OS() {
     if (appState !== "app") return;
     if (page === "platform" && window.location.pathname === "/app") window.history.replaceState(window.history.state, "", "/app/platform" + window.location.search);
     else if (page !== "platform" && onPlatformAddress()) toApp();
-  }, [appState, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [appState, page]);
 
   // Counted by the SERVER over the notices it agreed to send this person
   // (my_notifications, db/89), from the one store every badge reads. A badge
