@@ -21347,7 +21347,7 @@ BEGIN
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v179_owner(format(
       'WITH a AS (INSERT INTO role_assignment (person_id, role, school_id, active, valid_from, expires_at) '
-      'VALUES (%L, %L, %L, true, current_date, now() + interval ''1 hour'') RETURNING id) '
+      'VALUES (%L, %L, %L, true, sa_today(), now() + interval ''1 hour'') RETURNING id) '
       'INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) '
       'SELECT %L, %L, %L, %L, a.id, now() + interval ''1 hour'' FROM a',
       PX, 'sportsadmin', S2, PX, S2, 'sportsadmin', 'Support for section 154.'));
