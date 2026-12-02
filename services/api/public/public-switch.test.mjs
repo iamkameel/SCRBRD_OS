@@ -182,6 +182,7 @@ async function serve(o) {
      shells.every((s) => s.status === 404 && s.body === NOT_AVAILABLE_HTML) && /Not available right now\./.test(NOT_AVAILABLE_HTML)
      && !/link may be wrong|not be public|See today's matches/.test(NOT_AVAILABLE_HTML), shells.map((s) => s.status).join());
   ok("...and nothing behind them was read", queries === qBefore, `${queries - qBefore} queries`);
+  ok("...a pavilion screen left on the line looks again each minute", /<meta http-equiv="refresh" content="60" \/>/.test(NOT_AVAILABLE_HTML));
   ok("a POST is still the one not-found", (await on.get("/api/public/live", "POST")).body === NOT_FOUND);
   ok("a follower's Today is null while off", (await on.site.followedToday(["HIL"])) === null);
   ok("/api/health's state: off", (await on.site.switchState()) === "off");

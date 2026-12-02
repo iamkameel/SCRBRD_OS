@@ -1865,7 +1865,7 @@ server.listen(PORT, () => {
   if (!process.env.SESSION_SECRET) console.log("  auth: EPHEMERAL dev secret — tokens die on restart");
   if (firebase.test) console.log("  auth: FIREBASE TEST KEYS — Google sign-in verifies the walk's own key, for a test project only");
   if (DEV && process.env.ALLOW_DEV_LOGIN === "1") console.log("  auth: DEV LOGIN ENABLED — /api/auth/dev-login mints tokens without a code");
-  console.log(`  public pages: ${PUBLIC_ON ? "ON (PUBLIC_PAGES=on)" : "off (set PUBLIC_PAGES=on once the information officer has confirmed PUBLIC_DATA.md)"}`);
+  console.log(`  public pages: ${PUBLIC_ON ? "ON (PUBLIC_PAGES=on), while the platform's in-app switch is on (db/179, read per request)" : "off (set PUBLIC_PAGES=on once the information officer has confirmed PUBLIC_DATA.md)"}`);
   if (PUBLIC_ON && !process.env.PUBLIC_PSEUDONYM_SECRET) console.log("  public: EPHEMERAL dev pseudonym secret — pseudonyms change on restart");
 });
 

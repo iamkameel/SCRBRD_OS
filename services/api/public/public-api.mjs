@@ -574,7 +574,9 @@ export const NOT_FOUND_HTML = `<!doctype html>
  * "Not available right now." Nothing else; the public is owed no reason).
  */
 export const NOT_AVAILABLE_HTML = NOT_FOUND_HTML
-  .replace("<title>Not found · SCRBRD</title>", "<title>Not available · SCRBRD</title>")
+  // A pavilion screen left on this page looks again each minute, and is back when the pages are.
+  .replace("<title>Not found · SCRBRD</title>", `<meta http-equiv="refresh" content="60" />
+    <title>Not available · SCRBRD</title>`)
   .replace(/<main>[\s\S]*<\/main>/, `<main>
       <h1 data-testid="public-not-available">Not available right now.</h1>
     </main>`);
