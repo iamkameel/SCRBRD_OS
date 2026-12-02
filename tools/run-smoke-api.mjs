@@ -401,6 +401,12 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // book, closes the five that agree in one tap, decides the one that differs
   // as "pen stands" (totals unchanged), and releases the one the pen missed.
   "browser-second-account",
+  // SECOND_SCORER (db/183): the check book from two browsers, two schools —
+  // the away scorer keeps it from the match page, the lines at each over's
+  // end, the confer card, settled, carried to the umpires and settled at a
+  // wicket, offline and caught up, and the appointed umpire (also a coach)
+  // decides what is left; the record is the pen's alone.
+  "browser-check-book",
   // SCRBRD-133 G1: the ground display, signed out, at 1920×1080, 1024×768
   // and 390×844 — names only under the rule (and a withdrawal reaching an
   // open display), no token, the 12px floor, the 404, the rotation's skip and
@@ -787,7 +793,7 @@ const WEIGHTS = {
   "browser-offline-day": 80, "browser-playing-conditions-screen": 70,
   "browser-public": 70, "browser-cleanup": 70, "browser-suspension": 70,
   "browser-laws4": 70, "browser-handover": 60, "browser-handover-offline": 70, "browser-support": 60,
-  "browser-takeover": 90, "browser-two-phones": 180,
+  "browser-takeover": 90, "browser-two-phones": 180, "browser-check-book": 240,
   "browser-field-tap": 400,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,

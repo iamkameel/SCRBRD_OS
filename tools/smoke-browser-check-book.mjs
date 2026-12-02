@@ -1,0 +1,366 @@
+#!/usr/bin/env node
+/**
+ * Two scorers, two schools, two books: the check book, from two browsers.
+ * docs/design/SECOND_SCORER.md §6.4, with Kameel's answers of 2 Dec 2026:
+ * Q1/Q2/Q4 as recommended, Q3 "The umpire settles", 23:25 (settle at each
+ * over's end; a difference waived comes up at the next drinks, dismissal or
+ * stoppage), 23:35 (the umpire may coach one of the sides; staff see it).
+ *
+ * A Hilton 1XI v Westville 1XI fixture today, 5 overs, the check book's
+ * switch on at Hilton, both sides named, an umpire appointed who also
+ * coaches Westville's 1XI (every name invented):
+ *
+ *   A  Hilton's scorer opens the pad and holds the pen.
+ *   B  Westville's scorer opens the match page: "Keep the check book". His pad
+ *      scores the same balls; it never claims the pen.
+ *   1  Over 1 the same on both: both lines read "Over 1 · books agree".
+ *   2  Over 2: A has 4 at 1.3, B has 6. Both pads show the confer card with
+ *      that ball, naming nobody. "Settled"; B undoes to 1.3 and scores it
+ *      again; both lines read "Over 2 · books agree".
+ *   3  Over 3: A has 4 at 2.2, B has 6. A: "Carry on, take it to the umpires".
+ *      Both pads carry "1 difference for the umpires · over 3". The pen
+ *      scores on throughout.
+ *   4  Over 4: B goes offline and scores it ("Check book saved on this
+ *      phone"), then catches up. A wicket at 3.6 on both pads brings the card
+ *      up again, "Take these to the umpires": "Settled with the umpires", and
+ *      A corrects the pen's 2.2 to 6 by undo... no: B corrects his 2.2 (he
+ *      was wrong) — the record says settled at the dismissal.
+ *   5  Over 5: A has 1 at 4.6, B has 2, left open.
+ *   6  The match is finished. Nothing of the check book is in the log; the
+ *      live score is the pen's book alone. The result answers ball_held. The
+ *      umpire (also Westville's coach) opens the comparison, closes the
+ *      agreeing balls in one tap and decides the one left: pen stands. The
+ *      result no longer answers ball_held; the staff view says who decided,
+ *      "the umpire", "also coach of Westville …". Every settlement is in the
+ *      audit with who, when, which over and which moment.
+ *
+ *   node tools/migrate.mjs --reset --seed
+ *   pnpm build && node tools/smoke-browser-check-book.mjs
+ *   BROWSER_CHECK_BOOK_DEBUG=1 node tools/smoke-browser-check-book.mjs
+ */
+import { chromium } from "playwright-core";
+import { launchOptions } from "./chromium.mjs";
+import { offline } from "./offline-browser.mjs";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, extname } from "node:path";
+import pg from "pg";
+import { deriveInnings, fromRow } from "@scrbrd/scoring";
+import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { afterReads, watchReads } from "./walk-wait.mjs";
+
+const WEB_PORT = port(4383);
+const API_PORT = port(8983);
+const API = `http://127.0.0.1:${API_PORT}`;
+const DEBUG = !!process.env.BROWSER_CHECK_BOOK_DEBUG;
+const DB = ownerUrl();
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png" };
+const HIL = "11111111-1111-1111-1111-111111111111";
+const WES = "22222222-2222-2222-2222-222222222222";
+const MATCH = "77777777-0000-0000-0000-000000000183";
+const WES_SCORER = "v183.wes.scorer@example.invalid";
+const UMPIRE = "v183.umpire@example.invalid";
+
+let pass = 0, fail = 0;
+const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 400)}` : ""); } };
+const group = (t) => console.log("\n" + t);
+
+const pool = new pg.Pool({ connectionString: DB });
+const dbq = async (text, params) => (await pool.query(text, params)).rows;
+
+// ── The fixture, as the owner ─────────────────────────────────────
+await dbq(`
+  INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, format, overs, status)
+  VALUES ($1, $2, '1XI', $3, '1XI', 'Westville Boys'' High', 'ffffffff-0000-0000-0000-000000000001', now(), 'T20', 5, 'scheduled')`, [MATCH, HIL, WES]);
+await dbq(`INSERT INTO match_toss (match_id, school_id, won_by, decision, called_at) VALUES ($1, $2, 'home', 'bat', now())`, [MATCH, HIL]);
+await dbq(`INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
+  ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), ($1, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2),
+  ($1, 'aaaaaaaa-0000-0000-0000-000000000003', 'home', 3), ($1, 'aaaaaaaa-0000-0000-0000-000000000004', 'home', 4),
+  ($1, 'bbbbbbbb-0000-0000-0000-000000000001', 'away', 1), ($1, 'bbbbbbbb-0000-0000-0000-000000000002', 'away', 2)`, [MATCH]);
+await dbq(`INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('check_book', $1, true, 'The check book walk: on at Hilton')`, [HIL]);
+const [wes] = await dbq(`INSERT INTO app_user (school_id, email, name, role, teams) VALUES ($1, $2, 'R Moodley', 'scorer', '{1XI}') RETURNING id`, [WES, WES_SCORER]);
+await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES ($1, 'scorer', $2, '1XI')`, [wes.id, WES]);
+const [ump] = await dbq(`INSERT INTO app_user (school_id, email, name, role) VALUES ($1, $2, 'J Venter', 'official') RETURNING id`, [HIL, UMPIRE]);
+await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id) VALUES ($1, 'official', $2, NULL, $3)`, [ump.id, HIL, MATCH]);
+await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES ($1, 'coach', $2, '1XI')`, [ump.id, WES]);
+await dbq(`INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES ($1, $2, 'umpire', 'J Venter', $3)`, [MATCH, HIL, ump.id]);
+
+// ── The servers ───────────────────────────────────────────────────
+const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
+  env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development",
+         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "browser-check-book-secret", WEB_ORIGIN: `http://localhost:${WEB_PORT}` },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+const apiErr = [];
+apiProc.stderr.on("data", (d) => apiErr.push(d.toString()));
+const web = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x").pathname;
+  let body, type;
+  try {
+    const f = join("apps/web/dist", url === "/" ? "index.html" : url);
+    body = await readFile(f); type = TYPES[extname(f)] ?? "application/octet-stream";
+  } catch { body = await readFile("apps/web/dist/index.html"); type = "text/html"; }
+  res.writeHead(200, { "content-type": type }); res.end(body);
+});
+await new Promise((r) => web.listen(WEB_PORT, r));
+for (let i = 0; i < 60; i++) { try { if ((await fetch(`${API}/api/health`)).ok) break; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 250)); }
+
+const browser = await chromium.launch({ ...launchOptions() });
+const until = async (page, fn, ms = 20000, step = 400) => {
+  for (let t = 0; t < ms; t += step) { if (await fn()) return true; await page.waitForTimeout(step); }
+  return !!(await fn());
+};
+
+/** One phone, signed in by email (dev login), with its own storage and console trap. */
+async function phone(email, label) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await offline(ctx);
+  const page = await ctx.newPage();
+  watchReads(page);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const t = m.text();
+    if (/Failed to load resource|ERR_INTERNET_DISCONNECTED|403/.test(t)) return;
+    errors.push(`console.error: ${t}`);
+  });
+  const sends = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/api\/matches\/[^/]+\/events$/.test(new URL(r.url()).pathname)) {
+      try { sends.push(JSON.parse(r.postData() || "{}")); } catch { /* none */ }
+    }
+  });
+  await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
+  const click = async (re, ms = 4000) => {
+    const l = page.locator("button:not([disabled])", { hasText: re }).first();
+    if (!(await l.count())) return false;
+    try { await l.click({ timeout: ms }); } catch { return false; }
+    await page.waitForTimeout(260);
+    return true;
+  };
+  await click(/Get Started|Log In/, 5000);
+  await page.waitForTimeout(500);
+  await page.fill("#login-email", email).catch(() => {});
+  await click(/^Sign In$/, 5000);
+  await afterReads(page, 2200);
+  return { ctx, page, errors, sends, click, label, text: () => page.$eval("body", (el) => el.innerText).catch(() => "") };
+}
+const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+
+/** Clear what the pad asks before it takes a delivery: the bowler, the batters, an over's end. */
+async function clearBlockers(who) {
+  const page = who.page;
+  for (let i = 0; i < 12; i++) {
+    const body = await who.text();
+    if (/Opening Bowler|Over \d+ Complete|who bowls/i.test(body)) {
+      const choice = page.locator('[data-testid="bowler-choice"]:not([disabled])').first();
+      if (await choice.count()) { try { await choice.click({ timeout: 1500 }); } catch { /* next */ } await page.waitForTimeout(500); continue; }
+    }
+    const nextBat = page.locator("button:not([disabled])", { hasText: /\bNEXT\b/i });
+    if (await nextBat.count()) { try { await nextBat.first().click({ timeout: 1500 }); } catch { /* next */ } await page.waitForTimeout(500); continue; }
+    if (/Available to Bat|Batting Order/i.test(body)) {
+      const pick = page.locator("button:not([disabled])", { hasText: /^\s*\d+\s*\n?\s*[A-Z]/ }).first();
+      if (await pick.count()) { try { await pick.click({ timeout: 1500 }); } catch { /* next */ } await page.waitForTimeout(500); continue; }
+    }
+    return;
+  }
+}
+async function basic(who) {
+  if (await tid(who.page, "basic-pad").count()) return;
+  await tid(who.page, "pad-menu").click({ timeout: 2500 }).catch(() => {});
+  await tid(who.page, "pad-basic-scoring").click({ timeout: 2500 }).catch(() => {});
+  await who.page.waitForTimeout(400);
+}
+/** One delivery: a run face ("1", "2", "4", "6"). */
+async function face(who, f) {
+  await clearBlockers(who);
+  await basic(who);
+  const btn = who.page.locator('[data-testid="basic-pad"] button:not([disabled])', { hasText: new RegExp(`^${f}$`) }).first();
+  if (!(await btn.count())) return false;
+  try { await btn.click({ timeout: 2500 }); } catch { return false; }
+  await who.page.waitForTimeout(320);
+  return true;
+}
+async function wicket(who) {
+  await clearBlockers(who);
+  await tid(who.page, "key-wicket").first().click({ timeout: 3000 });
+  await tid(who.page, "wicket-mode-bowled").click({ timeout: 3000 });
+  await tid(who.page, "wicket-confirm").click({ timeout: 3000 }).catch(() => {});
+  await who.page.waitForTimeout(600);
+  await clearBlockers(who);
+}
+async function undo(who, n) {
+  for (let i = 0; i < n; i++) {
+    await tid(who.page, "key-undo").first().click({ timeout: 3000 });
+    await who.page.waitForTimeout(450);
+    // An undo that asks first: say yes.
+    await who.click(/^Undo$|^Yes, undo/i, 800);
+  }
+}
+const over = async (who, faces) => { for (const f of faces) ok(`${who.label}: a ${f} taken`, await face(who, f)); };
+const line = async (who) => ((await tid(who.page, "check-line").first().innerText({ timeout: 800 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+const flagged = async (who) => ((await tid(who.page, "check-flagged").first().innerText({ timeout: 800 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+const card = async (who) => ((await tid(who.page, "confer-card").first().innerText({ timeout: 800 }).catch(() => "")) || "");
+const waitLine = (who, re, ms = 25000) => until(who.page, async () => re.test(await line(who)), ms);
+const waitCard = (who, ms = 25000) => until(who.page, async () => (await tid(who.page, "confer-card").count()) > 0, ms);
+const checkRows = () => dbq(`select idempotency_key, resolved_at, resolution from ball_event_quarantine where match_id = $1 and kind = 'check' order by id`, [MATCH]);
+const settlements = () => dbq(`select actor_id, at, detail from scoring_audit where match_id = $1 and event = 'check_book_settlement' order by at, id`, [MATCH]);
+
+let A, B, U;
+try {
+  group("A opens the pad and holds the pen; B keeps the check book from the match page");
+  A = await phone("scorer@example.invalid", "pen");
+  await A.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(A.page, 1500);
+  const opened = await A.page.evaluate(() => {
+    const btns = [...document.querySelectorAll("button")].filter((b) => /Start Scoring|Resume Scoring|Open Live Scorer/i.test(b.textContent || ""));
+    for (const b of btns) {
+      let c = b;
+      while (c.parentElement && [...c.parentElement.querySelectorAll("button")].filter((x) => /Start Scoring|Resume Scoring|Open Live Scorer/i.test(x.textContent || "")).length === 1) c = c.parentElement;
+      if (/Westville/.test(c.textContent || "") && !/complete|Result/i.test(c.textContent || "")) { b.click(); return true; }
+    }
+    return false;
+  });
+  ok("A finds today's fixture and opens the pad", opened);
+  await afterReads(A.page, 2500);
+  await clearBlockers(A);
+  ok("A holds the pen", await until(A.page, async () => (await dbq(`select 1 from scoring_session where match_id = $1 and state = 'active'`, [MATCH])).length === 1));
+
+  B = await phone(WES_SCORER, "check");
+  await B.page.goto(`http://localhost:${WEB_PORT}/app/matches/${MATCH}`, { waitUntil: "networkidle" });
+  await afterReads(B.page, 2500);
+  ok("B, Westville's scorer, is offered Keep the check book", await until(B.page, async () => (await tid(B.page, "mc-keep-check-book").count()) > 0, 15000), (await B.text()).slice(0, 300));
+  ok("...and not Enter scoring", (await tid(B.page, "mc-enter-scoring").count()) === 0);
+  await tid(B.page, "mc-keep-check-book").click({ timeout: 4000 }).catch(() => {});
+  await afterReads(B.page, 3000);
+  await clearBlockers(B);
+  const [book] = await dbq(`select keeper_id, side from match_check_book where match_id = $1 and closed_at is null`, [MATCH]);
+  ok("the check book is open, Westville's, kept by B", book?.side === "away" && book?.keeper_id === wes.id, JSON.stringify(book));
+  ok("B's pad never claimed the pen", (await dbq(`select holder_user_id from scoring_session where match_id = $1`, [MATCH]))[0]?.holder_user_id !== wes.id);
+
+  group("1 · Over 1 the same on both pads: books agree");
+  await over(A, ["1", "2", "1", "2", "1", "2"]);
+  await over(B, ["1", "2", "1", "2", "1", "2"]);
+  ok("A's line: Over 1 · books agree", await waitLine(A, /Over 1 · books agree/), await line(A));
+  ok("B's line: Over 1 · books agree", await waitLine(B, /Over 1 · books agree/), await line(B));
+  ok("B's balls are held as the check book, none in the log",
+     (await checkRows()).length >= 6 && (await dbq(`select count(*)::int n from ball_event b where b.match_id = $1 and b.device_id <> (select holder_device from scoring_session where match_id = $1)`, [MATCH]))[0].n === 0);
+  ok("every send from B is marked book: check", B.sends.length > 0 && B.sends.every((s) => (s.events ?? []).every((e) => e.book === "check")));
+  ok("no send from A is marked", A.sends.length > 0 && A.sends.every((s) => (s.events ?? []).every((e) => !("book" in e))));
+  ok("no second-account notice was raised", (await dbq(`select count(*)::int n from notification where subject_id = $1 and title like 'Second account%'`, [MATCH]))[0].n === 0);
+
+  group("2 · Over 2: 1.3 differs; the card on both pads; settled; B corrects his own book");
+  await over(A, ["1", "2", "4", "2", "1", "2"]);
+  await over(B, ["1", "2", "6", "2", "1", "2"]);
+  ok("A's pad shows the confer card", await waitCard(A));
+  ok("B's pad shows the confer card", await waitCard(B));
+  const cA = await card(A), cB = await card(B);
+  ok("...naming the ball and each book, no player", /Over 2: the two books differ/.test(cA) && /1\.3 · this book: 4 runs · the other book: 6 runs/.test(cA), cA);
+  ok("...the same ball from B's side", /1\.3 · this book: 6 runs · the other book: 4 runs/.test(cB), cB);
+  ok("...with no name of a boy in it", !/Bekker|Pillay|Mkhize|Botha|Cele|Naidoo/.test(cA + cB));
+  ok("the pen's keys stay live under the card", (await A.page.locator('[data-testid="basic-pad"] button:not([disabled])').count()) > 0);
+  await tid(B.page, "confer-settled").first().click({ timeout: 3000 });
+  await B.page.waitForTimeout(800);
+  const s1 = await settlements();
+  ok("the settlement is recorded: over 2, settled at the over's end, by B", s1.length === 1 && s1[0].detail.over === 1 && s1[0].detail.outcome === "settled"
+     && s1[0].detail.trigger === "over_end" && s1[0].actor_id === wes.id && /end of over 2/.test(s1[0].detail.note ?? ""), JSON.stringify(s1));
+  if (await tid(A.page, "confer-card").count()) await tid(A.page, "confer-later").click({ timeout: 2000 }).catch(() => {});
+  await undo(B, 4);
+  await over(B, ["4", "2", "1", "2"]);
+  ok("B's line: Over 2 · books agree, after his correction", await waitLine(B, /Over 2 · books agree/), await line(B));
+  ok("A's line agrees too", await waitLine(A, /Over 2 · books agree/), await line(A));
+
+  group("3 · Over 3: 2.2 differs; carried on, for the umpires; the pen scores on");
+  await over(A, ["1", "4", "1", "2", "1", "2"]);
+  await over(B, ["1", "6", "1", "2", "1", "2"]);
+  ok("A's card for over 3", await waitCard(A) && /Over 3: the two books differ/.test(await card(A)), await card(A));
+  await tid(A.page, "confer-waive").first().click({ timeout: 3000 });
+  await A.page.waitForTimeout(800);
+  ok("A's pad flags it: 1 difference for the umpires · over 3", await until(A.page, async () => /1 difference for the umpires · over 3/.test(await flagged(A))), await flagged(A));
+  if (await tid(B.page, "confer-card").count()) await tid(B.page, "confer-later").click({ timeout: 2000 }).catch(() => {});
+  ok("B's pad flags it too", await until(B.page, async () => /1 difference for the umpires · over 3/.test(await flagged(B))), await flagged(B));
+
+  group("4 · Over 4: B offline and back; a wicket brings the card up; settled with the umpires");
+  await B.ctx.setOffline(true);
+  await over(A, ["1", "2", "1", "2", "1"]);
+  await over(B, ["1", "2", "1", "2", "1"]);
+  ok("B, offline: Check book saved on this phone", await until(B.page, async () => /Check book saved on this phone · \d+ to send/.test(await line(B)), 8000), await line(B));
+  await B.ctx.setOffline(false);
+  await B.page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await wicket(A);
+  await wicket(B);
+  ok("A's card: Take these to the umpires", await waitCard(A) && /Take these to the umpires/.test(await card(A)), await card(A));
+  ok("B's card too", await waitCard(B) && /Take these to the umpires/.test(await card(B)), await card(B));
+  ok("B caught up: nothing left to send", await until(B.page, async () => !/to send/.test(await line(B)), 15000), await line(B));
+  await tid(B.page, "confer-settled").first().click({ timeout: 3000 });
+  await B.page.waitForTimeout(800);
+  if (await tid(A.page, "confer-card").count()) await tid(A.page, "confer-later").click({ timeout: 2000 }).catch(() => {});
+  const s2 = await settlements();
+  ok("recorded: over 3 settled with the umpires at the dismissal", s2.some((s) => s.detail.over === 2 && s.detail.outcome === "settled" && s.detail.trigger === "dismissal"), JSON.stringify(s2.map((s) => s.detail)));
+
+  group("5 · Over 5: 4.6 differs and is left open");
+  await over(A, ["1", "2", "1", "2", "1", "1"]);
+  await over(B, ["1", "2", "1", "2", "1", "2"]);
+  ok("A's card for over 5", await waitCard(A) && /Over 5/.test(await card(A)), await card(A));
+  await tid(A.page, "confer-waive").first().click({ timeout: 3000 }).catch(() => {});
+
+  group("6 · The match finished: the record is the pen's; the umpire decides what is left");
+  const [ownRow] = await dbq(`select count(*)::int n from ball_event b join ball_event_quarantine q using (idempotency_key) where b.match_id = $1 and q.kind = 'check'`, [MATCH]);
+  ok("no check ball reached the log", ownRow.n === 0);
+  const log = await dbq(`select * from ball_event where match_id = $1 order by seq`, [MATCH]);
+  const inn = deriveInnings(log.filter((r) => r.innings === 0).map(fromRow), {});
+  const [live] = await dbq(`select runs::int, wickets::int, legal_balls::int from match_live_score where match_id = $1`, [MATCH]);
+  ok("the live score is the pen's book alone", live?.runs === inn.runs && live?.wickets === inn.wickets && live?.legal_balls === inn.balls,
+     `${JSON.stringify(live)} vs ${inn.runs}/${inn.wickets} ${inn.balls}`);
+  const [ds] = await dbq(`select id from app_user where email = 'sarah@example.invalid'`);
+  await dbq(`update match set status = 'complete' where id = $1`, [MATCH]);
+  await dbq(`insert into match_result_decision (match_id, kind, side, reason, decided_by) values ($1, 'conceded', 'away', 'The walk: the away side conceded after one innings', $2)`, [MATCH, ds.id]);
+  const [blk] = await dbq(`select result_confirm_blocker($1) as b`, [MATCH]);
+  ok("the result cannot be confirmed: ball_held", blk.b === "ball_held", blk.b);
+
+  U = await phone(UMPIRE, "umpire");
+  const [stateU] = await dbq(`select check_book_umpired($1) as u`, [MATCH]);
+  ok("an umpire is appointed on SCRBRD (db/182's test)", stateU.u === true);
+  const tok = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: UMPIRE, deviceId: "v183-ump-api" }) })).json()).token;
+  const read = await (await fetch(`${API}/api/matches/${MATCH}/second-account`, { headers: { authorization: `Bearer ${tok}` } })).json();
+  const acct = (read.accounts ?? []).find((a) => a.kind === "check");
+  ok("the umpire reads the comparison: the check book, named by its role", acct?.sender === "The check book" && acct.open > 0, JSON.stringify(read).slice(0, 300));
+  const agree = acct.rows.filter((r) => r.status === "agrees" && !r.afterDrift).flatMap((r) => r.heldIds);
+  const differ = acct.rows.filter((r) => r.status !== "agrees" || r.afterDrift).flatMap((r) => r.heldIds);
+  const r1 = await (await fetch(`${API}/api/matches/${MATCH}/second-account/pen-stands`, { method: "POST",
+    headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify({ ids: agree }) })).json();
+  ok("the umpire closes the agreeing balls in one tap", r1.ok === true && r1.closed === agree.length, JSON.stringify(r1));
+  const r2 = await (await fetch(`${API}/api/matches/${MATCH}/second-account/pen-stands`, { method: "POST",
+    headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify({ ids: differ, note: "The umpire: the pen's 1 at 4.6 stands" }) })).json();
+  ok("...and decides the difference left: pen stands", r2.ok === true, JSON.stringify(r2));
+  const [blk2] = await dbq(`select result_confirm_blocker($1) as b`, [MATCH]);
+  ok("the result no longer answers ball_held", blk2.b !== "ball_held", blk2.b);
+  const after = await (await fetch(`${API}/api/matches/${MATCH}/second-account`, { headers: { authorization: `Bearer ${tok}` } })).json();
+  ok("staff read who decided: the umpire, also coach of Westville", (after.decisions ?? []).some((d) => d.asUmpire && /also coach of Westville/.test(d.also ?? "")),
+     JSON.stringify(after.decisions?.[0]));
+  const tokB = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: WES_SCORER, deviceId: "v183-wes-api" }) })).json()).token;
+  const mine = await (await fetch(`${API}/api/matches/${MATCH}/second-account`, { headers: { authorization: `Bearer ${tokB}` } }));
+  ok("B, a keeper, may not read the decider's screen", mine.status === 403, mine.status);
+  const s3 = await settlements();
+  ok("every settlement in the audit has who, when, which over and which moment",
+     s3.length >= 3 && s3.every((s) => s.actor_id && s.at && Number.isInteger(s.detail.over) && ["over_end", "drinks", "dismissal", "stoppage"].includes(s.detail.trigger)), JSON.stringify(s3.map((s) => s.detail)));
+
+  for (const w of [A, B, U]) ok(`no console errors on ${w.label}'s phone`, w.errors.length === 0, w.errors.slice(0, 3).join(" | "));
+} catch (e) {
+  fail++;
+  console.log("  ✗ the walk stopped:", e?.stack ?? e);
+  if (DEBUG) for (const w of [A, B, U]) if (w) console.log(`[${w.label}]`, (await w.text()).slice(0, 800));
+} finally {
+  if (apiErr.length && DEBUG) console.log(apiErr.join("").slice(-2000));
+  await browser.close().catch(() => {});
+  apiProc.kill();
+  web.close();
+  await pool.end();
+}
+console.log(`\n${"─".repeat(52)}\nCHECK BOOK (browser): ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -153,7 +153,17 @@ async function liveSides(cfg) {
     api("/api/read/players").then((r) => r.rows ?? null, () => null),
     api(`/api/read/match_squad?matchId=${encodeURIComponent(cfg.matchId)}`).then((r) => r.rows ?? null, () => null),
   ]);
-  return sidesFor({ players, squad, teamCode: cfg.teamCode ?? null });
+  const sides = sidesFor({ players, squad, teamCode: cfg.teamCode ?? null });
+  // SECOND_SCORER §9 A3: an end with no side this pad can read takes the
+  // check book's list, where the switch is on for the fixture, so the pen
+  // and the check book pick from one list. Refused (the switch off), the pad
+  // is as it was.
+  if (!sides.away.squad || !sides.home.squad) {
+    const cs = await checkSides(cfg);
+    if (cs?.away.squad && !sides.away.squad) sides.away = cs.away;
+    if (cs?.home.squad && !sides.home.squad) sides.home = cs.home;
+  }
+  return sides;
 }
 
 /**

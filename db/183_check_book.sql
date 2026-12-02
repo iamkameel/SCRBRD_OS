@@ -27,7 +27,8 @@
 --       nothing below answers and no check ball can be held.
 --   match_check_book            who keeps the check book of a match, for which
 --       side, on which device; one open row a match. RLS on, read by its keeper
---       and by audit.read at the host; written by the functions alone.
+--       alone (scoring_audit records who, under audit.read); written by the
+--       functions alone.
 --   check_book_may(m)           'home' | 'away' | NULL (§2.2): scoring.start at
 --       the host, or at the away school over the fixture (Kameel Q1: his own
 --       school's scorer appointment plus the shared fixture). A capability,
@@ -107,8 +108,15 @@
 
 
 -- ── 0 · What this file was written against ─────────────────────────
+-- A short wait for the set-aside table's lock (its new column): a paste that
+-- times out on it changes nothing and is simply run again.
+SET lock_timeout = '10s';
+
 DO $guard$
 BEGIN
+  IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'ball_event_quarantine'::regclass), 'MEMBER') THEN
+    RAISE EXCEPTION 'db/183: run this as the schema owner (current_user is %), not as the application', current_user;
+  END IF;
   IF to_regclass('ball_event_quarantine') IS NULL OR to_regclass('scoring_audit') IS NULL
      OR to_regclass('scoring_session') IS NULL OR to_regclass('ball_event_live') IS NULL
      OR to_regclass('match_official') IS NULL OR to_regclass('match_squad') IS NULL
@@ -184,15 +192,14 @@ CREATE TABLE IF NOT EXISTS match_check_book (
 CREATE UNIQUE INDEX IF NOT EXISTS match_check_book_one_open ON match_check_book (match_id) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS match_check_book_keeper_idx ON match_check_book (keeper_id, match_id);
 COMMENT ON TABLE match_check_book IS
-  'SECOND_SCORER.md C2 (db/183): who keeps a match''s check book, for which side, on which device. One open row a match. Written by check_book_open() and check_book_close() alone; read by the keeper and by audit.read at the host. The keeper''s name is shown nowhere else (C5).';
+  'SECOND_SCORER.md C2 (db/183): who keeps a match''s check book, for which side, on which device. One open row a match. Written by check_book_open() and check_book_close() alone; read by the keeper alone (who kept it is in scoring_audit, under audit.read). The keeper''s name is shown nowhere else (C5).';
 
 ALTER TABLE match_check_book ENABLE ROW LEVEL SECURITY;
 REVOKE INSERT, UPDATE, DELETE ON match_check_book FROM scrbrd_app;
 GRANT SELECT ON match_check_book TO scrbrd_app;
 DROP POLICY IF EXISTS match_check_book_read ON match_check_book;
 CREATE POLICY match_check_book_read ON match_check_book
-  FOR SELECT USING (keeper_id = app_user_id()
-                    OR app_can('audit.read', school_id, match_team(match_id), NULL, match_id));
+  FOR SELECT USING (keeper_id = app_user_id());
 SELECT pad_scope_guard_install('match_check_book'::regclass);
 
 
@@ -376,8 +383,10 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 -- Both elevens of this match, as their coaches named them (not withdrawn, not
 -- the twelfth man, in batting order): player id, the name on the team sheet,
 -- the batting hand. Nothing else of either squad: no reason for an absence,
--- no age, no date of birth. For the pen-holder and the keeper of the open
--- check book, while the match is today's or live; refused once it is over.
+-- no age, no date of birth. For the pen-holder, the keeper of the open check
+-- book, and a host scorer who may take the pen (A3: the pen's pad reads the
+-- away eleven from here, so both pads pick from one list), while the match is
+-- today's or live and the switch is on; refused once it is over.
 -- Every call writes access_log at the host, with the ids it returned.
 CREATE OR REPLACE FUNCTION scoring_sides(p_match uuid)
 RETURNS TABLE (side text, player_id uuid, name text, bat_hand text, batting_no smallint) AS $$
@@ -386,7 +395,11 @@ DECLARE
   v_ids uuid[];
 BEGIN
   SELECT * INTO m FROM match x WHERE x.id = p_match;
-  IF NOT FOUND OR app_user_id() IS NULL OR app_pad_scoped() OR check_book_party(p_match) IS NULL THEN
+  -- The pen-holder, the keeper, or a host scorer about to take the pen (his
+  -- pad reads the sides as it opens, before its claim): both pads score from
+  -- one list (§2.3, §9 A3).
+  IF NOT FOUND OR app_user_id() IS NULL OR app_pad_scoped()
+     OR (check_book_party(p_match) IS NULL AND check_book_may(p_match) IS DISTINCT FROM 'home') THEN
     RAISE EXCEPTION 'not_permitted' USING ERRCODE = '42501';
   END IF;
   IF m.status IN ('complete', 'abandoned')
@@ -629,3 +642,4 @@ BEGIN
 END $check$;
 
 DROP FUNCTION pg_temp._v183_patch(text, text, text);
+RESET lock_timeout;

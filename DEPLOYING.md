@@ -3216,6 +3216,59 @@ Hash: `sha256 fb389d830f946067479b425aca107581a1555366230a3f25c7506b0c2887ce84`.
 Pasted on the demo and production, 2 Dec 2026, from 3114a806. Hash-checked: `sha256 fb389d83…`. `platform_control.public_pages` reads `on` on both. Merged in #424 (9c2ec156).
 <!-- ── end db/179 ── -->
 
+<!-- ── db/183: the check book ── -->
+#### Two scorers, two books: the check book (db/183)
+
+`db/183_check_book.sql` (branch claude/wip-check-book). docs/design/SECOND_SCORER.md
+§6.1, with Kameel's answers of 2 Dec 2026 (Q1, Q2, Q4 as recommended; Q3 "The
+umpire settles"; 23:25, settling at each over's end; 23:35, the umpire who also
+coaches).
+
+- **The check book.** `ball_event_quarantine.kind` ('late', every row so far;
+  or 'check'). The second scorer's balls are held there as 'check' and never
+  enter the log but by a decision of the appointed umpire (or, with none, an
+  approver who kept neither book). `match_check_book` says who keeps it, for
+  which side, on which device; one open a match.
+- **Who may** (`check_book_may`): scoring.start at the host, or at the away
+  school over the fixture; today or live; the switch on. No new capability or
+  role; `scoring.start`, `scoring_claim()` and `ball_event`'s insert still test
+  the host alone. Two policies on the set-aside table (a permissive insert of
+  'check' by the keeper, his own device; a restrictive one so no other policy
+  can hold a 'check' row) and one read for the deciding umpire.
+- **The sides** (`scoring_sides`, Q2): both elevens' id, name and batting
+  hand, to the pen-holder, the keeper and a host scorer, today or live; every
+  call writes `access_log`.
+- **Settling** (`check_book_settle`, `check_book_flags`): how each over's
+  difference was left, at which moment, in `scoring_audit`.
+- **The umpire settles** (Q3): `quarantine_resolve()` and
+  `second_account_amend()` (db/136) ask `check_book_decider()` in place of
+  their approval test (one line each, by needle); `scoring_amendment_decide()`
+  refuses an approver who kept a book for an amendment opened from a check row
+  (`you_kept_a_book`). Who decided, and "also coach of …" for staff:
+  `check_book_decisions()`.
+- **Quiet.** The two notices (db/132, db/135) skip a 'check' row (their
+  triggers gain a WHEN); `second_account_waiting()` does not count one.
+- **The switch** `check_book` starts OFF. With it off nothing above answers
+  and production behaves exactly as today. The demo turns it on for one
+  school (a `feature_grant` row, with a note).
+
+Its proof is db/99 §155; its walk is `smoke-browser-check-book`.
+
+To paste:
+
+- **After db/182** (match_umpire_is, match_umpire_also): the guard refuses
+  without them. 180–182 are on other branches; the lead sets the order.
+- **As one transaction, outside a match:** the new column takes a short lock
+  on `ball_event_quarantine` (ten-second `lock_timeout`, reset by its last
+  statement); a paste that timed out is simply run again. Run it as the schema
+  owner; it refuses any other role. No existing row is changed.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists 183.
+- It can be pasted again: `IF NOT EXISTS`, `CREATE OR REPLACE`, the policies
+  dropped and made again, each needle skipped where this file's text stands.
+
+Not pasted yet. Hash: `sha256 @SHA183@`.
+<!-- ── end db/183 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

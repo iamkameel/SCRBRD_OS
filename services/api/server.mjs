@@ -1563,6 +1563,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [events.list,               { resource: "match_events",        subject: "match" }],
   [quarantine.list,           { resource: "match_quarantine",    subject: "match" }],
   [secondAccount.read,        { resource: "match_second_account", subject: "match" }],
+  // SECOND_SCORER (db/183): both elevens (names), and the two books compared.
+  [checkBook.sides,           { resource: "match_check_book_sides", subject: "match" }],
+  [checkBook.overs,           { resource: "match_check_book_overs", subject: "match" }],
   [corrections.forMatch,      { resource: "match_corrections",   subject: "match" }],
   [corrections.open,          { resource: "corrections" }],
   [publication.read,          { resource: "match_publication",   subject: "match" }],
@@ -1604,6 +1607,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
 const NOT_PLATFORM_LOGGED = new Set([
   // The caller's own claim state: his own account, not a child he reads.
   pupilClaims.state,
+  // The check book's state (db/183): may I, is one open; no child.
+  checkBook.state,
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,

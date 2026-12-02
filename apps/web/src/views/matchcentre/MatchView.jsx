@@ -376,7 +376,7 @@ const COACH_TAB = { id: "coach", label: "Coach" };
  * not one this reader may open (§2.1 P4). Everything else is the Match Centre
  * as every signed-in reader has it.
  */
-function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null }) {
+function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null }) {
   useTheme();
   const COMPETITIONS = useRows("competitions", role);
   const PLAYERS = useRows("players", role);
@@ -627,7 +627,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // fixture, with the switch on). Asked once, never for a demonstration.
   const [checkMay, setCheckMay] = useState(/** @type {any} */ (null));
   const [checkError, setCheckError] = useState(/** @type {string|null} */ (null));
-  const checkAsk = signedIn() && !log.demo && (isLive || match.status === "upcoming") && !provisional && !!onOpenScorer;
+  const checkAsk = signedIn() && !log.demo && (isLive || match.status === "upcoming") && !provisional && !!onKeepCheckBook;
   useEffect(() => {
     if (!checkAsk) return undefined;
     let gone = false;
@@ -639,7 +639,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     setCheckError(null);
     try {
       const r = await openCheckBook(match.id);
-      if (r?.ok) onOpenScorer({ ...match, checkBook: true });
+      if (r?.ok) onKeepCheckBook(match);
       else setCheckError(r?.reason === "check_book_kept" ? "The other side's scorer is keeping the check book." : r?.reason === "one_book_each" ? "You hold the pen: one book each." : "The check book could not be opened.");
     } catch { setCheckError("The check book could not be opened."); }
   };

@@ -240,6 +240,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
         // The fixture's bare address is its default tab (slice 10: the Coach tab until the first ball, for its coach).
         route={{ tab: route?.matchId === fresh.id ? route.tab : null, setTab: (t, home) => navigate(appPath(fresh.id, t, home)) }}
         onOpenScorer={onOpenScorer} onNavProfile={onNavProfile} onNav={onNav} onOpenDuties={openDuties}
+        // SECOND_SCORER (db/183): the check book's pad, opened only once the server has opened the book.
+        onKeepCheckBook={onOpenScorer ? (m) => onOpenScorer({ ...m, checkBook: true }) : null}
         matches={MATCHES} onOpenFixture={openFixture} onTeamResults={teamResults} onChanged={() => setMatchesNonce((n) => n + 1)}/>
     );
   }
