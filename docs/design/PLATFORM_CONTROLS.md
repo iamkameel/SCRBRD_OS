@@ -254,10 +254,10 @@ emails when one has stood for more than 24 hours.
 - **The switch and the hold write the control log** (built in db/179, 2 Dec 2026). Each change of the
   platform-wide switch is a `control_change` row of kind `public_pages`, and each hold or lift of a
   school's listing one of kind `listing_hold`, both with the caller's reason (ten characters or more, a
-  lift's too). A call that changes nothing writes no row. The change was made on 2 Dec after review.
+  lift's too). A call that changes nothing writes no row.
 - **A platform role never publishes or lists for a school** (built in db/179, 2 Dec 2026). A person who
   holds a live platform-wide role, or a live support session, does not publish or withdraw a school's
-  fixture and does not set a school's listing, even if he also holds the school's own publishing role;
+  fixture and does not set a school's listing, even if they also hold the school's own publishing role;
   the school's own publishers do. The platform's way off at a school is the hold, and lifting it gives
   back the school's own choice.
 - **An unreadable switch serves nothing** (built in db/179, 2 Dec 2026). When the database cannot answer
