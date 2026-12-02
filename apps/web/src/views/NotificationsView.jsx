@@ -174,10 +174,13 @@ function NotificationsView({ role, onNav = null }) {
                   )}
                   {isOpen && sentence && <p data-testid="notice-sentence" style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,margin:0}}>{sentence}</p>}
                   {onNav && link && <SubjectLink link={link} onFollow={() => followSubject(link, onNav)}/>}
-                  <div style={{display:"flex",gap:"5px",marginTop:"6px",alignItems:"center",flexWrap:"wrap"}}>
-                    <Badge color={uc(n.urgency)}>{n.urgency}</Badge>
-                    <Badge color={D.textMuted}>{n.type}</Badge>
-                  </div>
+                  {/* A pupil reads a notice's own sentence; its priority and kind are not drawn as chips (redesign slice 16a). */}
+                  {persona !== "pupil" && (
+                    <div style={{display:"flex",gap:"5px",marginTop:"6px",alignItems:"center",flexWrap:"wrap"}}>
+                      <Badge color={uc(n.urgency)}>{n.urgency}</Badge>
+                      <Badge color={D.textMuted}>{n.type}</Badge>
+                    </div>
+                  )}
                   {/* Report (D11): a quiet text button at the notice's foot, one tap. */}
                   {reportable(n) && !reported[n.id]?.done && (
                     <ReportButton title={n.title} busy={reporting === n.id} onReport={() => { void sendReport(n.id); }}/>

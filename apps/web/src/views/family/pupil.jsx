@@ -18,7 +18,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive, useRatings } from "../../lib/live.js";
 import { signedIn } from "../../lib/api.js";
-import { humanDate } from "../../lib/format.js";
+import { humanDay } from "../../lib/format.js";
 import { fixturesOf, ownRecordId } from "../../lib/family.js";
 import { withOpponents } from "../../lib/matchCentre.js";
 import { CareerWagonWheel, DismissalMethodCard } from "../ProfilesView.jsx";
@@ -317,7 +317,7 @@ function PassportBoard({ me, role, c, careerRead, onRetry }) {
         </div>
         {c && <span data-testid="passport-basis" style={{ ...T.role.body, fontSize: "14px", color: T.board.dim }}>{basisWords(c)}</span>}
         {!careerAnswered && <ReadState compact onBoard read={careerSaid} onRetry={onRetry} testId="passport-career-read-state"/>}
-        {cap && <span style={{ ...T.role.body, fontSize: "14px", color: T.board.dim }}>Cap {cap.capNo} · {me.team} · first played {humanDate(cap.firstOn)}</span>}
+        {cap && <span style={{ ...T.role.body, fontSize: "14px", color: T.board.dim }}>Cap {cap.capNo} · {me.team} · first played {humanDay(cap.firstOn)}</span>}
       </section>
   );
 }
@@ -408,7 +408,7 @@ function HonoursTab({ me, role }) {
           return (
             <Line key={`${m.kind}-${i}`} testid="passport-milestone">
               <SealMark sealed={isSealed(m)} testid="passport-milestone-seal"/>{" "}
-              {m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDate(m.on)}` : ""}
+              {m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDay(m.on)}` : ""}
               {said.length > 0 && <span style={{ color: T.content.secondary }} data-testid="passport-milestone-source"> · {said.join(" · ")}</span>}
             </Line>
           );
@@ -420,7 +420,7 @@ function HonoursTab({ me, role }) {
           // reason (D3, D4): "Half colours 2026 · withdrawn 3 Oct 2026".
           isWithdrawn(h)
             ? <Line key={`${h.family}-${h.kind}-${i}`} quiet testid="passport-honour-withdrawn">{honourWords(h)}</Line>
-            : <Line key={`${h.family}-${h.kind}-${i}`}>{h.label}{seasonOnce(h) ? ` · ${seasonOnce(h)}` : h.season ? "" : h.on ? ` · ${humanDate(h.on)}` : ""}</Line>
+            : <Line key={`${h.family}-${h.kind}-${i}`}>{h.label}{seasonOnce(h) ? ` · ${seasonOnce(h)}` : h.season ? "" : h.on ? ` · ${humanDay(h.on)}` : ""}</Line>
         )) : <NoneOr read={recRead} what="your honours" none="No honours yet. They show here when you earn one." onRetry={() => setNonce((n) => n + 1)} testid="passport-honours-none"/>}
       </Card>
       {lines.length > 0 && (
@@ -508,7 +508,7 @@ function MyConduct({ me, role }) {
   if (!mine.length) return <Line testid="me-conduct-none">Nothing has been recorded.</Line>;
   return mine.map((m) => (
     <div key={m.id} data-testid={`me-matter-${m.id}`} style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
-      <span style={{ ...T.role.label, color: T.content.secondary }}>{humanDate(m.occurredOn)} · {m.state}</span>
+      <span style={{ ...T.role.label, color: T.content.secondary }}>{humanDay(m.occurredOn)} · {m.state}</span>
       <span style={{ ...T.role.body, color: T.content.primary }}>{m.body}</span>
       {m.outcome && <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Outcome: {m.outcome}</span>}
     </div>

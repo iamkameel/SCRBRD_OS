@@ -1,5 +1,5 @@
 import { D } from "../design/tokens.js";
-import { saDate } from "./saTime.js";
+import { saClock, saDate } from "./saTime.js";
 
 // ── DATE HELPERS (must be before any data that uses them) ──
 const today   = new Date();
@@ -44,6 +44,53 @@ const humanDate = (isoDate) => {
 const humanDateTime = (isoDate, time) => {
   const day = humanDate(isoDate);
   return time ? `${day} · ${time}` : day;
+};
+
+// ── DATES IN WORDS FOR THE PILOT SCREENS (redesign slice 16a) ──
+// One family with humanDate above, all on South Africa's calendar (lib/saTime.js), never the UTC day of a
+// timestamp. The public pages and the pad keep humanDate / humanDateTime as they were.
+
+const yearOf = (day) => day.slice(0, 4);
+
+/** The SA day, "YYYY-MM-DD", of a day or an instant; null if it is neither. */
+const dayOf = (v) => (v == null || v === "" ? null : saDate(v));
+
+/**
+ * "Sat 5 Dec"; "Sat 5 Dec 2027" when the day is not in this year (SA's). Takes a day or an instant.
+ * @param {unknown} v  @param {number} [now]
+ */
+const humanDay = (v, now = Date.now()) => {
+  const day = dayOf(v);
+  if (!day) return "—";
+  const words = humanDate(day);
+  if (words === "—") return words;
+  const here = saDate(now);
+  return here && yearOf(day) !== yearOf(here) ? `${words} ${yearOf(day)}` : words;
+};
+
+/**
+ * A day, or a day and a time, for a fixture or an agenda line: "Today 09:30", "Tomorrow 09:30", otherwise
+ * "Sat 5 Dec, 09:30". No time: "Today", "Tomorrow" or the day. `time` is a wall clock already on the SA clock.
+ * @param {unknown} v  a day or an instant  @param {string | null} [time]  @param {number} [now]
+ */
+const humanWhen = (v, time = null, now = Date.now()) => {
+  const day = dayOf(v);
+  if (!day) return "—";
+  const clock = time ?? (typeof v === "string" && v.length <= 10 ? null : saClock(v));
+  const here = saDate(now);
+  const tomorrow = here ? saDate(new Date(`${here}T12:00:00Z`).getTime() + 24 * 3600e3 - 2 * 3600e3) : null;
+  const lead = day === here ? "Today" : day === tomorrow ? "Tomorrow" : null;
+  if (lead) return clock ? `${lead} ${clock}` : lead;
+  const words = humanDay(day, now);
+  return clock ? `${words}, ${clock}` : words;
+};
+
+/** A date of birth: "4 Mar 2012". @param {unknown} v */
+const humanDob = (v) => {
+  const day = dayOf(v);
+  const w = day ? humanDate(day) : "—";
+  if (w === "—" || !day) return "—";
+  return `${w.split(" ").slice(1).join(" ")} ${yearOf(day)}`;
 };
 
 /**
@@ -96,4 +143,4 @@ const bookNote = (p) => {
 const withheld = (v, label = "Not shown at your access level") =>
   (v === null || v === undefined ? label : v);
 
-export { addDays, atLeast, bookNote, dateStr, fitnessColor, humanDate, humanDateTime, initials, pctDays, severityColor, stat, today, withheld };
+export { addDays, atLeast, bookNote, dateStr, fitnessColor, humanDate, humanDateTime, humanDay, humanDob, humanWhen, initials, pctDays, severityColor, stat, today, withheld };

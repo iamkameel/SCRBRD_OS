@@ -17,7 +17,7 @@
  * here filters the list: what the server sent is what is drawn.
  */
 import { saClock, saDate } from "./saTime.js";
-import { humanDate } from "./format.js";
+import { humanDate, humanDay } from "./format.js";
 import { confirmsResult } from "./notifications.js";
 import { profile } from "./session.js";
 import { requestResult } from "./cockpitNav.js";
@@ -43,8 +43,7 @@ export function dayWords(day, now = Date.now()) {
   if (!today) return humanDate(day);
   if (day === today) return "Today";
   if (day === dayBefore(today)) return "Yesterday";
-  const words = humanDate(day);
-  return day.slice(0, 4) === today.slice(0, 4) ? words : `${words} ${day.slice(0, 4)}`;
+  return humanDay(day, now);
 }
 
 /**

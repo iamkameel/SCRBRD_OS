@@ -5,7 +5,7 @@ import { holdsCapability } from "../rbac/index.js";
 import { useLive } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
-import { humanDate } from "../lib/format.js";
+import { humanDay } from "../lib/format.js";
 import { accountAction, liveRoles, matchesPerson, mayIssueCode, peopleWithRoles, schoolLabel } from "../lib/people.js";
 import { Avatar } from "../ui/primitives.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
@@ -77,9 +77,9 @@ function RoleChip({ r, person, linkedName }) {
   // The side, where the appointment names one. A pupil's own-record access is
   // his own; a guardian's child is not in either read, so none is invented.
   const scope = r.team ?? (OWN_RECORD.has(r.role) && (person.player || linkedName) ? "own record" : null);
-  const note = r.state === "ended" ? `ended${r.endedOn ? ` ${humanDate(r.endedOn)}` : ""}`
+  const note = r.state === "ended" ? `ended${r.endedOn ? ` ${humanDay(r.endedOn)}` : ""}`
     : r.state === "paused" ? "paused"
-    : r.state === "upcoming" ? `starts ${humanDate(r.from)}` : null;
+    : r.state === "upcoming" ? `starts ${humanDay(r.from)}` : null;
   return (
     <li data-testid="role-chip" data-role={r.role} data-state={r.state}
         style={{ listStyle: "none", display: "inline-flex", alignItems: "center", gap: "6px", padding: "5px 12px",
@@ -104,7 +104,7 @@ function changedDay(ts) {
 function lastSeen(v) {
   if (!v) return "Never signed in";
   const s = String(v);
-  return /^\d{4}-\d{2}-\d{2}/.test(s) ? `Last signed in ${humanDate(s.slice(0, 10))}` : `Last signed in ${s}`;
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? `Last signed in ${humanDay(s.slice(0, 10))}` : `Last signed in ${s}`;
 }
 
 /**
@@ -277,7 +277,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                     {/* When, from account_status_change (db/90): the office and its
                         auditors read it; a reader with user.read alone gets no date. */}
                     {changedDay(p.statusChangedAt) && (
-                      <span data-testid="account-disabled-on"> {humanDate(changedDay(p.statusChangedAt))}, by the office</span>
+                      <span data-testid="account-disabled-on"> {humanDay(changedDay(p.statusChangedAt))}, by the office</span>
                     )}
                   </>
                 )}
