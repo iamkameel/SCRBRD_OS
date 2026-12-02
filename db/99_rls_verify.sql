@@ -13625,7 +13625,9 @@ CREATE OR REPLACE FUNCTION _v156_flag(p_key text, p_on boolean) RETURNS boolean 
 DECLARE v_was boolean;
 BEGIN
   SELECT enabled INTO v_was FROM feature_flag WHERE key = p_key;
-  UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now()
+  -- db/178: every change says why; a flag the seed left without a reason is given one.
+  UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now(),
+         reason = CASE WHEN length(btrim(coalesce(reason, ''))) >= 10 THEN reason ELSE 'verify: section 134 moved the switch' END
    WHERE key = p_key;
   RETURN v_was;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
