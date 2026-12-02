@@ -553,3 +553,6 @@ export function WeatherLine({ match, role }) {
 
 /** "Sat 3 Oct · 09:00". */
 export const whenOf = (m) => humanWhen(m.date, m.time);
+
+/** The day a fixture was set for, always as the date ("Sat 5 Dec, 09:30"), never "Today": a postponed fixture's old day. */
+export const setForOf = (m) => (m.time ? `${humanDay(m.date)}, ${m.time}` : humanDay(m.date));

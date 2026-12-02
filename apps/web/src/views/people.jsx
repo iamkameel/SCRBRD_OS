@@ -104,7 +104,7 @@ function changedDay(ts) {
 function lastSeen(v) {
   if (!v) return "Never signed in";
   const s = String(v);
-  return /^\d{4}-\d{2}-\d{2}/.test(s) ? `Last signed in ${humanDay(s.slice(0, 10))}` : `Last signed in ${s}`;
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? `Last signed in ${humanDay(s)}` : `Last signed in ${s}`;
 }
 
 /**
@@ -277,7 +277,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                     {/* When, from account_status_change (db/90): the office and its
                         auditors read it; a reader with user.read alone gets no date. */}
                     {changedDay(p.statusChangedAt) && (
-                      <span data-testid="account-disabled-on"> {humanDay(changedDay(p.statusChangedAt))}, by the office</span>
+                      <span data-testid="account-disabled-on"> {humanDay(p.statusChangedAt)}, by the office</span>
                     )}
                   </>
                 )}

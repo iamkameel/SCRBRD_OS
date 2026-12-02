@@ -21,7 +21,7 @@ import { MatchView } from "../matchcentre/MatchView.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { MatchCard } from "../../ui/matchCard.jsx";
 import { openWords } from "../../lib/matchCard.js";
-import { AvailabilityBlock, Back, BusCard, Card, Line, StateChip, TeamSheetLine, Title, WeatherLine, whenOf } from "./parts.jsx";
+import { AvailabilityBlock, Back, BusCard, Card, Line, StateChip, TeamSheetLine, Title, WeatherLine, setForOf, whenOf } from "./parts.jsx";
 import { useFold } from "./useFold.js";
 import { CaptainSection, useCaptaincy } from "./captain.jsx";
 import { FixturePlan } from "./plan.jsx";
@@ -64,7 +64,7 @@ function UpcomingRow({ m, child, role, onOpen, last = false }) {
   if (m.status === "postponed") {
     // A postponed fixture (db/133): the card says "Postponed"; the row says the day it was set for.
     return <Row m={m} child={child} last={last} testid={`fixture-row-${m.id}`} onOpen={onOpen} aside={<PostponedChip testid={`fixture-chip-${m.id}`}/>}
-      line={`Was ${whenOf(m)} · new date to follow`}/>;
+      line={`Was ${setForOf(m)} · new date to follow`}/>;
   }
   return <AnsweredRow m={m} child={child} role={role} onOpen={onOpen} last={last}/>;
 }
