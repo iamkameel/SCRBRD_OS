@@ -119,13 +119,16 @@ export const HOMES = {
     ],
     links: [],
   },
-  // Platform (§1.3; Slice 6): what the platform holds and no school does.
-  // Schools asking to be added, an hour's support access, the rain rule's
-  // table, what is built, and the pitch deck, each under the capability its
-  // panel was drawn for.
-  pitchdeck: {
-    key: "pitchdeck", title: "Platform", color: "indigoText", absorbs: ["requests", "support", "dls", "roadmap"],
+  // Platform (§1.3; Slice 6; PLATFORM_CONTROLS §7, slice 5): what the platform
+  // holds and no school does. Its own key since slice 5: the platform's home
+  // (views/PlatformHome.jsx) leads, in §7's order of urgency, and the sections
+  // after it are the full panels it summarises: schools asking to be added, an
+  // hour's support access, the rain rule's table, what is built, and the pitch
+  // deck last, each under the capability its panel was drawn for.
+  platform: {
+    key: "platform", title: "Platform", color: "indigoText", absorbs: ["requests", "support", "dls", "roadmap", "pitchdeck"],
     sections: [
+      { key: "platform",  label: "Overview",        from: "platform"  },
       { key: "requests",  label: "School requests", from: "requests"  },
       { key: "support",   label: "Support access",  from: "support"   },
       { key: "dls",       label: "DLS table",       from: "dls"       },
@@ -142,7 +145,7 @@ export const HOMES = {
  * framed home's section keys are the destinations themselves, so choosing a
  * section is choosing that destination and its route.
  */
-export const FRAMED = Object.freeze(["dashboard", "matches", "squad", "staff", "pitchdeck"]);
+export const FRAMED = Object.freeze(["dashboard", "matches", "squad", "staff", "platform"]);
 
 /**
  * A destination reached from a bar rather than the menu while the reader
@@ -241,3 +244,14 @@ export const entryFor = (page, menu) => {
   const up = UNDER[h];
   return up ? menu.find((k) => homeOf(k) === up) ?? null : null;
 };
+
+/**
+ * Where a person lands when he signs in (PLATFORM_CONTROLS §7, slice 5): the
+ * platform's home for a reader whose menu holds it (superadmin and
+ * platformadmin, under platform.tenant.manage), else the menu's first entry,
+ * else Today. The menu is what the sign-in already computed, so this widens
+ * nothing: every key returned is in it, or is Today, which is everybody's.
+ * @param {string[]} menu  the destinations the person reaches
+ * @returns {string}
+ */
+export const landingFor = (menu) => (menu.includes("platform") ? "platform" : menu[0] ?? "dashboard");

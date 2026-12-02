@@ -224,4 +224,5 @@ function SupportAccessLive({ role }) {
   );
 }
 
-export { SupportAccessPanel, SUPPORT_ROLES };
+// `say` is the platform home's too (views/PlatformHome.jsx): its End answers in these same words.
+export { SupportAccessPanel, SUPPORT_ROLES, say as supportRefusal };

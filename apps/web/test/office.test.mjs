@@ -94,8 +94,9 @@ group("The School and Platform homes keep each part's gate (or the home's, never
      !homeParts("staff", ROLES.transportcoordinator.nav).visible && roleGrants("transportcoordinator", "transport.lift.oversee")
      && sections("transportcoordinator", "logistics").includes("transport")
      && /schoolsWhere\("transport\.lift\.oversee"\)\.length>0&&\(\s*<div data-testid="logistics-lift-purge"><Suspense fallback=\{null\}><LiftPurgePanel\/>/.test(src("../src/views/LogisticsView.jsx")));
-  ok("a parent reaches neither home", !homeParts("staff", ROLES.guardian.nav).visible && !homeParts("pitchdeck", ROLES.guardian.nav).visible);
-  ok("School is keyed on Staff and Platform on the Pitch deck (nav-staff, nav-pitchdeck land where they did)", HOMES.staff.key === "staff" && HOMES.pitchdeck.key === "pitchdeck");
+  ok("a parent reaches neither home", !homeParts("staff", ROLES.guardian.nav).visible && !homeParts("platform", ROLES.guardian.nav).visible);
+  ok("School is keyed on Staff (nav-staff lands where it did); Platform on its own home, with the Pitch deck under it (PLATFORM_CONTROLS §7)",
+     HOMES.staff.key === "staff" && HOMES.platform.key === "platform" && HOMES.platform.absorbs.includes("pitchdeck"));
 }
 
 group("The set-up list (§2.7): each line opens its fix, and goes when it is true");

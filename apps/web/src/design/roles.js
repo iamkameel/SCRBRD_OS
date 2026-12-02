@@ -242,6 +242,10 @@ const NAV_CAPABILITY = {
   // destination nobody can recover.
   modules:       "school.feature.manage",
   rulebook:      null,
+  // The platform's home (PLATFORM_CONTROLS §7, slice 5): health, live support
+  // sessions, schools, features, requests, the DLS table and what is built, in
+  // one screen, for the two platform roles. The pitch deck sits under it.
+  platform:      "platform.tenant.manage",
   pitchdeck:     "platform.tenant.manage",
   // ── Settings, taken apart (EXPERIENCE_PASS §1.6, Slice 6). Each was a tab of
   // the one Settings screen; each is now a section of the home it belongs to,
@@ -305,9 +309,9 @@ const NAV_GROUPS = [
   { key:"develop", label:"Develop",    items:["analytics","skills","training"] },
   { key:"operate", label:"Operate",    items:["logistics","fields","sponsors","readiness"] },
   // The School home (staff, with Access, Record, Modules and Sponsors) and the
-  // Platform home (pitchdeck), after Logistics: the office's work after the
-  // match day's (EXPERIENCE_PASS §1.7).
-  { key:"admin",   label:"Administer", items:["staff","management","record","modules","pitchdeck","requests","support","dls","roadmap"] },
+  // Platform home (platform, with the pitch deck under it), after Logistics:
+  // the office's work after the match day's (EXPERIENCE_PASS §1.7).
+  { key:"admin",   label:"Administer", items:["staff","management","record","modules","platform","pitchdeck","requests","support","dls","roadmap"] },
   // The persona apps' destinations (step 4). Drawn as the one section of a
   // persona's own rail, and — the family's Home and Family only — as a
   // section of the staff menu of somebody who is also a parent.
@@ -505,6 +509,7 @@ const NAV_META = {
   management:   { icon:"user-cog", label:"Management"   },
   modules:      { icon:"sliders-horizontal", label:"Modules"      },
   rulebook:     { icon:"book-open", label:"Rulebook"     },
+  platform:     { icon:"radio-tower", label:"Platform"     },
   pitchdeck:    { icon:"presentation", label:"Pitch deck"   },
   record:       { icon:"landmark", label:"Record"       },
   requests:     { icon:"school", label:"School requests" },

@@ -11,9 +11,10 @@
  *   2. §1.3, §1.6. The School home: People (the staff screen with Settings'
  *      People and Import under it), Access (Management with Settings' Roles),
  *      Record (Settings' School), Modules and Sponsors, each section only where
- *      its gate holds (the director has no Modules). The Platform home: School
- *      requests, Support access, the DLS table, What's built and the Pitch deck,
- *      for the platform alone.
+ *      its gate holds (the director has no Modules). The Platform home
+ *      (PLATFORM_CONTROLS §7, slice 5): the platform account lands on its
+ *      Overview, in §7's order, then School requests, Support access, the DLS
+ *      table, What's built and the Pitch deck last, for the platform alone.
  *   3. You'll know: the demo parent taps her name and gets her own Settings,
  *      with no People tab and nobody else's accounts read. So does a coach.
  *   4. You'll know: the office on a phone. Five seconds: "A parent is waiting" is
@@ -161,7 +162,7 @@ try {
     await p.ctx.close();
     const c = await open();
     await signIn(c.page, "coach@example.invalid");
-    ok("a coach reaches neither School nor Platform", await tid(c.page, "nav-staff").count() === 0 && await tid(c.page, "nav-pitchdeck").count() === 0);
+    ok("a coach reaches neither School nor Platform", await tid(c.page, "nav-staff").count() === 0 && await tid(c.page, "nav-platform").count() === 0);
     await c.ctx.close();
     // Review SF4: the transport coordinator keeps §1.8's menu; the lift purge he oversees is on Logistics, Transport.
     const [tc] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'office.walk.transport@example.invalid', 'Office Walk Transport', 'transportcoordinator') returning id`, [HIL]);
@@ -211,15 +212,24 @@ try {
 
     const p = await open();
     await signIn(p.page, "platform@example.invalid");
-    await tap(p.page, "nav-pitchdeck", 2500);
-    ok("Platform: School requests, Support access, DLS table, What's built, Pitch deck", (await sections(p.page, "pitchdeck")).join() === "School requests,Support access,DLS table,What's built,Pitch deck",
-      (await sections(p.page, "pitchdeck")).join());
-    await tap(p.page, "home-pitchdeck-section-requests", 2000);
+    // PLATFORM_CONTROLS §7, slice 5: she lands on the platform's home, not on Today, and it leads with §7's order.
+    // The address follows where the app lives: /app/platform under /app (Hosting); a preview serving the app at / keeps /.
+    const pfPath = new URL(p.page.url()).pathname;
+    ok("the platform account lands on the platform's home, at /app/platform", await pageNow(p.page) === "platform" && await tid(p.page, "platform-home").count() === 1
+       && (pfPath === "/app/platform" || !pfPath.startsWith("/app")), `${await pageNow(p.page)} ${p.page.url()}`);
+    const partsNow = await p.page.$$eval('[data-testid^="platform-part-"]', (els) => els.map((e) => e.getAttribute("data-testid").slice("platform-part-".length))).catch(() => []);
+    ok("...Frozen now, Clocks running, Health, Support sessions live, Schools, Features, Control log, School requests, DLS table, What's built",
+       partsNow.join() === "frozen,clocks,health,support,schools,features,log,requests,dls,roadmap", partsNow.join());
+    ok("...the three not built yet are one quiet line each", await p.page.locator('[data-testid^="platform-part-"][data-quiet="true"]').count() >= 3);
+    ok("...and its health is the server's answer", await tid(p.page, "platform-health-db").count() === 1);
+    ok("Platform: Overview, School requests, Support access, DLS table, What's built, Pitch deck", (await sections(p.page, "platform")).join() === "Overview,School requests,Support access,DLS table,What's built,Pitch deck",
+      (await sections(p.page, "platform")).join());
+    await tap(p.page, "home-platform-section-requests", 2000);
     ok("...School requests says when nobody is waiting", await tid(p.page, "part-requests").count() === 1
        && (await tid(p.page, "school-requests-none").count() === 1 || await tid(p.page, "school-requests-panel").count() === 1));
-    await tap(p.page, "home-pitchdeck-section-support", 2000);
+    await tap(p.page, "home-platform-section-support", 2000);
     ok("...Support access is the platform's panel", await tid(p.page, "support-access").count() === 1);
-    await tap(p.page, "home-pitchdeck-section-roadmap", 1500);
+    await tap(p.page, "home-platform-section-roadmap", 1500);
     ok("...What's built is the roadmap", await tid(p.page, "roadmap-shipped").count() === 1);
     await tap(p.page, "nav-settings", 1500);
     ok("...and her own Settings no longer holds them", await tid(p.page, "own-settings").count() === 1 && await p.page.locator("#settings-tab-support, #settings-tab-dls, #settings-tab-upgrades").count() === 0);
