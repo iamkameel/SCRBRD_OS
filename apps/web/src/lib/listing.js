@@ -70,12 +70,14 @@ export function listingLine({ listed, published, pagesOn, held = false }) {
 /**
  * Whether this deployment serves its public pages, from /api/health: the
  * variable (`public`) and the platform's in-app switch (`public_switch`,
- * db/179) must both be on (PLATFORM_CONTROLS D16). Null when health did not
+ * db/179) must both be on (PLATFORM_CONTROLS D16). A switch the server could
+ * not read ("unreadable", K6) serves nothing either. Null when health did not
  * answer; an older API without the switch's field reads as the variable alone.
  * @param {any} health
  * @returns {boolean | null}
  */
-export const pagesServed = (health) => (health?.public ? health.public !== "off" && health.public_switch !== "off" : null);
+export const pagesServed = (health) => (health?.public
+  ? health.public !== "off" && health.public_switch !== "off" && health.public_switch !== "unreadable" : null);
 
 // ── Add ground ──
 

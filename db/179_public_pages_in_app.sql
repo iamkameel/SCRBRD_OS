@@ -46,29 +46,51 @@
 --     set_by or set_at, so the school's screen still reads "never chosen".
 --
 -- THE PLATFORM NEVER LISTS A SCHOOL. public_listing_set() kept db/82's gate
--- (broadcast.publish at the school, no team) and gains one more test: the
--- caller must hold broadcast.publish through an assignment AT that school. The
--- owner's key (superadmin holds broadcast.publish platform-wide) passed db/82's
--- gate at every school; now it answers platform_holds_only, either way: "on"
--- because the platform never lists (§4.4), "off" because the school's own
--- choice stays the school's and the platform's way off is the hold, which a
--- lift undoes. A person who is also a school-wide publisher at the school acts
--- for the school.
+-- (broadcast.publish at the school, no team) and gains three tests: the
+-- caller's account is active (as the platform's doors ask); he holds
+-- broadcast.publish through an assignment AT that school; and he does not act
+-- for the platform (app_acts_for_platform(), below). The owner's key
+-- (superadmin holds broadcast.publish platform-wide) passed db/82's gate at
+-- every school; now it answers platform_holds_only, either way: "on" because
+-- the platform never lists (§4.4), "off" because the school's own choice stays
+-- the school's and the platform's way off is the hold, which a lift undoes.
+--
+-- NOR PUBLISHES FOR ONE (Kameel, 2 Dec 2026, K1: "a person with a live
+-- platform role never lists or publishes for a school"). A person acts for
+-- the platform while he holds a live platform-wide assignment whose role
+-- carries a platform-only capability, or while a support session of his
+-- (db/22) is live: the session's school role carries the school's
+-- broadcast.publish, and it must not speak for the school either. Such a
+-- person is refused at the school's listing even if he also holds the
+-- school's own publishing role, and fixture_publish() (db/47) refuses him one
+-- side of a fixture, to publish or to withdraw: platform_never_publishes. One
+-- test, app_acts_for_platform(), read by both doors. A school with nobody
+-- left to publish gets a publisher appointed, and that person does it.
 --
 -- WHO READS THE HOLD. The school's publishers read their row under db/82's
 -- policy, and the application's SELECT on public_listing is narrowed to the
 -- columns that say whether it is held (held_at), never who held it or why:
--- "Held by SCRBRD; ask us." (§5), no reason on the switch. The platform reads
--- every school's state through platform_listing_holds(), the reason and the
--- holder's role included.
+-- "Held by SCRBRD; ask us." (§5), no reason on the switch. The school's
+-- audit.read holders read the reason in the control log (§3 below, K3). The
+-- platform reads every school's state through platform_listing_holds(), the
+-- reason and the holder's role included.
 --
 -- ── 3 · THE CONTROL LOG (§6) ──────────────────────────────────────
--- §6 wants every change of either switch in control_change, which db/178
--- makes (slice 1, not merged when this was written). This file does not lean
--- on it: each switch keeps its last change (who, when, why) on its own row.
--- Once both are in, a later file adds the writes inside platform_control_set()
--- (kind 'public_pages') and public_listing_hold() (kind 'listing_hold', with
--- the school), as §6 says "everything new writes it inside its function".
+-- Every change of either switch is a row in db/178's control_change, written
+-- inside the function that makes it ("everything new writes it inside its
+-- function", §6), in the same transaction: no change without its row.
+--   platform_control_set()  kind 'public_pages', key the switch's,
+--                           before and after {value}
+--   public_listing_hold()   kind 'listing_hold', key 'public_listing', the
+--                           school, before and after {held, listed}; a lift's
+--                           reason too, which nothing else keeps
+-- with the caller's reason (trimmed) and changed_by the caller. A call that
+-- changes nothing ('unchanged') writes no row. Nobody's id goes into the
+-- jsonb: changed_by already says who. Each switch also keeps its last change
+-- on its own row, for the platform's screen.
+-- WHO READS THE ROWS is db/178's policy: the platform; and a hold's row, which
+-- carries its school, that school's audit.read holders (Kameel, K3: a hold's
+-- reason is readable by the school's auditor in the log, never on a switch).
 --
 -- WHAT IT CHANGES ON A LIVE DATABASE
 --   table      + platform_control, one row (public_pages = 'on'); RLS on, one
@@ -83,14 +105,18 @@
 --              + public_listing_hold(uuid, boolean, text) the platform's door
 --              + platform_listing_holds()                the platform's read
 --              + public_listing_at_school(uuid)          internal, the owner's
+--              + app_acts_for_platform()                 the caller acts for the platform
 --              ~ public_listing_set(uuid, boolean)       the gate above
 --              ~ public_school_listed(uuid)              not while held
+--              ~ fixture_publish(uuid, text, boolean)    one test added, by needle
+--   log        + control_change rows (db/178) from the two platform doors
 --   trigger    + public_data_changed on platform_control
--- No other row moves. Each replaced body only over db/82's or this file's
--- (folded md5); anything else stops the paste, changing nothing.
+-- No other row moves. Each replaced body only over db/82's (db/47's for
+-- fixture_publish) or this file's (folded md5); anything else stops the paste,
+-- changing nothing.
 --
--- TO PASTE: after db/178 (the lead pastes in number order; nothing here reads
--- db/178), as the schema owner (the file refuses any other role), in one
+-- TO PASTE: after db/178, which it needs (control_change; the guard below
+-- refuses without it), as the schema owner (the file refuses any other role), in one
 -- transaction (the SQL Editor's single run, or psql -1 -v ON_ERROR_STOP=1
 -- -f). The new CHECKs and columns take a short lock on public_listing
 -- (ten-second lock_timeout; a paste that timed out is simply run again). Safe
@@ -129,25 +155,35 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM capability WHERE name = 'broadcast.publish' AND NOT platform_only) THEN
     RAISE EXCEPTION 'db/179: broadcast.publish is missing, or platform-only';
   END IF;
+  -- The control log (db/178), with the two kinds this file writes.
+  IF to_regclass('control_change') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = 'control_change'::regclass AND k.contype = 'c'
+                       AND pg_get_constraintdef(k.oid) ~ '''public_pages''' AND pg_get_constraintdef(k.oid) ~ '''listing_hold''') THEN
+    RAISE EXCEPTION 'db/179: control_change (db/178), with the kinds public_pages and listing_hold, is missing; apply db/178 first';
+  END IF;
+  IF to_regclass('support_access') IS NULL OR to_regprocedure('fixture_publish(uuid,text,boolean)') IS NULL THEN
+    RAISE EXCEPTION 'db/179: support_access (db/22) or fixture_publish() (db/47) is missing';
+  END IF;
 END $guard$;
 
 CREATE OR REPLACE FUNCTION pg_temp._v179_fold(t text) RETURNS text AS $$
   SELECT md5(regexp_replace(btrim(t), '\s+', ' ', 'g'))
 $$ LANGUAGE sql IMMUTABLE;
 
--- The two bodies this file replaces must be db/82's, or this file's own (a
--- second paste). The md5 is of the body with every run of whitespace folded
+-- The bodies this file replaces must be db/82's (fixture_publish: db/47's),
+-- or this file's own (a second paste). The md5 is of the body with every run of whitespace folded
 -- to one space. Anything else: look first.
 DO $bodies$
 DECLARE r record; v text;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
-      ('public_listing_set(uuid,boolean)', '188547ad804d64b32c681ef052c93b3b', '94f6b8fb840aa1a65b45011270cabc3e'),
-      ('public_school_listed(uuid)',       'ced2ba50bb2bc9751996aea7f05e9053', '9d059c3e02b5a8b2b62baa857a2f59d9'))
+      ('public_listing_set(uuid,boolean)', '188547ad804d64b32c681ef052c93b3b', '15bb0b92af6b04584e787b07a1d9cfb8'),
+      ('public_school_listed(uuid)',       'ced2ba50bb2bc9751996aea7f05e9053', '9d059c3e02b5a8b2b62baa857a2f59d9'),
+      ('fixture_publish(uuid,text,boolean)', '4b28488e3c78fc459b383739f1017eb9', '20d172150439d0ed2f85690b3d58588b'))
       AS t(what, was, mine) LOOP
     v := pg_temp._v179_fold((SELECT prosrc FROM pg_proc WHERE oid = r.what::regprocedure));
     IF v NOT IN (r.was, r.mine) THEN
-      RAISE EXCEPTION 'db/179: % is neither db/82''s nor this file''s (md5 % of its folded body); look before replacing it', r.what, v;
+      RAISE EXCEPTION 'db/179: % is neither db/82''s (db/47''s) nor this file''s (md5 % of its folded body); look before replacing it', r.what, v;
     END IF;
   END LOOP;
 END $bodies$;
@@ -258,6 +294,9 @@ BEGIN
   END IF;
   UPDATE platform_control SET value = p_value, reason = v_reason, changed_by = v_me, changed_at = now()
    WHERE key = p_key;
+  -- The control log (§6, db/178): every change, its before and after and why.
+  INSERT INTO control_change (kind, key, before, after, reason, changed_by)
+  VALUES ('public_pages', p_key, jsonb_build_object('value', c.value), jsonb_build_object('value', p_value), v_reason, v_me);
   RETURN QUERY SELECT true, NULL::text;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION platform_control_set(text, text, text) FROM PUBLIC;
@@ -339,6 +378,43 @@ $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION public_listing_at_school(uuid) FROM PUBLIC;
 
 
+-- ── 7b · Does the caller act for the platform? (K1) ───────────────
+-- True while he holds a live platform-wide assignment whose role carries a
+-- platform-only capability (liveness as app_holds() reads it), or while a
+-- support session of his is live (db/22: a real school assignment, which
+-- carries the school's role and must not speak for the school). Read by the
+-- school's listing door and by fixture_publish(), so the two are one rule; and
+-- by the routes, to draw no button the door would refuse. About the caller
+-- alone: a definer, the application's to call, one boolean.
+CREATE OR REPLACE FUNCTION app_acts_for_platform() RETURNS boolean AS $$
+  SELECT app_user_id() IS NOT NULL AND (
+    EXISTS (
+      SELECT 1
+        FROM role_assignment a
+        JOIN role_capability rc ON rc.role = a.role
+        JOIN capability c ON c.name = rc.capability AND c.platform_only
+       WHERE a.person_id = app_user_id()
+         AND a.active
+         AND a.school_id IS NULL
+         AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+         AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
+         AND (a.expires_at IS NULL OR a.expires_at > now())
+         AND NOT EXISTS (SELECT 1 FROM duty_suspension s
+                          WHERE s.assignment_id = a.id AND s.lifted_at IS NULL))
+    OR EXISTS (
+      SELECT 1
+        FROM support_access s
+        JOIN role_assignment a ON a.id = s.assignment_id
+       WHERE s.actor_id = app_user_id()
+         AND s.ended_at IS NULL
+         AND s.expires_at > now()
+         AND a.active
+         AND (a.expires_at IS NULL OR a.expires_at > now())))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION app_acts_for_platform() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app_acts_for_platform() TO scrbrd_app;
+
+
 -- ── 8 · The school's door, with the platform kept out ─────────────
 /** List (or stop listing) one school's matches on the home page. */
 CREATE OR REPLACE FUNCTION public_listing_set(p_school uuid, p_listed boolean)
@@ -349,18 +425,25 @@ BEGIN
   END IF;
   -- NULL team, not '*': the whole school's front-page presence needs a
   -- school-wide holder (db/47's names-off switch decides the same way).
+  -- A disabled account changes nothing (db/158's rule, as the platform's
+  -- doors ask): app_can() reads the assignment, not the account.
   IF NOT app_can('broadcast.publish', p_school, NULL::text,
                  '00000000-0000-0000-0000-000000000000'::uuid,
-                 '00000000-0000-0000-0000-000000000000'::uuid) THEN
+                 '00000000-0000-0000-0000-000000000000'::uuid)
+     OR NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = app_user_id() AND u.active) THEN
     RETURN QUERY SELECT false, 'not_permitted'; RETURN;
   END IF;
   IF p_listed IS NULL THEN RETURN QUERY SELECT false, 'no_answer'; RETURN; END IF;
   -- The choice is the school's (PLATFORM_CONTROLS §4.4, D17, db/179): a
   -- publisher only through a platform-wide assignment neither lists the school
-  -- nor overwrites what it chose. The platform's way off is the hold.
-  IF NOT public_listing_at_school(p_school) THEN
+  -- nor overwrites what it chose, and a person who acts for the platform does
+  -- not speak for a school even through a role he holds there (K1). The
+  -- platform's way off is the hold.
+  IF app_acts_for_platform() OR NOT public_listing_at_school(p_school) THEN
     RETURN QUERY SELECT false, 'platform_holds_only'; RETURN;
   END IF;
+  -- The hold's lock: a hold and this "on" cannot cross.
+  PERFORM pg_advisory_xact_lock(hashtext('public_listing_hold'), hashtext(p_school::text));
   -- Held: the school may switch itself off, never on.
   IF p_listed AND EXISTS (SELECT 1 FROM public_listing l WHERE l.school_id = p_school AND l.held_at IS NOT NULL) THEN
     RETURN QUERY SELECT false, 'held_by_platform'; RETURN;
@@ -375,6 +458,42 @@ REVOKE ALL ON FUNCTION public_listing_set(uuid, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public_listing_set(uuid, boolean) TO scrbrd_app;
 
 
+-- ── 8b · fixture_publish() (db/47): the platform never publishes (K1) ──
+-- By needle: one test after its broadcast.publish check, and nothing else.
+-- The re-emitted body must be db/47's with that test added, with the same
+-- path, grants, definer, volatility and owner. A second paste finds the test
+-- there (§0 checked the body is this file's) and changes nothing.
+DO $publish$
+DECLARE
+  f        regprocedure := 'fixture_publish(uuid,text,boolean)'::regprocedure;
+  v_needle text := 'SELECT false, ''not_permitted''; RETURN;';
+  v_patch  text := 'SELECT false, ''not_permitted''; RETURN;' || chr(10)
+                || '  END IF;' || chr(10)
+                || '  -- db/179: a person acting for the platform never publishes or withdraws' || chr(10)
+                || '  -- a school''s side, even through a role he holds at it (K1).' || chr(10)
+                || '  IF app_acts_for_platform() THEN' || chr(10)
+                || '    RETURN QUERY SELECT false, ''platform_never_publishes''; RETURN;';
+  b        pg_proc%ROWTYPE;
+  n        int;
+BEGIN
+  SELECT * INTO b FROM pg_proc WHERE oid = f;
+  IF position('-- db/179: ' IN b.prosrc) > 0 THEN RETURN; END IF;
+  n := (length(b.prosrc) - length(replace(b.prosrc, v_needle, ''))) / length(v_needle);
+  IF n <> 1 THEN
+    RAISE EXCEPTION 'db/179: fixture_publish() holds its needle % times, not once: look before replacing it', n;
+  END IF;
+  EXECUTE replace(pg_get_functiondef(f), v_needle, v_patch);
+  IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = f) IS DISTINCT FROM replace(b.prosrc, v_needle, v_patch)
+     OR (SELECT p.proconfig FROM pg_proc p WHERE p.oid = f) IS DISTINCT FROM b.proconfig
+     OR (SELECT p.proacl::text FROM pg_proc p WHERE p.oid = f) IS DISTINCT FROM b.proacl::text
+     OR (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = f) IS DISTINCT FROM b.prosecdef
+     OR (SELECT p.provolatile FROM pg_proc p WHERE p.oid = f) IS DISTINCT FROM b.provolatile
+     OR (SELECT p.proowner FROM pg_proc p WHERE p.oid = f) IS DISTINCT FROM b.proowner THEN
+    RAISE EXCEPTION 'db/179: re-emitting fixture_publish() changed more than its one test';
+  END IF;
+END $publish$;
+
+
 -- ── 9 · The platform's door: hold one school off the home page ─────
 CREATE OR REPLACE FUNCTION public_listing_hold(p_school uuid, p_hold boolean, p_reason text)
 RETURNS TABLE (ok boolean, reason text) AS $$
@@ -382,6 +501,7 @@ DECLARE
   v_me     uuid := app_user_id();
   v_reason text := btrim(coalesce(p_reason, ''));
   v_held   boolean;
+  v_listed boolean;
 BEGIN
   IF v_me IS NULL OR NOT app_holds('platform.tenant.manage')
      OR NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = v_me AND u.active) THEN
@@ -399,11 +519,13 @@ BEGIN
   IF char_length(v_reason) > 1000 THEN
     RETURN QUERY SELECT false, 'reason_too_long'::text; RETURN;
   END IF;
-  -- One school's hold at a time: two taps at once cannot both write it.
+  -- One school's listing at a time: two taps at once cannot both write it,
+  -- and the school's own door takes the same lock (public_listing_set()).
   PERFORM pg_advisory_xact_lock(hashtext('public_listing_hold'), hashtext(p_school::text));
   v_held := coalesce((SELECT l.held_at IS NOT NULL FROM public_listing l WHERE l.school_id = p_school), false);
+  v_listed := coalesce((SELECT l.listed FROM public_listing l WHERE l.school_id = p_school), false);
   IF v_held = p_hold THEN
-    -- Already so: the hold keeps its who, when and why.
+    -- Already so: the hold keeps its who, when and why, and the log no row.
     RETURN QUERY SELECT true, 'unchanged'::text; RETURN;
   END IF;
   IF p_hold THEN
@@ -415,6 +537,12 @@ BEGIN
   ELSE
     UPDATE public_listing SET held_by = NULL, held_at = NULL, hold_reason = NULL WHERE school_id = p_school;
   END IF;
+  -- The control log (§6, db/178): the hold and the lift alike, with the
+  -- school, so the lift's reason is kept and the school's auditor reads both.
+  INSERT INTO control_change (kind, key, school_id, before, after, reason, changed_by)
+  VALUES ('listing_hold', 'public_listing', p_school,
+          jsonb_build_object('held', v_held, 'listed', v_listed),
+          jsonb_build_object('held', p_hold, 'listed', v_listed), v_reason, v_me);
   RETURN QUERY SELECT true, NULL::text;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION public_listing_hold(uuid, boolean, text) FROM PUBLIC;
@@ -450,7 +578,7 @@ BEGIN
       FOREACH f IN ARRAY ARRAY['platform_public_on()', 'platform_role_of(uuid)', 'platform_control_set(text,text,text)',
                                'platform_controls()', 'public_school_listed(uuid)', 'public_listing_at_school(uuid)',
                                'public_listing_set(uuid,boolean)', 'public_listing_hold(uuid,boolean,text)',
-                               'platform_listing_holds()'] LOOP
+                               'platform_listing_holds()', 'app_acts_for_platform()'] LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
       END LOOP;
     END IF;
@@ -465,7 +593,8 @@ DECLARE
   f  text;
   n  int;
   doors text[] := ARRAY['platform_public_on()', 'platform_control_set(text,text,text)', 'platform_controls()',
-                        'public_listing_set(uuid,boolean)', 'public_listing_hold(uuid,boolean,text)', 'platform_listing_holds()'];
+                        'public_listing_set(uuid,boolean)', 'public_listing_hold(uuid,boolean,text)', 'platform_listing_holds()',
+                        'app_acts_for_platform()'];
   inner_ text[] := ARRAY['platform_role_of(uuid)', 'public_school_listed(uuid)', 'public_listing_at_school(uuid)'];
 BEGIN
   -- The doors: definers, pinned, the application's EXECUTE and nobody else's.
@@ -542,10 +671,22 @@ BEGIN
     FROM unnest(ARRAY['public', 'anon', 'authenticated', 'service_role']) g
    CROSS JOIN LATERAL api_role_reach(g::name) x
    WHERE (g = 'public' OR to_regrole(g) IS NOT NULL)
-     AND x ~ '(platform_control|platform_public_on|platform_role_of|platform_listing_holds|public_listing|public_school_listed)';
+     AND x ~ '(platform_control|platform_public_on|platform_role_of|platform_listing_holds|public_listing|public_school_listed|app_acts_for_platform)';
   IF v IS NOT NULL THEN
     RAISE EXCEPTION 'db/179: reached beyond the application: %', v;
   END IF;
+
+  -- fixture_publish() asks the platform's test (K1), after its own gate.
+  IF position('IF app_acts_for_platform() THEN' IN (SELECT prosrc FROM pg_proc WHERE oid = 'fixture_publish(uuid,text,boolean)'::regprocedure)) = 0
+     OR position('platform_never_publishes' IN (SELECT prosrc FROM pg_proc WHERE oid = 'fixture_publish(uuid,text,boolean)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'db/179: fixture_publish() does not refuse a person acting for the platform';
+  END IF;
+  -- The two doors write the control log (§6).
+  FOREACH f IN ARRAY ARRAY['platform_control_set(text,text,text)', 'public_listing_hold(uuid,boolean,text)'] LOOP
+    IF position('INSERT INTO control_change' IN (SELECT prosrc FROM pg_proc WHERE oid = f::regprocedure)) = 0 THEN
+      RAISE EXCEPTION 'db/179: % does not write control_change', f;
+    END IF;
+  END LOOP;
 
   -- No school is on the home page while held: every listed row the read
   -- answers belongs to a school that is not held.

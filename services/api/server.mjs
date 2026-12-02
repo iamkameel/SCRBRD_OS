@@ -291,7 +291,9 @@ if (!DEV && process.env.PUBLIC_NAME_INITIALS === "on") {
 // THE IN-APP SWITCH (PLATFORM_CONTROLS §4.4, D16; db/179). PUBLIC_PAGES stays
 // the outer gate, read at boot: off, no page is served whatever the app says.
 // On, every request also asks the platform's switch (platform_public_on()),
-// held a few seconds and read as off when the database cannot answer. db/179
+// held a few seconds; when the database cannot answer, nothing is served
+// either (503, "unreadable" on /api/health, so an outage reads apart from a
+// decision: K6). db/179
 // starts it "on", so a deploy changes nothing until somebody switches it in
 // the app; switching needs no restart.
 const publicSite = publicPages({
@@ -1648,7 +1650,8 @@ const server = createServer(async (req, res) => {
       handover: "mounted",
       public: PUBLIC_ON ? (publicSite.listening() ? "on" : "on_without_notifications") : "off",
       // The platform's in-app switch (db/179), as the public router reads it:
-      // "off" with the variable off, or when the database cannot answer.
+      // "on"; "off" with the variable off or the switch off; "unreadable" when
+      // the database cannot answer it (K6: nothing is served either way).
       public_switch: await publicSite.switchState(),
       // Where scorebook photos go (SCRBRD-120): supabase | local | unconfigured.
       pages: pageStore.kind,

@@ -180,6 +180,8 @@ export const TEAM_LEVEL = "public, max-age=30";
 export const NOT_FOUND = JSON.stringify({ error: "not_found" });
 /** Every public path while the platform has switched the pages off in the app (§4.4). */
 export const NOT_AVAILABLE = JSON.stringify({ error: "not_available" });
+/** A public path that cannot be answered now: the database, or the platform's switch unread (K6). */
+export const UNAVAILABLE = JSON.stringify({ error: "unavailable" });
 
 // ── The in-app switch (PLATFORM_CONTROLS §4.4, db/179) ─────────────
 
@@ -191,44 +193,69 @@ export const SWITCH_FAIL_TTL_MS = 1_000;
 export const SWITCH_READ_MS = 2_000;
 
 /**
+ * What the platform's switch says: "on"; "off" (it says off, or there is no
+ * row); or "unreadable" (the database erred or did not answer in time). Only
+ * "on" serves anything (Kameel, 2 Dec 2026, K6: fail closed, but tell an
+ * outage from a decision).
+ * @typedef {"on" | "off" | "unreadable"} SwitchState
+ */
+
+/**
  * The platform's switch, read once for every request in a few seconds and
- * FAILING CLOSED: an error, an answer that is not `true`, or no answer within
- * `readMs` is off. One read at a time; requests meanwhile wait on it.
- * `forget()` drops what is held (a change through this process, or another
- * instance's notification), and a read already under way when it is called is
- * not held afterwards, nor answered to any request that arrives after it.
+ * FAILING CLOSED: only an answer of exactly `true` is on; an error, or no
+ * answer within `readMs`, is "unreadable", which serves nothing either. One
+ * read at a time; requests meanwhile wait on it. `forget()` drops what is
+ * held (a change through this process, or another instance's notification),
+ * and a read already under way when it is called is not held afterwards, nor
+ * answered to any request that arrives after it.
+ *
+ * THE CLOCK IS MONOTONIC by default (performance.now()): a wall clock stepped
+ * back cannot stretch a held answer. A clock that is injected and goes back
+ * anyway drops what is held, and the switch is asked again.
  * @param {{read: () => Promise<boolean>, now?: () => number, ttlMs?: number, failTtlMs?: number, readMs?: number}} o
  */
-export function publicSwitch({ read, now = Date.now, ttlMs = SWITCH_TTL_MS, failTtlMs = SWITCH_FAIL_TTL_MS, readMs = SWITCH_READ_MS }) {
-  /** @type {{on: boolean, until: number} | null} */
+export function publicSwitch({ read, now = () => performance.now(), ttlMs = SWITCH_TTL_MS, failTtlMs = SWITCH_FAIL_TTL_MS, readMs = SWITCH_READ_MS }) {
+  /** @type {{state: SwitchState, at: number, until: number} | null} */
   let held = null;
-  /** @type {Promise<boolean> | null} */
+  /** @type {Promise<SwitchState> | null} */
   let inflight = null;
   let gen = 0;
+  /** What is held and still good, or null. */
+  const fresh = () => {
+    if (!held) return null;
+    const t = now();
+    return t >= held.at && t < held.until ? held.state : null;
+  };
   const ask = () => {
     const g = gen;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve("late"), readMs); });
     const p = (async () => {
-      let on = false, ttl = failTtlMs;
+      /** @type {SwitchState} */
+      let state = "unreadable";
+      let ttl = failTtlMs;
       try {
         const got = await Promise.race([Promise.resolve().then(read), late]);
-        if (got !== "late") { on = got === true; ttl = ttlMs; }
-      } catch { /* off: the database could not answer */ }
+        if (got !== "late") { state = got === true ? "on" : "off"; ttl = ttlMs; }
+      } catch { /* unreadable: the database could not answer */ }
       clearTimeout(timer);
-      if (g === gen) held = { on, until: now() + ttl };
-      return on;
+      if (g === gen) { const at = now(); held = { state, at, until: at + ttl }; }
+      return state;
     })();
     inflight = p;
     p.finally(() => { if (inflight === p) inflight = null; });
     return p;
   };
+  /** @returns {Promise<SwitchState>} */
+  const state = async () => fresh() ?? inflight ?? ask();
   return {
+    /** What the switch says now: "on" | "off" | "unreadable". Never throws. */
+    state,
     /** Are the pages on, as far as the platform's switch says? Never throws. */
-    on: async () => (held && now() < held.until ? held.on : inflight ?? ask()),
-    /** What is held now, or null: for /api/health, which never waits on it. */
-    peek: () => (held && now() < held.until ? held.on : null),
+    on: async () => (await state()) === "on",
+    /** What is held now, or null: never waits on a read. */
+    peek: () => fresh(),
     forget: () => { gen++; held = null; inflight = null; },
   };
 }
@@ -601,12 +628,14 @@ export const NOT_AVAILABLE_HTML = NOT_FOUND_HTML
  */
 
 /** @param {PublicOptions} o */
-export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenUrl = null, now = Date.now, rate = RATE, initials = false, inApp }) {
+export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenUrl = null, now: given, rate = RATE, initials = false, inApp }) {
   if (enabled && !secret) throw new Error("public pages need PUBLIC_PSEUDONYM_SECRET");
   if (enabled && typeof inApp !== "function") throw new Error("public pages need the platform's in-app switch (inApp)");
+  const now = given ?? Date.now;
   const cache = new PublicCache(now);
   const limit = new RateLimit(now, rate);
-  const gate = publicSwitch({ read: inApp ?? (async () => false), now });
+  // The switch keeps its own monotonic clock unless a test gives one.
+  const gate = publicSwitch({ read: inApp ?? (async () => false), ...(given ? { now: given } : {}) });
   /** A note from db/59's triggers, or db/179's: the cache drops, and a switch's change is forgotten. @param {any} note */
   const noted = (note) => {
     cache.drop(note);
@@ -879,6 +908,24 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
   const notAvailable = (res, shell, head) => (shell
     ? send(res, 404, NOT_AVAILABLE_HTML, { type: "text/html; charset=utf-8", cache: NO_STORE, robots: SHELL_ROBOTS }, head)
     : send(res, 404, NOT_AVAILABLE, { cache: NO_STORE }, head));
+  /**
+   * The switch could not be read (K6): nothing served, 503, the public's
+   * words unchanged; health tells it from a decision.
+   * @param {ServerResponse} res @param {boolean} shell @param {boolean} head
+   */
+  const switchUnreadable = (res, shell, head) => (shell
+    ? send(res, 503, NOT_AVAILABLE_HTML, { type: "text/html; charset=utf-8", cache: NO_STORE, robots: SHELL_ROBOTS }, head)
+    : send(res, 503, UNAVAILABLE, { cache: NO_STORE }, head));
+  /**
+   * Ask the switch; answer for it unless it says on. True when answered.
+   * @param {ServerResponse} res @param {boolean} shell @param {boolean} head
+   */
+  const switchedAway = async (res, shell, head) => {
+    const s = await gate.state();
+    if (s === "on") return false;
+    if (s === "off") notAvailable(res, shell, head); else switchUnreadable(res, shell, head);
+    return true;
+  };
 
   /**
    * Answer a request if it is a public one. Returns false for every other
@@ -894,8 +941,9 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
     const shell = !!shellMatch;
     const head = req.method === "HEAD";
     if (!enabled || (req.method !== "GET" && !head)) { notFound(res, shell, head); return true; }
-    // The platform's switch, on every request (held a few seconds; off when it cannot be read).
-    if (!(await gate.on())) { notAvailable(res, shell, head); return true; }
+    // The platform's switch, on every request (held a few seconds; nothing
+    // served when it says off, or cannot be read).
+    if (await switchedAway(res, shell, head)) return true;
 
     const wait = limit.take(clientAddress(req, trustProxyHops));
     if (wait) {
@@ -955,6 +1003,9 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
       // screen. Published by the away side alone, its live page is served and
       // its display is the one not found.
       if (shellMatch?.[1] === "display" && h.published?.home !== true) { notFound(res, true, head); return true; }
+      // Asked again before anything is sent that the database was read for:
+      // a switch that went off while this request waited answers it (F11).
+      if (await switchedAway(res, shell, head)) return true;
       if (shellMatch) {
         send(res, 200, shellHtml({ view: shellMatch[1], matchId: id, header: h }),
           { type: "text/html; charset=utf-8", cache: NO_STORE, robots: SHELL_ROBOTS }, head);
@@ -963,6 +1014,8 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
         send(res, 200, JSON.stringify({ match, fold: foldContext(h) }), { cache: TEAM_LEVEL }, head);
       } else if (apiMatch[2] === "/log") {
         const l = await log(id, h, hot);
+        // The log carries labels: the switch once more, after its read (F11).
+        if (await switchedAway(res, shell, head)) return true;
         const since = Math.max(0, Number.parseInt(url.searchParams.get("since") ?? "0", 10) || 0);
         send(res, 200, JSON.stringify({
           matchId: id, servedOn: h.servedOn, last: l.last,
@@ -1001,10 +1054,11 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
     switchChanged: () => { gate.forget(); cache.drop(null); },
     /**
      * Whether the pages are served now, for /api/health: "off" for the
-     * variable, else the in-app switch as last read ("on" | "off"), read now
-     * when nothing is held. Never throws.
+     * variable, else the in-app switch as last read ("on" | "off" |
+     * "unreadable"), read now when nothing is held. Never throws.
+     * @returns {Promise<SwitchState>}
      */
-    switchState: async () => (!enabled ? "off" : (await gate.on()) ? "on" : "off"),
+    switchState: async () => (!enabled ? "off" : gate.state()),
     /** A follower's Today: the public list kept to his schools (db/160). */
     followedToday,
     /** Stop listening (tests, shutdown). */

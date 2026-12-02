@@ -3,8 +3,14 @@
  * the API: the cache that holds the platform's answer, and the router that
  * asks it on every request.
  *
- *   - FAIL CLOSED: an error, an answer that is not `true`, or no answer in
- *     time is off; a failure is held for a second, an answer for five.
+ *   - FAIL CLOSED: an answer that is not `true` is off; an error, or no
+ *     answer in time, is "unreadable", which serves nothing either (K6: 503,
+ *     not 404, and "unreadable" on /api/health, so an outage reads apart from
+ *     a decision); a failure is held for a second, an answer for five.
+ *   - A MONOTONIC CLOCK by default; an injected clock that goes back drops
+ *     what is held (F10).
+ *   - ASKED AGAIN before the log or a shell is sent: a request that waited on
+ *     the database while the switch went off answers not_available (F11).
  *   - ONE READ for every request in the window, and none while it is held.
  *   - A CHANGE IS THE NEXT REQUEST: forget() (this process's own change, or
  *     another instance's notification) drops the held answer, and a read that
@@ -19,7 +25,7 @@
  */
 import { createServer } from "node:http";
 import {
-  publicPages, publicSwitch, NOT_FOUND, NOT_AVAILABLE, NOT_AVAILABLE_HTML, SWITCH_TTL_MS, SWITCH_FAIL_TTL_MS, SWITCH_READ_MS,
+  publicPages, publicSwitch, NOT_FOUND, NOT_AVAILABLE, NOT_AVAILABLE_HTML, UNAVAILABLE, SWITCH_TTL_MS, SWITCH_FAIL_TTL_MS, SWITCH_READ_MS,
 } from "./public-api.mjs";
 
 let passes = 0, fails = 0;
@@ -39,7 +45,7 @@ console.log("\n── The switch's cache ──");
   ok("nothing held before the first ask", sw.peek() === null);
   ok("on, as the database says", (await sw.on()) === true && reads === 1);
   answer = false;
-  ok("held: the next ask within five seconds reads nothing", (await sw.on()) === true && reads === 1 && sw.peek() === true);
+  ok("held: the next ask within five seconds reads nothing", (await sw.on()) === true && reads === 1 && sw.peek() === "on");
   t += SWITCH_TTL_MS - 1;
   ok("...still held a millisecond before five seconds", (await sw.on()) === true && reads === 1);
   t += 1;
@@ -62,14 +68,16 @@ console.log("\n── The switch's cache ──");
   } });
   ok("FAIL CLOSED: the database errs, the pages are off", (await sw.on()) === false && reads === 1);
   ok("...and on() never throws", true);
+  ok("K6: an error is \"unreadable\", not \"off\"", (await sw.state()) === "unreadable" && sw.peek() === "unreadable" && reads === 1);
   t += SWITCH_FAIL_TTL_MS - 1;
   ok("a failure is held for a second, not five", (await sw.on()) === false && reads === 1);
   t += 1; mode = "ok";
   ok("...and after it the database is asked again", (await sw.on()) === true && reads === 2);
+  ok("...as \"on\"", (await sw.state()) === "on");
   sw.forget(); mode = "null";
-  ok("an answer that is not true (no row, null) is off", (await sw.on()) === false);
+  ok("an answer that is not true (no row, null) is off", (await sw.on()) === false && (await sw.state()) === "off");
   sw.forget(); mode = "string";
-  ok("...nor is the word \"on\": only true", (await sw.on()) === false);
+  ok("...nor is the word \"on\": only true", (await sw.on()) === false && (await sw.state()) === "off");
 }
 {
   // No answer in time is off, held as a failure.
@@ -82,7 +90,7 @@ console.log("\n── The switch's cache ──");
   ok("FAIL CLOSED: a database that does not answer within the read's time is off", got === false && Date.now() - started < 1000, String(Date.now() - started));
   release(true);
   await new Promise((r) => setTimeout(r, 5));
-  ok("...and the late answer is not held as on", sw.peek() === false);
+  ok("...and the late answer is not held as on", sw.peek() === "unreadable");
 }
 {
   // One read for every request in the window.
@@ -113,7 +121,24 @@ console.log("\n── The switch's cache ──");
   pending[1](false);  // the read after it says off
   ok("...the request before the change gets the old read's answer", (await before) === true);
   ok("...the request after it gets the new one", (await after) === false);
-  ok("...and what is held is the new one", sw.peek() === false);
+  ok("...and what is held is the new one", sw.peek() === "off");
+}
+{
+  // F10: the default clock is monotonic, and a clock that goes back drops what is held.
+  const src = publicSwitch.toString();
+  ok("the switch's own clock is performance.now(), not the wall clock", /now = \(\) => performance\.now\(\)/.test(src), src.slice(0, 200));
+  let t = 1_000_000, reads = 0, answer = true;
+  const sw = publicSwitch({ now: () => t, read: async () => { reads++; return answer; } });
+  ok("on, read once", (await sw.on()) === true && reads === 1);
+  answer = false;
+  t -= 60_000;   // the clock steps back a minute
+  ok("a clock that goes back: what was held is dropped, and the switch is read again", (await sw.on()) === false && reads === 2, String(reads));
+  t += 1;
+  ok("...and the new answer is held from the new time", (await sw.on()) === false && reads === 2);
+  // performance.now() as given: an answer is held, and a real switch reads.
+  let r2 = 0;
+  const real = publicSwitch({ read: async () => { r2++; return true; } });
+  ok("with the default clock, one read is held", (await real.on()) === true && (await real.on()) === true && r2 === 1);
 }
 
 console.log("\n── The router ──");
@@ -199,11 +224,21 @@ async function serve(o) {
   clock += SWITCH_TTL_MS;
   ok("...and at five seconds the pages are off", (await on.get("/api/public/live")).body === NOT_AVAILABLE);
 
-  // The database cannot answer: fail closed.
+  // The database cannot answer: fail closed, and say so apart from "off" (K6).
   switchOn = true; switchThrows = true;
   clock += SWITCH_TTL_MS;
-  const down = await on.get("/api/public/live");
-  ok("FAIL CLOSED: the switch cannot be read, every public path is off", down.status === 404 && down.body === NOT_AVAILABLE);
+  const downs = await Promise.all(paths.map((p) => on.get(p)));
+  ok("FAIL CLOSED: the switch cannot be read, every public path answers 503 unavailable, nothing served",
+     downs.every((d) => d.status === 503 && d.body === UNAVAILABLE && d.cache === "no-store") && UNAVAILABLE === JSON.stringify({ error: "unavailable" }),
+     downs.map((d) => `${d.status} ${d.body}`).join(" | "));
+  const qDown = queries;
+  const downShells = await Promise.all([`/live/${M1}`, `/display/${M1}`].map((p) => on.get(p)));
+  ok("...a shell: 503 with the public's same one line", downShells.every((d) => d.status === 503 && d.body === NOT_AVAILABLE_HTML),
+     downShells.map((d) => d.status).join());
+  ok("...and nothing behind them was read", queries === qDown, `${queries - qDown} queries`);
+  ok("/api/health's state: unreadable, not off", (await on.site.switchState()) === "unreadable");
+  ok("a follower's Today is null while unreadable", (await on.site.followedToday(["HIL"])) === null);
+  ok("...and a 404 not_available stays the answer for a switch that says off", NOT_AVAILABLE !== UNAVAILABLE);
   switchThrows = false;
   clock += SWITCH_FAIL_TTL_MS;
   ok("...and a second later, the database back, they are on", (await on.get("/api/public/live")).status === 200);
@@ -213,6 +248,74 @@ async function serve(o) {
   await on.get("/api/public/live");
   ok("a school's note does not ask the switch again", switchReads === n);
   await on.close();
+}
+
+console.log("\n── Asked again before the log and the shells (F11) ──");
+{
+  // The header answers at once; the log's read (and, for the shell, the
+  // header's) is held open while the switch goes off.
+  const M2 = "77777777-0000-0000-0000-000000000005";
+  /** @type {(() => void)[]} */
+  const gates = [];
+  let holdHeader = false, holdLog = false;
+  const wait = () => new Promise((r) => { gates.push(() => r(null)); });
+  const slowPool = {
+    query: async () => ({ rows: [] }),
+    connect: async () => ({
+      release() {},
+      async query(/** @type {string} */ text) {
+        if (/^(BEGIN|COMMIT|ROLLBACK)/.test(text) || /set_config|app_session_begin/.test(text)) return { rows: [] };
+        if (/public_match_header/.test(text)) {
+          if (holdHeader) await wait();
+          return { rows: [{ home_label: "Home XI", away_label: "Away XI", home_code: "HOM", status: "scheduled", served_on: "2026-12-02",
+                            home_published: true, away_published: false, scores: [] }] };
+        }
+        if (/public_match_people/.test(text) && holdLog) await wait();
+        return { rows: [] };
+      },
+    }),
+  };
+  let sOn = true;
+  const site = publicPages({ pool: /** @type {any} */ (slowPool), enabled: true, secret: "s".repeat(40), now: () => clock,
+    inApp: async () => sOn });
+  const srv = createServer(async (req, res) => { if (!(await site.handle(req, res))) { res.writeHead(599); res.end(); } });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(null)));
+  const port = /** @type {any} */ (srv.address()).port;
+  const get = async (/** @type {string} */ path) => {
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { headers: { "x-forwarded-for": "10.0.1.1" } });
+    return { status: r.status, body: await r.text() };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+
+  const plain = await get(`/api/public/matches/${M2}/log`);
+  ok("the fixture's log is served while the switch is on", plain.status === 200, `${plain.status} ${plain.body.slice(0, 120)}`);
+
+  site.cache.drop(null);
+  holdLog = true;
+  const pending = get(`/api/public/matches/${M2}/log`);
+  await settle();
+  ok("...a log read is under way, past the gate", gates.length === 1, String(gates.length));
+  sOn = false;
+  site.switchChanged();
+  gates.splice(0).forEach((g) => g());
+  const late = await pending;
+  ok("F11: the switch went off while it waited: the log is not sent, the request answers not_available",
+     late.status === 404 && late.body === NOT_AVAILABLE, `${late.status} ${late.body.slice(0, 120)}`);
+  holdLog = false;
+
+  sOn = true; site.switchChanged(); site.cache.drop(null);
+  holdHeader = true;
+  const shellPending = get(`/live/${M2}`);
+  await settle();
+  sOn = false;
+  site.switchChanged();
+  gates.splice(0).forEach((g) => g());
+  const shell = await shellPending;
+  ok("F11: the same for a shell: \"Not available right now.\" and nothing more", shell.status === 404 && shell.body === NOT_AVAILABLE_HTML,
+     `${shell.status} ${shell.body.slice(0, 120)}`);
+  holdHeader = false;
+  site.close();
+  await new Promise((r) => srv.close(() => r(null)));
 }
 
 console.log(`\nPUBLIC SWITCH: ${passes} passed, ${fails} failed`);
