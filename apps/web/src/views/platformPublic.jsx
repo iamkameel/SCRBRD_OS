@@ -4,7 +4,7 @@ import { api, signedIn } from "../lib/api.js";
 import { humanDate } from "../lib/format.js";
 import { saClock, saDate } from "../lib/saTime.js";
 import {
-  HOLD_INTRO, REASON_MAX, changedByWords, holdButtonWords, holdDoneWords, platformPublicRefusal, publicButtonWords,
+  HOLD_INTRO, HOLD_REASON_HINT, REASON_MAX, SWITCH_REASON_HINT, changedByWords, holdButtonWords, holdDoneWords, platformPublicRefusal, publicButtonWords,
   publicDoneWords, publicStateWords, reasonReady, schoolListingWords,
 } from "../lib/platformPublic.js";
 
@@ -50,8 +50,8 @@ function useRead(path, nonce) {
   return st;
 }
 
-/** A reason box with its label: D3's ten characters, said under it. */
-function Reason({ value, onChange, testid, label }) {
+/** A reason box with its label: D3's ten characters, and who reads it, said under it. */
+function Reason({ value, onChange, testid, label, hint }) {
   const id = useId();
   return (
     <div style={{ marginTop: "10px" }}>
@@ -62,7 +62,7 @@ function Reason({ value, onChange, testid, label }) {
         aria-describedby={`${id}-hint`}
         style={{ width: "100%", boxSizing: "border-box", minHeight: "44px", padding: "8px 10px", borderRadius: D.md, border: `1px solid ${D.border}`,
           background: "transparent", color: D.textPrimary, fontFamily: D.body, fontSize: "14px", resize: "vertical" }}/>
-      <p id={`${id}-hint`} style={NOTE()}>At least ten characters. Kept with the change; never shown to a school or the public.</p>
+      <p id={`${id}-hint`} data-testid={`${testid}-hint`} style={NOTE()}>{hint}</p>
     </div>
   );
 }
@@ -109,7 +109,7 @@ export function PublicPagesSwitch() {
       <p data-testid="platform-public-last" style={{ ...NOTE(), marginTop: "4px", overflowWrap: "anywhere" }}>
         Last changed {when(data.changedAt)} by {changedByWords({ mine: data.mine, role: data.changedByRole })}. Why: {data.reason}
       </p>
-      <Reason value={reason} onChange={setReason} testid="platform-public-reason"
+      <Reason value={reason} onChange={setReason} testid="platform-public-reason" hint={SWITCH_REASON_HINT}
         label={data.on ? "Why are you switching the public pages off?" : "Why are you switching the public pages on?"}/>
       <Act onClick={flip} disabled={busy || !reasonReady(reason)} testid="platform-public-switch" strong={data.on}>{publicButtonWords(data.on)}</Act>
       {said && <p role={said.ok ? "status" : "alert"} data-testid={said.ok ? "platform-public-done" : "platform-public-refused"} style={LINE(said.ok)}>{said.text}</p>}
@@ -151,7 +151,7 @@ function HoldRow({ s, onDone }) {
       </div>
       {open && (
         <div>
-          <Reason value={reason} onChange={setReason} testid={`platform-hold-reason-${s.schoolId}`}
+          <Reason value={reason} onChange={setReason} testid={`platform-hold-reason-${s.schoolId}`} hint={HOLD_REASON_HINT}
             label={s.held ? `Why are you lifting ${s.name}'s hold?` : `Why are you holding ${s.name} off the home page?`}/>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
             <Act onClick={act} disabled={busy || !reasonReady(reason)} testid={`platform-hold-save-${s.schoolId}`} strong={!s.held}>{holdButtonWords(s.held)}</Act>

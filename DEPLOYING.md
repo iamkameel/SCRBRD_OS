@@ -3141,16 +3141,19 @@ Not pasted yet. Hash: `sha256 d7a6a626bf46efeec5c4402193c9d026f8aaf8a9689eef4f57
 #### Public pages switched from inside the app, and a hold on one school's listing (db/179)
 
 `db/179_public_pages_in_app.sql` (branch claude/wip-platform-s2, from
-57c05cf2). PLATFORM_CONTROLS slice 2 (§4.4, D16, D17, D3), decided by Kameel
+57c05cf2; the red-team's fixes of 2 Dec 2026 folded in before any paste). PLATFORM_CONTROLS slice 2 (§4.4, D16, D17, D3), decided by Kameel
 on 31 Oct 2026. **Not pasted yet.**
 
 - **The platform-wide switch:** `platform_control` (key, value, reason,
   changed_by, changed_at), one row `public_pages`. The API serves a public
   path only while `PUBLIC_PAGES=on` **and** this row says `on`; it reads the
   row per request through `platform_public_on()`, holds the answer five
-  seconds, and treats an error or no answer within two seconds as **off**.
-  Switched off, every public path answers 404 with one line ("Not available
-  right now."). A change takes effect on the next request, on every instance
+  seconds (on a monotonic clock), and serves nothing when it cannot read it:
+  an error or no answer within two seconds answers 503 `unavailable`, and
+  `/api/health` says `public_switch: "unreadable"`, so an outage reads apart
+  from a decision (K6). Switched off, every public path answers 404 with one
+  line ("Not available right now."), and a request that was already reading
+  the log or a shell when the switch went off answers the same. A change takes effect on the next request, on every instance
   (a notification), with no restart. Written only through
   `platform_control_set()` under `platform.tenant.manage`, by an active
   account, with a reason of ten characters or more.
@@ -3161,17 +3164,25 @@ on 31 Oct 2026. **Not pasted yet.**
   `hold_reason`; `public_listing_hold(school, on/off, reason)` under
   `platform.tenant.manage`. Held, the school is off the home page whatever it
   chose, and its "on" answers `held_by_platform`; it reads "Held by SCRBRD;
-  ask us." and never who or why (the application's SELECT on
-  `public_listing` is narrowed to the five columns that say so). Lifting
+  ask us." on its screen and never who or why (the application's SELECT on
+  `public_listing` is narrowed to the five columns that say so); its
+  `audit.read` holders read the reason in the control log (K3). Lifting
   gives back the school's own choice.
-- **The platform never lists a school:** `public_listing_set()` keeps db/82's
-  gate and adds one test, `broadcast.publish` through an assignment **at**
-  that school. The owner's key, which passed db/82's gate everywhere, now
-  answers `platform_holds_only` either way; its way off is the hold.
-- **The control log (§6):** each switch keeps its last change on its own row.
-  Once db/178's `control_change` is in, a later file writes a row inside
-  `platform_control_set()` (kind `public_pages`) and `public_listing_hold()`
-  (kind `listing_hold`). Until then a lift's reason is asked and not kept.
+- **The platform never lists or publishes for a school (K1):**
+  `public_listing_set()` keeps db/82's gate and adds three tests: an active
+  account; `broadcast.publish` through an assignment **at** that school; and
+  not `app_acts_for_platform()` (a live platform role, or a live support
+  session). `fixture_publish()` (db/47) gains the same test by needle, after
+  its own gate: such a person neither publishes nor withdraws a side
+  (`platform_never_publishes`). The owner's key answers `platform_holds_only`
+  at the listing either way, even holding the school's own role; its way off
+  is the hold.
+- **The control log (§6):** every change of either switch is a row in db/178's
+  `control_change`, written inside `platform_control_set()` (kind
+  `public_pages`, before and after `{value}`) and `public_listing_hold()`
+  (kind `listing_hold`, with the school, before and after `{held, listed}`,
+  a lift's reason too), with the caller's reason; an unchanged call writes
+  none. Each switch also keeps its last change on its own row.
 
 Its proof is db/99 §154; its walk is `smoke-public` group 10; its unit
 suites are `public-switch` (the fail-closed cache and the router) and
@@ -3179,10 +3190,14 @@ suites are `public-switch` (the fail-closed cache and the router) and
 
 To paste:
 
-- **After db/178** (the lead pastes in number order; nothing here reads
-  db/178). It replaces `public_listing_set()` and `public_school_listed()`
-  whole, each only over db/82's body or its own on a second paste (folded
-  md5); anything else fails the paste loudly, changing nothing. Run it as the
+- **After db/178, which it needs:** it writes db/178's `control_change`, and
+  its guard refuses the paste without it (or without the two kinds it
+  writes). It replaces `public_listing_set()` and `public_school_listed()`
+  whole, each only over db/82's body or its own on a second paste, and adds
+  one test to `fixture_publish()` by needle, only over db/47's body or its own
+  (folded md5; the re-emitted function keeps its grants, definer, path,
+  volatility and owner, or the paste stops); anything else fails the paste
+  loudly, changing nothing. Run it as the
   schema owner; it refuses any other role.
 - **As one transaction, outside a match:** the SQL Editor's single run, or
   `psql -1 -v ON_ERROR_STOP=1 -f`. The new columns and CHECKs take a short
@@ -3193,9 +3208,10 @@ To paste:
   179, and the API refuses to start on a database without it.
 - It can be pasted again: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT
   EXISTS`, the policies, the trigger and the CHECKs made only where missing,
-  and the starting row `ON CONFLICT DO NOTHING`.
+  the starting row `ON CONFLICT DO NOTHING`, and `fixture_publish()` left as
+  it is once it carries the test.
 
-Hash: `sha256 813b528ad4fcee6eaff3dbd4fde266eb2e22631870a034b24b5edc11e040a7f5`.
+Hash: `sha256 fb389d830f946067479b425aca107581a1555366230a3f25c7506b0c2887ce84`.
 <!-- ── end db/179 ── -->
 
 ### 5 · Cloud Run, the first time

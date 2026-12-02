@@ -21063,7 +21063,10 @@ DECLARE
   PB  uuid := '88888888-0179-0000-0000-000000000004';
   OW  uuid := '88888888-0179-0000-0000-000000000005';
   PUB2 uuid := '88888888-0179-0000-0000-000000000006';
+  DOS uuid := '88888888-0179-0000-0000-000000000007';
+  PX  uuid := '88888888-0179-0000-0000-000000000008';
   F   uuid;
+  NP  uuid;
 BEGIN
   INSERT INTO school (id, code, name) VALUES (S, 'verify-179', 'Verify 179 College'), (S2, 'verify-179b', 'Verify 179 High');
   INSERT INTO app_user (id, email, name, role, school_id) VALUES
@@ -21072,16 +21075,29 @@ BEGIN
     (PA,  'v179pa@example.invalid', 'V179 Platform A', 'platformadmin', NULL),
     (PB,  'v179pb@example.invalid', 'V179 Platform B', 'platformadmin', NULL),
     (OW,  'v179ow@example.invalid', 'V179 Owner', 'superadmin', NULL),
-    (PUB2, 'v179pub2@example.invalid', 'V179 Publisher Two', 'sportsadmin', S2);
+    (PUB2, 'v179pub2@example.invalid', 'V179 Publisher Two', 'sportsadmin', S2),
+    (DOS, 'v179dos@example.invalid', 'V179 Director', 'directorofsport', S),
+    (PX,  'v179px@example.invalid', 'V179 Platform Ended', 'platformadmin', NULL);
   INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES
     (PUB, 'sportsadmin', S, NULL), (CO, 'coach', S, '1XI'),
     (PA, 'platformadmin', NULL, NULL), (PB, 'platformadmin', NULL, NULL), (OW, 'superadmin', NULL, NULL),
-    (PUB2, 'sportsadmin', S2, NULL);
+    (PUB2, 'sportsadmin', S2, NULL), (DOS, 'directorofsport', S, NULL);
+  -- A platform role that ended today (Johannesburg's day), and the school's
+  -- publishing role beside it.
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_until) VALUES
+    (PX, 'platformadmin', NULL, NULL, sa_today()), (PX, 'sportsadmin', S, NULL, NULL);
   INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
   VALUES (S, '1XI', 'V179 Visitors XI', (sa_today()::timestamp + time '12:00') AT TIME ZONE 'Africa/Johannesburg',
           'cricket', 'T20', 20, 'scheduled')
   RETURNING id INTO F;
-  RETURN jsonb_build_object('s', S, 's2', S2, 'pub', PUB, 'co', CO, 'pa', PA, 'pb', PB, 'ow', OW, 'pub2', PUB2, 'f', F);
+  -- A post of S's, approved for the home page by a second person (db/83): on
+  -- the home page while S lists, not while it is held (F2).
+  INSERT INTO news_post (scope, school_id, title, body, published_at)
+  VALUES ('school', S, 'V179 nets on Friday', 'The first XI nets at three.', now() - interval '1 minute')
+  RETURNING id INTO NP;
+  INSERT INTO news_post_public (post_id, school_id, requested_by, approved_by, approved_at, approved_digest)
+  VALUES (NP, S, PUB, DOS, now(), news_public_digest('school', S, NULL, 'V179 nets on Friday', 'The first XI nets at three.'));
+  RETURN jsonb_build_object('s', S, 's2', S2, 'pub', PUB, 'co', CO, 'pa', PA, 'pb', PB, 'ow', OW, 'pub2', PUB2, 'dos', DOS, 'px', PX, 'f', F, 'np', NP);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- One school's listing row, whole, past row security and the column grants:
@@ -21101,6 +21117,15 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION _v179_control() RETURNS text AS $$
   SELECT coalesce((SELECT c.value || '|' || coalesce(c.changed_by::text, '-') || '|' || c.reason
                      FROM platform_control c WHERE c.key = 'public_pages'), 'none')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The control log's rows of one kind, past row security (db/178).
+CREATE OR REPLACE FUNCTION _v179_log(p_kind text) RETURNS SETOF control_change AS $$
+  SELECT * FROM control_change WHERE kind = p_kind ORDER BY changed_at, id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- How many there are.
+CREATE OR REPLACE FUNCTION _v179_logged(p_kind text) RETURNS bigint AS $$
+  SELECT count(*) FROM control_change WHERE kind = p_kind
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- Run p_sql as the owner: staging and putting things back.
@@ -21134,9 +21159,10 @@ DECLARE
   S   uuid := (ids->>'s')::uuid;   S2 uuid := (ids->>'s2')::uuid;
   PUB uuid := (ids->>'pub')::uuid; CO uuid := (ids->>'co')::uuid; PUB2 uuid := (ids->>'pub2')::uuid;
   PA  uuid := (ids->>'pa')::uuid;  PB uuid := (ids->>'pb')::uuid;  OW uuid := (ids->>'ow')::uuid;
-  F   uuid := (ids->>'f')::uuid;
+  F   uuid := (ids->>'f')::uuid;    DOS uuid := (ids->>'dos')::uuid;  NP uuid := (ids->>'np')::uuid;
+  PX  uuid := (ids->>'px')::uuid;   SUP uuid;
   WHY text := 'Section 154 says why.';
-  got text; v text; r record; n bigint; t0 timestamptz;
+  got text; v text; r record; n bigint; t0 timestamptz; c control_change; n0 bigint;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
 
@@ -21147,6 +21173,7 @@ BEGIN
     PERFORM _assert(_v179_control() ~ '^(on|off)\|', format('§154 (switch): there is no public_pages row: %s', _v179_control()));
     PERFORM _v179_owner($q$UPDATE platform_control SET value = 'on', changed_by = NULL, reason = 'As db/179 starts it.' WHERE key = 'public_pages'$q$);
     PERFORM _assert(_v179_control() LIKE 'on|-|%' AND platform_public_on(), format('§154 (switch): the starting row does not read on: %s', _v179_control()));
+    n0 := _v179_logged('public_pages');
     FOREACH v IN ARRAY ARRAY[CO::text, PUB::text, SARAH::text, ''] LOOP
       PERFORM set_config('app.user_id', v, true);
       SELECT _v179_said(x.ok, x.reason) INTO got FROM platform_control_set('public_pages', 'off', WHY) x;
@@ -21170,11 +21197,18 @@ BEGIN
     PERFORM _assert(got = 'ok', format('§154 (switch): a platform administrator switching off with ten characters answers %s', got));
     PERFORM _assert(_v179_control() = 'off|' || PA || '|0123456789', format('§154 (switch): the row reads %s', _v179_control()));
     PERFORM _assert(NOT platform_public_on(), '§154 (switch): switched off, platform_public_on() still reads on');
+    -- (log) The change is a row in the control log, and no refused call wrote one (F1).
+    PERFORM _assert(_v179_logged('public_pages') = n0 + 1, format('§154 (switch): the log has %s new rows after one change and seven refusals', _v179_logged('public_pages') - n0));
+    SELECT * INTO c FROM _v179_log('public_pages') x WHERE x.reason = '0123456789';
+    PERFORM _assert(c.key = 'public_pages' AND c.changed_by = PA AND c.school_id IS NULL AND c.person_id IS NULL
+                    AND c.before = '{"value": "on"}'::jsonb AND c.after = '{"value": "off"}'::jsonb,
+      format('§154 (switch): the log''s row for "off" reads %s', row_to_json(c)));
     -- Already off: nothing written, the last change keeps its who and why.
     PERFORM _as(OW);
     SELECT _v179_said(x.ok, x.reason) INTO got FROM platform_control_set('public_pages', 'off', 'The owner says off again.') x;
     PERFORM _assert(got = 'ok unchanged' AND _v179_control() = 'off|' || PA || '|0123456789',
       format('§154 (switch): switching off what is off answers %s and leaves %s', got, _v179_control()));
+    PERFORM _assert(_v179_logged('public_pages') = n0 + 1, '§154 (switch): an unchanged switch wrote a row in the log');
     -- Not by hand: the application writes the table through the door alone.
     got := _v179_try($q$UPDATE platform_control SET value = 'on'$q$);
     PERFORM _assert(got = '42501', format('§154 (switch): an UPDATE by hand answers %s', got));
@@ -21188,11 +21222,38 @@ BEGIN
     SELECT _v179_said(x.ok, x.reason) INTO got FROM platform_control_set('public_pages', 'on', WHY) x;
     PERFORM _assert(got = 'not_permitted', format('§154 (switch): a disabled platform account answers %s', got));
     PERFORM _v179_owner(format('UPDATE app_user SET active = true WHERE id = %L', PB));
+    -- Not a platform role given at a school (the table refuses one), nor one
+    -- that has ended, nor a pad credential.
+    got := _v179_try('SELECT _v179_owner(' || quote_literal(format(
+      'INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, %L, %L)', CO, 'platformadmin', S)) || ')');
+    PERFORM _assert(got = '23514', format('§154 (switch): a platform role given at a school answers %s', got));
+    PERFORM _as(PX);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM platform_control_set('public_pages', 'on', WHY) x;
+    PERFORM _assert(got = 'not_permitted', format('§154 (switch): a platform role that ended today answers %s', got));
+    PERFORM _as(PA);
+    PERFORM set_config('app.scope', 'pad', true);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM platform_control_set('public_pages', 'on', WHY) x;
+    PERFORM set_config('app.scope', '', true);
+    PERFORM _assert(got = 'not_permitted', format('§154 (switch): a platform person under a pad credential answers %s', got));
+    PERFORM _assert(_v179_control() = 'off|' || PA || '|0123456789' AND _v179_logged('public_pages') = n0 + 1,
+      format('§154 (switch): a refused caller moved the switch or reached the log: %s', _v179_control()));
     -- Back on, by the owner's key.
     PERFORM _as(OW);
     SELECT _v179_said(x.ok, x.reason) INTO got FROM platform_control_set('public_pages', 'on', 'Back on for section 154.') x;
     PERFORM _assert(got = 'ok' AND platform_public_on() AND _v179_control() = 'on|' || OW || '|Back on for section 154.',
       format('§154 (switch): back on answers %s and reads %s', got, _v179_control()));
+    -- Off and on by two people: two rows, each with its who and why (F1).
+    SELECT * INTO c FROM _v179_log('public_pages') x WHERE x.reason = 'Back on for section 154.';
+    PERFORM _assert(_v179_logged('public_pages') = n0 + 2 AND c.changed_by = OW
+                    AND c.before->>'value' = 'off' AND c.after->>'value' = 'on' AND c.before->>'value' <> c.after->>'value',
+      format('§154 (switch): after off and on the log has %s new rows; the "on" reads %s', _v179_logged('public_pages') - n0, row_to_json(c)));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM _v179_log('public_pages') x
+                                 WHERE x.reason IN ('0123456789', 'Back on for section 154.')
+                                   AND (x.before ? 'changed_by' OR x.after ? 'changed_by' OR x.before ? 'reason')),
+      '§154 (switch): the log''s before or after names a person or repeats the reason');
+    -- The application cannot write the log by hand, platform or not.
+    got := _v179_try($q$INSERT INTO control_change (kind, key, reason) VALUES ('public_pages', 'public_pages', 'Written by hand, section 154.')$q$);
+    PERFORM _assert(got = '42501', format('§154 (switch): the platform writing the log by hand answers %s', got));
     -- A missing row reads off.
     PERFORM _v179_owner($q$DELETE FROM platform_control WHERE key = 'public_pages'$q$);
     PERFORM _assert(NOT platform_public_on(), '§154 (switch): with no row, platform_public_on() reads on');
@@ -21240,15 +21301,50 @@ BEGIN
     PERFORM _as(CO);
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
     PERFORM _assert(got = 'not_permitted', format('§154 (never): the school''s coach answers %s', got));
+    -- A disabled publisher, his assignment still live, changes nothing (F13);
+    -- nor does a pad credential.
+    PERFORM _v179_owner(format('UPDATE app_user SET active = false WHERE id = %L', PUB));
     PERFORM _as(PUB);
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
+    PERFORM _assert(got = 'not_permitted' AND _v179_row(S) = 'none', format('§154 (never): a disabled publisher answers %s and leaves %s', got, _v179_row(S)));
+    PERFORM _v179_owner(format('UPDATE app_user SET active = true WHERE id = %L', PUB));
+    PERFORM set_config('app.scope', 'pad', true);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
+    PERFORM set_config('app.scope', '', true);
+    PERFORM _assert(got = 'not_permitted', format('§154 (never): the publisher under a pad credential answers %s', got));
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
     PERFORM _assert(got = 'ok' AND _v179_row(S) = 'true|true|false|-|-', format('§154 (never): the school''s publisher answers %s and leaves %s', got, _v179_row(S)));
-    -- An owner's key that is also the school's publisher acts for the school.
+    -- K1 (Kameel, 2 Dec 2026): a person with a live platform role never lists
+    -- a school, even holding the school's own publishing role.
     PERFORM _v179_owner(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, %L, %L)', OW, 'sportsadmin', S));
     PERFORM _as(OW);
-    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
-    PERFORM _assert(got = 'ok', format('§154 (never): the owner''s key holding the school''s own publisher''s role answers %s', got));
+    PERFORM _assert(app_acts_for_platform(), '§154 (never): the owner''s key does not act for the platform');
+    FOREACH v IN ARRAY ARRAY['true', 'false'] LOOP
+      SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, v::boolean) x;
+      PERFORM _assert(got = 'platform_holds_only', format('§154 (never): the owner''s key holding the school''s own publisher''s role, %s, answers %s', v, got));
+    END LOOP;
     PERFORM _v179_owner(format('DELETE FROM role_assignment WHERE person_id = %L AND school_id = %L', OW, S));
+    -- Nor a platform administrator in a support session as the school's publisher (db/22).
+    PERFORM _as(PA);
+    SELECT x.id INTO SUP FROM support_access_begin(S, 'sportsadmin', 'Support for section 154.') x WHERE x.ok;
+    PERFORM _assert(SUP IS NOT NULL AND app_can('broadcast.publish', S, NULL::text,
+                      '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid),
+      '§154 (never): the support session did not carry the school''s publishing role');
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, false) x;
+    PERFORM _assert(got = 'platform_holds_only', format('§154 (never): a platform administrator in a support session as the school''s publisher answers %s', got));
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM fixture_publish(F, 'home', true) x;
+    PERFORM _assert(got = 'platform_never_publishes', format('§154 (never): ...and publishing its fixture answers %s', got));
+    PERFORM support_access_end(SUP);
+    -- A platform role that has ended is not one: he acts for the school.
+    PERFORM _as(PX);
+    PERFORM _assert(NOT app_acts_for_platform(), '§154 (never): a platform role that ended today still acts for the platform');
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
+    PERFORM _assert(got = 'ok', format('§154 (never): a school publisher whose platform role has ended answers %s', got));
+    PERFORM _assert(_v179_row(S) = 'true|true|false|-|-', format('§154 (never): the platform''s refusals moved the row: %s', _v179_row(S)));
+    FOREACH v IN ARRAY ARRAY[PUB::text, DOS::text, CO::text, ''] LOOP
+      PERFORM set_config('app.user_id', v, true);
+      PERFORM _assert(NOT app_acts_for_platform(), format('§154 (never): %s acts for the platform', coalesce(nullif(v, ''), 'nobody')));
+    END LOOP;
 
   ELSIF p_case = 'hold' THEN
     -- (hold) A hold makes the listing answer held, the home page drops the
@@ -21259,6 +21355,8 @@ BEGIN
     PERFORM _assert(got = 'ok', format('§154 (hold): the school could not publish its fixture (%s)', got));
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert((SELECT count(*) FROM public_live_fixtures() x WHERE x.match_id = F) = 1, '§154 (hold): listed and published, the fixture is not on the home page');
+    PERFORM _assert((SELECT count(*) FROM public_news(20) x WHERE x.id = NP) = 1, '§154 (hold): listed, the school''s approved post is not on the home page');
+    n0 := _v179_logged('listing_hold');
     FOREACH v IN ARRAY ARRAY[CO::text, PUB::text, SARAH::text, ''] LOOP
       PERFORM set_config('app.user_id', v, true);
       SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_hold(S, true, WHY) x;
@@ -21280,13 +21378,22 @@ BEGIN
     PERFORM _assert(NOT _v179_listed(S), '§154 (hold): held, the school still reads as listed');
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert((SELECT count(*) FROM public_live_fixtures() x WHERE x.match_id = F) = 0, '§154 (hold): held, the fixture is still on the home page');
+    -- The news reads the hold too (F2): through public_school_listed(), as the fixtures do.
+    PERFORM _assert((SELECT count(*) FROM public_news(20) x WHERE x.id = NP) = 0, '§154 (hold): held, the school''s post is still on the home page');
+    -- (log) One row for the hold, with the school, its before and after, the
+    -- reason trimmed and the holder; none for the refusals (F1).
+    SELECT * INTO c FROM _v179_log('listing_hold') x WHERE x.school_id = S AND x.reason = 'Held for section 154.';
+    PERFORM _assert(_v179_logged('listing_hold') = n0 + 1 AND c.key = 'public_listing' AND c.changed_by = PA
+                    AND c.before = '{"held": false, "listed": true}'::jsonb AND c.after = '{"held": true, "listed": true}'::jsonb
+                    AND c.person_id IS NULL AND c.match_id IS NULL,
+      format('§154 (hold): %s new log rows; the hold''s reads %s', _v179_logged('listing_hold') - n0, row_to_json(c)));
     -- Held twice: nothing moves.
     PERFORM _as(PB);
     t0 := _v179_held_at(S);
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_hold(S, true, 'Another hold, the same.') x;
     PERFORM _assert(got = 'ok unchanged' AND _v179_row(S) = 'true|true|true|Held for section 154.|' || PA
-                    AND _v179_held_at(S) = t0 AND t0 IS NOT NULL,
-      format('§154 (hold): holding a held school answers %s and leaves %s', got, _v179_row(S)));
+                    AND _v179_held_at(S) = t0 AND t0 IS NOT NULL AND _v179_logged('listing_hold') = n0 + 1,
+      format('§154 (hold): holding a held school answers %s, leaves %s, or wrote a log row', got, _v179_row(S)));
     -- The school's "on" answers held_by_platform; its "off" stands.
     PERFORM _as(PUB);
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
@@ -21312,8 +21419,31 @@ BEGIN
     PERFORM _as(PB);
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_hold(S, false, 'short') x;
     PERFORM _assert(got = 'reason_required', format('§154 (lift): a lift without a reason answers %s', got));
+    n0 := _v179_logged('listing_hold');
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_hold(S, false, 'Lifted for section 154.') x;
     PERFORM _assert(got = 'ok' AND _v179_row(S) = 'true|true|false|-|-', format('§154 (lift): lifting answers %s and leaves %s', got, _v179_row(S)));
+    -- (log) The lift erases the hold from the row, and the log keeps both (F1).
+    SELECT * INTO c FROM _v179_log('listing_hold') x WHERE x.school_id = S AND x.reason = 'Lifted for section 154.';
+    PERFORM _assert(_v179_logged('listing_hold') = n0 + 1 AND c.changed_by = PB AND c.key = 'public_listing'
+                    AND c.before = '{"held": true, "listed": true}'::jsonb AND c.after = '{"held": false, "listed": true}'::jsonb
+                    AND EXISTS (SELECT 1 FROM _v179_log('listing_hold') x WHERE x.school_id = S AND x.reason = 'Held for section 154.' AND x.changed_by = PA),
+      format('§154 (lift): the lift''s log row reads %s', row_to_json(c)));
+    -- K3: the school's auditor reads the hold and the lift, why included, in
+    -- the log; the school's publisher, its coach and another school do not.
+    PERFORM _as(DOS);
+    PERFORM _assert((SELECT count(*) FROM control_change x WHERE x.kind = 'listing_hold' AND x.school_id = S
+                        AND x.reason IN ('Held for section 154.', 'Lifted for section 154.')) = 2,
+      '§154 (lift): the school''s director of sport (audit.read) cannot read its hold and lift in the log');
+    PERFORM _assert((SELECT count(*) FROM control_change x WHERE x.kind = 'public_pages') = 0,
+      '§154 (lift): the school''s director of sport reads the platform-wide switch''s log');
+    FOREACH v IN ARRAY ARRAY[PUB::text, CO::text, PUB2::text] LOOP
+      PERFORM set_config('app.user_id', v, true);
+      PERFORM _assert((SELECT count(*) FROM control_change x WHERE x.kind IN ('listing_hold', 'public_pages')) = 0,
+        format('§154 (lift): %s reads the platform''s log', v));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT count(*) FROM public_news(20) x WHERE x.id = NP) = 1, '§154 (lift): lifted, the school''s post is not back on the home page');
+    PERFORM _as(PB);
     PERFORM _assert(_v179_listed(S), '§154 (lift): lifted, the school''s own "on" does not stand');
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert((SELECT count(*) FROM public_live_fixtures() x WHERE x.match_id = F) = 1, '§154 (lift): lifted, the fixture is not back on the home page');
@@ -21330,9 +21460,22 @@ BEGIN
     PERFORM public_listing_hold(S, false, 'Lifted again for section 154.');
     PERFORM _assert(_v179_row(S) = 'false|true|false|-|-' AND NOT _v179_listed(S),
       format('§154 (lift): lifted, the school''s "off" is not what stands: %s', _v179_row(S)));
-    -- Lifting what is not held: nothing moves.
+    -- Lifting what is not held: nothing moves, and the log no row.
+    n0 := _v179_logged('listing_hold');
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_hold(S, false, 'Nothing to lift here.') x;
-    PERFORM _assert(got = 'ok unchanged', format('§154 (lift): lifting an unheld school answers %s', got));
+    PERFORM _assert(got = 'ok unchanged' AND _v179_logged('listing_hold') = n0, format('§154 (lift): lifting an unheld school answers %s, or wrote a log row', got));
+    -- A school that chose off, held and lifted: the log says so.
+    PERFORM _assert(EXISTS (SELECT 1 FROM _v179_log('listing_hold') x WHERE x.school_id = S AND x.reason = 'Lifted again for section 154.'
+                              AND x.before = '{"held": true, "listed": false}'::jsonb AND x.after = '{"held": false, "listed": false}'::jsonb),
+      '§154 (lift): the second lift''s row does not carry the school''s "off"');
+    -- Not by a platform person in a pad credential, nor by an ended platform role.
+    PERFORM set_config('app.scope', 'pad', true);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_hold(S, true, WHY) x;
+    PERFORM set_config('app.scope', '', true);
+    PERFORM _assert(got = 'not_permitted', format('§154 (lift): a platform person under a pad credential holding answers %s', got));
+    PERFORM _as(PX);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_hold(S, true, WHY) x;
+    PERFORM _assert(got = 'not_permitted' AND _v179_logged('listing_hold') = n0, format('§154 (lift): a platform role that ended today holding answers %s', got));
 
   ELSIF p_case = 'unchosen' THEN
     -- (unchosen) A hold on a school that never chose: a row that says so; the
@@ -21361,11 +21504,46 @@ BEGIN
     got := _v179_try('SELECT _v179_owner(' || quote_literal(format('UPDATE public_listing SET set_at = NULL, set_by = NULL WHERE school_id = %L', S2)) || ')');
     PERFORM _assert(got = '23514', format('§154 (unchosen): "listed" with no choice behind it answers %s', got));
 
+  ELSIF p_case = 'publish' THEN
+    -- (publish) K1: the owner's key, which holds broadcast.publish everywhere,
+    -- neither publishes nor withdraws a school's side; the school's director
+    -- of sport still does both; a platform administrator was never let.
+    PERFORM _as(DOS);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM fixture_publish(F, 'home', false) x;
+    PERFORM _assert(got = 'ok' AND NOT fixture_side_published(F, 'home'), format('§154 (publish): the school''s director of sport withdrawing answers %s', got));
+    PERFORM _as(OW);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM fixture_publish(F, 'home', true) x;
+    PERFORM _assert(got = 'platform_never_publishes' AND NOT fixture_side_published(F, 'home'),
+      format('§154 (publish): the owner''s key publishing a school''s side answers %s', got));
+    PERFORM _as(DOS);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM fixture_publish(F, 'home', true) x;
+    PERFORM _assert(got = 'ok' AND fixture_side_published(F, 'home'), format('§154 (publish): the school''s director of sport publishing answers %s', got));
+    PERFORM _as(OW);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM fixture_publish(F, 'home', false) x;
+    PERFORM _assert(got = 'platform_never_publishes' AND fixture_side_published(F, 'home'),
+      format('§154 (publish): the owner''s key withdrawing a school''s side answers %s', got));
+    PERFORM _as(PA);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM fixture_publish(F, 'home', false) x;
+    PERFORM _assert(got = 'not_permitted', format('§154 (publish): a platform administrator answers %s', got));
+    -- The refusal is after the door's own tests: a fixture that is not there is still that.
+    PERFORM _as(OW);
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM fixture_publish('aaaaaaaa-0179-0000-0000-0000000000fe', 'home', true) x;
+    PERFORM _assert(got = 'no_such_fixture', format('§154 (publish): the owner''s key on no fixture answers %s', got));
+    -- The body is db/47's with one test added, its grants and definer as they were.
+    SELECT p.prosrc INTO v FROM pg_proc p WHERE p.oid = 'fixture_publish(uuid,text,boolean)'::regprocedure;
+    PERFORM _assert(v LIKE '%IF app_acts_for_platform() THEN%' AND position('platform_never_publishes' IN v) > position('''not_permitted''' IN v)
+                    AND (SELECT prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(proconfig, '{}'))
+                           FROM pg_proc WHERE oid = 'fixture_publish(uuid,text,boolean)'::regprocedure)
+                    AND has_function_privilege('scrbrd_app', 'fixture_publish(uuid,text,boolean)'::regprocedure, 'EXECUTE')
+                    AND NOT has_function_privilege('public', 'fixture_publish(uuid,text,boolean)'::regprocedure, 'EXECUTE'),
+      '§154 (publish): fixture_publish() is not db/47''s with the platform''s test after its own');
+
   ELSIF p_case = 'body' THEN
     -- (body) The doors are definers with their path pinned and the
     -- application's alone; the helpers are the owner's.
     FOREACH v IN ARRAY ARRAY['platform_public_on()', 'platform_control_set(text,text,text)', 'platform_controls()',
-                             'public_listing_set(uuid,boolean)', 'public_listing_hold(uuid,boolean,text)', 'platform_listing_holds()'] LOOP
+                             'public_listing_set(uuid,boolean)', 'public_listing_hold(uuid,boolean,text)', 'platform_listing_holds()',
+                             'app_acts_for_platform()'] LOOP
       PERFORM _assert((SELECT prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(proconfig, '{}'))
                          FROM pg_proc WHERE oid = v::regprocedure) AND has_function_privilege('scrbrd_app', v::regprocedure, 'EXECUTE'),
         format('§154 (body): %s is not a pinned definer the application may call', v));
@@ -21385,6 +21563,17 @@ BEGIN
                     AND NOT has_table_privilege('scrbrd_app', 'platform_control', 'DELETE')
                     AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'platform_control'::regclass),
       '§154 (body): platform_control is writable by the application, or has no row security');
+    -- F2: nothing reads public_listing but the hold's read and the doors; the
+    -- home page's fixtures and news go through public_school_listed().
+    SELECT string_agg(p.proname, ', ' ORDER BY p.proname) INTO v
+      FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
+     WHERE ns.nspname = 'public' AND p.prosrc ~ '\mpublic_listing\M' AND p.proname !~ '^_v'
+       AND p.proname NOT IN ('public_school_listed', 'public_listing_set', 'public_listing_hold', 'platform_listing_holds');
+    PERFORM _assert(v IS NULL, format('§154 (body): %s read public_listing past public_school_listed()', v));
+    FOREACH v IN ARRAY ARRAY['public_news(integer)', 'public_live_fixtures()'] LOOP
+      PERFORM _assert((SELECT prosrc ~ 'public_school_listed\(' FROM pg_proc WHERE oid = v::regprocedure),
+        format('§154 (body): %s does not read public_school_listed()', v));
+    END LOOP;
   ELSE
     RAISE EXCEPTION '§154: no case %', p_case;
   END IF;
@@ -54685,7 +54874,17 @@ $m130$;
   --   (lift)     lifting restores the school's own choice, on or off
   --   (unchosen) a hold on a school that never chose, and the lift, leave it
   --              never chosen; the table refuses a half-made row
-  --   (body)     the doors, the helpers, the grants
+  --   (log)      inside (switch), (hold) and (lift): every change of either
+  --              switch is one control_change row with its before, after,
+  --              who and why, a lift's too; a refused or unchanged call none;
+  --              the school's auditor reads its hold's rows, nobody else at
+  --              the school does (F1, K3)
+  --   (publish)  K1: the owner's key neither publishes nor withdraws a
+  --              school's side, nor lists it holding the school's own role;
+  --              a support session's school role is refused the same; the
+  --              school's director of sport publishes and withdraws
+  --   (body)     the doors, the helpers, the grants; nothing reads
+  --              public_listing past public_school_listed() (F2)
   -- Broken by hand (2 Dec 2026), each went red for its own reason:
   --   the school's door without the at-the-school test   → (never) red: the owner's key listing a school answers ok
   --   the switch's door without platform.tenant.manage    → (switch) red: the school's coach switching the pages off answers ok
@@ -54704,6 +54903,7 @@ $m130$;
     PERFORM _v179_case('hold', j179);
     PERFORM _v179_case('lift', j179);
     PERFORM _v179_case('unchosen', j179);
+    PERFORM _v179_case('publish', j179);
     PERFORM _v179_case('body', j179);
   END;
   PERFORM set_config('app.user_id', '', true);

@@ -21,6 +21,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as P from "../src/lib/platformPublic.js";
 import { LISTING_HELD, LISTING_PLATFORM_WHY, listingLine, listingRefusal, pagesServed } from "../src/lib/listing.js";
 import { ListingHolds, PublicPagesPanel, PublicPagesSwitch } from "../src/views/platformPublic.jsx";
+import { platformRole } from "../src/views/publication.jsx";
+import { offState } from "../src/public/reads.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
@@ -34,8 +36,20 @@ group("§5: the words people see");
      P.changedByWords({ mine: true, role: "superadmin" }) === "you" && P.changedByWords({ role: "superadmin" }) === "Super Admin"
      && P.changedByWords({ role: "platformadmin" }) === "Platform Admin" && P.changedByWords({ role: null }) === "SCRBRD's set-up"
      && P.changedByWords({ role: "something_new" }) === "a SCRBRD account");
-  ok("the hold's intro says the school never sees the reason, and only the school lists itself",
-     /never the reason/.test(P.HOLD_INTRO) && /Only the school can list itself/.test(P.HOLD_INTRO) && /gives back what the school chose/.test(P.HOLD_INTRO));
+  ok("the hold's intro: the school's screen never says why, its auditor reads the reason in the log (K3); only the school lists itself",
+     /never why/.test(P.HOLD_INTRO) && /auditor can read the reason in the control log/.test(P.HOLD_INTRO)
+     && /Only the school can list itself/.test(P.HOLD_INTRO) && /gives back what the school chose/.test(P.HOLD_INTRO));
+  ok("K3: the hold's reason box says the school's auditor can read it, and never that a school is not shown it",
+     /The school's auditor can read this\./.test(P.HOLD_REASON_HINT) && !/never shown to a school/.test(P.HOLD_REASON_HINT)
+     && /control log/.test(P.HOLD_REASON_HINT));
+  ok("F1: the switch's reason box says the change is kept in the log, and no school or public reads it",
+     /Kept in the control log/.test(P.SWITCH_REASON_HINT) && /never shown to a school or the public/.test(P.SWITCH_REASON_HINT));
+  const view = readFileSync("apps/web/src/views/platformPublic.jsx", "utf8");
+  ok("...each box draws its own hint, and no hint is written in the view itself",
+     /hint=\{SWITCH_REASON_HINT\}/.test(view) && /hint=\{HOLD_REASON_HINT\}/.test(view) && !/Kept with the change/.test(view));
+  const db179 = readFileSync("db/179_public_pages_in_app.sql", "utf8");
+  ok("...and the words are true: both doors write the control log, the lift too",
+     (db179.match(/^ +INSERT INTO control_change \(/gm) ?? []).length === 2 && /'listing_hold', 'public_listing', p_school/.test(db179));
   ok("a held school's publication line says the hold, and no reason", listingLine({ listed: true, held: true, published: true, pagesOn: true }).startsWith(LISTING_HELD)
      && /will not appear/.test(listingLine({ listed: true, held: true, published: true, pagesOn: true })));
   ok("...an unheld school's line is as before", listingLine({ listed: true, published: true, pagesOn: true }) === "Your school lists its matches on the SCRBRD home page: this fixture will appear there.");
@@ -47,6 +61,7 @@ group("D16: both switches");
   ok("on and on: served", /being served/.test(P.publicStateWords({ variable: true, on: true })));
   ok("on in the app, no variable: says nothing is public, and why", /PUBLIC_PAGES is not set/.test(P.publicStateWords({ variable: false, on: true })));
   ok("off: says the public's line", P.publicStateWords({ variable: true, on: false }).includes(P.PUBLIC_OFF_LINE));
+  ok("K6: a switch the server could not read serves nothing", pagesServed({ public: "on", public_switch: "unreadable" }) === false);
   ok("health: the variable and the switch must both be on", pagesServed({ public: "on", public_switch: "on" }) === true
      && pagesServed({ public: "on", public_switch: "off" }) === false && pagesServed({ public: "off", public_switch: "on" }) === false
      && pagesServed({ public: "on_without_notifications", public_switch: "on" }) === true);
@@ -80,6 +95,33 @@ group("Every refusal has its words");
   }
   ok("held_by_platform, to the school, is the hold's own words", listingRefusal({ code: "held_by_platform", status: 409 }).endsWith(LISTING_HELD));
   ok("no answer at all says nothing was changed", /Nothing was changed/.test(P.platformPublicRefusal(new Error("fetch failed"))));
+}
+
+group("K1: the platform never lists or publishes for a school");
+{
+  ok("the publish panel's platform test: superadmin and platformadmin are platform roles; a school's publishers are not",
+     platformRole("superadmin") && platformRole("platformadmin") && !platformRole("directorofsport") && !platformRole("sportsadmin"));
+  const pub = readFileSync("apps/web/src/views/publication.jsx", "utf8");
+  ok("...the panel is not drawn for one", /holdsCapability\(role, "broadcast\.publish"\) && !platformRole\(role\)/.test(pub));
+  ok("...and fixture_publish()'s refusal has its words", /platform_never_publishes: "Nothing was changed\. SCRBRD never publishes for a school/.test(pub));
+  const pubRoute = readFileSync("services/api/write/publication-api.mjs", "utf8");
+  ok("the publication read says may_publish false to a person acting for the platform; the refusal is 403",
+     /and not app_acts_for_platform\(\) as may_publish/.test(pubRoute) && /platform_never_publishes" \? 403/.test(pubRoute));
+  const listRoute = readFileSync("services/api/write/listing-api.mjs", "utf8");
+  ok("the listing read marks him `platform`, so mayChange is false",
+     /app_acts_for_platform\(\) as acts_for_platform/.test(listRoute) && /r\.acts_for_platform === true/.test(listRoute));
+  ok("F14: the listing read judges an assignment on Johannesburg's day, never the server's",
+     !/current_date/.test(listRoute) && (listRoute.match(/sa_today\(\)/g) ?? []).length === 2);
+}
+
+group("F9: switched off, the feed holds no name");
+{
+  const before = { loading: false, off: false, header: { homeLabel: "Home XI" }, events: [{ seq: 1 }], people: { p1: "J Smith" }, par: { at: 1 }, last: 1 };
+  const off = offState(before);
+  ok("off: no events, no labels, no par; the header and the line stay", off.off === true && off.events.length === 0
+     && Object.keys(off.people).length === 0 && off.par === null && off.last === 0 && off.header === before.header, JSON.stringify(off));
+  const reads = readFileSync("apps/web/src/public/reads.js", "utf8");
+  ok("...the feed sets it on not_available, and holds it as its own", /held\.current = offState\(held\.current\);\s*setState\(offState\);/.test(reads));
 }
 
 group("The screens, as drawn");

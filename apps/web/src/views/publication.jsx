@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api, apiStatus, signedIn } from "../lib/api.js";
+import { PLATFORM_ONLY } from "@scrbrd/policy/capabilities";
 import { holdsCapability } from "../rbac/index.js";
 import { Btn, Card } from "../ui/primitives.jsx";
 import { displayUrl } from "../display/data.js";
@@ -20,6 +21,11 @@ import { listingLine, pagesServed } from "../lib/listing.js";
  * Off by default, and nothing is public until a deployment switches the pages
  * on (PUBLIC_PAGES=on, after the information officer's confirmation). The
  * panel says which, so a school is never told a page is live when it is not.
+ *
+ * Never drawn for a platform role (Kameel, K1: "a person with a live platform
+ * role never lists or publishes for a school"); fixture_publish() refuses him
+ * (db/179), and the read says may_publish false for him, a support session
+ * included.
  */
 
 const SIDE = { home: "Home side", away: "Away side" };
@@ -27,7 +33,11 @@ const REFUSAL = {
   not_permitted: "You may not publish that side — only its own school's publisher can.",
   side_not_on_platform: "That side's school is not on SCRBRD, so it is never named and cannot be published.",
   no_such_fixture: "That fixture could not be found.",
+  platform_never_publishes: "Nothing was changed. SCRBRD never publishes for a school; only the school's own publisher can.",
 };
+
+/** A role that carries a platform-only capability: the platform's, not a school's. @param {string} role */
+export const platformRole = (role) => PLATFORM_ONLY.some((c) => holdsCapability(role, c));
 
 export function PublishPanel({ matchId, role, schools = null }) {
   const [sides, setSides] = useState(null);
@@ -36,7 +46,7 @@ export function PublishPanel({ matchId, role, schools = null }) {
   const [pagesOn, setPagesOn] = useState(null);
   const [nonce, setNonce] = useState(0);
   const [listed, setListed] = useState(/** @type {Record<string, boolean>} */ ({}));
-  const show = signedIn() && holdsCapability(role, "broadcast.publish");
+  const show = signedIn() && holdsCapability(role, "broadcast.publish") && !platformRole(role);
   const homeSchool = schools?.home, awaySchool = schools?.away;
 
   useEffect(() => {

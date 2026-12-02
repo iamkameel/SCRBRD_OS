@@ -41,6 +41,14 @@ export async function read(path) {
 export const switchedOff = (e) => e?.status === 404 && e?.code === "not_available";
 
 /**
+ * The feed's state once the pages are switched off (§4.4, §5): the one line,
+ * and nothing held that names anybody — no events, no labels, no par. The
+ * header (two schools, team facts) may stay; the next read is a whole one.
+ * @template {object} S @param {S} s @returns {S}
+ */
+export const offState = (s) => ({ ...s, loading: false, off: true, events: [], people: {}, par: null, last: 0 });
+
+/**
  * The match, folded and told, from what the public reads returned: the
  * header as the Match Centre's components read a fixture, the log made
  * foldable, the fold (with any boy the log could only name by id put back to
@@ -185,7 +193,8 @@ export function usePublicFeed(matchId, { stop = false } = {}) {
         if (switchedOff(e)) {
           offNow = true;
           wantWhole = true;
-          setState((s) => ({ ...s, loading: false, off: true }));
+          held.current = offState(held.current);
+          setState(offState);
         } else if (e?.status === 404) {
           // Not found is one answer: unpublished and no such fixture read alike.
           // After a first answer it means the publication was withdrawn: stop.

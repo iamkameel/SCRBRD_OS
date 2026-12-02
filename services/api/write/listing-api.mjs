@@ -18,9 +18,11 @@
  * platform has taken the school off the home page: never who, never why (§5,
  * "Held by SCRBRD; ask us."). While held, "on" answers held_by_platform (409).
  * `platform` says the reader publishes here only through a platform-wide
- * assignment: public_listing_set() answers him platform_holds_only (403) either
- * way, since the school's own choice stays the school's, and `mayChange` is
- * false for him.
+ * assignment, or acts for the platform at all (a live platform role or a
+ * support session, app_acts_for_platform(): K1, "a person with a live platform
+ * role never lists or publishes for a school"): public_listing_set() answers
+ * him platform_holds_only (403) either way, since the school's own choice
+ * stays the school's, and `mayChange` is false for him.
  *
  * Off until switched on: a school with no row is not listed (PUBLIC_DATA
  * §1.1). Listed, its fixtures appear on the home page only once it has also
@@ -57,9 +59,10 @@ export function listingRoutes({ pool, secret, onChange }) {
                            join role_capability rc on rc.role = a.role and rc.capability = 'broadcast.publish'
                           where a.person_id = app_user_id() and a.active and a.school_id = s.id
                             and a.team_code is null and a.fixture_id is null
-                            and (a.valid_from is null or a.valid_from <= current_date)
-                            and (a.valid_until is null or a.valid_until > current_date)
+                            and (a.valid_from is null or a.valid_from <= sa_today())
+                            and (a.valid_until is null or a.valid_until > sa_today())
                             and (a.expires_at is null or a.expires_at > now())) as at_school,
+                  app_acts_for_platform() as acts_for_platform,
                   l.listed, l.set_at, l.held_at
              from school s
              left join public_listing l on l.school_id = s.id
@@ -69,7 +72,7 @@ export function listingRoutes({ pool, secret, onChange }) {
         if (!r?.reads) return res.status(404).json({ error: "not_found" });
         // A courtesy for the screen: public_listing_set() decides again, with
         // db/179's whole liveness test.
-        const platform = r.may_publish === true && r.at_school !== true;
+        const platform = r.may_publish === true && (r.at_school !== true || r.acts_for_platform === true);
         res.json({ schoolId: id.toLowerCase(), listed: r.listed === true,
                    setAt: r.set_at ? new Date(r.set_at).toISOString() : null,
                    mayChange: r.may_publish === true && !platform, held: r.held_at != null, platform });

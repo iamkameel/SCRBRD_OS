@@ -55,7 +55,20 @@ export const publicDoneWords = (on, unchanged) => (unchanged
   : on ? "Public pages are on from the next request." : `Public pages are off from the next request: each one answers “${PUBLIC_OFF_LINE}”`);
 
 /** What a hold does, said once above the schools. */
-export const HOLD_INTRO = "A hold takes a school off the SCRBRD home page at once. Only the school can list itself; lifting the hold gives back what the school chose. The school sees “Held by SCRBRD; ask us.” and never the reason.";
+export const HOLD_INTRO = "A hold takes a school off the SCRBRD home page at once. Only the school can list itself; lifting the hold gives back what the school chose. The school's screen says “Held by SCRBRD; ask us.” and never why; the school's auditor can read the reason in the control log.";
+
+/**
+ * Under the switch's reason box. db/179 writes each change, with its reason,
+ * to the control log (§6), which only the platform reads for this switch.
+ */
+export const SWITCH_REASON_HINT = "At least ten characters. Kept in the control log with the change; never shown to a school or the public.";
+
+/**
+ * Under a hold's (or a lift's) reason box. Its row in the control log carries
+ * the school, and the school's audit.read holders read it there (Kameel, K3);
+ * never on the school's screen, never to the public.
+ */
+export const HOLD_REASON_HINT = "At least ten characters. Kept in the control log with the change. The school's auditor can read this. The school's screen and the public never show it.";
 
 /**
  * One school's line, as the platform reads it.
