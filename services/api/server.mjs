@@ -150,6 +150,7 @@ import { schemaRefusal } from "./schema-guard.mjs";
 import { revisionFromEnv } from "./revision.mjs";
 import { appUrl, port } from "../../tools/db-url.mjs";
 import { safeErr } from "./log-safe.mjs";
+import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { Handler, IdHandler, ExactHandler } from "./api-types.mjs" */
 
@@ -844,6 +845,9 @@ const PLAYER_ROUTES = [
   // Which side he is in, from a date. Writes only player.team_code; the
   // membership history is recorded by the trigger on that column.
   [/^\/api\/players\/([^/]+)\/team$/,           "POST", roster.move],
+  // Correcting his name. Writes only player.full_name, under player_update
+  // (db/09, player.profile.manage); see roster-api.mjs rename.
+  [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
   // The one door back from a NULL date of birth. Refuses whenever born is
   // already set — see dob-capture-api.mjs for why that is the WHERE clause
   // rather than a check here.
@@ -1854,6 +1858,11 @@ const server = createServer(async (req, res) => {
 
 await assertRlsApplies();
 await assertSchemaCurrent();
+
+// The two lapse notices of a grant with an end date (db/178): the database
+// writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
+const lapseSweep = startLapseSweep(pool);
+server.on("close", () => lapseSweep.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);

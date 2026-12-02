@@ -8,7 +8,7 @@
 import { Suspense, lazy, useState, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import { LoginPage } from "./auth/LoginPage.jsx";
 import { NAV_META, PERSONA_NAV, ROLES, navForRoles } from "./design/roles.js";
-import { FRAMED, homeOf } from "./design/homes.js";
+import { FRAMED, homeOf, landingFor } from "./design/homes.js";
 import { forgetSetup } from "./lib/setupList.js";
 import { HomeBar } from "./shell/HomeBar.jsx";
 import { useFix } from "./lib/fixNote.js";
@@ -86,6 +86,9 @@ const OfficialsView     = view(() => import("./views/OfficialsView.jsx"),     "O
 const SponsorsView      = view(() => import("./views/SponsorsView.jsx"),      "SponsorsView");
 const ModulesView       = view(() => import("./views/ModulesView.jsx"),       "ModulesView");
 const PitchDeckView     = view(() => import("./views/PitchDeckView.jsx"),     "PitchDeckView");
+// The platform's home (PLATFORM_CONTROLS §7, slice 5): its own chunk, which reaches nothing of the deck's, so the
+// deck's three.js stage is fetched only when the deck is opened.
+const PlatformHome      = view(() => import("./views/PlatformHome.jsx"),      "PlatformHome");
 // The Platform home's School requests (Q22, db/158): the list ManagementView drew for platform.tenant.manage.
 const SchoolRequestsView = view(() => import("./views/schoolRequests.jsx"),  "SchoolRequestsView");
 const ProfilesView      = view(() => import("./views/ProfilesView.jsx"),      "ProfilesView");
@@ -183,8 +186,14 @@ const onAddress = (/** @type {() => void} */ fn) => {
   return () => { window.removeEventListener("popstate", fn); window.removeEventListener("scrbrd:navigate", fn); };
 };
 const onFixtureAddress = () => /^\/app\/matches\/[^/]+/.test(window.location.pathname);
-/** The page a role opens first: a persona's own Home, else Today. Its Back's fixed parent too. @param {string} r */
-const homeFor = (r) => { const p = personaOf(r); return p ? (PERSONA_NAV[p]?.bar?.[0] ?? "dashboard") : "dashboard"; };
+/** Is the address the platform's home (/app/platform)? Written out rather than imported: the entry graph has a ceiling. */
+const onPlatformAddress = () => /^\/app\/platform\/?$/.test(window.location.pathname);
+/**
+ * The page a role opens first: a persona's own Home; the platform's home for a role whose menu holds it
+ * (superadmin, platformadmin: PLATFORM_CONTROLS §7, slice 5); else Today. Its Back's fixed parent too.
+ * @param {string} r
+ */
+const homeFor = (r) => { const p = personaOf(r); return p ? (PERSONA_NAV[p]?.bar?.[0] ?? "dashboard") : (ROLES[r]?.nav ?? []).includes("platform") ? "platform" : "dashboard"; };
 
 export default function SCRBRD_OS() {
   // The theme (design/theme.js). Subscribing HERE, at the root, is what makes
@@ -323,8 +332,9 @@ export default function SCRBRD_OS() {
     const held = (p?.assignments ?? []).map((a) => a.role);
     const menu = held.length ? navForRoles(held) : ROLES[r]?.nav || [];
     // Signed in: his first page, with nothing behind it (an address he arrived on may still move it, App below).
+    // The platform's two roles land on the platform's home, not on Today (design/homes.js landingFor).
     moveTo({ type: "forget" });
-    replacePage(menu[0] || "dashboard");
+    replacePage(landingFor(menu));
     setLoginForPad(false);
     setAppState("app");
   };
@@ -642,6 +652,25 @@ export default function SCRBRD_OS() {
     setThing({ kind, id });
   };
 
+  // PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as the Match Centre does at /app/matches.
+  // Arriving on it opens the home for a reader whose menu reaches it; anyone else is left at /app. While the home
+  // is open the address says so (written in place, never over another page's own address), and leaving it leaves
+  // the address. The back button onto it is the home again.
+  useEffect(() => {
+    if (appState !== "app") return undefined;
+    const go = (/** @type {boolean} */ arrive) => { if (onPlatformAddress()) reaches("platform") ? (arrive ? replacePage : setPage)("platform") : toApp(); };
+    const popped = () => go(false);
+    go(true);
+    window.addEventListener("popstate", popped);
+    return () => window.removeEventListener("popstate", popped);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appState, role, reachKey]);
+  useEffect(() => {
+    if (appState !== "app") return;
+    if (page === "platform" && window.location.pathname === "/app") window.history.replaceState(window.history.state, "", "/app/platform" + window.location.search);
+    else if (page !== "platform" && onPlatformAddress()) toApp();
+  }, [appState, page]);
+
   // Counted by the SERVER over the notices it agreed to send this person
   // (my_notifications, db/89), from the one store every badge reads. A badge
   // is a disclosure: "3 unread" built from rows nobody authorised states a
@@ -797,8 +826,10 @@ export default function SCRBRD_OS() {
     settings:     <SettingsView      role={role} onSignOut={handleSignOut}/>,
     management:   <ManagementView    role={role} onDirectoryChanged={refreshDirectory} usersAfter={<SettingsView role={role} part="roles" users={users}/>}/>,
     rulebook:     <RulebookView      role={role}/>,
+    // Platform (§1.3; PLATFORM_CONTROLS §7): the platform's home first, then what no school holds, each under the
+    // capability its panel was drawn for, and the pitch deck last.
+    platform:     <PlatformHome      role={role} onNav={setPage}/>,
     pitchdeck:    <PitchDeckView     role={role} onNav={setPage}/>,
-    // Platform (§1.3): what no school holds, each under the capability its panel was drawn for.
     requests:     <SchoolRequestsView role={role}/>,
     support:      <SettingsView      role={role} part="support"/>,
     dls:          <SettingsView      role={role} part="dls"/>,

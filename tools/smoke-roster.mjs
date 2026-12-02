@@ -8,6 +8,10 @@
  * roster, a notice saying "consider L Mahlangu for U14A trials" would name a
  * child the recipient cannot look up.
  *
+ * And correcting a boy's name (POST /api/players/:id/name): the office may,
+ * full_name is the only column that moves, and a spectator, another school's
+ * office and a bad name are each refused in plain words.
+ *
  * The assertions that matter are the negative ones. A roster is a list of
  * children, and the whole argument for it is that it stays a list of children
  * rather than becoming a directory: name, side, age. Not an address, not a
@@ -19,6 +23,7 @@
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { nextBandUp, bandChangeAhead, BAND_CHANGE_NOTICE_DAYS } from "@scrbrd/policy/teams";
+import { roleGrants } from "@scrbrd/policy/roles";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8800);
@@ -148,6 +153,49 @@ try {
      bandChangeAhead("2013-10-20", "U13A", new Date("2026-09-04")) === null);
   ok("...and one turning 14 is",
      bandChangeAhead("2012-10-20", "U13A", new Date("2026-09-04"))?.nextBand === 14);
+
+  group("Correcting a boy's name: the office may, and only full_name moves");
+  {
+    const office  = await login("registrar@example.invalid");      // schooladmin, Hilton
+    const wesHead = await login("registrar.wes@example.invalid");  // schooladmin, Westville
+    const hilton = "11111111-1111-1111-1111-111111111111";             // the seed's Hilton
+    // An invented boy, made for this walk alone, so no seeded name is touched.
+    const [boy] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+       values ($1, 'U15A', 'Walkroster Renamee', 977, 'batter', current_date - interval '15 years')
+       returning id, team_code, squad_no, born::text, surname, known_as`, [hilton]);
+    const rename = (token, fullName, id = boy.id) => api(`/api/players/${id}/name`, { method: "POST", token, body: { fullName } });
+    const nameNow = async () => (await q(`select full_name from player where id = $1`, [boy.id]))[0].full_name;
+
+    const done = await rename(office, "  Walkroster   Renamed  ");
+    ok("the office renames him, trimmed and with one space between words",
+       done.status === 200 && done.body?.fullName === "Walkroster Renamed" && await nameNow() === "Walkroster Renamed");
+    const [after] = await q(`select team_code, squad_no, born::text, surname, known_as from player where id = $1`, [boy.id]);
+    ok("...and nothing else about him changed",
+       after.team_code === boy.team_code && after.squad_no === boy.squad_no && after.born === boy.born
+       && after.surname === boy.surname && after.known_as === boy.known_as);
+    ok("...and the answer carries his id and the name, nothing more",
+       JSON.stringify(Object.keys(done.body ?? {}).sort()) === JSON.stringify(["fullName", "playerId"]));
+
+    const empty = await rename(office, "   ");
+    ok("an empty name is refused in words, and nothing is written", empty.status === 400 && empty.body?.error === "name_required" && await nameNow() === "Walkroster Renamed");
+    const long = await rename(office, "x".repeat(81));
+    ok("a name over 80 characters is refused", long.status === 400 && long.body?.error === "name_too_long");
+    const [other] = await q(`select full_name from player where school_id = $1 and id <> $2 order by full_name limit 1`, [hilton, boy.id]);
+    const twin = await rename(office, other.full_name.toUpperCase());
+    ok("a name another boy at the school has is refused by name", twin.status === 422 && twin.body?.error === "already_on_the_roster" && await nameNow() === "Walkroster Renamed");
+
+    ok("a spectator holds no player.profile.manage", !roleGrants("spectator", "player.profile.manage"));
+    const byWatcher = await rename(watcher, "Walkroster Watcher");
+    ok("...and is refused, with nothing written", byWatcher.status === 403 && byWatcher.body?.error === "not_permitted" && await nameNow() === "Walkroster Renamed");
+    const byWes = await rename(wesHead, "Walkroster Westville");
+    ok("another school's office is refused", byWes.status === 403 && await nameNow() === "Walkroster Renamed");
+    const unsigned = await rename(null, "Walkroster Nobody");
+    ok("signed out is refused", unsigned.status === 401 || unsigned.status === 403);
+    const notAnId = await rename(office, "Walkroster Nobody", "not-a-uuid");
+    ok("an id that is not a player's is refused, not a server error", notAnId.status === 403);
+
+    await q(`delete from player where id = $1`, [boy.id]).catch(() => {});
+  }
 } catch (e) {
   ok(`the roster walk threw: ${e.message?.slice(0, 160)}`, false);
 } finally {

@@ -28,25 +28,17 @@ import { familyLineWords } from "../lib/familyList.js";
 function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
-  const MATCHES = useRows("matches", role);
   const PLAYERS = useRows("players", role);
   const [activeTab, setActiveTab] = useState(null);
-
-  // WHAT THIS ROLE HOLDS, never what it is called. The server decides again on
-  // every write; these decide what to draw. (The buttons on the Squad and
-  // Fixtures tabs below are still the prototype's: they change nothing.)
-  const canEditPlayers  = holdsCapability(role,"player.profile.manage");
-  const canAddFixtures  = holdsCapability(role,"fixture.create");
-  const canEditFixtures = holdsCapability(role,"fixture.update");
 
   // THE TABS A PERSON HAS ARE THE CAPABILITIES THEY HOLD. This was a table
   // keyed by role name, which gave a principal — who may assign roles — the
   // coach's one tab, and a director of sport no Users tab at all. Each tab
   // names the capability that opens it and the order is the screen's.
+  // The prototype's Squad and Fixtures tabs, whose buttons changed nothing, are
+  // gone (2 Dec 2026): the real screens for both are Squad and Matches.
   const TABS = [
     {id:"users",    cap:"user.role.assign",  icon:"users",       label:"Users",        color:D.indigoText},
-    {id:"squad",    cap:"team.manage",       icon:"bat",         label:"Squad",        color:D.sky},
-    {id:"fixtures", cap:"fixture.create",    icon:"calendar",    label:"Fixtures",     color:D.amber},
     {id:"broadcast",cap:"broadcast.publish", icon:"radio-tower", label:"Broadcast",    color:D.roseText, feature:"broadcast"},
     {id:"audit",    cap:"audit.read",        icon:"search",      label:"Audit log",    color:D.textSecondary},
     {id:"grounds",  cap:"facility.manage",   icon:"ground",      label:"Ground tasks", color:D.teal},
@@ -93,57 +85,6 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
               School requests now (EXPERIENCE_PASS §1.3, Slice 6; views/schoolRequests.jsx SchoolRequestsView). */}
           <PeoplePanel role={role} players={PLAYERS} onDirectoryChanged={onDirectoryChanged}/>
           {usersAfter}
-        </div>
-      )}
-
-      {/* ── SQUAD ADMIN ── */}
-      {tab==="squad"&&(
-        <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
-          {["1XI","U15A","U13A"].map(team=>{
-            const players=PLAYERS.filter(p=>p.school==="HIL"&&p.team===team);
-            return(
-              <div key={team} style={{borderRadius:D.lg,border:`1px solid ${D.border}`,background:D.surf1,overflow:"hidden"}}>
-                <div style={{padding:"12px 18px",borderBottom:`1px solid ${D.border}`,background:`${D.indigo}08`,display:"flex",alignItems:"center",gap:"10px"}}>
-                  <span style={{fontFamily:D.head,fontSize:"12px",fontWeight:800,color:D.textPrimary}}><Icon name="bat"/> Hilton {team}</span>
-                  <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{players.length} players</span>
-                  {canEditPlayers&&<button className="pressBtn" style={{marginLeft:"auto",padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",background:`${D.indigo}18`,border:`1px solid ${D.indigo}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.indigoText}}>+ Add Player</button>}
-                </div>
-                {players.map(p=>(
-                  <div key={p.id} style={{display:"flex",alignItems:"center",gap:"12px",padding:"8px 18px",borderBottom:`1px solid ${D.border}44`}}>
-                    <div style={{width:"26px",height:"26px",borderRadius:"50%",background:`${D.indigo}22`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",flexShrink:0,color:D.indigoText}}><Icon name={p.role==="WK"?"gloves":"bat"}/></div>
-                    <div style={{flex:1}}>
-                      <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary}}>{p.name}{p.isCaptain&&<span style={{color:D.amber,fontSize:"12px",marginLeft:"6px"}}>© Cap</span>}</div>
-                      <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{p.role} · Age {p.age}</div>
-                    </div>
-                    {p.injuryStatus&&<span style={{padding:"2px 8px",borderRadius:D.pill,background:`${D.rose}18`,border:`1px solid ${D.rose}33`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.roseText}}>{p.injuryStatus==="injured"?<><Icon name="bandage"/> Injured</>:<><Icon name="rotate-ccw"/> Rehab</>}</span>}
-                    {canEditPlayers&&<button className="pressBtn" style={{padding:"3px 10px",borderRadius:D.pill,cursor:"pointer",background:"transparent",border:`1px solid ${D.border}`,fontFamily:D.head,fontSize:"12px",color:D.textMuted}}>Edit</button>}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ── FIXTURES ── */}
-      {tab==="fixtures"&&(
-        <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"8px"}}>
-            <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary}}><Icon name="calendar"/> Upcoming Fixtures</div>
-            {canAddFixtures&&<button className="pressBtn" style={{padding:"6px 14px",borderRadius:D.pill,cursor:"pointer",background:`${D.indigo}18`,border:`1px solid ${D.indigo}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.indigoText}}>+ Add Fixture</button>}
-          </div>
-          {MATCHES.filter(m=>m.status==="upcoming").map(m=>(
-            <div key={m.id} style={{borderRadius:D.lg,border:`1px solid ${D.border}`,background:D.surf1,padding:"14px 18px",display:"flex",alignItems:"center",gap:"14px",flexWrap:"wrap"}}>
-              <div style={{flex:1,minWidth:"160px"}}>
-                <div style={{fontFamily:D.head,fontSize:"13px",fontWeight:700,color:D.textPrimary}}>{m.home} vs {m.away}</div>
-                <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>{m.date} · {m.format} · {m.venue}</div>
-              </div>
-              <div style={{display:"flex",gap:"8px",alignItems:"center"}}>
-                <span style={{padding:"3px 10px",borderRadius:D.pill,background:`${D.sky}18`,border:`1px solid ${D.sky}33`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.sky}}>{m.competition}</span>
-                {canEditFixtures&&<button className="pressBtn" style={{padding:"3px 10px",borderRadius:D.pill,cursor:"pointer",background:"transparent",border:`1px solid ${D.border}`,fontFamily:D.head,fontSize:"12px",color:D.textMuted}}><Icon name="pencil"/> Edit</button>}
-              </div>
-            </div>
-          ))}
         </div>
       )}
 

@@ -604,9 +604,14 @@ group("READERS Q2  audit.read opens the access log, and no reason");
   // What audit_log() draws on (READERS §4, conflict 2: "the access log and
   // the audit screen's own reads"). Not the scorebook card, which carries the
   // confirmer's notes: db/116 re-emits its policy without the auditor's arm.
+  // And the platform's control log (db/178): PLATFORM_CONTROLS D19 and §6,
+  // decided 31 Oct 2026, give a school's audit.read the rows about that
+  // school, "the school must be able to see what the platform did to it". It
+  // is the platform's log of its own acts, read under the log's capability.
   const ALLOWED = new Set(["access_log.access_log_read", "scoring_audit.audit_read",
     "support_access.support_access_read",
-    "scorebook_import_revision.scorebook_import_revision_read"]);
+    "scorebook_import_revision.scorebook_import_revision_read",
+    "control_change.control_change_read"]);
   const naming = [...live].filter(([, body]) => /FOR\s+(SELECT|ALL)\b/.test(body) && /'audit\.read'/.test(body))
     .map(([k]) => k);
   ok(`the read policies that name audit.read are the log's alone (${naming.length} found)`,

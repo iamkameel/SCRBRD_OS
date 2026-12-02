@@ -3034,6 +3034,11 @@ export const READ_QUERIES = {
     text: `select f.key, f.kind, f.label, f.enabled as platform_default,
                   f.locked, f.reason, f.changed_at,
                   g.granted as school_granted, g.note as grant_note,
+                  -- db/178 (PLATFORM_CONTROLS D4): the day the grant lapses,
+                  -- and whether it has. A lapsed grant stays on the row; the
+                  -- resolver below no longer counts it.
+                  g.until::text as grant_until,
+                  coalesce(g.until <= sa_today(), false) as grant_lapsed,
                   -- Suppressions counted rather than listed here: the school-wide
                   -- one is a yes/no, and the per-person ones are a number the
                   -- screen can expand into names with the query below.
@@ -3053,6 +3058,20 @@ export const READ_QUERIES = {
             where f.key <> 'public_name_surfaces'   -- hidden: see my_features
             order by f.kind, f.key`,
     params: q => [req(q, "schoolId")],
+  },
+
+  /**
+   * Every school, for the platform's school picker on Modules
+   * (PLATFORM_CONTROLS §4.1). A platform account holds no school assignment,
+   * so schoolsWhere() gives it none; this is its list, and nobody else's:
+   * to anyone without platform.feature.manage it is empty, whatever the
+   * school policy would show them. Names and codes, nothing about anybody.
+   */
+  platform_schools: {
+    text: `select s.id, s.name, s.code
+             from school s
+            where app_holds('platform.feature.manage')
+            order by s.name, s.id`,
   },
 
   /**

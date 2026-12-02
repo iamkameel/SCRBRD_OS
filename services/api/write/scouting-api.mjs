@@ -22,6 +22,74 @@ function err(code, status = 400) {
 }
 
 /**
+ * The words for every refusal the two switch routes give (PLATFORM_CONTROLS
+ * §4.1 and D3, db/178): code → [status, words]. The screen shows `detail` as
+ * it comes, so these are the only copy. Plain words, no role's name, never
+ * the reason somebody else gave.
+ */
+export const FEATURE_REFUSALS = Object.freeze({
+  enabled_must_be_boolean:  [400, "Say whether it is on or off."],
+  granted_must_be_boolean:  [400, "Say whether this school is granted it or not."],
+  feature_key_required:     [400, "Say which feature."],
+  module_key_required:      [400, "Say which module."],
+  school_required:          [400, "Choose a school first."],
+  reason_required:          [400, "Say why, in ten characters or more. It is kept with the change."],
+  reason_too_long:          [400, "Keep the reason under 1,000 characters."],
+  until_not_a_date:         [400, "The end date is not a date. Choose one, or no end."],
+  until_in_the_past:        [400, "Choose an end date after today, or no end."],
+  until_needs_a_grant:      [400, "Only a grant has an end date. Revoking takes the module away now."],
+  no_such_module:           [404, "That module is not on the list."],
+  no_such_module_or_school: [404, "That module or school is not on the list."],
+  feature_locked:           [409, "That feature is locked by the platform and cannot be granted."],
+  not_permitted:            [403, "You cannot change that switch."],
+});
+
+/** A refusal's JSON body: its code, and its words where it has them. */
+const refusal = (/** @type {string} */ code) =>
+  ({ error: code, ...(FEATURE_REFUSALS[/** @type {keyof typeof FEATURE_REFUSALS} */ (code)]
+    ? { detail: FEATURE_REFUSALS[/** @type {keyof typeof FEATURE_REFUSALS} */ (code)][1] } : {}) });
+
+/** The reason every change carries (D3, db/90's rule): trimmed, 10 to 1,000. */
+export const REASON_MIN = 10;
+/** @param {unknown} raw @returns {string} the trimmed reason, or a thrown 400 */
+function reasonOf(raw) {
+  const reason = raw == null ? "" : String(raw).trim();
+  if (reason.length < REASON_MIN) throw err("reason_required");
+  if (reason.length > 1000) throw err("reason_too_long");
+  return reason;
+}
+
+/**
+ * A grant's end date (D4): null for no end, else YYYY-MM-DD as a real day.
+ * Whether it is after today is the database's day (sa_today()), asked in the
+ * route so the server's own clock never decides it.
+ * @param {unknown} raw @returns {string | null}
+ */
+export function untilOf(raw) {
+  if (raw == null || raw === "") return null;
+  const s = String(raw);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw err("until_not_a_date");
+  const d = new Date(`${s}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) throw err("until_not_a_date");
+  return s;
+}
+
+/**
+ * The database's refusals, as this layer names them: 42501 (row security),
+ * 23503 (no such module or school), 23514 from db/178's reason trigger or
+ * its end-date CHECK (both asked about here first). Anything else keeps its
+ * own status and message, as before.
+ * @param {any} e @returns {[number, string]}
+ */
+function statusOf(e) {
+  if (e.code === "42501") return [403, "not_permitted"];
+  if (e.code === "23503") return [404, "no_such_module_or_school"];
+  if (e.code === "23514" && /needs a reason/.test(String(e.message))) return [400, "reason_required"];
+  if (e.code === "23514" && e.constraint === "feature_grant_until_needs_grant") return [400, "until_needs_a_grant"];
+  return [e.status || 500, e.message || "error"];
+}
+
+/**
  * The platform switch, and the reviews it gates.
  *
  * Both live here rather than in events-api.mjs because neither is a scoring
@@ -40,25 +108,22 @@ export function featureRoutes({ pool, secret }) {
   const handle = (fn) => async (req, res) => {
     try { res.json(await fn(req)); }
     catch (/** @type {any} */ e) {
-      const status = e.code === "42501" ? 403 : (e.status || 500);
-      res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      const [status, code] = statusOf(e);
+      res.status(status).json(refusal(code));
     }
   };
 
   return {
-    // POST /admin/features/:key { enabled: boolean, reason?: string }
+    // POST /admin/features/:key { enabled: boolean, reason: string }
     //
     // Upsert rather than insert: a flag is a switch with a position, not a log
-    // of positions. Who last moved it and when are on the row; the history of
-    // a switch belongs in access_log with every other administrative act.
+    // of positions. Who last moved it and when are on the row; every change is
+    // also a row in control_change, written by db/178's trigger.
     set: handle(async (req) => {
       if (typeof req.body?.enabled !== "boolean") throw err("enabled_must_be_boolean");
-      // Turning something OFF needs no explanation; turning it ON does. The
-      // asymmetry is deliberate: every flag here is off because somebody
-      // decided the feature was not yet trustworthy, and the person overriding
-      // that should have to say what changed.
-      const reason = req.body?.reason == null ? null : String(req.body.reason).slice(0, 1000);
-      if (req.body.enabled === true && !reason?.trim()) throw err("reason_required_to_enable");
+      // Every change says why, on and off alike (PLATFORM_CONTROLS D3): ten
+      // characters or more. The database's trigger asks again.
+      const reason = reasonOf(req.body?.reason);
 
       // `params.id` and not `params.key`: the router names the first capture
       // group `id` whatever the pattern matches (server.mjs). Reading a name
@@ -105,22 +170,33 @@ export function moduleAdminRoutes({ pool, secret }) {
   const handle = (fn) => async (req, res) => {
     try { res.json(await fn(req)); }
     catch (/** @type {any} */ e) {
-      if (e.code === "23503") return res.status(404).json({ error: "no_such_module_or_school" });
-      const status = e.code === "42501" ? 403 : (e.status || 500);
-      res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      const [status, code] = statusOf(e);
+      res.status(status).json(refusal(code));
     }
   };
 
   return {
-    // POST /admin/modules/:key/grant { schoolId, granted, note? }
+    // POST /admin/modules/:key/grant { schoolId, granted, reason, until? }
+    //
+    // `reason` is the grant's note (D3: every grant and revoke says why, ten
+    // characters or more; `note` is still read for a caller from before).
+    // `until` (D4) is the day the grant lapses, at midnight Johannesburg, or
+    // null for no end; only a grant has one, and it must be after today.
     grant: handle(async (req) => {
       const key = req.params?.id;                 // params.id, see featureRoutes
       if (!key) throw err("module_key_required");
       const b = req.body || {};
       if (!b.schoolId) throw err("school_required");
       if (typeof b.granted !== "boolean") throw err("granted_must_be_boolean");
+      const until = untilOf(b.until);
+      if (until && !b.granted) throw err("until_needs_a_grant");
+      const reason = reasonOf(b.reason ?? b.note);
 
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        if (until) {
+          const { rows: [d] } = await client.query(`select $1::date > sa_today() as later`, [until]);
+          if (!d?.later) throw err("until_in_the_past");
+        }
         // A LOCKED flag refuses the grant here rather than silently accepting a
         // row the resolver will ignore. A stored grant that does nothing is
         // worse than a refusal: an administrator reads it back, sees the school
@@ -131,13 +207,13 @@ export function moduleAdminRoutes({ pool, secret }) {
         if (f.locked && b.granted) throw err("feature_locked", 409);
 
         const r = await client.query(
-          `insert into feature_grant (key, school_id, granted, note, changed_by, changed_at)
-           values ($1, $2, $3, $4, app_user_id(), now())
+          `insert into feature_grant (key, school_id, granted, note, until, changed_by, changed_at)
+           values ($1, $2, $3, $4, $5::date, app_user_id(), now())
            on conflict (key, school_id) do update
-             set granted = excluded.granted, note = excluded.note,
+             set granted = excluded.granted, note = excluded.note, until = excluded.until,
                  changed_by = excluded.changed_by, changed_at = now()
-           returning key, school_id, granted, note, changed_at`,
-          [key, b.schoolId, b.granted, b.note == null ? null : String(b.note).slice(0, 1000)]);
+           returning key, school_id, granted, note, until::text as until, changed_at`,
+          [key, b.schoolId, b.granted, reason, until]);
         if (!r.rowCount) throw err("not_permitted", 403);
         return r.rows[0];
       });

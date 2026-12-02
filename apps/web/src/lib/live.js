@@ -447,8 +447,14 @@ function asModuleSetting(r) {
   return { key: r.key, kind: r.kind, label: r.label,
            platform_default: r.platform_default, locked: r.locked, reason: r.reason,
            school_granted: r.school_granted, grantNote: r.grant_note,
+           grantUntil: r.grant_until ?? null, grantLapsed: r.grant_lapsed === true,
            school_hidden: r.school_hidden, people_hidden: r.people_hidden,
            resolved: r.resolved, changedAt: r.changed_at, live: true };
+}
+
+/** A school in the platform's picker on Modules (db/178): its name and code. */
+function asPlatformSchool(r) {
+  return { id: r.id, name: r.name, code: r.code, live: true };
 }
 
 /** Who a module is hidden from at one school, and why. */
@@ -1505,6 +1511,7 @@ const ADAPT = {
   sports: asSport,
   module_settings: asModuleSetting,
   module_suppressions: asModuleSuppression,
+  platform_schools: asPlatformSchool,
   my_features: asMyFeature,
   sponsors: asSponsor,
   sponsor_categories: asSponsorCategory,

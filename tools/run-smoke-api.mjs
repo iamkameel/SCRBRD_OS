@@ -457,6 +457,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // umpires' figures for the chase, the chase cut short with their par and
   // the server's result decided on it. ──
   "browser-rain",
+  // The pad on a fixture called off in the database: the claim tells it the
+  // match is closed, so the keys are off, Undo is gone, the closed words are
+  // said and there is one way out (padClosed.jsx, 27 Nov 2026).
+  "browser-pad-closed",
   // SCRBRD-094 item 2: a bowler suspended mid-over — the reason in words,
   // the replacement only from the bowlers the Laws take, the suspended man
   // and the replacement refused after, split-over figures on the scorecard,
@@ -779,7 +783,7 @@ const WEIGHTS = {
   "browser-held": 100, "browser-consent": 100, "browser-pad-laws": 100,
   "browser-penalty": 100, "browser-padfeel": 100, "browser-discipline": 100,
   "browser-pad-moments": 80,
-  "browser-cockpit": 100, "browser-management": 90, "browser-rain": 80,
+  "browser-cockpit": 100, "browser-management": 90, "browser-rain": 80, "browser-pad-closed": 40,
   "browser-offline-day": 80, "browser-playing-conditions-screen": 70,
   "browser-public": 70, "browser-cleanup": 70, "browser-suspension": 70,
   "browser-laws4": 70, "browser-handover": 60, "browser-handover-offline": 70, "browser-support": 60,

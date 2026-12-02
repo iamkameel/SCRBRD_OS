@@ -343,6 +343,8 @@ const SUITES = [
   // Ending a role (SCRBRD-132 C1, db/77): EndRoleButton asks for the reason,
   // posts, shows refusals in the route's words; every code db/77 answers has them.
   ["end-role", "apps/web/test/end-role.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // db/178 (PLATFORM_CONTROLS slice 1): a reason for every switch, a grant's end date.
+  ["module-switch", "apps/web/test/module-switch.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["decide-words", "apps/web/test/decide-words.test.mjs"],
   // Q22 (db/158): "Ask SCRBRD to add my school": every refusal's status and
   // words, one job list, the note's three fields, and where the screens draw it.
@@ -452,6 +454,9 @@ const SUITES = [
   // name kept; the pad's key and its result screen's "Back to …".
   ["back-stack", "apps/web/test/back-stack.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["office", "apps/web/test/office.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // PLATFORM_CONTROLS §7, slice 5: the platform's home. §7's order, each section under its destination's capability,
+  // the not-yet sections as one honest grey line, the landing rule, /app/platform, the deck lazy and last, the floors.
+  ["platform-home", "apps/web/test/platform-home.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["icons",    "apps/web/test/icons.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The public home page's sections (SCRBRD-142 phase 1): signed out, the
   // strip and news hidden on a 404, the analytics toggle writes the pref and
@@ -495,12 +500,17 @@ const SUITES = [
   // publish and push routes closed (410), the one-tap report, every push a
   // pointer, an expired notice never sent.
   ["push-api", "services/api/notify/push-api.test.mjs"],
+  // db/178 (PLATFORM_CONTROLS slice 1): the lapse notices' hourly sweep.
+  ["lapse-sweep", "services/api/notify/lapse-sweep.test.mjs"],
   // Notifications S2 (D9, D11): a post's urgency is never high; withdrawing
   // one asks news_post_withdraw() (db/91).
   ["news-api", "services/api/write/news-api.test.mjs"],
   // SCRBRD-140 phase 2 (db/92): the staff register's words for every code
   // db/92 answers, and staff.csv read as the office's spreadsheet writes it.
   ["register-api", "services/api/write/register-api.test.mjs"],
+  // Correcting a player's name: the rule, and full_name the only column written.
+  ["roster-rename", "services/api/write/roster-rename.test.mjs"],
+  ["player-name", "apps/web/test/player-name.test.mjs"],
   ["family-register-api", "services/api/write/family-register-api.test.mjs"],
   // EXPERIENCE_PASS Q8 (db/160): the follow list's routes, as the caller and
   // nobody else; its Today is the public list kept to his schools.

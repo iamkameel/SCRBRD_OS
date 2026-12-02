@@ -135,11 +135,12 @@ group("The Match Centre's address round trip still works");
   ok("moving the trail reads no address and writes none: the moves are plain values", typeof globalThis.window === "undefined"
      && JSON.stringify(run("dashboard", go("matches"), BACK)) === JSON.stringify(startTrail("dashboard")));
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  // Three addresses listen for the back button: a fixture's, a thing's, and the platform's home (PLATFORM_CONTROLS §7).
   ok("App still pushes a fixture's address for Watch the score and the menu's Matches, and listens for the back button",
      /pushState\(null, "", `\/app\/matches\/\$\{encodeURIComponent\(id\)\}`/.test(app) && /pushState\(null, "", "\/app\/matches"/.test(app)
-     && (app.match(/addEventListener\("popstate", popped\)/g) ?? []).length === 2);
+     && (app.match(/addEventListener\("popstate", popped\)/g) ?? []).length === 3);
   ok("...and arriving on an address replaces the page; only the back button moves it", /\(arrive \? replacePage : setPage\)\("matches"\)/.test(app)
-     && /\(arrive \? replacePage : setPage\)\(THING_PAGE\[t\.kind\]\)/.test(app));
+     && /\(arrive \? replacePage : setPage\)\(THING_PAGE\[t\.kind\]\)/.test(app) && /\(arrive \? replacePage : setPage\)\("platform"\)/.test(app));
   const news = readFileSync(new URL("../src/views/NewsView.jsx", import.meta.url), "utf8");
   ok("NewsView still closes a post it pushed with the browser's own back", /window\.history\.back\(\)/.test(news));
 }

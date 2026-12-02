@@ -134,3 +134,18 @@ export function accountAction(person, me) {
   if (!all) return null;
   return person.status === "active" ? "disable" : "enable";
 }
+
+/**
+ * Whether a row offers "Sign-in code" (Settings' Accounts table had it; the one
+ * list keeps it, 2 Dec 2026). Signed in, a reader who may assign roles, and an
+ * account whose email this reader was given: a pupil's address is the office's
+ * alone (db/118), and his code with it (db/122 §1d), so a row drawn without an
+ * email offers no code. login_code_issue() decides again on the server.
+ */
+export const mayIssueCode = (person, { live, canAssign }) => !!(live && canAssign && person?.email);
+
+/** The school's name for a row, only when the list spans more than one school. */
+export function schoolLabel(person, people, names) {
+  const many = new Set((people ?? []).map((p) => p.school).filter(Boolean)).size > 1;
+  return many && person?.school ? names.get(person.school) ?? null : null;
+}
