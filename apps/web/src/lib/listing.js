@@ -26,11 +26,18 @@ export const LISTING_WORDS = [
 export const LISTING_READ_ONLY_WHY = "only someone who may publish for the whole school can change it";
 export const LISTING_READ_ONLY = `You can see this setting but not change it: ${LISTING_READ_ONLY_WHY}.`;
 
+/** The platform's hold, on the school's own switch (PLATFORM_CONTROLS §5): no reason, no name. */
+export const LISTING_HELD = "Held by SCRBRD; ask us.";
+/** Why a platform account sees the school's switch and may not move it (§4.4, D17). */
+export const LISTING_PLATFORM_WHY = "the school lists itself; SCRBRD may only hold a school off the home page, under Platform";
+
 const LISTING_REFUSAL = {
   not_signed_in: "Your session has ended. Sign in again; nothing was changed.",
   not_permitted: "You may not change this school's listing: only someone who may publish for the whole school can.",
   no_such_school: "That school could not be found.",
   no_answer: "Nothing was changed. Try again.",
+  held_by_platform: `Nothing was changed. ${LISTING_HELD}`,
+  platform_holds_only: "Nothing was changed. Only the school lists itself; SCRBRD may only hold a school off the home page, under Platform.",
 };
 
 /** @param {any} e a thrown ApiError */
@@ -47,17 +54,28 @@ export const listingRefusal = (e) => LISTING_REFUSAL[e?.code]
  * side is published too (§1.2), and only while the deployment's public pages
  * are on, so the sentence says which of those is still to do rather than
  * promising a card that is not coming.
- * @param {{ listed: boolean | null, published: boolean, pagesOn: boolean | null }} s
- *   `listed` null: not readable
+ * @param {{ listed: boolean | null, published: boolean, pagesOn: boolean | null, held?: boolean }} s
+ *   `listed` null: not readable; `held` the platform's hold (db/179), which outranks the school's choice
  * @returns {string | null}
  */
-export function listingLine({ listed, published, pagesOn }) {
+export function listingLine({ listed, published, pagesOn, held = false }) {
   if (listed == null) return null;
+  if (held) return `${LISTING_HELD} This fixture will not appear on the SCRBRD home page while the hold stands.`;
   if (!listed) return "Your school does not list its matches on the SCRBRD home page: this fixture will not appear there. You can change that on School, Record.";
   const head = "Your school lists its matches on the SCRBRD home page";
   if (pagesOn === false) return `${head}. Public pages are switched off on this deployment, so nothing appears there yet.`;
   return published ? `${head}: this fixture will appear there.` : `${head}: this fixture will appear there once you publish it.`;
 }
+
+/**
+ * Whether this deployment serves its public pages, from /api/health: the
+ * variable (`public`) and the platform's in-app switch (`public_switch`,
+ * db/179) must both be on (PLATFORM_CONTROLS D16). Null when health did not
+ * answer; an older API without the switch's field reads as the variable alone.
+ * @param {any} health
+ * @returns {boolean | null}
+ */
+export const pagesServed = (health) => (health?.public ? health.public !== "off" && health.public_switch !== "off" : null);
 
 // ── Add ground ──
 

@@ -469,6 +469,7 @@ const SUITES = [
   // Publish switch (the words held to the design, the line's forms), and
   // Fields → Add ground (every refusal in words, the route's limits).
   ["listing-screens", "apps/web/test/listing-screens.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["platform-public", "apps/web/test/platform-public.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["client",   "apps/web/src/rbac/rbac.test.mjs"],
   ["handover", "services/api/handover/scoring-session.test.mjs"],
   ["rls",      "services/api/rls/rls.test.mjs"],
@@ -488,6 +489,7 @@ const SUITES = [
   ["read",     "services/api/read/read.test.mjs"],
   // The signed-out read path (SCRBRD-083): the projection, the router, the shell.
   ["public-api", "services/api/public/public.test.mjs"],
+  ["public-switch", "services/api/public/public-switch.test.mjs"],
   ["csv",      "services/api/io/csv.test.mjs"],
   // Notifications S0 and S2 (docs/design/NOTIFICATIONS.md D6, D9, D11): the
   // publish and push routes closed (410), the one-tap report, every push a

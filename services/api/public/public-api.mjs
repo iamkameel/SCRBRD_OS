@@ -44,6 +44,21 @@
  * because go-live waits on the information officer's written confirmation
  * of PUBLIC_DATA.md (the design's phase 1 "before live").
  *
+ * AND THE IN-APP SWITCH (PLATFORM_CONTROLS §4.4, D16; db/179). With the
+ * variable on, every request also asks `inApp` — platform_public_on(), the
+ * platform's switch — through publicSwitch(): one read shared by every
+ * request, held SWITCH_TTL_MS, and read as OFF when the database errs or
+ * does not answer within SWITCH_READ_MS (fail closed; the failure is held
+ * only SWITCH_FAIL_TTL_MS). Both must say on. Switched off in the app, every
+ * public path answers 404 with one line instead of the not-found body: the
+ * JSON {"error":"not_available"}, the shells "Not available right now."
+ * (§5: the pavilion screen shows that line, and the public is owed no
+ * reason). The same answer for every path, so it says nothing about any
+ * fixture. A change through the platform's own route forgets the held answer
+ * before it replies (`switchChanged()`), and db/179's trigger tells every
+ * other instance through the same LISTEN, so a switch takes effect on the
+ * next request with no restart.
+ *
  * NOT FOUND IS ONE ANSWER. An unpublished fixture, a fixture that does not
  * exist, an id that is not a uuid and a switched-off deployment all get the
  * same status, the same headers and the same body (principle 10).
@@ -163,6 +178,68 @@ export const TEAM_LEVEL = "public, max-age=30";
 
 /** The one not-found body, for every reason a public read has nothing. */
 export const NOT_FOUND = JSON.stringify({ error: "not_found" });
+/** Every public path while the platform has switched the pages off in the app (§4.4). */
+export const NOT_AVAILABLE = JSON.stringify({ error: "not_available" });
+
+// ── The in-app switch (PLATFORM_CONTROLS §4.4, db/179) ─────────────
+
+/** How long one answer of the in-app switch is held. */
+export const SWITCH_TTL_MS = 5_000;
+/** How long a failed read is held as off before the database is asked again. */
+export const SWITCH_FAIL_TTL_MS = 1_000;
+/** A read slower than this is a failure: off. */
+export const SWITCH_READ_MS = 2_000;
+
+/**
+ * The platform's switch, read once for every request in a few seconds and
+ * FAILING CLOSED: an error, an answer that is not `true`, or no answer within
+ * `readMs` is off. One read at a time; requests meanwhile wait on it.
+ * `forget()` drops what is held (a change through this process, or another
+ * instance's notification), and a read already under way when it is called is
+ * not held afterwards, nor answered to any request that arrives after it.
+ * @param {{read: () => Promise<boolean>, now?: () => number, ttlMs?: number, failTtlMs?: number, readMs?: number}} o
+ */
+export function publicSwitch({ read, now = Date.now, ttlMs = SWITCH_TTL_MS, failTtlMs = SWITCH_FAIL_TTL_MS, readMs = SWITCH_READ_MS }) {
+  /** @type {{on: boolean, until: number} | null} */
+  let held = null;
+  /** @type {Promise<boolean> | null} */
+  let inflight = null;
+  let gen = 0;
+  const ask = () => {
+    const g = gen;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve("late"), readMs); });
+    const p = (async () => {
+      let on = false, ttl = failTtlMs;
+      try {
+        const got = await Promise.race([Promise.resolve().then(read), late]);
+        if (got !== "late") { on = got === true; ttl = ttlMs; }
+      } catch { /* off: the database could not answer */ }
+      clearTimeout(timer);
+      if (g === gen) held = { on, until: now() + ttl };
+      return on;
+    })();
+    inflight = p;
+    p.finally(() => { if (inflight === p) inflight = null; });
+    return p;
+  };
+  return {
+    /** Are the pages on, as far as the platform's switch says? Never throws. */
+    on: async () => (held && now() < held.until ? held.on : inflight ?? ask()),
+    /** What is held now, or null: for /api/health, which never waits on it. */
+    peek: () => (held && now() < held.until ? held.on : null),
+    forget: () => { gen++; held = null; inflight = null; },
+  };
+}
+
+/**
+ * platform_public_on() (db/179), as the application role with nobody's
+ * identity: a definer that answers one boolean.
+ * @param {Pool} pool
+ */
+export const readPlatformPublicOn = async (pool) =>
+  (await pool.query("select platform_public_on() as on")).rows[0]?.on === true;
 
 // ── The cache ───────────────────────────────────────────────────
 
@@ -492,6 +569,16 @@ export const NOT_FOUND_HTML = `<!doctype html>
 </html>
 `;
 
+/**
+ * Every shell while the platform has switched the pages off in the app (§5:
+ * "Not available right now." Nothing else; the public is owed no reason).
+ */
+export const NOT_AVAILABLE_HTML = NOT_FOUND_HTML
+  .replace("<title>Not found · SCRBRD</title>", "<title>Not available · SCRBRD</title>")
+  .replace(/<main>[\s\S]*<\/main>/, `<main>
+      <h1 data-testid="public-not-available">Not available right now.</h1>
+    </main>`);
+
 // ── The router ──────────────────────────────────────────────────
 
 /**
@@ -506,14 +593,24 @@ export const NOT_FOUND_HTML = `<!doctype html>
  * @property {boolean} [initials]       the 18 Nov rule (PUBLIC_NAME_INITIALS, server.mjs):
  *                                      a boy the rule does not name is "R ••••••" in the log,
  *                                      not a position. Off unless switched on
+ * @property {() => Promise<boolean>} [inApp] the platform's switch (db/179 platform_public_on(),
+ *                                      readPlatformPublicOn): required when enabled, so a
+ *                                      server cannot serve the pages without asking it
  */
 
 /** @param {PublicOptions} o */
-export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenUrl = null, now = Date.now, rate = RATE, initials = false }) {
+export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenUrl = null, now = Date.now, rate = RATE, initials = false, inApp }) {
   if (enabled && !secret) throw new Error("public pages need PUBLIC_PSEUDONYM_SECRET");
+  if (enabled && typeof inApp !== "function") throw new Error("public pages need the platform's in-app switch (inApp)");
   const cache = new PublicCache(now);
   const limit = new RateLimit(now, rate);
-  const listener = enabled && listenUrl ? listen(listenUrl, cache) : null;
+  const gate = publicSwitch({ read: inApp ?? (async () => false), now });
+  /** A note from db/59's triggers, or db/179's: the cache drops, and a switch's change is forgotten. @param {any} note */
+  const noted = (note) => {
+    cache.drop(note);
+    if (note == null || note?.k === "control") gate.forget();
+  };
+  const listener = enabled && listenUrl ? listen(listenUrl, noted) : null;
 
   /** Run `fn` as nobody: RLS denies every table, and only db/59's definers answer. @template T @param {(c: Db) => Promise<T>} fn */
   const asNobody = async (fn) => {
@@ -736,7 +833,7 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
    * @param {string[]} codes the follower's schools, by code (followed_schools())
    */
   const followedToday = async (codes) => {
-    if (!enabled) return null;
+    if (!enabled || !(await gate.on())) return null;
     const want = new Set(codes.filter((c) => typeof c === "string" && c));
     const l = await live();
     if (!want.size || !l.fixtures.length) return { asOf: l.asOf, fixtures: [] };
@@ -776,6 +873,10 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
   const notFound = (res, shell, head) => (shell
     ? send(res, 404, NOT_FOUND_HTML, { type: "text/html; charset=utf-8", cache: NO_STORE, robots: SHELL_ROBOTS }, head)
     : send(res, 404, NOT_FOUND, { cache: NO_STORE }, head));
+  /** Switched off in the app: every path, the same one line. @param {ServerResponse} res @param {boolean} shell @param {boolean} head */
+  const notAvailable = (res, shell, head) => (shell
+    ? send(res, 404, NOT_AVAILABLE_HTML, { type: "text/html; charset=utf-8", cache: NO_STORE, robots: SHELL_ROBOTS }, head)
+    : send(res, 404, NOT_AVAILABLE, { cache: NO_STORE }, head));
 
   /**
    * Answer a request if it is a public one. Returns false for every other
@@ -791,6 +892,8 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
     const shell = !!shellMatch;
     const head = req.method === "HEAD";
     if (!enabled || (req.method !== "GET" && !head)) { notFound(res, shell, head); return true; }
+    // The platform's switch, on every request (held a few seconds; off when it cannot be read).
+    if (!(await gate.on())) { notAvailable(res, shell, head); return true; }
 
     const wait = limit.take(clientAddress(req, trustProxyHops));
     if (wait) {
@@ -891,7 +994,15 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
      * once, as the notification will drop it again when it arrives.
      * @param {{k?: unknown, id?: unknown} | null} note
      */
-    changed: (note) => cache.drop(note),
+    changed: (note) => noted(note),
+    /** The platform switched the pages in this process: the next request asks again. */
+    switchChanged: () => { gate.forget(); cache.drop(null); },
+    /**
+     * Whether the pages are served now, for /api/health: "off" for the
+     * variable, else the in-app switch as last read ("on" | "off"), read now
+     * when nothing is held. Never throws.
+     */
+    switchState: async () => (!enabled ? "off" : (await gate.on()) ? "on" : "off"),
     /** A follower's Today: the public list kept to his schools (db/160). */
     followedToday,
     /** Stop listening (tests, shutdown). */
@@ -1017,10 +1128,10 @@ export function publicResult(row, names) {
  * LISTEN public_data_changed on a connection of its own, and drop what each
  * notification touches. Reconnects after a failure; on (re)connecting the
  * whole cache is dropped, because a change may have happened while nobody
- * was listening.
- * @param {string} url @param {PublicCache} cache
+ * was listening (and the in-app switch's held answer with it).
+ * @param {string} url @param {(note: any) => void} noted  what each note is told to
  */
-function listen(url, cache) {
+function listen(url, noted) {
   /** @type {pg.Client | null} */
   let client = null;
   let up = false;
@@ -1044,12 +1155,12 @@ function listen(url, cache) {
       /** @type {any} */
       let note;
       try { note = JSON.parse(n.payload ?? "null"); } catch { note = null; }
-      cache.drop(note);
+      noted(note);
     });
     try {
       await c.connect();
       await c.query("LISTEN public_data_changed");
-      cache.drop(null);
+      noted(null);
       up = true;
     } catch {
       c.end().catch(() => {});

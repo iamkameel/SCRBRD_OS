@@ -5,7 +5,7 @@ import { holdsCapability } from "../rbac/index.js";
 import { Btn, Card } from "../ui/primitives.jsx";
 import { displayUrl } from "../display/data.js";
 import { qrMatrix, qrPath } from "../lib/qr.js";
-import { listingLine } from "../lib/listing.js";
+import { listingLine, pagesServed } from "../lib/listing.js";
 
 /**
  * Putting a side of a fixture on the public pages (SCRBRD-083 phase 1).
@@ -52,12 +52,12 @@ export function PublishPanel({ matchId, role, schools = null }) {
         const mine = (r.sides ?? []).filter((x) => x.on_platform && x.may_publish && schoolOf[x.side]);
         const got = {};
         for (const id of new Set(mine.map((x) => schoolOf[x.side]))) {
-          try { got[id] = (await api(`/api/schools/${id}/listing`)).listed === true; } catch { /* not readable: nothing said */ }
+          try { const l = await api(`/api/schools/${id}/listing`); got[id] = { listed: l.listed === true, held: l.held === true }; } catch { /* not readable: nothing said */ }
         }
         if (!cancelled) setListed(got);
       } catch { if (!cancelled) setSides([]); }
       const s = await apiStatus();
-      if (!cancelled) setPagesOn(s?.health?.public ? s.health.public !== "off" : null);
+      if (!cancelled) setPagesOn(pagesServed(s?.health));
     })();
     return () => { cancelled = true; };
   }, [matchId, nonce, show, homeSchool, awaySchool]);
@@ -92,7 +92,7 @@ export function PublishPanel({ matchId, role, schools = null }) {
       ))}
       {[...new Set(sides.filter((s) => s.on_platform && s.may_publish).map((s) => schools?.[s.side]))].filter((id) => id && listed[id] != null).map((id) => (
         <p key={id} data-testid="publish-listing" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, margin: "8px 0 0" }}>
-          {listingLine({ listed: listed[id], pagesOn, published: sides.some((s) => s.published && schools?.[s.side] === id) })}
+          {listingLine({ listed: listed[id].listed, held: listed[id].held, pagesOn, published: sides.some((s) => s.published && schools?.[s.side] === id) })}
         </p>
       ))}
       {anyPublished && (

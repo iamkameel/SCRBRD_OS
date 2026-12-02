@@ -48,6 +48,9 @@
  *   GET  /api/matches/:id/sheet                the team sheet, names and order, to its family (db/131)
  *   GET  /api/matches/:id/ground-names         the big screen's one answer: sides and the public page's labels (db/153)
  *   GET/POST /api/schools/:id/listing          a school's matches on the public home page
+ *   POST /api/schools/:id/listing/hold         the platform holds a school off it (db/179)
+ *   GET/POST /api/platform/public-pages        the public pages, switched in the app (db/179)
+ *   GET  /api/platform/listing-holds           every school's listing and hold, for the platform
  *   POST /api/news/:id/public/{request,approve,withdraw}  a notice on the public home page (db/83)
  *   POST /api/news/:id/edit · /delete             change an unsent plan; throw away one never sent (db/110)
  *   GET/POST /api/players/:id/public-name      a child's public-name consent (and …/never-public, the mark)
@@ -125,6 +128,7 @@ import { sheetRoutes } from "./read/sheet-api.mjs";
 import { logPlatformRead, isPlatformReader } from "./read/platform-reads.mjs";
 import { groundNamesRoutes } from "./read/ground-names-api.mjs";
 import { listingRoutes } from "./write/listing-api.mjs";
+import { platformPublicRoutes } from "./write/platform-public-api.mjs";
 import { publicNameRoutes } from "./write/public-name-api.mjs";
 import { scorebookRoutes, scorebookFileRoutes } from "./write/scorebook-api.mjs";
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
@@ -140,7 +144,7 @@ import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
 import { weatherRoutes, weatherConfig } from "./weather/weather-api.mjs";
 import { objectStoreFromEnv } from "./io/object-store.mjs";
 import { PAGE_MAX_BYTES } from "./io/page-image.mjs";
-import { publicPages } from "./public/public-api.mjs";
+import { publicPages, readPlatformPublicOn } from "./public/public-api.mjs";
 import { MatchHub } from "./realtime/realtime.mjs";
 import { schemaRefusal } from "./schema-guard.mjs";
 import { revisionFromEnv } from "./revision.mjs";
@@ -283,10 +287,17 @@ const PUBLIC_INITIALS = DEV && process.env.PUBLIC_NAME_INITIALS === "on";
 if (!DEV && process.env.PUBLIC_NAME_INITIALS === "on") {
   console.warn("PUBLIC_NAME_INITIALS=on is ignored in production until counsel has read the 18 Nov rule; public pages show positions.");
 }
+// THE IN-APP SWITCH (PLATFORM_CONTROLS §4.4, D16; db/179). PUBLIC_PAGES stays
+// the outer gate, read at boot: off, no page is served whatever the app says.
+// On, every request also asks the platform's switch (platform_public_on()),
+// held a few seconds and read as off when the database cannot answer. db/179
+// starts it "on", so a deploy changes nothing until somebody switches it in
+// the app; switching needs no restart.
 const publicSite = publicPages({
   pool, enabled: PUBLIC_ON, secret: PUBLIC_SECRET, initials: PUBLIC_INITIALS,
   trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0),
   listenUrl: PUBLIC_ON ? DATABASE_URL : null,
+  inApp: () => readPlatformPublicOn(pool),
 });
 
 // ── Tiny Express-shaped adapter ──────────────────────────────────
@@ -538,6 +549,10 @@ const groundNames = groundNamesRoutes({ pool, secret: SECRET, initials: PUBLIC_I
 /** Pattern routes answered with Cache-Control: no-store. */
 const NO_STORE_ROUTES = new Set([groundNames.read]);
 const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
+// The platform's two public switches (db/179): the pages, and one school's hold.
+const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,
+  onSwitch: () => afterCommit(() => publicSite.switchChanged()),
+  onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const publicName = publicNameRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const playing = playingConditionsRoutes({ pool, secret: SECRET });
 // The fixture planner, phase 2 (SCRBRD-123, db/67).
@@ -803,6 +818,14 @@ const MATCH_ROUTES = [
   // front page must never depend on a menu setting.
   [/^\/api\/schools\/([0-9a-f-]{36})\/listing$/,      "GET",  listing.read],
   [/^\/api\/schools\/([0-9a-f-]{36})\/listing$/,      "POST", listing.set],
+  // The platform's switches over the public pages (PLATFORM_CONTROLS §4.4,
+  // db/179): the pages themselves, and a hold on one school's listing. Each
+  // door is db/179's, under platform.tenant.manage, with a reason. Not
+  // module-gated: switching the public pages off must never wait on a menu.
+  [/^\/api\/schools\/([0-9a-f-]{36})\/listing\/hold$/, "POST", platformPublic.hold],
+  [/^\/api\/platform\/public-pages$/,                 "GET",  platformPublic.read],
+  [/^\/api\/platform\/public-pages$/,                 "POST", platformPublic.set],
+  [/^\/api\/platform\/listing-holds$/,                "GET",  platformPublic.holds],
   // A child's name on the public pages (SCRBRD-083 C1-C5, db/47): the
   // family's consent, the never-public mark, a school's names-off switch per
   // age group. Each door checks its own authority (public-name-api.mjs). Not
@@ -1551,6 +1574,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The caller's own claim state: his own account, not a child he reads.
   pupilClaims.state,
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
+  // The platform's public switches (db/179): schools' names and the platform's own rows.
+  platformPublic.read, platformPublic.holds,
   staffRegister.list, staffRegister.redactDue,
   playing.catalogue, playing.entered, playing.list, playing.preview, playing.match,
   planner.inputs, planner.list, planner.get, planner.blackouts, planner.windows, planner.closures,
@@ -1618,6 +1643,9 @@ const server = createServer(async (req, res) => {
       write: "mounted",
       handover: "mounted",
       public: PUBLIC_ON ? (publicSite.listening() ? "on" : "on_without_notifications") : "off",
+      // The platform's in-app switch (db/179), as the public router reads it:
+      // "off" with the variable off, or when the database cannot answer.
+      public_switch: await publicSite.switchState(),
       // Where scorebook photos go (SCRBRD-120): supabase | local | unconfigured.
       pages: pageStore.kind,
       // The scorebook reader's provider (SCRBRD-120 phase 4): anthropic, a

@@ -12,11 +12,17 @@
  * is drawn; `mayChange` says whether he may switch it, and for a reader who may
  * not the switch is there and disabled, with the sentence why. public_listing_set()
  * (db/82) refuses anybody else, and the refusal is shown in words.
+ *
+ * THE PLATFORM'S HOLD (PLATFORM_CONTROLS §4.4, §5; db/179): while SCRBRD holds
+ * the school off the home page, the switch reads "held by SCRBRD" and cannot
+ * be moved, and says "Held by SCRBRD; ask us." — never who or why. The
+ * school's own choice is kept and returns when the hold is lifted. A platform
+ * account sees the switch and may not move it: the school lists itself.
  */
 import { useEffect, useState } from "react";
 import { D, T, inkOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
-import { LISTING_READ_ONLY_WHY, LISTING_WORDS, listingRefusal } from "../lib/listing.js";
+import { LISTING_HELD, LISTING_PLATFORM_WHY, LISTING_READ_ONLY_WHY, LISTING_WORDS, listingRefusal } from "../lib/listing.js";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { dHead, dNote } from "./publicname.jsx";
 import { learnSetup } from "../lib/setupList.js";
@@ -51,6 +57,7 @@ export function ListingPanel({ schoolId }) {
   if (error) return <p style={dNote(true)}>This school&apos;s listing could not be read just now. Nothing has changed.</p>;
   if (!data) return null;
   const on = data.listed === true;
+  const held = data.held === true;
   const flip = async () => {
     setBusy(true); setSaid("");
     try {
@@ -59,23 +66,25 @@ export function ListingPanel({ schoolId }) {
     } catch (e) { setSaid(listingRefusal(e)); }
     finally { setBusy(false); }
   };
-  const off = busy || !data.mayChange;
+  const off = busy || !data.mayChange || held;
+  const why = held ? LISTING_HELD : data.platform ? LISTING_PLATFORM_WHY : LISTING_READ_ONLY_WHY;
   return (
     <section data-testid={`listing-${schoolId}`} aria-label="Home page listing" style={{ marginTop: "12px", borderTop: `1px solid ${D.border}`, paddingTop: "12px" }}>
       <p style={dHead()}>SCRBRD home page</p>
       <p style={dNote(false)} data-testid="listing-words">{LISTING_WORDS.join(" ")}</p>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}>
-        <button type="button" role="switch" aria-checked={on} disabled={off} onClick={flip} className="pressBtn"
-          aria-describedby={data.mayChange ? undefined : `listing-why-${schoolId}`}
+        <button type="button" role="switch" aria-checked={on && !held} disabled={off} onClick={flip} className="pressBtn"
+          aria-describedby={data.mayChange && !held ? undefined : `listing-why-${schoolId}`}
           data-testid="listing-switch"
           style={{ minHeight: "44px", padding: "0 14px", borderRadius: D.pill, cursor: off ? "not-allowed" : "pointer",
-            fontFamily: D.body, fontSize: "13px", fontWeight: 600, opacity: data.mayChange ? 1 : 0.6,
-            border: `1px solid ${on ? T.content.primary : T.line.strong}`, background: on ? T.content.primary : "transparent",
-            color: on ? inkOn(T.content.primary) : T.content.primary }}>
-          List our matches on the SCRBRD home page: {on ? "listed" : "not listed"}
+            fontFamily: D.body, fontSize: "13px", fontWeight: 600, opacity: data.mayChange && !held ? 1 : 0.6,
+            border: `1px solid ${on && !held ? T.content.primary : T.line.strong}`, background: on && !held ? T.content.primary : "transparent",
+            color: on && !held ? inkOn(T.content.primary) : T.content.primary }}>
+          List our matches on the SCRBRD home page: {held ? "held by SCRBRD" : on ? "listed" : "not listed"}
         </button>
       </div>
-      {!data.mayChange && <StateLabel kind="readonly" id={`listing-why-${schoolId}`} testid="listing-why" why={LISTING_READ_ONLY_WHY}/>}
+      {held && <p id={`listing-why-${schoolId}`} data-testid="listing-held" style={dNote(false)}>{LISTING_HELD}</p>}
+      {!held && !data.mayChange && <StateLabel kind="readonly" id={`listing-why-${schoolId}`} testid="listing-why" why={why}/>}
       {said && <p role="alert" data-testid="listing-refused" style={dNote(true)}>{said}</p>}
     </section>
   );

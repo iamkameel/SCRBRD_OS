@@ -1,0 +1,101 @@
+/**
+ * The public pages switched from inside the app, and a hold on one school's
+ * listing (PLATFORM_CONTROLS §4.4, §5; db/179): the pure halves of the
+ * platform's panel, the school's switch and the public pages' one line.
+ *
+ *   - §5'S WORDS: a role, never a name; the public is owed no reason ("Not
+ *     available right now."); the school reads "Held by SCRBRD; ask us." and
+ *     never why.
+ *   - D16: the state sentence says both switches; health reads both.
+ *   - D3: a reason of ten characters or more once trimmed, before the trip.
+ *   - REFUSALS IN WORDS: every code the routes and db/179 name has a sentence,
+ *     read from the sources so a new refusal fails here first.
+ *   - THE SCREENS, AS DRAWN: nothing before the server answers; the pavilion
+ *     screen's line; no child's name anywhere in the words.
+ *
+ *   node --import ./tools/register-jsx.mjs apps/web/test/platform-public.test.mjs
+ */
+import { readFileSync } from "node:fs";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as P from "../src/lib/platformPublic.js";
+import { LISTING_HELD, LISTING_PLATFORM_WHY, listingLine, listingRefusal, pagesServed } from "../src/lib/listing.js";
+import { ListingHolds, PublicPagesPanel, PublicPagesSwitch } from "../src/views/platformPublic.jsx";
+
+let pass = 0, fail = 0;
+const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
+const group = (t) => console.log("\n" + t);
+
+group("§5: the words people see");
+{
+  ok("the public's one line", P.PUBLIC_OFF_LINE === "Not available right now.");
+  ok("the school's: \"Held by SCRBRD; ask us.\"", LISTING_HELD === "Held by SCRBRD; ask us.");
+  ok("who changed it is a role or \"you\", never a name",
+     P.changedByWords({ mine: true, role: "superadmin" }) === "you" && P.changedByWords({ role: "superadmin" }) === "Super Admin"
+     && P.changedByWords({ role: "platformadmin" }) === "Platform Admin" && P.changedByWords({ role: null }) === "SCRBRD's set-up"
+     && P.changedByWords({ role: "something_new" }) === "a SCRBRD account");
+  ok("the hold's intro says the school never sees the reason, and only the school lists itself",
+     /never the reason/.test(P.HOLD_INTRO) && /Only the school can list itself/.test(P.HOLD_INTRO) && /gives back what the school chose/.test(P.HOLD_INTRO));
+  ok("a held school's publication line says the hold, and no reason", listingLine({ listed: true, held: true, published: true, pagesOn: true }).startsWith(LISTING_HELD)
+     && /will not appear/.test(listingLine({ listed: true, held: true, published: true, pagesOn: true })));
+  ok("...an unheld school's line is as before", listingLine({ listed: true, published: true, pagesOn: true }) === "Your school lists its matches on the SCRBRD home page: this fixture will appear there.");
+  ok("a platform account is told the school lists itself", /school lists itself/.test(LISTING_PLATFORM_WHY));
+}
+
+group("D16: both switches");
+{
+  ok("on and on: served", /being served/.test(P.publicStateWords({ variable: true, on: true })));
+  ok("on in the app, no variable: says nothing is public, and why", /PUBLIC_PAGES is not set/.test(P.publicStateWords({ variable: false, on: true })));
+  ok("off: says the public's line", P.publicStateWords({ variable: true, on: false }).includes(P.PUBLIC_OFF_LINE));
+  ok("health: the variable and the switch must both be on", pagesServed({ public: "on", public_switch: "on" }) === true
+     && pagesServed({ public: "on", public_switch: "off" }) === false && pagesServed({ public: "off", public_switch: "on" }) === false
+     && pagesServed({ public: "on_without_notifications", public_switch: "on" }) === true);
+  ok("...an older API without the switch's field reads as the variable alone; no answer is unknown",
+     pagesServed({ public: "on" }) === true && pagesServed(null) === null);
+  ok("the button says what it will do", P.publicButtonWords(true) === "Switch the public pages off" && P.publicButtonWords(false) === "Switch the public pages on");
+  ok("after: the next request, and an already-so change says nothing was changed",
+     /next request/.test(P.publicDoneWords(false, false)) && /Nothing was changed/.test(P.publicDoneWords(true, true)));
+}
+
+group("D3: a reason, before the trip");
+{
+  ok("ten characters is enough", P.reasonReady("abcdefghij"));
+  ok("nine is not, nor ten with spaces round nine", !P.reasonReady("abcdefghi") && !P.reasonReady("  abcdefghi  "));
+  ok("nothing is not", !P.reasonReady("") && !P.reasonReady(undefined));
+  ok("a thousand is the ceiling", P.reasonReady("x".repeat(P.REASON_MAX)) && !P.reasonReady("x".repeat(P.REASON_MAX + 1)));
+}
+
+group("Every refusal has its words");
+{
+  const db = readFileSync("db/179_public_pages_in_app.sql", "utf8");
+  const dbCodes = new Set([...db.matchAll(/SELECT false, '([a-z_]+)'/g)].map((m) => m[1]));
+  const route = readFileSync("services/api/write/platform-public-api.mjs", "utf8");
+  const routeCodes = new Set([...route.matchAll(/error: "([a-z_]+)"/g)].map((m) => m[1]).filter((c) => c !== "not_found"));
+  ok("db/179's codes were found", dbCodes.has("reason_required") && dbCodes.has("platform_holds_only") && dbCodes.has("held_by_platform"), [...dbCodes]);
+  const generic = (f, code) => f({ code, status: 400 }) === f({ code: "zzz_unknown", status: 400 }).replace("zzz_unknown", code);
+  const listingCodes = new Set(["platform_holds_only", "held_by_platform", "not_permitted", "no_such_school", "no_answer"]);
+  for (const code of [...dbCodes, ...routeCodes]) {
+    const f = listingCodes.has(code) && (code === "platform_holds_only" || code === "held_by_platform") ? listingRefusal : P.platformPublicRefusal;
+    ok(`${code} has a sentence`, !generic(f, code), f({ code, status: 400 }));
+  }
+  ok("held_by_platform, to the school, is the hold's own words", listingRefusal({ code: "held_by_platform", status: 409 }).endsWith(LISTING_HELD));
+  ok("no answer at all says nothing was changed", /Nothing was changed/.test(P.platformPublicRefusal(new Error("fetch failed"))));
+}
+
+group("The screens, as drawn");
+{
+  ok("the switch draws nothing signed out", renderToStaticMarkup(h(PublicPagesSwitch)) === "");
+  ok("the holds draw nothing signed out", renderToStaticMarkup(h(ListingHolds)) === "");
+  const panel = renderToStaticMarkup(h(PublicPagesPanel));
+  ok("the panel draws its two headings", /Public pages/.test(panel) && /Schools on the home page/.test(panel));
+  const display = readFileSync("apps/web/src/display/PublicDisplay.jsx", "utf8");
+  ok("the pavilion screen says \"Not available right now.\" and nothing else when off",
+     /data\.off\) return <Quiet testid="display-off">Not available right now\.<\/Quiet>/.test(display));
+  const words = Object.values(P).filter((v) => typeof v === "string").join(" ");
+  ok("no 12px floor is broken in the panel", ![...readFileSync("apps/web/src/views/platformPublic.jsx", "utf8").matchAll(/fontSize:\s*"(\d+)px"/g)].some((m) => Number(m[1]) < 12));
+  ok("every tap in the panel is 44px or more", [...readFileSync("apps/web/src/views/platformPublic.jsx", "utf8").matchAll(/minHeight:\s*"(\d+)px"/g)].every((m) => Number(m[1]) >= 44));
+  ok("the words name no person", !/Sarah|Pillay|Visser|Erasmus/.test(words));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
