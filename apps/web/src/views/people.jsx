@@ -1,16 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { D, T, textOn } from "../design/tokens.js";
 import { holdsCapability } from "../rbac/index.js";
 import { useLive } from "../lib/live.js";
-import { signedIn } from "../lib/api.js";
+import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { humanDate } from "../lib/format.js";
-import { accountAction, liveRoles, matchesPerson, peopleWithRoles } from "../lib/people.js";
+import { accountAction, liveRoles, matchesPerson, mayIssueCode, peopleWithRoles, schoolLabel } from "../lib/people.js";
 import { Avatar } from "../ui/primitives.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { Icon } from "../ui/icons.jsx";
-import { EnrolModal, FormBtn, IssuedCodeModal, grantableFor, issuedFrom } from "./enrol.jsx";
+import { ENROL_MESSAGE, EnrolModal, FormBtn, IssuedCodeModal, grantableFor, issuedFrom } from "./enrol.jsx";
 // SCRBRD-132 C1 (db/77): ending one appointment, with a reason, decided by the server.
 import { EndRoleButton } from "./endrole.jsx";
 // Account lifecycle slice 1 (db/85): disabling and enabling an account, decided by the server.
@@ -43,6 +43,12 @@ import { AccountButton } from "./accountactive.jsx";
 //  marked "Disabled" in words, with the day it changed for the office and its
 //  auditors (slice 2, db/90). Each act asks for a reason, and a disable first
 //  says what the account has open (accountactive.jsx, the preview).
+//
+//  THE ONE ACCOUNT LIST (2 Dec 2026). Settings' People had a second, thinner
+//  table (one role each, a Sign-in code per row). This is the list both places
+//  draw now: Access → Users and School → People. What only that table had is
+//  here: a Sign-in code on a row whose email this reader was given, and the
+//  school's name when the list spans more than one school.
 //
 //  Nobody signed in (the demonstration): the seeded directory is read, one
 //  role each, and nothing is offered that would write.
@@ -101,12 +107,19 @@ function lastSeen(v) {
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? `Last signed in ${humanDate(s.slice(0, 10))}` : `Last signed in ${s}`;
 }
 
-export function PeoplePanel({ role, players, onDirectoryChanged }) {
+/**
+ * @param {{ role: string, players: any[], onDirectoryChanged?: Function,
+ *           showAddUser?: boolean, refresh?: number }} props
+ * `showAddUser`: false where the screen draws its own enrolment (School →
+ * People's "+ Enrol a person", which links a roster record). `refresh`: bumped
+ * by that screen after its own write, so this list re-reads too.
+ */
+export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = true, refresh = 0 }) {
   const live = signedIn();
   // Bumped after a write, so the list re-reads instead of showing the roster as it was.
   const [nonce, setNonce] = useState(0);
-  const accounts = useLive("accounts", role, nonce);
-  const appointments = useLive("assignments", role, nonce);
+  const accounts = useLive("accounts", role, nonce + refresh);
+  const appointments = useLive("assignments", role, nonce + refresh);
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -137,6 +150,28 @@ export function PeoplePanel({ role, players, onDirectoryChanged }) {
     setNonce((n) => n + 1);
     onDirectoryChanged?.();
   };
+
+  // A fresh code for an account that already exists, named by its id (as Add
+  // role names it), through login_code_issue(): it refuses a reader without
+  // user.invite at that school, a code to yourself, and keeps a pupil's code
+  // for the office (db/122 §1d). Its refusal is shown in words.
+  const [coding, setCoding] = useState(null);
+  const issueCodeFor = async (p) => {
+    setCoding(p.id);
+    try {
+      const out = await api("/api/auth/invite", { method: "POST", body: { userId: p.id } });
+      setIssued({ code: out?.code, expiresAt: out?.expiresAt, name: p.name });
+    } catch (e) {
+      setIssued({ code: null, error: ENROL_MESSAGE[e?.code] || e?.code || "code_not_issued", name: p.name });
+    } finally {
+      setCoding(null);
+    }
+  };
+  const schoolNames = useMemo(() => {
+    const m = new Map();
+    for (const a of (live ? profile()?.assignments : null) ?? []) if (a.school && a.schoolName) m.set(a.school, a.schoolName);
+    return m;
+  }, [live]);
 
   const people = peopleWithRoles(accounts.rows, appointments.rows, today());
   const linkedName = (p) => (p.player ? players.find((x) => x.id === p.player)?.name ?? null : null);
@@ -183,7 +218,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged }) {
           <option value="active">Active</option>
           <option value="inactive">Disabled</option>
         </select>
-        {canWrite && <FormBtn data-testid="add-user" onClick={() => { setNotice(null); setDialog({ kind: "user" }); }}>Add user</FormBtn>}
+        {canWrite && showAddUser && <FormBtn data-testid="add-user" onClick={() => { setNotice(null); setDialog({ kind: "user" }); }}>Add user</FormBtn>}
       </div>
 
       <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -248,6 +283,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged }) {
                 )}
                 {" · "}{lastSeen(p.lastLogin)}
                 {linkedName(p) ? ` · account for ${linkedName(p)}` : ""}
+                {schoolLabel(p, people, schoolNames) ? ` · ${schoolLabel(p, people, schoolNames)}` : ""}
               </div>
             </div>
             <ul aria-label={`Roles held by ${p.name}`} style={{ flex: "2 1 260px", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
@@ -285,6 +321,12 @@ export function PeoplePanel({ role, players, onDirectoryChanged }) {
             {mayAddTo(p) && (
               <FormBtn variant="ghost" data-testid={`add-role-${p.id}`} aria-label={`Add a role for ${p.name}`}
                        onClick={() => { setNotice(null); setDialog({ kind: "role", person: p }); }}>Add role</FormBtn>
+            )}
+            {mayIssueCode(p, { live, canAssign }) && (
+              <FormBtn variant="ghost" data-testid={`issue-code-${p.id}`} aria-label={`Issue a sign-in code for ${p.name}`}
+                       disabled={coding === p.id} onClick={() => { setNotice(null); issueCodeFor(p); }}>
+                {coding === p.id ? "Issuing…" : "Sign-in code"}
+              </FormBtn>
             )}
             <AccountButton person={p} action={live ? accountAction(p, me) : null}
                            onChanged={(active) => accountChanged(p, active)}/>

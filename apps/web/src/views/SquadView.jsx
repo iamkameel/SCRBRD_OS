@@ -294,8 +294,8 @@ function SquadView({ role, onOpenTeam = null }) {
             )}
             {/* Each action is drawn only for a person who can do it, and never in
                 a demonstration, which offers no writes. Edit Profile offers what
-                existing routes can change (side, a missing birthday, who to
-                ring); Set Availability answers for him on the side's next
+                existing routes can change (his name, side, a missing birthday,
+                who to ring); Set Availability answers for him on the side's next
                 fixture through the route the panel above uses. */}
             {signedIn()&&(()=>{
               const mayAvail = holdsCapability(role,"availability.declare");
@@ -315,7 +315,8 @@ function SquadView({ role, onOpenTeam = null }) {
                     {mayAvail&&tab("availability","Set Availability","player-set-availability")}
                   </div>
                   {act==="edit"&&mayEdit&&<EditProfile role={role} player={selected} teams={teams}
-                    onMoved={(to)=>{ setRosterNonce(x=>x+1); chooseTeam(to); }}/>}
+                    onMoved={(to)=>{ setRosterNonce(x=>x+1); chooseTeam(to); }}
+                    onRenamed={()=>setRosterNonce(x=>x+1)}/>}
                   {act==="availability"&&mayAvail&&<div style={{marginTop:"12px"}}><PlayerAvailability role={role} team={selected.team} player={selected}/></div>}
                 </div>
               );

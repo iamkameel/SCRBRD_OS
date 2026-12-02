@@ -1,5 +1,6 @@
 /**
- * SCRBRD — moving a boy between sides, with the date it took effect.
+ * SCRBRD — moving a boy between sides, with the date it took effect; and
+ * correcting his name (rename, below: full_name and nothing else).
  *
  * There was no route for this. A boy's side changed through the CSV import or
  * not at all, which is how a promotion in March became a re-import of a
@@ -28,6 +29,23 @@ import { runAsPrincipal } from "../auth/auth-db.mjs";
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
 
 const err = (/** @type {string} */ code, status = 400) => Object.assign(new Error(code), { status });
+
+// The longest name the roster takes: the same 80 as POST /api/players.
+export const NAME_MAX = 80;
+
+/**
+ * A player's name as the office typed it, made ready to store, or why not.
+ * Trimmed, with runs of spaces made one; two characters at least (as adding a
+ * player asks) and no more than NAME_MAX. Pure, so the rule is tested alone.
+ * @param {unknown} v
+ * @returns {{ ok: true, name: string } | { ok: false, reason: "name_required" | "name_too_long" }}
+ */
+export function cleanPlayerName(v) {
+  const name = String(v ?? "").replace(/\s+/g, " ").trim();
+  if (name.length < 2) return { ok: false, reason: "name_required" };
+  if (name.length > NAME_MAX) return { ok: false, reason: "name_too_long" };
+  return { ok: true, name };
+}
 
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */
 export function rosterRoutes({ pool, secret }) {
@@ -86,6 +104,41 @@ export function rosterRoutes({ pool, secret }) {
         // 23514 is the trigger refusing a backdate earlier than the membership
         // it would close, and its message says which dates collided.
         if (e.code === "23514") return res.status(422).json({ error: "invalid_move", detail: e.message });
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // POST /api/players/:id/name { fullName }
+    //
+    // Correcting a boy's name (a misspelling, a name he now goes by). The same
+    // rule as the side: THE ROUTE WRITES THE COLUMN, AND ONLY THE COLUMN —
+    // player.full_name, nothing else. WHO MAY is player_update's answer
+    // (db/09, player.profile.manage), and an empty result is the refusal.
+    // A name another boy at the school already has is refused by name, as
+    // adding a player refuses it: two boys of one name are an ambiguous target
+    // for the import and the scorebook reader. Nothing about the name is
+    // logged here, and the answer carries the stored name back only.
+    rename: async (req, res) => {
+      try {
+        const c = cleanPlayerName((req.body || {}).fullName);
+        if (!c.ok) throw err(c.reason);
+        const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          const { rows: same } = await client.query(
+            `select o.id from player o join player p on p.id = $1
+              where o.school_id = p.school_id and o.id <> p.id and lower(btrim(o.full_name)) = lower($2)`,
+            [req.params.id, c.name]);
+          if (same.length) throw err("already_on_the_roster", 422);
+          const { rows } = await client.query(
+            `update player set full_name = $2 where id = $1
+             returning id, full_name`, [req.params.id, c.name]);
+          if (!rows.length) throw err("not_permitted", 403);
+          return { playerId: rows[0].id, fullName: rows[0].full_name };
+        });
+        res.json(out);
+      } catch (/** @type {any} */ e) {
+        // 22P02: an id that is not a uuid is no player this caller may change.
+        if (e.code === "22P02") return res.status(403).json({ error: "not_permitted" });
         const status = e.code === "42501" ? 403 : (e.status || 500);
         res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
       }

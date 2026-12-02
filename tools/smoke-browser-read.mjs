@@ -1402,7 +1402,8 @@ try {
     ok("...and words saying the school office enrols pupils",
        /school office enrols pupils/i.test(await d.page.locator('[data-testid="no-account-office"]').innerText().catch(() => "")));
     const codes = await d.page.evaluate(() => {
-      const rows = [...document.querySelectorAll('[data-testid="os-main"] tr')];
+      // The one account list (views/people.jsx, 2 Dec 2026): a row per person.
+      const rows = [...document.querySelectorAll('[data-testid="os-main"] [data-testid^="person-row-"]')];
       const pupil = rows.filter((r) => r.querySelector('[data-testid="email-withheld"]'));
       return { pupil: pupil.length, onPupil: pupil.filter((r) => r.querySelector('[data-testid^="issue-code-"]')).length,
                adult: rows.filter((r) => r.querySelector('[data-testid^="issue-code-"]')).length };

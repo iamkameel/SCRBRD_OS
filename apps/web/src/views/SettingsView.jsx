@@ -32,6 +32,7 @@ import { WaysToSignIn } from "./signins.jsx";
 // GA-I03 (db/85): ending every sign-in the person holds, this device's last.
 import { SignOutEverywhere } from "./signoutall.jsx";
 import { ClaimsPanel } from "./claims.jsx";
+import { PeoplePanel } from "./people.jsx";
 import { PupilClaimsPanel } from "./pupilClaims.jsx";
 import { FamilyListPanel } from "./familyList.jsx";
 import { ComingOfAgePanel } from "./comingofage.jsx";
@@ -230,9 +231,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   // roster as it was before the enrolment. Declared ahead of the reads that
   // take it: a const used above its own declaration is a dead-zone crash.
   const [nonce, setNonce] = useState(0);
-  const COACHES = useRows("coaches", role);
   const PLAYERS = useRows("players", role);
-  const STAFF = useRows("staff", role);
   const USERS_INITIAL = useRows("users", role, nonce);
   // `useState(USERS_INITIAL)` captured the directory on the first render,
   // which is now the empty array before the read resolves — the same stale
@@ -322,16 +321,14 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   // school, refuses a code issued to yourself, and keeps a pupil's code for
   // the school office (db/122 §1d). The account is named by its id, as Add
   // role names it: a pupil's address is not this reader's to have been given.
-  const [coding, setCoding] = useState(null);
+  // The Claims panel's answer uses it; the account list issues its own
+  // (views/people.jsx).
   const issueCodeFor = async (u) => {
-    setCoding(u.id);
     try {
       const out = await api("/api/auth/invite", { method: "POST", body: { userId: u.id } });
       setIssued({ code: out?.code, expiresAt: out?.expiresAt, name: u.name });
     } catch (e) {
       setIssued({ code: null, error: ENROL_MESSAGE[e?.code] || e?.code || "code_not_issued", name: u.name });
-    } finally {
-      setCoding(null);
     }
   };
 
@@ -361,12 +358,13 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <FamilyListPanel players={PLAYERS}/>}
         {/* db/173: "Coming of age", the office's: a date nobody at the office checked, of a boy 18 within 60 days. */}
         {signedIn() && mayCorrectBirthday(role) && <ComingOfAgePanel/>}
-        <PeopleTab users={users} players={PLAYERS} staff={STAFF} coaches={COACHES}
+        <PeopleTab role={role} users={users} players={PLAYERS}
                    noAccount={noAccount} noDob={noDob} linkEnded={linkEnded}
-                   canEdit={canEdit} pupilsHere={pupilsHere} coding={coding}
+                   canEdit={canEdit} pupilsHere={pupilsHere} refresh={nonce}
                    onEnrol={() => setEnrolWith({ role: pupilsHere ? "player" : "" })}
                    onEnrolFor={(p) => setEnrolWith({ name: p.name, role: "player", player: p.id })}
-                   onCapture={openCapture} onIssueCode={issueCodeFor}/>
+                   onCapture={openCapture}
+                   onDirectoryChanged={() => { setNonce((n) => n + 1); onDirectoryChanged?.(); }}/>
       </div>
       {(canImport(role) || canSeeRegister(role)) && (
         <div data-testid="settings-panel-import" style={{ display: "grid", gap: "16px", marginTop: "16px" }}>
@@ -432,25 +430,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
 // ══════════════════════════════════════════════════════
 //  PEOPLE — who can sign in, and who cannot yet
 // ══════════════════════════════════════════════════════
-function PeopleTab({ users, players, staff, coaches, noAccount, noDob, linkEnded, canEdit, pupilsHere, coding,
-                     onEnrol, onEnrolFor, onCapture, onIssueCode }) {
-  const [q, setQ] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
-  const schoolName = useMemo(() => {
-    const m = new Map();
-    for (const a of profile()?.assignments ?? []) if (a.school && a.schoolName) m.set(a.school, a.schoolName);
-    return m;
-  }, []);
-  const manySchools = new Set(users.map((u) => u.school).filter(Boolean)).size > 1;
-  const linkedName = (u) => u.player ? players.find((p) => p.id === u.player)?.name
-    : u.staffId ? staff.find((s) => s.id === u.staffId)?.name
-    : u.coachId ? coaches.find((c) => c.id === u.coachId)?.name
-    : null;
-  const needle = q.trim().toLowerCase();
-  const shown = users.filter((u) =>
-    (!roleFilter || u.role === roleFilter) &&
-    (!needle || `${u.name} ${u.email} ${ROLES[u.role]?.label ?? u.role} ${linkedName(u) ?? ""}`.toLowerCase().includes(needle)));
-  const rolesPresent = [...new Set(users.map((u) => u.role))].sort((a, b) => (ROLES[a]?.label ?? a).localeCompare(ROLES[b]?.label ?? b));
+function PeopleTab({ role, users, players, noAccount, noDob, linkEnded, canEdit, pupilsHere, refresh,
+                     onEnrol, onEnrolFor, onCapture, onDirectoryChanged }) {
   const active = users.filter((u) => u.status === "active").length;
 
   return (
@@ -559,71 +540,15 @@ function PeopleTab({ users, players, staff, coaches, noAccount, noDob, linkEnded
         </Panel>
       )}
 
+      {/* THE ONE ACCOUNT LIST (2 Dec 2026): views/people.jsx, the list Access →
+          Users draws too, with every role each person holds. Its Add role, End
+          role, Sign-in code, Disable and Enable are the same here; enrolment
+          stays this screen's own, because it links a roster record. */}
       <Panel>
         <CardHead title="Accounts"
-          sub="Everyone who can sign in at a school you manage. Enrol a person and issue a sign-in code here; to add a role to an account that already exists, end one, or disable or enable an account, use Management → Users."
+          sub="Everyone who can sign in at a school you manage, with every role they hold."
           aside={canEdit && <Btn size="sm" data-testid="enrol-person" onClick={onEnrol}>+ Enrol a person</Btn>}/>
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "10px" }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email or role…" aria-label="Search accounts"
-                 style={{ flex: "1 1 220px", minWidth: "160px", background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.sm,
-                          padding: "7px 10px", fontFamily: D.body, fontSize:T.role.control.fontSize, color: D.textPrimary }}/>
-          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label="Filter by role"
-                  style={{ background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.sm, padding: "7px 10px", fontFamily: D.body, fontSize:T.role.control.fontSize, color: D.textPrimary }}>
-            <option value="">Every role</option>
-            {rolesPresent.map((r) => <option key={r} value={r}>{ROLES[r]?.label ?? r}</option>)}
-          </select>
-          <span style={MONO()}>{shown.length === users.length ? `${users.length} accounts` : `${shown.length} of ${users.length}`}</span>
-        </div>
-        {shown.length === 0
-          ? <EmptyState icon="user" message={users.length === 0 ? "No accounts to show. Enrol somebody from the roster above." : "Nobody matches that search."}/>
-          : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr style={{ background: D.surf2 }}>
-                    <TH>Person</TH><TH>Role</TH>{manySchools && <TH>School</TH>}<TH>Linked to</TH><TH align="center">Last seen</TH><TH align="center">Status</TH><TH align="center"></TH>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((u, i) => {
-                    const rc = ROLES[u.role];
-                    return (
-                      <tr key={u.id} style={{ borderTop: `1px solid ${D.border}`, background: i % 2 ? D.surf2 + "22" : "transparent", opacity: u.status === "active" ? 1 : 0.55 }}>
-                        <TD>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-                            <Avatar name={u.name} size={30} color={rc?.color || D.textMuted}/>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontFamily: D.body, fontSize: "12px", fontWeight: 500, color: D.textPrimary, whiteSpace: "nowrap" }}>{u.name}</div>
-                              {/* A pupil's address is the office's alone (db/118): any other
-                                  reader gets the row without it, and is told so. */}
-                              {u.email
-                                ? <div style={{ ...MONO(), whiteSpace: "nowrap" }}>{u.email}</div>
-                                : <div data-testid="email-withheld" style={{ ...SUB(), fontSize: "12px" }}>Email shown to the school office only</div>}
-                            </div>
-                          </div>
-                        </TD>
-                        <TD><Badge color={rc?.color || D.textMuted}>{rc?.icon && <Icon name={rc.icon}/>} {rc?.label ?? u.role}</Badge></TD>
-                        {manySchools && <TD mono>{schoolName.get(u.school) ?? "—"}</TD>}
-                        <TD sx={{ color: D.textSecondary, fontSize: "12px" }}>{linkedName(u) ?? "—"}</TD>
-                        <TD align="center" mono title={u.lastLogin ? new Date(u.lastLogin).toLocaleString() : undefined}>{ago(u.lastLogin)}</TD>
-                        <TD align="center"><Badge color={u.status === "active" ? D.emerald : D.rose}>{u.status}</Badge></TD>
-                        <TD align="center">
-                          {/* A pupil's code is the office's to issue (db/122 §1d): not
-                              drawn on a row whose address this reader was not given,
-                              as the Claims screen draws no answer on one. */}
-                          {canEdit && u.email && (
-                            <SmallBtn onClick={() => onIssueCode(u)} disabled={coding === u.id} data-testid={`issue-code-${u.id}`}>
-                              {coding === u.id ? "…" : "Sign-in code"}
-                            </SmallBtn>
-                          )}
-                        </TD>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+        <PeoplePanel role={role} players={players} showAddUser={false} refresh={refresh} onDirectoryChanged={onDirectoryChanged}/>
       </Panel>
     </div>
   );

@@ -14,7 +14,8 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
-import { accountAction, liveRoles, matchesPerson, peopleWithRoles, roleState } from "../src/lib/people.js";
+import { readFileSync } from "node:fs";
+import { accountAction, liveRoles, matchesPerson, mayIssueCode, peopleWithRoles, roleState, schoolLabel } from "../src/lib/people.js";
 import { PeoplePanel } from "../src/views/people.jsx";
 import { AccountButton, AccountSheet, DisableConfirm, accountRefusalWords, loadPreview, previewLines, reasonProblem, setAccountActive, ACCOUNT_WORDS } from "../src/views/accountactive.jsx";
 import { ManagementView } from "../src/views/ManagementView.jsx";
@@ -291,11 +292,12 @@ group("The tabs a person has are the capabilities they hold");
   };
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok("a groundskeeper has Ground tasks and nothing else", eq(tabsOf("facilities").tabs, ["grounds"]), tabsOf("facilities").tabs);
-  ok("a coach has the squad (team.manage) and nothing else", eq(tabsOf("coach").tabs, ["squad"]), tabsOf("coach").tabs);
+  // The prototype's Squad and Fixtures tabs changed nothing and are gone (2 Dec 2026).
+  ok("a coach has no tab here: the prototype's Squad and Fixtures tabs are gone", eq(tabsOf("coach").tabs, []), tabsOf("coach").tabs);
   ok("a principal — who may assign roles, read the audit and decide Colours — has Users, Audit log and Colours, not the coach's squad",
      eq(tabsOf("principal").tabs, ["users", "audit", "colours"]), tabsOf("principal").tabs);
-  ok("a director of sport has the Users tab her capability earns, and is on it", eq(tabsOf("directorofsport").tabs, ["users", "squad", "fixtures", "broadcast", "audit", "grounds", "colours"]) && /data-testid="people-panel"/.test(tabsOf("directorofsport").out), tabsOf("directorofsport").tabs);
-  ok("a school admin has every tab but Broadcast, which she does not hold (Colours to read: D8)", eq(tabsOf("schooladmin").tabs, ["users", "squad", "fixtures", "audit", "grounds", "colours"]), tabsOf("schooladmin").tabs);
+  ok("a director of sport has the Users tab her capability earns, and is on it", eq(tabsOf("directorofsport").tabs, ["users", "broadcast", "audit", "grounds", "colours"]) && /data-testid="people-panel"/.test(tabsOf("directorofsport").out), tabsOf("directorofsport").tabs);
+  ok("a school admin has every tab but Broadcast, which she does not hold (Colours to read: D8)", eq(tabsOf("schooladmin").tabs, ["users", "audit", "grounds", "colours"]), tabsOf("schooladmin").tabs);
   ok("reading the people (user.read) is not the audit log (audit.read): a bursar has neither tab", eq(tabsOf("finance").tabs, []), tabsOf("finance").tabs);
   ok("a role with none of these is told so, and drawn no tab", eq(tabsOf("spectator").tabs, []) && /Nothing on this screen is yours to manage/.test(tabsOf("spectator").out));
   ok("the screen opens on the first tab a person has — a groundskeeper is not shown the directory", !/people-panel/.test(tabsOf("facilities").out));
@@ -312,6 +314,33 @@ group("The tabs a person has are the capabilities they hold");
   const gk = tabsOf("facilities").out;
   ok("...nor the invented ground tasks, on the groundskeeper's own tab", !/Irrigation|Roll and mark|Outfield mowing|Mzimba|Hadebe|Prepare Main Oval/.test(gk) && /data-testid="ground-duties/.test(gk), gk.slice(0, 200));
   ok("...whose duties are the fixtures at the grounds, and no fake New Task button", /Fixtures at your grounds/.test(gk) && !/New Task/.test(gk));
+}
+
+group("One account list: Settings' People draws this list, with what its table had");
+{
+  const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const settings = src("../src/views/SettingsView.jsx");
+  const tab = settings.slice(settings.indexOf("function PeopleTab("), settings.indexOf("//  ROLES — what each role may do"));
+  ok("School → People draws PeoplePanel, the list Access → Users draws", /<PeoplePanel\b/.test(tab) && /from "\.\/people\.jsx"/.test(settings));
+  ok("...without its own Add user: the screen's Enrol a person links a roster record", /showAddUser=\{false\}/.test(tab) && /data-testid="enrol-person"/.test(tab));
+  ok("...and the second, one-role-each table is gone", !/<table/.test(tab) && !/Search accounts/.test(tab) && !/use Management → Users/.test(settings));
+  ok("Access → Users still draws the same list", /<PeoplePanel role=\{role\}/.test(src("../src/views/ManagementView.jsx")));
+
+  const adult = { id: "a", email: "coach@example.invalid", school: "s1" };
+  const pupil = { id: "p", email: null, school: "s1" };
+  ok("Sign-in code: signed in, may assign, and an email given", mayIssueCode(adult, { live: true, canAssign: true }) === true);
+  ok("...not on a pupil's row drawn without his email (db/118, db/122 §1d)", mayIssueCode(pupil, { live: true, canAssign: true }) === false);
+  ok("...not signed out (the demonstration)", mayIssueCode(adult, { live: false, canAssign: true }) === false);
+  ok("...not for a reader who may not assign roles", mayIssueCode(adult, { live: true, canAssign: false }) === false);
+
+  const names = new Map([["s1", "Hilton"], ["s2", "Westville"]]);
+  ok("the school's name is shown when the list spans two schools", schoolLabel(users[0], users, names) === "Hilton" && schoolLabel(users[2], users, names) === "Westville");
+  ok("...and not when it is one school's list", schoolLabel(users[0], users.filter((u) => u.school === "s1"), names) === null);
+  ok("...nor for an account with no school", schoolLabel({ school: null }, users, names) === null);
+
+  const out = renderToStaticMarkup(h(PeoplePanel, { role: "superadmin", players: [], showAddUser: false, refresh: 3 }));
+  ok("drawn with showAddUser false and a refresh, it still lists the people", (out.match(/data-testid="person-row-/g) ?? []).length >= 10);
+  ok("...with no Sign-in code signed out", !/issue-code-/.test(out));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
