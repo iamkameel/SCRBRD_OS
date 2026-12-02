@@ -20721,6 +20721,22 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 CREATE OR REPLACE FUNCTION _v178_log(p_key text) RETURNS SETOF control_change AS $$
   SELECT * FROM control_change WHERE key = p_key ORDER BY changed_at, id
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- §153's people, made here, one role each, as §134's are: none of the
+-- seed's people is relied on, because earlier sections change them for the
+-- rest of the transaction. p_school NULL for a platform role.
+CREATE OR REPLACE FUNCTION _v178_person(p_tag text, p_role text, p_school uuid, p_team text) RETURNS uuid AS $$
+DECLARE v_u uuid;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role)
+  VALUES (p_school, 'v178.' || p_tag || '@example.invalid', 'V178 ' || p_tag, p_role)
+  RETURNING id INTO v_u;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (v_u, p_role, p_school, p_team);
+  RETURN v_u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A flag's platform default, past row security.
+CREATE OR REPLACE FUNCTION _v178_flag(p_key text) RETURNS boolean AS $$
+  SELECT enabled FROM feature_flag WHERE key = p_key
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The notices the lapse writer left at a school, past row security: title|urgency.
 CREATE OR REPLACE FUNCTION _v178_notices(p_school uuid, p_like text) RETURNS text AS $$
   SELECT string_agg(n.title || '|' || n.urgency, ' ; ' ORDER BY n.published_at, n.title)
@@ -20753,15 +20769,22 @@ CREATE OR REPLACE FUNCTION _v178_case(p_case text) RETURNS void AS $$
 DECLARE
   HIL       uuid := '11111111-1111-1111-1111-111111111111';
   WES       uuid := '22222222-2222-2222-2222-222222222222';
-  U_PLAT    uuid := '88888888-0000-0000-0000-000000000014';   -- platformadmin: platform.feature.manage
-  U_OWNER   uuid := '88888888-0000-0000-0000-000000000022';   -- superadmin
-  U_REG     uuid := '88888888-0000-0000-0000-00000000000c';   -- Hilton's schooladmin: school.feature.manage, audit.read
-  U_REG_WES uuid := '88888888-0000-0000-0000-00000000000d';   -- Westville's schooladmin
-  U_PRIN    uuid := '88888888-0000-0000-0000-000000000016';   -- Hilton's principal: audit.read
-  U_COACH   uuid := '88888888-0000-0000-0000-000000000004';   -- a Hilton coach: neither
+  SEED_OWNER uuid := '88888888-0000-0000-0000-000000000022';  -- the seed's superadmin, named on a row
+  U_PLAT    uuid;   -- platformadmin: platform.feature.manage
+  U_OWNER   uuid;   -- superadmin
+  U_REG     uuid;   -- Hilton's schooladmin: school.feature.manage, audit.read
+  U_REG_WES uuid;   -- Westville's schooladmin
+  U_PRIN    uuid;   -- Hilton's principal: audit.read
+  U_COACH   uuid;   -- a Hilton 1XI coach: neither
   got text; c control_change%ROWTYPE; n bigint; v text; f text; D date := date '2027-03-10';
 BEGIN
   PERFORM set_config('app.user_id', '', true);
+  U_PLAT    := _v178_person(p_case || '.plat', 'platformadmin', NULL, NULL);
+  U_OWNER   := _v178_person(p_case || '.owner', 'superadmin', NULL, NULL);
+  U_REG     := _v178_person(p_case || '.office', 'schooladmin', HIL, NULL);
+  U_REG_WES := _v178_person(p_case || '.officewes', 'schooladmin', WES, NULL);
+  U_PRIN    := _v178_person(p_case || '.principal', 'principal', HIL, NULL);
+  U_COACH   := _v178_person(p_case || '.coach', 'coach', HIL, '1XI');
 
   IF p_case = 'reason' THEN
     -- (reason) Every change says why, ten characters or more, whoever writes it.
@@ -20776,7 +20799,7 @@ BEGIN
     PERFORM _assert(got = '23514', format('§153 (reason): turning off a flag that has no reason, giving none, answers %s', got));
     got := _v178_try($q$UPDATE feature_flag SET enabled = false, reason = 'too short' WHERE key = 'fields'$q$);
     PERFORM _assert(got = '23514', format('§153 (reason): a reason of nine characters answers %s', got));
-    PERFORM _assert((SELECT enabled FROM feature_flag WHERE key = 'fields') AND (SELECT count(*) FROM _v178_log('fields')) = n,
+    PERFORM _assert(_v178_flag('fields') AND (SELECT count(*) FROM _v178_log('fields')) = n,
       '§153 (reason): a refused change moved the flag or reached the log');
     got := _v178_try($q$UPDATE feature_flag SET enabled = false, reason = 'Off for section 153.' WHERE key = 'fields'$q$);
     PERFORM _assert(got = 'ok 1' AND (SELECT count(*) FROM _v178_log('fields')) = n + 1,
@@ -20823,7 +20846,7 @@ BEGIN
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = true, reason = 'Training back, section 153.', changed_by = '88888888-0000-0000-0000-000000000022' WHERE key = 'training'$q$);
     SELECT * INTO c FROM _v178_log('training') x WHERE x.reason = 'Training back, section 153.';
-    PERFORM _assert(c.changed_by = U_OWNER AND c.after->>'enabled' = 'true',
+    PERFORM _assert(c.changed_by = SEED_OWNER AND c.after->>'enabled' = 'true',
       format('§153 (log): a write as the owner naming a person logs %s', row_to_json(c)));
     -- Append-only: the application may not write the log, change it or remove it, platform or not.
     PERFORM _as(U_PLAT);
@@ -20846,7 +20869,7 @@ BEGIN
       got := _v178_try($q$UPDATE feature_flag SET enabled = false, reason = 'Off from a school, section 153.' WHERE key = 'skills'$q$);
       PERFORM _assert(got = 'ok 0', format('§153 (write): %s moving the platform switch answers %s', f, got));
     END LOOP;
-    PERFORM _assert((SELECT enabled FROM feature_flag WHERE key = 'skills') AND (SELECT count(*) FROM _v178_log('skills')) = n,
+    PERFORM _assert(_v178_flag('skills') AND (SELECT count(*) FROM _v178_log('skills')) = n,
       '§153 (write): a refused writer moved the switch or reached the log');
     PERFORM _as(U_PLAT);
     got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('skills', '11111111-1111-1111-1111-111111111111', true, 'Platform grant, section 153.')$q$);
@@ -20862,12 +20885,11 @@ BEGIN
     -- (read) The platform reads all of the log; a school's audit.read reads
     -- its own school's rows; nobody reads a row that names himself.
     PERFORM set_config('app.user_id', '', true);
-    PERFORM _v178_owner($q$INSERT INTO control_change (kind, key, school_id, person_id, reason, changed_by) VALUES
-      ('feature_suppression', 'v178read', '11111111-1111-1111-1111-111111111111', '88888888-0000-0000-0000-00000000000c',
-       'Hidden from one person, section 153.', '88888888-0000-0000-0000-000000000016'),
-      ('feature_grant', 'v178read', '11111111-1111-1111-1111-111111111111', NULL, 'Hilton row, section 153.', '88888888-0000-0000-0000-000000000014'),
-      ('feature_grant', 'v178read', '22222222-2222-2222-2222-222222222222', NULL, 'Westville row, section 153.', '88888888-0000-0000-0000-000000000014'),
-      ('feature_flag', 'v178read', NULL, NULL, 'A platform row, section 153.', '88888888-0000-0000-0000-000000000014')$q$);
+    PERFORM _v178_owner(format($q$INSERT INTO control_change (kind, key, school_id, person_id, reason, changed_by) VALUES
+      ('feature_suppression', 'v178read', '11111111-1111-1111-1111-111111111111', %L, 'Hidden from one person, section 153.', %L),
+      ('feature_grant', 'v178read', '11111111-1111-1111-1111-111111111111', NULL, 'Hilton row, section 153.', %L),
+      ('feature_grant', 'v178read', '22222222-2222-2222-2222-222222222222', NULL, 'Westville row, section 153.', %L),
+      ('feature_flag', 'v178read', NULL, NULL, 'A platform row, section 153.', %L)$q$, U_REG, U_PRIN, U_PLAT, U_PLAT, U_PLAT));
     FOR f, v IN SELECT * FROM (VALUES
         (U_PLAT::text,    'A platform row, section 153.|Hidden from one person, section 153.|Hilton row, section 153.|Westville row, section 153.'),
         (U_OWNER::text,   'A platform row, section 153.|Hidden from one person, section 153.|Hilton row, section 153.|Westville row, section 153.'),
