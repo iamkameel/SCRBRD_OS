@@ -2,7 +2,7 @@
 
 Saturday 5 December 2026. Westville Boys' High School v [opponent]. One fixture scored on the app and shown on the pavilion screen.
 
-Pilot date: Saturday 5 December 2026 (Kameel, 15 Oct 2026). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on 22 Oct; feature freeze from 26 Oct; solo run 2 on 27 Oct; production verify on 28 Oct; go/no-go on 4 Dec.
+Pilot date: Saturday 5 December 2026 (Kameel, 27 Nov 2026; first set for 31 October on 15 Oct). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on the demo copy on 27 Nov (done); solo run 2 and the production verify before the go/no-go; go/no-go on Friday 4 Dec.
 
 Fill in before the day: [opponent], [match link from Matches]. The people to call are under Who to call.
 
@@ -187,7 +187,7 @@ Another school's boy's details, a name on the pavilion screen where a position s
 - [ ] Phones charged
 - [ ] The roles under Who to call known to both scorers, and the numbers on the printed card
 
-### For solo run 2 (27 October) and the production verify (28 October)
+### For solo run 2 and the production verify (before the go/no-go)
 
 - [ ] With the API stopped (or suspended on Render), score six balls on a practice match: the pill says **No signal** with the count, not **Refused**; on resume they go to **Sent**.
 - [ ] With the API up and the database string wrong (a test server), the same: the server's 5xx leaves balls waiting on the phone, never **Refused**.
