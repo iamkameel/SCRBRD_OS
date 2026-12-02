@@ -3135,7 +3135,7 @@ To paste:
   EXISTS`, the policy created only when missing, `CREATE OR REPLACE`, and
   each needle skipped where this file's text is already in place.
 
-Not pasted yet. Hash: `sha256 d7a6a626bf46efeec5c4402193c9d026f8aaf8a9689eef4f57b4c5cc770d7aed`.
+Pasted on the demo and production, 2 Dec 2026, from 8ee16fa5. Hash-checked: `sha256 d7a6a626…`. Merged in #425 (c0267d51).
 <!-- ── end db/178 ── -->
 
 ### 5 · Cloud Run, the first time
