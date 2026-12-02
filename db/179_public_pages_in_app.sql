@@ -330,8 +330,8 @@ CREATE OR REPLACE FUNCTION public_listing_at_school(p_school uuid) RETURNS boole
        AND a.school_id = p_school
        AND a.team_code IS NULL
        AND a.fixture_id IS NULL
-       AND (a.valid_from  IS NULL OR a.valid_from  <= current_date)
-       AND (a.valid_until IS NULL OR a.valid_until >  current_date)
+       AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+       AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
        AND (a.expires_at IS NULL OR a.expires_at > now())
        AND NOT EXISTS (SELECT 1 FROM duty_suspension s
                         WHERE s.assignment_id = a.id AND s.lifted_at IS NULL))
