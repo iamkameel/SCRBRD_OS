@@ -49,7 +49,7 @@ function ModulesView({ role }) {
   // platform reads every school instead (PLATFORM_CONTROLS §4.1, db/178's
   // `platform_schools`, empty to anybody else), chooses one, and sees the
   // three levels for it as that school's administrator does.
-  const platformSchools = useLive(isPlatform && signedIn() ? "platform_schools" : "", role, nonce);
+  const platformSchools = useLive(isPlatform && signedIn() ? "platform_schools" : "", role);
   const mine = useMemo(() => schoolsWhere("school.feature.manage"), [nonce]);
   const usePlatformList = isPlatform && signedIn() && mine.length === 0;
   const schools = usePlatformList ? platformSchools.rows : mine;

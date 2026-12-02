@@ -221,8 +221,7 @@ BEGIN
                     AND policyname = 'control_change_read') THEN
     CREATE POLICY control_change_read ON control_change
       FOR SELECT USING (
-        app_user_id() IS NOT NULL
-        AND coalesce(person_id <> app_user_id(), true)
+        coalesce(person_id <> app_user_id(), true)
         AND (app_holds('platform.feature.manage')
              OR app_holds('platform.tenant.manage')
              OR (school_id IS NOT NULL
