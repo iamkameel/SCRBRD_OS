@@ -3086,6 +3086,57 @@ To paste:
 Pasted on the demo and production, 29 Nov 2026, from 8de9c085. Hash-checked:
 `sha256 87d527cc1f6ae49039b2201e4ae14070fc3593d8f0e4ee7531a921431d7a5c8a`. Merged in #417 (f3e99a4d).
 <!-- ── end db/177 ── -->
+<!-- ── db/178: platform controls, slice 1 ── -->
+#### Every switch says why, the platform's log of it, and a grant that ends (db/178)
+
+`db/178_platform_controls_s1.sql` (branch claude/wip-platform-s1, on db/177,
+which is live). docs/design/PLATFORM_CONTROLS.md, slice 1 of §9 (Kameel's
+answers, §1: D3, D4, D19, D21).
+
+- **A reason on every change** (D3, db/90's rule): a trigger on `feature_flag`
+  and on `feature_grant` refuses an insert, or an update that moves anything
+  but `changed_at`/`changed_by`, unless `reason` (a flag) or `note` (a grant)
+  is ten characters or more, trimmed. Off as well as on, a revoke as well as
+  a grant, as the application or as the owner.
+- **The control log** (§6): `control_change`, one row per change, written by
+  trigger: kind, key, school, who, when, the row before and after, the
+  reason. Append-only: the application may read it and nothing else. Read by
+  the platform (`platform.feature.manage` or `platform.tenant.manage`) whole,
+  and by a school's `audit.read` for its own school's rows.
+- **A grant's end date** (D4): `feature_grant.until`. The grant lapses at
+  midnight Johannesburg on that day; `feature_enabled(key, school, person)`,
+  `scorebook_reader_on()` and `family_list_links_on()` each learn the date by
+  needle. Only a grant may have one. Nothing recorded is deleted.
+- **The two lapse notices** (§4.1, §5's words), to the school's office
+  (`school.feature.manage`), kind `system`: fourteen days before, and on the
+  day. `feature_grant_lapse_notices()` writes each once; the API calls it at
+  boot and hourly.
+
+Every flag and grant on the record keeps its row; every grant has no end.
+The fourteen flags written before reasons were kept stay without one until
+their next change. Its proof is db/99 §153; its walk is `smoke-modules`.
+
+To paste:
+
+- **After db/177.** It patches the three functions by needle, each only over
+  the body db/08, db/66 or db/174 left, or its own on a second paste.
+  Anything else fails the paste loudly, changing nothing. Run it as the schema
+  owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. The new column and the triggers take a
+  short lock on `feature_flag` and `feature_grant` (ten-second
+  `lock_timeout`, reset by its last statement); a paste that timed out on its
+  lock is simply run again. No existing row is changed.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  178, and the API refuses to start on a database without it. Between the
+  paste and the new API, the old Modules screen's switches answer 500 (they
+  send no reason); everything else works.
+- It can be pasted again: `ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT
+  EXISTS`, the policy created only when missing, `CREATE OR REPLACE`, and
+  each needle skipped where this file's text is already in place.
+
+Not pasted yet. Hash: `sha256 d7a6a626bf46efeec5c4402193c9d026f8aaf8a9689eef4f57b4c5cc770d7aed`.
+<!-- ── end db/178 ── -->
 
 ### 5 · Cloud Run, the first time
 
