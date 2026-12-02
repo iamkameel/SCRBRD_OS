@@ -186,6 +186,11 @@
 --                                                  reads ask them)
 --   match_squad_not_departed(), player_departed_no_side()
 --                                                  triggers: nobody
+--   match_squad_departure_named_to_caller(uuid,text,uuid),
+--   player_leave_guardians(uuid), player_scoring_now(uuid),
+--   player_leave_roles(uuid), player_school_signin_yes(uuid)
+--                                                  internal: nobody (the
+--                                                  trigger and the doors)
 -- And none to PUBLIC, nor to a managed host's anon, authenticated or
 -- service_role (db/157).
 --

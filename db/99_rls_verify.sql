@@ -21924,6 +21924,14 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION _v180_put(p_match uuid, p_boy uuid, p_no int) RETURNS void AS $$
   INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES (p_match, p_boy, 'home', p_no)
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Is he on a fixture's sheet, not withdrawn, past row security?
+CREATE OR REPLACE FUNCTION _v180_on_sheet(p_match uuid, p_boy uuid) RETURNS boolean AS $$
+  SELECT coalesce((SELECT NOT q.withdrawn FROM match_squad q WHERE q.match_id = p_match AND q.player_id = p_boy), false)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Does a school's yes for his own sign-in stand, past privilege?
+CREATE OR REPLACE FUNCTION _v180_school_yes_stands(p_boy uuid) RETURNS boolean AS $$
+  SELECT player_school_signin_yes(p_boy)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A person's live roles, past row security: "role[:side]" in order.
 CREATE OR REPLACE FUNCTION _v180_roles(p_person uuid) RETURNS text AS $$
   SELECT coalesce(string_agg(a.role || coalesce(':' || a.team_code, ''), ',' ORDER BY a.role, a.team_code), '')
@@ -22063,8 +22071,10 @@ BEGIN
     PERFORM _v180_put(fm, (z->>'b2')::uuid, 5);
     was := _v180_record(z);
     PERFORM _as((z->>'office')::uuid);
-    PERFORM _assert(player_leave_preview(b) = jsonb_build_object('roles', jsonb_build_array(jsonb_build_object('role', 'player', 'team', 'U15A', 'words', role_words('player'))),
-                                                                 'scoringNow', false, 'publicNameTick', 'ok', 'signinYesEnds', false),
+    PERFORM _assert(player_leave_preview(b) - 'signinYesEnds'
+                      = jsonb_build_object('roles', jsonb_build_array(jsonb_build_object('role', 'player', 'team', 'U15A', 'words', role_words('player'))),
+                                           'scoringNow', false, 'publicNameTick', 'ok')
+                    AND (player_leave_preview(b)->>'signinYesEnds')::boolean = _v180_school_yes_stands(b),
                     format('§155 (leave): the sheet''s preview reads %s', player_leave_preview(b)));
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, '  Family relocating to Durban; fees settled  ', false);
     PERFORM _assert(r.ok AND r.departure_id IS NOT NULL, format('§155 (leave): the office answers %s', r.reason));
@@ -22144,7 +22154,7 @@ BEGIN
     -- Yesterday's match, played after the day he left: not withdrawn, and
     -- his coach may still correct the sheet (the batting order), and save
     -- the whole sheet again (the squad route withdraws, then re-picks).
-    PERFORM _assert((SELECT NOT q.withdrawn FROM match_squad q WHERE q.match_id = fm AND q.player_id = b),
+    PERFORM _assert(_v180_on_sheet(fm, b),
                     '§155 (leave, 6): the leaving took him off a sheet of a match already played');
     PERFORM _as((z->>'coach')::uuid);
     got := _v180_try(format('UPDATE match_squad SET batting_no = 6 WHERE match_id = %L AND player_id = %L', fm, b));
@@ -55841,15 +55851,21 @@ $m130$;
   -- └── db/179 (section 154) ─────────────────────────────────────────
   RAISE NOTICE '%', pg_temp._v_section('§155 A pupil leaving the school, and coming back');
   -- ┌── db/180 (section 155) ─────────────────────────────────────────
-  -- ── 155. A pupil leaving and returning (db/180; ACCOUNT_LIFECYCLE §3, D6–D8, D10, Q4, Q9; slice 4) ──
+  -- ── 155. A pupil leaving and returning (db/180; ACCOUNT_LIFECYCLE §3, D6–D8, D10, Q4, Q9; slice 4; Kameel's K1–K4 of 2 Dec 2026) ──
   -- Each case stages its own boy, family and staff as the owner and runs as
   -- scrbrd_app (_v180_case, an invoker) under each person's session. Labels:
   --   (who)     nobody signed in, his coach, his mother, the DSO, the boy,
-  --             the principal, the physio, another side's coach and another
-  --             school's office are refused not_permitted, leaving and
-  --             returning, and nothing is written; an unknown id answers the
-  --             same; the sports administrator (player.profile.manage, no
-  --             user.role.assign) records it, and the role's ending is his
+  --             the principal, the physio, another side's coach, another
+  --             school's office, the superadmin, a school administrator
+  --             under a support session and one who also holds a
+  --             platform-wide role are refused not_permitted, leaving and
+  --             returning, see no preview, and nothing is written; an
+  --             unknown id answers the same; the sports administrator
+  --             (player.profile.manage, no user.role.assign) records it, is
+  --             not offered the public-pages tick, and the role's ending is
+  --             his and names the day, not the kind; afterwards the three
+  --             who are not the office read no departure, note or standing,
+  --             and none of his skills, targets, conduct or load
   --   (dates)   in the future, 31 days back, no day, an unknown or missing
   --             kind, a transfer with no school, a school with another kind,
   --             a transfer to his own school or to no school, a 301-character
@@ -55857,18 +55873,23 @@ $m130$;
   --             a day before the side he joined are each refused by name and
   --             write nothing; thirty days back to Westville with 300
   --             characters is taken ('transferred'); a second is already_left
-  --   (leave)   D7 step by step: memberships closed on the day and his
-  --             mother's link dated to his eighteenth birthday (db/62); no
-  --             side, his school kept; the row, the note trimmed; his
-  --             `player` role ended with db/77's row and notice, selfaccess
-  --             kept; off the next sheet, the past sheet and his team-mate
-  --             untouched; his seat void, his mother told in one fact, the
-  --             driver told; his mother's notice and his side's staff's, no
-  --             kind and no note, read by her and his coach and nobody else;
-  --             the ball log and the past sheet byte for byte; selection
-  --             refused by name (23514, player_departed), by the owner and
-  --             by his old coach, on a fixture after the day; the past sheet
-  --             still takes him; the move route refused. Q9: after, his
+  --   (leave)   the sheet's preview (his player role, no live match, the
+  --             tick offered, no school's yes); D7 step by step: memberships
+  --             closed on the day and his mother's link dated to his
+  --             eighteenth birthday (db/62); no side, his school kept; the
+  --             row, the note trimmed; his `player` role ended with db/77's
+  --             row and notice, selfaccess kept; off the next sheet, the past
+  --             sheet, yesterday's played sheet and his team-mate untouched;
+  --             his seat void, his mother told in one fact, the driver told;
+  --             his mother's notice and his side's staff's (naming the
+  --             fixture he came off), no kind and no note, read by her and his
+  --             coach and nobody else; the ball log and the past sheet byte
+  --             for byte; selection refused by name (23514, player_departed),
+  --             by the owner and by his old coach, on a fixture after the
+  --             day; the past sheet still takes him; his coach corrects,
+  --             clears and saves again yesterday's played sheet; another
+  --             side's coach is refused as the policy refuses him (42501),
+  --             never told his name; the move route refused. Q9: after, his
   --             coach, the principal and the physio read nothing of his
   --             injury, note, score, target, conduct or load; the office all;
   --             his mother as before (his own reads are (adult)'s: under
@@ -55883,16 +55904,38 @@ $m130$;
   --             today, his mother's link open again, a new `player` row at
   --             his side (the old one stays ended), his coach reading him,
   --             selection taking him; a second return refused; he may leave
-  --             again (a second row)
-  --   (adult)   a boy of eighteen at school: his mother's link ends the day
-  --             he leaves; the tick records her "no" on the departure form,
-  --             dated, while he is still at school; her notice reaches her
-  --             after her link has ended; his standing is his, not hers;
-  --             his selfaccess reads his own record, his old coach none
+  --             again (a second row), today, and a fixture later today is
+  --             refused (the day he left counts)
+  --   (adult)   a boy of eighteen at school: the tick is not offered and is
+  --             refused (public_name_off_not_possible), writing nothing; his
+  --             mother's link ends the day he leaves; nothing is recorded as
+  --             taken off public pages; her notice reaches her after her link
+  --             has ended; his standing is his, not hers; his selfaccess
+  --             reads his own record, his old coach none
+  --   (between) a boy taken off his side with no departure is still a pupil:
+  --             the principal reads his notes and conduct, the physio his
+  --             load (only injury keeps db/116's cut)
+  --   (signin)  a minor on no side, and one on a side, on the school's yes:
+  --             leaving ends it for both; a return dated the day he left
+  --             does not bring it back, and a new yes does; the tick for a
+  --             boy with no guardian is refused
+  --   (quiet)   the office ticks that it tells his parents itself: the row
+  --             says so, his mother is sent nothing about the leaving, his
+  --             seat's withdrawal says no more than that, his side's staff
+  --             are still told
+  --   (reappoint) a return gives `player` back to no account disabled since,
+  --             and to none found since not to be him
+  --   (roles)   the sheet lists his player and scorer roles and that he is
+  --             scoring a live match; the leaving waits (scoring_now) and
+  --             writes nothing; once the match is over every role but his
+  --             own record ends, each with db/77's row; a return gives back
+  --             `player` alone
   --   (grants)  the table's row security and column grant (no note), no
-  --             write; the doors the application's, the triggers nobody's,
-  --             every definer pinned, nothing to PUBLIC or a managed host's
-  --             roles; the seven restrictive cuts; the refusal fires second
+  --             write; the doors the application's, the internals and
+  --             triggers nobody's, every definer pinned, nothing to PUBLIC or
+  --             a managed host's roles; the seven restrictive cuts; the
+  --             refusal fires second; the trigger takes his row's key-share
+  --             lock before it reads the departure
   -- Broken by hand (2 Dec 2026), each went red for its own reason:
   --   the squad trigger answering NEW whatever        → (leave, 6) red: selecting him answers ok
   --   the cut's exception without reader_linked_to()  → (leave, Q9) red: his mother reads injury:0
@@ -55902,6 +55945,13 @@ $m130$;
   --   the sheets left as they were                    → (leave, 6) red: the next sheet still names him
   --   the departure read under audit.read as well     → (leave, reads) red: the principal reads 1 row
   --   the role end finding none of his accounts       → (who) red: no role ending is written
+  -- And for Kameel's K1-K4 of 2 Dec 2026, each put back as it was before:
+  --   the office as app_can() alone                   → (who) red: the superadmin's leaving answers ok
+  --   the trigger on every UPDATE, "after" the day    → (leave, 6) red: correcting a played sheet answers 23514
+  --   the trigger's words to anybody                  → (leave, 6) red: another side's coach answers 23514
+  --   "has left" as every membership closed too       → (between) red: the principal reads conduct:0
+  --   no school's yes found to close                  → (signin) red: the sheet does not say his yes ends
+  --   only the `player` role ended, no live match     → (roles) red: the preview lists player alone
   PERFORM _v180_case('who');
   PERFORM _v180_case('dates');
   PERFORM _v180_case('leave');
