@@ -194,7 +194,7 @@ BEGIN
      OR to_regprocedure('auth_identity_sign_in(text,text,text,text)') IS NULL
      OR NOT EXISTS (SELECT 1 FROM role_capability WHERE role = 'unionselector')
      OR NOT EXISTS (SELECT 1 FROM role_capability WHERE role = 'fitness') THEN
-    RAISE EXCEPTION 'This database is behind main (db/81, db/85, db/110 or db/124 is missing). Paste the paste kit first. Nothing was changed.';
+    RAISE EXCEPTION 'This database is behind main (db/81, db/85, db/124 or the fitness role is missing). Paste the paste kit first. Nothing was changed.';
   END IF;
 
   -- The first cast (tools/demo-cast.mjs): each person this file acts as, live.

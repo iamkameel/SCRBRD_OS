@@ -312,11 +312,14 @@ async function cast2Check() {
   ok(`sportsadmin.wes sees every WES v KEA fixture (${sm.length} of ${all})`, sm.length === all);
   for (const [e, r] of [["finance.wes", "users"], ["sponsorship.wes", "sponsorships"], ["analyst.wes", "matches"],
                         ["fitness.wes", "workload"], ["facilities.wes", "grounds"], ["media.wes", "news"],
-                        ["spectator.wes", "matches"], ["spectator", "matches"], ["scout.wes", "scouting_candidates"],
-                        ["selector.kzn", "passport_union_list"]]) {
+                        ["spectator.wes", "matches"], ["spectator", "matches"], ["scout.wes", "scouting_candidates"]]) {
     const x = await read(who[e], r);
     ok(`${e}: /api/read/${r} answers (${x.status}, ${x.rows.length} rows)`, x.status === 200, x.status);
   }
+  // The selector's screen opens on the institutions he reads at: his union, and no school.
+  const orgs = await read(who["selector.kzn"], "passport_union_orgs");
+  ok(`selector.kzn: /api/read/passport_union_orgs names his union and nothing else (${orgs.status}, ${orgs.rows.map((r) => r.kind).join(", ")})`,
+     orgs.status === 200 && orgs.rows.length === 1 && orgs.rows[0].org_id === union && orgs.rows[0].kind === "union");
   for (const e of ["spectator.wes", "spectator", "selector.kzn", "finance.wes", "sponsorship.wes", "facilities.wes", "scout.wes"]) {
     const x = await read(who[e], "players");
     ok(`${e} reads no boy's row (${x.status}, ${x.rows.length})`, x.rows.length === 0);
