@@ -3215,6 +3215,67 @@ Hash: `sha256 fb389d830f946067479b425aca107581a1555366230a3f25c7506b0c2887ce84`.
 
 Pasted on the demo and production, 2 Dec 2026, from 3114a806. Hash-checked: `sha256 fb389d83…`. `platform_control.public_pages` reads `on` on both. Merged in #424 (9c2ec156).
 <!-- ── end db/179 ── -->
+<!-- ── db/182: the umpire confirms the result; the director of sport acknowledges it ── -->
+#### The umpire confirms the result; the director of sport acknowledges it (db/182)
+
+`db/182_results_umpire_confirms.sql` (branch claude/wip-results-umpire). Kameel's
+decision of 2 Dec 2026 on who confirms a result (OFFICIAL_RESULT.md, "Decided
+2 Dec 2026 (Kameel)"). **Not pasted yet.**
+
+- **The umpire confirms.** `match_umpire_is(match, person)`: the one
+  definition of "this account is the fixture's appointed umpire" (a
+  `match_official` umpire duty naming the account, not withdrawn or
+  suspended, and a live `official` assignment reaching the fixture, the
+  duty's linked one where it has one). db/183 (the check book) reads it too;
+  so does its companion `match_umpire_also(match, person)` ("also coach of
+  Westville Boys' High U15A", staff only). The umpire confirms through
+  `POST /api/matches/:id/confirm` (`confirmed_as = 'umpire'`), never as a hand
+  on the log; the result is not official yet and nothing is said to the sides.
+  A coach who is the appointed umpire may confirm; the record says so beside
+  his name; db/107's conflict flag stays a flag.
+- **The director acknowledges or queries.** `POST /api/matches/:id/acknowledge`
+  (`match_result_acknowledge()`): the home school's director of sport or
+  principal for a friendly, the organiser for a competition. Official from
+  then, and both sides told. A query is db/114's dispute; the other appointed
+  umpire may query too. With no umpire on SCRBRD the director's confirm works
+  as before (confirm and acknowledge in one). A correction lapses both.
+- **48 hours.** `match_completion` keeps when each match was finished
+  (stamped by trigger; backfilled at the paste from the finish on the scoring
+  audit, else the last ball, else the start). A result finished 48 hours ago,
+  not official and not under review, reads **Pending** to staff; the public
+  keeps Provisional. **At the paste, every finished result of the last 180
+  days that is not official is Pending at once**, and each director is
+  reminded of them at the API's first sweep.
+- **The reminder.** `result_ack_reminders()`, called by the API at boot and
+  hourly (`services/api/notify/result-ack-sweep.mjs`): one `fixture` notice
+  (medium, by recipient) per acknowledger with results outstanding, at the
+  first sweep after one turns pending and then at the first sweep at or after
+  08:00 Johannesburg each day, never two in a day, naming fixtures by their
+  sides and date and no child; taken back when none is outstanding.
+
+Its proof is db/99 §157; its walks are `smoke-official` (groups G and H) and
+the Match Centre browser walk (its db/182 group); its unit suites are
+`official` (the words and the rows) and `result-ack-sweep`.
+
+To paste:
+
+- **After db/179, which its guard requires** (and db/114 and db/34, which it
+  amends). Run it as the schema owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. It takes short locks on `match` (a new
+  trigger) and `match_result_confirmation` (new columns and CHECKs; ten-second
+  `lock_timeout`; a paste that timed out is simply run again). No existing
+  confirmation changes meaning: none is an umpire's.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  182, and the API refuses to start on a database without it. db/180 and
+  db/181 are on other branches; this file needs neither.
+- It can be pasted again: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT
+  EXISTS`, each CHECK dropped and made again, `CREATE OR REPLACE`, the two
+  reads dropped and made again with their grants, the backfill `ON CONFLICT DO
+  NOTHING`.
+
+Hash: `sha256 HASH182`.
+<!-- ── end db/182 ── -->
 
 ### 5 · Cloud Run, the first time
 
