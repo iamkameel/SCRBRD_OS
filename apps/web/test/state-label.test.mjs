@@ -39,8 +39,10 @@ const plain = (w) => typeof w === "string" && /\s/.test(w) && !/_/.test(w);
 
 group("Each state says its words");
 {
-  ok("six kinds: the brief's three, then the result's three (D12)",
-     STATE_KINDS.join(",") === "demo,practice,pilot,readonly,provisional,review,official", STATE_KINDS.join(","));
+  ok("the brief's kinds, then the result's three (D12), then the staff's Pending (db/182, Kameel 2 Dec)",
+     STATE_KINDS.join(",") === "demo,practice,pilot,readonly,provisional,review,official,pending", STATE_KINDS.join(","));
+  ok("Pending is its own word, beside an icon", STATE_WORDS.pending === "Pending"
+     && /<svg/.test(renderToStaticMarkup(h(StateLabel, { kind: "pending", why: "awaiting the director's confirmation" }))));
   ok("the result's words are D11's", STATE_WORDS.provisional === "Provisional" && STATE_WORDS.review === "Under review"
      && STATE_WORDS.official === "Official result");
   const demo = renderToStaticMarkup(h(StateLabel, { kind: "demo" }));
@@ -58,7 +60,7 @@ group("Each state says its words");
   ok("a kind nobody knows draws nothing, not a guess", renderToStaticMarkup(h(StateLabel, { kind: "verified" })) === "" && renderToStaticMarkup(h(StateLabel, {})) === "");
   const pub = read("../src/public/PublicMatch.jsx");
   ok("the public page draws provisional or official, and never Under review (Q3)",
-     /<StateLabel/.test(pub) && !/kind="review"|"review"/.test(pub) && /publicOfficial\(/.test(pub));
+     /<StateLabel/.test(pub) && !/kind="review"|"review"/.test(pub) && !/"pending"/.test(pub) && /publicOfficial\(/.test(pub));
 }
 
 group("The reason follows the words");
