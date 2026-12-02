@@ -41,6 +41,14 @@
  *      facts only — no ground, no name — noindex and max-age=10, the same
  *      bytes for a staff token; it stays on the other school's own listing
  *      and leaves when nobody who lists has published it.
+ *  10. The platform's switches (PLATFORM_CONTROLS §4.4, db/179): the public
+ *      pages switched off in the app answer 404 and one line on the next
+ *      request, here and on a second server (db/179's notification), with
+ *      no restart; PUBLIC_PAGES stays the outer gate; only the platform
+ *      switches, with a reason of ten or more. A hold takes a listed school
+ *      off the home page on the next request; the school's "on" answers
+ *      held_by_platform and it reads "held", never who or why; the platform
+ *      cannot list it; lifting gives back the school's own choice.
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-public.mjs
@@ -53,8 +61,8 @@ import { deriveCommentary } from "@scrbrd/scoring";
 import { foldable } from "../apps/web/src/public/publicLog.js";
 import { RATE } from "../services/api/public/public-api.mjs";
 
-const PORT = port(8846), OFF_PORT = port(8847);
-const BASE = `http://127.0.0.1:${PORT}`, OFF = `http://127.0.0.1:${OFF_PORT}`;
+const PORT = port(8846), OFF_PORT = port(8847), TWO_PORT = port(8848);
+const BASE = `http://127.0.0.1:${PORT}`, OFF = `http://127.0.0.1:${OFF_PORT}`, TWO = `http://127.0.0.1:${TWO_PORT}`;
 const SEEDED = "77777777-0000-0000-0000-000000000004";   // the seed's scored fixture (96 balls)
 const MISSING = "77777777-0000-0000-0000-0000000fffff";
 
@@ -68,6 +76,9 @@ const servers = [
   spawn(process.execPath, ["services/api/server.mjs"], { env: env({ PORT: String(PORT), PUBLIC_PAGES: "on",
     PUBLIC_PSEUDONYM_SECRET: "smoke-public-pseudonyms-0123456789abcdef", PUBLIC_TRUST_PROXY_HOPS: "1" }), stdio: ["ignore", "pipe", "pipe"] }),
   spawn(process.execPath, ["services/api/server.mjs"], { env: env({ PORT: String(OFF_PORT), PUBLIC_PAGES: "" }), stdio: ["ignore", "pipe", "pipe"] }),
+  // A second server with the pages on: the platform's switch reaches it through db/179's notification (group 10).
+  spawn(process.execPath, ["services/api/server.mjs"], { env: env({ PORT: String(TWO_PORT), PUBLIC_PAGES: "on",
+    PUBLIC_PSEUDONYM_SECRET: "smoke-public-pseudonyms-0123456789abcdef", PUBLIC_TRUST_PROXY_HOPS: "1" }), stdio: ["ignore", "pipe", "pipe"] }),
 ];
 const serverErr = [];
 for (const s of servers) s.stderr.on("data", (d) => serverErr.push(d.toString()));
@@ -196,7 +207,7 @@ const squadLabels = (/** @type {any} */ l, innings = 0) => {
 };
 
 try {
-  for (const base of [BASE, OFF]) {
+  for (const base of [BASE, OFF, TWO]) {
     for (let i = 0; i < 80; i++) {
       try { const r = await fetch(`${base}/api/health`); if ((await r.json()).db === "ok") break; } catch { /* not up */ }
       await new Promise((r) => setTimeout(r, 250));
@@ -521,6 +532,120 @@ try {
     ok("...and it is gone on the next request: nobody who lists has published it", !(await liveIds()).includes(today));
     await listing(WES, wesToken, false);
     await publish(today, "home", false, sarahToken);
+  }
+
+  group("10. The platform's switches: the public pages in the app, and a school's hold (PLATFORM_CONTROLS §4.4, db/179)");
+  {
+    const platformToken = await login("platform@example.invalid");   // platformadmin, no school
+    const ownerToken = await login("owner@example.invalid");         // superadmin
+    const call = async (/** @type {string} */ base, /** @type {string} */ path, /** @type {string} */ token, /** @type {any} */ body = undefined) => {
+      const r = await fetch(`${base}${path}`, body === undefined ? { headers: { authorization: `Bearer ${token}` } }
+        : { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+      let json = null;
+      try { json = await r.json(); } catch { /* no body */ }
+      return { status: r.status, json };
+    };
+    const NOT_AVAILABLE = JSON.stringify({ error: "not_available" });
+
+    // The switch: who reads it, who may move it.
+    ok("a coach cannot read the switch: the one not found", (await call(BASE, "/api/platform/public-pages", coachToken)).status === 404);
+    ok("...nor Hilton's director of sport", (await call(BASE, "/api/platform/public-pages", sarahToken)).status === 404);
+    const first = await call(BASE, "/api/platform/public-pages", platformToken);
+    ok("the platform reads it: on, PUBLIC_PAGES on, served", first.status === 200 && first.json?.on === true && first.json?.variable === true
+       && first.json?.serving === true, JSON.stringify(first.json));
+    const offRead = await call(OFF, "/api/platform/public-pages", platformToken);
+    ok("on a server without PUBLIC_PAGES: on in the app, and not served (the variable is the outer gate)",
+       offRead.json?.on === true && offRead.json?.variable === false && offRead.json?.serving === false, JSON.stringify(offRead.json));
+    ok("...and its public paths stay the one not-found", (await get("/api/public/live", { base: OFF })).body === JSON.stringify({ error: "not_found" }));
+    const health0 = await (await fetch(`${BASE}/api/health`)).json();
+    ok("health: public on, the in-app switch on", health0.public === "on" && health0.public_switch === "on", JSON.stringify([health0.public, health0.public_switch]));
+    ok("a coach cannot switch the pages off", (await call(BASE, "/api/platform/public-pages", coachToken, { on: false, reason: "A coach tries this." })).status === 403);
+    const short = await call(BASE, "/api/platform/public-pages", platformToken, { on: false, reason: "too short" });
+    ok("the platform with a nine-character reason: refused, reason_required", short.status === 422 && short.json?.error === "reason_required", JSON.stringify(short.json));
+    ok("...and the pages are still served", (await get("/api/public/live")).status === 200);
+    ok("...the shell too", (await get(`/live/${pub}`)).status === 200);
+
+    // The second server holds "on" for five seconds from here: its next answer after the switch is the notification's.
+    ok("the second server serves the pages", (await get("/api/public/live", { base: TWO })).status === 200);
+
+    const off = await call(BASE, "/api/platform/public-pages", platformToken, { on: false, reason: "Smoke walk: pages off." });
+    ok("the platform switches the pages off, with a reason", off.status === 200 && off.json?.on === false && off.json?.serving === false, JSON.stringify(off.json));
+    const live = await get("/api/public/live"), match = await get(`/api/public/matches/${pub}`), shell = await get(`/live/${pub}`),
+      display = await get(`/display/${pub}`), missing = await get(`/api/public/matches/${MISSING}`);
+    ok("the next request, no restart: every public path is 404 with the one line",
+       [live, match, missing].every((a) => a.status === 404 && a.body === NOT_AVAILABLE), [live, match, missing].map((a) => `${a.status} ${a.body}`).join(" | "));
+    ok("...a published fixture reads exactly like one that does not exist", match.body === missing.body);
+    ok("...the shells, the pavilion screen's too: 404, \"Not available right now.\", and nothing else",
+       [shell, display].every((a) => a.status === 404 && /Not available right now\./.test(a.body) && !/not be public|link may be wrong/.test(a.body)),
+       [shell, display].map((a) => a.status).join());
+    ok("...no-store and noindex", live.headers["cache-control"] === "no-store" && /noindex/.test(live.headers["x-robots-tag"] ?? ""));
+    let two = { status: 0, body: "" };
+    for (let i = 0; i < 20; i++) {
+      two = await get("/api/public/live", { base: TWO });
+      if (two.body === NOT_AVAILABLE) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    ok("the second server is off too, by the notification, inside its five seconds", two.status === 404 && two.body === NOT_AVAILABLE, `${two.status} ${two.body}`);
+    const health1 = await (await fetch(`${BASE}/api/health`)).json();
+    ok("health: PUBLIC_PAGES still on, the in-app switch off", health1.public === "on" && health1.public_switch === "off", JSON.stringify([health1.public, health1.public_switch]));
+    const after = await call(BASE, "/api/platform/public-pages", ownerToken);
+    ok("the owner reads who switched it (a role, never a name), when and why",
+       after.json?.on === false && after.json?.changedByRole === "platformadmin" && after.json?.mine === false
+       && after.json?.reason === "Smoke walk: pages off." && typeof after.json?.changedAt === "string"
+       && !/Platform|example\.invalid|88888888/.test(JSON.stringify({ ...after.json, reason: "" })), JSON.stringify(after.json));
+    const again = await call(BASE, "/api/platform/public-pages", platformToken, { on: false, reason: "Smoke walk: off again." });
+    ok("switching off what is off: nothing changed", again.status === 200 && again.json?.unchanged === true);
+    const back = await call(BASE, "/api/platform/public-pages", ownerToken, { on: true, reason: "Smoke walk: pages back on." });
+    ok("the owner switches them back on", back.status === 200 && back.json?.serving === true, JSON.stringify(back.json));
+    ok("...served on the next request", (await get("/api/public/live")).status === 200 && (await get(`/live/${pub}`)).status === 200);
+    let twoBack = { status: 0, body: "" };
+    for (let i = 0; i < 20; i++) {
+      twoBack = await get("/api/public/live", { base: TWO });
+      if (twoBack.status === 200) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    ok("...and on the second server", twoBack.status === 200, `${twoBack.status} ${twoBack.body}`);
+
+    // The hold: a school's listing, held off the home page by the platform.
+    const [{ id: holdGround }] = await q(
+      `insert into ground (school_id, name, surface) values ($1, 'Sherwood Hold Ground', 'grass') returning id`, [HIL]);
+    const [{ id: held }] = await q(
+      `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
+       values ($1, '2XI', 'Verify Hold Visitors 2XI', $2,
+               (sa_today()::timestamp + interval '13 hours') at time zone 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+       returning id`, [HIL, holdGround]);
+    const liveIds = async () => (/** @type {any[]} */ (JSON.parse((await get("/api/public/live")).body).fixtures ?? [])).map((f) => f.id);
+    ok("Hilton publishes the fixture and lists itself", (await publish(held, "home", true, sarahToken)) === 200
+       && (await call(BASE, `/api/schools/${HIL}/listing`, sarahToken, { listed: true })).status === 200);
+    ok("...and it is on the home page", (await liveIds()).includes(held));
+    const ownerList = await call(BASE, `/api/schools/${HIL}/listing`, ownerToken, { listed: true });
+    ok("the owner's key cannot list a school: platform_holds_only", ownerList.status === 403 && ownerList.json?.error === "platform_holds_only", JSON.stringify(ownerList));
+    const ownerUnlist = await call(BASE, `/api/schools/${HIL}/listing`, ownerToken, { listed: false });
+    ok("...nor overwrite its choice the other way", ownerUnlist.status === 403 && ownerUnlist.json?.error === "platform_holds_only");
+    const ownerView = await call(BASE, `/api/schools/${HIL}/listing`, ownerToken);
+    ok("...and reads the school's switch as not his to move", ownerView.json?.mayChange === false && ownerView.json?.platform === true, JSON.stringify(ownerView.json));
+    ok("Hilton's director of sport cannot hold her own school", (await call(BASE, `/api/schools/${HIL}/listing/hold`, sarahToken, { held: true, reason: "She tries to hold it." })).status === 403);
+    const hshort = await call(BASE, `/api/schools/${HIL}/listing/hold`, platformToken, { held: true, reason: "short" });
+    ok("the platform without a reason: reason_required", hshort.status === 422 && hshort.json?.error === "reason_required");
+    const hold = await call(BASE, `/api/schools/${HIL}/listing/hold`, platformToken, { held: true, reason: "Smoke walk: held off." });
+    ok("the platform holds Hilton off the home page", hold.status === 200 && hold.json?.held === true, JSON.stringify(hold.json));
+    ok("...gone from the home page on the next request", !(await liveIds()).includes(held));
+    ok("...the fixture's own link still served (a hold is the listing, not the publication)", (await get(`/api/public/matches/${held}`)).status === 200);
+    const sees = await call(BASE, `/api/schools/${HIL}/listing`, sarahToken);
+    ok("the school reads: held, its own choice kept, and never who or why", sees.json?.held === true && sees.json?.listed === true
+       && !("reason" in (sees.json ?? {})) && !/Smoke walk|platform@/.test(JSON.stringify(sees.json)), JSON.stringify(sees.json));
+    const relist = await call(BASE, `/api/schools/${HIL}/listing`, sarahToken, { listed: true });
+    ok("the school's \"on\" answers held_by_platform", relist.status === 409 && relist.json?.error === "held_by_platform", JSON.stringify(relist));
+    const holds = await call(BASE, "/api/platform/listing-holds", platformToken);
+    const hil = holds.json?.schools?.find((/** @type {any} */ x) => x.schoolId === HIL);
+    ok("the platform reads every school: Hilton held, with its reason and a role",
+       hil?.held === true && hil?.listed === true && hil?.reason === "Smoke walk: held off." && hil?.heldByRole === "platformadmin" && hil?.mine === true, JSON.stringify(hil));
+    ok("...the school cannot read that list", (await call(BASE, "/api/platform/listing-holds", sarahToken)).status === 404);
+    const lift = await call(BASE, `/api/schools/${HIL}/listing/hold`, ownerToken, { held: false, reason: "Smoke walk: lifted." });
+    ok("the owner lifts the hold", lift.status === 200 && lift.json?.held === false);
+    ok("...and the school's own choice stands again: on the home page on the next request", (await liveIds()).includes(held));
+    await call(BASE, `/api/schools/${HIL}/listing`, sarahToken, { listed: false });
+    await publish(held, "home", false, sarahToken);
   }
 
   group("7. The shot and where it went (SCRBRD-139, db/78)");

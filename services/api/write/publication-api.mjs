@@ -5,7 +5,9 @@
  * button's route. Signed in, as the caller: the function checks that he holds
  * broadcast.publish at THAT side's school and team, so the away school's
  * publisher cannot publish the home side, nor the home school's the away
- * (L5, each school speaks for its own children). Nothing here decides who may.
+ * (L5, each school speaks for its own children). A person acting for the
+ * platform (a live platform role, or a support session) is refused either
+ * way, platform_never_publishes (db/179, K1). Nothing here decides who may.
  *
  *   GET  /api/matches/:id/publication   each side's state as this reader may
  *                                       read it (fixture_publication's own
@@ -84,7 +86,9 @@ export function publicationRoutes({ pool, secret, onChange }) {
                   s.school_id is not null as on_platform,
                   s.school_id is not null
                     and app_can('broadcast.publish', s.school_id, s.team_code,
-                                '00000000-0000-0000-0000-000000000000'::uuid, m.id) as may_publish
+                                '00000000-0000-0000-0000-000000000000'::uuid, m.id)
+                    -- K1 (db/179): a person acting for the platform never publishes.
+                    and not app_acts_for_platform() as may_publish
              from match m
              cross join lateral (values ('home', m.school_id, m.team_code),
                                         ('away', m.away_school_id, m.away_team_code)) as s(side, school_id, team_code)
@@ -115,7 +119,8 @@ export function publicationRoutes({ pool, secret, onChange }) {
         const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
           `select ok, reason from fixture_publish($1, $2, $3)`, [req.params.id, side, published])).rows[0]);
         if (!r?.ok) {
-          const status = r?.reason === "not_permitted" ? 403 : r?.reason === "no_such_fixture" ? 404 : 422;
+          const status = r?.reason === "not_permitted" || r?.reason === "platform_never_publishes" ? 403
+            : r?.reason === "no_such_fixture" ? 404 : 422;
           return res.status(status).json({ error: r?.reason ?? "refused" });
         }
         // Committed (runAsPrincipal has returned): drop the public entry now,

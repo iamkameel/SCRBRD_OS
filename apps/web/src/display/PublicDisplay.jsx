@@ -67,6 +67,8 @@ export function PublicDisplay({ matchId }) {
   }, [sleeping, story?.match.status]);
 
   if (data.loading) return <Quiet testid="display-loading">Loading the match…</Quiet>;
+  // The platform switched the public pages off in the app (§5): one line, no reason; it comes back by itself.
+  if (data.off) return <Quiet testid="display-off">Not available right now.</Quiet>;
   if (data.missing) return <Quiet testid="display-missing">This page is not available. The link may be wrong, or the match may not be public.</Quiet>;
   if (!story) return <Quiet testid="display-error">The display could not reach the match{data.error === "busy" ? " — too many requests; it will try again" : ""}.</Quiet>;
   const stale = story.match.status === "live" && !sleeping && data.okAt != null && now - data.okAt > STALE_AFTER_MS;

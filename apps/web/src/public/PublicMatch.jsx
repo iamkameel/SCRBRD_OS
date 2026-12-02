@@ -15,7 +15,7 @@ import { Panel, Quiet } from "../views/matchcentre/bits.jsx";
 import { RevisionBanner } from "../views/matchcentre/banners.jsx";
 import { liveRefreshMs, soonRefreshMs, useAnnouncement, useMoments, useTicker } from "../views/matchcentre/live.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
-import { publicStory, read, readPar, samePeople } from "./reads.js";
+import { publicStory, read, readPar, samePeople, switchedOff } from "./reads.js";
 import { dottedNames } from "./publicLog.js";
 import { LOW_LIVE_FACTOR, LOW_SOON_FACTOR, useLowData } from "./lowData.js";
 import { publicOfficial } from "../lib/official.js";
@@ -149,7 +149,9 @@ function usePublicMatch(matchId, low = false) {
       } catch (e) {
         if (cancelled) return;
         // Not found is one answer: unpublished and no such fixture read alike.
-        if (e.status === 404) setState((s) => ({ ...s, loading: false, missing: true, error: null }));
+        // Switched off in the app (PLATFORM_CONTROLS §5): the one line, nothing more.
+        if (switchedOff(e)) setState((s) => ({ ...s, loading: false, missing: true, off: true, error: null }));
+        else if (e.status === 404) setState((s) => ({ ...s, loading: false, missing: true, off: false, error: null }));
         else setState((s) => ({ ...s, loading: false, refreshing: false, error: e.status === 429 ? "busy" : "unreachable" }));
       }
     })();
@@ -329,7 +331,9 @@ export function PublicMatch({ matchId, view }) {
   if (data.loading && !gaveUp) return <Frame low={low.on}><BoardSkeleton/></Frame>;
   if (data.missing) return (
     <Frame low={low.on}>
-      <PublicNotice testid="public-missing" sentence="This page is not available. The link may be wrong, or the match may not be public."/>
+      {data.off
+        ? <PublicNotice testid="public-not-available" sentence="Not available right now."/>
+        : <PublicNotice testid="public-missing" sentence="This page is not available. The link may be wrong, or the match may not be public."/>}
     </Frame>
   );
   if (!match) return (

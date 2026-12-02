@@ -168,5 +168,6 @@
   "175_terms_gate.sql",
   "176_signin_and_dob_followups.sql",
   "177_feb29_birthdays.sql",
-  "178_platform_controls_s1.sql"
+  "178_platform_controls_s1.sql",
+  "179_public_pages_in_app.sql"
 ]

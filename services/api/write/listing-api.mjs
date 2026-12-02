@@ -7,12 +7,22 @@
  * holder — the director of sport, the office), as the names-off switch does.
  * Nothing here decides who may.
  *
- *   GET  /api/schools/:id/listing   { schoolId, listed, setAt, mayChange } for
- *                                   a broadcast.publish holder at the school
- *                                   (any side of it); 404 for anybody else,
- *                                   the same as for a school that does not
+ *   GET  /api/schools/:id/listing   { schoolId, listed, setAt, mayChange, held,
+ *                                   platform } for a broadcast.publish holder at
+ *                                   the school (any side of it); 404 for anybody
+ *                                   else, the same as for a school that does not
  *                                   exist
  *   POST /api/schools/:id/listing   { listed: bool }
+ *
+ * THE PLATFORM'S HOLD (PLATFORM_CONTROLS §4.4, D17; db/179). `held` says the
+ * platform has taken the school off the home page: never who, never why (§5,
+ * "Held by SCRBRD; ask us."). While held, "on" answers held_by_platform (409).
+ * `platform` says the reader publishes here only through a platform-wide
+ * assignment, or acts for the platform at all (a live platform role or a
+ * support session, app_acts_for_platform(): K1, "a person with a live platform
+ * role never lists or publishes for a school"): public_listing_set() answers
+ * him platform_holds_only (403) either way, since the school's own choice
+ * stays the school's, and `mayChange` is false for him.
  *
  * Off until switched on: a school with no row is not listed (PUBLIC_DATA
  * §1.1). Listed, its fixtures appear on the home page only once it has also
@@ -44,16 +54,28 @@ export function listingRoutes({ pool, secret, onChange }) {
       try {
         const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
           `select app_can('broadcast.publish', s.id, '*'::text, $2::uuid, $2::uuid) as reads,
-                  app_can('broadcast.publish', s.id, null::text, $2::uuid, $2::uuid) as may_change,
-                  l.listed, l.set_at
+                  app_can('broadcast.publish', s.id, null::text, $2::uuid, $2::uuid) as may_publish,
+                  exists (select 1 from role_assignment a
+                           join role_capability rc on rc.role = a.role and rc.capability = 'broadcast.publish'
+                          where a.person_id = app_user_id() and a.active and a.school_id = s.id
+                            and a.team_code is null and a.fixture_id is null
+                            and (a.valid_from is null or a.valid_from <= sa_today())
+                            and (a.valid_until is null or a.valid_until > sa_today())
+                            and (a.expires_at is null or a.expires_at > now())) as at_school,
+                  app_acts_for_platform() as acts_for_platform,
+                  l.listed, l.set_at, l.held_at
              from school s
              left join public_listing l on l.school_id = s.id
             where s.id = $1`, [id, NIL])).rows[0]);
         // The switch is the school's publishers' to see; to anybody else this
         // school's setting is not there at all.
         if (!r?.reads) return res.status(404).json({ error: "not_found" });
+        // A courtesy for the screen: public_listing_set() decides again, with
+        // db/179's whole liveness test.
+        const platform = r.may_publish === true && (r.at_school !== true || r.acts_for_platform === true);
         res.json({ schoolId: id.toLowerCase(), listed: r.listed === true,
-                   setAt: r.set_at ? new Date(r.set_at).toISOString() : null, mayChange: r.may_change === true });
+                   setAt: r.set_at ? new Date(r.set_at).toISOString() : null,
+                   mayChange: r.may_publish === true && !platform, held: r.held_at != null, platform });
       } catch (/** @type {any} */ e) {
         res.status(e.status || 500).json({ error: e.code || e.message });
       }
@@ -67,7 +89,8 @@ export function listingRoutes({ pool, secret, onChange }) {
         const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(
           `select ok, reason from public_listing_set($1, $2)`, [id, listed])).rows[0]);
         if (!r?.ok) {
-          const status = r?.reason === "not_permitted" ? 403 : r?.reason === "no_such_school" ? 404 : 422;
+          const status = r?.reason === "not_permitted" || r?.reason === "platform_holds_only" ? 403
+            : r?.reason === "held_by_platform" ? 409 : r?.reason === "no_such_school" ? 404 : 422;
           return res.status(status).json({ error: r?.reason ?? "refused" });
         }
         // Committed (runAsPrincipal has returned): drop the public cache now,
