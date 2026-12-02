@@ -752,8 +752,8 @@ export const READ_QUERIES = {
    * The pupils who have left the school and not come back (db/180,
    * ACCOUNT_LIFECYCLE D6, §3.6 "the office: … the departure row and
    * 'departed' on his roster line"). Under player_departure's own policy:
-   * the office (player.profile.manage held school-wide) and audit.read at the
-   * school; nobody else reads a row. The office's note comes back to the
+   * the office (player.profile.manage held school-wide); nobody else reads a
+   * row (audit.read neither: READERS Q2). The office's note comes back to the
    * office alone (player_departure_note()), and a read that returns one is
    * logged. The Squad screen's "Left the school" list.
    */

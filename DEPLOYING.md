@@ -3137,6 +3137,58 @@ To paste:
 
 Not pasted yet. Hash: `sha256 d7a6a626bf46efeec5c4402193c9d026f8aaf8a9689eef4f57b4c5cc770d7aed`.
 <!-- ── end db/178 ── -->
+<!-- ── db/180: a pupil leaving and coming back ── -->
+#### A pupil leaving the school, and coming back (db/180)
+
+`db/180_player_leaving.sql` (branch claude/wip-player-leave, on db/178; the
+lead orders it after db/179 at merge). docs/design/ACCOUNT_LIFECYCLE.md §3,
+slice 4 of §12 (D6, D7, D8, D10, Q4, Q9; Kameel, 7 Oct and 2 Dec 2026).
+
+- **The record** (D6): `player_departure`, one row per departure and its
+  return: the day, why (finished, moved, withdrawn, transferred, other), the
+  school on SCRBRD for a transfer, the office's note (300 characters, read
+  back to the office alone), who recorded it. One open departure per boy.
+  Read by the office (`player.profile.manage` school-wide) alone (READERS
+  Q2: not `audit.read`); written by the two doors alone.
+- **`player_leave()`** (D7), the office's, in one transaction: the public
+  pages tick (the office's "no" on the departure form, Q5: off); off the
+  sheets of fixtures after the day; his seats on those fixtures void, the
+  driver and the asker told; his `player` role ended with db/77's row and
+  notice (selfaccess kept); no side, dated the day (his school stays); every
+  membership closed, so db/62 dates his parents' links (a minor's to his
+  eighteenth birthday); the row; his parents told, and his side's staff, with
+  no reason and never the note.
+- **`player_return()`**: the departure closed, his side and membership
+  opened from the day, his `player` role appointed again.
+- **Selection refuses him** for a fixture after the day he left (23514,
+  `player_departed`, "Rohan Pillay left the school on 30 November and cannot
+  be selected."); the move route and the import cannot give him a side.
+- **Q9's cut**: a restrictive read on `development_note`, `player_skill`,
+  `development_target`, `disciplinary_record` and `load_entry`, and beside
+  db/116's on `injury` and `injury_review`: nothing of a boy who has left,
+  but to the office, his live guardians and himself.
+
+No existing row is changed; no boy has a departure. Its proof is db/99 §155;
+its walk is `smoke-roster`.
+
+To paste:
+
+- **After db/178.** It needs db/62, db/70/76, db/77, db/105, db/111, db/112,
+  db/116, db/117, db/128 and db/155, and refuses to run without them. Run it
+  as the schema owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. The new triggers take a short lock on
+  `player` and `match_squad`, the policies on the seven tables and
+  `notification` (ten-second `lock_timeout`, reset by its last statement); a
+  paste that timed out on its lock is simply run again.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  180, and the API refuses to start on a database without it.
+- It can be pasted again: `CREATE TABLE IF NOT EXISTS`, `CREATE OR REPLACE`,
+  each policy created only when missing, the triggers `CREATE OR REPLACE`.
+  Nothing is dropped.
+
+Not pasted yet. Hash: `sha256 PENDING`.
+<!-- ── end db/180 ── -->
 
 ### 5 · Cloud Run, the first time
 

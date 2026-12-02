@@ -21470,14 +21470,14 @@ BEGIN
       got := _v180_reads(b);
       PERFORM _assert(got = r.want, format('§155 (leave, Q9): after, %s reads %s, not %s', r.k, got, r.want));
     END LOOP;
-    -- Who reads the departure: the office (and its note), audit.read at the
-    -- school (no note), nobody else; the note is in no column grant.
+    -- Who reads the departure: the office, and its note; nobody else, not
+    -- audit.read (READERS Q2); the note is in no column grant.
     FOR r IN SELECT * FROM (VALUES
         ('office', 1, 'Family relocating to Durban; fees settled', 'departed'),
         ('dos',    1, 'Family relocating to Durban; fees settled', 'departed'),
-        ('prin',   1, NULL, 'departed'),
-        -- audit.read at the school (§8): the DSO holds it too.
-        ('dso',    1, NULL, 'departed'),
+        -- audit.read reads no departure (READERS Q2 over §8): the principal, the DSO.
+        ('prin',   0, NULL, NULL),
+        ('dso',    0, NULL, NULL),
         ('coach',  0, NULL, NULL),
         ('g',      0, NULL, 'departed'),
         ('u',      0, NULL, 'departed'),
@@ -54930,10 +54930,10 @@ $m130$;
   --             coach, the principal and the physio read nothing of his
   --             injury, note, score, target, conduct or load; the office all;
   --             he his own; his mother as before. The departure: the office
-  --             and the director of sport with the note, the principal and the
-  --             DSO (audit.read) without it, nobody else; the note as a
-  --             column and any write are 42501; his standing to whoever reads
-  --             the row and to his family, nobody else
+  --             and the director of sport with the note; nobody else, the
+  --             principal and the DSO (audit.read, READERS Q2) included; the
+  --             note as a column and any write are 42501; his standing to the
+  --             office and to his family, nobody else
   --   (return)  not_departed before he leaves; a return in the future, before
   --             the day he left, with no day or no side is refused; then the
   --             departure closed, the same row on his side, a membership from

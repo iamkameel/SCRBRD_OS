@@ -26,10 +26,11 @@
 --                           other), notice_ids (the notices it wrote, the
 --                           guardians' door below) and public_name_off (the
 --                           office took his name off public pages with it).
---                           READ (§8 as Q2 of 21 Oct left it): player.profile.
---                           manage held school-wide at the row's school (the
---                           office), or audit.read there. The note is NOT in
---                           the application's column grant: it is read
+--                           READ: player.profile.manage held school-wide at
+--                           the row's school (the office) alone. §8 also
+--                           names audit.read; READERS Q2 (21 Oct) is the
+--                           stricter and governs (§1 below). The note is NOT
+--                           in the application's column grant: it is read
 --                           through player_departure_note(), which answers
 --                           the office alone. Written by the two doors only.
 --   player_leave(player, left_on, kind, to_school, note, public_name_off)
@@ -212,15 +213,17 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'player_departure'
                     AND policyname = 'player_departure_read') THEN
     -- The office (player.profile.manage held school-wide: a side-scoped
-    -- holder is not the office, db/116's reading), or audit.read at the
-    -- school (§8; Q2 keeps a reason from it, and the note is not in its
-    -- grant). Not a coach, not a parent, not the boy.
+    -- holder is not the office, db/116's reading). Not a coach, not a
+    -- parent, not the boy. §8 also names audit.read; READERS Q2 (Kameel,
+    -- 21 Oct 2026: "audit.read opens the access log and the audit screen's
+    -- own reads and nothing else"), which §8's own dated line asks to be
+    -- checked against, is the stricter and governs: the principal and the
+    -- DSO read no departure row (the DSO: §3.6, "a departure is not a
+    -- concern").
     CREATE POLICY player_departure_read ON player_departure
       FOR SELECT USING (
         app_can('player.profile.manage', school_id, NULL::text,
                 '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
-        OR app_can('audit.read', school_id, '*'::text,
-                   '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
       );
   END IF;
 END $read$;
@@ -268,17 +271,15 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 /**
  * D7's view over the departure: 'transferred' (an open departure of that
  * kind), 'departed' (any other open one), 'enrolled' (none). Answered to
- * whoever reads the departure itself (the office, audit.read at his school)
- * and to him and his live guardians; NULL to anybody else, so it tells a
- * stranger nothing about a child.
+ * whoever reads the departure itself (the office) and to him and his live
+ * guardians; NULL to anybody else, so it tells a stranger nothing about a
+ * child.
  */
 CREATE OR REPLACE FUNCTION player_standing(p_player uuid) RETURNS text AS $$
   SELECT CASE
            WHEN p.id IS NULL THEN NULL
            WHEN NOT (app_can('player.profile.manage', p.school_id, NULL::text,
                              '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
-                     OR app_can('audit.read', p.school_id, '*'::text,
-                                '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
                      OR reader_linked_to(p.id)) THEN NULL
            ELSE coalesce((SELECT CASE WHEN d.kind = 'transferred' THEN 'transferred' ELSE 'departed' END
                             FROM player_departure d
@@ -289,8 +290,7 @@ CREATE OR REPLACE FUNCTION player_standing(p_player uuid) RETURNS text AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- The office's note on one departure: the office alone (player.profile.manage
--- held school-wide at the departure's school). NULL for everyone else,
--- audit.read included (Q2: a reason stays under the act's own capability).
+-- held school-wide at the departure's school). NULL for everyone else.
 CREATE OR REPLACE FUNCTION player_departure_note(p_departure uuid) RETURNS text AS $$
   SELECT d.note FROM player_departure d
    WHERE d.id = p_departure
