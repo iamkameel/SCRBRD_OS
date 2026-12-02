@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { D, themed } from "../design/tokens.js";
-import { Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader } from "../ui/primitives.jsx";
+import { Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader, Select } from "../ui/primitives.jsx";
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { schoolsWhere } from "../lib/session.js";
 import { Icon } from "../ui/icons.jsx";
+import {
+  REASON_MIN, earliestUntil, grantInForce, grantLine, sheetAction, sheetIntro, sheetProblem, sheetRequest, sheetTitle, switchRefusal,
+} from "./moduleSwitch.js";
 
 // ══════════════════════════════════════════════════════
 //  MODULES — what the product offers, and to whom
@@ -33,14 +36,6 @@ const KIND = themed(() => ({
 function ModulesView({ role }) {
   const [nonce, bump] = useState(0);
 
-  // Where this person may act. Platform administrators hold no school
-  // assignment at all, so this comes back empty for them — which is right:
-  // they set the platform default and grant schools, and the per-school view
-  // below needs a school to be about.
-  const schools = useMemo(() => schoolsWhere("school.feature.manage"), [nonce]);
-  const [schoolId, setSchoolId] = useState(schools[0]?.id ?? "");
-  useEffect(() => { if (!schoolId && schools[0]) setSchoolId(schools[0].id); }, [schools, schoolId]);
-
   // Both capability checks decide LAYOUT — which controls to draw — and
   // neither decides an outcome. Every write below is refused or allowed by the
   // policies on feature_flag, feature_grant and feature_suppression, under the
@@ -48,6 +43,19 @@ function ModulesView({ role }) {
   // no, which is a UI bug and never an access one.
   const isPlatform = roleGrants(role, "platform.feature.manage");
   const canSuppress = roleGrants(role, "school.feature.manage");
+
+  // Where this person may act. Platform administrators hold no school
+  // assignment at all, so schoolsWhere() is empty for them by design. The
+  // platform reads every school instead (PLATFORM_CONTROLS §4.1, db/178's
+  // `platform_schools`, empty to anybody else), chooses one, and sees the
+  // three levels for it as that school's administrator does.
+  const platformSchools = useLive(isPlatform && signedIn() ? "platform_schools" : "", role, nonce);
+  const mine = useMemo(() => schoolsWhere("school.feature.manage"), [nonce]);
+  const usePlatformList = isPlatform && signedIn() && mine.length === 0;
+  const schools = usePlatformList ? platformSchools.rows : mine;
+  const [schoolId, setSchoolId] = useState(schools[0]?.id ?? "");
+  useEffect(() => { if (!schoolId && schools[0]) setSchoolId(schools[0].id); }, [schools, schoolId]);
+  const schoolName = schools.find((s) => s.id === schoolId)?.name ?? "";
 
   // Both reads are about ONE school, and the server requires it
   // (read-api.mjs: req(q, "schoolId")). Sent without it they were refused
@@ -57,11 +65,13 @@ function ModulesView({ role }) {
   // nothing, and the screen says why below. Signed out, the demo's rows.
   const about = schoolId ? { schoolId } : null;
   const noSchool = signedIn() && !about;
+  const schoolsLoading = usePlatformList && platformSchools.loading;
   const settings = useLive(noSchool ? "" : "module_settings", role, nonce, about);
   const hidden   = useLive(noSchool ? "" : "module_suppressions", role, nonce, about);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const [person, setPerson] = useState(null);   // the module being hidden from someone
+  const [sheet, setSheet] = useState(null);     // { act, row }: a change that needs its reason
 
   const rows = settings.rows.filter((r) => !!r);
   const modules  = rows.filter((r) => r.kind === "module");
@@ -70,22 +80,12 @@ function ModulesView({ role }) {
   const act = async (fn) => {
     setErr(null);
     try { await fn(); bump((n) => n + 1); }
-    catch (e) {
-      setErr(e.code === "feature_locked"
-        ? "That feature is locked by the platform and cannot be granted."
-        : e.status === 403 ? "You cannot change that switch."
-        : e.code || "Could not change that switch.");
-    } finally { setBusy(null); }
+    catch (e) { setErr(switchRefusal(e)); }
+    finally { setBusy(null); }
   };
 
-  const setPlatform = (key, enabled, reason) => act(async () => {
-    setBusy(key);
-    await api(`/api/admin/features/${key}`, { method: "POST", body: { enabled, reason } });
-  });
-  const setGrant = (key, granted) => act(async () => {
-    setBusy(key);
-    await api(`/api/admin/modules/${key}/grant`, { method: "POST", body: { schoolId, granted } });
-  });
+  // The platform default and a school's grant are changed through a sheet
+  // that asks why (D3) and, for a grant, until when (D4): see SwitchSheet.
   const setHidden = (key, isHidden, reason, personId) => act(async () => {
     setBusy(key);
     await api(`/api/admin/modules/${key}/suppress`, {
@@ -97,6 +97,7 @@ function ModulesView({ role }) {
   const Row = ({ r }) => {
     const k = KIND[r.kind] ?? KIND.feature;
     const people = peopleFor(r.key);
+    const grant = grantLine(r);
     return (
       <div style={{ padding: "14px 16px", borderTop: `1px solid ${D.border}` }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
@@ -127,9 +128,9 @@ function ModulesView({ role }) {
                   false" are the same resolved answer and different facts, and
                   a pill that appeared for both would tell an administrator a
                   conversation happened that did not. */}
-              {r.school_granted != null && (
-                <Pill color={r.school_granted ? D.teal : D.rose}>
-                  This school: {r.school_granted ? "granted" : "revoked"}
+              {grant && (
+                <Pill color={grant.tone === "granted" ? D.teal : grant.tone === "lapsed" ? D.amber : D.rose}>
+                  {grant.text}
                 </Pill>
               )}
               {r.school_hidden && <Pill color={D.rose}>Hidden by this school</Pill>}
@@ -161,14 +162,13 @@ function ModulesView({ role }) {
             {isPlatform && (
               <>
                 <Btn size="sm" variant="ghost" disabled={busy === r.key}
-                  onClick={() => setPlatform(r.key, !r.platform_default,
-                    r.platform_default ? null : "Enabled from the modules screen.")}>
+                  onClick={() => setSheet({ act: r.platform_default ? "default_off" : "default_on", row: r })}>
                   {r.platform_default ? "Default off" : "Default on"}
                 </Btn>
                 {schoolId && (
-                  <Btn size="sm" variant="ghost" disabled={busy === r.key || r.locked}
-                    onClick={() => setGrant(r.key, !(r.school_granted === true))}>
-                    {r.school_granted === true ? "Revoke here" : "Grant here"}
+                  <Btn size="sm" variant="ghost" disabled={busy === r.key || (r.locked && !grantInForce(r))}
+                    onClick={() => setSheet({ act: grantInForce(r) ? "revoke" : "grant", row: r })}>
+                    {grantInForce(r) ? "Revoke here" : "Grant here"}
                   </Btn>
                 )}
               </>
@@ -224,7 +224,14 @@ function ModulesView({ role }) {
         </div>
       </Card>
 
-      {schools.length > 1 && (
+      {usePlatformList && schools.length > 0 && (
+        <div style={{ maxWidth: "420px" }} data-testid="modules-school-picker">
+          <Select label="School" value={schoolId} onChange={setSchoolId}
+            options={schools.map((s) => ({ value: s.id, label: s.name }))}/>
+        </div>
+      )}
+
+      {!usePlatformList && schools.length > 1 && (
         <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "16px" }}>
           {schools.map((s) => (
             <button key={s.id} onClick={() => setSchoolId(s.id)} className="pressBtn"
@@ -246,10 +253,13 @@ function ModulesView({ role }) {
         </Card>
       )}
 
-      {noSchool && (
+      {noSchool && schoolsLoading && <Card><EmptyState loading what="the schools"/></Card>}
+      {noSchool && !schoolsLoading && (
         <Card sx={{ padding: "28px", textAlign: "center" }} data-testid="modules-no-school">
           <span style={{ color: D.textMuted, fontFamily: D.body, fontSize: "13px" }}>
-            Switches are set school by school, and this account is not assigned to a school, so there are none to show here.
+            {usePlatformList
+              ? "There are no schools on SCRBRD yet, so there are no switches to set school by school."
+              : "Switches are set school by school, and this account is not assigned to a school, so there are none to show here."}
           </span>
         </Card>
       )}
@@ -263,6 +273,13 @@ function ModulesView({ role }) {
         </>
       )}
 
+      {sheet && (
+        <SwitchSheet
+          act={sheet.act} row={sheet.row} schoolId={schoolId} schoolName={schoolName}
+          onClose={() => setSheet(null)}
+          onDone={() => { setSheet(null); setErr(null); bump((n) => n + 1); }}/>
+      )}
+
       {person && (
         <HideFromPerson
           module={person} role={role} schoolId={schoolId}
@@ -273,6 +290,92 @@ function ModulesView({ role }) {
           }}/>
       )}
     </div>
+  );
+}
+
+/**
+ * One change that needs its reason (PLATFORM_CONTROLS §4.1, D3, D4; db/178):
+ * the platform default on or off, a school's grant or revoke. A grant asks
+ * until when: a date after today, or no end. The sheet says what the change
+ * does in one sentence, asks why, and shows a refusal in the route's words.
+ */
+function SwitchSheet({ act, row, schoolId, schoolName, onClose, onDone }) {
+  const module = row.label || row.key;
+  const [reason, setReason] = useState("");
+  const [ends, setEnds] = useState(false);
+  const [until, setUntil] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState(null);
+  const isGrant = act === "grant";
+
+  const submit = async () => {
+    const fields = { schoolId, reason, until: isGrant && ends ? until : null };
+    const problem = sheetProblem(act, fields) ?? (isGrant && ends && !until ? "Choose the end date, or no end." : null);
+    if (problem) { setSaid(problem); return; }
+    setBusy(true); setSaid(null);
+    try {
+      const { path, body } = sheetRequest(act, row.key, fields);
+      await api(path, { method: "POST", body });
+      onDone();
+    } catch (e) {
+      setSaid(switchRefusal(e));
+    } finally { setBusy(false); }
+  };
+
+  const label = { display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", cursor: "pointer",
+    fontFamily: D.body, fontSize: "13px", color: D.textPrimary };
+
+  return (
+    <Modal title={sheetTitle(act, module, schoolName)} onClose={onClose} width="520px">
+      <div data-testid="switch-sheet">
+        <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "14px", lineHeight: 1.5 }}>
+          {sheetIntro(act)}
+        </div>
+
+        {isGrant && (
+          <fieldset style={{ border: "none", padding: 0, margin: "0 0 14px" }}>
+            <legend style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted,
+              letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "5px" }}>Until</legend>
+            <label style={label}>
+              <input type="radio" name="grant-ends" checked={!ends} onChange={() => setEnds(false)}
+                style={{ width: "20px", height: "20px" }}/>
+              No end
+            </label>
+            <label style={label}>
+              <input type="radio" name="grant-ends" checked={ends} onChange={() => setEnds(true)}
+                style={{ width: "20px", height: "20px" }}/>
+              Ends on a date
+            </label>
+            {ends && (
+              <Input label="End date" type="date" value={until} onChange={setUntil}
+                min={earliestUntil()} data-testid="grant-until"/>
+            )}
+            {ends && (
+              <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, lineHeight: 1.5 }}>
+                It switches off at midnight at the start of that day.
+              </div>
+            )}
+          </fieldset>
+        )}
+
+        <Input label={`Why (${REASON_MIN} characters or more)`} value={reason} onChange={setReason}
+          placeholder={isGrant ? "Included in their plan for 2027" : "Say what changed"}
+          data-testid="switch-reason"/>
+
+        {said && (
+          <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: D.roseText, marginBottom: "14px" }}>
+            {said}
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <Btn onClick={onClose} variant="ghost">Cancel</Btn>
+          <Btn onClick={submit} disabled={busy} variant={act === "revoke" || act === "default_off" ? "danger" : "primary"}>
+            {busy ? "Saving…" : sheetAction(act)}
+          </Btn>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

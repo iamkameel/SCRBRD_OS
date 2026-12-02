@@ -22295,8 +22295,9 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   PERFORM _as(U_PLAT);
-  INSERT INTO feature_grant (key, school_id, granted, changed_by)
-  VALUES ('sport_hockey', HIL, true, U_PLAT);
+  -- db/178: every grant says why.
+  INSERT INTO feature_grant (key, school_id, granted, note, changed_by)
+  VALUES ('sport_hockey', HIL, true, 'verify: Hilton plays hockey', U_PLAT);
   PERFORM _as(U_REGISTRAR);
   INSERT INTO match (school_id, team_code, opponent, starts_at, sport, status)
   VALUES (HIL, '1XI', 'Kearsney', now() + interval '3 days', 'hockey', 'scheduled');

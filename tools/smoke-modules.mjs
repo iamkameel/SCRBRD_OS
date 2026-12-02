@@ -19,6 +19,8 @@
  *   3. OFF MEANS THE DATA STOPS, not the menu entry.
  *   4. A MODULE OFF FOR ONE PERSON IS ON FOR EVERYONE ELSE.
  *   5. TURNING A MODULE ON GRANTS NOBODY A ROW THEY COULD NOT ALREADY READ.
+ *   6. EVERY CHANGE SAYS WHY, AND IS LOGGED (db/178, PLATFORM_CONTROLS D3, §6).
+ *   7. A GRANT CAN END ON A DATE, and the office is told (db/178, D4, §4.1).
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-modules.mjs
@@ -221,11 +223,11 @@ try {
 
   group("A school cannot undo the platform");
   ok("a school administrator cannot move the platform switch",
-     [403, 401].includes((await flag("analytics", registrar, { enabled: false, reason: "no" })).status));
+     [403, 401].includes((await flag("analytics", registrar, { enabled: false, reason: "Not wanted at this school." })).status));
   ok("nor grant their own school a module",
-     [403, 401].includes((await grant("analytics", registrar, { schoolId: HIL, granted: true })).status));
+     [403, 401].includes((await grant("analytics", registrar, { schoolId: HIL, granted: true, reason: "We would like it here." })).status));
   ok("nor a director of sport",
-     [403, 401].includes((await grant("analytics", head, { schoolId: HIL, granted: true })).status));
+     [403, 401].includes((await grant("analytics", head, { schoolId: HIL, granted: true, reason: "We would like it here." })).status));
   ok("...and nothing was written",
      (await q(`select count(*)::int c from feature_grant`))[0].c === 0);
 
@@ -277,18 +279,18 @@ try {
   // DRS, and the reason the lock exists: the objection is not commercial. No
   // amount of money produces ball-tracking on a school field.
   ok("DRS ships off", (await read("drs_reviews", head, "?matchId=" + HIL)).status === 403);
-  const sold = await grant("drs_review", platform, { schoolId: HIL, granted: true, note: "Sold it." });
+  const sold = await grant("drs_review", platform, { schoolId: HIL, granted: true, note: "Sold it to the school." });
   ok("even the platform cannot grant a locked feature", sold.status === 409);
   ok("...and says why rather than failing quietly", sold.body?.error === "feature_locked");
   ok("...and stored nothing that would read as a grant",
      (await q(`select count(*)::int c from feature_grant where key='drs_review'`))[0].c === 0);
   // Locking is a ceiling, not a floor: a school may still hide a locked-ON
   // feature from itself. Broadcast is on and unlocked, so lock it to prove it.
-  await q(`update feature_flag set locked = true where key = 'broadcast'`);
+  await q(`update feature_flag set locked = true, reason = 'Locked for the modules walk.' where key = 'broadcast'`);
   ok("a school can still hide a locked feature from itself",
      (await suppress("broadcast", registrar, { schoolId: HIL, hidden: true })).status === 200);
   await q(`delete from feature_suppression where key='broadcast'`);
-  await q(`update feature_flag set locked = false where key = 'broadcast'`);
+  await q(`update feature_flag set locked = false, reason = 'Unlocked after the modules walk.' where key = 'broadcast'`);
 
   group("TURNING A MODULE ON GRANTS NOBODY ANYTHING");
   {
@@ -301,7 +303,7 @@ try {
     const watcher = await login("watcher@example.invalid");
     for (const key of ["injuries", "skills", "training", "analytics", "sponsors", "staff"]) {
       await q(`delete from feature_suppression where key = $1`, [key]);
-      await q(`insert into feature_grant (key, school_id, granted) values ($1, $2, true)
+      await q(`insert into feature_grant (key, school_id, granted, note) values ($1, $2, true, 'smoke-modules: every module on')
                on conflict (key, school_id) do update set granted = true`, [key, HIL]);
     }
     const rowsFor = async (r) => {
@@ -457,6 +459,102 @@ try {
     ok("...and the scouting READS are off, as intended",
        (await read("scouting_candidates", head)).status === 403);
     await suppress("scouting", registrar, { schoolId: HIL, hidden: false });
+  }
+
+  // ── db/178 (PLATFORM_CONTROLS slice 1) ─────────────────────────────
+  group("Every change says why, and is logged (db/178)");
+  {
+    const uPlat = (await q(`select id from app_user where email = 'platform@example.invalid'`))[0].id;
+    const before = (await q(`select count(*)::int c from control_change`))[0].c;
+    const noWhy = await flag("analytics", platform, { enabled: false });
+    ok("switching a module off with no reason is refused", noWhy.status === 400 && noWhy.body?.error === "reason_required");
+    ok("...in words", /ten characters or more/.test(noWhy.body?.detail ?? ""), JSON.stringify(noWhy.body));
+    ok("...and a reason under ten characters too",
+       (await flag("analytics", platform, { enabled: false, reason: " too short " })).body?.error === "reason_required");
+    const gNoWhy = await grant("analytics", platform, { schoolId: HIL, granted: true });
+    ok("a grant with no reason is refused", gNoWhy.status === 400 && gNoWhy.body?.error === "reason_required");
+    ok("...and nothing was written or logged",
+       (await q(`select count(*)::int c from feature_grant`))[0].c === 0
+       && (await q(`select count(*)::int c from control_change`))[0].c === before);
+    // The database says no as well: a write as the owner, with no reason.
+    let dbSaid = null;
+    try { await q(`insert into feature_grant (key, school_id, granted) values ('analytics', $1, true)`, [HIL]); }
+    catch (e) { dbSaid = e.code; }
+    ok("the database refuses a grant with no reason, whoever writes it", dbSaid === "23514");
+
+    const flagRows = async () => (await q(`select count(*)::int c from control_change
+                                             where kind = 'feature_flag' and key = 'analytics'`))[0].c;
+    const flagsBefore = await flagRows();
+    const off = await flag("analytics", platform, { enabled: false, reason: "Off for the platform walk." });
+    ok("with a reason, the platform switches it off", off.status === 200 && off.body?.enabled === false);
+    const [row] = await q(`select kind, key, school_id, changed_by, before->>'enabled' b, after->>'enabled' a, reason
+                             from control_change where kind = 'feature_flag' and key = 'analytics'
+                            order by changed_at desc limit 1`);
+    ok("...and the change is logged: who, before and after, why",
+       row?.changed_by === uPlat && row?.b === "true" && row?.a === "false" && row?.reason === "Off for the platform walk."
+       && row?.school_id === null, JSON.stringify(row));
+    await flag("analytics", platform, { enabled: true, reason: "Back on after the platform walk." });
+    ok("each change is its own row", (await flagRows()) === flagsBefore + 2);
+  }
+
+  group("A grant can end on a date, and the office is told (db/178)");
+  {
+    const today = (await q(`select sa_today()::text d`))[0].d;
+    const plus = async (n) => (await q(`select (sa_today() + $1::int)::text d`, [n]))[0].d;
+    const notices = async (token) => ((await read("notifications", token)).body?.rows ?? [])
+      .filter((n) => /^Scouting (switches off|is off) for Hilton College/.test(n.title ?? ""));
+    await flag("scouting", platform, { enabled: false, reason: "Moved to the paid tier for this walk." });
+
+    const past = await grant("scouting", platform, { schoolId: HIL, granted: true, reason: "Included in their plan.", until: today });
+    ok("an end date of today or before is refused", past.status === 400 && past.body?.error === "until_in_the_past");
+    ok("...and a day that does not exist",
+       (await grant("scouting", platform, { schoolId: HIL, granted: true, reason: "Included in their plan.", until: "2027-02-30" }))
+         .body?.error === "until_not_a_date");
+    ok("...and an end date on a revoke",
+       (await grant("scouting", platform, { schoolId: HIL, granted: false, reason: "Plan has ended now.", until: await plus(5) }))
+         .body?.error === "until_needs_a_grant");
+
+    const ends = await plus(10);
+    const g = await grant("scouting", platform, { schoolId: HIL, granted: true, reason: "Included in their plan for the term.", until: ends });
+    ok("the platform grants a module until a date", g.status === 200 && g.body?.until === ends, JSON.stringify(g.body));
+    const setting = ((await read("module_settings", registrar, `?schoolId=${HIL}`)).body?.rows ?? []).find((r) => r.key === "scouting");
+    ok("...the school reads the date, and the module on",
+       setting?.grant_until === ends && setting?.grant_lapsed === false && setting?.resolved === true, JSON.stringify(setting));
+    ok("...and its data flows", (await read("scouting_candidates", registrar)).status === 200);
+    const [logged] = await q(`select after->>'until' u, reason from control_change
+                               where kind = 'feature_grant' and key = 'scouting' order by changed_at desc limit 1`);
+    ok("...and the grant is logged with its date", logged?.u === ends && /plan for the term/.test(logged?.reason ?? ""));
+
+    const ahead = await notices(registrar);
+    ok("ten days out, the office is told it switches off, and when",
+       ahead.length === 1 && ahead[0].title.includes("switches off for Hilton College on"), JSON.stringify(ahead));
+    ok("...a coach is not", (await notices(coach)).length === 0);
+    ok("...nor the other school's office", (await notices(wesAdmin)).length === 0);
+    ok("...and the hourly sweep writes it no second time",
+       (await q(`select feature_grant_lapse_notices() n`))[0].n === 0 && (await notices(registrar)).length === 1);
+
+    // The day comes: the end date moved to today, as the owner (the route
+    // refuses a date that is not after today; the database does not).
+    await q(`update feature_grant set until = sa_today(), note = 'Plan ends today for this walk.'
+              where key = 'scouting' and school_id = $1`, [HIL]);
+    const lapsed = ((await read("module_settings", registrar, `?schoolId=${HIL}`)).body?.rows ?? []).find((r) => r.key === "scouting");
+    ok("on the day, the grant has lapsed and the module is off",
+       lapsed?.grant_lapsed === true && lapsed?.resolved === false && lapsed?.school_granted === true, JSON.stringify(lapsed));
+    ok("...and its data stops", (await read("scouting_candidates", registrar)).status === 403);
+    ok("...and the office is told it is off from today",
+       (await notices(registrar)).some((n) => n.title === "Scouting is off for Hilton College from today"));
+    ok("...once", (await q(`select feature_grant_lapse_notices() n`))[0].n === 0);
+
+    await q(`delete from feature_grant where key = 'scouting'`);
+    await flag("scouting", platform, { enabled: true, reason: "Back in the base tier after this walk." });
+  }
+
+  group("The platform picks any school (db/178)");
+  {
+    const mine = (await read("platform_schools", platform)).body?.rows ?? [];
+    ok("the platform reads every school for its picker",
+       mine.some((s) => s.id === HIL) && mine.some((s) => s.id === WES));
+    ok("...a school's office reads none", ((await read("platform_schools", registrar)).body?.rows ?? []).length === 0);
   }
 
   group("An administrator can see WHY, not just THAT");
