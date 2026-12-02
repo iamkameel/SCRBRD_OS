@@ -741,15 +741,19 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   },[legalNow]);
   const bookDiffs=useMemo(()=>differences(bookRead),[bookRead]);
   const bookFlagged=!!bookParty&&bookDiffs.some((d)=>d.status==="waived");
-  const bookLine=bookParty?checkLine(bookRead,{party:bookParty,pending:padStatus?.pending??0,offline:padStatus?.online===false}):null;
+  const bookLine=bookParty?checkLine(bookRead,{party:bookParty,pending:padStatus?.pending??0,offline:padStatus?.online===false,
+    stopped:checkBook&&padStatus?.halted?padStatus.reason:null}):null;
   // An over that differs and has no word yet opens the card, once per over.
   useEffect(()=>{
     if(confer)return;
     const open=bookDiffs.find((d)=>d.status==="open"&&!conferSeenRef.current.has(`over:${d.key}`));
     if(open)setConfer({mode:"over",trigger:"over_end",key:open.key});
   },[bookDiffs,confer]);
+  // An over's card shows it while nobody has said anything of it: the other
+  // scorer's word closes it here too, at the next look.
   const conferDiffs=!confer?[]:confer.mode==="umpires"?bookDiffs.filter((d)=>d.status==="waived")
-    :bookDiffs.filter((d)=>d.key===confer.key);
+    :bookDiffs.filter((d)=>d.key===confer.key&&d.status==="open");
+  useEffect(()=>{if(confer&&!conferDiffs.length&&!conferBusy)setConfer(null);},[confer,conferDiffs.length,conferBusy]);
   const openUmpires=(trigger)=>{if(bookDiffs.some((d)=>d.status==="waived"))setConfer({mode:"umpires",trigger});};
   const openConfer=()=>{
     const open=bookDiffs.find((d)=>d.status==="open");
@@ -769,7 +773,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const settleDiff=async(d,outcome)=>{
     if(!confer)return;
     setConferBusy(d.key);setConferError(null);
-    const trigger=confer.mode==="umpires"?(confer.trigger==="over_end"?"drinks":confer.trigger):"over_end";
+    const trigger=confer.mode==="umpires"?confer.trigger:"over_end";
     const note=outcome==="settled"
       ?(confer.mode==="umpires"?`settled with the umpires at the ${trigger==="drinks"?"drinks break":trigger==="dismissal"?"dismissal":"stoppage"}`:`settled at the end of over ${d.over+1}`)
       :(confer.mode==="umpires"?`still open after the ${trigger==="drinks"?"drinks break":trigger}`:`taken to the umpires from the end of over ${d.over+1}`);
@@ -2942,7 +2946,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const pairs=superOversOf(innings);
     // Redesign slice 4 (Flow D): on a fixture, the scorer's end or the coach's
     // Confirm the result. Worked out once, so the one primary is the panel's.
-    const fixtureEnd=live&&matchId&&!practiceMode&&offer.state!=="available";
+    // A check book finishes nothing: the match is the pen's (SECOND_SCORER §2.4).
+    const fixtureEnd=live&&!checkBook&&matchId&&!practiceMode&&offer.state!=="available";
     const finishAs=fixtureEnd?finishOffer(match?.schoolId,match?.teamCode):null;
     const gateBack=finishAs&&finishAs!=="finish"&&onExit?onExit:null;
     // The balls that stand on this pad's log (a ball taken back by undo is voided, not counted).

@@ -135,10 +135,16 @@ export function differences(r) {
  * The line beside the pad's state, in words (text with an icon, never colour
  * alone; it changes only when an over ends).
  * @param {any} r  GET /check-book/overs, or null before the first answer
- * @param {{party: "pen"|"check", pending?: number, offline?: boolean}} o
+ * @param {{party: "pen"|"check", pending?: number, offline?: boolean, stopped?: string|null}} o
  * @returns {{words: string, tone: "quiet"|"differ"|"waiting", flagged: string|null} | null}
  */
-export function checkLine(r, { party, pending = 0, offline = false }) {
+export function checkLine(r, { party, pending = 0, offline = false, stopped = null }) {
+  if (party === "check" && stopped) {
+    const why = stopped === "check_book_closed" ? "the check book has closed"
+      : stopped === "one_book_each" ? "you hold the pen: one book each"
+      : stopped === "not_signed_in" || stopped === "session_expired" ? "sign in to send" : "this phone may not send it";
+    return { words: `Check book stopped: ${why}${pending ? ` · ${pending} on this phone` : ""}`, tone: "differ", flagged: flaggedWords(r) };
+  }
   if (party === "check" && offline && pending > 0) {
     return { words: `Check book saved on this phone · ${pending} to send`, tone: "waiting", flagged: flaggedWords(r) };
   }
