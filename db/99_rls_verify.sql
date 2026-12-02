@@ -21341,6 +21341,21 @@ BEGIN
     SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S, true) x;
     PERFORM _assert(got = 'ok', format('§154 (never): a school publisher whose platform role has ended answers %s', got));
     PERFORM _assert(_v179_row(S) = 'true|true|false|-|-', format('§154 (never): the platform''s refusals moved the row: %s', _v179_row(S)));
+    -- A live support session is acting for the platform on its own, a platform
+    -- role or none (db/22's assignment, as support_access_begin() writes it;
+    -- its expiry's backing is checked at commit, which this file never reaches).
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v179_owner(format(
+      'WITH a AS (INSERT INTO role_assignment (person_id, role, school_id, active, valid_from, expires_at) '
+      'VALUES (%L, %L, %L, true, current_date, now() + interval ''1 hour'') RETURNING id) '
+      'INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) '
+      'SELECT %L, %L, %L, %L, a.id, now() + interval ''1 hour'' FROM a',
+      PX, 'sportsadmin', S2, PX, S2, 'sportsadmin', 'Support for section 154.'));
+    PERFORM _as(PX);
+    PERFORM _assert(app_acts_for_platform(), '§154 (never): a live support session does not act for the platform');
+    SELECT _v179_said(x.ok, x.reason) INTO got FROM public_listing_set(S2, true) x;
+    PERFORM _assert(got = 'platform_holds_only' AND _v179_row(S2) = 'none',
+      format('§154 (never): in a support session as the school''s publisher, with no live platform role, listing answers %s', got));
     FOREACH v IN ARRAY ARRAY[PUB::text, DOS::text, CO::text, ''] LOOP
       PERFORM set_config('app.user_id', v, true);
       PERFORM _assert(NOT app_acts_for_platform(), format('§154 (never): %s acts for the platform', coalesce(nullif(v, ''), 'nobody')));
@@ -54893,6 +54908,14 @@ $m130$;
   --   the school's "on" while held let through            → (hold) red: the school listing while held answers ok
   --   the home page's read without the hold               → (hold) red: held, the school still reads as listed
   --   the hold writing listed = false                     → (hold) red: the school's choice was not left untouched
+  -- Broken by hand again (2 Dec 2026, after the red-team), each red for its own reason:
+  --   the hold's door writing no log row                  → (hold) red: 0 new log rows
+  --   the switch's door writing no log row                → (switch) red: the log has 0 new rows after one change
+  --   the hold's row without `listed` in its after        → (hold) red: the hold's row reads {"held": true}
+  --   the school's door without the platform test (K1)    → (never) red: the owner's key holding the school's role answers ok
+  --   the school's door without the active-account test   → (never) red: a disabled publisher answers ok
+  --   fixture_publish() without the platform test (K1)    → (never) red: publishing in a support session answers ok
+  --   the home page's news reading `listed` past the hold → (hold) red: held, the school's post is still on the home page
   PERFORM set_config('app.user_id', '', true);
   DECLARE
     j179 jsonb := _v179_stage();
