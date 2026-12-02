@@ -21920,6 +21920,10 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION _v180_public_name_off(p_boy uuid) RETURNS boolean AS $$
   SELECT d.public_name_off FROM player_departure d WHERE d.player_id = p_boy ORDER BY d.recorded_at DESC LIMIT 1
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A boy on a fixture's sheet at a batting place, as the owner.
+CREATE OR REPLACE FUNCTION _v180_put(p_match uuid, p_boy uuid, p_no int) RETURNS void AS $$
+  INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES (p_match, p_boy, 'home', p_no)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A person's live roles, past row security: "role[:side]" in order.
 CREATE OR REPLACE FUNCTION _v180_roles(p_person uuid) RETURNS text AS $$
   SELECT coalesce(string_agg(a.role || coalesce(':' || a.team_code, ''), ',' ORDER BY a.role, a.team_code), '')
@@ -22055,7 +22059,8 @@ BEGIN
     -- A match yesterday, after the day he will be recorded as leaving, that
     -- he played: its sheet is what happened, and stays editable.
     fm := _v180_fixture('U15A', sa_today() - 1, 'leave mid');
-    INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES (fm, b, 'home', 4), (fm, (z->>'b2')::uuid, 'home', 5);
+    PERFORM _v180_put(fm, b, 4);
+    PERFORM _v180_put(fm, (z->>'b2')::uuid, 5);
     was := _v180_record(z);
     PERFORM _as((z->>'office')::uuid);
     PERFORM _assert(player_leave_preview(b) = jsonb_build_object('roles', jsonb_build_array(jsonb_build_object('role', 'player', 'team', 'U15A', 'words', role_words('player'))),
@@ -22466,7 +22471,8 @@ BEGIN
         ('player_departure_notice_is_mine(uuid)', true),
         ('match_squad_not_departed()', false), ('player_departed_no_side()', false),
         ('player_leave_guardians(uuid)', false), ('player_scoring_now(uuid)', false),
-        ('player_leave_roles(uuid)', false), ('player_school_signin_yes(uuid)', false)) AS x(f, app) LOOP
+        ('player_leave_roles(uuid)', false), ('player_school_signin_yes(uuid)', false),
+        ('match_squad_departure_named_to_caller(uuid,text,uuid)', false)) AS x(f, app) LOOP
       PERFORM _assert(has_function_privilege('scrbrd_app', r.f, 'EXECUTE') = r.app,
                       format('§155 (grants): the application %s call %s', CASE WHEN r.app THEN 'cannot' ELSE 'can' END, r.f));
       PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a

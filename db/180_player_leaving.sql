@@ -451,6 +451,19 @@ CREATE OR REPLACE FUNCTION departure_day_words(p_on date) RETURNS text AS $$
       || CASE WHEN extract(year FROM p_on) = extract(year FROM sa_today()) THEN '' ELSE to_char(p_on, ' YYYY') END
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 
+-- May the caller be told a boy's name on a refused selection? Only someone
+-- who may pick that side (team.select), or the owner with nobody signed in.
+-- It changes the words of the refusal, never whether there is one.
+CREATE OR REPLACE FUNCTION match_squad_departure_named_to_caller(p_match uuid, p_side text, p_player uuid)
+RETURNS boolean AS $$
+  SELECT app_user_id() IS NULL
+      OR coalesce((SELECT app_can('team.select',
+                                  CASE WHEN p_side = 'away' THEN m.away_school_id ELSE m.school_id END,
+                                  CASE WHEN p_side = 'away' THEN m.away_team_code ELSE m.team_code END,
+                                  p_player, p_match)
+                     FROM match m WHERE m.id = p_match), false)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 CREATE OR REPLACE FUNCTION match_squad_not_departed() RETURNS trigger AS $$
 DECLARE d record; m record;
 BEGIN
@@ -466,10 +479,7 @@ BEGIN
   -- so a selection that began before a leaving committed waits for it, and
   -- the next statement reads the departure the leaving wrote.
   PERFORM 1 FROM player x WHERE x.id = NEW.player_id FOR KEY SHARE;
-  SELECT mt.starts_at,
-         CASE WHEN NEW.side = 'away' THEN mt.away_school_id ELSE mt.school_id END AS school_id,
-         CASE WHEN NEW.side = 'away' THEN mt.away_team_code ELSE mt.team_code END AS team_code
-    INTO m FROM match mt WHERE mt.id = NEW.match_id;
+  SELECT mt.starts_at INTO m FROM match mt WHERE mt.id = NEW.match_id;
   -- A match already begun or played: its sheet is what happened (D8).
   IF NOT FOUND OR m.starts_at <= now() THEN RETURN NEW; END IF;
   SELECT dp.left_on, p.full_name INTO d
@@ -482,8 +492,7 @@ BEGIN
     -- His name and the day, only to a caller who may pick that side (or the
     -- owner, with nobody signed in). Anyone else is refused as the insert
     -- policy would refuse him, and learns nothing about the boy.
-    IF app_user_id() IS NOT NULL
-       AND NOT app_can('team.select', m.school_id, m.team_code, NEW.player_id, NEW.match_id) THEN
+    IF NOT match_squad_departure_named_to_caller(NEW.match_id, NEW.side, NEW.player_id) THEN
       RAISE EXCEPTION 'not permitted' USING ERRCODE = 'insufficient_privilege';
     END IF;
     RAISE EXCEPTION '% left the school on % and cannot be selected.', d.full_name, departure_day_words(d.left_on)
@@ -924,6 +933,7 @@ DECLARE
                              'player_left_own_school(uuid)', 'player_departed_reader_kept(uuid,uuid)',
                              'player_departure_notice_is_mine(uuid)', 'departure_day_words(date)'];
   v_internal text[] := ARRAY['match_squad_not_departed()', 'player_departed_no_side()',
+                             'match_squad_departure_named_to_caller(uuid,text,uuid)',
                              'player_leave_guardians(uuid)', 'player_scoring_now(uuid)',
                              'player_leave_roles(uuid)', 'player_school_signin_yes(uuid)'];
 BEGIN
@@ -994,6 +1004,7 @@ BEGIN
     END IF;
   END LOOP;
   FOREACH f IN ARRAY ARRAY['match_squad_not_departed()', 'player_departed_no_side()', 'player_leave_guardians(uuid)',
+                           'match_squad_departure_named_to_caller(uuid,text,uuid)',
                            'player_scoring_now(uuid)', 'player_leave_roles(uuid)', 'player_school_signin_yes(uuid)'] LOOP
     IF has_function_privilege('scrbrd_app', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'db/180: the application can call %, which is internal', f;
@@ -1016,7 +1027,8 @@ BEGIN
                                                    'player_departure_notice_is_mine(uuid)', 'match_squad_not_departed()',
                                                    'player_departed_no_side()', 'player_leave_guardians(uuid)',
                                                    'player_scoring_now(uuid)', 'player_leave_roles(uuid)',
-                                                   'player_school_signin_yes(uuid)']::regprocedure[]))
+                                                   'player_school_signin_yes(uuid)',
+                                                   'match_squad_departure_named_to_caller(uuid,text,uuid)']::regprocedure[]))
                 AND (NOT pr.prosecdef OR NOT ('search_path=pg_catalog, public, pg_temp' = ANY (pr.proconfig)))) THEN
     RAISE EXCEPTION 'db/180: a definer here is not a definer with its path pinned';
   END IF;

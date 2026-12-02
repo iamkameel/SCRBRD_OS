@@ -1607,6 +1607,9 @@ const NOT_PLATFORM_LOGGED = new Set([
   dobCapture.comingOfAge,
   // The links a correction dated (db/176): the same office, the same refusal.
   dobCapture.linksToReview,
+  // The leaving sheet's preview (db/180): the office of his school only, never
+  // under a platform-wide key or a support session (player_departure_office()).
+  roster.preview,
 ]);
 // Decided, not forgotten: a GET route in neither stops the server at boot,
 // so the first walk that starts it says which. Neither set may hold

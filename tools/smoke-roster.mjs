@@ -218,6 +218,13 @@ try {
       const r = await leave(token, body);
       ok(`${who} is refused, and he keeps his side`, (r.status === 403 || r.status === 401) && await sideNow() === "1XI");
     }
+    const preview = (token) => api(`/api/players/${boy.id}/leave-preview`, { token });
+    const sheet = await preview(office);
+    ok("the office's leaving sheet says what ends before the tap",
+       sheet.status === 200 && Array.isArray(sheet.body?.roles) && sheet.body?.scoringNow === false
+       && ["ok", "adult", "no_guardian", "not_permitted"].includes(sheet.body?.publicNameTick));
+    const coachSheet = await preview(first);
+    ok("...and his coach is not shown it", coachSheet.status === 403 && coachSheet.body?.error === "not_permitted");
     const future = await leave(office, { ...body, leftOn: "2999-01-01" });
     ok("a day still to come is refused in words", future.status === 422 && future.body?.error === "left_on_in_future");
     const noKind = await leave(office, { leftOn: today });
