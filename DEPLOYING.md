@@ -321,7 +321,7 @@ In Secret Manager, on the project:
 | `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
-| `PUBLIC_PAGES` | **leave unset** until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (filed in `docs/policy/`). Unset (or anything but `on`), every public path — `/api/public/*`, `/live/*`, `/scorecard/*`, `/table/*`, `/fixtures/*` — answers the one 404. `on` serves the signed-out pages (SCRBRD-083, see below) |
+| `PUBLIC_PAGES` | **leave unset** until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (filed in `docs/policy/`). Unset (or anything but `on`), every public path — `/api/public/*`, `/live/*`, `/scorecard/*`, `/table/*`, `/fixtures/*` — answers the one 404. `on` serves the signed-out pages (SCRBRD-083, see below), while the platform's in-app switch (db/179, Platform → Public pages) is on too: both must say on, and the variable stays the outer gate |
 | `PUBLIC_PSEUDONYM_SECRET` | required when `PUBLIC_PAGES=on`: 32+ random bytes (`openssl rand -hex 32`), **not** the `SESSION_SECRET`. Keys the per-match HMAC pseudonyms that stand in for every player id on a public page; it is never in the code or the database, so a database dump cannot turn a pseudonym back into a boy. The API refuses to start without it, or with the session secret reused. Rotating it changes every pseudonym (harmless: they are per-match and nothing stores them) |
 | `PUBLIC_NAME_INITIALS` | **leave unset in production.** The 18 Nov names (Kameel, 18 Nov 2026; `docs/policy/PUBLIC_DATA.md`, the notes after D4): `on` shows a boy without public consent as his initial and six dots, "R ••••••", on every public page, the ground display and the big screen, never-public boys alike, where his side is published; a name the scorer typed and an unpublished side stay positions. Decided, not built for production: "production after counsel". So it is honoured only with `NODE_ENV=development` (the demo service, `docs/pilot/DEMO_COPY.md`); with `NODE_ENV=production` it is ignored, with one line at start, and every public page keeps its positions ("Batter"). When Kameel says counsel has read the rule, `services/api/server.mjs` drops the `DEV &&` from `PUBLIC_INITIALS` and production sets it |
 | `SUPABASE_URL` | where scorebook photos are stored (SCRBRD-120, db/63): the Supabase project's URL, `https://<project-ref>.supabase.co` — the project that holds the database, so the photos sit in its region. Not a secret. See "The scorebook importer's photos" below |
@@ -3086,6 +3086,66 @@ To paste:
 Pasted on the demo and production, 29 Nov 2026, from 8de9c085. Hash-checked:
 `sha256 87d527cc1f6ae49039b2201e4ae14070fc3593d8f0e4ee7531a921431d7a5c8a`. Merged in #417 (f3e99a4d).
 <!-- ── end db/177 ── -->
+<!-- ── db/179: public pages switched in the app, and a school's listing hold ── -->
+#### Public pages switched from inside the app, and a hold on one school's listing (db/179)
+
+`db/179_public_pages_in_app.sql` (branch claude/wip-platform-s2, from
+57c05cf2). PLATFORM_CONTROLS slice 2 (§4.4, D16, D17, D3), decided by Kameel
+on 31 Oct 2026. **Not pasted yet.**
+
+- **The platform-wide switch:** `platform_control` (key, value, reason,
+  changed_by, changed_at), one row `public_pages`. The API serves a public
+  path only while `PUBLIC_PAGES=on` **and** this row says `on`; it reads the
+  row per request through `platform_public_on()`, holds the answer five
+  seconds, and treats an error or no answer within two seconds as **off**.
+  Switched off, every public path answers 404 with one line ("Not available
+  right now."). A change takes effect on the next request, on every instance
+  (a notification), with no restart. Written only through
+  `platform_control_set()` under `platform.tenant.manage`, by an active
+  account, with a reason of ten characters or more.
+- **The row starts `on`.** Production (`PUBLIC_PAGES=on`) serves exactly what
+  it served before until somebody switches the pages off in the app; a
+  deployment without the variable stays off whatever the row says.
+- **One school's hold:** `public_listing` gains `held_by`, `held_at`,
+  `hold_reason`; `public_listing_hold(school, on/off, reason)` under
+  `platform.tenant.manage`. Held, the school is off the home page whatever it
+  chose, and its "on" answers `held_by_platform`; it reads "Held by SCRBRD;
+  ask us." and never who or why (the application's SELECT on
+  `public_listing` is narrowed to the five columns that say so). Lifting
+  gives back the school's own choice.
+- **The platform never lists a school:** `public_listing_set()` keeps db/82's
+  gate and adds one test, `broadcast.publish` through an assignment **at**
+  that school. The owner's key, which passed db/82's gate everywhere, now
+  answers `platform_holds_only` either way; its way off is the hold.
+- **The control log (§6):** each switch keeps its last change on its own row.
+  Once db/178's `control_change` is in, a later file writes a row inside
+  `platform_control_set()` (kind `public_pages`) and `public_listing_hold()`
+  (kind `listing_hold`). Until then a lift's reason is asked and not kept.
+
+Its proof is db/99 §154; its walk is `smoke-public` group 10; its unit
+suites are `public-switch` (the fail-closed cache and the router) and
+`platform-public` (the words and the panel).
+
+To paste:
+
+- **After db/178** (the lead pastes in number order; nothing here reads
+  db/178). It replaces `public_listing_set()` and `public_school_listed()`
+  whole, each only over db/82's body or its own on a second paste (folded
+  md5); anything else fails the paste loudly, changing nothing. Run it as the
+  schema owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. The new columns and CHECKs take a short
+  lock on `public_listing` (ten-second `lock_timeout`; a paste that timed out
+  is simply run again). One row is written (`platform_control.public_pages =
+  on`); no existing row is changed.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  179, and the API refuses to start on a database without it.
+- It can be pasted again: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT
+  EXISTS`, the policies, the trigger and the CHECKs made only where missing,
+  and the starting row `ON CONFLICT DO NOTHING`.
+
+Hash: `sha256 b578ebb51a581f75a4c46da39f248fa7c2be995a3238007000cd014064ab92a7`.
+<!-- ── end db/179 ── -->
 
 ### 5 · Cloud Run, the first time
 
