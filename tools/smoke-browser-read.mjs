@@ -3494,8 +3494,8 @@ try {
         headers: { "content-type": "application/json", authorization: `Bearer ${tok}` }, body: body === undefined ? undefined : JSON.stringify(body) });
       return { status: r.status, body: await r.json().catch(() => null) };
     };
-    const grant = (on) => owner.query(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, $2, 'browser-read-a1')
-                                       on conflict (key, school_id) do update set granted = excluded.granted`, [HIL, on]);
+    const grant = (on) => owner.query(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, $2, 'browser-read-a1: ' || clock_timestamp()::text)
+                                       on conflict (key, school_id) do update set granted = excluded.granted, note = excluded.note`, [HIL, on]);
     // The pilot login lists some of the seed's accounts; the others are typed in, as a parent would.
     const signInAs = async (page, email) => {
       await click(page, /Get Started|Log In/, 5000);

@@ -35,6 +35,7 @@ export const FEATURE_REFUSALS = Object.freeze({
   school_required:          [400, "Choose a school first."],
   reason_required:          [400, "Say why, in ten characters or more. It is kept with the change."],
   reason_too_long:          [400, "Keep the reason under 1,000 characters."],
+  reason_same_as_last:      [400, "Say why again: this change needs a reason of its own, not the last change's."],
   until_not_a_date:         [400, "The end date is not a date. Choose one, or no end."],
   until_in_the_past:        [400, "Choose an end date after today, or no end."],
   until_needs_a_grant:      [400, "Only a grant has an end date. Revoking takes the module away now."],
@@ -51,10 +52,18 @@ const refusal = (/** @type {string} */ code) =>
 
 /** The reason every change carries (D3, db/90's rule): trimmed, 10 to 1,000. */
 export const REASON_MIN = 10;
+/**
+ * Every kind of space a reason may be padded with: spaces, tabs, line breaks,
+ * the non-breaking and the zero-width ones. db/181's control_reason_ok()
+ * takes out the same set before it counts.
+ */
+export const REASON_SPACES = /[\s\u00A0\u1680\u2000-\u200D\u2028\u2029\u202F\u205F\u2060\u3000\uFEFF]/g;
+/** How many letters a reason has once its spaces are out (db/181). @param {string} s */
+export const reasonLetters = (s) => s.replace(REASON_SPACES, "").length;
 /** @param {unknown} raw @returns {string} the trimmed reason, or a thrown 400 */
 function reasonOf(raw) {
   const reason = raw == null ? "" : String(raw).trim();
-  if (reason.length < REASON_MIN) throw err("reason_required");
+  if (reasonLetters(reason) < REASON_MIN) throw err("reason_required");
   if (reason.length > 1000) throw err("reason_too_long");
   return reason;
 }
@@ -85,6 +94,8 @@ function statusOf(e) {
   if (e.code === "42501") return [403, "not_permitted"];
   if (e.code === "23503") return [404, "no_such_module_or_school"];
   if (e.code === "23514" && /needs a reason/.test(String(e.message))) return [400, "reason_required"];
+  // db/181: a change that carries the last change's reason (Kameel, K5).
+  if (e.code === "23514" && /same reason as the change before it/.test(String(e.message))) return [400, "reason_same_as_last"];
   if (e.code === "23514" && e.constraint === "feature_grant_until_needs_grant") return [400, "until_needs_a_grant"];
   return [e.status || 500, e.message || "error"];
 }

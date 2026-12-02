@@ -981,7 +981,7 @@ async function opposition(/** @type {string} */ home, /** @type {string} */ away
       `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
        values ($1,'1XI',$2,'1XI','the other side', now() + make_interval(days => opposition_window_days() - 1), 'cricket','T20',20,'scheduled') returning id`,
       [home, away])).rows[0].id;
-    await c.query(`update feature_flag set enabled = true, locked = false where key = 'opposition'`);
+    await c.query(`update feature_flag set enabled = true, locked = false, reason = 'smoke-fold-figures: ' || clock_timestamp()::text where key = 'opposition'`);
     await c.query(`delete from feature_suppression where key = 'opposition'`);
     await c.query(`delete from feature_grant where key = 'opposition'`);
     const who = (await c.query(`select id from app_user where email = $1`, [coachEmail])).rows[0].id;

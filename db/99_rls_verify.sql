@@ -628,7 +628,7 @@ BEGIN
           '22222222-2222-2222-2222-222222222222', '1XI', 'Westville Boys'' High', now() + make_interval(days => p_days),
           'cricket', 'T20', 20, 'scheduled')
   RETURNING id INTO v_id;
-  UPDATE feature_flag SET enabled = true, locked = false WHERE key = 'opposition';
+  UPDATE feature_flag SET enabled = true, locked = false, reason = 'verify: opposition on for its window' WHERE key = 'opposition';
   DELETE FROM feature_suppression WHERE key = 'opposition';
   DELETE FROM feature_grant WHERE key = 'opposition';
   RETURN v_id;
@@ -1449,8 +1449,8 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- The module switch for Hilton, as the platform would grant it.
 CREATE OR REPLACE FUNCTION _v60_grant(p_on boolean) RETURNS void AS $$
   INSERT INTO feature_grant (key, school_id, granted, note)
-  VALUES ('workload_monitoring', '11111111-1111-1111-1111-111111111111', p_on, 'verify db/60')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted;
+  VALUES ('workload_monitoring', '11111111-1111-1111-1111-111111111111', p_on, 'verify db/60' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note;
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- health_consent_live() and health_retention_due() are the database's own in
@@ -1785,8 +1785,8 @@ DECLARE
   WES uuid := '22222222-2222-2222-2222-222222222222';
   ids jsonb := '{}'; m uuid; r record;
 BEGIN
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 063')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = true;
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 063: on')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
   FOR r IN SELECT * FROM (VALUES ('m', HIL), ('m2', HIL), ('m3', HIL), ('mw', WES)) AS v(k, s) LOOP
     INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
     VALUES (r.s, '1XI', 'Verify 063 ' || r.k, now() - interval '2 days', 'cricket', 'T20', 20, 'scheduled')
@@ -1890,8 +1890,8 @@ $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _seed_66() RETURNS jsonb AS $$
 DECLARE HIL uuid := '11111111-1111-1111-1111-111111111111'; ids jsonb := '{}'; m uuid; k text;
 BEGIN
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 066')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = true;
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 066: on')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
   DELETE FROM feature_grant WHERE key = 'scorebook_reader';
   FOREACH k IN ARRAY ARRAY['m', 'm2'] LOOP
     INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
@@ -1904,11 +1904,12 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- The platform's grant of the reader to one school, or its revocation; and
 -- the platform-wide default, on or off.
 CREATE OR REPLACE FUNCTION _grant_66(p_school uuid, p_on boolean) RETURNS void AS $$
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_reader', p_school, p_on, 'verify 066')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = p_on
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_reader', p_school, p_on, 'verify 066' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = p_on, note = excluded.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _default_66(p_on boolean) RETURNS void AS $$
-  UPDATE feature_flag SET enabled = p_on, locked = p_on WHERE key = 'scorebook_reader'
+  UPDATE feature_flag SET enabled = p_on, locked = p_on,
+         reason = 'verify 066: the default' || CASE WHEN p_on THEN ': on' ELSE ': off' END WHERE key = 'scorebook_reader'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A read begun ten minutes ago (a crashed API).
 CREATE OR REPLACE FUNCTION _stale_66(p_import uuid) RETURNS void AS $$
@@ -1932,8 +1933,8 @@ CREATE OR REPLACE FUNCTION _seed_64() RETURNS uuid AS $$
 DECLARE m uuid;
 BEGIN
   INSERT INTO feature_grant (key, school_id, granted, note)
-  VALUES ('scorebook_import', '11111111-1111-1111-1111-111111111111', true, 'verify 064')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = true;
+  VALUES ('scorebook_import', '11111111-1111-1111-1111-111111111111', true, 'verify 064: on')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
   INSERT INTO player (id, school_id, team_code, full_name, born) VALUES
     ('aaaaaaaa-0000-0000-0000-0000000064a0', '11111111-1111-1111-1111-111111111111', '1XI', 'Verify 064 Batter', '2009-02-01'),
     ('aaaaaaaa-0000-0000-0000-0000000064b0', '11111111-1111-1111-1111-111111111111', '1XI', 'Verify 064 Bowler', '2009-02-01')
@@ -2428,8 +2429,8 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- The platform's key, for one school: granted or taken back.
 CREATE OR REPLACE FUNCTION _v70_grant(p_school uuid, p_on boolean) RETURNS void AS $$
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/70')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/70' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- db/70's link triggers are deferred, as db/62's are; fire them here.
@@ -3323,8 +3324,8 @@ CREATE OR REPLACE FUNCTION _v76_logged(p_resource text, p_offer uuid, p_person u
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The platform's key for one school, granted.
 CREATE OR REPLACE FUNCTION _v76_grant(p_school uuid, p_on boolean) RETURNS void AS $$
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/76')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/76' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- An offer's meeting moved, as the owner (the clock moved under it, for the watch).
 CREATE OR REPLACE FUNCTION _v76_meet(p_offer uuid, p_at timestamptz) RETURNS void AS $$
@@ -13408,8 +13409,8 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- one (db/08): it must move nothing, because the switch is the platform's.
 CREATE OR REPLACE FUNCTION _v155_grant(p_on boolean) RETURNS void AS $$
   INSERT INTO feature_grant (key, school_id, granted, note)
-  VALUES ('public_name_surfaces', '11111111-1111-1111-1111-111111111111', p_on, 'Verify 155: a school grant')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = EXCLUDED.granted
+  VALUES ('public_name_surfaces', '11111111-1111-1111-1111-111111111111', p_on, 'Verify 155: a school grant' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = EXCLUDED.granted, note = EXCLUDED.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A pupil's own link replaced: the old one revoked on p_on, a new one
@@ -13527,7 +13528,8 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 -- The switch, as the platform's door would set it.
 CREATE OR REPLACE FUNCTION _v155_switch(p_on boolean) RETURNS void AS $$
-  UPDATE feature_flag SET enabled = p_on, changed_at = now() WHERE key = 'public_name_surfaces'
+  UPDATE feature_flag SET enabled = p_on, changed_at = now(),
+         reason = 'verify: db/155''s check moved the switch' || CASE WHEN p_on THEN ': on' ELSE ': off' END WHERE key = 'public_name_surfaces'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A record written past the door, as the owner: the CHECK and the index
@@ -13615,7 +13617,8 @@ CREATE OR REPLACE FUNCTION _v156_drs_platform(p_on boolean) RETURNS boolean AS $
 DECLARE v_was boolean;
 BEGIN
   SELECT enabled INTO v_was FROM feature_flag WHERE key = 'drs_review';
-  UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now()
+  UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now(),
+         reason = 'verify: section 134 moved the review switch' || CASE WHEN p_on THEN ': on' ELSE ': off' END
    WHERE key = 'drs_review';
   RETURN v_was;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -13627,7 +13630,7 @@ BEGIN
   SELECT enabled INTO v_was FROM feature_flag WHERE key = p_key;
   -- db/178: every change says why; a flag the seed left without a reason is given one.
   UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now(),
-         reason = CASE WHEN length(btrim(coalesce(reason, ''))) >= 10 THEN reason ELSE 'verify: section 134 moved the switch' END
+         reason = 'verify: section 134 moved the switch' || CASE WHEN p_on THEN ': on' ELSE ': off' END
    WHERE key = p_key;
   RETURN v_was;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -13638,8 +13641,8 @@ BEGIN
   IF p_granted IS NULL THEN
     DELETE FROM feature_grant WHERE key = p_key AND school_id = p_school;
   ELSE
-    INSERT INTO feature_grant (key, school_id, granted, note) VALUES (p_key, p_school, p_granted, 'db/99 section 134')
-    ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted;
+    INSERT INTO feature_grant (key, school_id, granted, note) VALUES (p_key, p_school, p_granted, 'db/99 section 134' || CASE WHEN p_granted THEN ': on' ELSE ': off' END)
+    ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note;
   END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Facts about rows, past RLS: the section asks the table, not the reader.
@@ -18532,7 +18535,7 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The platform default turned on, as the owner (the switch must ignore it).
 CREATE OR REPLACE FUNCTION _v174_default(p_on boolean) RETURNS void AS $$
-  UPDATE feature_flag SET enabled = p_on WHERE key = 'family_list_links'
+  UPDATE feature_flag SET enabled = p_on, reason = 'verify: db/174''s check moved the default' || CASE WHEN p_on THEN ': on' ELSE ': off' END WHERE key = 'family_list_links'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A row, past row security: "state:outcome:reason" (state as the office reads it).
 CREATE OR REPLACE FUNCTION _v174_row(p_row uuid) RETURNS text AS $$
