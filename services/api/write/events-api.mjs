@@ -210,7 +210,7 @@ const PLACEMENT_VOCABULARY = [
  * @param {Record<string, any>} cols  columnsFor()
  * @returns {{reason: RefusalCode, field: string, value: any} | null}
  */
-function vocabularyRefusal(cols) {
+export function vocabularyRefusal(cols) {
   for (const [field, allowed, reason] of PLACEMENT_VOCABULARY) {
     const value = cols[field];
     if (value != null && !allowed.includes(value)) return { reason, field, value };
@@ -257,7 +257,7 @@ const CHECK_REASON = {
  * @param {any} e  a pg error
  * @returns {{reason: RefusalCode, constraint?: string} | null}
  */
-function valueRefusal(e) {
+export function valueRefusal(e) {
   if (e?.code === "23514" && e.table === "ball_event") {
     return { reason: CHECK_REASON[e.constraint] ?? "value_refused", constraint: e.constraint };
   }
@@ -266,7 +266,7 @@ function valueRefusal(e) {
 }
 
 /** The fingerprint of an event that has not been stored: db/36's function over the row it would be. */
-const FINGERPRINT_OF = `ball_event_fingerprint(jsonb_populate_record(null::ball_event, $2::jsonb))`;
+export const FINGERPRINT_OF = `ball_event_fingerprint(jsonb_populate_record(null::ball_event, $2::jsonb))`;
 
 /**
  * One event of a POST /matches/:id/events batch: the outbox's envelope

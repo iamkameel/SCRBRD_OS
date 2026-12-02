@@ -416,6 +416,8 @@ export default function SCRBRD_OS() {
         ...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),
         ...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),
         ...(restored ? { restored: true } : {}),
+        // SECOND_SCORER (db/183): this pad keeps the check book, not the pen.
+        ...(m.checkBook ? { checkBook: true } : {}),
       } });
       setScorerMatchId(m.id);
       setScorerOpen(true);
@@ -523,7 +525,8 @@ export default function SCRBRD_OS() {
             // lib/live.js behind a hook. Only three fields are needed here.
             // The home school goes with it: the result screen's "Finish the match" is offered by it (db/130).
             if (r) m = { id: r.id, homeTeam: r.team_code, awayTeam: r.opponent, schoolId: r.school_id ?? null,
-                         overs: r.overs, live: true, status: r.status, startsAt: r.starts_at ?? null, format: r.format ?? null };
+                         overs: r.overs, live: true, status: r.status, startsAt: r.starts_at ?? null, format: r.format ?? null,
+                         ...(s.scorerCfg?.checkBook && s.scorerCfg.matchId === r.id ? { checkBook: true } : {}) };
           } catch { /* offline: fall through to what this device has */ }
         }
         // SCRBRD-078. A live fixture's pad reopens from what this device
@@ -538,7 +541,7 @@ export default function SCRBRD_OS() {
         if (!m && !serverAnswered && s.scorerCfg?.live && s.scorerCfg.matchId === s.scorerMatchId) {
           const c = s.scorerCfg;
           m = { id: c.matchId, homeTeam: c.team1, awayTeam: c.team2, overs: c.overs, live: true, schoolId: c.schoolId ?? null,
-                startsAt: c.startsAt ?? null, format: c.format ?? null };
+                startsAt: c.startsAt ?? null, format: c.format ?? null, ...(c.checkBook ? { checkBook: true } : {}) };
         }
         // The demo: no session and no live fixture, so the client-side scoping.
         if (!m && !signedIn()) m = scoped("matches", s.role ?? role).find(x => x.id === s.scorerMatchId);
@@ -560,7 +563,8 @@ export default function SCRBRD_OS() {
     saveSession({ appState: loginForPad || appState, role, userName, page, scorerMatchId: scorerOpen ? scorerMatchId : null, scorerPractice: scorerOpen && scorerPractice,
       scorerCfg: c ? { matchId: c.matchId, team1: c.team1, team2: c.team2, teamCode: c.teamCode, overs: c.overs, live: true,
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
-                       ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}) } : null });
+                       ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
+                       ...(c.checkBook ? { checkBook: true } : {}) } : null });
   }, [appState, role, userName, page, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad]);
 
   // CRI-1.3: the Match Centre's address (/app/matches, and a fixture's
@@ -714,7 +718,7 @@ export default function SCRBRD_OS() {
       <div className="scorer-shell">
         <Suspense fallback={<Loading what="the scorer"/>}>
           <ScorerApp
-            key={scorerResume ? (scorerResume.cfg?.matchId ?? scorerResume.cfg?.team1 ?? "resume")
+            key={scorerResume ? `${scorerResume.cfg?.matchId ?? scorerResume.cfg?.team1 ?? "resume"}${scorerResume.cfg?.checkBook ? "#check" : ""}`
               : scorerEntry ? `entry:${scorerEntry.resume ?? scorerEntry.start ?? ""}` : "new"}
             resume={scorerResume}
             padEntry={scorerEntry}
@@ -728,6 +732,9 @@ export default function SCRBRD_OS() {
             // title bar (step 2 of the redesign), floating on its setup and
             // result screens. It used to float over the pad's bar from here.
             onExit={closePad}
+            // SECOND_SCORER C2: "Keep the check book" on the other-phone screen
+            // reopens this pad as the match's check book (opened on the server first).
+            onKeepCheckBook={() => setScorerResume((r) => (r?.cfg ? { ...r, cfg: { ...r.cfg, checkBook: true, restored: undefined } } : r))}
             // Its Back's words (slice 12b): where the scorer came from, the menu's word for the page under the pad.
             backTo={backTo}
             // "Watch the score" (redesign slice 13): another phone holds the

@@ -28,6 +28,7 @@ import { termsOf } from "../../lib/captain.js";
 import { cockpitGate, withSwitches } from "../../lib/cockpit.js";
 import { useFeatures } from "../../lib/features.js";
 import { couldConfirmResult, profile } from "../../lib/session.js";
+import { checkBookState, openCheckBook } from "../../lib/checkBook.js";
 import { CoachTab } from "../cockpit/CoachTab.jsx";
 import { clockWords, correctedAt, correctionsOf, inningsWords, correctionText, withCorrectionLines } from "../../lib/corrections.js";
 import { ballLine } from "../../lib/correctionEffect.js";
@@ -620,6 +621,28 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const logHere = useLogOnThisPhone(staff && scoringLive ? match.id : null);
   const dutyHere = useDutyScorerHere(staff && scoringLive ? match.id : null, profile()?.user?.id ?? null);
   const opensScorer = scoringLive && (!staff || scoresItHere(profile()?.assignments, match, { onThisPhone: logHere, appointedByDuty: dutyHere }));
+  // SECOND_SCORER (db/183): "Keep the check book" — the away side's scorer
+  // (or the home side's standby) on the day; the server says who may
+  // (check_book_may: his own school's scorer appointment and the shared
+  // fixture, with the switch on). Asked once, never for a demonstration.
+  const [checkMay, setCheckMay] = useState(/** @type {any} */ (null));
+  const [checkError, setCheckError] = useState(/** @type {string|null} */ (null));
+  const checkAsk = signedIn() && !log.demo && (isLive || match.status === "upcoming") && !provisional && !!onOpenScorer;
+  useEffect(() => {
+    if (!checkAsk) return undefined;
+    let gone = false;
+    checkBookState(match.id).then((r) => { if (!gone) setCheckMay(r); }, () => {});
+    return () => { gone = true; };
+  }, [checkAsk, match.id]);
+  const keepsCheck = !!checkMay?.may && checkMay.party !== "pen";
+  const keepCheck = async () => {
+    setCheckError(null);
+    try {
+      const r = await openCheckBook(match.id);
+      if (r?.ok) onOpenScorer({ ...match, checkBook: true });
+      else setCheckError(r?.reason === "check_book_kept" ? "The other side's scorer is keeping the check book." : r?.reason === "one_book_each" ? "You hold the pen: one book each." : "The check book could not be opened.");
+    } catch { setCheckError("The check book could not be opened."); }
+  };
   const bigOffered = !log.demo && played.length > 0 && groundSides?.rows.length > 0;
   // The coach's line (§2.2, line 4): which way round his side is, while an innings is in play.
   const atCrease = played.length ? played[played.length - 1] : null;
@@ -674,6 +697,15 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
             <Icon name="pencil"/> {staff ? "Open scorer" : "Enter scoring"}
           </button>
         )}
+        {keepsCheck && (
+          <button type="button" onClick={keepCheck} className="pressBtn os-state" data-testid="mc-keep-check-book"
+            style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
+              background: "transparent", color: T.content.primary, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,
+              cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
+            <Icon name="scorebook"/> {checkMay?.mine ? "Open the check book" : "Keep the check book"}
+          </button>
+        )}
+        {checkError && <span role="alert" data-testid="mc-check-book-error" style={{ fontFamily: T.type.body, fontSize: "14px", color: T.content.primary }}>{checkError}</span>}
         <PageTools phone={phone} big={bigOffered ? () => setBig(true) : null}
           links={!log.demo && (shareUrl || published?.home)
             // Q18: the public page's link where the fixture is published (its preview names the sides and the score,

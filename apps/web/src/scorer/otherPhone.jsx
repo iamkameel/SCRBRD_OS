@@ -61,10 +61,15 @@ function Wide({ children, onClick, testId, primary = false, disabled = false, ic
  *   onExit?: (() => void) | null, backTo?: string | null, onCode: () => void, onWatch?: (() => void) | null,
  *   onCheck?: (() => void) | null, checking?: boolean,
  *   lastAt?: string | null, onTakeOver?: (() => void) | null,
+ *   onKeepCheckBook?: (() => void) | null, keepError?: string | null,
  * }} p
+ *
+ * SECOND_SCORER C2 (db/183): where this scorer may keep the match's check
+ * book, "Keep the check book" beside the rest — a deliberate tap that opens
+ * it (POST /check-book/open) and reopens the pad as the check book's.
  */
 export function OtherPhoneScreen({ match, holder, reason, onExit = null, backTo = null, onCode, onWatch = null, onCheck = null, checking = false,
-                                   lastAt = null, onTakeOver = null }) {
+                                   lastAt = null, onTakeOver = null, onKeepCheckBook = null, keepError = null }) {
   const say = otherPhoneWords(holder, reason, lastAt);
   const lapsed = say.kind === "lapsed";
   const head = useRef(null);
@@ -96,6 +101,11 @@ export function OtherPhoneScreen({ match, holder, reason, onExit = null, backTo 
             ? <Wide primary testId="sync-confirm-takeover" icon="hand" onClick={onTakeOver ?? undefined} disabled={!onTakeOver}>Take over scoring</Wide>
             : <Wide primary testId="other-phone-code" icon="key-round" onClick={onCode}>Enter the handover code</Wide>}
           {onWatch && <Wide testId="other-phone-watch" icon="eye" onClick={onWatch}>Watch the score</Wide>}
+          {onKeepCheckBook && <Wide testId="keep-check-book" icon="scorebook" onClick={onKeepCheckBook}>Keep the check book</Wide>}
+          {onKeepCheckBook && <p style={{ ...T.role.body, margin: 0, fontSize: "14px", color: T.content.secondary }}>
+            Score every ball on this phone as a second book. It is compared with the match&apos;s book at each over&apos;s end and never added to the score.</p>}
+          {keepError && <p role="alert" data-testid="keep-check-book-error" style={{ ...T.role.body, margin: 0, fontSize: "14px", color: T.content.primary }}>
+            {keepError === "check_book_kept" ? "The other side's scorer is keeping the check book." : keepError === "one_book_each" ? "You hold the pen: one book each." : "The check book could not be opened here."}</p>}
         </div>
         {onCheck && (say.kind === "another" || say.kind === "you" || lapsed) && (
           <div style={{ display: "flex", flexDirection: "column", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${T.line.subtle}` }}>
