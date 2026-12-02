@@ -101,6 +101,10 @@ The server held balls sent under a token the phone no longer held. They are not 
 
 For the pilot (Kameel, 30 Oct 2026) the lead taps **Discard** and the scorer records the ball again on the pad, in its place, unless it is the last ball (or balls) of an innings. A released ball is written at the end of the log, after everything scored since, and counted for whoever is batting and bowling there; the review panel says so.
 
+### Pill says N not recorded
+
+The match was called off or finished, and balls were tapped after that. The pad has closed: the keys are off and it says so. Those balls are not in the scorebook. They are held with the match-day lead for review, the same review as **For review**: the lead taps **Discard** on each one. The scorer's only way on is the button beside the words, which takes them out of the scorer.
+
 ### No signal at the ground
 
 1. Scoring carries on. The pill says **No signal** or **On device**, and the balls are saved on the phone.
