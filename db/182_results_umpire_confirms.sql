@@ -828,7 +828,7 @@ DECLARE
   v_n       integer;
   v_id      uuid;
   n         integer := 0;
-  x         record;
+  rx        record;
 BEGIN
   -- Outstanding for somebody: finished, 48 hours on, provisional.
   SELECT coalesce(array_agg(k.match_id ORDER BY k.completed_at, k.match_id), '{}') INTO v_out
@@ -845,7 +845,7 @@ BEGIN
        AND (a.valid_until IS NULL OR a.valid_until > v_day)
        AND (a.expires_at IS NULL OR a.expires_at > v_now)
     UNION
-    SELECT r.person_id FROM result_ack_reminder r JOIN notification x ON x.id = r.notice_id WHERE x.retracted_at IS NULL
+    SELECT r.person_id FROM result_ack_reminder r JOIN notification nt ON nt.id = r.notice_id WHERE nt.retracted_at IS NULL
   LOOP
     PERFORM set_config('app.user_id', p.person_id::text, true);
     SELECT coalesce(array_agg(o.id ORDER BY o.ord), '{}'), max(k.completed_at) + interval '48 hours'
@@ -855,9 +855,9 @@ BEGIN
      WHERE result_confirm_as(o.id) IS NOT NULL AND result_hand_on_log(o.id, p.person_id) IS NULL;
     v_n := cardinality(v_ids);
     IF v_n = 0 THEN
-      FOR x IN SELECT r.notice_id FROM result_ack_reminder r JOIN notification t ON t.id = r.notice_id
+      FOR rx IN SELECT r.notice_id FROM result_ack_reminder r JOIN notification t ON t.id = r.notice_id
                 WHERE r.person_id = p.person_id AND t.retracted_at IS NULL LOOP
-        PERFORM notification_retract(x.notice_id, 'superseded', false);
+        PERFORM notification_retract(rx.notice_id, 'superseded', false);
       END LOOP;
       CONTINUE;
     END IF;
@@ -885,9 +885,9 @@ BEGIN
             'result.confirm', false, 'match', v_first, p.person_id, v_now + interval '7 days')
     RETURNING id INTO v_id;
     -- Yesterday's (and any older) notice gives way to today's.
-    FOR x IN SELECT r.notice_id FROM result_ack_reminder r JOIN notification t ON t.id = r.notice_id
-              WHERE r.person_id = p.person_id AND t.retracted_at IS NULL LOOP
-      PERFORM notification_retract(x.notice_id, 'superseded', false);
+    FOR rx IN SELECT r.notice_id FROM result_ack_reminder r JOIN notification t ON t.id = r.notice_id
+              WHERE r.person_id = p.person_id AND t.retracted_at IS NULL AND t.id <> v_id LOOP
+      PERFORM notification_retract(rx.notice_id, 'superseded', false);
     END LOOP;
     INSERT INTO result_ack_reminder (person_id, day, notice_id, match_ids, written_at) VALUES (p.person_id, v_day, v_id, v_ids, v_now);
     n := n + 1;

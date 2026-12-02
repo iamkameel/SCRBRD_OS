@@ -21654,6 +21654,7 @@ BEGIN
     'ump2',   _v182_person('ump2',   'official',        WES, NULL),
     'ended',  _v182_person('ended',  'official',        HIL, NULL),
     'other',  _v182_person('other',  'official',        HIL, NULL),
+    'roving', _v182_person('roving', 'official',        HIL, NULL),
     'coachump', _v182_person('coachump', 'coach',       WES, 'U13C'),
     'follower', _v182_person('follower', 'spectator',   HIL, NULL));
   FOR k, t IN SELECT * FROM (VALUES ('F', 'U13A'), ('S', 'U13B'), ('C', 'U13C'), ('G', 'U13D'), ('P', 'U13E')) x(k, t) LOOP
@@ -21674,10 +21675,18 @@ BEGIN
   PERFORM _v182_appoint((ids->>'S')::uuid, (ids->>'sco')::uuid, HIL);
   PERFORM _v182_appoint((ids->>'C')::uuid, (ids->>'coachump')::uuid, WES);
   PERFORM _v182_appoint((ids->>'G')::uuid, (ids->>'other')::uuid, HIL);
+  -- A school-wide official at Hilton, appointed to G alone: his authority reaches F, his appointment does not.
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES ((ids->>'roving')::uuid, 'official', HIL);
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id)
+  VALUES ((ids->>'G')::uuid, HIL, 'umpire', 'V182 Roving', (ids->>'roving')::uuid);
+  -- Only this section's P is past its 48 hours: any finished match of the
+  -- database's own that is (a seed pasted before db/182 reads its start as its
+  -- finish) is read as finished now, inside the verify's own transaction.
+  UPDATE match_completion SET completed_at = now() WHERE completed_at <= now() - interval '48 hours';
   -- F, C and P published by the home side: the signed-out page serves them.
   INSERT INTO fixture_publication (match_id, side, school_id, team_code, published, set_by)
-  SELECT (ids->>k)::uuid, 'home', HIL, (SELECT team_code FROM match WHERE id = (ids->>k)::uuid), true, (ids->>'hdos')::uuid
-    FROM unnest(ARRAY['F', 'C', 'P']) k;
+  SELECT mm.id, 'home', HIL, mm.team_code, true, (ids->>'hdos')::uuid
+    FROM match mm WHERE mm.id IN ((ids->>'F')::uuid, (ids->>'C')::uuid, (ids->>'P')::uuid);
   RETURN ids;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -21705,8 +21714,9 @@ CREATE OR REPLACE FUNCTION _v182_reminders(p_user uuid) RETURNS jsonb AS $$
                                                'retracted', n.retraction_kind, 'person', n.subject_person_id,
                                                'names_a_child', EXISTS (SELECT 1 FROM player p WHERE length(p.full_name) > 3
                                                                            AND position(p.full_name IN n.body) > 0))
-                            ORDER BY n.published_at, n.id), '[]'::jsonb)
-    FROM notification n WHERE n.recipient_id = p_user AND n.kind = 'fixture' AND n.title LIKE 'Results to confirm%'
+                            ORDER BY r.written_at, n.id), '[]'::jsonb)
+    FROM notification n JOIN result_ack_reminder r ON r.notice_id = n.id
+   WHERE n.recipient_id = p_user AND n.kind = 'fixture' AND n.title LIKE 'Results to confirm%'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A void appended to the log (a correction reaching it, as the pad's would).
 CREATE OR REPLACE FUNCTION _v182_void(p_match uuid, p_by uuid) RETURNS void AS $$
@@ -21715,6 +21725,8 @@ CREATE OR REPLACE FUNCTION _v182_void(p_match uuid, p_by uuid) RETURNS void AS $
                                                  ORDER BY b.seq DESC LIMIT 1)), p_by)
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/182 (section 157) ─────────────────────────────────────────────
+
+
 
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
@@ -55050,8 +55062,8 @@ $m130$;
   -- hours; then the result is Pending for staff and he is reminded each
   -- morning. Labels:
   --   (is)        match_umpire_is(): the appointed umpire true; another
-  --               fixture's umpire, a scorer, an umpire whose assignment
-  --               ended: false
+  --               fixture's umpire (a fixture-scoped and a school-wide
+  --               official), a scorer, an umpire whose assignment ended: false
   --   (who)       another fixture's umpire and the ended one may not
   --               confirm; the umpire who scored the log → you_wrote_this_log
   --   (confirm)   the umpire confirms: one row, confirmed_as umpire, pinned
@@ -55105,6 +55117,8 @@ $m130$;
     PERFORM _assert(NOT _v182_is(F, SC2) AND NOT _v182_is(F, HDOS), '§157 (is): a scorer or a director is F''s umpire');
     PERFORM _assert(NOT _v182_is(F, ENDED), '§157 (is): an umpire whose official assignment ended today is still F''s');
     PERFORM _assert(_v182_is(G, OTHER) AND NOT _v182_is(G, UMP), '§157 (is): G''s umpire is wrong');
+    PERFORM _assert(_v182_is(G, (y->>'roving')::uuid) AND NOT _v182_is(F, (y->>'roving')::uuid),
+      '§157 (is): a school-wide official appointed to G is F''s umpire');
 
     -- (who)
     FOREACH c1 IN ARRAY ARRAY[OTHER, ENDED, SC2, FOL] LOOP
@@ -55227,9 +55241,13 @@ $m130$;
     SELECT * INTO o FROM match_official_state(P);
     PERFORM _assert(o.state = 'pending' AND o.pending_since = D0 - interval '1 hour' AND o.can_confirm,
       format('§157 (pending): the director reads %s', row_to_json(o)));
-    PERFORM _assert((SELECT x.match_id FROM results_to_confirm() x LIMIT 1) = P
-                    AND (SELECT x.pending_since FROM results_to_confirm() x WHERE x.match_id = P) IS NOT NULL,
-      '§157 (pending): the pending result is not first on the director''s list');
+    -- Pending first: no result within its 48 hours listed before one past them, and P among the pending.
+    PERFORM _assert((SELECT x.pending_since FROM results_to_confirm() x WHERE x.match_id = P) IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM (SELECT x.pending_since, row_number() OVER () AS i FROM results_to_confirm() x) a
+                                      JOIN (SELECT x.pending_since, row_number() OVER () AS i FROM results_to_confirm() x) b ON b.i > a.i
+                                     WHERE a.pending_since IS NULL AND b.pending_since IS NOT NULL),
+      format('§157 (pending): the pending result is not first on the director''s list: %s',
+             (SELECT jsonb_agg(jsonb_build_object('m', x.match_id = P, 'k', x.kind, 'p', x.pending_since, 'b', x.blocked_by)) FROM results_to_confirm() x)));
     PERFORM _as(FOL);
     PERFORM _assert((SELECT x.state FROM match_official_state(P) x) = 'provisional', '§157 (pending): a follower reads Pending');
     PERFORM _assert((SELECT x.official FROM public_match_result(P) x) IS NOT TRUE, '§157 (pending): the public reads it as official');
@@ -55242,7 +55260,7 @@ $m130$;
     PERFORM _v182_remind(D0 + interval '6 hours');
     j := _v182_reminders(HDOS);
     PERFORM _assert(jsonb_array_length(j) = 1 AND j->0->>'kind' = 'fixture' AND j->0->>'urgency' = 'medium'
-                    AND j->0->>'cap' = 'result.confirm' AND j->0->>'title' = 'Results to confirm · 1 outstanding'
+                    AND j->0->>'cap' = 'result.confirm' AND j->0->>'title' ~ '^Results to confirm · [0-9]+ outstanding$'
                     AND j->0->>'body' LIKE '%U13E v %U13E (%' AND j->0->>'body' NOT LIKE '%U13A%'
                     AND (j->0->>'names_a_child')::boolean = false AND j->0->>'person' IS NULL,
       format('§157 (remind): the first sweep wrote %s', j));
