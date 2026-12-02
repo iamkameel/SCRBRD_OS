@@ -2,7 +2,7 @@
 
 Postponed 2026-10-08 (Kameel); no new date yet.
 
-Pilot date: Saturday 31 October 2026 (Kameel, 15 Oct 2026). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on 22 Oct; feature freeze from 26 Oct; solo run 2 on 27 Oct; production verify on 28 Oct; go/no-go on 29 Oct.
+Pilot date: Saturday 5 December 2026 (Kameel, 15 Oct 2026). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on 22 Oct; feature freeze from 26 Oct; solo run 2 on 27 Oct; production verify on 28 Oct; go/no-go on 4 Dec.
 
 One person tests all of SCRBRD, end to end, on the demo copy. Kameel was to run it from 8 October 2026, as the 15 October pilot. Westville's real pilot is postponed.
 
