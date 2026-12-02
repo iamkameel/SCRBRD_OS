@@ -20803,8 +20803,11 @@ BEGIN
 
   IF p_case = 'switch' THEN
     -- (switch) Only platform.tenant.manage writes; a reason of ten or more.
-    PERFORM _assert(_v179_control() LIKE 'on|-|%', format('§154 (switch): the starting row is not on, by nobody: %s', _v179_control()));
-    PERFORM _assert(platform_public_on(), '§154 (switch): the starting row does not read on');
+    -- The row as db/179 starts it, whatever a deployment has done since (this
+    -- file rolls back): on, by nobody.
+    PERFORM _assert(_v179_control() ~ '^(on|off)\|', format('§154 (switch): there is no public_pages row: %s', _v179_control()));
+    PERFORM _v179_owner($q$UPDATE platform_control SET value = 'on', changed_by = NULL, reason = 'As db/179 starts it.' WHERE key = 'public_pages'$q$);
+    PERFORM _assert(_v179_control() LIKE 'on|-|%' AND platform_public_on(), format('§154 (switch): the starting row does not read on: %s', _v179_control()));
     FOREACH v IN ARRAY ARRAY[CO::text, PUB::text, SARAH::text, ''] LOOP
       PERFORM set_config('app.user_id', v, true);
       SELECT _v179_said(x.ok, x.reason) INTO got FROM platform_control_set('public_pages', 'off', WHY) x;
