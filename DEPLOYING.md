@@ -3136,6 +3136,9 @@ To paste:
   each needle skipped where this file's text is already in place.
 
 Pasted on the demo and production, 2 Dec 2026, from 8ee16fa5. Hash-checked: `sha256 d7a6a626…`. Merged in #425 (c0267d51).
+**After db/181, never paste db/178 alone.** db/181 replaces bodies this file
+also writes; pasting db/178 again puts them back and undoes most of db/181,
+with no error. If it was pasted again, paste db/181 again after it.
 <!-- ── end db/178 ── -->
 <!-- ── db/179: public pages switched in the app, and a school's listing hold ── -->
 #### Public pages switched from inside the app, and a hold on one school's listing (db/179)
@@ -3212,6 +3215,9 @@ To paste:
   it is once it carries the test.
 
 Hash: `sha256 fb389d830f946067479b425aca107581a1555366230a3f25c7506b0c2887ce84`.
+**After db/181, never paste db/179 alone.** db/181 replaces bodies this file
+also writes; pasting db/179 again puts them back and undoes most of db/181,
+with no error. If it was pasted again, paste db/181 again after it.
 <!-- ── end db/179 ── -->
 
 <!-- ── db/180: a pupil leaving and coming back ── -->
@@ -3309,11 +3315,16 @@ do changes here.
 - **Nothing deleted without a record.** The application deletes no switch.
   The schema owner's delete of a flag or a grant leaves a row in the control
   log (the reason from `SET LOCAL scrbrd.control_reason = '…'`, or "Deleted
-  by the schema owner; no reason was given."). A truncate of either, or of the
-  log, is refused; the log is append-only, the owner included.
-- **A school's auditor is a school-wide one**: the log's read asks
-  `audit.read` with no side, so an auditor narrowed to a side or a fixture
-  reads none of the school's rows.
+  with no reason given."), and a deleted grant's lapse notices go with it. A
+  truncate of either, or of the log, is refused; the log is append-only, the
+  owner included.
+- **A change needs a reason of its own** compares letters: spaces of every
+  kind, zero-width ones included, and case are set aside; the API answers 409
+  `reason_same_as_last`.
+- **A school's auditor is a school-wide one**: the log's read asks for a live
+  `audit.read` assignment at the school with no side and no fixture
+  (`control_change_school_auditor()`), so an auditor narrowed to a side or to
+  one fixture reads none of the school's rows.
 - **A lapse notice goes when its lapse does.** A new end date, a revoke, the
   date taken off, the default switched on or the flag locked expire the
   notices of the date that no longer holds; the writer asks whether that
@@ -3326,8 +3337,9 @@ do changes here.
 
 With it, in the API and the screens: a flag's reason and a grant's note come
 back on the Modules read to the platform alone (K3), and each sheet says who
-reads its reason; the public switch is read on a connection of its own, so a
-busy pool cannot time it out; the walks that switch a module on and off give
+reads its reason; the public switch is read on a connection of its own (with an error
+listener and a two-second connect and statement limit), so a busy pool
+cannot time it out; the walks that switch a module on and off give
 each change its own reason.
 
 No row is changed or backfilled. Its proof is db/99 §156; its walk is
@@ -3350,8 +3362,27 @@ To paste:
   words as the last change are refused.
 - It can be pasted again: `CREATE OR REPLACE`, the triggers and the read
   policy re-made, the CHECK added only when missing.
+- **Never paste db/178 or db/179 again after it.** Each puts back bodies
+  db/181 replaces (the reason trigger, the lapse writer and trigger, the two
+  platform doors), with no error. If either was pasted again, paste db/181
+  again. After the night's pastes, this must return six rows, each `t`:
+  `SELECT p.oid::regprocedure, md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) IN
+  ('fcf8…', '174d…', 'ea1b…', '4834…', '86f4…', 'ed44daf8f4c7873cd3d9fecdf693baf0')` over the
+  six functions of its §0 table (the full md5s are in the file, §0).
+- **Paste with `psql -f`** where possible, and afterwards check that
+  `SELECT control_reason_ok(repeat(U&'\FEFF', 12)), control_reason_ok(repeat(U&'\2060', 12)),
+  control_reason_ok(repeat(U&'\00A0', 12));` answers three `f` (the file's
+  own closing check asks every character of the set too).
+- **Deploy the API straight after the paste.** Until it is out, a repeated
+  reason answers the old API's "Say why" refusal, and the Modules screen still
+  shows the platform's reasons to schools (K3 is closed by the route).
+- **For Kameel (K4).** A switch is never deleted without a record: the owner's
+  delete is logged ("Deleted with no reason given." when he gives none), not
+  refused, so a school can still be removed with its grants and the verify
+  file can clean up. Kameel's K4 recommended that it be refused outright;
+  this is built as "logged", for his call.
 
-Not pasted yet. Hash: `sha256 73d477a91362b03965b8399e36c391086dfb50e2db9f381ecf76b1be9dddbf63`.
+Not pasted yet. Hash: `sha256 9137e8fb820b4e1fca545c38321c22e410cc8b344775847a226d325467eb4d3b`.
 <!-- ── end db/181 ── -->
 
 ### 5 · Cloud Run, the first time

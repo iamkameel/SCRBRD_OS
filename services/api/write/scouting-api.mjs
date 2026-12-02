@@ -35,7 +35,7 @@ export const FEATURE_REFUSALS = Object.freeze({
   school_required:          [400, "Choose a school first."],
   reason_required:          [400, "Say why, in ten characters or more. It is kept with the change."],
   reason_too_long:          [400, "Keep the reason under 1,000 characters."],
-  reason_same_as_last:      [400, "Say why again: this change needs a reason of its own, not the last change's."],
+  reason_same_as_last:      [409, "Say why again: this change needs a reason of its own, not the last change's."],
   until_not_a_date:         [400, "The end date is not a date. Choose one, or no end."],
   until_in_the_past:        [400, "Choose an end date after today, or no end."],
   until_needs_a_grant:      [400, "Only a grant has an end date. Revoking takes the module away now."],
@@ -93,9 +93,11 @@ export function untilOf(raw) {
 function statusOf(e) {
   if (e.code === "42501") return [403, "not_permitted"];
   if (e.code === "23503") return [404, "no_such_module_or_school"];
+  // db/181: a change that carries the last change's reason (Kameel, K5): a
+  // conflict with the last change, in words. Asked first: its message also
+  // says it "needs a reason", so an API from before db/181 answers it 400.
+  if (e.code === "23514" && /same reason as the change before it/.test(String(e.message))) return [409, "reason_same_as_last"];
   if (e.code === "23514" && /needs a reason/.test(String(e.message))) return [400, "reason_required"];
-  // db/181: a change that carries the last change's reason (Kameel, K5).
-  if (e.code === "23514" && /same reason as the change before it/.test(String(e.message))) return [400, "reason_same_as_last"];
   if (e.code === "23514" && e.constraint === "feature_grant_until_needs_grant") return [400, "until_needs_a_grant"];
   return [e.status || 500, e.message || "error"];
 }

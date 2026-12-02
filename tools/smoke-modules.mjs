@@ -502,7 +502,7 @@ try {
     // db/181 (Kameel, 2 Dec 2026, K5): a change never rides on the last one's words.
     const again = await flag("analytics", platform, { enabled: false, reason: "Back on after the platform walk." });
     ok("a change with the last change's reason is refused, in words",
-       again.status === 400 && again.body?.error === "reason_same_as_last" && /Say why again/.test(again.body?.detail ?? ""),
+       again.status === 409 && again.body?.error === "reason_same_as_last" && /Say why again/.test(again.body?.detail ?? ""),
        JSON.stringify(again.body));
     ok("...and nothing moved or was logged", (await flagRows()) === flagsBefore + 2
        && (await q(`select enabled from feature_flag where key = 'analytics'`))[0].enabled === true);

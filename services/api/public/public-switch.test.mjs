@@ -327,6 +327,9 @@ console.log("\n── Asked again before the log and the shells (F11) ──");
      /const switchPool = PUBLIC_ON \? new pg\.Pool\(\{ connectionString: DATABASE_URL, max: 1/.test(server)
      && /inApp: \(\) => readPlatformPublicOn\(switchPool \?\? pool\)/.test(server)
      && !/inApp: \(\) => readPlatformPublicOn\(pool\)/.test(server));
+  ok("...which logs a dropped connection rather than crashing, and gives up in two seconds",
+     /switchPool\?\.on\("error", \(e\) => console\.error\("public switch pool:", safeErr\(e\)\)\)/.test(server)
+     && /connectionTimeoutMillis: 2000, statement_timeout: 2000/.test(server));
 }
 
 console.log(`\nPUBLIC SWITCH: ${passes} passed, ${fails} failed`);

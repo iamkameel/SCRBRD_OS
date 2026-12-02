@@ -17,10 +17,11 @@
 --                           by a CHECK on every new row of the control log.
 --   feature_switch_reason_required()   (the trigger of db/178 on
 --                           feature_flag and feature_grant), replaced whole:
---                           · a change needs a reason of its own: one that
---                             is the same as the last change's is refused
---                             ("say why again"), so no change rides on the
---                             words of the one before it;
+--                           · a change needs a reason of its own: one whose
+--                             letters (spaces of every kind out, case aside)
+--                             are the last change's is refused ("say why
+--                             again"), so no change rides on the words of the
+--                             one before it;
 --                           · the reason is counted as above;
 --                           · a write that moves only the stamp (changed_at,
 --                             changed_by) by a signed-in person keeps the
@@ -31,9 +32,14 @@
 --                           application has no DELETE) leaves its row in the
 --                           control log, before as the whole row, after
 --                           empty, with the reason the session set in
---                           scrbrd.control_reason, or the words "Deleted by
---                           the schema owner; no reason was given." Nothing
---                           is deleted without a record.
+--                           scrbrd.control_reason, or the words "Deleted
+--                           with no reason given."; a grant's live lapse
+--                           notices are withdrawn with it. Nothing is
+--                           deleted without a record. (Kameel's K4 asked
+--                           that a switch never be deleted; this logs the
+--                           owner's delete rather than refusing it, so a
+--                           school removed with its grants still can be:
+--                           his call, on the DEPLOYING card.)
 --   feature_switch_never_truncated, control_change_never_truncated
 --                           BEFORE TRUNCATE: refused (a truncate deletes
 --                           without a row to log).
@@ -43,8 +49,8 @@
 --                           own that records what it removes.
 --   control_change_read      the policy, re-made: a school's auditor is one
 --                           holding audit.read at that school school-wide
---                           (team NULL), not one narrowed to a side or a
---                           fixture.
+--                           (control_change_school_auditor(): no side, no
+--                           fixture), not one narrowed to a side or a fixture.
 --   The lapse notices (db/178 §5):
 --     feature_grant_lapse_notice_write(text, uuid)   replaced whole: it asks
 --                           whether this school's office notice is live
@@ -76,7 +82,8 @@
 --                           already is left alone.
 --
 -- WHO MAY CALL WHAT (every definer here pins its search_path)
---   control_reason_ok(text)                          scrbrd_app (IMMUTABLE)
+--   control_reason_ok(text), control_reason_key(text) scrbrd_app (IMMUTABLE)
+--   control_change_school_auditor(uuid)              scrbrd_app (the log's policy)
 --   feature_grant_lapse_notices_withdraw(...)        nobody (the triggers)
 --   feature_switch_deleted_log(), switch_never_truncated(),
 --   control_change_append_only(), feature_flag_lapse_notice()
@@ -137,7 +144,7 @@ INSERT INTO _v181_bodies (what, was, mine, file, src, cfg, acl, secdef, vol, own
 SELECT x.what, x.was, x.mine, x.file,
        p.prosrc, array_to_string(p.proconfig, ','), p.proacl::text, p.prosecdef, p.provolatile, p.proowner
   FROM (VALUES
-    ('feature_switch_reason_required()',            ARRAY['6a79cb45a64d1df934dcbe5b8da50263'], 'fe57fa63571f538109e93a882e1f8a9b',  'db/178'),
+    ('feature_switch_reason_required()',            ARRAY['6a79cb45a64d1df934dcbe5b8da50263'], 'fcf82158ccc4f10457e8397f9372cb79',  'db/178'),
     ('feature_grant_lapse_notice_write(text,uuid)', ARRAY['bca4546637d1ba50425482b47b3ad717'], '174da128cbcb9e940832d77709c2bbc2',   'db/178'),
     ('feature_grant_lapse_notice()',                ARRAY['e6cd8ecee1a789464b108e7ece980bfb'], 'ea1b0de90cbc37cc18ff7dc2deecf1d9',  'db/178'),
     ('platform_control_set(text,text,text)',        ARRAY['7b4a7e29fd88a553084a23f488229176'], '483461153ec650a02ec6a1a44dbfd048', 'db/179'),
@@ -170,8 +177,14 @@ END $bodies$;
 -- Ten characters or more once every kind of space is taken out: spaces,
 -- tabs, line breaks, the non-breaking space and the zero-width characters.
 -- "No rule can make a reason true"; this one only stops a blank one.
+-- The reason's letters: every kind of space out (spelt as escapes, so no
+-- editor can lose one), in lower case. Two reasons are the same reason when
+-- their letters are.
+CREATE OR REPLACE FUNCTION control_reason_key(p_reason text) RETURNS text AS $$
+  SELECT lower(regexp_replace(coalesce(p_reason, ''), '[\s\u00A0\u1680\u2000-\u200D\u2028\u2029\u202F\u205F\u2060\u3000\uFEFF]', '', 'g'))
+$$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION control_reason_ok(p_reason text) RETURNS boolean AS $$
-  SELECT char_length(regexp_replace(coalesce(p_reason, ''), '[\s   -‍    ⁠　﻿]', '', 'g')) >= 10
+  SELECT char_length(control_reason_key(p_reason)) >= 10
 $$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
 
 -- Every new row of the control log (the doors and the triggers alike).
@@ -216,8 +229,10 @@ BEGIN
   -- db/181: a change does not ride on the words of the change before it.
   IF TG_OP = 'UPDATE' THEN
     v_was := to_jsonb(OLD) ->> v_col;
-    IF btrim(v_why) IS NOT DISTINCT FROM btrim(v_was) THEN
-      RAISE EXCEPTION 'db/181: this change carries the same reason as the change before it'
+    IF control_reason_key(v_why) = control_reason_key(v_was) THEN
+      -- "needs a reason": an API from before db/181 answers it as a refusal
+      -- in words, not as an error.
+      RAISE EXCEPTION 'db/181: this change needs a reason of its own: it carries the same reason as the change before it'
         USING ERRCODE = 'check_violation',
               DETAIL = format('%s %s: the reason is the last change''s', TG_TABLE_NAME, NEW.key),
               HINT = 'Say why again: every change needs its own reason.';
@@ -242,8 +257,12 @@ BEGIN
           CASE WHEN TG_TABLE_NAME = 'feature_grant' THEN (to_jsonb(OLD) ->> 'school_id')::uuid END,
           to_jsonb(OLD), NULL,
           CASE WHEN control_reason_ok(v_why) THEN left(v_why, 2000)
-               ELSE 'Deleted by the schema owner; no reason was given.' END,
+               ELSE 'Deleted with no reason given.' END,
           app_user_id());
+  -- A grant that is gone lapses nothing: its office notices go with it.
+  IF TG_TABLE_NAME = 'feature_grant' AND OLD.granted AND OLD.until IS NOT NULL THEN
+    PERFORM feature_grant_lapse_notices_withdraw(OLD.key, OLD.school_id, OLD.until);
+  END IF;
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -289,18 +308,35 @@ REVOKE DELETE, TRUNCATE ON feature_grant FROM scrbrd_app;
 -- ══════════════════════════════════════════════════════════════════
 --  4 · A school's auditor is a school-wide one (§6, D19)
 -- ══════════════════════════════════════════════════════════════════
--- db/178's policy with the team NULL: an audit.read narrowed to a side or a
--- fixture reads nothing of the school's rows.
+-- db/178's policy, the school's auditor asked school-wide: an audit.read
+-- narrowed to a side or to one fixture reads nothing of the school's rows.
+-- Whether the caller holds audit.read through a live assignment AT this
+-- school for the whole school: no side, no fixture (the shape of db/179's
+-- public_listing_at_school()). Liveness as app_holds() reads it (db/50).
+CREATE OR REPLACE FUNCTION control_change_school_auditor(p_school uuid) RETURNS boolean AS $$
+  SELECT p_school IS NOT NULL AND NOT app_pad_scoped() AND EXISTS (
+    SELECT 1
+      FROM role_assignment a
+      JOIN role_capability rc ON rc.role = a.role AND rc.capability = 'audit.read'
+     WHERE a.person_id = app_user_id()
+       AND a.active
+       AND a.school_id = p_school
+       AND a.team_code IS NULL
+       AND a.fixture_id IS NULL
+       AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+       AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
+       AND (a.expires_at IS NULL OR a.expires_at > now())
+       AND NOT EXISTS (SELECT 1 FROM duty_suspension s
+                        WHERE s.assignment_id = a.id AND s.lifted_at IS NULL))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 DROP POLICY IF EXISTS control_change_read ON control_change;
 CREATE POLICY control_change_read ON control_change
   FOR SELECT USING (
     coalesce(person_id <> app_user_id(), true)
     AND (app_holds('platform.feature.manage')
          OR app_holds('platform.tenant.manage')
-         OR (school_id IS NOT NULL
-             AND app_can('audit.read', school_id, NULL::text,
-                         '00000000-0000-0000-0000-000000000000'::uuid,
-                         '00000000-0000-0000-0000-000000000000'::uuid)))
+         OR control_change_school_auditor(school_id))
   );
 
 
@@ -490,8 +526,10 @@ DECLARE
                              'feature_switch_reason_required()', 'feature_grant_lapse_notice_write(text,uuid)',
                              'feature_grant_lapse_notice()'];
 BEGIN
-  REVOKE ALL ON FUNCTION control_reason_ok(text) FROM PUBLIC;
-  GRANT EXECUTE ON FUNCTION control_reason_ok(text) TO scrbrd_app;
+  FOREACH f IN ARRAY ARRAY['control_reason_ok(text)', 'control_reason_key(text)', 'control_change_school_auditor(uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f::regprocedure);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f::regprocedure);
+  END LOOP;
   FOREACH f IN ARRAY v_internal LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f::regprocedure);
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM scrbrd_app', f::regprocedure);
@@ -499,7 +537,7 @@ BEGIN
   -- A managed host's API roles (db/157).
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
     IF to_regrole(r) IS NOT NULL THEN
-      FOREACH f IN ARRAY v_internal || ARRAY['control_reason_ok(text)'] LOOP
+      FOREACH f IN ARRAY v_internal || ARRAY['control_reason_ok(text)', 'control_reason_key(text)', 'control_change_school_auditor(uuid)'] LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f::regprocedure, r);
       END LOOP;
     END IF;
@@ -537,7 +575,7 @@ BEGIN
                        AND c.conname = 'control_change_reason_says_something') THEN
     RAISE EXCEPTION 'db/181: the control log is not append-only, or its reason is not counted';
   END IF;
-  IF position('NULL::text' IN (SELECT pg_get_expr(p.polqual, p.polrelid) FROM pg_policy p
+  IF position('control_change_school_auditor(' IN (SELECT pg_get_expr(p.polqual, p.polrelid) FROM pg_policy p
                                 WHERE p.polrelid = 'control_change'::regclass AND p.polname = 'control_change_read')) = 0 THEN
     RAISE EXCEPTION 'db/181: the control log is read by an auditor narrowed to a side';
   END IF;
@@ -545,7 +583,13 @@ BEGIN
        AND g.tgname = 'feature_grant_lapse_notice') ~ ' WHEN ' THEN
     RAISE EXCEPTION 'db/181: a revoke does not reach the lapse notice trigger';
   END IF;
-  IF control_reason_ok(repeat(E'\t', 10)) OR control_reason_ok(repeat(U&'\200B', 10) || 'nine char')
+  IF control_reason_ok(repeat(E'\t', 12)) OR control_reason_ok(repeat(E'\n', 12)) OR control_reason_ok(repeat(U&'\00A0', 12))
+     OR control_reason_ok(repeat(U&'\1680', 12)) OR control_reason_ok(repeat(U&'\2000', 12)) OR control_reason_ok(repeat(U&'\200B', 12))
+     OR control_reason_ok(repeat(U&'\200D', 12)) OR control_reason_ok(repeat(U&'\2028', 12)) OR control_reason_ok(repeat(U&'\2029', 12))
+     OR control_reason_ok(repeat(U&'\202F', 12)) OR control_reason_ok(repeat(U&'\205F', 12)) OR control_reason_ok(repeat(U&'\2060', 12))
+     OR control_reason_ok(repeat(U&'\3000', 12)) OR control_reason_ok(repeat(U&'\FEFF', 12))
+     OR control_reason_ok(repeat(U&'\200B', 10) || 'nine char')
+     OR control_reason_key(E'Off for the audit.\t' || U&'\200B') <> control_reason_key('off for the audit.')
      OR NOT control_reason_ok('Ten letters') THEN
     RAISE EXCEPTION 'db/181: control_reason_ok() does not count letters';
   END IF;

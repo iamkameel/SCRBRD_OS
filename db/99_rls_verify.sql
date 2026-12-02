@@ -22565,6 +22565,18 @@ BEGIN
   INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (v_u, p_role, p_school, p_team);
   RETURN v_u;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A person whose one role at a school is for one fixture of it.
+CREATE OR REPLACE FUNCTION _v181_person_fixture(p_tag text, p_role text, p_school uuid) RETURNS uuid AS $$
+DECLARE v_u uuid;
+BEGIN
+  v_u := _v181_person(p_tag, p_role, p_school, NULL);
+  UPDATE role_assignment SET fixture_id = (SELECT m.id FROM match m WHERE m.school_id = p_school ORDER BY m.starts_at DESC, m.id LIMIT 1)
+   WHERE person_id = v_u;
+  IF NOT EXISTS (SELECT 1 FROM role_assignment WHERE person_id = v_u AND fixture_id IS NOT NULL) THEN
+    RAISE EXCEPTION '§156: no fixture at % to narrow a role to', p_school;
+  END IF;
+  RETURN v_u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The log's rows about one key, past row security: how many.
 CREATE OR REPLACE FUNCTION _v181_logged(p_key text) RETURNS bigint AS $$
   SELECT count(*) FROM control_change WHERE key = p_key
@@ -22652,12 +22664,15 @@ BEGIN
     n := _v181_logged(K);
     got := _v181_try(format('UPDATE feature_flag SET enabled = false WHERE key = %L', K));
     PERFORM _assert(got = '23514', format('§156 (again): a change on the last reason answers %s', got));
-    got := _v181_try(format('UPDATE feature_flag SET enabled = false, reason = %L WHERE key = %L', '  On for section 156.  ', K));
-    PERFORM _assert(got = '23514', format('§156 (again): the same words padded answer %s', got));
+    FOREACH v IN ARRAY ARRAY['  On for section 156.  ', 'On for section 156.' || U&'\200B', E'On for section 156.\t',
+                             'ON FOR SECTION 156.', U&'On\00A0for section 156.' || U&'\FEFF'] LOOP
+      got := _v181_try(format('UPDATE feature_flag SET enabled = false, reason = %L WHERE key = %L', v, K));
+      PERFORM _assert(got = '23514', format('§156 (again): the same words as %L answer %s', v, got));
+    END LOOP;
     PERFORM _assert(_v181_logged(K) = n, '§156 (again): a refused change was logged');
     got := _v181_try(format('UPDATE feature_flag SET enabled = false, reason = %L WHERE key = %L', 'Off again for section 156.', K));
     PERFORM _assert(got = 'ok 1' AND _v181_logged(K) = n + 1, format('§156 (again): saying why again answers %s', got));
-    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L)', K, HIL, 'Granted for section 156.'));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted for section 156.'));
     PERFORM _assert(got = 'ok 1', format('§156 (again): the grant answers %s', got));
     got := _v181_try(format('UPDATE feature_grant SET until = sa_today() + 100 WHERE key = %L AND school_id = %L', K, HIL));
     PERFORM _assert(got = '23514', format('§156 (again): a grant''s end date on the last note answers %s', got));
@@ -22683,7 +22698,7 @@ BEGIN
     -- log, with the reason he set or the plain fact that he gave none. A
     -- truncate is refused. The log is append-only, for the owner too.
     PERFORM _as(PA);
-    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L)', K, HIL, 'Granted to be deleted.'));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted to be deleted.'));
     PERFORM _assert(got = 'ok 1', format('§156 (delete): the grant answers %s', got));
     got := _v181_try(format('DELETE FROM feature_grant WHERE key = %L', K));
     PERFORM _assert(got = '42501', format('§156 (delete): the platform deleting a grant answers %s', got));
@@ -22691,13 +22706,13 @@ BEGIN
     PERFORM set_config('app.user_id', '', true);
     got := _v181_owner(format('DELETE FROM feature_grant WHERE key = %L AND school_id = %L', K, HIL));
     PERFORM _assert(got = 'ok 1' AND _v181_logged(K) = n + 1
-                    AND _v181_deleted(K) = 'Deleted by the schema owner; no reason was given.|-',
+                    AND _v181_deleted(K) = 'Deleted with no reason given.|-',
                     format('§156 (delete): the owner''s delete answers %s, logged %s', got, _v181_deleted(K)));
-    got := _v181_owner(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L)', K, HIL, 'Granted to be deleted again.'));
+    got := _v181_owner(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted to be deleted again.'));
     PERFORM set_config('scrbrd.control_reason', 'Removed for section 156, on purpose.', true);
     got := _v181_owner(format('DELETE FROM feature_grant WHERE key = %L AND school_id = %L', K, HIL));
     PERFORM set_config('scrbrd.control_reason', '', true);
-    PERFORM _assert(got = 'ok 1' AND _v181_deleted(K) = 'Deleted by the schema owner; no reason was given.|- ; Removed for section 156, on purpose.|-',
+    PERFORM _assert(got = 'ok 1' AND _v181_deleted(K) = 'Deleted with no reason given.|- ; Removed for section 156, on purpose.|-',
                     format('§156 (delete): a delete with a reason answers %s, logged %s', got, _v181_deleted(K)));
     FOREACH v IN ARRAY ARRAY['feature_grant', 'feature_flag', 'control_change'] LOOP
       got := _v181_owner(format('TRUNCATE %I CASCADE', v));
@@ -22715,7 +22730,7 @@ BEGIN
     -- (auditor) A school's auditor reads the school's rows of the log only
     -- when he holds audit.read school-wide; one narrowed to a side reads none.
     PERFORM _as(PA);
-    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L)', K, HIL, 'Granted for the auditor case.'));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted for the auditor case.'));
     PERFORM _assert(got = 'ok 1', format('§156 (auditor): the grant answers %s', got));
     PERFORM _as(_v181_person('auditor.wide', 'principal', HIL, NULL));
     n := _v181_reads_log(HIL);
@@ -22723,6 +22738,9 @@ BEGIN
     PERFORM _as(_v181_person('auditor.side', 'principal', HIL, '1XI'));
     n := _v181_reads_log(HIL);
     PERFORM _assert(n = 0, format('§156 (auditor): a principal narrowed to the 1st XI reads %s rows', n));
+    PERFORM _as(_v181_person_fixture('auditor.fixture', 'principal', HIL));
+    n := _v181_reads_log(HIL);
+    PERFORM _assert(n = 0, format('§156 (auditor): a principal narrowed to one fixture reads %s rows', n));
 
   ELSIF p_case = 'notices' THEN
     -- (notices) A lapse notice goes when its lapse does: a new date, a
@@ -22731,7 +22749,7 @@ BEGIN
     U := sa_today() + 10;
     PERFORM _as(PA);
     got := _v181_try(format('UPDATE feature_flag SET enabled = false, locked = false, reason = %L WHERE key = %L', 'Default off for the notices case.', K));
-    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES (%L, %L, true, %L, %L)', K, HIL, 'Plan to the tenth day.', U));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES (%L, %L, true, %L, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = excluded.until', K, HIL, 'Plan to the tenth day.', U));
     PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 1, format('§156 (notices): the grant answers %s, live %s', got, _v181_live_lapse(K, HIL, U)));
     got := _v181_try(format('UPDATE feature_grant SET until = %L, note = %L WHERE key = %L AND school_id = %L', date '2028-03-10', 'Renewed to March 2028.', K, HIL));
     PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 0,
@@ -22763,7 +22781,7 @@ BEGIN
     PERFORM _v181_plant(K, HIL, U, WES);
     PERFORM _as(PA);
     got := _v181_try(format('UPDATE feature_flag SET enabled = false, locked = false, reason = %L WHERE key = %L', 'Default off for the planted case.', K));
-    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES (%L, %L, true, %L, %L)', K, HIL, 'Plan to the ninth day.', U));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES (%L, %L, true, %L, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = excluded.until', K, HIL, 'Plan to the ninth day.', U));
     PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 1,
                     format('§156 (planted): the grant answers %s; the office''s notice is live %s', got, _v181_live_lapse(K, HIL, U)));
 
@@ -22778,6 +22796,9 @@ BEGIN
     -- rest nobody's; nothing to PUBLIC; every trigger in place.
     PERFORM _assert(has_function_privilege('scrbrd_app', 'control_reason_ok(text)', 'EXECUTE'),
                     '§156 (grants): the application cannot ask control_reason_ok()');
+    PERFORM _assert(has_function_privilege('scrbrd_app', 'control_reason_key(text)', 'EXECUTE')
+                    AND has_function_privilege('scrbrd_app', 'control_change_school_auditor(uuid)', 'EXECUTE'),
+                    '§156 (grants): the application cannot ask control_reason_key() or control_change_school_auditor()');
     FOREACH v IN ARRAY ARRAY['feature_grant_lapse_notices_withdraw(text,uuid,date)', 'feature_switch_deleted_log()',
                              'switch_never_truncated()', 'control_change_append_only()', 'feature_flag_lapse_notice()'] LOOP
       PERFORM _assert(NOT has_function_privilege('scrbrd_app', v, 'EXECUTE'), format('§156 (grants): the application may call %s', v));
@@ -56252,18 +56273,19 @@ $m130$;
   --             between tabs are taken; the log refuses a blank row, the
   --             owner's too
   --   (again)   a change on the last change's reason, or the same words
-  --             padded, is refused and logs nothing, on a flag and on a
+  --             padded with spaces, a tab, a zero-width or non-breaking
+  --             space, or in capitals, is refused and logs nothing, on a flag and on a
   --             grant's end date; saying why again is taken; a write that
   --             moves nothing needs nothing
   --   (stamp)   a stamp-only write by another platform person keeps the
   --             flag's changed_by, and logs nothing
   --   (delete)  the platform may not delete a grant (42501); the owner's
   --             delete leaves a log row with "no reason was given", or the
-  --             reason he set; a truncate of either switch table or of the
+  --             reason he set ("Deleted with no reason given." without one); a truncate of either switch table or of the
   --             log is refused, and so is the owner's UPDATE or DELETE of
   --             the log; the application holds no DELETE or TRUNCATE
   --   (auditor) a school-wide principal reads Hilton's log rows; one
-  --             narrowed to the 1st XI reads none
+  --             narrowed to the 1st XI, or to one fixture, reads none
   --   (notices) a grant ten days out is told; renewed, its notice is
   --             withdrawn and the sweep does not bring it back; the date
   --             back, it is told again; revoked, withdrawn; granted again,
