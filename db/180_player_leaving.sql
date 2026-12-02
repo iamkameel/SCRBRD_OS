@@ -489,10 +489,10 @@ BEGIN
   SELECT coalesce(array_agg(DISTINCT ra.person_id), '{}') INTO v_guards
     FROM assignment_subject l
     JOIN role_assignment ra ON ra.id = l.assignment_id AND ra.role = 'guardian' AND ra.active
-                           AND (ra.valid_from  IS NULL OR ra.valid_from  <= current_date)
-                           AND (ra.valid_until IS NULL OR ra.valid_until >  current_date)
+                           AND (ra.valid_from  IS NULL OR ra.valid_from  <= v_today)
+                           AND (ra.valid_until IS NULL OR ra.valid_until >  v_today)
    WHERE l.player_id = p.id AND l.verification_state = 'verified'
-     AND l.valid_from <= current_date AND (l.valid_until IS NULL OR l.valid_until > current_date);
+     AND l.valid_from <= v_today AND (l.valid_until IS NULL OR l.valid_until > v_today);
 
   BEGIN
     -- (10) The tick: the office's "no" for each live guardian, while he is
