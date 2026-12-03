@@ -101,7 +101,7 @@
  */
 import { SyncEngine, indexedDbStorage, tryAttach, tossDecision, padLogFrom, RETRY } from "@scrbrd/sync";
 import { fromRow, tossFromRow } from "@scrbrd/scoring";
-import { api, signedIn } from "./api.js";
+import { api, signedIn, PAD_TIMEOUT_MS } from "./api.js";
 import { deviceId } from "./device.js";
 import { isPracticeId, isPilotId } from "./persist.js";
 import { pilotWire, pilotUnwire } from "./pilotWire.js";
@@ -881,6 +881,8 @@ export class PadSync {
    */
   async call(path, opts = {}) {
     if (isPracticeId(this.matchId)) throw new Error("practice_match_stays_on_this_phone");
+    // The pad's ten seconds, reads included (api.js: a read elsewhere waits longer).
+    opts = { timeoutMs: PAD_TIMEOUT_MS, ...opts };
     const rec = await this.padRecord();
     if (rec) {
       try { return await padApi(rec, path, opts); }

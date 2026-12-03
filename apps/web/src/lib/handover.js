@@ -32,7 +32,7 @@
  * `sessionState()` below is still called before sync.js's initial claim: it
  * no longer carries the guarantee, it just saves a refused round trip.
  */
-import { api } from "./api.js";
+import { api, PAD_TIMEOUT_MS } from "./api.js";
 
 /**
  * Is a handover already in progress on this match? Read through
@@ -44,7 +44,7 @@ import { api } from "./api.js";
  */
 export async function sessionState(matchId) {
   try {
-    const { rows } = await api(`/api/read/match_duties?matchId=${encodeURIComponent(matchId)}`);
+    const { rows } = await api(`/api/read/match_duties?matchId=${encodeURIComponent(matchId)}`, { timeoutMs: PAD_TIMEOUT_MS });
     const row = (rows || []).find((r) => r.duty === "scoring");
     return row?.state || "idle";
   } catch {
