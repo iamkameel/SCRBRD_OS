@@ -3293,7 +3293,7 @@ To paste:
   each policy created only when missing, the triggers `CREATE OR REPLACE`.
   Nothing shipped is dropped.
 
-Not pasted yet. Hash: `sha256 198aa8beff0c167ce5cffbab642276ba4c11c7f363d8b772b84df98b6fc3165f`.
+Pasted on the demo and production, 3 Dec 2026, from 5e4ee559, on Kameel's overnight word. Hash-checked: `sha256 198aa8be…`. Merged in #428 (d8892b8d).
 <!-- ── end db/180 ── -->
 <!-- ── db/181: platform controls, the follow-ups ── -->
 #### Platform controls: the follow-ups to db/178 and db/179 (db/181)
@@ -3383,7 +3383,7 @@ To paste:
   file can clean up. Kameel's K4 recommended that it be refused outright;
   this is built as "logged", for his call.
 
-Not pasted yet. Hash: `sha256 9137e8fb820b4e1fca545c38321c22e410cc8b344775847a226d325467eb4d3b`.
+Pasted on the demo and production, 3 Dec 2026, from c237924e, on Kameel's word. Hash-checked: `sha256 9137e8fb…`. Merged in #435 (5c63315e).
 <!-- ── end db/181 ── -->
 
 <!-- ── db/182: the umpire confirms the result; the director of sport acknowledges it ── -->
@@ -3469,7 +3469,7 @@ To paste:
   reads dropped and made again with their grants, the backfill `ON CONFLICT DO
   NOTHING`.
 
-Hash: `sha256 dc44629e16292941004ab4f21b981bdf8c2d2fd4fbdb80176e51df20f222f2e8`.
+Pasted on the demo and production, 3 Dec 2026, from 0d0458dd, on Kameel's word once CI was green. Hash-checked: `sha256 dc44629e…`. Merged in #436 (bc13d027).
 <!-- ── end db/182 ── -->
 
 <!-- ── db/183: the check book ── -->
@@ -3549,7 +3549,7 @@ To paste:
 - It can be pasted again: `IF NOT EXISTS`, `CREATE OR REPLACE`, the policies
   dropped and made again, each needle skipped where this file's text stands.
 
-Not pasted yet. Hash: `sha256 8dd969c28d993211d43b8d6af44a825f6dad6274fee7a87af02b01a6da0e3194`.
+Pasted on the demo and production, 3 Dec 2026, from 7c5c392d, on Kameel's word: the switch off on production, on for Westville on the demo (`tools/demo/check-book-friday.sql`). Hash-checked: `sha256 8dd969c2…`. Merged in #437 (eea8af15).
 <!-- ── end db/183 ── -->
 
 ### 5 · Cloud Run, the first time
