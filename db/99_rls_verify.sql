@@ -21957,14 +21957,15 @@ $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- ┌── db/184 (section 159). A fixture's playing conditions follow the fixture to both schools
 -- Everything below is invented for the proof: a third school (neither side),
--- the readers the change is about, a Hilton 16XI fixture at home to
--- Westville's 16XI tomorrow, and one Hilton 16XI fixture with no away school.
--- Written as the owner.
+-- the readers the change is about, two Hilton 16XI fixtures at home to
+-- Westville's 16XI tomorrow, each departing from its conditions with a
+-- reason (one key whole, one age band), the second fixed (its frozen row),
+-- and one Hilton 16XI fixture with no away school. Written as the owner.
 CREATE OR REPLACE FUNCTION _v184_stage() RETURNS jsonb AS $$
 DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
   WES uuid := '22222222-2222-2222-2222-222222222222';
-  THIRD uuid; ids jsonb; fx uuid; fn uuid;
+  THIRD uuid; ids jsonb; fx uuid; fz uuid; fn uuid; m uuid;
 BEGIN
   INSERT INTO school (code, name, kind, province) VALUES ('V184', 'Verify OneEightyFour College', 'school', 'KwaZulu-Natal')
   RETURNING id INTO THIRD;
@@ -21979,11 +21980,23 @@ BEGIN
   VALUES (HIL, '16XI', WES, '16XI', 'Verify OneEightyFour Westville',
           ((sa_today() + 1)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
   RETURNING id INTO fx;
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneEightyFour Westville, fixed',
+          ((sa_today() + 1)::timestamp + time '11:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fz;
+  FOREACH m IN ARRAY ARRAY[fx, fz] LOOP
+    INSERT INTO match_condition_override (match_id, key, age_band, value, reason, set_by) VALUES
+      (m, 'bowling.max_overs_per_bowler_innings', '', '3'::jsonb, 'Verify OneEightyFour host reason, whole key', (ids->>'hilcoach')::uuid),
+      (m, 'bowling.limit', 'U15', '{"day": 10, "spell": 5}'::jsonb, 'Verify OneEightyFour host reason, U15 band', (ids->>'hilcoach')::uuid);
+  END LOOP;
+  -- The second fixed as match_conditions_fix() fixes it, so its sources are the frozen row's.
+  INSERT INTO match_conditions (match_id, set_id, set_version, doc, sources, doc_hash, fixed_by)
+  SELECT fz, c.set_id, c.set_version, c.doc, c.sources, '', (ids->>'hilcoach')::uuid FROM match_conditions_compute(fz) c;
   INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
   VALUES (HIL, '16XI', 'Verify OneEightyFour Elsewhere',
           ((sa_today() + 1)::timestamp + time '14:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
   RETURNING id INTO fn;
-  RETURN ids || jsonb_build_object('third', THIRD, 'fx', fx, 'fn', fn);
+  RETURN ids || jsonb_build_object('third', THIRD, 'fx', fx, 'fz', fz, 'fn', fn);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- What each of the three definers answers this reader for one fixture:
@@ -21994,6 +22007,9 @@ CREATE OR REPLACE FUNCTION _v184_reads(p_match uuid) RETURNS text AS $$
                         (SELECT count(*) FROM match_conditions_resolve(p_match)),
                         (SELECT count(*) FROM match_fold_context(p_match)))
 $$ LANGUAGE sql STABLE;
+-- db/184's filter, owner-only, asked as the owner.
+CREATE OR REPLACE FUNCTION _v184_unreasoned(p jsonb) RETURNS jsonb AS $$ SELECT condition_sources_without_reasons(p) $$
+  LANGUAGE sql IMMUTABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/184 (section 159) ─────────────────────────────────────────────
 
 
@@ -57671,9 +57687,15 @@ $m130$;
   -- match_conditions_resolve() and match_fold_context(). Rows are
   -- _v184_stage()'s, invented. What each label holds:
   --   (away)     Westville's 16XI coach and Westville's director of sport
-  --              read Hilton's home fixture against Westville from all
+  --              read Hilton's home fixtures against Westville from all
   --              three, the same document (hash, set) the host reads, and
   --              the same start and format
+  --   (reason)   Kameel's rule of 22 Oct: each override's free-text reason
+  --              stays with the host. The host's coach reads both reasons
+  --              in the sources (the whole key's and the U15 band's), in
+  --              the preview and in the frozen row; the away readers read
+  --              the same sources with no `reason` anywhere, the overrides
+  --              still marked 'override', and nothing else taken out
   --   (host)     Hilton's 16XI coach still reads all three
   --   (third)    a third school's coach and director of sport read none,
   --              without an error
@@ -57686,11 +57708,16 @@ $m130$;
   -- Falsified once, by running this section with db/184 rolled back
   -- (db/61's and db/54's host-only bodies in place): red at (away) for both
   -- Westville readers ('0/0/0' where '1/1/1' is due). (host), (third),
-  -- (scope) and (no away) stayed green, as they should.
+  -- (scope) and (no away) stayed green, as they should. And once with the
+  -- two definers widened but the sources not filtered: red at (reason) for
+  -- both Westville readers, in the preview and in the frozen row.
   DECLARE
     z      jsonb := _v184_stage();
     FX     uuid := (z->>'fx')::uuid;
+    FZ     uuid := (z->>'fz')::uuid;
     FN     uuid := (z->>'fn')::uuid;
+    W      uuid;
+    host_src jsonb; got_src jsonb;
     k      text;
     f      text;
     host_h text; host_s uuid; host_t timestamptz; host_f text;
@@ -57715,10 +57742,41 @@ $m130$;
         format('§159 (away): %s resolves another document than the host reads', k));
     END LOOP;
 
+    -- (reason), the preview (FX) and the frozen row (FZ)
+    FOREACH W IN ARRAY ARRAY[FX, FZ] LOOP
+      PERFORM _as((z->>'hilcoach')::uuid);
+      SELECT sources INTO host_src FROM match_playing_conditions(W);
+      PERFORM _assert((SELECT fixed FROM match_playing_conditions(W)) = (W = FZ), format('§159 (reason): %s is not fixed as staged', W));
+      PERFORM _assert(host_src->'bowling.max_overs_per_bowler_innings'->>'reason' = 'Verify OneEightyFour host reason, whole key'
+                      AND host_src->'bowling.limit'->'U15'->>'reason' = 'Verify OneEightyFour host reason, U15 band',
+        format('§159 (reason): the host''s coach lost a reason: %s', host_src));
+      IF W = FX THEN
+        PERFORM _assert((SELECT sources FROM match_conditions_resolve(W)) = host_src, '§159 (reason): the host resolves other sources');
+      END IF;
+      FOREACH k IN ARRAY ARRAY['wescoach', 'wesdos'] LOOP
+        PERFORM _as((z->>k)::uuid);
+        SELECT sources INTO got_src FROM match_playing_conditions(W);
+        PERFORM _assert(got_src IS NOT NULL AND position('"reason"' IN got_src::text) = 0
+                        AND position('Verify OneEightyFour host reason' IN got_src::text) = 0,
+          format('§159 (reason): %s reads a host reason: %s', k, got_src));
+        PERFORM _assert(got_src->'bowling.max_overs_per_bowler_innings'->>'from' = 'override'
+                        AND got_src->'bowling.limit'->'U15'->>'from' = 'override',
+          format('§159 (reason): %s lost the overrides'' marks: %s', k, got_src));
+        PERFORM _assert(got_src = _v184_unreasoned(host_src)
+                        AND (SELECT count(*) FROM jsonb_object_keys(got_src)) = (SELECT count(*) FROM jsonb_object_keys(host_src)),
+          format('§159 (reason): %s reads more than the reasons taken out', k));
+        IF W = FX THEN
+          PERFORM _assert((SELECT sources FROM match_conditions_resolve(W)) = got_src,
+            format('§159 (reason): %s resolves other sources than he reads', k));
+        END IF;
+      END LOOP;
+    END LOOP;
+
     -- (third) and (scope)
     FOREACH k IN ARRAY ARRAY['tcoach', 'tdos', 'wes15'] LOOP
       PERFORM _as((z->>k)::uuid);
-      PERFORM _assert(_v184_reads(FX) = '0/0/0', format('§159 (third/scope): %s reads %s of Hilton v Westville', k, _v184_reads(FX)));
+      PERFORM _assert(_v184_reads(FX) = '0/0/0' AND _v184_reads(FZ) = '0/0/0',
+        format('§159 (third/scope): %s reads %s and %s of Hilton v Westville', k, _v184_reads(FX), _v184_reads(FZ)));
     END LOOP;
 
     -- (no away)

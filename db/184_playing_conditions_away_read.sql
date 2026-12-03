@@ -20,8 +20,8 @@
 -- home fixtures ("Couldn't load the playing conditions").
 --
 -- WHAT CHANGES. Three definers, each re-created with the same signature,
--- body, attributes and grants; in each only the visibility line changes,
--- from the host alone to host OR away, as db/97 writes it:
+-- attributes and grants. In each the visibility line changes from the host
+-- alone to host OR away, as db/97 writes it:
 --
 --   host  app_can('fixture.read', m.school_id, m.team_code, NULL, m.id)
 --         -- the line as it was, word for word
@@ -40,24 +40,35 @@
 --       preview half of match_playing_conditions(); no route calls it today.
 --       Same line, kept in step so the two never answer different readers.
 --
--- Nothing a visitor reads here is new to him: the fixture's start and format
--- are on the match row he already reads, and the conditions are the
--- competition's (or the fixture's) rules of play, which hold no child's data.
--- Nothing else moves, and nothing here writes. The row policies on
--- match_conditions and match_condition_override (db/61 §5) still ask the
--- host alone: the API reads match_conditions only through these definers,
--- and the route's list of overrides, read under match_condition_override's
--- own policy, stays empty for a visitor (each override's value and reason
--- are in the document's sources, which he now reads). Widening a policy is a
--- change of its own, not this one.
+-- AN OVERRIDE'S REASON STAYS WITH THE HOST. The sources db/61 builds carry,
+-- for each departure the fixture makes from its conditions, the free-text
+-- reason the host school gave (match_condition_override.reason), which may
+-- name a boy. Kameel's rule of 22 Oct 2026 (a free-text reason in a shared
+-- match record stays with its own school, as the bowler-change reason does)
+-- applies: a reader who passes the away line and not the host's gets the
+-- same document, hash and sources, with every `reason` key taken out of the
+-- sources (condition_sources_without_reasons(), new, §0b). The host's
+-- readers get exactly what they got before. match_fold_context() returns no
+-- sources and changes only its line.
 --
--- WHO MAY CALL WHAT. Each function is SECURITY DEFINER with its search_path
+-- Otherwise nothing a visitor reads here is new to him: the fixture's start
+-- and format are on the match row he already reads, and the document is the
+-- competition's (or the fixture's) rules of play. Nothing here writes, and no
+-- policy changes. The row policies on match_conditions and
+-- match_condition_override already admit the away school (db/106, "the
+-- satellites"; restated with the pupil gate by db/129). That table read,
+-- and the route's list of overrides with their reasons that rests on it,
+-- are not this file's.
+--
+-- WHO MAY CALL WHAT. The three are SECURITY DEFINER with their search_path
 -- pinned, executable by scrbrd_app alone (none to PUBLIC), as before. Each
 -- answers a caller who may read the fixture at the host school and side, or
 -- at the away school and side; anyone else gets no row, as before.
+-- condition_sources_without_reasons(jsonb) is a pure function, executable by
+-- nobody but its owner, called only inside the two definers.
 --
--- WHAT IT CHANGES ON A LIVE DATABASE: three functions replaced in place. No
--- table, row, policy or grant changes. Safe to run twice.
+-- WHAT IT CHANGES ON A LIVE DATABASE: three functions replaced in place, one
+-- added. No table, row, policy or grant changes. Safe to run twice.
 --
 -- TO PASTE: after db/61 (the guard refuses without it), as the schema owner
 -- (the file refuses any other role), in one transaction (the SQL Editor's
@@ -84,6 +95,27 @@ BEGIN
 END $guard$;
 
 
+-- ── 0b · An override's reason stays with the host school ──────────
+-- An override's `reason` (db/61 §5: why the fixture departs from its
+-- conditions) is free text the host school wrote, and may name a boy. On
+-- Kameel's rule of 22 Oct 2026 (a free-text reason in a shared match record
+-- stays with its own school, as the bowler-change reason does), a reader who
+-- reaches the fixture only through the away school gets the same document and
+-- sources with every `reason` key taken out: at the key's own source, and at
+-- each age band's. Nothing else in the sources moves (from, status, version,
+-- the competition's document, clause and date). Called only inside the two
+-- definers below, as their owner.
+CREATE OR REPLACE FUNCTION condition_sources_without_reasons(p jsonb) RETURNS jsonb AS $$
+  SELECT CASE WHEN p IS NULL OR jsonb_typeof(p) <> 'object' THEN p ELSE coalesce((
+    SELECT jsonb_object_agg(e.key,
+             CASE WHEN jsonb_typeof(e.value) <> 'object' THEN e.value
+                  ELSE coalesce((SELECT jsonb_object_agg(b.key, CASE WHEN jsonb_typeof(b.value) = 'object' THEN b.value - 'reason' ELSE b.value END)
+                                   FROM jsonb_each(e.value - 'reason') b), '{}'::jsonb) END)
+      FROM jsonb_each(p) e), '{}'::jsonb) END
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION condition_sources_without_reasons(jsonb) FROM PUBLIC;
+
+
 -- ── 1 · The playing conditions (db/61 §9), host or away ────────────
 -- The frozen row when there is one; else the resolved preview, fixed =
 -- false. `applies`: whether a fold of this match's log reads it — the row,
@@ -94,17 +126,21 @@ END $guard$;
 CREATE OR REPLACE FUNCTION match_playing_conditions(p_match uuid)
 RETURNS TABLE (doc jsonb, sources jsonb, doc_hash text, fixed boolean, applies boolean,
                set_id uuid, set_version smallint, set_title text) AS $$
-  SELECT coalesce(f.doc, r.doc), coalesce(f.sources, r.sources), coalesce(f.doc_hash, md5(r.doc::text)),
+  SELECT coalesce(f.doc, r.doc),
+         CASE WHEN h.host THEN coalesce(f.sources, r.sources)
+              ELSE condition_sources_without_reasons(coalesce(f.sources, r.sources)) END,
+         coalesce(f.doc_hash, md5(r.doc::text)),
          f.match_id IS NOT NULL,
          f.match_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = m.id),
          CASE WHEN f.match_id IS NOT NULL THEN f.set_id ELSE r.set_id END,
          CASE WHEN f.match_id IS NOT NULL THEN f.set_version ELSE r.set_version END,
          (SELECT s.title FROM condition_set s WHERE s.id = CASE WHEN f.match_id IS NOT NULL THEN f.set_id ELSE r.set_id END)
     FROM match m
+    CROSS JOIN LATERAL (SELECT app_can('fixture.read', m.school_id, m.team_code, NULL, m.id) AS host) h
     LEFT JOIN match_conditions f ON f.match_id = m.id
     LEFT JOIN LATERAL (SELECT * FROM match_conditions_compute(m.id) WHERE f.match_id IS NULL) r ON true
    WHERE m.id = p_match
-     AND (app_can('fixture.read', m.school_id, m.team_code, NULL, m.id)
+     AND (h.host
           OR (m.away_school_id IS NOT NULL
               AND app_can('fixture.read', m.away_school_id, m.away_team_code, NULL, m.id)))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -117,10 +153,14 @@ GRANT EXECUTE ON FUNCTION match_playing_conditions(uuid) TO scrbrd_app;
 -- fixture (fixture.read, as match_fold_context() asks), at either school.
 CREATE OR REPLACE FUNCTION match_conditions_resolve(p_match uuid)
 RETURNS TABLE (set_id uuid, set_version smallint, doc jsonb, sources jsonb, doc_hash text) AS $$
-  SELECT c.set_id, c.set_version, c.doc, c.sources, md5(c.doc::text)
-    FROM match m, LATERAL match_conditions_compute(m.id) c
+  SELECT c.set_id, c.set_version, c.doc,
+         CASE WHEN h.host THEN c.sources ELSE condition_sources_without_reasons(c.sources) END,
+         md5(c.doc::text)
+    FROM match m
+    CROSS JOIN LATERAL (SELECT app_can('fixture.read', m.school_id, m.team_code, NULL, m.id) AS host) h
+    CROSS JOIN LATERAL match_conditions_compute(m.id) c
    WHERE m.id = p_match
-     AND (app_can('fixture.read', m.school_id, m.team_code, NULL, m.id)
+     AND (h.host
           OR (m.away_school_id IS NOT NULL
               AND app_can('fixture.read', m.away_school_id, m.away_team_code, NULL, m.id)))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -166,4 +206,28 @@ BEGIN
       RAISE EXCEPTION 'db/184: % does not ask fixture.read at the host OR the away school', f;
     END IF;
   END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = 'condition_sources_without_reasons(jsonb)'::regprocedure
+                    AND NOT p.prosecdef AND p.provolatile = 'i'
+                    AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}')))
+     OR has_function_privilege('scrbrd_app', 'condition_sources_without_reasons(jsonb)'::regprocedure, 'EXECUTE') THEN
+    RAISE EXCEPTION 'db/184: condition_sources_without_reasons is not an owner-only IMMUTABLE function with a pinned search_path';
+  END IF;
+  FOREACH f IN ARRAY ARRAY['match_playing_conditions(uuid)', 'match_conditions_resolve(uuid)'] LOOP
+    SELECT prosrc INTO src FROM pg_proc WHERE oid = f::regprocedure;
+    IF position('CASE WHEN h.host THEN' IN src) = 0 OR position('ELSE condition_sources_without_reasons(' IN src) = 0 THEN
+      RAISE EXCEPTION 'db/184: % gives an away reader the host''s reasons', f;
+    END IF;
+  END LOOP;
+  -- The rule itself, on a source of each shape: a key's own, and a band's.
+  IF condition_sources_without_reasons(
+       '{"a": {"from": "override", "status": "confirmed", "reason": "x"},
+         "b": {"U15": {"from": "override", "reason": "y"}, "U14": {"from": "set", "version": 2}},
+         "c": {"from": "set", "document": "d"}}'::jsonb)
+     IS DISTINCT FROM
+       '{"a": {"from": "override", "status": "confirmed"},
+         "b": {"U15": {"from": "override"}, "U14": {"from": "set", "version": 2}},
+         "c": {"from": "set", "document": "d"}}'::jsonb
+     OR condition_sources_without_reasons(NULL) IS NOT NULL THEN
+    RAISE EXCEPTION 'db/184: condition_sources_without_reasons does not take out exactly the reasons';
+  END IF;
 END $check$;

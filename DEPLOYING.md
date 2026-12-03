@@ -3567,12 +3567,21 @@ host OR away, as `ball_event_read` and `match_read` ask it.
   `match_fold_context()` (db/54: the date and format a visiting reader's log
   is folded by; `matchFoldContext()` stops at it before asking for the
   conditions) and `match_conditions_resolve()` (db/61, no caller today, kept
-  in step). Same signatures, bodies, attributes and grants; only the
-  visibility line changes.
-- **Not changed.** The row policies on `match_conditions` and
-  `match_condition_override` still ask the host alone, so the route's
-  `overrides` list stays empty for a visitor (each override is in the
-  document's sources). No table, row, policy or grant changes.
+  in step). Same signatures, attributes and grants; the visibility line
+  changes from host to host OR away.
+- **An override's reason stays with the host** (Kameel's rule of 22 Oct
+  2026, as for the bowler-change reason; from Fable's red-team of this file,
+  M1). A reader who reaches the fixture only through the away school gets the
+  same document and hash, and the same sources with every override `reason`
+  taken out (`condition_sources_without_reasons()`, new, owner-only). The
+  host's readers get exactly what they did before.
+- **Not changed.** No table, row, policy or grant. The row policies on
+  `match_conditions` and `match_condition_override` already admit the away
+  school (db/106, the satellites, lines 428–440; restated by db/129). The
+  route's `overrides` list (`playing-conditions-api.mjs:311`) reads that table
+  under its own policy, reasons included, and is reached by a visitor once
+  this file lets him past the 403: that is the API's to filter, not this
+  file's.
 
 Its proof is db/99 §159.
 
@@ -3580,7 +3589,8 @@ To paste:
 
 - **After db/61** (and db/54): the guard refuses without them.
 - **As one transaction, any time:** no table lock. Run it as the schema owner;
-  it refuses any other role. Safe to paste twice.
+  it refuses any other role. Safe to paste twice. It checks its own filter on
+  a sample before it commits.
 - **Before or with the API:** `services/api/expected-migrations.json` lists 184;
   the API needs no new code for it.
 
