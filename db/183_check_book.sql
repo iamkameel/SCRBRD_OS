@@ -397,9 +397,15 @@ BEGIN
   SELECT * INTO m FROM match x WHERE x.id = p_match;
   -- The pen-holder, the keeper, or a host scorer about to take the pen (his
   -- pad reads the sides as it opens, before its claim): both pads score from
-  -- one list (§2.3, §9 A3).
+  -- one list (§2.3, §9 A3). Each asks the capability now: the keeper and the
+  -- host scorer through check_book_side_of(); the pen-holder as the lease
+  -- check asks it (scoring.edit at the match), so a session row that still
+  -- names a person whose role or account has since closed reads nothing.
   IF NOT FOUND OR app_user_id() IS NULL OR app_pad_scoped()
-     OR (check_book_party(p_match) IS NULL AND check_book_may(p_match) IS DISTINCT FROM 'home') THEN
+     OR NOT coalesce(check_book_may(p_match) = 'home'
+                     OR check_book_party(p_match) = 'check'
+                     OR (check_book_party(p_match) = 'pen'
+                         AND app_can('scoring.edit', match_school(p_match), match_team(p_match), NULL, p_match)), false) THEN
     RAISE EXCEPTION 'not_permitted' USING ERRCODE = '42501';
   END IF;
   IF m.status IN ('complete', 'abandoned')

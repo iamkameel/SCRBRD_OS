@@ -21811,6 +21811,17 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 CREATE OR REPLACE FUNCTION _v183_blocker(p_match uuid) RETURNS text AS $$ SELECT result_confirm_blocker(p_match) $$
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The pen-holder's scorer role at Hilton, ended (the session row left naming
+-- him, as a closed account or a role ended mid-match would), or given again
+-- (a new assignment: an ended one is never reactivated).
+CREATE OR REPLACE FUNCTION _v183_role(p_person uuid, p_on boolean) RETURNS void AS $$
+BEGIN
+  IF p_on THEN
+    INSERT INTO role_assignment (person_id, role, school_id) VALUES (p_person, 'scorer', '11111111-1111-1111-1111-111111111111');
+  ELSE
+    UPDATE role_assignment SET active = false WHERE person_id = p_person AND role = 'scorer' AND active;
+  END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v183_withdraw_umpire(p_match uuid, p_off boolean) RETURNS void AS $$
   UPDATE match_official SET withdrawn = p_off WHERE match_id = p_match AND duty = 'umpire'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -27350,10 +27361,16 @@ BEGIN
     -- (db/50's guard), so a credential never keeps a check book (§158
     -- (pad)). It returns a side's word only: no boy, no row, no write; the
     -- elevens are scoring_sides()'s, refused under pad scope on its own.
+    -- scoring_sides (db/183): scoring.edit at the match, as the lease check
+    -- asks it, of the pen-holder the session row names; refused outright
+    -- under pad scope before it asks (`OR app_pad_scoped()`), so a
+    -- credential never reads the elevens through it (§158 (pad) holds the
+    -- check book shut to one besides). Ids, names and batting hands of one
+    -- fixture's two elevens, today or live, every read logged.
     PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,'
                              || 'match_playing_conditions,match_result_readable,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
                              || 'result_official_notices,result_staff,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
-                             || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
+                             || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
 
     -- ── Issued to the phone that holds the token, and only then ──
@@ -56431,7 +56448,7 @@ $m130$;
   --              the away scorer still may not claim the pen or write a ball
   --   (switch)   the switch off at the host: nobody may, nothing is held
   --   (pad)      under a pad credential for the match, neither the pen nor
-  --              the away scorer may keep it, nor open it
+  --              the away scorer may keep it, open it, or read the sides
   --   (open)     C1 the pen-holder may not (one_book_each); C2 the home
   --              standby opens it, the away scorer replaces him (his row
   --              kept, closed 'replaced'), the standby may not take it back
@@ -56444,8 +56461,9 @@ $m130$;
   --              no scoring_session, no scoring_audit, no match_check_book
   --              but his own
   --   (sides)    both elevens, id, name and batting hand only, to the
-  --              keeper and the pen; logged; refused to a spectator and once
-  --              the match is finished
+  --              keeper and the pen; logged; refused to a spectator, to a
+  --              session row naming a pen-holder whose role has ended, and
+  --              once the match is finished
   --   (settle)   either scorer records how an over was left, at which
   --              moment; nobody else may; the pen reads the flags
   --   (umpire)   Q3: with an umpire appointed, an approver who kept neither
@@ -56460,6 +56478,7 @@ $m130$;
   --   the decider without the umpire's branch           → (umpire) red: an approver decided a check row the umpire settles
   --   check_book_open() without C1                      → (open) red: the pen-holder opened it
   --   scoring_sides() writing no access_log row         → (sides) red: the read was not logged
+  --   scoring_sides()'s pen branch without app_can() (3 Dec) → (sides) red: the role ended, he read the sides
   --   check_book_side_of() without the switch           → (switch) red: off, the away scorer may still keep it
   -- Not falsifiable here alone: check_book_side_of()'s own pad line (broken
   -- by hand, 3 Dec: (pad) stays green, since app_can() refuses scoring.start
@@ -56518,10 +56537,11 @@ $m130$;
       PERFORM set_config('app.match_id', M::text, true);
       t := check_book_side_of(M);
       SELECT * INTO r FROM check_book_open(M, 'v183-pad');
+      BEGIN PERFORM * FROM scoring_sides(M); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
       PERFORM set_config('app.scope', '', true);
       PERFORM set_config('app.match_id', '', true);
-      PERFORM _assert(t IS NULL AND NOT r.ok AND r.reason = 'not_permitted',
-        format('§158 (pad): under a credential for M the check book answered %s, the opening %s %s', t, r.ok, r.reason));
+      PERFORM _assert(t IS NULL AND NOT r.ok AND r.reason = 'not_permitted' AND NOT ok,
+        format('§158 (pad): under a credential for M the check book answered %s, the opening %s %s, the sides read %s', t, r.ok, r.reason, ok));
     END LOOP;
 
     -- (open)
@@ -56590,6 +56610,10 @@ $m130$;
     PERFORM _as(PEN);
     SELECT count(*)::int INTO n FROM scoring_sides(M);
     PERFORM _assert(n = 4, format('§158 (sides): the pen read %s', n));
+    PERFORM _v183_role(PEN, false);
+    BEGIN PERFORM * FROM scoring_sides(M); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _v183_role(PEN, true);
+    PERFORM _assert(NOT ok, '§158 (sides): the session still names him, his scorer role ended, and he read the sides');
     PERFORM _as((y->>'spect')::uuid);
     BEGIN PERFORM * FROM scoring_sides(M); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
     PERFORM _assert(NOT ok, '§158 (sides): a spectator read the sides');
