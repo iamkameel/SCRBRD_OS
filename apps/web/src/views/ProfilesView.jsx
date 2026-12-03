@@ -68,7 +68,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const DISMISSAL_BREAKDOWN = useLive("dismissal_breakdown", role, nonce);
   const [cat,     setCat]     = useState("players");   // players | coaches | staff
   const [selId,   setSelId]   = useState(profileTarget || null);
-  const [tab,     setTab]     = useState("overview");
+  // A boy's page opens on his Journey (Kameel, 3 Dec 2026); a coach's on its overview.
+  const [tab,     setTab]     = useState("journey");
   const [teamF,   setTeamF]   = useState("all");
 
   // Resolve target on first render, then consume it so a later manual
@@ -82,7 +83,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const handleSelect = (id, category) => {
     setSelId(id);
     setCat(category);
-    setTab("overview");
+    setTab(category === "players" ? "journey" : "overview");
     if (category === "players") onSelectPlayer?.(id);
   };
   // An address the roster read does not hold: said, once that read has answered (Q11: the server refuses the rest).
@@ -126,7 +127,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
     const inj = INJURIES.find(i=>i.player===p.id);
     const rCol = p.role==="BAT"?D.sky:p.role==="BOWL"?D.violet:p.role==="ALL"?D.emerald:D.amber;
     // "conduct" is staff-only by product decision; see rbac/conduct.js.
-    const tabs = ["overview","career","form","vs opponents","development",...(readsConduct(role)?["conduct"]:[])];
+    const tabs = ["journey","overview","career","form","vs opponents","development",...(readsConduct(role)?["conduct"]:[])];
     // The read's own school name, or nothing: never a lookup in a sample list
     // and never a guess at which school a boy belongs to.
     const schoolInfo = p.schoolName ?? null;
@@ -193,6 +194,14 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
         </div>
 
         <div style={{padding:"18px"}}>
+          {/* JOURNEY TAB — his story in one scroll: sides, seasons, best figures,
+              milestones and honours, from career_by_season and recognition
+              (views/profiles/journey.jsx, its own chunk). */}
+          {tab==="journey"&&(
+            <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his journey…"}} compact/>}>
+              <PlayerJourney key={p.id} player={p} role={role} accent={rCol}/>
+            </Suspense>
+          )}
           {/* OVERVIEW TAB */}
           {tab==="overview"&&(
             <>
@@ -921,6 +930,8 @@ function PassportCard({ playerId, role }) {
  * school named, his own coach), as it always was.
  */
 const PassportTab = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.PassportTab })));
+// A boy's Journey tab (3 Dec 2026): its own chunk, read only when the tab is open.
+const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
 function PassportConsentPart({ player, role }) {
   const [open, setOpen] = useState(false);
   return (

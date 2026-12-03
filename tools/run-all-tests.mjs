@@ -298,6 +298,8 @@ const SUITES = [
   // School Records first, Friendly under the filter, a tie's dates, the
   // spec's empty states, and no rank.
   ["bests", "apps/web/test/bests.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Profiles (3 Dec 2026): a boy's Journey tab, from career_by_season and recognition.
+  ["journey", "apps/web/test/journey.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // RECOGNITION R9: school record boards — holders, joint and former, the
   // spec's empty states, the staff-only season list and none for a pupil.
   ["records", "apps/web/test/records.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
