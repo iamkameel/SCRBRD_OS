@@ -899,6 +899,9 @@ try {
     ok("the profiles screen opens", await nav(P, /Profiles/));
     await at(`roster-player-${WHITFIELD}`).first().click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(1200);
+    // A boy's page opens on his Journey (3 Dec 2026); the radar is on Overview.
+    await at("profile-tab-overview").first().click({ timeout: 4000 }).catch(() => {});
+    await P.waitForTimeout(600);
     const prof = at("profile-skills-radar");
     ok("his Profiles page draws the Overall radar", await prof.count() === 1 && await prof.locator('[data-testid="overall-radar-chart"]').count() === 1);
     ok("...with the same overall again", await at("profile-overall-radar").getAttribute("data-overall").catch(() => null) === String(want?.overall));
@@ -910,6 +913,8 @@ try {
     await shot(P, "profiles-overall");
     await at(`roster-player-${PILLAY_ID}`).first().click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(1000);
+    await at("profile-tab-overview").first().click({ timeout: 4000 }).catch(() => {});
+    await P.waitForTimeout(600);
     ok("...and a boy with no assessment is 'Not assessed yet' there too",
        /Not assessed yet/.test(await said(at("profile-skills-read-state"))) && await P.locator('[data-testid="overall-radar-chart"]').count() === 0);
     ok("no scoping refusals or page errors", C.refusals.length === 0 && C.errors.length === 0, C.errors.join(" | ").slice(0, 300));
