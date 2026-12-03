@@ -219,7 +219,9 @@ const over = async (who, faces) => { for (const f of faces) ok(`${who.label}: a 
 const line = async (who) => ((await tid(who.page, "check-line").first().innerText({ timeout: 800 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
 const flagged = async (who) => ((await tid(who.page, "check-flagged").first().innerText({ timeout: 800 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
 const card = async (who) => ((await tid(who.page, "confer-card").first().innerText({ timeout: 800 }).catch(() => "")) || "");
-const waitLine = (who, re, ms = 25000) => until(who.page, async () => re.test(await line(who)), ms);
+// 40 s: the other pad learns of a settlement at its own next ask, every 30 s
+// (engine.jsx), so a wait shorter than the poll races it on a slow runner.
+const waitLine = (who, re, ms = 40000) => until(who.page, async () => re.test(await line(who)), ms);
 // The card waits behind the next over's bowler sheet (a sheet over the pad), so
 // the bowler is named first, as the scorer would.
 const waitCard = async (who, ms = 25000) => {
