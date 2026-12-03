@@ -24,6 +24,10 @@ ok("server.mjs makes at least one pool", pools.length >= 1, JSON.stringify(pools
 for (const name of pools) {
   const listens = new RegExp(`\\b${name}\\??\\.on\\(\\s*["']error["']`).test(src);
   ok(`the pool "${name}" has an 'error' listener`, listens);
+  // …and gives every client its own, for a connection in use when the database
+  // goes away (the pool listens to idle clients only).
+  const perClient = new RegExp(`\\b${name}\\??\\.on\\(\\s*["']connect["'][\\s\\S]{0,200}?\\.on\\(\\s*["']error["']`).test(src);
+  ok(`the pool "${name}" gives each connection an 'error' listener`, perClient);
 }
 
 // The behaviour the listener exists for: a Pool is an EventEmitter, and an
@@ -41,7 +45,19 @@ const bare = new pg.Pool({ connectionString: "postgres://nobody@127.0.0.1:1/none
 let bareThrew = false;
 try { bare.emit("error", new Error("x")); } catch { bareThrew = true; }
 ok("…and without one it would (why the listener is required)", bareThrew);
-await Promise.allSettled([p.end(), bare.end()]);
+// A client checked out of the pool and then dropped by the server: with the
+// per-client listener the error is heard, not thrown.
+const held = new pg.Pool({ connectionString: "postgres://nobody@127.0.0.1:1/none", max: 1 });
+/** @type {any} */
+let heardInUse = null;
+held.on("connect", (/** @type {any} */ c) => c.on("error", (/** @type {any} */ e) => { heardInUse = e; }));
+const fake = new EventEmitter();
+held.emit("connect", fake);
+let inUseThrew = false;
+try { fake.emit("error", Object.assign(new Error("terminating connection due to administrator command"), { code: "57P01" })); }
+catch { inUseThrew = true; }
+ok("a connection in use that fails is heard, not thrown", !inUseThrew && heardInUse?.code === "57P01");
+await Promise.allSettled([p.end(), bare.end(), held.end()]);
 
 console.log(`\n${fail ? "✗" : "✓"} pool-errors  ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
