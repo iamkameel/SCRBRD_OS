@@ -187,6 +187,10 @@ export function officialRecord(key, rows, matches, competitions = []) {
 
 // ── A groundsperson ──────────────────────────────────────────────────
 
+const STAFF_DUTY = { groundskeeper: "Groundsperson", facilities: "Groundsperson", medical: "Medical", driver: "Driver", scorer: "Scorer" };
+/** A staff duty in words: "Groundsperson" for the seed's "groundskeeper" and the demo's "facilities". @param {string | null | undefined} d */
+export const staffDutyWord = (d) => STAFF_DUTY[d ?? ""] ?? (d ? `${d[0].toUpperCase()}${d.slice(1)}` : "Staff");
+
 /** A staff duty that keeps the grounds (the seed's "groundskeeper", the demo's "facilities"). */
 export const keepsGrounds = (duty) => /ground|facilit|curator/i.test(String(duty ?? ""));
 

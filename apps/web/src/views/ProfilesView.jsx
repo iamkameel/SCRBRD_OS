@@ -21,6 +21,7 @@ import { MIN_BALLS_BOWLED, MIN_BALLS_FACED } from "@scrbrd/scoring";
 import { SealMark } from "../ui/sealMark.jsx";
 import { rowRate } from "../lib/compare.js";
 import { honourWords, isSealed, isWithdrawn, provenanceOf } from "../lib/recognitionWords.js";
+import { staffDutyWord } from "../lib/personProfile.js";
 
 // ══════════════════════════════════════════════════════
 //  SETTINGS / RBAC VIEW
@@ -512,29 +513,42 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const schoolGroups = Object.entries(bySchool).sort((a,b)=>b[1].players.length-a[1].players.length)
     .map(([id,g])=>({ id, label:g.label, teams:[...new Set(g.players.map(p=>p.team).filter(Boolean))].sort(), players:g.players }));
 
+  // The five kinds of profile (3 Dec 2026): officials and schools are their own lazy areas, which draw
+  // this same switch at the top of their own list.
+  const CATS = [["players","Players"],["coaches","Coaches"],["officials","Officials"],["staff","Staff"],["schools","Schools"]];
+  const catTabs = (
+    <div role="group" aria-label="Kind of profile" style={{display:"flex",flexWrap:"wrap",gap:"4px",marginBottom:"12px"}}>
+      {CATS.map(([c2,label])=>(
+        <button key={c2} type="button" onClick={()=>{setCat(c2);setSelId(null);}} className="pressBtn" data-testid={`profiles-cat-${c2}`} aria-pressed={cat===c2} style={{
+          // §3.5: 44px to tap (T.floor.target).
+          flex:"1 1 64px",minHeight:px(T.floor.target),minWidth:px(T.floor.target),padding:"0 6px",borderRadius:D.md,cursor:"pointer",
+          border:`1px solid ${cat===c2?D.violet+"55":D.border}`,background:cat===c2?D.violet+"14":"transparent",
+          fontFamily:D.body,fontSize:"12px",fontWeight:cat===c2?600:400,color:cat===c2?D.violetText:D.textMuted,
+        }}>{label}</button>
+      ))}
+    </div>
+  );
+  const lazyArea = (el) => <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading…"}} compact/>}>{el}</Suspense>;
+  const shortName = (n) => String(n ?? "").split(/\s+/).filter((w)=>!/^(mr|ms|mrs|dr)\.?$/i.test(w)).join(" ");
+  // Staff by duty, as the read names it (the seed's "groundskeeper", the demo's "facilities").
+  const staffDuties = [...new Set(STAFF.map((x)=>x.role).filter(Boolean))].sort();
+
   return (
     <div className="os-page">
-      <SectionHeader title="Profiles" sub="Players · Coaches · Staff — in-depth profiles with stats and analysis" color={D.violet}/>
+      <SectionHeader title="Profiles" sub="Players · Coaches · Officials · Staff · Schools — their journeys, records and honours" color={D.violet}/>
       {addressRefused && (
         <Card sx={{ padding: "14px 16px", marginBottom: "16px" }} data-testid="address-refused">
           <span role="status" style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>This player&apos;s page is not one this account can open. The players below are the ones it can.</span>
         </Card>
       )}
 
+      {cat==="officials"&&lazyArea(<OfficialsArea role={role} staff={STAFF} catTabs={catTabs}/>)}
+      {cat==="schools"&&lazyArea(<SchoolsArea role={role} players={PLAYERS} catTabs={catTabs}/>)}
+      {cat!=="officials"&&cat!=="schools"&&(
       <div style={{display:"grid",gridTemplateColumns:"var(--g-side-l,220px 1fr)",gap:"16px",alignItems:"start"}}>
         {/* Left: entity list */}
         <div>
-          {/* Category tabs */}
-          <div style={{display:"flex",gap:"4px",marginBottom:"12px"}}>
-            {["players","coaches","staff"].map(c2=>(
-              <button key={c2} type="button" onClick={()=>{setCat(c2);setSelId(null);}} className="pressBtn" data-testid={`profiles-cat-${c2}`} aria-pressed={cat===c2} style={{
-                // §3.5: 44px to tap (T.floor.target); the segment was 30 tall.
-                flex:1,minHeight:px(T.floor.target),padding:"0",borderRadius:D.md,cursor:"pointer",textTransform:"capitalize",
-                border:`1px solid ${cat===c2?D.violet+"55":D.border}`,background:cat===c2?D.violet+"14":"transparent",
-                fontFamily:D.body,fontSize:"12px",fontWeight:cat===c2?600:400,color:cat===c2?D.violet:D.textMuted,
-              }}>{c2}</button>
-            ))}
-          </div>
+          {catTabs}
 
           {cat==="players"&&(
             <div style={{display:"flex",flexDirection:"column",gap:"4px"}}>
@@ -583,7 +597,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                   <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
                     <Avatar name={c2.name} size={30} color={D.emerald}/>
                     <div>
-                      <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{c2.name.split(" ").slice(1).join(" ")}</div>
+                      <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{shortName(c2.name)}</div>
                       <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{c2.role} · {c2.team}</div>
                     </div>
                   </div>
@@ -594,17 +608,18 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
 
           {cat==="staff"&&(
             <div style={{display:"flex",flexDirection:"column",gap:"4px"}}>
-              {["scorer","medical","driver","facilities"].map(sRole=>(
+              {!STAFF.length&&<div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,padding:"4px 8px"}}>No staff you can read on SCRBRD yet.</div>}
+              {staffDuties.map(sRole=>(
                 <div key={sRole}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:ROLES[sRole]?.color||D.textMuted,letterSpacing:"0.08em",padding:"4px 8px",marginTop:"4px",textTransform:"uppercase"}}>{sRole==="facilities"?"Groundskeepers":`${sRole}s`}</div>
+                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",padding:"4px 8px",marginTop:"4px",textTransform:"uppercase"}}>{staffDutyWord(sRole)}</div>
                   {STAFF.filter(s=>s.role===sRole).map(s=>(
-                    <button key={s.id} onClick={()=>handleSelect(s.id,"staff")} className="pressBtn" style={{
-                      width:"100%",padding:"7px 10px",borderRadius:D.md,cursor:"pointer",textAlign:"left",marginBottom:"2px",
+                    <button key={s.id} onClick={()=>handleSelect(s.id,"staff")} className="pressBtn" data-testid={`roster-staff-${s.id}`} style={{
+                      width:"100%",minHeight:"44px",padding:"7px 10px",borderRadius:D.md,cursor:"pointer",textAlign:"left",marginBottom:"2px",
                       border:`1px solid ${selId===s.id?(ROLES[s.role]?.color||D.cyan)+"55":D.border}`,background:selId===s.id?(ROLES[s.role]?.color||D.cyan)+"10":D.surf1,
                     }}>
                       <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
                         <Avatar name={s.name} size={28} color={ROLES[s.role]?.color||D.cyan}/>
-                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name.split(" ").slice(1).join(" ")}</div>
+                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{shortName(s.name)}</div>
                       </div>
                     </button>
                   ))}
@@ -620,7 +635,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
             <Card sx={{padding:"60px",textAlign:"center",flex:1}}>
               <div style={{fontSize:"48px",marginBottom:"16px",color:D.textMuted}}><Icon name="user"/></div>
               <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary,marginBottom:"8px"}}>Select a Profile</div>
-              <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted}}>Choose a player, coach or staff member from the list to view their full profile.</div>
+              <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted}}>Choose a player, a coach or a member of staff from the list. A player's page opens on his journey.</div>
             </Card>
           )}
           {/* Called, not mounted as <PlayerProfile/>: it is declared inside
@@ -638,17 +653,10 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                 onOpenPlayer={(id)=>handleSelect(id,"players")}/>
             </Suspense>
           )}
-          {selId&&selStaff&&!selPlayer&&!selCoach&&(
-            <Card sx={{padding:"24px"}}>
-              <div style={{fontFamily:D.head,fontSize:"18px",fontWeight:800,color:D.textPrimary,marginBottom:"6px"}}>{selStaff.name}</div>
-              <Badge color={ROLES[selStaff.role]?.color||D.cyan}>{selStaff.role}</Badge>
-              <div style={{marginTop:"12px",fontFamily:D.body,fontSize:"13px",color:D.textSecondary,lineHeight:1.6}}>{selStaff.experience}</div>
-              <div style={{marginTop:"10px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}><Icon name="phone"/> {selStaff.phone} · <Icon name="mail"/> {selStaff.email}</div>
-              <div style={{marginTop:"8px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Full staff profile available in the Staff module →</div>
-            </Card>
-          )}
+          {selId&&selStaff&&!selPlayer&&!selCoach&&lazyArea(<StaffProfileView key={selStaff.id} s={selStaff} role={role} color={ROLES[selStaff.role]?.color||D.cyan}/>)}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -821,6 +829,10 @@ const PassportTab = lazy(() => import("./SettingsView.jsx").then((m) => ({ defau
 const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
 // A coach's profile (3 Dec 2026): his side's results, who came through it, the sessions he led.
 const CoachProfileView = lazy(() => import("./profiles/coach.jsx"));
+// Umpires and scorers, staff (a groundsperson's grounds), and schools (3 Dec 2026): each its own chunk.
+const OfficialsArea = lazy(() => import("./profiles/official.jsx"));
+const StaffProfileView = lazy(() => import("./profiles/staff.jsx"));
+const SchoolsArea = lazy(() => import("./profiles/school.jsx"));
 function PassportConsentPart({ player, role }) {
   const [open, setOpen] = useState(false);
   return (
