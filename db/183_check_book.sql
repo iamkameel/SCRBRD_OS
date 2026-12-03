@@ -85,6 +85,30 @@
 -- second_account_waiting() (db/135) counts no 'check' row (re-created, one
 -- line added).
 --
+-- ── THE RED-TEAM (Fable, 3 Dec 2026; Kameel: "All as recommended") ──
+--   F1  nobody reads a check row but its keeper and its decider (a
+--       restrictive read policy; the decider of a check row is never the
+--       pen-holder nor a scorer of the log); the pen's comparison reads
+--       check_book_rows(), the open book's rows, and the route withholds each
+--       over until both books have completed it.
+--   K1  an umpire who settles by releasing a ball or opening the amendment is
+--       a hand on the log; the home director (or the organiser) confirms, as
+--       db/114 and db/182 already allow. Nothing here changes it.
+--   K2  who decides is fixed at the finish (check_book_umpire, by trigger on
+--       match): the umpires appointed then keep it; withdrawing one moves
+--       nothing; check_book_umpire_reassign() is the platform's, logged.
+--   F4  a check row's key is 'check:<device>:…', its own space; a pen key
+--       may not start 'check:'; 3,000 check rows a keeper a match at most.
+--   F5  after the finish, no check ball once a check row is decided or a
+--       result stands.  F6  "settled" needs both scorers' word.
+--   F8  a match left live is the book's for 36 hours.  F9  the sides to the
+--       pen and the keeper only, logged at both schools.  F10 a keeper who
+--       takes the pen loses the book (took_the_pen); the same side replaces a
+--       book silent ten minutes.  F11 a CRLF body is patched as well.  F12
+--       the open book is the one compared.  F13 both tables closed to a
+--       managed host's roles; the settle note is the server's words; the pen
+--       may settle from his pad's credential.
+--
 -- WHO MAY CALL WHAT. Every function here is SECURITY DEFINER with its
 -- search_path pinned, executable by scrbrd_app alone (none to PUBLIC, nor to a
 -- managed host's anon, authenticated or service_role). check_book_umpired,
@@ -130,7 +154,10 @@ BEGIN
      OR to_regprocedure('second_account_notice()') IS NULL OR to_regprocedure('late_ball_notice()') IS NULL
      OR to_regprocedure('quarantine_resolve(bigint,boolean,jsonb,text,text)') IS NULL
      OR to_regprocedure('second_account_amend(bigint,text,text)') IS NULL
-     OR to_regprocedure('scoring_amendment_decide(uuid,boolean,text)') IS NULL THEN
+     OR to_regprocedure('scoring_amendment_decide(uuid,boolean,text)') IS NULL
+     OR to_regclass('match_result_confirmation') IS NULL OR to_regprocedure('result_scope_holds(uuid,text)') IS NULL
+     OR to_regprocedure('app_holds(text)') IS NULL OR to_regprocedure('app_support_access_id(uuid)') IS NULL
+     OR to_regprocedure('app_pad_match()') IS NULL THEN
     RAISE EXCEPTION 'db/183: the set-aside table (db/02), the second account (db/135, db/136), the officials (db/08), the switches (db/08), the pad scope (db/50) or the amendment (db/69) is missing; apply them first';
   END IF;
   -- Kameel, Q3: the umpire settles. db/182 brings the test; nothing here
@@ -143,10 +170,17 @@ END $guard$;
 -- One body, one change: `needle` must stand in it exactly once, and becomes
 -- `repl`. Re-emitted through pg_get_functiondef(), so the signature, options
 -- and grants stand; a body already holding `repl` is left as it is.
+-- A body stored with CRLF line ends (the red-team's F11: a paste from an
+-- editor that wrote them) is matched with the needle's own line ends turned
+-- to CRLF, and patched with the replacement's likewise.
 CREATE OR REPLACE FUNCTION pg_temp._v183_patch(p_fn text, p_needle text, p_repl text) RETURNS void AS $$
 DECLARE v_src text; v_n integer;
 BEGIN
   SELECT p.prosrc INTO v_src FROM pg_proc p WHERE p.oid = p_fn::regprocedure;
+  IF position(E'\r\n' IN v_src) > 0 AND position(p_needle IN v_src) = 0 AND position(p_repl IN v_src) = 0 THEN
+    p_needle := replace(p_needle, E'\n', E'\r\n');
+    p_repl := replace(p_repl, E'\n', E'\r\n');
+  END IF;
   IF position(p_repl IN v_src) > 0 THEN RETURN; END IF;
   v_n := (length(v_src) - length(replace(v_src, p_needle, ''))) / length(p_needle);
   IF v_n <> 1 THEN
@@ -202,6 +236,47 @@ CREATE POLICY match_check_book_read ON match_check_book
   FOR SELECT USING (keeper_id = app_user_id());
 SELECT pad_scope_guard_install('match_check_book'::regclass);
 
+-- Kameel, 3 Dec 2026 (the red-team's K2, "All as recommended"): who decides
+-- what the books leave is fixed when the match finishes. The umpires
+-- appointed then (match_umpire_is() true at the finish) keep it; the home
+-- school cannot take it back by withdrawing him. The platform may reassign
+-- it on request, logged: to another appointed umpire, or to the organiser.
+-- An empty list and no organiser: no umpire on SCRBRD at the finish, and
+-- the built rule (an approver over the match) stands. One row a match,
+-- written at the finish of a match that had a check book (the trigger
+-- below) and by check_book_umpire_reassign() alone; read by the functions.
+CREATE TABLE IF NOT EXISTS check_book_umpire (
+  match_id    uuid PRIMARY KEY REFERENCES match(id) ON DELETE CASCADE,
+  school_id   uuid NOT NULL REFERENCES school(id) ON DELETE CASCADE,
+  umpires     uuid[] NOT NULL DEFAULT '{}',
+  organiser   boolean NOT NULL DEFAULT false,
+  via         text NOT NULL CHECK (via IN ('finish', 'platform')),
+  set_by      uuid REFERENCES app_user(id),
+  set_at      timestamptz NOT NULL DEFAULT now(),
+  note        text,
+  CONSTRAINT check_book_umpire_one_way CHECK (NOT (organiser AND cardinality(umpires) > 0))
+);
+COMMENT ON TABLE check_book_umpire IS
+  'db/183 (K2): who decides a match''s check rows once it has finished: the umpires appointed at the finish, or whom the platform reassigned it to (another appointed umpire, or the organiser). Read by check_book_umpired() and check_book_decider().';
+ALTER TABLE check_book_umpire ENABLE ROW LEVEL SECURITY;
+
+-- Neither table is anybody's but the application's (F13): a managed host
+-- whose default privileges grant new tables to anon, authenticated or
+-- service_role gets them back here. RLS would shut them anyway.
+DO $tables$
+DECLARE r text;
+BEGIN
+  REVOKE ALL ON match_check_book FROM PUBLIC;
+  REVOKE ALL ON check_book_umpire FROM PUBLIC;
+  REVOKE ALL ON check_book_umpire FROM scrbrd_app;
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON match_check_book FROM %I', r);
+      EXECUTE format('REVOKE ALL ON check_book_umpire FROM %I', r);
+    END IF;
+  END LOOP;
+END $tables$;
+
 
 -- ══════════════════════════════════════════════════════════════════
 -- §3 · The rule, and the parties
@@ -223,10 +298,13 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 -- §2.2: the side the caller may keep it as now, or NULL — the fixture is
 -- today's where it is played, or live, and not finished or called off.
+-- A match left 'live' that nobody finished is the book's for 36 hours from
+-- its start, not for ever (F8).
 CREATE OR REPLACE FUNCTION check_book_may(p_match uuid) RETURNS text AS $$
   SELECT CASE
     WHEN m.status IN ('complete', 'abandoned') THEN NULL
     WHEN m.status <> 'live' AND (m.starts_at AT TIME ZONE 'Africa/Johannesburg')::date <> sa_today() THEN NULL
+    WHEN m.status = 'live' AND m.starts_at < now() - interval '36 hours' THEN NULL
     ELSE check_book_side_of(m.id)
   END
   FROM match m WHERE m.id = p_match
@@ -247,21 +325,70 @@ CREATE OR REPLACE FUNCTION check_book_party(p_match uuid) RETURNS text AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- Is an umpire with an account appointed to this match, by db/182's own test?
+-- Once the match has finished with a check book, what was fixed then (K2):
+-- the umpires appointed at the finish, or whom the platform reassigned it to.
 CREATE OR REPLACE FUNCTION check_book_umpired(p_match uuid) RETURNS boolean AS $$
-  SELECT EXISTS (SELECT 1 FROM match_official o
+  SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM check_book_umpire f WHERE f.match_id = p_match)
+      THEN (SELECT cardinality(f.umpires) > 0 OR f.organiser FROM check_book_umpire f WHERE f.match_id = p_match)
+    ELSE EXISTS (SELECT 1 FROM match_official o
                   WHERE o.match_id = p_match AND o.duty = 'umpire' AND NOT o.withdrawn
                     AND o.person_id IS NOT NULL AND coalesce(match_umpire_is(p_match, o.person_id), false))
+  END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Is this person the umpire who settles this match's check book: one of
+-- those fixed at its finish (K2), or, before it, an appointed umpire now.
+CREATE OR REPLACE FUNCTION check_book_umpire_is(p_match uuid, p_user uuid) RETURNS boolean AS $$
+  SELECT p_user IS NOT NULL AND CASE
+    WHEN EXISTS (SELECT 1 FROM check_book_umpire f WHERE f.match_id = p_match)
+      THEN EXISTS (SELECT 1 FROM check_book_umpire f WHERE f.match_id = p_match AND p_user = ANY (f.umpires))
+    ELSE coalesce(match_umpire_is(p_match, p_user), false)
+  END
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- At the finish of a match that had a check book: who decides what it
+-- leaves, fixed (K2). The first finish fixes it; nothing rewrites it but the
+-- platform's reassignment.
+CREATE OR REPLACE FUNCTION check_book_umpire_fix() RETURNS trigger AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM match_check_book b WHERE b.match_id = NEW.id) THEN
+    INSERT INTO check_book_umpire (match_id, school_id, umpires, via)
+    SELECT NEW.id, NEW.school_id,
+           coalesce((SELECT array_agg(DISTINCT o.person_id ORDER BY o.person_id) FROM match_official o
+                      WHERE o.match_id = NEW.id AND o.duty = 'umpire' AND NOT o.withdrawn AND o.person_id IS NOT NULL
+                        AND coalesce(match_umpire_is(NEW.id, o.person_id), false)), '{}'),
+           'finish'
+    ON CONFLICT (match_id) DO NOTHING;
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION check_book_umpire_fix() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER check_book_umpire_fix AFTER UPDATE OF status ON match
+  FOR EACH ROW WHEN (NEW.status IN ('complete', 'abandoned') AND OLD.status IS DISTINCT FROM NEW.status)
+  EXECUTE FUNCTION check_book_umpire_fix();
 
 -- Kameel, Q3: who decides a set-aside row of this kind in this match. A
 -- check row of a match with an appointed umpire: that umpire. Otherwise, the
 -- built rule: an approver over the match. Never a person who kept a check
 -- book of it.
+-- For a check row, also never the pen-holder now nor the scorer of a ball
+-- in the match's log (F1): quarantine_resolve() refused them already; the
+-- read policy below asks this, so neither reads the check book either. Once
+-- the match has finished, the umpires fixed then (K2), or the organiser the
+-- platform reassigned it to; with none, the approver.
 CREATE OR REPLACE FUNCTION check_book_decider(p_match uuid, p_kind text) RETURNS boolean AS $$
   SELECT CASE
     WHEN app_user_id() IS NULL THEN false
     WHEN EXISTS (SELECT 1 FROM match_check_book b WHERE b.match_id = p_match AND b.keeper_id = app_user_id()) THEN false
-    WHEN p_kind = 'check' AND check_book_umpired(p_match) THEN coalesce(match_umpire_is(p_match, app_user_id()), false)
+    WHEN p_kind = 'check'
+         AND (EXISTS (SELECT 1 FROM scoring_session s WHERE s.match_id = p_match AND s.state <> 'idle'
+                         AND s.holder_user_id = app_user_id())
+              OR EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = p_match AND b.scorer_user_id = app_user_id()
+                            AND b.kind <> 'void')) THEN false   -- an approved amendment's void is in its asker's name
+    WHEN p_kind = 'check' AND EXISTS (SELECT 1 FROM check_book_umpire f WHERE f.match_id = p_match AND f.organiser)
+      THEN coalesce(result_scope_holds(p_match, 'organiser'), false)
+    WHEN p_kind = 'check' AND check_book_umpired(p_match) THEN check_book_umpire_is(p_match, app_user_id())
     ELSE coalesce(app_can('scoring.amend.approve', match_school(p_match), match_team(p_match), NULL, p_match), false)
   END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -290,9 +417,27 @@ BEGIN
   IF b.closed_why = 'took_the_pen' THEN RETURN 'one_book_each'; END IF;
   IF b.closed_at IS NOT NULL AND b.closed_at < now() - interval '24 hours' THEN RETURN 'check_book_closed'; END IF;
   IF b.device_id IS DISTINCT FROM p_device OR p_device IS DISTINCT FROM app_device_id() THEN RETURN 'other_device'; END IF;
+  -- F10: a keeper who has scored a ball in the match's own book since he
+  -- opened his (he took the pen, and has handed it on) keeps one book only.
+  IF EXISTS (SELECT 1 FROM ball_event e WHERE e.match_id = p_match AND e.scorer_user_id = app_user_id()
+                AND e.server_ts >= b.opened_at) THEN RETURN 'one_book_each'; END IF;
   IF m.status IN ('complete', 'abandoned') THEN
     SELECT max(e.server_ts) INTO v_last FROM ball_event e WHERE e.match_id = p_match;
     IF coalesce(v_last, b.opened_at) < now() - interval '24 hours' THEN RETURN 'check_book_closed'; END IF;
+    -- F5: once the decider has begun on what the books left, or a result
+    -- stands, a ball delivered late cannot set the match back to ball_held.
+    IF EXISTS (SELECT 1 FROM ball_event_quarantine x WHERE x.match_id = p_match AND x.kind = 'check' AND x.resolved_at IS NOT NULL)
+       OR EXISTS (SELECT 1 FROM match_result_confirmation c WHERE c.match_id = p_match
+                     AND c.lapsed_at IS NULL AND c.withdrawn_at IS NULL) THEN
+      RETURN 'check_book_closed';
+    END IF;
+  END IF;
+  -- F4: a ceiling a match, far above any match's balls (a 50-over match is
+  -- some 650 deliveries an innings): a keeper cannot bury the decider.
+  IF (SELECT count(*) FROM (SELECT 1 FROM ball_event_quarantine x
+                             WHERE x.match_id = p_match AND x.kind = 'check' AND x.scorer_user_id = app_user_id()
+                             LIMIT 3000) y) >= 3000 THEN
+    RETURN 'check_book_full';
   END IF;
   RETURN NULL;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -307,6 +452,7 @@ DECLARE
   v_me    uuid := app_user_id();
   v_side  text;
   v_school uuid;
+  v_why   text;
   o       match_check_book%ROWTYPE;
 BEGIN
   IF p_device IS NULL OR btrim(p_device) = '' OR p_device IS DISTINCT FROM app_device_id() THEN
@@ -330,18 +476,34 @@ BEGIN
       END IF;
       RETURN QUERY SELECT true, NULL::text, o.side; RETURN;
     END IF;
-    -- C2: the away side's scorer replaces a home-side keeper; nothing else
-    -- replaces anything. The first keeper's balls stay.
-    IF NOT (o.side = 'home' AND v_side = 'away') THEN
+    -- C4 (the red-team's F10): a keeper who now holds the pen keeps the
+    -- match's book; his check book closes ('took_the_pen') and the next
+    -- scorer who may keep it opens his own.
+    IF EXISTS (SELECT 1 FROM scoring_session s WHERE s.match_id = p_match AND s.state <> 'idle'
+                  AND s.holder_user_id = o.keeper_id) THEN
+      v_why := 'took_the_pen';
+    -- C2: the away side's scorer replaces a home-side keeper. And (F10) the
+    -- same side replaces a keeper whose book has been silent ten minutes:
+    -- one person cannot hold the book against his own side's scorer. Nothing
+    -- else replaces anything. The first keeper's balls stay.
+    ELSIF o.side = 'home' AND v_side = 'away' THEN
+      v_why := 'replaced';
+    ELSIF o.side = v_side
+          AND greatest(o.opened_at, (SELECT max(q.quarantined_at) FROM ball_event_quarantine q
+                                      WHERE q.match_id = p_match AND q.kind = 'check' AND q.scorer_user_id = o.keeper_id))
+              < now() - interval '10 minutes' THEN
+      v_why := 'replaced';
+    ELSE
       RETURN QUERY SELECT false, 'check_book_kept', o.side; RETURN;
     END IF;
-    UPDATE match_check_book SET closed_at = now(), closed_why = 'replaced' WHERE id = o.id;
+    UPDATE match_check_book SET closed_at = now(), closed_why = v_why WHERE id = o.id;
   END IF;
   INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id)
   VALUES (p_match, v_school, v_me, v_side, p_device);
   INSERT INTO scoring_audit (match_id, school_id, event, actor_id, from_user, to_user, detail)
   VALUES (p_match, v_school, 'check_book_opened', v_me, CASE WHEN o.id IS NOT NULL THEN o.keeper_id END, v_me,
-          jsonb_strip_nulls(jsonb_build_object('side', v_side, 'replaced', CASE WHEN o.id IS NOT NULL THEN o.side END)));
+          jsonb_strip_nulls(jsonb_build_object('side', v_side, 'replaced', CASE WHEN o.id IS NOT NULL THEN o.side END,
+                                               'why', v_why)));
   RETURN QUERY SELECT true, NULL::text, v_side;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -383,32 +545,32 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 -- Both elevens of this match, as their coaches named them (not withdrawn, not
 -- the twelfth man, in batting order): player id, the name on the team sheet,
 -- the batting hand. Nothing else of either squad: no reason for an absence,
--- no age, no date of birth. For the pen-holder, the keeper of the open check
--- book, and a host scorer who may take the pen (A3: the pen's pad reads the
--- away eleven from here, so both pads pick from one list), while the match is
--- today's or live and the switch is on; refused once it is over.
--- Every call writes access_log at the host, with the ids it returned.
+-- no age, no date of birth. For the pen-holder and the keeper of the open
+-- check book alone (F9: not every host holder of scoring.start), while the
+-- match is today's or live (a live one within 36 hours of its start, F8) and
+-- the switch is on; refused once it is over. Every call writes access_log
+-- at the host with the ids it returned, and (F9) at the away school with its
+-- own boys' ids, so each school can see who read its side.
 CREATE OR REPLACE FUNCTION scoring_sides(p_match uuid)
 RETURNS TABLE (side text, player_id uuid, name text, bat_hand text, batting_no smallint) AS $$
 DECLARE
-  m     match%ROWTYPE;
-  v_ids uuid[];
+  m      match%ROWTYPE;
+  v_ids  uuid[];
+  v_away uuid[];
 BEGIN
   SELECT * INTO m FROM match x WHERE x.id = p_match;
-  -- The pen-holder, the keeper, or a host scorer about to take the pen (his
-  -- pad reads the sides as it opens, before its claim): both pads score from
-  -- one list (§2.3, §9 A3). Each asks the capability now: the keeper and the
-  -- host scorer through check_book_side_of(); the pen-holder as the lease
-  -- check asks it (scoring.edit at the match), so a session row that still
-  -- names a person whose role or account has since closed reads nothing.
+  -- The pen-holder or the keeper. Each asks the capability now: the keeper
+  -- through check_book_side_of(); the pen-holder as the lease check asks it
+  -- (scoring.edit at the match), so a session row that still names a person
+  -- whose role or account has since closed reads nothing.
   IF NOT FOUND OR app_user_id() IS NULL OR app_pad_scoped()
-     OR NOT coalesce(check_book_may(p_match) = 'home'
-                     OR check_book_party(p_match) = 'check'
+     OR NOT coalesce(check_book_party(p_match) = 'check'
                      OR (check_book_party(p_match) = 'pen'
                          AND app_can('scoring.edit', match_school(p_match), match_team(p_match), NULL, p_match)), false) THEN
     RAISE EXCEPTION 'not_permitted' USING ERRCODE = '42501';
   END IF;
   IF m.status IN ('complete', 'abandoned')
+     OR (m.status = 'live' AND m.starts_at < now() - interval '36 hours')
      OR (m.status <> 'live' AND (m.starts_at AT TIME ZONE 'Africa/Johannesburg')::date <> sa_today()) THEN
     RAISE EXCEPTION 'match_not_today' USING ERRCODE = '42501';
   END IF;
@@ -420,6 +582,12 @@ BEGIN
    WHERE q.match_id = p_match AND NOT q.withdrawn AND NOT q.twelfth;
   INSERT INTO access_log (school_id, person_id, resource, record_ids, record_count, device_id)
   VALUES (m.school_id, app_user_id(), 'scoring_sides', coalesce(v_ids, '{}'), coalesce(cardinality(v_ids), 0), app_device_id());
+  IF m.away_school_id IS NOT NULL THEN
+    SELECT array_agg(q.player_id) INTO v_away FROM match_squad q
+     WHERE q.match_id = p_match AND q.side = 'away' AND NOT q.withdrawn AND NOT q.twelfth;
+    INSERT INTO access_log (school_id, person_id, resource, record_ids, record_count, device_id)
+    VALUES (m.away_school_id, app_user_id(), 'scoring_sides', coalesce(v_away, '{}'), coalesce(cardinality(v_away), 0), app_device_id());
+  END IF;
   RETURN QUERY
     SELECT q.side, q.player_id, p.full_name, CASE WHEN p.batting_style ~* '^l' THEN 'L' ELSE 'R' END, q.batting_no
       FROM match_squad q JOIN player p ON p.id = q.player_id
@@ -432,11 +600,15 @@ END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, 
 -- §6 · Holding a check ball: the policies
 -- ══════════════════════════════════════════════════════════════════
 DROP POLICY IF EXISTS quarantine_insert_check ON ball_event_quarantine;
+-- F4: a check row's key is its own space, 'check:<his device>:…', so no
+-- check row can ever hold a key the pen's book sends (the route prefixes
+-- it; the pen's own keys may not start 'check:').
 CREATE POLICY quarantine_insert_check ON ball_event_quarantine
   FOR INSERT WITH CHECK (
     kind = 'check'
     AND scorer_user_id = app_user_id()
     AND device_id = app_device_id()
+    AND left(idempotency_key, length(device_id) + 7) = 'check:' || device_id || ':'
     AND submitted_epoch = 0
     AND school_id = match_school(match_id)
     AND check_book_send_refusal(match_id, device_id) IS NULL
@@ -446,7 +618,17 @@ CREATE POLICY quarantine_insert_check ON ball_event_quarantine
 -- it.
 DROP POLICY IF EXISTS quarantine_check_only_by_keeper ON ball_event_quarantine;
 CREATE POLICY quarantine_check_only_by_keeper ON ball_event_quarantine AS RESTRICTIVE
-  FOR INSERT WITH CHECK (kind <> 'check' OR check_book_send_refusal(match_id, device_id) IS NULL);
+  FOR INSERT WITH CHECK (CASE WHEN kind = 'check' THEN check_book_send_refusal(match_id, device_id) IS NULL
+                              ELSE left(idempotency_key, 6) <> 'check:' END);
+-- F1: nobody reads a check row but its keeper and the person who decides
+-- it (check_book_decider(): never the pen-holder, never a scorer of the
+-- log). The host's own reads (db/02 quarantine_read, db/17's approver) stand
+-- for every other row. The pen's pad reads the comparison through
+-- check_book_rows(), which hands the route the rows and the route withholds
+-- each over until both books have completed it.
+DROP POLICY IF EXISTS quarantine_check_read ON ball_event_quarantine;
+CREATE POLICY quarantine_check_read ON ball_event_quarantine AS RESTRICTIVE
+  FOR SELECT USING (kind <> 'check' OR scorer_user_id = app_user_id() OR check_book_decider(match_id, 'check'));
 -- The umpire who decides them reads the check rows of his match.
 DROP POLICY IF EXISTS quarantine_read_umpire ON ball_event_quarantine;
 CREATE POLICY quarantine_read_umpire ON ball_event_quarantine
@@ -464,18 +646,30 @@ CREATE POLICY quarantine_read_umpire ON ball_event_quarantine
 -- 'check_book_settlement': who (actor), when (at), which over, the outcome,
 -- the trigger and the note. Corrections are made in the books themselves by
 -- the built paths; nothing here touches a ball.
+-- The note is the server's words, from the outcome and the moment (F13): no
+-- free text from a pad reaches the host's audit. p_note is kept in the
+-- signature and not read. The pen-holder may record his word from his pad's
+-- resume credential, for his own match only (F13); the keeper never holds one.
 CREATE OR REPLACE FUNCTION check_book_settle(p_match uuid, p_innings integer, p_over integer,
                                              p_outcome text, p_trigger text, p_note text DEFAULT NULL)
 RETURNS TABLE (ok boolean, reason text) AS $$
 DECLARE
   v_party text := check_book_party(p_match);
-  v_note  text := nullif(btrim(left(p_note, 1000)), '');
+  v_note  text;
 BEGIN
-  IF v_party IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_permitted'; RETURN; END IF;
+  IF v_party IS NULL OR (app_pad_scoped() AND NOT (v_party = 'pen' AND app_pad_match() = p_match)) THEN
+    RETURN QUERY SELECT false, 'not_permitted'; RETURN; END IF;
   IF p_outcome NOT IN ('settled', 'waived') THEN RETURN QUERY SELECT false, 'bad_outcome'; RETURN; END IF;
   IF p_trigger NOT IN ('over_end', 'drinks', 'dismissal', 'stoppage') THEN RETURN QUERY SELECT false, 'bad_trigger'; RETURN; END IF;
   IF p_innings IS NULL OR p_innings < 0 OR p_innings > 9 OR p_over IS NULL OR p_over < 0 OR p_over > 999 THEN
     RETURN QUERY SELECT false, 'bad_over'; RETURN; END IF;
+  v_note := CASE
+    WHEN p_trigger = 'over_end' AND p_outcome = 'settled' THEN format('settled at the end of over %s', p_over + 1)
+    WHEN p_trigger = 'over_end' THEN format('taken to the umpires from the end of over %s', p_over + 1)
+    WHEN p_outcome = 'settled' THEN 'settled with the umpires at the '
+         || CASE p_trigger WHEN 'drinks' THEN 'drinks break' WHEN 'dismissal' THEN 'dismissal' ELSE 'stoppage' END
+    ELSE 'still open after the ' || CASE p_trigger WHEN 'drinks' THEN 'drinks break' WHEN 'dismissal' THEN 'dismissal' ELSE 'stoppage' END
+  END;
   INSERT INTO scoring_audit (match_id, school_id, event, actor_id, from_user, detail)
   VALUES (p_match, match_school(p_match), 'check_book_settlement', app_user_id(), app_user_id(),
           jsonb_strip_nulls(jsonb_build_object('innings', p_innings, 'over', p_over, 'outcome', p_outcome,
@@ -483,19 +677,34 @@ BEGIN
   RETURN QUERY SELECT true, NULL::text;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- The last word on each over, for the two pads (and the decider): which
--- outcome, at which moment, and which pad said it. No person named.
-CREATE OR REPLACE FUNCTION check_book_flags(p_match uuid)
-RETURNS TABLE (innings integer, over_no integer, outcome text, trigger text, party text, at timestamptz) AS $$
+-- Each over the scorers have said something of, for the two pads (and the
+-- decider): its outcome, the moment and pad of the last word, and each pad's
+-- own last word. "Settled" needs both scorers (the red-team's F6): one
+-- scorer's "settled" alone leaves the over 'waived', on the umpires' list,
+-- until the other says it too. No person named.
+DROP FUNCTION IF EXISTS check_book_flags(uuid);
+CREATE FUNCTION check_book_flags(p_match uuid)
+RETURNS TABLE (innings integer, over_no integer, outcome text, trigger text, party text, at timestamptz,
+               pen_word text, check_word text) AS $$
 BEGIN
   IF check_book_party(p_match) IS NULL AND NOT check_book_decider(p_match, 'check') THEN RETURN; END IF;
   RETURN QUERY
-    SELECT DISTINCT ON ((s.detail->>'innings')::int, (s.detail->>'over')::int)
-           (s.detail->>'innings')::int, (s.detail->>'over')::int, s.detail->>'outcome', s.detail->>'trigger',
-           s.detail->>'party', s.at
-      FROM scoring_audit s
-     WHERE s.match_id = p_match AND s.event = 'check_book_settlement'
-     ORDER BY (s.detail->>'innings')::int, (s.detail->>'over')::int, s.at DESC, s.id DESC;
+    WITH w AS (
+      SELECT DISTINCT ON ((s.detail->>'innings')::int, (s.detail->>'over')::int, s.detail->>'party')
+             (s.detail->>'innings')::int AS inn, (s.detail->>'over')::int AS ov, s.detail->>'party' AS pty,
+             s.detail->>'outcome' AS outc, s.detail->>'trigger' AS trg, s.at AS t, s.id AS sid
+        FROM scoring_audit s
+       WHERE s.match_id = p_match AND s.event = 'check_book_settlement'
+       ORDER BY (s.detail->>'innings')::int, (s.detail->>'over')::int, s.detail->>'party', s.at DESC, s.id DESC)
+    SELECT w.inn, w.ov,
+           CASE WHEN max(w.outc) FILTER (WHERE w.pty = 'pen') = 'settled'
+                     AND max(w.outc) FILTER (WHERE w.pty = 'check') = 'settled' THEN 'settled' ELSE 'waived' END,
+           (array_agg(w.trg ORDER BY w.t DESC, w.sid DESC))[1],
+           (array_agg(w.pty ORDER BY w.t DESC, w.sid DESC))[1],
+           max(w.t),
+           max(w.outc) FILTER (WHERE w.pty = 'pen'),
+           max(w.outc) FILTER (WHERE w.pty = 'check')
+      FROM w GROUP BY w.inn, w.ov ORDER BY w.inn, w.ov;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
@@ -515,13 +724,74 @@ BEGIN
   END IF;
   RETURN QUERY
     SELECT q.id, q.resolution, q.resolved_at, u.name, match_umpire_also(p_match, q.resolved_by),
-           coalesce(match_umpire_is(p_match, q.resolved_by), false),
+           check_book_umpire_is(p_match, q.resolved_by),
            (SELECT s.detail->>'note' FROM scoring_audit s WHERE s.match_id = p_match AND s.event = 'second_account_resolved'
                AND s.detail->>'quarantine_id' = q.id::text ORDER BY s.at DESC LIMIT 1)
       FROM ball_event_quarantine q LEFT JOIN app_user u ON u.id = q.resolved_by
      WHERE q.match_id = p_match AND q.kind = 'check' AND q.resolved_at IS NOT NULL
      ORDER BY q.resolved_at, q.id;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+
+-- The check book's rows for the comparison (F1, F12): the open book's, or
+-- the last book's once it is closed; to the pen-holder (the route withholds
+-- each over until both books have completed it) and to that book's keeper.
+-- Never under a pad's credential (the host's reads never served one either).
+CREATE OR REPLACE FUNCTION check_book_rows(p_match uuid)
+RETURNS TABLE (idempotency_key text, body jsonb) AS $$
+DECLARE
+  v_party  text := check_book_party(p_match);
+  v_keeper uuid;
+BEGIN
+  IF v_party IS NULL OR app_pad_scoped() THEN RETURN; END IF;
+  SELECT b.keeper_id INTO v_keeper FROM match_check_book b WHERE b.match_id = p_match
+   ORDER BY (b.closed_at IS NULL) DESC, b.opened_at DESC, b.id LIMIT 1;
+  IF v_keeper IS NULL OR (v_party = 'check' AND v_keeper IS DISTINCT FROM app_user_id()) THEN RETURN; END IF;
+  RETURN QUERY
+    SELECT q.idempotency_key, q.body FROM ball_event_quarantine q
+     WHERE q.match_id = p_match AND q.kind = 'check' AND q.scorer_user_id = v_keeper
+     ORDER BY coalesce((q.body->>'clientSeq')::bigint, 0), q.quarantined_at, q.id;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- K2: the platform reassigns who decides a finished match's check book, on
+-- request: to another appointed umpire of the match (named on its umpire
+-- duty, not withdrawn, who kept no book), or to the organiser of its
+-- competition. platform.tenant.manage, as himself (no pad, no support
+-- session), with a reason; logged in scoring_audit with who it was before.
+CREATE OR REPLACE FUNCTION check_book_umpire_reassign(p_match uuid, p_to text, p_person uuid, p_reason text)
+RETURNS TABLE (ok boolean, reason text) AS $$
+DECLARE
+  v_me uuid := app_user_id();
+  f    check_book_umpire%ROWTYPE;
+BEGIN
+  IF v_me IS NULL OR app_pad_scoped() OR app_support_access_id() IS NOT NULL
+     OR NOT app_holds('platform.tenant.manage') THEN
+    RETURN QUERY SELECT false, 'not_permitted'; RETURN; END IF;
+  IF p_reason IS NULL OR length(btrim(p_reason)) < 10 THEN RETURN QUERY SELECT false, 'reason_required'; RETURN; END IF;
+  SELECT * INTO f FROM check_book_umpire x WHERE x.match_id = p_match FOR UPDATE;
+  IF NOT FOUND THEN RETURN QUERY SELECT false, 'not_finished'; RETURN; END IF;
+  IF p_to = 'umpire' THEN
+    IF p_person IS NULL OR NOT EXISTS (SELECT 1 FROM match_official o WHERE o.match_id = p_match AND o.duty = 'umpire'
+                                          AND NOT o.withdrawn AND o.person_id = p_person) THEN
+      RETURN QUERY SELECT false, 'not_an_umpire'; RETURN; END IF;
+    IF EXISTS (SELECT 1 FROM match_check_book b WHERE b.match_id = p_match AND b.keeper_id = p_person) THEN
+      RETURN QUERY SELECT false, 'kept_a_book'; RETURN; END IF;
+    UPDATE check_book_umpire SET umpires = ARRAY[p_person], organiser = false, via = 'platform', set_by = v_me,
+           set_at = now(), note = btrim(left(p_reason, 1000)) WHERE match_id = p_match;
+  ELSIF p_to = 'organiser' THEN
+    IF NOT EXISTS (SELECT 1 FROM match m WHERE m.id = p_match AND m.competition_id IS NOT NULL) THEN
+      RETURN QUERY SELECT false, 'no_organiser'; RETURN; END IF;
+    UPDATE check_book_umpire SET umpires = '{}', organiser = true, via = 'platform', set_by = v_me,
+           set_at = now(), note = btrim(left(p_reason, 1000)) WHERE match_id = p_match;
+  ELSE
+    RETURN QUERY SELECT false, 'bad_target'; RETURN;
+  END IF;
+  INSERT INTO scoring_audit (match_id, school_id, event, actor_id, to_user, detail)
+  VALUES (p_match, f.school_id, 'check_book_umpire_reassigned', v_me, CASE WHEN p_to = 'umpire' THEN p_person END,
+          jsonb_build_object('to', p_to, 'before', to_jsonb(f.umpires), 'before_organiser', f.organiser,
+                             'reason', btrim(left(p_reason, 1000))));
+  RETURN QUERY SELECT true, NULL::text;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
 -- ══════════════════════════════════════════════════════════════════
@@ -590,7 +860,9 @@ BEGIN
                            'check_book_send_refusal(uuid,text)', 'check_book_open(uuid,text)',
                            'check_book_close(uuid)', 'check_book_state(uuid)', 'scoring_sides(uuid)',
                            'check_book_settle(uuid,integer,integer,text,text,text)', 'check_book_flags(uuid)',
-                           'check_book_decisions(uuid)', 'second_account_waiting(uuid)'] LOOP
+                           'check_book_decisions(uuid)', 'second_account_waiting(uuid)',
+                           'check_book_umpire_is(uuid,uuid)', 'check_book_rows(uuid)',
+                           'check_book_umpire_reassign(uuid,text,uuid,text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -611,7 +883,9 @@ BEGIN
                            'check_book_send_refusal(uuid,text)', 'check_book_open(uuid,text)',
                            'check_book_close(uuid)', 'check_book_state(uuid)', 'scoring_sides(uuid)',
                            'check_book_settle(uuid,integer,integer,text,text,text)', 'check_book_flags(uuid)',
-                           'check_book_decisions(uuid)', 'second_account_waiting(uuid)'] LOOP
+                           'check_book_decisions(uuid)', 'second_account_waiting(uuid)',
+                           'check_book_umpire_is(uuid,uuid)', 'check_book_rows(uuid)',
+                           'check_book_umpire_reassign(uuid,text,uuid,text)'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = f::regprocedure AND p.prosecdef
                       AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))) THEN
       RAISE EXCEPTION 'db/183: % is not a SECURITY DEFINER with a pinned search_path', f;
@@ -639,8 +913,14 @@ BEGIN
     RAISE EXCEPTION 'db/183: the two notices do not skip a check book';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = 'ball_event_quarantine'::regclass
-                    AND polname = 'quarantine_check_only_by_keeper' AND NOT polpermissive) THEN
-    RAISE EXCEPTION 'db/183: the restrictive check-row policy is missing';
+                    AND polname = 'quarantine_check_only_by_keeper' AND NOT polpermissive)
+     OR NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = 'ball_event_quarantine'::regclass
+                       AND polname = 'quarantine_check_read' AND NOT polpermissive) THEN
+    RAISE EXCEPTION 'db/183: a restrictive check-row policy (insert or read) is missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'match'::regclass AND t.tgname = 'check_book_umpire_fix'
+                    AND t.tgenabled <> 'D') THEN
+    RAISE EXCEPTION 'db/183: the finish does not fix who decides the check book';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM feature_flag WHERE key = 'check_book') THEN
     RAISE EXCEPTION 'db/183: the check_book switch is missing';

@@ -863,12 +863,16 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // on every change and is rehydrated on return.
   const [matchId, setMatchId] = useState(null);
   // ── SECOND_SCORER (db/183): the two books ──────────────────────
-  // Both pads ask, on a tick and at each over's end, how the books compare
-  // over by over (GET /check-book/overs): the pen's pad while it holds the
-  // pen, the check pad always. Reading only: nothing here writes a ball, and
-  // the switch off (or no check book) leaves the pen's pad saying nothing.
+  // Both pads ask, at each over's end on this pad and every 30 seconds
+  // otherwise (db/183 F12), how the books compare over by over (GET
+  // /check-book/overs): the pen's pad while it holds the pen, the check pad
+  // always. Reading only: nothing here writes a ball, and the switch off (or
+  // no check book) leaves the pen's pad saying nothing. The card never opens
+  // by itself and never moves the keys (Kameel, 3 Dec 2026, K3): the line
+  // says so at the over's end, and the card opens on the scorer's tap.
   const[bookRead,setBookRead]=useState(null);
   const[confer,setConfer]=useState(null);           // {mode: "over"|"umpires", trigger}
+  const[umpiresDue,setUmpiresDue]=useState(null);   // a wicket or a stoppage since: "dismissal" | "stoppage" | null
   const[conferBusy,setConferBusy]=useState(null);
   const[conferError,setConferError]=useState(null);
   const conferSeenRef=useRef(new Set());
@@ -882,7 +886,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   useEffect(()=>{
     if(!bookParty)return;
     askBooks();
-    const t=setInterval(askBooks,10000);
+    const t=setInterval(askBooks,30000);
     return()=>clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[bookParty,matchId]);
@@ -897,23 +901,25 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   },[legalNow]);
   const bookDiffs=useMemo(()=>differences(bookRead),[bookRead]);
   const bookFlagged=!!bookParty&&bookDiffs.some((d)=>d.status==="waived");
-  const bookLine=bookParty?checkLine(bookRead,{party:bookParty,pending:padStatus?.pending??0,offline:padStatus?.online===false,
+  const bookLine0=bookParty?checkLine(bookRead,{party:bookParty,pending:padStatus?.pending??0,offline:padStatus?.online===false,
     stopped:checkBook&&padStatus?.halted?padStatus.reason:null}):null;
-  // An over that differs and has no word yet opens the card, once per over.
-  useEffect(()=>{
-    if(confer)return;
-    const open=bookDiffs.find((d)=>d.status==="open"&&!conferSeenRef.current.has(`over:${d.key}`));
-    if(open)setConfer({mode:"over",trigger:"over_end",key:open.key});
-  },[bookDiffs,confer]);
-  // An over's card shows it while nobody has said anything of it: the other
-  // scorer's word closes it here too, at the next look.
+  // A wicket or a stoppage since: the flag says to take them to the umpires now.
+  const bookLine=bookLine0&&umpiresDue&&bookLine0.flagged
+    ?{...bookLine0,flagged:`${umpiresDue==="dismissal"?"Wicket":"Play stopped"}: take to the umpires · ${bookLine0.flagged}`}:bookLine0;
+  useEffect(()=>{if(umpiresDue&&!bookFlagged)setUmpiresDue(null);},[umpiresDue,bookFlagged]);
+  // An over waits on this scorer: nobody has said anything of it, or the
+  // other scorer has said settled and this one has not (F6).
+  const otherParty=bookParty==="pen"?"check":"pen";
+  const waitsOnMe=(d)=>d.status==="open"||(d.status==="waived"&&d.flag?.[otherParty]==="settled"&&d.flag?.[bookParty]!=="settled");
+  // An over's card shows it while it waits on this scorer: his own word, or
+  // the books coming to agree, closes it at the next look.
   const conferDiffs=!confer?[]:confer.mode==="umpires"?bookDiffs.filter((d)=>d.status==="waived")
-    :bookDiffs.filter((d)=>d.key===confer.key&&d.status==="open");
+    :bookDiffs.filter((d)=>d.key===confer.key&&waitsOnMe(d));
   useEffect(()=>{if(confer&&!conferDiffs.length&&!conferBusy)setConfer(null);},[confer,conferDiffs.length,conferBusy]);
   const openUmpires=(trigger)=>{if(bookDiffs.some((d)=>d.status==="waived"))setConfer({mode:"umpires",trigger});};
   const openConfer=()=>{
-    const open=bookDiffs.find((d)=>d.status==="open");
-    if(open)setConfer({mode:"over",trigger:"over_end",key:open.key});else openUmpires("over_end");
+    const open=bookDiffs.find(waitsOnMe);
+    if(open)setConfer({mode:"over",trigger:"over_end",key:open.key});else openUmpires(umpiresDue??"over_end");
   };
   // A wicket or play stopped on this pad brings the waived ones up again.
   const trigSeenRef=useRef(null);
@@ -923,18 +929,16 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     trigSeenRef.current=now;
     if(!before||!bookFlagged)return;
     const t=triggerBetween(before,now);
-    if(t)openUmpires(t);
+    if(t)setUmpiresDue(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[events,curIn]);
   const settleDiff=async(d,outcome)=>{
     if(!confer)return;
     setConferBusy(d.key);setConferError(null);
     const trigger=confer.mode==="umpires"?confer.trigger:"over_end";
-    const note=outcome==="settled"
-      ?(confer.mode==="umpires"?`settled with the umpires at the ${trigger==="drinks"?"drinks break":trigger==="dismissal"?"dismissal":"stoppage"}`:`settled at the end of over ${d.over+1}`)
-      :(confer.mode==="umpires"?`still open after the ${trigger==="drinks"?"drinks break":trigger}`:`taken to the umpires from the end of over ${d.over+1}`);
     try{
-      const r=await settleOver(matchId,{innings:d.innings,over:d.over,outcome,trigger,note});
+      // The note is the server's words, from the outcome and the moment (F13).
+      const r=await settleOver(matchId,{innings:d.innings,over:d.over,outcome,trigger});
       if(!r?.ok)throw new Error(r?.reason??"not_recorded");
       conferSeenRef.current.add(`over:${d.key}`);
       await askBooks();
@@ -3242,11 +3246,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {live&&attached&&padStatus?.secondAccount>0&&(
                 <PenStandsLine count={padStatus.secondAccount} onOpen={()=>setModal("penStands")}/>
               )}
-              {/* SECOND_SCORER: the two books, at each over's end. */}
-              {bookLine&&<CheckBookLine line={bookLine} onOpen={()=>openConfer()}/>}
             </div>
-            {/* The confer card: above the keys, never over them (the pen
-                always scores the next ball). Kameel, 2 Dec 2026, 23:25. */}
+            {/* SECOND_SCORER: the two books, at each over's end. One row of
+                fixed height, whatever it says, so the keys never move. */}
+            {bookLine&&<CheckBookLine line={bookLine} onOpen={()=>openConfer()} onFlagged={()=>openUmpires(umpiresDue??"over_end")}/>}
+            {/* The confer card: on the scorer's tap only, a sheet over the
+                foot of the screen, never in the flow (K3): nothing moves
+                under a finger; "Later" puts it away. */}
             {!modal&&confer&&<ConferCard mode={confer.mode} diffs={conferDiffs} busy={conferBusy} error={conferError}
               onSettled={(d)=>settleDiff(d,"settled")} onWaive={(d)=>settleDiff(d,"waived")}
               onLater={()=>{for(const d of conferDiffs)conferSeenRef.current.add(`${confer.mode}:${d.key}`);setConfer(null);}}/>}

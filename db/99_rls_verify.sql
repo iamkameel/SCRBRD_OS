@@ -21807,7 +21807,7 @@ DECLARE
   WES uuid := '22222222-2222-2222-2222-222222222222';
   v_t0 timestamptz := (sa_today()::timestamp + time '09:00') AT TIME ZONE 'Africa/Johannesburg';
   v_third uuid;
-  ids jsonb; m uuid; mc uuid; u uuid;
+  ids jsonb; m uuid; mc uuid; mk uuid; ml uuid; m2 uuid; u uuid;
 BEGIN
   INSERT INTO school (code, name, kind, province) VALUES ('V83', 'Verify OneEightyThree School', 'school', 'KwaZulu-Natal')
   RETURNING id INTO v_third;
@@ -21818,7 +21818,15 @@ BEGIN
     ARRAY['third',   'scorer',          v_third::text, '',    ''],
     ARRAY['spect',   'spectator',       WES::text,     '',    ''],
     ARRAY['ds',      'directorofsport', HIL::text,     '',    ''],
-    ARRAY['ump',     'official',        HIL::text,     '',    '']]);
+    ARRAY['pr',      'principal',       HIL::text,     '',    ''],
+    ARRAY['hc',      'coach',           HIL::text,     '1XI', ''],
+    ARRAY['ump',     'official',        HIL::text,     '',    ''],
+    ARRAY['ump2',    'official',        HIL::text,     '',    '']]);
+  -- The platform's administrator: no school.
+  INSERT INTO app_user (school_id, email, name, role) VALUES (NULL, 'v183.plat@example.invalid', 'V183 Plat', 'platformadmin')
+  RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (u, 'platformadmin', NULL);
+  ids := ids || jsonb_build_object('plat', u);
   u := (ids->>'ump')::uuid;
   INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (u, 'coach', WES, '1XI');
   INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
@@ -21829,20 +21837,35 @@ BEGIN
   VALUES (m, HIL, 'active', 1, (ids->>'pen')::uuid, 'v183-pen', now() + interval '90 seconds');
   INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (m, HIL, 'umpire', 'V183 Ump', u);
   INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (mc, HIL, 'umpire', 'V183 Ump', u);
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (mc, HIL, 'umpire', 'V183 Ump2', (ids->>'ump2')::uuid);
   INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
     (m, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), (m, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2),
     (m, 'bbbbbbbb-0000-0000-0000-000000000001', 'away', 1), (m, 'bbbbbbbb-0000-0000-0000-000000000002', 'away', 2);
   INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('check_book', HIL, true, 'db/99 §158: the check book, on for the proof')
   ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
-  -- The finished one: both innings sealed, one check ball of the away scorer's, undecided.
-  PERFORM _v114_innings(mc, 0::smallint, 'HIL', 'WES', ARRAY[1, 0, 0, 0, 0, 0], NULL, (ids->>'pen')::uuid, true);
-  PERFORM _v114_innings(mc, 1::smallint, 'WES', 'HIL', ARRAY[0, 0, 0, 0, 0, 0], 2, (ids->>'pen')::uuid, true);
-  UPDATE match SET status = 'complete' WHERE id = mc;
+  -- The finished ones: both innings sealed, the away scorer's check book
+  -- kept through it (so the finish fixes who decides, K2), and check balls
+  -- of his left undecided: one on MC, two on MK.
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '1XI', WES, '1XI', 'x', v_t0, 'cricket', 'T20', 1, 'live') RETURNING id INTO mk;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (mk, HIL, 'umpire', 'V183 Ump', u);
+  FOREACH m2 IN ARRAY ARRAY[mc, mk] LOOP
+    PERFORM _v114_innings(m2, 0::smallint, 'HIL', 'WES', ARRAY[1, 0, 0, 0, 0, 0], NULL, (ids->>'pen')::uuid, true);
+    PERFORM _v114_innings(m2, 1::smallint, 'WES', 'HIL', ARRAY[0, 0, 0, 0, 0, 0], 2, (ids->>'pen')::uuid, true);
+    INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (m2, HIL, (ids->>'away')::uuid, 'away', 'v183-away');
+    UPDATE match SET status = 'complete' WHERE id = m2;
+  END LOOP;
   INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id,
                                      idempotency_key, body, fingerprint, kind)
-  VALUES (mc, HIL, 0, NULL, (ids->>'away')::uuid, 'v183-away', 'v183-mc-1', '{"payload":{"kind":"ball","type":"run","value":4}}', md5('v183-mc-1'), 'check');
-  INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (mc, HIL, (ids->>'away')::uuid, 'away', 'v183-away');
-  RETURN ids || jsonb_build_object('M', m, 'MC', mc, 'HIL', HIL);
+  VALUES (mc, HIL, 0, NULL, (ids->>'away')::uuid, 'v183-away', 'check:v183-away:mc-1', '{"payload":{"kind":"ball","type":"run","value":4}}', md5('v183-mc-1'), 'check'),
+         (mk, HIL, 0, NULL, (ids->>'away')::uuid, 'v183-away', 'check:v183-away:mk-1', '{"payload":{"kind":"ball","type":"run","value":4},"innings":0}', md5('v183-mk-1'), 'check'),
+         (mk, HIL, 0, NULL, (ids->>'away')::uuid, 'v183-away', 'check:v183-away:mk-2', '{"payload":{"kind":"ball","type":"run","value":0},"innings":0}', md5('v183-mk-2'), 'check');
+  -- A fixture left live three days ago, nobody finished it (F8), with a book
+  -- the away scorer had opened then.
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '1XI', WES, '1XI', 'x', v_t0 - interval '3 days', 'cricket', 'T20', 20, 'live') RETURNING id INTO ml;
+  INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (ml, HIL, (ids->>'away')::uuid, 'away', 'v183-away');
+  RETURN ids || jsonb_build_object('M', m, 'MC', mc, 'MK', mk, 'ML', ml, 'HIL', HIL);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- The switch at Hilton, on or off, as the platform would set it.
@@ -21870,6 +21893,46 @@ CREATE OR REPLACE FUNCTION _v183_seen(p_match uuid) RETURNS jsonb AS $$
                 WHERE b.match_id = p_match AND q.kind = 'check'))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- Owner's reads for the red-team's labels.
+CREATE OR REPLACE FUNCTION _v183_notes(p_match uuid) RETURNS text AS $$
+  SELECT string_agg(s.detail->>'note', ' | ' ORDER BY s.at, s.id) FROM scoring_audit s
+   WHERE s.match_id = p_match AND s.event = 'check_book_settlement'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_hold_pen(p_match uuid, p_person uuid) RETURNS void AS $$
+  UPDATE scoring_session SET holder_user_id = p_person WHERE match_id = p_match
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_age_book(p_match uuid) RETURNS void AS $$
+  UPDATE ball_event_quarantine SET quarantined_at = quarantined_at - interval '11 minutes'
+   WHERE match_id = p_match AND kind = 'check'
+     AND scorer_user_id = (SELECT b.keeper_id FROM match_check_book b WHERE b.match_id = p_match AND b.closed_at IS NULL);
+  UPDATE match_check_book SET opened_at = opened_at - interval '11 minutes' WHERE match_id = p_match AND closed_at IS NULL;
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_book(p_match uuid) RETURNS text AS $$
+  SELECT string_agg(x, ',' ORDER BY x) FROM (SELECT b.side || ':' || coalesce(b.closed_why, 'open') AS x FROM match_check_book b WHERE b.match_id = p_match) y
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_q(p_key text) RETURNS bigint AS $$
+  SELECT q.id FROM ball_event_quarantine q WHERE q.idempotency_key = p_key
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_live_key(p_match uuid) RETURNS text AS $$
+  SELECT b.idempotency_key FROM ball_event_live b WHERE b.match_id = p_match AND b.kind = 'ball' ORDER BY b.seq LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_fixed(p_match uuid) RETURNS jsonb AS $$
+  SELECT jsonb_build_object('umpires', to_jsonb(f.umpires), 'organiser', f.organiser, 'via', f.via,
+           'logged', (SELECT count(*) FROM scoring_audit s WHERE s.match_id = p_match AND s.event = 'check_book_umpire_reassigned'))
+    FROM check_book_umpire f WHERE f.match_id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_away_logged() RETURNS integer AS $$
+  SELECT count(*)::int FROM access_log a WHERE a.resource = 'scoring_sides' AND a.school_id = '22222222-2222-2222-2222-222222222222'
+     AND a.record_ids && ARRAY['bbbbbbbb-0000-0000-0000-000000000001'::uuid]
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_fill(p_match uuid, p_keeper uuid, p_n integer) RETURNS void AS $$
+  INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
+  SELECT p_match, match_school(p_match), 0, NULL, p_keeper, 'v183-away', 'check:v183-away:fill-' || g, '{"payload":{"kind":"ball"}}', md5('fill' || g), 'check'
+    FROM generate_series(1, p_n) g
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v183_unfill(p_match uuid) RETURNS void AS $$
+  DELETE FROM ball_event_quarantine WHERE match_id = p_match AND idempotency_key LIKE 'check:v183-away:fill-%'
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v183_blocker(p_match uuid) RETURNS text AS $$ SELECT result_confirm_blocker(p_match) $$
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The pen-holder's scorer role at Hilton, ended (the session row left naming
@@ -56768,18 +56831,44 @@ $m130$;
   --              pen's count does not move; nothing reaches the log
   --   (reads)    the away keeper reads his own check rows and no other row,
   --              no scoring_session, no scoring_audit, no match_check_book
-  --              but his own
+  --              but his own; F1: the pen-holder reads no check row (the
+  --              comparison gives him the open book's alone), the umpire
+  --              both, the replaced standby his own
+  --   (keys)     F4: a check row's key is 'check:<his device>:…' (not a
+  --              pen-shaped key, not another device's); the pen's book holds
+  --              no 'check:' key; the keeper's key never blocks the pen's;
+  --              3,000 check rows a keeper a match, then check_book_full
   --   (sides)    both elevens, id, name and batting hand only, to the
   --              keeper and the pen; logged; refused to a spectator, to a
   --              session row naming a pen-holder whose role has ended, and
   --              once the match is finished
   --   (settle)   either scorer records how an over was left, at which
-  --              moment; nobody else may; the pen reads the flags
+  --              moment; nobody else may; F6: one scorer's settled leaves it
+  --              for the umpires, both settle it; F13: the notes are the
+  --              server's words; the pen records from his pad's credential
   --   (umpire)   Q3: with an umpire appointed, an approver who kept neither
   --              book may not decide a check row and the umpire may; the
   --              keeper never; with no umpire, the approver may
+  --   (fixed)    K2: both umpires appointed at the finish fixed; withdrawn
+  --              by the school, the umpire still decides and the approver
+  --              does not; the school may not reassign; the platform may,
+  --              logged (not to an organiser of a friendly), and back
   --   (confirm)  the result answers ball_held while a check row is open,
-  --              and not once the umpire has decided it
+  --              and not once the umpire has decided it; K1: the umpire who
+  --              opened the amendment (approved by the principal), or who
+  --              released a check ball, may not confirm (you_wrote_this_log);
+  --              the home director confirms, both ways
+  --   (late)     F5: before a decision the keeper's pad may still deliver;
+  --              after it (and a result standing), refused, nothing held
+  --   (day)      F8: a match left live three days ago is not the book's, and
+  --              its sides are not read
+  --   (host)     F9: a host coach with neither book reads no side; the
+  --              keeper's read is logged at the away school too
+  --   (pen)      F10: a keeper who took the pen loses the book
+  --              (took_the_pen); a live book is kept; one silent ten minutes
+  --              is replaced by the same side
+  --   (tables)   F13: neither new table is anon's, authenticated's or
+  --              service_role's; who decides is not the application's to read
   --   (body)     the new functions are pinned definers, not PUBLIC's
   -- Broken by hand (2 Dec 2026), each red for its own reason:
   --   the restrictive check-row policy dropped          → (hold) red: the pen-holder held a check ball through db/02's policy
@@ -56789,6 +56878,22 @@ $m130$;
   --   scoring_sides() writing no access_log row         → (sides) red: the read was not logged
   --   scoring_sides()'s pen branch without app_can() (3 Dec) → (sides) red: the role ended, he read the sides
   --   check_book_side_of() without the switch           → (switch) red: off, the away scorer may still keep it
+  -- Broken by hand (3 Dec 2026, the red-team's fixes), each red:
+  --   the restrictive check-row read policy dropped     → (reads) red: the pen-holder reads 2 check rows
+  --   the check insert policy without its key prefix    → (keys) red: a check row took a key outside its space
+  --   the restrictive insert without the 'check:' rule  → (keys) red: the pen's book held a 'check:' row
+  --   check_book_send_refusal() without the ceiling     → (keys) red: 3,000 rows and the keeper holds another
+  --   ...without F5's line                              → (late) red: after the decision the keeper may deliver
+  --   check_book_flags() with either word settling it   → (settle) red: the pen's word alone settled over 3
+  --   check_book_settle() keeping the pad's note        → (settle) red: the notes are not the server's words
+  --   ...refusing every pad credential                  → (settle) red: the pen could not record from his pad
+  --   the finish trigger dropped                        → (fixed) red: the finish fixed nothing
+  --   check_book_may() without the 36 hours             → (day) red: a match left live three days ago may be kept
+  --   scoring_sides() with the host branch back         → (host) red: a host coach read both elevens
+  --   check_book_open() without took_the_pen            → (pen) red: check_book_kept
+  --   ...without the ten-minute replacement             → (pen) red: a silent book not replaced
+  -- K1 changes no code (db/114 and db/182 already let the home director
+  -- confirm what the umpire's hand is on); (confirm) proves both paths.
   -- Not falsifiable here alone: check_book_side_of()'s own pad line (broken
   -- by hand, 3 Dec: (pad) stays green, since app_can() refuses scoring.start
   -- to a credential (db/50's guard), the second lock; (pad) holds both).
@@ -56798,6 +56903,7 @@ $m130$;
     y    jsonb := _v183_stage();
     M    uuid := (y->>'M')::uuid;
     MC   uuid := (y->>'MC')::uuid;
+    MK   uuid := (y->>'MK')::uuid;
     PEN  uuid := (y->>'pen')::uuid;
     SB   uuid := (y->>'standby')::uuid;
     AW   uuid := (y->>'away')::uuid;
@@ -56862,7 +56968,7 @@ $m130$;
     PERFORM _assert(r.ok AND r.side = 'home', format('§158 (open): the standby did not open it: %s %s', r.ok, r.reason));
     -- The standby's first ball, kept.
     INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
-    VALUES (M, match_school(M), 0, NULL, SB, 'v183-sb', 'v183-sb-1', '{"payload":{"kind":"ball","type":"run","value":1}}', md5('v183-sb-1'), 'check');
+    VALUES (M, match_school(M), 0, NULL, SB, 'v183-sb', 'check:v183-sb:sb-1', '{"payload":{"kind":"ball","type":"run","value":1}}', md5('check:v183-sb:sb-1'), 'check');
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
     SELECT * INTO r FROM check_book_open(M, 'v183-away');
     j := _v183_seen(M);
@@ -56876,11 +56982,11 @@ $m130$;
     -- (hold)
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
     INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
-    VALUES (M, match_school(M), 0, NULL, AW, 'v183-away', 'v183-aw-1', '{"payload":{"kind":"ball","type":"run","value":4}}', md5('v183-aw-1'), 'check');
+    VALUES (M, match_school(M), 0, NULL, AW, 'v183-away', 'check:v183-away:aw-1', '{"payload":{"kind":"ball","type":"run","value":4}}', md5('check:v183-away:aw-1'), 'check');
     PERFORM set_config('app.device_id', 'v183-elsewhere', true);
     BEGIN
       INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
-      VALUES (M, match_school(M), 0, NULL, AW, 'v183-elsewhere', 'v183-aw-x', '{"payload":{"kind":"ball"}}', md5('v183-aw-x'), 'check');
+      VALUES (M, match_school(M), 0, NULL, AW, 'v183-elsewhere', 'check:v183-elsewhere:x', '{"payload":{"kind":"ball"}}', md5('check:v183-elsewhere:x'), 'check');
       ok := true;
     EXCEPTION WHEN insufficient_privilege THEN ok := false;
     END;
@@ -56888,7 +56994,7 @@ $m130$;
     PERFORM _as(PEN); PERFORM set_config('app.device_id', 'v183-pen', true);
     BEGIN
       INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
-      VALUES (M, match_school(M), 0, NULL, PEN, 'v183-pen', 'v183-pen-x', '{"payload":{"kind":"ball"}}', md5('v183-pen-x'), 'check');
+      VALUES (M, match_school(M), 0, NULL, PEN, 'v183-pen', 'check:v183-pen:x', '{"payload":{"kind":"ball"}}', md5('check:v183-pen:x'), 'check');
       ok := true;
     EXCEPTION WHEN insufficient_privilege THEN ok := false;
     END;
@@ -56908,6 +57014,73 @@ $m130$;
     PERFORM _assert(n = 0, format('§158 (reads): the away keeper reads %s audit rows', n));
     SELECT count(*)::int INTO n FROM match_check_book b WHERE b.match_id = M;
     PERFORM _assert(n = 1, format('§158 (reads): the away keeper reads %s check-book rows, not his own', n));
+    -- F1: the pen-holder holds scoring.correct at the host, which reads the
+    -- set-aside rows; he reads no check row. The comparison hands him the
+    -- open book's rows only (the route withholds each over). The umpire
+    -- reads both; the replaced standby, a keeper, his own.
+    PERFORM _as(PEN);
+    SELECT count(*)::int INTO n FROM ball_event_quarantine q WHERE q.match_id = M AND q.kind = 'check';
+    PERFORM _assert(n = 0, format('§158 (reads): the pen-holder reads %s check rows', n));
+    SELECT count(*)::int INTO n FROM check_book_rows(M);
+    PERFORM _assert(n = 1, format('§158 (reads): the comparison gave the pen %s rows, not the open book''s one', n));
+    PERFORM _as(UMP);
+    SELECT count(*)::int INTO n FROM ball_event_quarantine q WHERE q.match_id = M AND q.kind = 'check';
+    PERFORM _assert(n = 2, format('§158 (reads): the umpire reads %s check rows, not two', n));
+    PERFORM _as(SB);
+    SELECT count(*)::int INTO n FROM ball_event_quarantine q WHERE q.match_id = M AND q.kind = 'check';
+    PERFORM _assert(n = 1, format('§158 (reads): the replaced standby reads %s check rows, not his own one', n));
+    SELECT count(*)::int INTO n FROM check_book_rows(M);
+    PERFORM _assert(n = 0, format('§158 (reads): the comparison gave a replaced keeper %s rows', n));
+    -- F4: the keys. A check row's key is 'check:<his device>:…'; the pen's
+    -- book may not hold a 'check:' key; a check row never takes a pen key.
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
+    BEGIN
+      INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
+      VALUES (M, match_school(M), 0, NULL, AW, 'v183-away', 'v183-pen:' || M || ':1:1', '{"payload":{"kind":"ball"}}', md5('k1'), 'check');
+      ok := true;
+    EXCEPTION WHEN insufficient_privilege THEN ok := false;
+    END;
+    PERFORM _assert(NOT ok, '§158 (keys): a check row took a key outside the check book''s space');
+    BEGIN
+      INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
+      VALUES (M, match_school(M), 0, NULL, AW, 'v183-away', 'check:v183-pen:1', '{"payload":{"kind":"ball"}}', md5('k2'), 'check');
+      ok := true;
+    EXCEPTION WHEN insufficient_privilege THEN ok := false;
+    END;
+    PERFORM _assert(NOT ok, '§158 (keys): a check row took another device''s key');
+    PERFORM _as(PEN); PERFORM set_config('app.device_id', 'v183-pen', true);
+    BEGIN
+      INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint)
+      VALUES (M, match_school(M), 0, 1, PEN, 'v183-pen', 'check:v183-away:aw-2', '{"payload":{"kind":"ball"}}', md5('k3'));
+      ok := true;
+      RAISE EXCEPTION 'v183_undo';
+    EXCEPTION WHEN insufficient_privilege THEN ok := false; WHEN raise_exception THEN NULL;
+    END;
+    PERFORM _assert(NOT ok, '§158 (keys): the pen''s book held a row in the check book''s key space');
+    BEGIN
+      INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint)
+      VALUES (M, match_school(M), 0, 1, PEN, 'v183-pen', 'v183-away:aw-1', '{"payload":{"kind":"ball"}}', md5('k4'));
+      ok := true;
+      RAISE EXCEPTION 'v183_undo';
+    EXCEPTION WHEN insufficient_privilege OR unique_violation THEN ok := false; WHEN raise_exception THEN NULL;
+    END;
+    PERFORM _assert(ok, '§158 (keys): the keeper''s own key blocked the pen''s book holding it');
+    -- F4: the ceiling, 3,000 check rows a keeper a match.
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
+    PERFORM _v183_fill(M, AW, 2998);
+    t := check_book_send_refusal(M, 'v183-away');
+    PERFORM _assert(t IS NULL, format('§158 (keys): 2,999 rows and the book is refused: %s', t));
+    PERFORM _v183_unfill(M);
+    PERFORM _v183_fill(M, AW, 2999);
+    t := check_book_send_refusal(M, 'v183-away');
+    BEGIN
+      INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
+      VALUES (M, match_school(M), 0, NULL, AW, 'v183-away', 'check:v183-away:over-the-top', '{"payload":{"kind":"ball"}}', md5('k5'), 'check');
+      ok := true;
+    EXCEPTION WHEN insufficient_privilege THEN ok := false;
+    END;
+    PERFORM _v183_unfill(M);
+    PERFORM _assert(t = 'check_book_full' AND NOT ok, format('§158 (keys): 3,000 rows and the keeper still holds another: %s %s', t, ok));
 
     -- (sides)
     SELECT count(*)::int INTO n FROM scoring_sides(M) s
@@ -56930,48 +57103,171 @@ $m130$;
     BEGIN PERFORM * FROM scoring_sides(MC); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
     PERFORM _assert(NOT ok, '§158 (sides): the sides were read for a finished match');
 
-    -- (settle)
+    -- (settle) F6: one scorer's "settled" leaves the over for the umpires;
+    -- both settle it. F13: the note is the server's words, never the pad's.
     PERFORM _as(AW);
-    SELECT * INTO r FROM check_book_settle(M, 0, 2, 'waived', 'over_end', 'taken to the umpires');
+    SELECT * INTO r FROM check_book_settle(M, 0, 2, 'waived', 'over_end', 'free text typed on a pad');
     PERFORM _assert(r.ok, format('§158 (settle): the keeper could not record over 3: %s', r.reason));
     PERFORM _as(PEN);
     SELECT * INTO r FROM check_book_settle(M, 0, 2, 'settled', 'dismissal', 'settled with the umpires');
     PERFORM _assert(r.ok, format('§158 (settle): the pen could not record over 3: %s', r.reason));
-    SELECT count(*)::int INTO n FROM check_book_flags(M) x WHERE x.over_no = 2 AND x.outcome = 'settled' AND x.trigger = 'dismissal' AND x.party = 'pen';
-    PERFORM _assert(n = 1, '§158 (settle): the last word on over 3 is not the pen''s settlement at the dismissal');
+    SELECT count(*)::int INTO n FROM check_book_flags(M) x
+     WHERE x.over_no = 2 AND x.outcome = 'waived' AND x.pen_word = 'settled' AND x.check_word = 'waived';
+    PERFORM _assert(n = 1, '§158 (settle): the pen''s word alone settled over 3; it stays for the umpires until both say so');
+    PERFORM _as(AW);
+    SELECT * INTO r FROM check_book_settle(M, 0, 2, 'settled', 'dismissal', NULL);
+    SELECT count(*)::int INTO n FROM check_book_flags(M) x WHERE x.over_no = 2 AND x.outcome = 'settled' AND x.trigger = 'dismissal';
+    PERFORM _assert(r.ok AND n = 1, '§158 (settle): both scorers settled over 3 at the dismissal, and it does not read settled');
+    PERFORM _assert(_v183_notes(M) = 'taken to the umpires from the end of over 3 | settled with the umpires at the dismissal | settled with the umpires at the dismissal',
+      format('§158 (settle): the notes are not the server''s words: %s', _v183_notes(M)));
     PERFORM _as((y->>'spect')::uuid);
     SELECT * INTO r FROM check_book_settle(M, 0, 2, 'settled', 'over_end', NULL);
     PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§158 (settle): a spectator recorded a settlement: %s', r.ok));
-    PERFORM _assert((_v183_seen(M)->>'settled')::int = 2, format('§158 (settle): %s audit rows, not two', _v183_seen(M)->>'settled'));
+    PERFORM _assert((_v183_seen(M)->>'settled')::int = 3, format('§158 (settle): %s audit rows, not three', _v183_seen(M)->>'settled'));
+    -- F13: the pen from his pad's credential for this match; the keeper never.
+    PERFORM _as(PEN);
+    PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', M::text, true);
+    SELECT * INTO r FROM check_book_settle(M, 0, 4, 'waived', 'over_end', NULL);
+    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
+    PERFORM _assert(r.ok, format('§158 (settle): the pen could not record his word from his pad''s credential: %s', r.reason));
 
     -- (umpire)
     PERFORM _as((y->>'ds')::uuid); PERFORM set_config('app.device_id', 'v183-ds', true);
-    SELECT * INTO r FROM quarantine_resolve((SELECT q.id FROM ball_event_quarantine q WHERE q.idempotency_key = 'v183-aw-1'), false, NULL, 'pen stands', NULL);
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-away:aw-1'), false, NULL, 'pen stands', NULL);
     PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§158 (umpire): an approver decided a check row the umpire settles: %s %s', r.ok, r.reason));
     PERFORM _as(AW);
-    SELECT * INTO r FROM quarantine_resolve((SELECT q.id FROM ball_event_quarantine q WHERE q.idempotency_key = 'v183-sb-1'), false, NULL, 'mine', NULL);
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-sb:sb-1'), false, NULL, 'mine', NULL);
     PERFORM _assert(NOT r.ok, '§158 (umpire): a keeper decided a check row');
     PERFORM _v183_withdraw_umpire(M, true);
     PERFORM _as((y->>'ds')::uuid);
-    SELECT * INTO r FROM quarantine_resolve((SELECT q.id FROM ball_event_quarantine q WHERE q.idempotency_key = 'v183-sb-1'), false, NULL, 'no umpire on SCRBRD', NULL);
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-sb:sb-1'), false, NULL, 'no umpire on SCRBRD', NULL);
     PERFORM _assert(r.ok, format('§158 (umpire): with no umpire the approver could not decide: %s', r.reason));
     PERFORM _v183_withdraw_umpire(M, false);
     PERFORM _as(UMP); PERFORM set_config('app.device_id', 'v183-ump', true);
-    SELECT * INTO r FROM quarantine_resolve((SELECT q.id FROM ball_event_quarantine q WHERE q.idempotency_key = 'v183-aw-1'), false, NULL, 'the umpire: pen stands', NULL);
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-away:aw-1'), false, NULL, 'the umpire: pen stands', NULL);
     PERFORM _assert(r.ok, format('§158 (umpire): the appointed umpire could not decide: %s', r.reason));
     SELECT count(*)::int INTO n FROM check_book_decisions(M) d WHERE d.as_umpire AND d.decider_also LIKE 'also coach of %';
     PERFORM _assert(n = 1, '§158 (umpire): the decision does not show the umpire as also a coach');
 
-    -- (confirm)
-    PERFORM _assert(_v183_blocker(MC) = 'ball_held', format('§158 (confirm): an open check row blocks %s, not ball_held', _v183_blocker(MC)));
+    -- (fixed) K2: who decides is fixed at the finish. Both umpires appointed
+    -- then; the home school withdrawing them moves nothing to its approver;
+    -- the school may not reassign it; the platform may, logged.
+    j := _v183_fixed(MC);
+    PERFORM _assert(j->>'via' = 'finish' AND jsonb_array_length(j->'umpires') = 2
+                    AND j->'umpires' ? UMP::text AND j->'umpires' ? (y->>'ump2') AND NOT (j->>'organiser')::boolean,
+      format('§158 (fixed): the finish fixed %s', j));
+    PERFORM _v183_withdraw_umpire(MC, true);
     PERFORM _as(UMP);
-    SELECT * INTO r FROM quarantine_resolve((SELECT q.id FROM ball_event_quarantine q WHERE q.idempotency_key = 'v183-mc-1'), false, NULL, 'pen stands', NULL);
-    PERFORM _assert(r.ok, format('§158 (confirm): the umpire could not decide the finished match''s row: %s', r.reason));
+    ok := check_book_decider(MC, 'check');
+    PERFORM _as((y->>'ds')::uuid); PERFORM set_config('app.device_id', 'v183-ds', true);
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-away:mc-1'), false, NULL, 'the school decides it now', NULL);
+    PERFORM _v183_withdraw_umpire(MC, false);
+    PERFORM _assert(ok AND NOT r.ok AND r.reason = 'not_permitted',
+      format('§158 (fixed): withdrawn by the school, the umpire decides %s and its approver %s %s', ok, r.ok, r.reason));
+    SELECT * INTO r FROM check_book_umpire_reassign(MC, 'umpire', (y->>'ump2')::uuid, 'the school asks for the other umpire');
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§158 (fixed): the school reassigned it: %s %s', r.ok, r.reason));
+    PERFORM _as((y->>'plat')::uuid);
+    SELECT * INTO r FROM check_book_umpire_reassign(MC, 'organiser', NULL, 'the umpire cannot act; to the organiser');
+    PERFORM _assert(NOT r.ok AND r.reason = 'no_organiser', format('§158 (fixed): a friendly reassigned to an organiser: %s %s', r.ok, r.reason));
+    SELECT * INTO r FROM check_book_umpire_reassign(MC, 'umpire', (y->>'ump2')::uuid, 'the umpire cannot act; to the other umpire');
+    PERFORM _assert(r.ok, format('§158 (fixed): the platform could not reassign it: %s', r.reason));
+    PERFORM _as(UMP); ok := check_book_decider(MC, 'check');
+    PERFORM _as((y->>'ump2')::uuid); t := check_book_decider(MC, 'check')::text;
+    PERFORM _assert(NOT ok AND t = 'true' AND (_v183_fixed(MC)->>'logged')::int = 1,
+      format('§158 (fixed): reassigned, the first umpire decides %s, the second %s, logged %s', ok, t, _v183_fixed(MC)->>'logged'));
+    PERFORM _as((y->>'plat')::uuid);
+    SELECT * INTO r FROM check_book_umpire_reassign(MC, 'umpire', UMP, 'the umpire is back and can act again');
+    PERFORM _assert(r.ok AND (_v183_fixed(MC)->>'logged')::int = 2, format('§158 (fixed): reassigned back: %s', r.reason));
+
+    -- (confirm) K1, the amendment: the umpire opens it from a check row (the
+    -- check book was right), an approver who kept no book approves it; the
+    -- umpire's hand is on the log, so the home director confirms.
+    PERFORM _assert(_v183_blocker(MC) = 'ball_held', format('§158 (confirm): an open check row blocks %s, not ball_held', _v183_blocker(MC)));
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
+    t := check_book_send_refusal(MC, 'v183-away');
+    PERFORM _assert(t IS NULL, format('§158 (late): before any decision, the keeper''s offline pad may still deliver: %s', t));
+    PERFORM _as(UMP); PERFORM set_config('app.device_id', 'v183-ump', true);
+    SELECT x.ok, x.reason, x.amendment_id::text INTO r FROM second_account_amend(_v183_q('check:v183-away:mc-1'), _v183_live_key(MC), 'the check book was right') x;
+    PERFORM _assert(r.ok, format('§158 (confirm): the umpire could not open the amendment: %s', r.reason));
+    f := r.amendment_id;
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-away:mc-1'), false, NULL, 'amended: the check book was right', NULL);
+    PERFORM _assert(r.ok, format('§158 (confirm): the umpire could not close the row: %s', r.reason));
+    PERFORM _as((y->>'pr')::uuid); PERFORM set_config('app.device_id', 'v183-pr', true);
+    SELECT * INTO r FROM scoring_amendment_decide(f::uuid, true, 'approved: the check book was right');
+    PERFORM _assert(r.ok, format('§158 (confirm): the principal could not approve it: %s', r.reason));
+    PERFORM _as(UMP); PERFORM set_config('app.device_id', 'v183-ump', true);
     PERFORM _assert(_v183_blocker(MC) IS DISTINCT FROM 'ball_held', '§158 (confirm): decided, the row still blocks');
+    SELECT * INTO r FROM match_result_confirm(MC);
+    PERFORM _assert(NOT r.ok AND r.reason = 'you_wrote_this_log', format('§158 (confirm): the umpire who amended confirmed: %s %s', r.ok, r.reason));
+    PERFORM _as((y->>'ds')::uuid); PERFORM set_config('app.device_id', 'v183-ds', true);
+    SELECT * INTO r FROM match_result_confirm(MC);
+    PERFORM _assert(r.ok, format('§158 (confirm): the home director could not confirm after the umpire''s amendment: %s', r.reason));
+    -- (late) F5: decided, and a result standing: a ball delivered late is refused.
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
+    t := check_book_send_refusal(MC, 'v183-away');
+    PERFORM _assert(t = 'check_book_closed', format('§158 (late): after the decision the keeper may still deliver: %s', t));
+    BEGIN
+      INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
+      VALUES (MC, match_school(MC), 0, NULL, AW, 'v183-away', 'check:v183-away:mc-late', '{"payload":{"kind":"ball"}}', md5('mc-late'), 'check');
+      ok := true;
+    EXCEPTION WHEN insufficient_privilege THEN ok := false;
+    END;
+    PERFORM _assert(NOT ok, '§158 (late): a check ball after the decision set the result back');
+    -- (confirm) K1, the release: the umpire releases the check book's ball
+    -- (the pen missed it) and decides the other; his hand is on the log; the
+    -- home director confirms.
+    PERFORM _as(UMP); PERFORM set_config('app.device_id', 'v183-ump', true);
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-away:mk-1'), true,
+      '{"innings": 0, "kind": "ball", "ball_type": "run", "value": 4}'::jsonb, 'the pen missed this ball', NULL);
+    PERFORM _assert(r.ok, format('§158 (confirm): the umpire could not release the check book''s ball: %s', r.reason));
+    SELECT * INTO r FROM quarantine_resolve(_v183_q('check:v183-away:mk-2'), false, NULL, 'pen stands', NULL);
+    PERFORM _assert(r.ok, format('§158 (confirm): the umpire could not decide the other: %s', r.reason));
+    SELECT * INTO r FROM match_result_confirm(MK);
+    PERFORM _assert(NOT r.ok AND r.reason = 'you_wrote_this_log', format('§158 (confirm): the umpire who released a ball confirmed: %s %s', r.ok, r.reason));
+    PERFORM _as((y->>'ds')::uuid); PERFORM set_config('app.device_id', 'v183-ds', true);
+    SELECT * INTO r FROM match_result_confirm(MK);
+    PERFORM _assert(r.ok, format('§158 (confirm): the home director could not confirm after the umpire''s release: %s', r.reason));
+
+    -- (day) F8: a match left live three days ago is no longer the book's.
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
+    PERFORM _assert(check_book_may((y->>'ML')::uuid) IS NULL, '§158 (day): a match left live three days ago may still be kept');
+    BEGIN PERFORM * FROM scoring_sides((y->>'ML')::uuid); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _assert(NOT ok, '§158 (day): the keeper read the sides of a match left live three days ago');
+
+    -- (host) F9: a host coach who may score, holding neither pen nor book,
+    -- reads no side; the keeper's read is logged at the away school too.
+    PERFORM _as((y->>'hc')::uuid);
+    BEGIN PERFORM * FROM scoring_sides(M); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _assert(NOT ok, '§158 (host): a host coach with neither book read both elevens');
+    PERFORM _assert(_v183_away_logged() >= 1, '§158 (host): the away school has no record of who read its side');
+
+    -- (pen) F10: a keeper who takes the pen loses the book; the next scorer
+    -- opens his own. The same side replaces a book silent ten minutes.
+    PERFORM _v183_hold_pen(M, AW);
+    PERFORM _as(SB); PERFORM set_config('app.device_id', 'v183-sb', true);
+    SELECT * INTO r FROM check_book_open(M, 'v183-sb');
+    PERFORM _v183_hold_pen(M, PEN);
+    PERFORM _assert(r.ok AND _v183_book(M) = 'away:took_the_pen,home:open,home:replaced', format('§158 (pen): %s %s, books %s', r.ok, r.reason, _v183_book(M)));
+    PERFORM _as((y->>'hc')::uuid); PERFORM set_config('app.device_id', 'v183-hc', true);
+    SELECT * INTO r FROM check_book_open(M, 'v183-hc');
+    PERFORM _assert(NOT r.ok AND r.reason = 'check_book_kept', format('§158 (pen): the standby''s live book was taken: %s %s', r.ok, r.reason));
+    PERFORM _v183_age_book(M);
+    SELECT * INTO r FROM check_book_open(M, 'v183-hc');
+    PERFORM _assert(r.ok AND _v183_book(M) = 'away:took_the_pen,home:open,home:replaced,home:replaced', format('§158 (pen): a silent book not replaced: %s %s, books %s', r.ok, r.reason, _v183_book(M)));
+
+    -- (tables) F13: neither new table is anybody's but the application's.
+    FOREACH t IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = t) THEN
+        PERFORM _assert(NOT has_table_privilege(t, 'match_check_book', 'SELECT') AND NOT has_table_privilege(t, 'check_book_umpire', 'SELECT'),
+          format('§158 (tables): %s reads a check-book table', t));
+      END IF;
+    END LOOP;
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'check_book_umpire', 'SELECT'), '§158 (tables): the application reads who decides directly');
 
     -- (body)
     FOREACH f IN ARRAY ARRAY['check_book_may(uuid)', 'check_book_open(uuid,text)', 'scoring_sides(uuid)', 'check_book_send_refusal(uuid,text)',
-                             'check_book_settle(uuid,integer,integer,text,text,text)', 'check_book_decider(uuid,text)'] LOOP
+                             'check_book_settle(uuid,integer,integer,text,text,text)', 'check_book_decider(uuid,text)',
+                             'check_book_rows(uuid)', 'check_book_umpire_reassign(uuid,text,uuid,text)'] LOOP
       PERFORM _assert((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
                          AND NOT has_function_privilege('public', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = f::regprocedure),
         format('§158 (body): %s is not a pinned definer closed to PUBLIC', f));

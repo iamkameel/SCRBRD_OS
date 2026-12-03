@@ -8,19 +8,20 @@ import { Btn } from "./ui.jsx";
  * flagged with umpires at the next drinks break, dismissal or length stoppage
  * in play to be resolved.").
  *
- * The line sits beside the pad's state and changes only when an over ends.
- * The card opens by itself when an over differs, and again at the next
- * drinks, wicket or stoppage while a difference waits for the umpires — but
- * it is a card above the keys, never a sheet over them: the pen can always
- * score the next ball. Every state is in words with a mark, never colour
- * alone; 15px text, 44px buttons; no motion of its own. No player and no
- * scorer is named: the rows are the comparison's words.
+ * The line sits under the pad's state, one row of fixed height, and changes
+ * only when an over ends. The card never opens by itself (Kameel, 3 Dec
+ * 2026, K3): the line says "books differ · Confer" and the flag "take to the
+ * umpires" at a wicket or a stoppage, and the card opens on the scorer's
+ * tap, as a sheet over the foot of the screen, out of the flow, so nothing
+ * moves under a finger; "Later" puts it away. Every state is in words with a
+ * mark, never colour alone; 15px text, 44px buttons; no motion of its own.
+ * No player and no scorer is named: the rows are the comparison's words.
  */
 
 /**
- * @param {{line: {words: string, tone: string, flagged: string|null} | null, onOpen?: (() => void) | null}} p
+ * @param {{line: {words: string, tone: string, flagged: string|null} | null, onOpen?: (() => void) | null, onFlagged?: (() => void) | null}} p
  */
-export function CheckBookLine({ line, onOpen }) {
+export function CheckBookLine({ line, onOpen, onFlagged = null }) {
   if (!line) return null;
   const mark = line.tone === "differ" ? "≠" : line.tone === "waiting" ? "…" : "=";
   const body = (
@@ -33,19 +34,20 @@ export function CheckBookLine({ line, onOpen }) {
     borderRadius:T.radius.pill,border:`1px solid ${line.tone === "differ" ? D.sky : T.line.normal}`,background:T.surface.raised,
     textAlign:"left",maxWidth:"100%"};
   return (
-    <span style={{display:"inline-flex",flexWrap:"wrap",gap:T.space.sm}}>
+    <div data-testid="check-strip" style={{display:"flex",flexWrap:"nowrap",gap:T.space.sm,height:"48px",alignItems:"center",
+      overflowX:"auto",overflowY:"hidden",whiteSpace:"nowrap",maxWidth:"100%"}}>
       {onOpen && line.tone === "differ"
         ? <button type="button" className="pressBtn" data-testid="check-line" data-tone={line.tone} onClick={onOpen}
             aria-label={`${line.words}. Open the differences.`} style={{...box,cursor:"pointer"}}>{body}</button>
         : <span data-testid="check-line" data-tone={line.tone} role="status" style={box}>{body}</span>}
       {line.flagged && (
-        <button type="button" className="pressBtn" data-testid="check-flagged" onClick={onOpen ?? undefined}
+        <button type="button" className="pressBtn" data-testid="check-flagged" onClick={onFlagged ?? onOpen ?? undefined}
           aria-label={`${line.flagged}. Open the differences.`} style={{...box,cursor:"pointer"}}>
           <span aria-hidden="true" style={{fontWeight:700}}>!</span>
           <span style={{...T.role.body,fontWeight:600,color:T.content.primary}}>{line.flagged}</span>
         </button>
       )}
-    </span>
+    </div>
   );
 }
 
@@ -68,8 +70,9 @@ export function ConferCard({ mode, diffs, busy = null, error = null, onSettled, 
     : `${diffs[0].label}: the two books differ`;
   return (
     <section data-testid="confer-card" data-mode={mode} aria-label={title}
-      style={{border:`2px solid ${D.sky}`,borderRadius:T.radius.lg,background:T.surface.raised,
-        padding:T.space.md,display:"flex",flexDirection:"column",gap:T.space.sm,maxWidth:"100%"}}>
+      style={{position:"fixed",left:"16px",right:"16px",bottom:"16px",zIndex:60,maxHeight:"60vh",overflowY:"auto",
+        border:`2px solid ${D.sky}`,borderRadius:T.radius.lg,background:T.surface.raised,boxShadow:"0 8px 32px rgba(0,0,0,0.35)",
+        padding:T.space.md,display:"flex",flexDirection:"column",gap:T.space.sm,maxWidth:"560px",marginInline:"auto"}}>
       <h2 style={{margin:0,fontFamily:D.body,fontSize:"17px",lineHeight:1.35,color:D.textPrimary}}>{title}</h2>
       <p style={{margin:0,fontFamily:D.body,fontSize:"13px",lineHeight:1.5,color:D.textPrimary}}>
         {mode === "umpires"

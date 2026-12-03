@@ -23,7 +23,7 @@ const RETRY_MS = 4000;
 const online = () => (typeof navigator === "undefined" ? true : navigator.onLine !== false);
 
 /** Refusals that no retry lifts: a person acts. */
-const STOPS = new Set(["not_permitted", "one_book_each", "check_book_closed", "no_check_book", "other_device", "device_mismatch", "mixed_books"]);
+const STOPS = new Set(["not_permitted", "one_book_each", "check_book_closed", "check_book_full", "no_check_book", "other_device", "device_mismatch", "mixed_books"]);
 
 export class CheckBookSync {
   /**
@@ -117,9 +117,10 @@ export const SETTLE_TRIGGER = Object.freeze({ OVER_END: "over_end", DRINKS: "dri
 
 /**
  * Each over the books differ on, with the scorers' last word on it:
- *   open     differs, and nobody has said anything: the confer card asks
- *   waived   "carry on, take it to the umpires": flagged on both pads
- *   settled  agreed which book was right; the correction is still to come
+ *   open     differs, and nobody has said anything: the line asks them to confer
+ *   waived   "carry on, take it to the umpires", or one scorer's "settled"
+ *            alone (db/183 F6: settled needs both): flagged on both pads
+ *   settled  both agreed which book was right; the correction is still to come
  * An over whose books now agree has nothing to say, whatever was recorded.
  * @param {{overs?: any[], flags?: any[]}} r  GET /check-book/overs
  */
@@ -142,6 +143,7 @@ export function checkLine(r, { party, pending = 0, offline = false, stopped = nu
   if (party === "check" && stopped) {
     const why = stopped === "check_book_closed" ? "the check book has closed"
       : stopped === "one_book_each" ? "you hold the pen: one book each"
+      : stopped === "check_book_full" ? "the check book is full"
       : stopped === "not_signed_in" || stopped === "session_expired" ? "sign in to send" : "this phone may not send it";
     return { words: `Check book stopped: ${why}${pending ? ` · ${pending} on this phone` : ""}`, tone: "differ", flagged: flaggedWords(r) };
   }
@@ -160,6 +162,11 @@ export function checkLine(r, { party, pending = 0, offline = false, stopped = nu
   const d = differences(r).find((x) => x.key === `${last.innings}:${last.over}`);
   if (last.state === "agree") return { words: `${last.label} · books agree`, tone: "quiet", flagged };
   if (d?.status === "settled") return { words: `${last.label} · settled · waiting for the correction`, tone: "waiting", flagged };
+  // One scorer has said settled, this one not yet: it stays for the umpires
+  // until he says so too (F6).
+  const mineWord = d?.flag?.[party] ?? null, otherWord = d?.flag?.[party === "pen" ? "check" : "pen"] ?? null;
+  if (d?.status === "waived" && otherWord === "settled" && mineWord !== "settled")
+    return { words: `${last.label} · settled on the other book · Confer`, tone: "differ", flagged };
   if (d?.status === "waived") return { words: `${last.label} · books differ · for the umpires`, tone: "differ", flagged };
   return { words: `${last.label} · books differ · Confer`, tone: "differ", flagged };
 }

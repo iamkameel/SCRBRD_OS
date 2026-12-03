@@ -443,7 +443,10 @@ export function secondAccountRoutes({ pool, secret }) {
     // GET /matches/:id/second-account
     read: handle(async (req) => runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
       const v = await viewer(client, req.params.id);
-      const accounts = await readAccounts(client, req.params.id);
+      // A party to the match's own book (the pen-holder, a scorer of the
+      // log, a phone with balls set aside) reads no check book here (db/183
+      // F1): the database already withholds its rows from him; this says so.
+      const accounts = (await readAccounts(client, req.params.id)).filter((a) => !(v.scoredThisMatch && a.kind === "check"));
       // Who decided the check book's rows (db/183), for staff: the decider's
       // name, whether as the appointed umpire, and what else he is at this
       // fixture ("also coach of …", Kameel 2 Dec 23:35). Never public.

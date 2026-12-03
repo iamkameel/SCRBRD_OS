@@ -443,9 +443,11 @@ export const FIXTURE_STORE = {
     // ...and the same question of a key already HELD. A NULL fingerprint
     // is a row quarantined before db/36, which cannot be fingerprinted in
     // SQL (see there): it is answered as the write path always answered it.
+    // A check book's row is never the pen's (db/183 F4: its keys are
+    // 'check:…', its own space; asked here too).
     const { rows: held } = await client.query(
       `select fingerprint is null or fingerprint = ${FINGERPRINT_OF} as same
-         from ball_event_quarantine where idempotency_key = $1`,
+         from ball_event_quarantine where idempotency_key = $1 and kind <> 'check'`,
       [key, colsJson]);
     return held[0] ? { held: { same: held[0].same } } : {};
   },
@@ -1106,7 +1108,7 @@ export function quarantineRoutes({ pool, secret, onChange }) {
                 q.device_id, q.idempotency_key, q.body, q.quarantined_at, q.resolved_at, q.resolution
            from ball_event_quarantine q
            left join app_user u on u.id = q.scorer_user_id
-          where q.match_id = $1
+          where q.match_id = $1 and q.kind <> 'check'
           order by (q.resolved_at is not null), q.quarantined_at, q.id`, [req.params.id]);
       return { rows };
     })),
@@ -1259,7 +1261,7 @@ export function correctionRoutes({ pool, secret }) {
                     (q.scorer_user_id = app_user_id()) as mine,
                     (q.scorer_user_id <> app_user_id() and ${decides("q")}) as can_decide
                from ball_event_quarantine q
-              where q.match_id = $1 and q.resolved_at is null
+              where q.match_id = $1 and q.resolved_at is null and q.kind <> 'check'
               order by q.quarantined_at, q.id`, [req.params.id]);
           return {
             amendments: a.map((r) => ({
@@ -1285,7 +1287,7 @@ export function correctionRoutes({ pool, secret }) {
           `select match_id, sum(a)::int as amendments, sum(h)::int as held, min(at) as oldest from (
              select match_id, 1 as a, 0 as h, requested_at as at from scoring_amendment where state = 'pending'
              union all
-             select match_id, 0, 1, quarantined_at from ball_event_quarantine where resolved_at is null
+             select match_id, 0, 1, quarantined_at from ball_event_quarantine where resolved_at is null and kind <> 'check'
            ) x group by match_id order by min(at), match_id`)).rows);
         res.json({ matches: rows.map((r) => ({ matchId: r.match_id, amendments: r.amendments, held: r.held, oldest: r.oldest })) });
       } catch (/** @type {any} */ e) { fail(e, res); }

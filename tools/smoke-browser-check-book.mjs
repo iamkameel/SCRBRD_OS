@@ -14,17 +14,20 @@
  *   B  Westville's scorer opens the match page: "Keep the check book". His pad
  *      scores the same balls; it never claims the pen.
  *   1  Over 1 the same on both: both lines read "Over 1 · books agree".
- *   2  Over 2: A has 4 at 1.3, B has 6. Both pads show the confer card with
- *      that ball, naming nobody. "Settled"; B undoes to 1.3 and scores it
- *      again; both lines read "Over 2 · books agree".
- *   3  Over 3: A has 4 at 2.2, B has 6. A: "Carry on, take it to the umpires".
- *      Both pads carry "1 difference for the umpires · over 3". The pen
- *      scores on throughout.
+ *   2  Over 2: A has 4 at 1.3, B has 6. Both lines read "Over 2 · books
+ *      differ · Confer"; no card opens by itself and the keys do not move
+ *      (Kameel, 3 Dec, K3). Each scorer taps the line: the card with that
+ *      ball, naming nobody. B: "Settled"; A's line then reads "settled on the
+ *      other book" (F6: settled needs both), and A settles too. B undoes to
+ *      1.3 and scores it again; both lines read "Over 2 · books agree".
+ *   3  Over 3: A has 4 at 2.2, B has 6. A, from his line: "Carry on, take it
+ *      to the umpires". Both pads carry "1 difference for the umpires · over
+ *      3". The pen scores on throughout.
  *   4  Over 4: B goes offline and scores it ("Check book saved on this
- *      phone"), then catches up. A wicket at 3.6 on both pads brings the card
- *      up again, "Take these to the umpires": "Settled with the umpires", and
- *      A corrects the pen's 2.2 to 6 by undo... no: B corrects his 2.2 (he
- *      was wrong) — the record says settled at the dismissal.
+ *      phone"), then catches up. A wicket at 3.6 on both pads: the flag says
+ *      "Wicket: take to the umpires"; each taps it, "Take these to the
+ *      umpires": "Settled with the umpires" — the record says settled at the
+ *      dismissal, by both.
  *   5  Over 5: A has 1 at 4.6, B has 2, left open.
  *   6  The match is finished. Nothing of the check book is in the log; the
  *      live score is the pen's book alone. The result answers ball_held. The
@@ -32,7 +35,9 @@
  *      agreeing balls in one tap and decides the one left: pen stands. The
  *      result no longer answers ball_held; the staff view says who decided,
  *      "the umpire", "also coach of Westville …". Every settlement is in the
- *      audit with who, when, which over and which moment.
+ *      audit with who, when, which over and which moment, in the server's
+ *      words. The pen-holder's own reads (the set-aside list, the
+ *      corrections) carry no check ball (F1).
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-check-book.mjs
@@ -225,6 +230,21 @@ const waitCard = async (who, ms = 25000) => {
     return (await tid(who.page, "confer-card").count()) > 0;
   }, ms);
 };
+// K3: the card opens on the scorer's tap only — the line ("… · Confer") at an
+// over's end, or the flag ("… for the umpires") at a wicket.
+const tapLine = async (who, re = /· Confer/) => {
+  if (!(await waitLine(who, re))) return false;
+  await clearBlockers(who);
+  await tid(who.page, "check-line").first().click({ timeout: 3000 }).catch(() => {});
+  return waitCard(who, 8000);
+};
+const tapFlag = async (who, re = /for the umpires/) => {
+  if (!(await until(who.page, async () => re.test(await flagged(who)), 25000))) return false;
+  await clearBlockers(who);
+  await tid(who.page, "check-flagged").first().click({ timeout: 3000 }).catch(() => {});
+  return waitCard(who, 8000);
+};
+const keysY = async (who) => (await tid(who.page, "basic-pad").first().boundingBox().catch(() => null))?.y ?? null;
 const checkRows = () => dbq(`select idempotency_key, resolved_at, resolution from ball_event_quarantine where match_id = $1 and kind = 'check' order by id`, [MATCH]);
 const settlements = () => dbq(`select actor_id, at, detail from scoring_audit where match_id = $1 and event = 'check_book_settlement' order by at, id`, [MATCH]);
 
@@ -275,22 +295,35 @@ try {
   ok("no send from A is marked", A.sends.length > 0 && A.sends.every((s) => (s.events ?? []).every((e) => !("book" in e))));
   ok("no second-account notice was raised", (await dbq(`select count(*)::int n from notification where subject_id = $1 and title like 'Second account%'`, [MATCH]))[0].n === 0);
 
-  group("2 · Over 2: 1.3 differs; the card on both pads; settled; B corrects his own book");
+  group("2 · Over 2: 1.3 differs; the line on both pads; each opens the card; settled by both; B corrects his own book");
+  await clearBlockers(A);
+  const yBefore = await keysY(A);
   await over(A, ["1", "2", "4", "2", "1", "2"]);
   await over(B, ["1", "2", "6", "2", "1", "2"]);
-  ok("A's pad shows the confer card", await waitCard(A));
-  ok("B's pad shows the confer card", await waitCard(B));
+  ok("A's line: Over 2 · books differ · Confer", await waitLine(A, /Over 2 · books differ · Confer/), await line(A));
+  ok("B's line too", await waitLine(B, /Over 2 · books differ · Confer/), await line(B));
+  await A.page.waitForTimeout(1500);
+  ok("no card opened by itself on either pad (K3)", (await tid(A.page, "confer-card").count()) === 0 && (await tid(B.page, "confer-card").count()) === 0);
+  await clearBlockers(A);
+  ok("the pen's keys did not move", yBefore !== null && (await keysY(A)) === yBefore, `${yBefore} → ${await keysY(A)}`);
+  ok("A taps his line: the confer card", await tapLine(A));
+  ok("...the keys still where they were, under the card", (await keysY(A)) === yBefore, `${yBefore} → ${await keysY(A)}`);
+  ok("B taps his: the card", await tapLine(B));
   const cA = await card(A), cB = await card(B);
   ok("...naming the ball and each book, no player", /Over 2: the two books differ/.test(cA) && /1\.3 · this book: 4 runs · the other book: 6 runs/.test(cA), cA);
   ok("...the same ball from B's side", /1\.3 · this book: 6 runs · the other book: 4 runs/.test(cB), cB);
   ok("...with no name of a boy in it", !/Bekker|Pillay|Mkhize|Botha|Cele|Naidoo/.test(cA + cB));
-  ok("the pen's keys stay live under the card", (await A.page.locator('[data-testid="basic-pad"] button:not([disabled])').count()) > 0);
   await tid(B.page, "confer-settled").first().click({ timeout: 3000 });
   await B.page.waitForTimeout(800);
   const s1 = await settlements();
-  ok("the settlement is recorded: over 2, settled at the over's end, by B", s1.length === 1 && s1[0].detail.over === 1 && s1[0].detail.outcome === "settled"
-     && s1[0].detail.trigger === "over_end" && s1[0].actor_id === wes.id && /end of over 2/.test(s1[0].detail.note ?? ""), JSON.stringify(s1));
+  ok("the settlement is recorded: over 2, settled at the over's end, by B, in the server's words", s1.length === 1 && s1[0].detail.over === 1 && s1[0].detail.outcome === "settled"
+     && s1[0].detail.trigger === "over_end" && s1[0].actor_id === wes.id && s1[0].detail.note === "settled at the end of over 2", JSON.stringify(s1));
   if (await tid(A.page, "confer-card").count()) await tid(A.page, "confer-later").click({ timeout: 2000 }).catch(() => {});
+  ok("one scorer's settled is not settled: A's line asks him (F6)", await waitLine(A, /Over 2 · settled on the other book · Confer/), await line(A));
+  ok("...and A opens it and settles too", await tapLine(A, /settled on the other book · Confer/));
+  await tid(A.page, "confer-settled").first().click({ timeout: 3000 });
+  await A.page.waitForTimeout(800);
+  ok("both words recorded", (await settlements()).filter((x) => x.detail.over === 1 && x.detail.outcome === "settled").length === 2, JSON.stringify((await settlements()).map((x) => x.detail)));
   ok("B undoes his own book back to 1.2", await undoTo(B, "1.2"), await board(B));
   await over(B, ["4", "2", "1", "2"]);
   ok("B's line: Over 2 · books agree, after his correction", await waitLine(B, /Over 2 · books agree/), await line(B));
@@ -299,11 +332,10 @@ try {
   group("3 · Over 3: 2.2 differs; carried on, for the umpires; the pen scores on");
   await over(A, ["1", "4", "1", "2", "1", "2"]);
   await over(B, ["1", "6", "1", "2", "1", "2"]);
-  ok("A's card for over 3", await waitCard(A) && /Over 3: the two books differ/.test(await card(A)), await card(A));
+  ok("A's card for over 3, from his line", await tapLine(A, /Over 3 · books differ · Confer/) && /Over 3: the two books differ/.test(await card(A)), await card(A));
   await tid(A.page, "confer-waive").first().click({ timeout: 3000 });
   await A.page.waitForTimeout(800);
   ok("A's pad flags it: 1 difference for the umpires · over 3", await until(A.page, async () => /1 difference for the umpires · over 3/.test(await flagged(A))), await flagged(A));
-  if (await tid(B.page, "confer-card").count()) await tid(B.page, "confer-later").click({ timeout: 2000 }).catch(() => {});
   ok("B's pad flags it too", await until(B.page, async () => /1 difference for the umpires · over 3/.test(await flagged(B))), await flagged(B));
 
   group("4 · Over 4: B offline and back; a wicket brings the card up; settled with the umpires");
@@ -315,19 +347,23 @@ try {
   await B.page.evaluate(() => window.dispatchEvent(new Event("online")));
   await wicket(A);
   await wicket(B);
-  ok("A's card: Take these to the umpires", await waitCard(A) && /Take these to the umpires/.test(await card(A)), await card(A));
-  ok("B's card too", await waitCard(B) && /Take these to the umpires/.test(await card(B)), await card(B));
+  ok("A's flag: Wicket: take to the umpires", await until(A.page, async () => /Wicket: take to the umpires · 1 difference for the umpires · over 3/.test(await flagged(A)), 15000), await flagged(A));
+  ok("...and no card opened by itself (K3)", (await tid(A.page, "confer-card").count()) === 0);
+  ok("A taps it: Take these to the umpires", await tapFlag(A) && /Take these to the umpires/.test(await card(A)), await card(A));
+  ok("B taps his: the card too", await tapFlag(B) && /Take these to the umpires/.test(await card(B)), await card(B));
   ok("B caught up: nothing left to send", await until(B.page, async () => !/to send/.test(await line(B)), 15000), await line(B));
   await tid(B.page, "confer-settled").first().click({ timeout: 3000 });
   await B.page.waitForTimeout(800);
-  if (await tid(A.page, "confer-card").count()) await tid(A.page, "confer-later").click({ timeout: 2000 }).catch(() => {});
+  await tid(A.page, "confer-settled").first().click({ timeout: 3000 });
+  await A.page.waitForTimeout(800);
   const s2 = await settlements();
-  ok("recorded: over 3 settled with the umpires at the dismissal", s2.some((s) => s.detail.over === 2 && s.detail.outcome === "settled" && s.detail.trigger === "dismissal"), JSON.stringify(s2.map((s) => s.detail)));
+  ok("recorded: over 3 settled with the umpires at the dismissal, by both", s2.filter((s) => s.detail.over === 2 && s.detail.outcome === "settled" && s.detail.trigger === "dismissal"
+     && s.detail.note === "settled with the umpires at the dismissal").length === 2, JSON.stringify(s2.map((s) => s.detail)));
 
   group("5 · Over 5: 4.6 differs and is left open");
   await over(A, ["1", "2", "1", "2", "1", "1"]);
   await over(B, ["1", "2", "1", "2", "1", "2"]);
-  ok("A's card for over 5", await waitCard(A) && /Over 5/.test(await card(A)), await card(A));
+  ok("A's card for over 5, from his line", await tapLine(A, /Over 5 · books differ · Confer/) && /Over 5/.test(await card(A)), await card(A));
   await tid(A.page, "confer-waive").first().click({ timeout: 3000 }).catch(() => {});
 
   group("6 · The match finished: the record is the pen's; the umpire decides what is left");
@@ -338,6 +374,16 @@ try {
   const [live] = await dbq(`select runs::int, wickets::int, legal_balls::int from match_live_score where match_id = $1`, [MATCH]);
   ok("the live score is the pen's book alone", live?.runs === inn.runs && live?.wickets === inn.wickets && live?.legal_balls === inn.balls,
      `${JSON.stringify(live)} vs ${inn.runs}/${inn.wickets} ${inn.balls}`);
+  // F1: the pen-holder's own reads carry no check ball.
+  const tokA = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "scorer@example.invalid", deviceId: "v183-pen-api" }) })).json()).token;
+  const qA = await (await fetch(`${API}/api/matches/${MATCH}/quarantine`, { headers: { authorization: `Bearer ${tokA}` } })).json();
+  const cA2 = await (await fetch(`${API}/api/matches/${MATCH}/corrections`, { headers: { authorization: `Bearer ${tokA}` } })).json();
+  ok("the pen-holder's set-aside list has no check ball (F1)", Array.isArray(qA.rows) && !qA.rows.some((r) => String(r.idempotency_key ?? "").startsWith("check:")), JSON.stringify(qA).slice(0, 200));
+  ok("...nor his corrections list", Array.isArray(cA2.held) && cA2.held.length === 0, JSON.stringify(cA2).slice(0, 200));
+  const [{ n: inDb }] = await dbq(`select count(*)::int n from ball_event_quarantine where match_id = $1 and kind = 'check'`, [MATCH]);
+  ok("...while the check book holds its balls, each in its own key space", inDb > 20
+     && (await checkRows()).every((r) => r.idempotency_key.startsWith("check:")), inDb);
   const [ds] = await dbq(`select id from app_user where email = 'sarah@example.invalid'`);
   await dbq(`update match set status = 'complete' where id = $1`, [MATCH]);
   await dbq(`insert into match_result_decision (match_id, kind, side, reason, decided_by) values ($1, 'conceded', 'away', 'The walk: the away side conceded after one innings', $2)`, [MATCH, ds.id]);

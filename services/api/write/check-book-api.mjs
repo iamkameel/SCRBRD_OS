@@ -21,7 +21,7 @@
  *   POST /api/matches/:id/check-book/close
  *   GET  /api/matches/:id/check-book/sides             both elevens (Q2), logged
  *   GET  /api/matches/:id/check-book/overs             each over: agree | differ, and the confer rows
- *   POST /api/matches/:id/check-book/settle            {innings, over, outcome, trigger, note?}
+ *   POST /api/matches/:id/check-book/settle            {innings, over, outcome, trigger}
  *
  * The comparison folds each book with the same fold the server judges by
  * (second-account.mjs slotted(), over foldSteps()), so a void in either book
@@ -74,16 +74,24 @@ export async function appendCheckEvents(pool, secret, bearer, matchId, events) {
     /** @type {{checkBook: {idempotencyKey: string}[], conflicts: {idempotencyKey: string, seq: null, reason: string}[], refused: any[]}} */
     const result = { checkBook: [], conflicts: [], refused: [] };
     for (const ev of events) {
+      // db/183 F4: the check book's keys are its own space. The pad's key
+      // (device:match:time:counter) must be this device's, and is held as
+      // 'check:' + it, so no check row can ever hold a key the pen's book
+      // sends, nor, released, block one in the log.
+      if (typeof ev.idempotencyKey !== "string" || !ev.idempotencyKey.startsWith(`${device}:`)) {
+        result.refused.push({ idempotencyKey: ev.idempotencyKey, reason: "bad_key" }); continue;
+      }
+      const key = `check:${ev.idempotencyKey}`;
       const cols = columnsFor(matchId, ev);
       const bad = vocabularyRefusal(cols);
       if (bad) { result.refused.push({ idempotencyKey: ev.idempotencyKey, ...bad }); continue; }
       const colsJson = JSON.stringify(cols);
       await client.query("savepoint check_write");
       try {
-        const { rows: inLog } = await client.query(`select 1 from ball_event where idempotency_key = $1`, [ev.idempotencyKey]);
+        const { rows: inLog } = await client.query(`select 1 from ball_event where idempotency_key = $1`, [key]);
         const { rows: held } = await client.query(
           `select kind, scorer_user_id = app_user_id() as mine, fingerprint is not null and fingerprint = ${FINGERPRINT_OF} as same
-             from ball_event_quarantine where idempotency_key = $1`, [ev.idempotencyKey, colsJson]);
+             from ball_event_quarantine where idempotency_key = $1`, [key, colsJson]);
         if (inLog.length || (held[0] && !(held[0].kind === "check" && held[0].mine && held[0].same))) {
           result.conflicts.push({ idempotencyKey: ev.idempotencyKey, seq: null, reason: "idempotency_conflict" });
         } else if (!held[0]) {
@@ -92,7 +100,7 @@ export async function appendCheckEvents(pool, secret, bearer, matchId, events) {
                (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
              values ($1, match_school($1), 0, null, app_user_id(), $3, $4, $5,
                      ball_event_fingerprint(jsonb_populate_record(null::ball_event, $2::jsonb)), 'check')`,
-            [matchId, colsJson, device, ev.idempotencyKey, JSON.stringify(ev)]);
+            [matchId, colsJson, device, key, JSON.stringify(ev)]);
           result.checkBook.push({ idempotencyKey: ev.idempotencyKey });
         } else {
           result.checkBook.push({ idempotencyKey: ev.idempotencyKey });
@@ -253,29 +261,28 @@ export function checkBookRoutes({ pool, secret }) {
       const party = st[0]?.party ?? null;
       if (party !== "pen" && party !== "check") throw err("not_permitted", 403);
       const { rows: log } = await client.query(`select ${EVENT_COLUMNS} from ball_event where match_id = $1 order by seq`, [id]);
-      // The check book: the keeper's own rows (his, by db/17); for the pen,
-      // the book of the latest keeper, read by the host's own policies.
-      const { rows: held } = await client.query(
-        `with k as (select scorer_user_id from ball_event_quarantine
-                     where match_id = $1 and kind = 'check' and ($2::text = 'pen' or scorer_user_id = app_user_id())
-                     order by quarantined_at desc, id desc limit 1)
-         select q.idempotency_key, q.body from ball_event_quarantine q, k
-          where q.match_id = $1 and q.kind = 'check' and q.scorer_user_id = k.scorer_user_id
-          order by coalesce((q.body->>'clientSeq')::bigint, 0), q.quarantined_at, q.id`, [id, party]);
+      // The check book: the open book's rows (or the last book's), to the
+      // pen-holder and to that book's keeper (db/183 check_book_rows(), F1,
+      // F12). Nothing of them leaves this route but an over both books have
+      // completed.
+      const { rows: held } = await client.query(`select * from check_book_rows($1)`, [id]);
       const ctx = await matchFoldContext(client, id);
       const pen = log.map(fromRow);
-      const check = held.map((/** @type {any} */ h) => fromRow({ ...heldColumns(id, h.body, { lenient: true }), idempotency_key: h.idempotency_key ?? h.body?.idempotencyKey }));
+      const check = held.map((/** @type {any} */ h) => fromRow({ ...heldColumns(id, h.body, { lenient: true }), idempotency_key: String(h.idempotency_key ?? h.body?.idempotencyKey ?? "").replace(/^check:/, "") }));
       const cmp = compareOvers({ mine: party === "pen" ? pen : check, other: party === "pen" ? check : pen, ctx });
       const { rows: flags } = await client.query(`select * from check_book_flags($1)`, [id]);
       return { matchId: id, party, open: st[0]?.open === true, side: st[0]?.side ?? null, books: held.length ? 2 : 1, ...cmp,
-        flags: flags.map((/** @type {any} */ f) => ({ innings: f.innings, over: f.over_no, outcome: f.outcome, trigger: f.trigger, by: f.party, at: f.at })) };
+        flags: flags.map((/** @type {any} */ f) => ({ innings: f.innings, over: f.over_no, outcome: f.outcome, trigger: f.trigger, by: f.party, at: f.at,
+          pen: f.pen_word ?? null, check: f.check_word ?? null })) };
     }),
-    // POST /matches/:id/check-book/settle {innings, over, outcome: settled|waived, trigger, note?} → {ok, reason?}
+    // POST /matches/:id/check-book/settle {innings, over, outcome: settled|waived, trigger} → {ok, reason?}
+    // The note is the database's words, from the outcome and the moment
+    // (db/183 F13): nothing the pad types reaches the audit.
     settle: handle(async (req, client) => {
       const b = req.body ?? {};
-      const { rows } = await client.query(`select * from check_book_settle($1, $2, $3, $4, $5, $6)`,
+      const { rows } = await client.query(`select * from check_book_settle($1, $2, $3, $4, $5, NULL)`,
         [req.params.id, Number.isInteger(b.innings) ? b.innings : null, Number.isInteger(b.over) ? b.over : null,
-         String(b.outcome ?? ""), String(b.trigger ?? ""), typeof b.note === "string" ? b.note : null]);
+         String(b.outcome ?? ""), String(b.trigger ?? "")]);
       return { ok: rows[0]?.ok === true, ...(rows[0]?.ok ? {} : { reason: rows[0]?.reason ?? "no_result" }) };
     }),
   };

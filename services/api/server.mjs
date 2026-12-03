@@ -483,7 +483,13 @@ const appendEventsOrCheck = async (req, res) => {
   let check;
   try { check = checkBookBatch(req.body?.events); }
   catch (/** @type {any} */ e) { return res.status(e.status || 400).json({ error: e.message }); }
-  if (!check) return events.append(req, res);
+  // db/183 F4: 'check:' is the check book's own key space; the pen's book
+  // never sends one.
+  if (!check) {
+    if (Array.isArray(req.body?.events) && req.body.events.some((/** @type {any} */ ev) => typeof ev?.idempotencyKey === "string" && ev.idempotencyKey.startsWith("check:")))
+      return res.status(400).json({ error: "bad_key" });
+    return events.append(req, res);
+  }
   try {
     res.json(await appendCheckEvents(pool, SECRET, req.headers?.authorization, req.params.id, req.body.events));
   } catch (/** @type {any} */ e) {
