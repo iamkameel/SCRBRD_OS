@@ -3552,6 +3552,41 @@ To paste:
 Pasted on the demo and production, 3 Dec 2026, from 7c5c392d, on Kameel's word: the switch off on production, on for Westville on the demo (`tools/demo/check-book-friday.sql`). Hash-checked: `sha256 8dd969c2…`. Merged in #437 (eea8af15).
 <!-- ── end db/183 ── -->
 
+<!-- ── db/184: a fixture's playing conditions follow the fixture to both schools ── -->
+#### A fixture's playing conditions follow the fixture to both schools (db/184)
+
+`db/184_playing_conditions_away_read.sql` (branch claude/wip-db184). A bug fix,
+found on the demo on 3 Dec 2026: the visiting school's people were refused a
+fixture's playing conditions ("Couldn't load the playing conditions"), because
+`match_playing_conditions()` (db/61) asked `fixture.read` at the host school
+alone. It now follows db/97's decided rule (both schools see the fixture):
+host OR away, as `ball_event_read` and `match_read` ask it.
+
+- **Three definers, one line each.** `match_playing_conditions()` (the
+  route `GET /api/matches/:id/playing-conditions`, the rain and par reads),
+  `match_fold_context()` (db/54: the date and format a visiting reader's log
+  is folded by; `matchFoldContext()` stops at it before asking for the
+  conditions) and `match_conditions_resolve()` (db/61, no caller today, kept
+  in step). Same signatures, bodies, attributes and grants; only the
+  visibility line changes.
+- **Not changed.** The row policies on `match_conditions` and
+  `match_condition_override` still ask the host alone, so the route's
+  `overrides` list stays empty for a visitor (each override is in the
+  document's sources). No table, row, policy or grant changes.
+
+Its proof is db/99 §159.
+
+To paste:
+
+- **After db/61** (and db/54): the guard refuses without them.
+- **As one transaction, any time:** no table lock. Run it as the schema owner;
+  it refuses any other role. Safe to paste twice.
+- **Before or with the API:** `services/api/expected-migrations.json` lists 184;
+  the API needs no new code for it.
+
+Not pasted yet. Hash: `sha256 1821cafd…`.
+<!-- ── end db/184 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
