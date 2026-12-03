@@ -1,0 +1,76 @@
+-- ══════════════════════════════════════════════════════════════════
+--  A SPARE fixture for the rehearsal of Friday 4 December 2026's demo.
+--  NOT a migration and NOT for production. Pasted on scrbrd-demo's SQL
+--  Editor after db/182, db/183 and check-book-friday.sql's world (the cast).
+-- ══════════════════════════════════════════════════════════════════
+--
+-- The same shape as tools/demo/check-book-friday.sql, a different match:
+--   Westville 1XI v Kearsney 1XI, Friday 4 December 2026, 08:30 Johannesburg,
+--   2 overs a side, at Westville Main. It exists only so tools/demo/
+--   rehearsal.mjs can be run at 08:00 against a match nobody will watch,
+--   without touching the 14:00 fixture (8bb50f55-...) or the 09:30 live match.
+--
+-- THE GROUND. db/133's rule refuses two fixtures that overlap on one ground,
+-- counting a T20 as 2 x overs x 4 minutes + 20: this one runs 08:30 to 09:06,
+-- so it ends before the 09:30 live match starts. No clash; if the live match
+-- was moved earlier the trigger refuses the insert (match_ground_clash) and
+-- nothing is changed.
+--
+-- WHAT IT ADDS: the check book granted at Westville (already on, left on);
+-- the fixture; both elevens by squad number; WES Scorer One (demo) as scorer;
+-- WES Umpire (demo) as umpire with a fixture-scoped official assignment.
+-- It adds no toss: the scorer does that on the pad, as on the day.
+-- It refuses to run twice, and refuses unless the cast is there. It prints
+-- the fixture id: pass that to `rehearsal.mjs --match`.
+
+BEGIN;
+DO $demo$
+DECLARE
+  WES  uuid := '22222222-2222-2222-2222-222222222222';
+  KEA  uuid := '33333333-3333-3333-3333-333333333333';
+  GROUND uuid := 'ffffffff-0000-0000-0000-000000000002';
+  v_ump uuid; v_dos uuid; v_sc uuid; v_kea uuid; m uuid; v_assign uuid;
+BEGIN
+  IF to_regclass('match_check_book') IS NULL OR to_regprocedure('match_umpire_is(uuid,uuid)') IS NULL THEN
+    RAISE EXCEPTION 'Paste db/182 and db/183 first. Nothing was changed.';
+  END IF;
+  SELECT id INTO v_ump FROM app_user WHERE email = 'official.wes@example.invalid';
+  SELECT id INTO v_dos FROM app_user WHERE email = 'dos.wes@example.invalid';
+  SELECT id INTO v_sc  FROM app_user WHERE email = 'scorer1.wes@example.invalid';
+  SELECT id INTO v_kea FROM app_user WHERE email = 'scorer1.kea@example.invalid';
+  IF v_ump IS NULL OR v_dos IS NULL OR v_sc IS NULL OR v_kea IS NULL THEN
+    RAISE EXCEPTION 'The demo cast is not here (tools/demo-cast.mjs). Nothing was changed.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM match WHERE school_id = WES AND away_school_id = KEA AND team_code = '1XI'
+                AND starts_at = '2026-12-04 08:30:00+02') THEN
+    RAISE EXCEPTION 'The rehearsal fixture (4 Dec 08:30) is already here. Nothing was changed.';
+  END IF;
+
+  INSERT INTO feature_grant (key, school_id, granted, note, changed_by)
+  VALUES ('check_book', WES, true, 'Demo, 4 Dec 2026: two scorers, two books (SECOND_SCORER.md)', v_dos)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, changed_by = excluded.changed_by, changed_at = now();
+
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status)
+  VALUES (WES, '1XI', KEA, '1XI', 'Kearsney College', GROUND, '2026-12-04 08:30:00+02', 'cricket', 'T20', 2, 'scheduled')
+  RETURNING id INTO m;
+
+  INSERT INTO match_squad (match_id, player_id, side, batting_no, selected_by)
+  SELECT m, p.id, 'home', row_number() OVER (ORDER BY p.squad_no, p.id), v_dos
+    FROM (SELECT * FROM player WHERE school_id = WES AND team_code = '1XI' ORDER BY squad_no, id LIMIT 11) p;
+  INSERT INTO match_squad (match_id, player_id, side, batting_no, selected_by)
+  SELECT m, p.id, 'away', row_number() OVER (ORDER BY p.squad_no, p.id), v_dos
+    FROM (SELECT * FROM player WHERE school_id = KEA AND team_code = '1XI' ORDER BY squad_no, id LIMIT 11) p;
+
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, appointed_by)
+  VALUES (m, WES, 'scorer', 'WES Scorer One (demo)', v_sc, v_dos);
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id)
+  VALUES (v_ump, 'official', WES, NULL, m) RETURNING id INTO v_assign;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, appointed_by)
+  VALUES (m, WES, 'umpire', 'WES Umpire (demo)', v_ump, v_dos);
+
+  IF NOT match_umpire_is(m, v_ump) THEN
+    RAISE EXCEPTION 'The umpire is not the fixture''s by db/182''s test. Nothing was changed.';
+  END IF;
+  RAISE NOTICE 'REHEARSAL FIXTURE ID: % (Westville 1XI v Kearsney 1XI, 4 Dec 08:30, 2 overs). Use it as rehearsal.mjs --match.', m;
+END $demo$;
+COMMIT;
