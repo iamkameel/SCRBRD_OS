@@ -70,7 +70,7 @@ export function OfficialProfile({ person, rows, matches, competitions }) {
   const seasons = rec.bySeason;
   return (
     <Card sx={{ padding: 0 }} data-testid="official-profile">
-      <Hero name={person.name} initialsOf={initialsFrom(person.name)} color={D.cyan}
+      <Hero name={person.name} heroMark={initialsFrom(person.name)} color={D.cyan}
         badges={<>{person.duties.map((d) => <Badge key={d} color={d === "scorer" ? D.violet : D.cyan}>{dutyWord(d)}</Badge>)}{person.panel && <Badge color={D.textMuted}>{person.panel}</Badge>}</>}
         line="From the appointments to fixtures you may read."/>
       <div style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "22px" }}>

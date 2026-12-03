@@ -12,6 +12,7 @@
  * roster read holds him. Signed out (the demo), the sample coach's own figures
  * are drawn and said to be the demo's.
  */
+import { useState } from "react";
 import { D, textOn } from "../../design/tokens.js";
 import { signedIn } from "../../lib/api.js";
 import { readState } from "../../lib/readState.js";
@@ -25,8 +26,9 @@ const NEXT_SIDE = "1XI";
 
 export default function CoachProfile({ c, players, training, seesFitness, onOpenPlayer }) {
   const live = signedIn();
+  const [nonce, setNonce] = useState(0);
   const school = c.school ?? null, side = c.team ?? null;
-  const seasonRead = useReadIf("side_season", school && side ? { schoolId: school, teamCode: side } : null);
+  const seasonRead = useReadIf("side_season", school && side ? { schoolId: school, teamCode: side } : null, nonce);
   const sideCaps = useReadIf("caps", side && side !== NEXT_SIDE ? { teamCode: side } : null);
   const firstCaps = useReadIf("caps", side && side !== NEXT_SIDE ? { teamCode: NEXT_SIDE } : null);
   const honoursRead = useReadIf("honours", side ? { teamCode: side } : null);
@@ -45,7 +47,7 @@ export default function CoachProfile({ c, players, training, seesFitness, onOpen
 
   return (
     <div data-testid="coach-profile" style={{ flex: 1, overflowY: "auto" }}>
-      <Hero name={c.name} initialsOf={initialsFrom(c.name)} color={D.emerald}
+      <Hero name={c.name} heroMark={initialsFrom(c.name)} color={D.emerald}
         badges={<>{c.role && <Badge color={D.emerald}>{c.role}</Badge>}{side && <Badge color={D.sky}>{side}</Badge>}{c.qual && <Badge color={D.teal}>{c.qual}</Badge>}</>}
         line={c.bio ?? (side ? `Coaches the ${side}.` : null)}/>
 
@@ -67,7 +69,7 @@ export default function CoachProfile({ c, players, training, seesFitness, onOpen
             demoStats ? <Card sx={{ padding: "14px" }}><ResultRing won={demoStats.wins} lost={demoStats.losses} other={Math.max(0, demoStats.matchesCoached - demoStats.wins - demoStats.losses)}/><Plain>Demo figures, not a school&apos;s.</Plain></Card>
               : <Plain>Results appear once you sign in.</Plain>
           ) : !side || !school ? <Plain>No side is recorded against this coach.</Plain>
-            : resultsSaid.state !== "ok" && resultsSaid.state !== "empty" ? <ReadState read={resultsSaid} compact testId="coach-results-read-state"/>
+            : resultsSaid.state !== "ok" && resultsSaid.state !== "empty" ? <ReadState read={resultsSaid} compact onRetry={() => setNonce((n) => n + 1)} testId="coach-results-read-state"/>
             : !seasons.length ? <Plain testId="coach-results-empty">No completed matches of the {side} on SCRBRD yet.</Plain>
             : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: "10px" }}>

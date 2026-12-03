@@ -53,28 +53,30 @@ export default function SchoolsArea({ role, players, catTabs }) {
 }
 
 /** Each side's season, read side by side (one `side_season` read per side, as the Team page reads one). */
-function useSideSeasons(school, sides) {
+function useSideSeasons(school, sides, nonce) {
   const key = sides.join("|");
-  const [state, setState] = useState({ loading: true, bySide: {} });
+  const [state, setState] = useState({ loading: true, perSide: {} });
   useEffect(() => {
-    if (!signedIn() || !school || !key) { setState({ loading: false, bySide: {} }); return; }
+    if (!signedIn() || !school || !key) { setState({ loading: false, perSide: {} }); return; }
     let cancelled = false;
-    setState({ loading: true, bySide: {} });
+    setState({ loading: true, perSide: {} });
     Promise.all(key.split("|").map(async (side) => [side, await readLive("side_season", { schoolId: school, teamCode: side })]))
-      .then((pairs) => { if (!cancelled) setState({ loading: false, bySide: Object.fromEntries(pairs) }); });
+      .then((pairs) => { if (!cancelled) setState({ loading: false, perSide: Object.fromEntries(pairs) }); });
     return () => { cancelled = true; };
-  }, [school, key]);
+  }, [school, key, nonce]);
   return state;
 }
 
 export function SchoolProfile({ school, role, players, matches }) {
   const sides = school.sides.map((s) => s.side);
-  const seasons = useSideSeasons(school.id, sides);
+  const [nonce, setNonce] = useState(0);
+  const retry = () => setNonce((n) => n + 1);
+  const seasons = useSideSeasons(school.id, sides, nonce);
   const honoursRead = useLive("honours", role);
   const grounds = useLive("grounds", role);
   const conditions = useLive("ground_conditions", role);
   const [recordSide, setRecordSide] = useState(sides[0] ?? null);
-  const records = useReadIf("record_boards", recordSide ? { schoolId: school.id, teamCode: recordSide } : null);
+  const records = useReadIf("record_boards", recordSide ? { schoolId: school.id, teamCode: recordSide } : null, nonce);
 
   const honours = schoolHonours(honoursRead.rows, players, school.id);
   const ground = groundsOf(grounds.rows, conditions.rows, matches, school.id);
@@ -83,18 +85,19 @@ export function SchoolProfile({ school, role, players, matches }) {
 
   // This season per side: the server's current season where it has matches, else the latest it has.
   const sideResults = sides.map((side) => {
-    const rows = seasons.bySide[side];
+    const rows = seasons.perSide[side];
     if (rows == null) return { side, read: false, season: null };
     const s = resultsBySeason(rows);
     return { side, read: true, season: s.find((x) => x.current) ?? s[0] ?? null };
   });
-  const played = sideResults.filter((r) => r.season);
+  // The ring and the figure are this season's only; a side's card may show its latest season, and says which.
+  const played = sideResults.filter((r) => r.season?.current);
   const won = played.reduce((a, r) => a + r.season.won, 0), lost = played.reduce((a, r) => a + r.season.lost, 0), other = played.reduce((a, r) => a + r.season.other, 0);
   const honoursBySeason = [...new Set(honours.map((h) => h.season).filter(Boolean))].sort((a, b) => b.localeCompare(a));
 
   return (
     <Card sx={{ padding: 0 }} data-testid="school-profile">
-      <Hero name={school.name ?? "School"} initialsOf={initialsFrom(school.name)} color={D.indigo}
+      <Hero name={school.name ?? "School"} heroMark={initialsFrom(school.name)} color={D.indigo}
         badges={<Badge color={D.indigo}>{sides.length} {sides.length === 1 ? "side" : "sides"}</Badge>}
         line="Inside the app, from what you may read. The school's public page is separate and unchanged."/>
       <div style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "22px" }}>
@@ -106,21 +109,22 @@ export function SchoolProfile({ school, role, players, matches }) {
           {ground.length > 0 && <Figure label={ground.length === 1 ? "Ground" : "Grounds"} value={ground.length} color={D.sky}/>}
         </FigureGrid>
 
-        <Section title="This season, side by side" icon="chart-column" testId="school-results">
+        <Section title="Side by side" icon="chart-column" testId="school-results" sub="Each side's latest season on SCRBRD; the ring is this season's">
           {seasons.loading ? <ReadState read={{ state: "loading", sentence: "Reading each side's season…" }} compact/>
             : !signedIn() ? <Plain>Results appear once you sign in.</Plain>
-            : !played.length ? <Plain testId="school-results-empty">No completed match of a side of this school on SCRBRD yet.</Plain>
+            : !sideResults.some((r) => r.season) ? <Plain testId="school-results-empty">No completed match of a side of this school on SCRBRD yet.</Plain>
             : (
               <>
-                <Card sx={{ padding: "14px" }}><ResultRing won={won} lost={lost} other={other} size={80} testId="school-ring"/></Card>
+                {played.length > 0 ? <Card sx={{ padding: "14px" }}><ResultRing won={won} lost={lost} other={other} size={80} testId="school-ring"/></Card>
+                  : <Plain>No completed match this season yet.</Plain>}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: "10px" }}>
                   {sideResults.map((r) => (
                     <Card key={r.side} sx={{ padding: "12px 14px" }} data-testid={`school-side-${r.side}`}>
                       <div style={{ display: "flex", alignItems: "baseline", gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
                         <span style={{ fontFamily: D.head, fontSize: "15px", fontWeight: 800, color: D.textPrimary }}>{r.side}</span>
-                        {r.season && <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }}>{r.season.season}</span>}
+                        {r.season && <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }}>{r.season.current ? `${r.season.season}, this season` : r.season.season}</span>}
                       </div>
-                      {!r.read ? <Plain>Couldn&apos;t read this side&apos;s season.</Plain>
+                      {!r.read ? <ReadState read={{ state: "failed", sentence: "Couldn't load this side's season.", retry: true }} compact onRetry={retry} testId={`school-side-${r.side}-read-state`}/>
                         : r.season ? <ResultRing won={r.season.won} lost={r.season.lost} other={r.season.other} size={56}/>
                         : <Plain>No completed match yet.</Plain>}
                     </Card>
@@ -161,7 +165,7 @@ export function SchoolProfile({ school, role, players, matches }) {
             ))}
           </div>
           {records.loading ? <ReadState read={{ state: "loading", sentence: "Reading the record boards…" }} compact/>
-            : records.error ? <ReadState read={readState(records, { what: "the record boards" })} compact testId="school-records-read-state"/>
+            : records.error ? <ReadState read={readState(records, { what: "the record boards" })} compact onRetry={retry} testId="school-records-read-state"/>
             : !holders.length ? <Plain testId="school-records-empty">No records yet for the {recordSide}. A record appears once a match of this side is verified.</Plain>
             : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: "10px" }}>

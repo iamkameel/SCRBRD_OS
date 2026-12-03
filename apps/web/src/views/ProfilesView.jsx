@@ -619,7 +619,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                     }}>
                       <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
                         <Avatar name={s.name} size={28} color={ROLES[s.role]?.color||D.cyan}/>
-                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{shortName(s.name)}</div>
+                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,minWidth:0,overflowWrap:"anywhere"}}>{shortName(s.name)}</div>
                       </div>
                     </button>
                   ))}

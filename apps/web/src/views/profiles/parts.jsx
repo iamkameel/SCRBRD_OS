@@ -140,12 +140,12 @@ export function Bars({ items, color, testId }) {
 }
 
 /** A profile's hero: initials, name, badges and a line under them. */
-export function Hero({ name, initialsOf, color, badges, line, children, testId }) {
+export function Hero({ name, heroMark, color, badges, line, children, testId }) {
   return (
     <div data-testid={testId} style={{ background: `linear-gradient(135deg,${color}18,${D.surf1} 60%)`, padding: "20px", borderBottom: `1px solid ${D.border}` }}>
       <div style={{ display: "flex", gap: "16px", alignItems: "flex-start", flexWrap: "wrap" }}>
         <div aria-hidden="true" style={{ width: "64px", height: "64px", borderRadius: "50%", background: color + "2a", border: `3px solid ${color}55`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <span style={{ fontFamily: D.head, fontSize: "22px", fontWeight: 800, color: textOn(color) }}>{initialsOf}</span>
+          <span style={{ fontFamily: D.head, fontSize: "22px", fontWeight: 800, color: textOn(color) }}>{heroMark}</span>
         </div>
         <div style={{ flex: "1 1 200px", minWidth: 0 }}>
           <h2 style={{ margin: "0 0 6px", fontFamily: D.head, fontSize: "22px", fontWeight: 800, color: D.textPrimary, overflowWrap: "anywhere" }}>{name}</h2>
@@ -161,7 +161,9 @@ export function Hero({ name, initialsOf, color, badges, line, children, testId }
 /** Two initials from a name, titles ("Mr", "Ms", "Mrs", "Dr") left out. @param {string | null | undefined} name */
 export function initialsFrom(name) {
   const words = String(name ?? "").trim().split(/\s+/).filter((w) => w && !/^(mr|ms|mrs|dr|prof)\.?$/i.test(w));
-  return words.map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
+  // First and last word, by whole characters (an emoji or an accented capital is one, not half of one).
+  const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return pick.map((w) => Array.from(w)[0]).join("").toUpperCase() || "?";
 }
 
 const IDLE = { rows: [], live: false, loading: false, error: null, status: null };

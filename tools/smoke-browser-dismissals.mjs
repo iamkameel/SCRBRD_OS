@@ -161,6 +161,15 @@ try {
   const coach = await open();
   ok("the coach signs in", await signIn(coach.page, /Coach/));
   ok("the profiles screen opens", await nav(coach.page, /Profiles/));
+  // Profiles, 3 Dec 2026: a boy's page opens on his Journey, which says each of its parts.
+  await coach.page.locator(`[data-testid="roster-player-${BEKKER}"]`).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(coach.page, 2000);
+  const journey = coach.page.locator('[data-testid="profile-journey"]');
+  ok("his page opens on his Journey", await journey.count() === 1);
+  const jt = await journey.innerText().catch(() => "");
+  ok("...his side now on the path, his season, and his fifty among the milestones",
+     /1XI/.test(jt) && await coach.page.locator('[data-testid^="journey-season-"]').count() >= 1 && /Fifty \(60\)/.test(jt), jt.slice(0, 300));
+  ok("...no part of it under 12px", await journey.evaluate((el) => [...el.querySelectorAll("*")].every((e) => ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || parseFloat(getComputedStyle(e).fontSize) >= 12)));
   await openCareer(coach.page, BEKKER);
   ok("the dismissals-by-method card is on the career tab", await battingCard(coach.page).count() === 1);
   const bekkerText = await battingCard(coach.page).innerText().catch(() => "");

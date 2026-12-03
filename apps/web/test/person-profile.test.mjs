@@ -177,5 +177,21 @@ group("The officials, staff and school views, drawn from rows");
   ok("...no text under 12px", small(sh).length === 0, small(sh).join());
 }
 
+group("Worst cases (break-ui): long, short, emoji, one of everything");
+{
+  const { initialsFrom } = await import("../src/views/profiles/parts.jsx");
+  ok("initials: first and last word", initialsFrom("Aleksandra Wiśniewska-Kowalczyk") === "AW" && initialsFrom("Mr Craig van der Merwe") === "CM");
+  ok("initials: one short name, an emoji-first name, nothing", initialsFrom("Jo") === "J" && initialsFrom("🏏 Sipho Dlamini") === "🏏D" && initialsFrom("") === "?" && initialsFrom("Mr") === "?");
+  const { OfficialProfile } = await import("../src/views/profiles/official.jsx");
+  const long = "Bartholomew Fitzgerald-Montgomery-Wiśniewska III";
+  const html = renderToStaticMarkup(h(OfficialProfile, { person: { key: `n:${long.toLowerCase()}`, name: long, duties: ["umpire", "scorer"], panel: "KwaZulu-Natal Inland Cricket Umpires and Scorers Association", appointments: 1 },
+    rows: [{ matchId: "m1", duty: "umpire", name: long }], matches: [] }));
+  ok("a long name and panel wrap rather than run off", html.includes(long) && /overflow-wrap:anywhere/.test(html));
+  ok("one appointment, a fixture outside the list: said, undated, singular", /1 not in your fixture list/.test(html) && /Undated/.test(html) && /No season on record/.test(html));
+  const { default: CoachProfile } = await import("../src/views/profiles/coach.jsx");
+  const one = renderToStaticMarkup(h(CoachProfile, { c: { id: "c", name: "Jo", team: "U9C", school: "S", live: false }, players: [], training: [{ id: 1, coach: "c", type: "match-prep", duration: 600, date: "2026-01-01", time: "06:00", title: long }] }));
+  ok("one session: singular, ten hours said as hours", /1 session · 10 h, by type/.test(one));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

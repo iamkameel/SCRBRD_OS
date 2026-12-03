@@ -10,6 +10,7 @@
  * rather than drawing a history it does not have. Grounds are not assigned to
  * a person on SCRBRD, so the grounds shown are his school's, and said so.
  */
+import { useState } from "react";
 import { D, textOn } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { readState } from "../../lib/readState.js";
@@ -25,7 +26,7 @@ export default function StaffProfile({ s, role, color = D.cyan }) {
   const grounds = keepsGrounds(s.role);
   return (
     <Card sx={{ padding: 0 }} data-testid={grounds ? "ground-profile" : "staff-profile"}>
-      <Hero name={s.name} initialsOf={initialsFrom(s.name)} color={color}
+      <Hero name={s.name} heroMark={initialsFrom(s.name)} color={color}
         badges={<Badge color={color}>{staffDutyWord(s.role)}</Badge>}
         line={s.experience ?? null}/>
       <div style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "22px" }}>
@@ -47,9 +48,10 @@ export default function StaffProfile({ s, role, color = D.cyan }) {
 }
 
 function Grounds({ s, role }) {
-  const g = useLive("grounds", role);
-  const c = useLive("ground_conditions", role);
-  const m = useLive("matches", role);
+  const [nonce, setNonce] = useState(0);
+  const g = useLive("grounds", role, nonce);
+  const c = useLive("ground_conditions", role, nonce);
+  const m = useLive("matches", role, nonce);
   const list = groundsOf(g.rows, c.rows, m.rows, s.school ?? null);
   const said = readState({ ...g, rows: list }, { what: "the grounds" });
   const hosted = list.reduce((a, x) => a + x.hosted, 0);
@@ -57,7 +59,7 @@ function Grounds({ s, role }) {
   if (said.state !== "ok") {
     return (
       <Section title="Grounds" icon="ground" testId="ground-list">
-        {said.state === "empty" ? <Plain testId="ground-empty">No ground of this school on SCRBRD yet.</Plain> : <ReadState read={said} compact testId="ground-read-state"/>}
+        {said.state === "empty" ? <Plain testId="ground-empty">No ground of this school on SCRBRD yet.</Plain> : <ReadState read={said} compact onRetry={() => setNonce((n) => n + 1)} testId="ground-read-state"/>}
       </Section>
     );
   }
@@ -75,7 +77,7 @@ function Grounds({ s, role }) {
             return (
               <Card key={x.ground.id} sx={{ padding: "14px" }} data-testid={`ground-${x.ground.id}`}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }}>
-                  <span style={{ fontFamily: D.head, fontSize: "15px", fontWeight: 800, color: D.textPrimary }}>{x.ground.name}</span>
+                  <span style={{ fontFamily: D.head, fontSize: "15px", fontWeight: 800, color: D.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{x.ground.name}</span>
                   {x.ground.type && <Badge color={D.emerald}>{x.ground.type}</Badge>}
                 </div>
                 {x.condition ? (
