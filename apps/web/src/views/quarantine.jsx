@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
+import { profile } from "../lib/session.js";
 import { Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
 
@@ -100,7 +101,10 @@ const book = (t) => `${t.runs}/${t.wickets} (${overs(t.balls)})`;
 const smallText = () => ({ fontFamily: D.body, fontSize: "12px", lineHeight: 1.45 });
 
 function QuarantinePanel({ matchId, role }) {
-  const canApprove = holdsCapability(role, "scoring.amend.approve");
+  // SECOND_SCORER Q3 (db/183): the umpire appointed to the fixture decides
+  // the check book's differences, so an official is offered the panel too.
+  const canApprove = holdsCapability(role, "scoring.amend.approve") || holdsCapability(role, "officiating.report")
+    || (profile()?.assignments ?? []).some((a) => holdsCapability(a.role, "officiating.report"));
   const [nonce, setNonce] = useState(0);
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [busy, setBusy] = useState(null);
@@ -137,7 +141,8 @@ function QuarantinePanel({ matchId, role }) {
     );
   }
 
-  const { viewer = {}, accounts = [], open = 0 } = state.data ?? {};
+  const { viewer = {}, accounts = [], open = 0, decisions = [] } = state.data ?? {};
+  const checkBook = accounts.some((a) => a.kind === "check");
   const say = (key, v) => setSaid((s) => ({ ...s, [key]: v }));
   const refusal = (res) => REFUSAL[res?.reason]
     ?? (res?.text ? `The record cannot hold this ball: ${res.text}. Nothing was written — set it aside.` : null)
@@ -189,6 +194,12 @@ function QuarantinePanel({ matchId, role }) {
           and counted for whoever is batting and bowling there. Release only the last ball (or balls) of an innings.
           Otherwise set it aside, and have the scorer record it on the pad, in its place.
         </div>
+        {checkBook && (
+          <p data-testid="check-book-intro" style={{ ...smallText(), color: D.textPrimary, margin: "0 0 8px" }}>
+            The second scorer kept a check book of every ball. Where the two books still differ, the umpire appointed to this fixture decides;
+            with no umpire on SCRBRD, a person who approves corrections and kept neither book. Close the balls that agree in one tap.
+          </p>
+        )}
         {viewer.scoredThisMatch && (
           <div role="note" data-testid="second-account-barred" style={{ ...smallText(), color: D.textPrimary, fontWeight: 600,
                padding: "8px 10px", marginBottom: "8px", borderRadius: "8px", border: `1px solid ${D.border}` }}>
@@ -205,13 +216,15 @@ function QuarantinePanel({ matchId, role }) {
             <section key={a.deviceId} data-testid={`second-account-${a.deviceId}`} aria-label="A second account"
                      style={{ borderTop: `1px solid ${D.border}`, paddingTop: "8px" }}>
               <div style={{ ...smallText(), fontFamily: D.mono, color: D.textMuted }}>
-                Sent by {a.sender || "unknown"} from another phone · scored under epoch {a.submittedEpoch} (now {a.currentEpoch ?? "—"})
-                · {a.open} waiting{a.decided ? `, ${a.decided} decided` : ""}
+                {a.kind === "check"
+                  ? <>The check book · {a.open} waiting{a.decided ? `, ${a.decided} decided` : ""}</>
+                  : <>Sent by {a.sender || "unknown"} from another phone · scored under epoch {a.submittedEpoch} (now {a.currentEpoch ?? "—"})
+                      · {a.open} waiting{a.decided ? `, ${a.decided} decided` : ""}</>}
               </div>
               <div data-testid="second-account-totals" style={{ ...smallText(), color: D.textPrimary, marginTop: "4px" }}>
                 {a.totals.pen.map((t) => {
                   const o = a.totals.other.find((x) => x.innings === t.innings);
-                  return <div key={t.innings}>Innings {t.innings + 1}: the pen's book {book(t)} · the other phone's {o ? book(o) : "—"}</div>;
+                  return <div key={t.innings}>Innings {t.innings + 1}: the pen's book {book(t)} · {a.kind === "check" ? "the check book's" : "the other phone's"} {o ? book(o) : "—"}</div>;
                 })}
               </div>
               {a.mine && (
@@ -297,7 +310,7 @@ function QuarantinePanel({ matchId, role }) {
                         {r.amendTarget && (
                           <Btn size="sm" variant="ghost" disabled={off || !note.trim()}
                                onClick={() => otherRight(r.key, r.heldIds, note.trim())} data-testid={`second-account-row-${r.key}-other-right`}>
-                            The other phone was right
+                            {a.kind === "check" ? "The check book was right" : "The other phone was right"}
                           </Btn>
                         )}
                         {said[r.key]?.laws && (
@@ -320,6 +333,21 @@ function QuarantinePanel({ matchId, role }) {
           );
         })}
       </>)}
+      {/* Who decided the check book's balls, for staff only (Kameel, 2 Dec 2026,
+          23:35): the umpire may coach one of the sides, and the record says so. */}
+      {decisions.length > 0 && (
+        <div data-testid="check-book-decisions" style={{ borderTop: `1px solid ${D.border}`, paddingTop: "8px", marginTop: "8px" }}>
+          <div style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textPrimary }}>Decided</div>
+          <ul style={{ margin: "4px 0 0", paddingLeft: "18px", ...smallText(), color: D.textPrimary }}>
+            {decisions.map((d) => (
+              <li key={d.id} data-testid="check-book-decision">
+                {d.resolution === "accepted" ? "Released" : "Pen stands"} · {d.decider ?? "unknown"}{d.asUmpire ? ", the umpire" : ""}{d.also ? ` (${d.also})` : ""}
+                {d.note ? ` · ${d.note}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }

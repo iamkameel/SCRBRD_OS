@@ -194,6 +194,14 @@ export const FEATURES = {
     kind: "feature", label: "Broadcast overlay",
     reads: ["broadcast_state"],
   },
+  // SECOND_SCORER (db/183): the second scorer's check book. OFF until the
+  // platform grants it per school; read at the match's host school by the
+  // database itself (check_book_may(), the events route's check branch). Owns
+  // no read: its routes are its own.
+  check_book: {
+    kind: "feature", label: "The check book",
+    reads: [],
+  },
   scouting: {
     kind: "feature", label: "Scouting",
     reads: ["scouting_candidates"],

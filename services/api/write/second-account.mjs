@@ -56,7 +56,7 @@ const BPO = 6;
 export const ballLabel = (k) => (k <= 0 ? "start" : `${Math.floor((k - 1) / BPO)}.${((k - 1) % BPO) + 1}`);
 
 /** The ball that comes after `k` legal balls: where an extra after ball k is bowled. @param {number} k */
-const nextLabel = (k) => `${Math.floor(k / BPO)}.${(k % BPO) + 1}`;
+export const nextLabel = (k) => `${Math.floor(k / BPO)}.${(k % BPO) + 1}`;
 
 /**
  * What a delivery says, for comparing two books: the scoring facts only.
@@ -64,7 +64,7 @@ const nextLabel = (k) => `${Math.floor(k / BPO)}.${(k % BPO) + 1}`;
  * book; two scorers who agree on the runs, the wicket and who faced whom agree.
  * @param {any} ev
  */
-const facts = (ev) => JSON.stringify([ev.kind, ev.type ?? null, ev.value ?? null, ev.striker ?? null, ev.bowler ?? null,
+export const facts = (ev) => JSON.stringify([ev.kind, ev.type ?? null, ev.value ?? null, ev.striker ?? null, ev.bowler ?? null,
   ev.dismissed ?? null, ev.dismissal ?? null, ev.nbRuns ?? null, ev.notInOver ?? null]);
 
 /** Is this event a delivery? @param {any} ev */
@@ -98,7 +98,7 @@ export function deliveryWords(ev) {
  * @param {any[]} events  the book, in order
  * @param {any} ctx  the match's FoldContext
  */
-function slotted(events, ctx) {
+export function slotted(events, ctx) {
   /** @type {Map<number, any[]>} */
   const byInnings = new Map();
   for (const ev of events) {
@@ -106,7 +106,7 @@ function slotted(events, ctx) {
     if (!byInnings.has(i)) byInnings.set(i, []);
     /** @type {any[]} */ (byInnings.get(i)).push(ev);
   }
-  /** @type {Map<number, {slots: Map<number, {all: any[], live: any[]}>, totals: {runs: number, wickets: number, balls: number}}>} */
+  /** @type {Map<number, {slots: Map<number, {all: any[], live: any[]}>, totals: {runs: number, wickets: number, balls: number}, complete: boolean}>} */
   const out = new Map();
   for (const [inningsNo, evs] of [...byInnings.entries()].sort((a, b) => a[0] - b[0])) {
     /** @type {Map<number, {all: any[], live: any[]}>} */
@@ -138,7 +138,8 @@ function slotted(events, ctx) {
       s.all.push(ev);
       if (applied && isDelivery(ev)) s.live.push(ev);
     }
-    out.set(inningsNo, { slots, totals: { runs: settled?.runs ?? 0, wickets: settled?.wickets ?? 0, balls: settled?.balls ?? 0 } });
+    out.set(inningsNo, { slots, totals: { runs: settled?.runs ?? 0, wickets: settled?.wickets ?? 0, balls: settled?.balls ?? 0 },
+      complete: settled?.complete === true });
   }
   return out;
 }
@@ -298,21 +299,26 @@ export async function readAccounts(client, matchId) {
     `select ${EVENT_COLUMNS} from ball_event where match_id = $1 order by seq`, [matchId]);
   const { rows: held } = await client.query(
     `select q.id, q.device_id, q.scorer_user_id, u.name as sender_name, q.submitted_epoch, q.current_epoch,
-            q.idempotency_key, q.body, q.quarantined_at, q.resolution, (q.scorer_user_id = app_user_id()) as mine
+            q.idempotency_key, q.body, q.quarantined_at, q.resolution, (q.scorer_user_id = app_user_id()) as mine, q.kind
        from ball_event_quarantine q
        left join app_user u on u.id = q.scorer_user_id
       where q.match_id = $1
-      order by q.device_id, coalesce((q.body->>'clientSeq')::bigint, 0), q.quarantined_at, q.id`, [matchId]);
+      order by q.device_id, q.kind, coalesce((q.body->>'clientSeq')::bigint, 0), q.quarantined_at, q.id`, [matchId]);
   const ctx = await matchFoldContext(client, matchId);
   const pen = log.map(fromRow);
+  // One account per device AND kind (db/183): a check book is a book of its
+  // own, beside any balls the same phone had set aside before it was opened.
   /** @type {Map<string, any[]>} */
   const byDevice = new Map();
   for (const h of held) {
-    if (!byDevice.has(h.device_id)) byDevice.set(h.device_id, []);
-    /** @type {any[]} */ (byDevice.get(h.device_id)).push(h);
+    const key = `${h.device_id}\u0000${h.kind ?? "late"}`;
+    if (!byDevice.has(key)) byDevice.set(key, []);
+    /** @type {any[]} */ (byDevice.get(key)).push(h);
   }
   const accounts = [];
-  for (const [deviceId, hs] of byDevice) {
+  for (const [, hs] of byDevice) {
+    const deviceId = hs[0].device_id;
+    const check = hs[0].kind === "check";
     // Where the pen passed (R2): the log as this phone last shared it.
     const epoch = Math.min(...hs.map((h) => h.submitted_epoch ?? 0));
     const prefix = log.filter((r) => r.epoch <= epoch).map(fromRow);
@@ -323,7 +329,11 @@ export async function readAccounts(client, matchId) {
     const a = alignAccounts({ pen, prefix, held: heldEvents, ctx });
     const open = hs.filter((h) => h.resolution == null);
     accounts.push({
-      deviceId, sender: hs[0]?.sender_name ?? null, mine: hs.some((h) => h.mine === true),
+      deviceId,
+      // A check book is named by its role, never its keeper (SECOND_SCORER C5):
+      // he may be another school's pupil. The audit keeps who.
+      kind: check ? "check" : "late",
+      sender: check ? "The check book" : (hs[0]?.sender_name ?? null), mine: hs.some((h) => h.mine === true),
       submittedEpoch: epoch, currentEpoch: hs[hs.length - 1]?.current_epoch ?? null,
       open: open.length, decided: hs.length - open.length, ...a,
     });
@@ -404,7 +414,8 @@ export function secondAccountRoutes({ pool, secret }) {
    */
   const viewer = async (client, matchId) => {
     const { rows } = await client.query(
-      `select app_can('scoring.amend.approve', match_school($1), match_team($1), NULL, $1) as may,
+      `select (app_can('scoring.amend.approve', match_school($1), match_team($1), NULL, $1)
+               or check_book_decider($1, 'check')) as may,
               exists (select 1 from ball_event_live b where b.match_id = $1 and b.scorer_user_id = app_user_id())
                 or exists (select 1 from scoring_session s where s.match_id = $1 and s.state <> 'idle' and s.holder_user_id = app_user_id())
                 or exists (select 1 from ball_event_quarantine o where o.match_id = $1 and o.scorer_user_id = app_user_id()
@@ -432,8 +443,18 @@ export function secondAccountRoutes({ pool, secret }) {
     // GET /matches/:id/second-account
     read: handle(async (req) => runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
       const v = await viewer(client, req.params.id);
-      const accounts = await readAccounts(client, req.params.id);
-      return { matchId: req.params.id, viewer: v, accounts, open: accounts.reduce((n, a) => n + a.open, 0) };
+      // A party to the match's own book (the pen-holder, a scorer of the
+      // log, a phone with balls set aside) reads no check book here (db/183
+      // F1): the database already withholds its rows from him; this says so.
+      const accounts = (await readAccounts(client, req.params.id)).filter((a) => !(v.scoredThisMatch && a.kind === "check"));
+      // Who decided the check book's rows (db/183), for staff: the decider's
+      // name, whether as the appointed umpire, and what else he is at this
+      // fixture ("also coach of …", Kameel 2 Dec 23:35). Never public.
+      const { rows: d } = accounts.some((a) => a.kind === "check")
+        ? await client.query(`select * from check_book_decisions($1)`, [req.params.id]) : { rows: [] };
+      const decisions = d.map((r) => ({ id: r.quarantine_id, resolution: r.resolution, at: r.decided_at, decider: r.decider ?? null,
+        asUmpire: r.as_umpire === true, also: r.decider_also ?? null, note: r.note ?? null }));
+      return { matchId: req.params.id, viewer: v, accounts, decisions, open: accounts.reduce((n, a) => n + a.open, 0) };
     })),
 
     // POST /matches/:id/second-account/pen-stands {ids, note?}

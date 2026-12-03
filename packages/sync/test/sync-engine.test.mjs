@@ -441,5 +441,48 @@ group("L. markSent / isKnown: what the server has is never queued, never cut");
   ok("a queued event is known", again.isKnown(OPEN.id));
 }
 
+group("SECOND_SCORER (db/183): the check book's mode, and the pen's envelope unchanged");
+{
+  // The pen's engine: no `book` on any envelope, and no checkBook bucket read.
+  const penStore = memoryStorage();
+  /** @type {any[]} */ const penSent = [];
+  const pen = new SyncEngine({ matchId: "m", deviceId: "dev", scorerId: "u", epoch: 3, storage: penStore,
+    transport: async (_m, batch) => { penSent.push(...batch); return { accepted: batch.map((e, i) => ({ idempotencyKey: e.idempotencyKey, seq: i + 1 })) }; } });
+  await pen.init();
+  await pen.record(run(1)); await pen.sync();
+  ok("the pen's envelope carries no book", penSent.length === 1 && !("book" in penSent[0]) && penSent[0].epoch === 3,
+    penSent.map((e) => Object.keys(e)));
+  ok("the pen's envelope keys are the built ones", JSON.stringify(Object.keys(penSent[0])) ===
+    JSON.stringify(["matchId", "deviceId", "scorerId", "epoch", "innings", "clientSeq", "clientTs", "idempotencyKey", "payload"]),
+    Object.keys(penSent[0]));
+
+  // The check engine: sends at once with no token, marks every event, epoch 0,
+  // settles `checkBook` as delivered, sends no toss.
+  const store = memoryStorage();
+  /** @type {any[][]} */ const batches = [];
+  let tossAsked = 0;
+  const chk = new SyncEngine({ matchId: "m", deviceId: "dev2", scorerId: "u2", epoch: null, book: "check", storage: store,
+    settleToss: async () => { tossAsked++; return { settled: true }; },
+    transport: async (_m, batch) => { batches.push(batch); return { checkBook: batch.map((e) => ({ idempotencyKey: e.idempotencyKey })) }; } });
+  await chk.init();
+  ok("a check engine sends without a token", chk.attached === true && chk.epoch === 0);
+  await chk.queueToss({ wonBy: "home", decision: "bat" });
+  await chk.record(run(2)); await chk.record(run(4)); await chk.sync();
+  const sent = batches.flat();
+  ok("every event is marked book: check, under generation 0", sent.length === 2 && sent.every((e) => e.book === "check" && e.epoch === 0), sent);
+  ok("checkBook answers are delivered: nothing pending, nothing held", chk.pendingCount === 0 && chk.heldCount === 0 && chk.acked.length === 2);
+  ok("a check book sends no toss", tossAsked === 0 && chk.toss === null);
+  ok("nothing of it left on disk but markers", keysOnDisk(store, "evt:").length === 0);
+  // Offline: kept, then caught up.
+  let online = false;
+  const off = new SyncEngine({ matchId: "m", deviceId: "dev3", scorerId: "u3", epoch: null, book: "check", storage: memoryStorage(),
+    isOnline: () => online, transport: async (_m, batch) => ({ checkBook: batch.map((e) => ({ idempotencyKey: e.idempotencyKey })) }) });
+  await off.init();
+  await off.record(run(1)); await off.record(run(0));
+  ok("offline: kept on the phone", off.pendingCount === 2);
+  online = true; await off.sync();
+  ok("...and caught up", off.pendingCount === 0 && off.acked.length === 2);
+}
+
 console.log(`\n${"─".repeat(52)}\nSYNC ENGINE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

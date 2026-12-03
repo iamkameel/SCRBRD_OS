@@ -3472,6 +3472,85 @@ To paste:
 Hash: `sha256 dc44629e16292941004ab4f21b981bdf8c2d2fd4fbdb80176e51df20f222f2e8`.
 <!-- ── end db/182 ── -->
 
+<!-- ── db/183: the check book ── -->
+#### Two scorers, two books: the check book (db/183)
+
+`db/183_check_book.sql` (branch claude/wip-check-book). docs/design/SECOND_SCORER.md
+§6.1, with Kameel's answers of 2 Dec 2026 (Q1, Q2, Q4 as recommended; Q3 "The
+umpire settles"; 23:25, settling at each over's end; 23:35, the umpire who also
+coaches).
+
+- **The check book.** `ball_event_quarantine.kind` ('late', every row so far;
+  or 'check'). The second scorer's balls are held there as 'check' and never
+  enter the log but by a decision of the appointed umpire (or, with none, an
+  approver who kept neither book). `match_check_book` says who keeps it, for
+  which side, on which device; one open a match.
+- **Who may** (`check_book_may`): scoring.start at the host, or at the away
+  school over the fixture; today or live; the switch on. No new capability or
+  role; `scoring.start`, `scoring_claim()` and `ball_event`'s insert still test
+  the host alone. Two policies on the set-aside table (a permissive insert of
+  'check' by the keeper, his own device; a restrictive one so no other policy
+  can hold a 'check' row) and one read for the deciding umpire.
+- **The sides** (`scoring_sides`, Q2): both elevens' id, name and batting
+  hand, to the pen-holder, the keeper and a host scorer, today or live; every
+  call writes `access_log`.
+- **Settling** (`check_book_settle`, `check_book_flags`): how each over's
+  difference was left, at which moment, in `scoring_audit`.
+- **The umpire settles** (Q3): `quarantine_resolve()` and
+  `second_account_amend()` (db/136) ask `check_book_decider()` in place of
+  their approval test (one line each, by needle); `scoring_amendment_decide()`
+  refuses an approver who kept a book for an amendment opened from a check row
+  (`you_kept_a_book`). Who decided, and "also coach of …" for staff:
+  `check_book_decisions()`.
+- **Quiet.** The two notices (db/132, db/135) skip a 'check' row (their
+  triggers gain a WHEN); `second_account_waiting()` does not count one.
+- **The switch** `check_book` starts OFF. With it off nothing above answers
+  and production behaves exactly as today. The demo turns it on for one
+  school (a `feature_grant` row, with a note).
+- **The red-team's fixes** (Fable, 3 Dec 2026; Kameel: "All as recommended").
+  Nobody reads a check row but its keeper and its decider (a restrictive read
+  policy; the pen's comparison reads `check_book_rows()`, the open book's).
+  Who decides is fixed at the finish (`check_book_umpire`, written by a
+  trigger on `match`): withdrawing the umpire moves nothing; the platform
+  reassigns with `check_book_umpire_reassign()` (platform.tenant.manage, a
+  reason, logged in `scoring_audit`). An umpire who settles by a release or an
+  amendment is a hand on the log, and the home director (or the organiser)
+  confirms, as db/114 and db/182 already allow. The card opens on the
+  scorer's tap only. A check row's key is `check:<device>:…`; the pen's may not
+  start `check:`; 3,000 check rows a keeper a match. After the finish, no
+  check ball once a row is decided or a result stands. "Settled" needs both
+  scorers. A match left live is the book's for 36 hours. The sides' reads are
+  logged at the away school too. A keeper who takes the pen loses the book; a
+  book silent ten minutes is replaced by the same side. The settle note is the
+  server's words.
+
+Its proof is db/99 §158; its walk is `smoke-browser-check-book`.
+
+To paste:
+
+- **After db/182** (match_umpire_is, match_umpire_also): the guard refuses
+  without them. db/180 is on main; 181 and 182 are on other branches; the
+  lead sets the order.
+- **As one transaction, outside a match:** the new column takes a short lock
+  on `ball_event_quarantine` (ten-second `lock_timeout`, reset by its last
+  statement); the two new tables' foreign keys take a short lock on `match`,
+  `school` and `app_user` the first time, and the new trigger one on `match`;
+  a paste that timed out is simply run again. Run it as the schema owner; it
+  refuses any other role. No existing row is changed.
+- **Before pasting on production, read the needles:** the three patched
+  bodies (`quarantine_resolve`, `second_account_amend`,
+  `scoring_amendment_decide`) must each hold their needle once; the file
+  refuses otherwise and changes nothing. A body stored with CRLF line ends is
+  matched as well.
+- **After it, a re-paste of db/136 or db/69 must be followed by db/183**: both
+  re-create those functions whole and would silently put the approver back as
+  the decider of a check row and drop `you_kept_a_book`.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists 183.
+- It can be pasted again: `IF NOT EXISTS`, `CREATE OR REPLACE`, the policies
+  dropped and made again, each needle skipped where this file's text stands.
+
+Not pasted yet. Hash: `sha256 8dd969c28d993211d43b8d6af44a825f6dad6274fee7a87af02b01a6da0e3194`.
+<!-- ── end db/183 ── -->
 
 ### 5 · Cloud Run, the first time
 

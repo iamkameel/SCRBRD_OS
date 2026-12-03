@@ -19,6 +19,8 @@ const SUITES = [
   ["pool-errors", "services/api/pool-errors.test.mjs"],
   // TWO_PHONES R5: the pen's book and a second account lined up by legal ball.
   ["second-account", "services/api/write/second-account.test.mjs"],
+  ["check-book", "services/api/write/check-book.test.mjs"],
+  ["check-book-pad", "apps/web/test/check-book.test.mjs"],
   // The scoring proof (Kameel, 12 Nov 2026): invented matches' paper — the
   // balls and the card worked by hand — scored through the pad's event path,
   // folded, and every figure held to the card (test/scorebook/).

@@ -52,6 +52,10 @@ import { SyncBanner, clockOf } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
+// SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
+import { CheckBookSync, checkLine, differences, triggerBetween } from "../lib/checkBook.js";
+import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
+import { CheckBookLine, ConferCard } from "./checkBook.jsx";
 import { TossSheet } from "./toss.jsx";
 import { areaWords } from "./field.js";
 import { deliveryOf } from "./delivery.js";
@@ -150,7 +154,35 @@ async function liveSides(cfg) {
     api("/api/read/players").then((r) => r.rows ?? null, () => null),
     api(`/api/read/match_squad?matchId=${encodeURIComponent(cfg.matchId)}`).then((r) => r.rows ?? null, () => null),
   ]);
-  return sidesFor({ players, squad, teamCode: cfg.teamCode ?? null });
+  const sides = sidesFor({ players, squad, teamCode: cfg.teamCode ?? null });
+  // SECOND_SCORER §9 A3: an end with no side this pad can read takes the
+  // check book's list, where the switch is on for the fixture, so the pen
+  // and the check book pick from one list. Refused (the switch off), the pad
+  // is as it was.
+  if (!sides.away.squad || !sides.home.squad) {
+    const cs = await checkSides(cfg);
+    if (cs?.away.squad && !sides.away.squad) sides.away = cs.away;
+    if (cs?.home.squad && !sides.home.squad) sides.home = cs.home;
+  }
+  return sides;
+}
+
+/**
+ * The check book's sides (SECOND_SCORER §2.3, Kameel Q2): both elevens as
+ * their coaches named them, from the server's one list for both pads
+ * (GET /check-book/sides, logged), in sidesFor()'s shape. An end with no
+ * named side is typed as it comes in. Null with no answer.
+ */
+async function checkSides(cfg) {
+  if (!cfg?.matchId || !signedIn()) return null;
+  try {
+    const r = await checkBookSides(cfg.matchId);
+    const end = (list) => (list?.length ? { squad: list.map((p) => ({ id: p.id, name: p.name, batHand: p.batHand === "L" ? "L" : "R" })),
+      source: "named", team: true, twelfth: null } : { squad: null, source: null, team: false });
+    return { home: end(r?.home), away: end(r?.away) };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -362,7 +394,7 @@ function SyncPill({ sync, storage, onOpenHeld }) {
 // a decided result, never during play (§2.5 step 6).
 // `onWatch(matchId)`: the shell's Match Centre on this match ("Watch the score", redesign slice 13).
 // `backTo`: the words of the way back, the menu's word for where the scorer came from ("Today", "Matches"; slice 12b).
-function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null}={}){
+function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null}={}){
   const homeOnly=padEntry?.homeOnly===true;
   const[screen,setScreen]=useState(homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
   const[match,setMatch]=useState(null);
@@ -496,6 +528,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // A Pilot Match has a server behind it too (its own routes): the outbox
   // opens for it as for a fixture. Never a practice id (pilotMode asks).
   const live = fixtureLive || pilotMode;
+  // SECOND_SCORER (db/183): this pad keeps the match's CHECK BOOK, not its
+  // pen. Its own outbox (lib/checkBook.js), its own saved log (`check-<id>`),
+  // both elevens from the check book's sides read, and no other-phone screen:
+  // it never claims, takes over or hands over. Fixed for the life of the pad.
+  const checkBook = fixtureLive && resume?.cfg?.checkBook === true;
+  const saveIdOf = (id) => (checkBook && id ? `check-${id}` : id);
   // Who opened it: a person, from the Match Centre ("open"), or the session
   // restore after a reload ("restore"), which never takes a match another
   // device has claimed since this one held it (packages/sync attach.mjs).
@@ -662,7 +700,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // say it, never this screen.
   const [heldHere, setHeldHere] = useState(false);
   useEffect(() => { if (padStatus?.attached) setHeldHere(true); }, [padStatus?.attached]);
-  const otherPhone = fixtureLive && screen === "match" && showOtherPhone({ fresh: freshOpen && !heldHere, holder, status: padStatus });
+  const otherPhone = fixtureLive && !checkBook && screen === "match" && showOtherPhone({ fresh: freshOpen && !heldHere, holder, status: padStatus });
   // "Check again": the banner's own Try again (a plain claim, never a take-over), and the read again.
   const checkHolder = async () => {
     setCheckingHolder(true);
@@ -824,6 +862,105 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // no signal there is nowhere else the match exists, so the log goes to disk
   // on every change and is rehydrated on return.
   const [matchId, setMatchId] = useState(null);
+  // ── SECOND_SCORER (db/183): the two books ──────────────────────
+  // Both pads ask, at each over's end on this pad and every 30 seconds
+  // otherwise (db/183 F12), how the books compare over by over (GET
+  // /check-book/overs): the pen's pad while it holds the pen, the check pad
+  // always. Reading only: nothing here writes a ball, and the switch off (or
+  // no check book) leaves the pen's pad saying nothing. The card never opens
+  // by itself and never moves the keys (Kameel, 3 Dec 2026, K3): the line
+  // says so at the over's end, and the card opens on the scorer's tap.
+  const[bookRead,setBookRead]=useState(null);
+  const[confer,setConfer]=useState(null);           // {mode: "over"|"umpires", trigger}
+  const[umpiresDue,setUmpiresDue]=useState(null);   // a wicket or a stoppage since: "dismissal" | "stoppage" | null
+  const[conferBusy,setConferBusy]=useState(null);
+  const[conferError,setConferError]=useState(null);
+  const conferSeenRef=useRef(new Set());
+  const bookOffRef=useRef(0);                        // a refusal: ask again only after a while
+  const bookParty=checkBook?"check":(fixtureLive&&attached?"pen":null);
+  const askBooks=async()=>{
+    if(!bookParty||!matchId||!signedIn()||Date.now()<bookOffRef.current)return;
+    try{const r=await checkBookOvers(matchId);setBookRead(r);bookOffRef.current=0;}
+    catch(e){if(e?.status===403){setBookRead(null);bookOffRef.current=Date.now()+120000;}}
+  };
+  useEffect(()=>{
+    if(!bookParty)return;
+    askBooks();
+    const t=setInterval(askBooks,30000);
+    return()=>clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[bookParty,matchId]);
+  // At an over's end on this pad, ask at once.
+  const overEndsRef=useRef(-1);
+  const legalNow=(innings?.[curIn]?.balls)??0;
+  useEffect(()=>{
+    const done=Math.floor(legalNow/6);
+    if(overEndsRef.current!==-1&&done>overEndsRef.current)askBooks();
+    overEndsRef.current=done;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[legalNow]);
+  const bookDiffs=useMemo(()=>differences(bookRead),[bookRead]);
+  const bookFlagged=!!bookParty&&bookDiffs.some((d)=>d.status==="waived");
+  const bookLine0=bookParty?checkLine(bookRead,{party:bookParty,pending:padStatus?.pending??0,offline:padStatus?.online===false,
+    stopped:checkBook&&padStatus?.halted?padStatus.reason:null}):null;
+  // A wicket or a stoppage since: the flag says to take them to the umpires now.
+  const bookLine=bookLine0&&umpiresDue&&bookLine0.flagged
+    ?{...bookLine0,flagged:`${umpiresDue==="dismissal"?"Wicket":"Play stopped"}: take to the umpires · ${bookLine0.flagged}`}:bookLine0;
+  useEffect(()=>{if(umpiresDue&&!bookFlagged)setUmpiresDue(null);},[umpiresDue,bookFlagged]);
+  // An over waits on this scorer: nobody has said anything of it, or the
+  // other scorer has said settled and this one has not (F6).
+  const otherParty=bookParty==="pen"?"check":"pen";
+  const waitsOnMe=(d)=>d.status==="open"||(d.status==="waived"&&d.flag?.[otherParty]==="settled"&&d.flag?.[bookParty]!=="settled");
+  // An over's card shows it while it waits on this scorer: his own word, or
+  // the books coming to agree, closes it at the next look.
+  const conferDiffs=!confer?[]:confer.mode==="umpires"?bookDiffs.filter((d)=>d.status==="waived")
+    :bookDiffs.filter((d)=>d.key===confer.key&&waitsOnMe(d));
+  useEffect(()=>{if(confer&&!conferDiffs.length&&!conferBusy)setConfer(null);},[confer,conferDiffs.length,conferBusy]);
+  const openUmpires=(trigger)=>{if(bookDiffs.some((d)=>d.status==="waived"))setConfer({mode:"umpires",trigger});};
+  const openConfer=()=>{
+    const open=bookDiffs.find(waitsOnMe);
+    if(open)setConfer({mode:"over",trigger:"over_end",key:open.key});else openUmpires(umpiresDue??"over_end");
+  };
+  // A wicket or play stopped on this pad brings the waived ones up again.
+  const trigSeenRef=useRef(null);
+  useEffect(()=>{
+    const now=events?.[curIn]??[];
+    const before=trigSeenRef.current;
+    trigSeenRef.current=now;
+    if(!before||!bookFlagged)return;
+    const t=triggerBetween(before,now);
+    if(t)setUmpiresDue(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[events,curIn]);
+  const settleDiff=async(d,outcome)=>{
+    if(!confer)return;
+    setConferBusy(d.key);setConferError(null);
+    const trigger=confer.mode==="umpires"?confer.trigger:"over_end";
+    try{
+      // The note is the server's words, from the outcome and the moment (F13).
+      const r=await settleOver(matchId,{innings:d.innings,over:d.over,outcome,trigger});
+      if(!r?.ok)throw new Error(r?.reason??"not_recorded");
+      conferSeenRef.current.add(`over:${d.key}`);
+      await askBooks();
+      if(confer.mode==="over"||conferDiffs.length<=1)setConfer(null);
+    }catch(e){setConferError(e?.message??"not_recorded");}
+    finally{setConferBusy(null);}
+  };
+  // The other-phone screen's way in (C2): may this scorer keep the check book?
+  const[checkMay,setCheckMay]=useState(null);
+  const[keepError,setKeepError]=useState(null);
+  useEffect(()=>{
+    if(!otherPhone||!matchId||!signedIn())return;
+    let gone=false;
+    checkBookState(matchId).then((r)=>{if(!gone)setCheckMay(r?.may??null);},()=>{});
+    return()=>{gone=true;};
+  },[otherPhone,matchId]);
+  const keepCheckBook=async()=>{
+    setKeepError(null);
+    try{const r=await openCheckBook(matchId);if(r?.ok)onKeepCheckBook?.();else setKeepError(r?.reason??"not_permitted");}
+    catch(e){setKeepError(e?.code??"unreachable");}
+  };
+  // ── end SECOND_SCORER ──
   // What the fixture asked the pad to declare at the toss (db/170): the
   // list's answer when the pad opened, then each fresh read of the row.
   const askedRef = useRef(resume?.cfg?.captureProfile ?? null);
@@ -852,7 +989,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       if(resume.cfg.startsAt)scoringCtxRef.current={...scoringCtxRef.current,startsAt:resume.cfg.startsAt};
       if(resume.cfg.format)scoringCtxRef.current={...scoringCtxRef.current,format:resume.cfg.format};
 
-      const saved = id ? await loadMatch(id) : null;
+      const saved = id ? await loadMatch(saveIdOf(id)) : null;
       if (cancelled) return;
       // The match's playing conditions (SCRBRD-114): what this device saved
       // with the log, then what the server says now, before the log is set,
@@ -873,7 +1010,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         // Where each end's side came from, as saved; a log saved before it
         // was kept asks the server, when there is one to ask.
         if (saved.sides) setSideSource(saved.sides);
-        else if (fixtureLive) learnSides(resume.cfg, () => cancelled);
+        else if (fixtureLive && !checkBook) learnSides(resume.cfg, () => cancelled);
         setEvents(saved.events);
         setCurIn(saved.curIn ?? 0);
         setSaveState({ kind: await storageKind(), restored: true, savedAt: saved.savedAt ?? null });
@@ -890,9 +1027,11 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         // holds nothing of this match learns before any toss sheet is drawn.
         // Both answered before the log is set, so nothing between setting the
         // log and the end of the opening waits on the network.
-        const [server, h] = fixtureLive ? await Promise.all([liveLog(resume.cfg), readHolder(id)]) : [null, null];
+        // A check book never takes the server's log: it is a book of its
+        // own from ball one (SECOND_SCORER §3.1), so it is compared, not copied.
+        const [server, h] = fixtureLive && !checkBook ? await Promise.all([liveLog(resume.cfg), readHolder(id)]) : [null, null];
         if (cancelled) return;
-        if (fixtureLive) { setHolder(h); setFreshOpen(true); }
+        if (fixtureLive && !checkBook) { setHolder(h); setFreshOpen(true); }
         if (server?.length) {
           for (const e of server) if (e?.id) { serverKnownRef.current.add(e.id); adoptedRef.current.push(e.id); }
           const log = padLogFrom(server);
@@ -917,7 +1056,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           // Each end's squad is the side its coach named, where there is one
           // (scorer/side.js): the pad scores who the safeguarding checks let
           // onto the sheet, not the whole roster around them.
-          const [sides, row] = await Promise.all([liveSides(resume.cfg), liveFixtureRow(resume.cfg)]);
+          const [sides, row] = await Promise.all([checkBook ? checkSides(resume.cfg) : liveSides(resume.cfg), liveFixtureRow(resume.cfg)]);
           if (cancelled) return;
           const toss = tossFromRow(row);
           // What the fixture asks, from the row just read, not the list the
@@ -996,6 +1135,21 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   useEffect(() => {
     if (!matchId || !live) return;
     let stopped = false;
+    // The check book's outbox (SECOND_SCORER §6.3): the one engine in its
+    // check mode. None of the pen's doors below are opened.
+    if (checkBook) {
+      const cb = new CheckBookSync({ matchId, userId: profile()?.user?.id, onStatus: (st) => { if (!stopped) setPadStatus(st); } });
+      syncRef.current = cb;
+      (async () => {
+        const engine = await cb.open();
+        if (stopped || !engine) return;
+        await hydration.current.promise;
+        if (stopped) return;
+        setOutboxReady((n) => n + 1);
+        engine.sync().catch(() => {});
+      })();
+      return () => { stopped = true; cb.stop(); if (syncRef.current === cb) syncRef.current = null; };
+    }
     // A Pilot Match's parts (lib/sync.js PilotMode): the roster its events are
     // mapped by, and where it stands with the server, from its record.
     const id0 = matchId;
@@ -1066,7 +1220,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     };
     // `live` and `intent` come from `resume`, which is fixed for the life of
     // the pad (App.jsx keys it by match); listed so the rule has nothing to say.
-  }, [matchId, live, intent, pilotMode]);
+  }, [matchId, live, intent, pilotMode, checkBook]);
 
   // Persist on every change to the log. Skipped until hydration has finished,
   // or the empty initial state would overwrite the very log being restored.
@@ -1092,11 +1246,11 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         ...(sideSourceRef.current ? { sides: sideSourceRef.current } : {}) };
       // A Pilot Match whose names have gone (§7.2) is saved with none, whatever
       // this pad holds: no save writes a typed name back (review B1).
-      const ok = await saveMatch(matchId, isPilotId(matchId) ? scrubPurgedLog(await loadPilot(matchId), snapshot) : snapshot);
+      const ok = await saveMatch(checkBook ? `check-${matchId}` : matchId, isPilotId(matchId) ? scrubPurgedLog(await loadPilot(matchId), snapshot) : snapshot);
       if (!cancelled && ok) setSaveState(s => ({ ...s, savedAt: Date.now() }));
     })();
     return () => { cancelled = true; };
-  }, [events, curIn, matchId, outboxCleared]);
+  }, [events, curIn, matchId, outboxCleared, checkBook]);
 
   // ── A finished match's outbox goes (SCRBRD-079) ─────────
   // Once the match is over on the pad — the second innings closed — or the
@@ -2797,7 +2951,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const pairs=superOversOf(innings);
     // Redesign slice 4 (Flow D): on a fixture, the scorer's end or the coach's
     // Confirm the result. Worked out once, so the one primary is the panel's.
-    const fixtureEnd=live&&matchId&&!practiceMode&&offer.state!=="available";
+    // A check book finishes nothing: the match is the pen's (SECOND_SCORER §2.4).
+    const fixtureEnd=live&&!checkBook&&matchId&&!practiceMode&&offer.state!=="available";
     const finishAs=fixtureEnd?finishOffer(match?.schoolId,match?.teamCode):null;
     const gateBack=finishAs&&finishAs!=="finish"&&onExit?onExit:null;
     // The balls that stand on this pad's log (a ball taken back by undo is voided, not counted).
@@ -2911,7 +3066,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onCheck={checkHolder} checking={checkingHolder}
         // A lapsed hold (Kameel, 25 Nov 2026): the banner's own confirmed take-over and the server's last ball, unchanged.
         lastAt={clockOf(padStatus?.heldElsewhere?.at)}
-        onTakeOver={padStatus?.reason==="held_elsewhere"?()=>syncRef.current?.attach("takeover"):null}/>
+        onTakeOver={padStatus?.reason==="held_elsewhere"?()=>syncRef.current?.attach("takeover"):null}
+        // SECOND_SCORER C2: another phone holds the pen, and this scorer may keep the check book.
+        onKeepCheckBook={checkMay&&onKeepCheckBook?keepCheckBook:null} keepError={keepError}/>
     </>
   );
 
@@ -3004,6 +3161,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                   <MenuItem testid="pad-play-stopped" label="Play stopped" hint="Rain, bad light or a wet ground. No ball until play resumes."
                     onClick={()=>{close();setModal("stop");}}/>
                 )}
+                {/* SECOND_SCORER (Kameel, 23:25): drinks brings the differences
+                    left for the umpires up on this pad. It writes no event. */}
+                {bookFlagged&&(
+                  <MenuItem testid="pad-drinks" label="Drinks: the differences for the umpires"
+                    hint="The overs the two books still differ on, to settle with the umpires. Scoring carries on."
+                    onClick={()=>{close();openUmpires("drinks");}}/>
+                )}
                 {stopped&&(
                   <MenuItem testid="pad-play-resume" label="Resume play" hint="With the umpires' overs, and in the chase their target."
                     onClick={()=>{close();setModal("resume");}}/>
@@ -3083,6 +3247,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 <PenStandsLine count={padStatus.secondAccount} onOpen={()=>setModal("penStands")}/>
               )}
             </div>
+            {/* SECOND_SCORER: the two books, at each over's end. One row of
+                fixed height, whatever it says, so the keys never move. */}
+            {bookLine&&<CheckBookLine line={bookLine} onOpen={()=>openConfer()} onFlagged={()=>openUmpires(umpiresDue??"over_end")}/>}
+            {/* The confer card: on the scorer's tap only, a sheet over the
+                foot of the screen, never in the flow (K3): nothing moves
+                under a finger; "Later" puts it away. */}
+            {!modal&&confer&&<ConferCard mode={confer.mode} diffs={conferDiffs} busy={conferBusy} error={conferError}
+              onSettled={(d)=>settleDiff(d,"settled")} onWaive={(d)=>settleDiff(d,"waived")}
+              onLater={()=>{for(const d of conferDiffs)conferSeenRef.current.add(`${confer.mode}:${d.key}`);setConfer(null);}}/>}
             {/* The match's playing conditions, in words (SCRBRD-114): the
                 version, the free hit, the innings cap, and the bowler on
                 against it. Words only: nothing is refused (D1). */}
@@ -3107,7 +3280,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 competes. */}
             {/* On the score tab, a closed match with nothing left to send is
                 said beside the keys (PadClosed), once, not twice. */}
-            {live&&!modal&&!(closed&&activeTab==="score"&&!(padStatus?.pendingList?.length))&&<SyncBanner status={padStatus} match={match} asideCount={asideCount} extra={bannerExtra}
+            {live&&!checkBook&&!modal&&!(closed&&activeTab==="score"&&!(padStatus?.pendingList?.length))&&<SyncBanner status={padStatus} match={match} asideCount={asideCount} extra={bannerExtra}
               onSignIn={onSignIn&&padStatus?.online?onSignIn:null}
               onRetry={()=>syncRef.current?.attach("open")}
               onScoreHere={()=>syncRef.current?.attach("open")}

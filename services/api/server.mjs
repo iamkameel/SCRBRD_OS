@@ -82,6 +82,7 @@ import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/rea
 import { importRoutes } from "./io/import-api.mjs";
 import { eventRoutes, amendmentRoutes, quarantineRoutes, correctionRoutes, squadRoutes, tossRoutes, conditionsRoutes, officialRoutes, availabilityRoutes, transportRoutes } from "./write/events-api.mjs";
 import { secondAccountRoutes } from "./write/second-account.mjs";
+import { checkBookRoutes, checkBookBatch, appendCheckEvents } from "./write/check-book-api.mjs";
 import { scoutingRoutes, featureRoutes, drsRoutes, broadcastRoutes, sponsorRoutes, moduleAdminRoutes } from "./write/scouting-api.mjs";
 import { assessmentRoutes, accessRequestRoutes, developmentNoteRoutes, guardianLinkRoutes, developmentCorrectionRoutes } from "./write/assessment-api.mjs";
 import { guardianEndingRoutes } from "./write/guardian-ending-api.mjs";
@@ -484,6 +485,29 @@ const quarantine = quarantineRoutes({ pool, secret: SECRET, onChange: (note) => 
 // TWO_PHONES slice 2: a second account lined up against the pen's book, and
 // its three decisions (pen stands, in bulk; the other phone was right).
 const secondAccount = secondAccountRoutes({ pool, secret: SECRET });
+// SECOND_SCORER (db/183): the check book. Its batches are told apart at the
+// events route's door, before anything of the pen's path runs: a batch with
+// no event marked `book: "check"` goes to events.append exactly as before.
+const checkBook = checkBookRoutes({ pool, secret: SECRET });
+/** @type {import("./api-types.mjs").IdHandler} */
+const appendEventsOrCheck = async (req, res) => {
+  let check;
+  try { check = checkBookBatch(req.body?.events); }
+  catch (/** @type {any} */ e) { return res.status(e.status || 400).json({ error: e.message }); }
+  // db/183 F4: 'check:' is the check book's own key space; the pen's book
+  // never sends one.
+  if (!check) {
+    if (Array.isArray(req.body?.events) && req.body.events.some((/** @type {any} */ ev) => typeof ev?.idempotencyKey === "string" && ev.idempotencyKey.startsWith("check:")))
+      return res.status(400).json({ error: "bad_key" });
+    return events.append(req, res);
+  }
+  try {
+    res.json(await appendCheckEvents(pool, SECRET, req.headers?.authorization, req.params.id, req.body.events));
+  } catch (/** @type {any} */ e) {
+    if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
+    res.status(e.status || 500).json({ error: e.status ? e.message : (e.code || "error") });
+  }
+};
 // GA-I36 N1: the corrections waiting on a match, and across the reader's matches.
 const corrections = correctionRoutes({ pool, secret: SECRET });
 const guard   = guardianLinkRoutes({ pool, secret: SECRET });
@@ -711,7 +735,7 @@ const MATCH_ROUTES = [
   [/^\/api\/matches\/([^/]+)\/session\/force-release$/,      "POST", session.forceRelease],
   // db/171: the holder puts the pen down, from the scorer's end screen.
   [/^\/api\/matches\/([^/]+)\/session\/release$/,            "POST", session.release],
-  [/^\/api\/matches\/([^/]+)\/events$/,             "POST", events.append],
+  [/^\/api\/matches\/([^/]+)\/events$/,             "POST", appendEventsOrCheck],
   [/^\/api\/matches\/([^/]+)\/events$/,             "GET",  events.list],
   [/^\/api\/matches\/([^/]+)\/amendments$/,        "POST", amend.request],
   // The way out of quarantine: list what is waiting, then accept or reject.
@@ -719,6 +743,13 @@ const MATCH_ROUTES = [
   // TWO_PHONES slice 2 (db/136): the second account beside the pen's book,
   // gated as the quarantine's door is (scoring.amend.approve over the match).
   [/^\/api\/matches\/([^/]+)\/second-account$/,                     "GET",  secondAccount.read],
+  // SECOND_SCORER (db/183): the check book — open, close, the sides, the overs, settling.
+  [/^\/api\/matches\/([^/]+)\/check-book$/,                         "GET",  checkBook.state],
+  [/^\/api\/matches\/([^/]+)\/check-book\/open$/,                    "POST", checkBook.open],
+  [/^\/api\/matches\/([^/]+)\/check-book\/close$/,                   "POST", checkBook.close],
+  [/^\/api\/matches\/([^/]+)\/check-book\/sides$/,                   "GET",  checkBook.sides],
+  [/^\/api\/matches\/([^/]+)\/check-book\/overs$/,                   "GET",  checkBook.overs],
+  [/^\/api\/matches\/([^/]+)\/check-book\/settle$/,                  "POST", checkBook.settle],
   [/^\/api\/matches\/([^/]+)\/second-account\/pen-stands$/,          "POST", secondAccount.penStands],
   [/^\/api\/matches\/([^/]+)\/second-account\/other-phone-right$/,   "POST", secondAccount.otherPhoneRight],
   // GA-I36 N1: the amendments and held balls on a match, under their own policies.
@@ -1566,6 +1597,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [events.list,               { resource: "match_events",        subject: "match" }],
   [quarantine.list,           { resource: "match_quarantine",    subject: "match" }],
   [secondAccount.read,        { resource: "match_second_account", subject: "match" }],
+  // SECOND_SCORER (db/183): both elevens (names), and the two books compared.
+  [checkBook.sides,           { resource: "match_check_book_sides", subject: "match" }],
+  [checkBook.overs,           { resource: "match_check_book_overs", subject: "match" }],
   [corrections.forMatch,      { resource: "match_corrections",   subject: "match" }],
   [corrections.open,          { resource: "corrections" }],
   [publication.read,          { resource: "match_publication",   subject: "match" }],
@@ -1607,6 +1641,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
 const NOT_PLATFORM_LOGGED = new Set([
   // The caller's own claim state: his own account, not a child he reads.
   pupilClaims.state,
+  // The check book's state (db/183): may I, is one open; no child.
+  checkBook.state,
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,

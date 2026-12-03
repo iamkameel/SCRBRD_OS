@@ -66,6 +66,7 @@ const kToss = "toss:pending";
  * @property {number} [seq]           server sequence, once acked
  * @property {string} [reason]        why the server quarantined, refused or conflicted it
  * @property {"conflict"|"refused"} [state]  set on a held event
+ * @property {"check"} [book]         a check book's event (SECOND_SCORER, db/183); absent on the pen's
  *
  * What the server says about a batch.
  * @typedef {object} TransportResult
@@ -74,6 +75,7 @@ const kToss = "toss:pending";
  * @property {{idempotencyKey: string, reason: string}[]} [quarantined]
  * @property {{idempotencyKey: string, seq: number|null, reason?: string}[]} [conflicts]  same key, different body (db/36)
  * @property {{idempotencyKey: string, reason: string}[]} [refused]   the Laws refused it; nothing written
+ * @property {{idempotencyKey: string}[]} [checkBook]   a check book's event, held beside the log (db/183)
  *
  * @typedef {(matchId: string, batch: OutboxEvent[]) => Promise<TransportResult>} Transport
  *
@@ -121,15 +123,27 @@ export class SyncEngine {
    * @param {(status: OutboxStatus) => void} [options.onChange]
    * @param {() => Promise<GateAnswer>} [options.gate]   asked before every flush: may this device send now
    * @param {(toss: PendingToss) => Promise<TossAnswer>} [options.settleToss]  puts a pending toss on the server, or says why not
+   * @param {"check"} [options.book]  a CHECK BOOK (SECOND_SCORER, db/183): see below
    */
   constructor({ matchId, deviceId, scorerId, epoch, innings = 0,
                 storage, transport, isOnline = () => true, now = () => Date.now(), onChange,
-                gate, settleToss }) {
+                gate, settleToss, book }) {
     this.matchId = matchId; this.deviceId = deviceId; this.scorerId = scorerId;
+    /**
+     * A check book (SECOND_SCORER §6.3): a second scorer's book of every
+     * ball, never the match's. It holds no token and never claims, attaches
+     * or hands over: it sends from the start, every event marked
+     * `book: "check"` under generation 0, and the server holds each beside
+     * the log (its `checkBook` answer, settled as delivered). It sends no
+     * toss. Everything else — the outbox on disk, the keys, retries, offline,
+     * held events — is this one engine. Without `book`, nothing here is read
+     * and the engine is the pen's, byte for byte.
+     */
+    this.check = book === "check";
     /** Whether this device holds the token and may send. */
-    this.attached = epoch != null;
+    this.attached = this.check || epoch != null;
     /** The generation new events are stamped with: the token held, or (unattached) the last one held. */
-    this.epoch = epoch ?? 0;
+    this.epoch = this.check ? 0 : (epoch ?? 0);
     /** @type {number|null} the generation this device last held for this match, from disk */
     this.heldEpoch = null;
     this.innings = innings;
@@ -498,6 +512,8 @@ export class SyncEngine {
       // them, and is unique per device, epoch and position.
       idempotencyKey: payload?.id ?? `${this.deviceId}:${this.epoch}:${this.clientSeq}`,
       payload,
+      // The check book's mark, which the events route reads first (db/183).
+      ...(this.check ? { book: /** @type {"check"} */ ("check") } : {}),
     };
     // Durability barrier: on disk before we consider it recorded.
     await this.storage.put(kEvt(this.clientSeq), JSON.stringify(ev));
@@ -569,6 +585,8 @@ export class SyncEngine {
       //    already had differently must not be written over in silence. How
       //    that is judged is the caller's (settleToss); that nothing follows
       //    an unsettled toss is this.
+      // A check book sends no toss: the pen's is the match's (SECOND_SCORER §6.3).
+      if (this.toss && this.check) { await this.storage.delete(kToss); this.toss = null; }
       if (this.toss) {
         const t = this.settleToss ? await this.settleToss(this.toss) : { settled: false, reason: "toss_unsent" };
         if (!t.settled) {
@@ -664,6 +682,8 @@ export class SyncEngine {
       const settled = new Map();
       for (const a of res.accepted || [])   settled.set(a.idempotencyKey, { state: "acked", seq: a.seq });
       for (const d of res.duplicates || []) settled.set(d.idempotencyKey, { state: "acked", seq: d.seq });
+      // A check book's balls, held beside the log (db/183): delivered, with no seq.
+      for (const c of res.checkBook || []) settled.set(c.idempotencyKey, { state: "acked", seq: undefined });
       for (const qd of res.quarantined || []) settled.set(qd.idempotencyKey, { state: "rejected", reason: qd.reason });
       // Nothing was written for these. Treating either as acked would tell
       // the scorer the ball is on the server when it is not — the silent
