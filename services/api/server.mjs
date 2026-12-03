@@ -307,11 +307,22 @@ if (!DEV && process.env.PUBLIC_NAME_INITIALS === "on") {
 // decision: K6). db/179
 // starts it "on", so a deploy changes nothing until somebody switches it in
 // the app; switching needs no restart.
+// The switch is read on a connection of its own (one), so a busy
+// match day's queue on the shared pool cannot hold the switch's read past its
+// two seconds and turn every public page "unavailable" while the database is
+// only busy, not down (PLATFORM_CONTROLS §4.4, K6).
+// A connection dropped by the database (a restart, a failover, a pooler
+// closing idle sessions) is an 'error' on the pool: logged, never a crash.
+// A read that cannot connect or answer in two seconds gives the connection
+// back, so later reads do not queue behind it.
+const switchPool = PUBLIC_ON ? new pg.Pool({ connectionString: DATABASE_URL, max: 1, allowExitOnIdle: true,
+                                             connectionTimeoutMillis: 2000, statement_timeout: 2000 }) : null;
+switchPool?.on("error", (e) => console.error("public switch pool:", safeErr(e)));
 const publicSite = publicPages({
   pool, enabled: PUBLIC_ON, secret: PUBLIC_SECRET, initials: PUBLIC_INITIALS,
   trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0),
   listenUrl: PUBLIC_ON ? DATABASE_URL : null,
-  inApp: () => readPlatformPublicOn(pool),
+  inApp: () => readPlatformPublicOn(switchPool ?? pool),
 });
 
 // ── Tiny Express-shaped adapter ──────────────────────────────────

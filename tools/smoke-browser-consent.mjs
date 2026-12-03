@@ -232,7 +232,9 @@ try {
   // API walk does.
   await q(`delete from feature_grant where key = 'workload_monitoring' and school_id = $1`, [HIL]);
   await q(`insert into feature_grant (key, school_id, granted, note) values ('workload_monitoring', $1, true, 'smoke-browser-consent')`, [HIL]);
-  const moduleOn  = (on) => q(`update feature_grant set granted = $2 where key = 'workload_monitoring' and school_id = $1`, [HIL, on]);
+  // Each change says why afresh (db/181: never the last change's reason).
+  const moduleOn  = (on) => q(`update feature_grant set granted = $2, note = 'smoke-browser-consent: ' || clock_timestamp()::text
+                                where key = 'workload_monitoring' and school_id = $1`, [HIL, on]);
   const resetPillay = () => q(`delete from health_monitoring_consent where player_id = $1`, [PILLAY]);
   await resetPillay();
 

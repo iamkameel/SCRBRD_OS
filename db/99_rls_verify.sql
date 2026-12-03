@@ -628,7 +628,7 @@ BEGIN
           '22222222-2222-2222-2222-222222222222', '1XI', 'Westville Boys'' High', now() + make_interval(days => p_days),
           'cricket', 'T20', 20, 'scheduled')
   RETURNING id INTO v_id;
-  UPDATE feature_flag SET enabled = true, locked = false WHERE key = 'opposition';
+  UPDATE feature_flag SET enabled = true, locked = false, reason = 'verify: opposition on for its window' WHERE key = 'opposition';
   DELETE FROM feature_suppression WHERE key = 'opposition';
   DELETE FROM feature_grant WHERE key = 'opposition';
   RETURN v_id;
@@ -1449,8 +1449,8 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- The module switch for Hilton, as the platform would grant it.
 CREATE OR REPLACE FUNCTION _v60_grant(p_on boolean) RETURNS void AS $$
   INSERT INTO feature_grant (key, school_id, granted, note)
-  VALUES ('workload_monitoring', '11111111-1111-1111-1111-111111111111', p_on, 'verify db/60')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted;
+  VALUES ('workload_monitoring', '11111111-1111-1111-1111-111111111111', p_on, 'verify db/60' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note;
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- health_consent_live() and health_retention_due() are the database's own in
@@ -1785,8 +1785,8 @@ DECLARE
   WES uuid := '22222222-2222-2222-2222-222222222222';
   ids jsonb := '{}'; m uuid; r record;
 BEGIN
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 063')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = true;
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 063: on')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
   FOR r IN SELECT * FROM (VALUES ('m', HIL), ('m2', HIL), ('m3', HIL), ('mw', WES)) AS v(k, s) LOOP
     INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
     VALUES (r.s, '1XI', 'Verify 063 ' || r.k, now() - interval '2 days', 'cricket', 'T20', 20, 'scheduled')
@@ -1890,8 +1890,8 @@ $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _seed_66() RETURNS jsonb AS $$
 DECLARE HIL uuid := '11111111-1111-1111-1111-111111111111'; ids jsonb := '{}'; m uuid; k text;
 BEGIN
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 066')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = true;
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_import', HIL, true, 'verify 066: on')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
   DELETE FROM feature_grant WHERE key = 'scorebook_reader';
   FOREACH k IN ARRAY ARRAY['m', 'm2'] LOOP
     INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
@@ -1904,11 +1904,12 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- The platform's grant of the reader to one school, or its revocation; and
 -- the platform-wide default, on or off.
 CREATE OR REPLACE FUNCTION _grant_66(p_school uuid, p_on boolean) RETURNS void AS $$
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_reader', p_school, p_on, 'verify 066')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = p_on
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('scorebook_reader', p_school, p_on, 'verify 066' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = p_on, note = excluded.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _default_66(p_on boolean) RETURNS void AS $$
-  UPDATE feature_flag SET enabled = p_on, locked = p_on WHERE key = 'scorebook_reader'
+  UPDATE feature_flag SET enabled = p_on, locked = p_on,
+         reason = 'verify 066: the default' || CASE WHEN p_on THEN ': on' ELSE ': off' END WHERE key = 'scorebook_reader'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A read begun ten minutes ago (a crashed API).
 CREATE OR REPLACE FUNCTION _stale_66(p_import uuid) RETURNS void AS $$
@@ -1932,8 +1933,8 @@ CREATE OR REPLACE FUNCTION _seed_64() RETURNS uuid AS $$
 DECLARE m uuid;
 BEGIN
   INSERT INTO feature_grant (key, school_id, granted, note)
-  VALUES ('scorebook_import', '11111111-1111-1111-1111-111111111111', true, 'verify 064')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = true;
+  VALUES ('scorebook_import', '11111111-1111-1111-1111-111111111111', true, 'verify 064: on')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
   INSERT INTO player (id, school_id, team_code, full_name, born) VALUES
     ('aaaaaaaa-0000-0000-0000-0000000064a0', '11111111-1111-1111-1111-111111111111', '1XI', 'Verify 064 Batter', '2009-02-01'),
     ('aaaaaaaa-0000-0000-0000-0000000064b0', '11111111-1111-1111-1111-111111111111', '1XI', 'Verify 064 Bowler', '2009-02-01')
@@ -2428,8 +2429,8 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- The platform's key, for one school: granted or taken back.
 CREATE OR REPLACE FUNCTION _v70_grant(p_school uuid, p_on boolean) RETURNS void AS $$
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/70')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/70' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- db/70's link triggers are deferred, as db/62's are; fire them here.
@@ -3323,8 +3324,8 @@ CREATE OR REPLACE FUNCTION _v76_logged(p_resource text, p_offer uuid, p_person u
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The platform's key for one school, granted.
 CREATE OR REPLACE FUNCTION _v76_grant(p_school uuid, p_on boolean) RETURNS void AS $$
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/76')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('lift_club', p_school, p_on, 'verify db/76' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- An offer's meeting moved, as the owner (the clock moved under it, for the watch).
 CREATE OR REPLACE FUNCTION _v76_meet(p_offer uuid, p_at timestamptz) RETURNS void AS $$
@@ -13408,8 +13409,8 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- one (db/08): it must move nothing, because the switch is the platform's.
 CREATE OR REPLACE FUNCTION _v155_grant(p_on boolean) RETURNS void AS $$
   INSERT INTO feature_grant (key, school_id, granted, note)
-  VALUES ('public_name_surfaces', '11111111-1111-1111-1111-111111111111', p_on, 'Verify 155: a school grant')
-  ON CONFLICT (key, school_id) DO UPDATE SET granted = EXCLUDED.granted
+  VALUES ('public_name_surfaces', '11111111-1111-1111-1111-111111111111', p_on, 'Verify 155: a school grant' || CASE WHEN p_on THEN ': on' ELSE ': off' END)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = EXCLUDED.granted, note = EXCLUDED.note
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A pupil's own link replaced: the old one revoked on p_on, a new one
@@ -13527,7 +13528,8 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 -- The switch, as the platform's door would set it.
 CREATE OR REPLACE FUNCTION _v155_switch(p_on boolean) RETURNS void AS $$
-  UPDATE feature_flag SET enabled = p_on, changed_at = now() WHERE key = 'public_name_surfaces'
+  UPDATE feature_flag SET enabled = p_on, changed_at = now(),
+         reason = 'verify: db/155''s check moved the switch' || CASE WHEN p_on THEN ': on' ELSE ': off' END WHERE key = 'public_name_surfaces'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A record written past the door, as the owner: the CHECK and the index
@@ -13615,7 +13617,8 @@ CREATE OR REPLACE FUNCTION _v156_drs_platform(p_on boolean) RETURNS boolean AS $
 DECLARE v_was boolean;
 BEGIN
   SELECT enabled INTO v_was FROM feature_flag WHERE key = 'drs_review';
-  UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now()
+  UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now(),
+         reason = 'verify: section 134 moved the review switch' || CASE WHEN p_on THEN ': on' ELSE ': off' END
    WHERE key = 'drs_review';
   RETURN v_was;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -13627,7 +13630,7 @@ BEGIN
   SELECT enabled INTO v_was FROM feature_flag WHERE key = p_key;
   -- db/178: every change says why; a flag the seed left without a reason is given one.
   UPDATE feature_flag SET enabled = p_on, changed_by = '88888888-0000-0000-0000-000000000014', changed_at = now(),
-         reason = CASE WHEN length(btrim(coalesce(reason, ''))) >= 10 THEN reason ELSE 'verify: section 134 moved the switch' END
+         reason = 'verify: section 134 moved the switch' || CASE WHEN p_on THEN ': on' ELSE ': off' END
    WHERE key = p_key;
   RETURN v_was;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -13638,8 +13641,8 @@ BEGIN
   IF p_granted IS NULL THEN
     DELETE FROM feature_grant WHERE key = p_key AND school_id = p_school;
   ELSE
-    INSERT INTO feature_grant (key, school_id, granted, note) VALUES (p_key, p_school, p_granted, 'db/99 section 134')
-    ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted;
+    INSERT INTO feature_grant (key, school_id, granted, note) VALUES (p_key, p_school, p_granted, 'db/99 section 134' || CASE WHEN p_granted THEN ': on' ELSE ': off' END)
+    ON CONFLICT (key, school_id) DO UPDATE SET granted = excluded.granted, note = excluded.note;
   END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Facts about rows, past RLS: the section asks the table, not the reader.
@@ -18532,7 +18535,7 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The platform default turned on, as the owner (the switch must ignore it).
 CREATE OR REPLACE FUNCTION _v174_default(p_on boolean) RETURNS void AS $$
-  UPDATE feature_flag SET enabled = p_on WHERE key = 'family_list_links'
+  UPDATE feature_flag SET enabled = p_on, reason = 'verify: db/174''s check moved the default' || CASE WHEN p_on THEN ': on' ELSE ': off' END WHERE key = 'family_list_links'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A row, past row security: "state:outcome:reason" (state as the office reads it).
 CREATE OR REPLACE FUNCTION _v174_row(p_row uuid) RETURNS text AS $$
@@ -22873,6 +22876,296 @@ BEGIN
   PERFORM set_config('app.user_id', '', true);
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- └── db/180 (section 155) ─────────────────────────────────────────────
+
+-- ┌── db/181 (section 156): platform controls, the follow-ups ──────────
+-- Helpers, as the owner (staging past row security, reading facts back).
+-- The case and _v181_try are invokers, so what they prove is the
+-- application's.
+
+-- One statement as the owner: 'ok n' (rows), or its SQLSTATE.
+CREATE OR REPLACE FUNCTION _v181_owner(p_sql text) RETURNS text AS $$
+DECLARE n bigint;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN 'ok ' || n;
+EXCEPTION WHEN OTHERS THEN
+  RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- One statement as the caller: 'ok n' (rows), or its SQLSTATE.
+CREATE OR REPLACE FUNCTION _v181_try(p_sql text) RETURNS text AS $$
+DECLARE n bigint;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN 'ok ' || n;
+EXCEPTION WHEN OTHERS THEN
+  RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- §156's people, one role each; p_school NULL for a platform role.
+CREATE OR REPLACE FUNCTION _v181_person(p_tag text, p_role text, p_school uuid, p_team text) RETURNS uuid AS $$
+DECLARE v_u uuid;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role)
+  VALUES (p_school, 'v181.' || p_tag || '@example.invalid', 'V181 ' || p_tag, p_role)
+  RETURNING id INTO v_u;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (v_u, p_role, p_school, p_team);
+  RETURN v_u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A person whose one role at a school is for one fixture of it.
+CREATE OR REPLACE FUNCTION _v181_person_fixture(p_tag text, p_role text, p_school uuid) RETURNS uuid AS $$
+DECLARE v_u uuid;
+BEGIN
+  v_u := _v181_person(p_tag, p_role, p_school, NULL);
+  UPDATE role_assignment SET fixture_id = (SELECT m.id FROM match m WHERE m.school_id = p_school ORDER BY m.starts_at DESC, m.id LIMIT 1)
+   WHERE person_id = v_u;
+  IF NOT EXISTS (SELECT 1 FROM role_assignment WHERE person_id = v_u AND fixture_id IS NOT NULL) THEN
+    RAISE EXCEPTION '§156: no fixture at % to narrow a role to', p_school;
+  END IF;
+  RETURN v_u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The log's rows about one key, past row security: how many.
+CREATE OR REPLACE FUNCTION _v181_logged(p_key text) RETURNS bigint AS $$
+  SELECT count(*) FROM control_change WHERE key = p_key
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The log's rows recording a delete of one key, past row security:
+-- reason|changed_by, in the reasons' order (one transaction: one changed_at).
+CREATE OR REPLACE FUNCTION _v181_deleted(p_key text) RETURNS text AS $$
+  SELECT string_agg(c.reason || '|' || coalesce(c.changed_by::text, '-'), ' ; ' ORDER BY c.reason)
+    FROM control_change c WHERE c.key = p_key AND c.after IS NULL AND c.before IS NOT NULL
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A flag's changed_by, past row security.
+CREATE OR REPLACE FUNCTION _v181_flag_by(p_key text) RETURNS uuid AS $$
+  SELECT changed_by FROM feature_flag WHERE key = p_key
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A grant's two lapse notices for one end date, at that school, live now.
+CREATE OR REPLACE FUNCTION _v181_live_lapse(p_key text, p_school uuid, p_until date) RETURNS bigint AS $$
+  SELECT count(*) FROM notification x
+   WHERE x.subject_kind = 'system'
+     AND x.subject_id IN (md5(format('db/178 grant lapse ahead %s %s %s', p_key, p_school, p_until))::uuid,
+                          md5(format('db/178 grant lapse today %s %s %s', p_key, p_school, p_until))::uuid)
+     AND x.school_id = p_school AND (x.expires_at IS NULL OR x.expires_at > now())
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A notice planted at another school with the subject a lapse notice would take.
+CREATE OR REPLACE FUNCTION _v181_plant(p_key text, p_school uuid, p_until date, p_at uuid) RETURNS void AS $$
+  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                            required_capability, is_public, subject_kind, subject_id)
+  VALUES (p_at, NULL, 'school', 'system', 'low', 'V181 planted', 'V181 planted',
+          'news.read', false, 'system', md5(format('db/178 grant lapse ahead %s %s %s', p_key, p_school, p_until))::uuid)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- How many log rows about one school the caller reads, under his own row security.
+CREATE OR REPLACE FUNCTION _v181_reads_log(p_school uuid) RETURNS bigint AS $$
+  SELECT count(*) FROM control_change WHERE school_id = p_school
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+-- A body's folded md5, and whether it spells current_date, past privilege.
+CREATE OR REPLACE FUNCTION _v181_body(p_fn text) RETURNS text AS $$
+  SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) || '|' || (position('current' || '_date' IN lower(p.prosrc)) > 0)::text
+    FROM pg_proc p WHERE p.oid = to_regprocedure(p_fn)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One case of section 156, run as scrbrd_app (an invoker).
+CREATE OR REPLACE FUNCTION _v181_case(p_case text) RETURNS void AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  -- A module of its own for each case (default off, unlocked): the cases
+  -- share one transaction.
+  K   text := CASE p_case WHEN 'delete' THEN 'sport_athletics' WHEN 'auditor' THEN 'sport_hockey'
+                          WHEN 'notices' THEN 'sport_netball' WHEN 'planted' THEN 'sport_football'
+                          ELSE 'sport_swimming' END;
+  PA uuid; PB uuid; got text; n bigint; v text; r record; U date;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  PA := _v181_person(p_case || '.pa', 'platformadmin', NULL, NULL);
+  PB := _v181_person(p_case || '.pb', 'platformadmin', NULL, NULL);
+
+  IF p_case = 'reason' THEN
+    -- (reason) A reason counts its letters: ten tabs, ten line breaks, ten
+    -- zero-width spaces or a non-breaking run say nothing, at the switches'
+    -- trigger and at the platform's two doors; ten letters say enough.
+    PERFORM _as(PA);
+    n := _v181_logged(K);
+    FOREACH v IN ARRAY ARRAY[repeat(E'\t', 12), repeat(E'\n', 12), repeat(U&'\200B', 12),
+                             repeat(U&'\00A0', 12), U&'\FEFF\FEFF\FEFF\FEFF\FEFF\FEFF\FEFF\FEFF\FEFF\FEFF\FEFF', 'nine let'] LOOP
+      got := _v181_try(format('UPDATE feature_flag SET enabled = true, reason = %L WHERE key = %L', v, K));
+      PERFORM _assert(got = '23514', format('§156 (reason): the flag with the reason %L answers %s', v, got));
+      SELECT CASE WHEN x.ok THEN 'ok' ELSE x.reason END INTO got FROM platform_control_set('public_pages', 'off', v) x;
+      PERFORM _assert(got = 'reason_required', format('§156 (reason): the public pages with the reason %L answer %s', v, got));
+      SELECT CASE WHEN x.ok THEN 'ok' ELSE x.reason END INTO got FROM public_listing_hold(HIL, true, v) x;
+      PERFORM _assert(got = 'reason_required', format('§156 (reason): a hold with the reason %L answers %s', v, got));
+    END LOOP;
+    PERFORM _assert(_v181_logged(K) = n, '§156 (reason): a refused change was logged');
+    got := _v181_try(format('UPDATE feature_flag SET enabled = true, reason = %L WHERE key = %L', E'\tTen letters\t', K));
+    PERFORM _assert(got = 'ok 1', format('§156 (reason): ten letters between tabs answer %s', got));
+    -- The log itself: a new row must say something (the owner's too).
+    got := _v181_owner($q$INSERT INTO control_change (kind, key, reason) VALUES ('feature_flag', 'v181', repeat(U&'\200B', 12))$q$);
+    PERFORM _assert(got = '23514', format('§156 (reason): a blank log row answers %s', got));
+
+  ELSIF p_case = 'again' THEN
+    -- (again) Every change needs its own reason: a change that leaves the
+    -- last change's reason in place is refused and logs nothing, on a flag
+    -- and on a grant. Saying why again is taken.
+    PERFORM _as(PA);
+    got := _v181_try(format('UPDATE feature_flag SET enabled = true, reason = %L WHERE key = %L', 'On for section 156.', K));
+    PERFORM _assert(got = 'ok 1', format('§156 (again): the first change answers %s', got));
+    n := _v181_logged(K);
+    got := _v181_try(format('UPDATE feature_flag SET enabled = false WHERE key = %L', K));
+    PERFORM _assert(got = '23514', format('§156 (again): a change on the last reason answers %s', got));
+    FOREACH v IN ARRAY ARRAY['  On for section 156.  ', 'On for section 156.' || U&'\200B', E'On for section 156.\t',
+                             'ON FOR SECTION 156.', U&'On\00A0for section 156.' || U&'\FEFF'] LOOP
+      got := _v181_try(format('UPDATE feature_flag SET enabled = false, reason = %L WHERE key = %L', v, K));
+      PERFORM _assert(got = '23514', format('§156 (again): the same words as %L answer %s', v, got));
+    END LOOP;
+    PERFORM _assert(_v181_logged(K) = n, '§156 (again): a refused change was logged');
+    got := _v181_try(format('UPDATE feature_flag SET enabled = false, reason = %L WHERE key = %L', 'Off again for section 156.', K));
+    PERFORM _assert(got = 'ok 1' AND _v181_logged(K) = n + 1, format('§156 (again): saying why again answers %s', got));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted for section 156.'));
+    PERFORM _assert(got = 'ok 1', format('§156 (again): the grant answers %s', got));
+    got := _v181_try(format('UPDATE feature_grant SET until = sa_today() + 100 WHERE key = %L AND school_id = %L', K, HIL));
+    PERFORM _assert(got = '23514', format('§156 (again): a grant''s end date on the last note answers %s', got));
+    -- Nothing moved at all is no change, and needs nothing.
+    got := _v181_try(format('UPDATE feature_grant SET granted = true WHERE key = %L AND school_id = %L', K, HIL));
+    PERFORM _assert(got = 'ok 1', format('§156 (again): a write that moves nothing answers %s', got));
+
+  ELSIF p_case = 'stamp' THEN
+    -- (stamp) A write that moves only the stamp keeps the stamp it had: who
+    -- last changed a switch is not rewritten by somebody who changed nothing.
+    PERFORM _as(PA);
+    got := _v181_try(format('UPDATE feature_flag SET enabled = true, reason = %L, changed_by = %L WHERE key = %L', 'On for the stamp case.', PA, K));
+    PERFORM _assert(got = 'ok 1' AND _v181_flag_by(K) = PA, format('§156 (stamp): the change answers %s, by %s', got, _v181_flag_by(K)));
+    n := _v181_logged(K);
+    PERFORM _as(PB);
+    got := _v181_try(format('UPDATE feature_flag SET changed_by = %L, changed_at = now() - interval ''9 days'' WHERE key = %L', PB, K));
+    PERFORM _assert(got = 'ok 1' AND _v181_flag_by(K) = PA AND _v181_logged(K) = n,
+                    format('§156 (stamp): a stamp-only write answers %s, and the flag reads changed by %s', got, _v181_flag_by(K)));
+
+  ELSIF p_case = 'delete' THEN
+    -- (delete) A switch is never deleted without a record: the application
+    -- may not delete one at all; the owner's delete leaves its row in the
+    -- log, with the reason he set or the plain fact that he gave none. A
+    -- truncate is refused. The log is append-only, for the owner too.
+    PERFORM _as(PA);
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted to be deleted.'));
+    PERFORM _assert(got = 'ok 1', format('§156 (delete): the grant answers %s', got));
+    got := _v181_try(format('DELETE FROM feature_grant WHERE key = %L', K));
+    PERFORM _assert(got = '42501', format('§156 (delete): the platform deleting a grant answers %s', got));
+    n := _v181_logged(K);
+    PERFORM set_config('app.user_id', '', true);
+    got := _v181_owner(format('DELETE FROM feature_grant WHERE key = %L AND school_id = %L', K, HIL));
+    PERFORM _assert(got = 'ok 1' AND _v181_logged(K) = n + 1
+                    AND _v181_deleted(K) = 'Deleted with no reason given.|-',
+                    format('§156 (delete): the owner''s delete answers %s, logged %s', got, _v181_deleted(K)));
+    got := _v181_owner(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted to be deleted again.'));
+    PERFORM set_config('scrbrd.control_reason', 'Removed for section 156, on purpose.', true);
+    got := _v181_owner(format('DELETE FROM feature_grant WHERE key = %L AND school_id = %L', K, HIL));
+    PERFORM set_config('scrbrd.control_reason', '', true);
+    PERFORM _assert(got = 'ok 1' AND _v181_deleted(K) = 'Deleted with no reason given.|- ; Removed for section 156, on purpose.|-',
+                    format('§156 (delete): a delete with a reason answers %s, logged %s', got, _v181_deleted(K)));
+    FOREACH v IN ARRAY ARRAY['feature_grant', 'feature_flag', 'control_change'] LOOP
+      got := _v181_owner(format('TRUNCATE %I CASCADE', v));
+      PERFORM _assert(got = '42501', format('§156 (delete): the owner truncating %s answers %s', v, got));
+    END LOOP;
+    got := _v181_owner($q$UPDATE control_change SET reason = 'Rewritten after the fact.'$q$);
+    PERFORM _assert(got = '42501', format('§156 (delete): the owner rewriting the log answers %s', got));
+    got := _v181_owner(format('DELETE FROM control_change WHERE key = %L', K));
+    PERFORM _assert(got = '42501', format('§156 (delete): the owner deleting the log answers %s', got));
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'feature_grant', 'DELETE') AND NOT has_table_privilege('scrbrd_app', 'feature_flag', 'DELETE')
+                    AND NOT has_table_privilege('scrbrd_app', 'feature_grant', 'TRUNCATE') AND NOT has_table_privilege('scrbrd_app', 'feature_flag', 'TRUNCATE'),
+                    '§156 (delete): the application may delete a switch');
+
+  ELSIF p_case = 'auditor' THEN
+    -- (auditor) A school's auditor reads the school's rows of the log only
+    -- when he holds audit.read school-wide; one narrowed to a side reads none.
+    PERFORM _as(PA);
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (%L, %L, true, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = NULL', K, HIL, 'Granted for the auditor case.'));
+    PERFORM _assert(got = 'ok 1', format('§156 (auditor): the grant answers %s', got));
+    PERFORM _as(_v181_person('auditor.wide', 'principal', HIL, NULL));
+    n := _v181_reads_log(HIL);
+    PERFORM _assert(n >= 1, format('§156 (auditor): the school-wide principal reads %s rows', n));
+    PERFORM _as(_v181_person('auditor.side', 'principal', HIL, '1XI'));
+    n := _v181_reads_log(HIL);
+    PERFORM _assert(n = 0, format('§156 (auditor): a principal narrowed to the 1st XI reads %s rows', n));
+    PERFORM _as(_v181_person_fixture('auditor.fixture', 'principal', HIL));
+    n := _v181_reads_log(HIL);
+    PERFORM _assert(n = 0, format('§156 (auditor): a principal narrowed to one fixture reads %s rows', n));
+
+  ELSIF p_case = 'notices' THEN
+    -- (notices) A lapse notice goes when its lapse does: a new date, a
+    -- revoke, and a default switched on each take the old notice down; back
+    -- off, the sweep tells it again.
+    U := sa_today() + 10;
+    PERFORM _as(PA);
+    got := _v181_try(format('UPDATE feature_flag SET enabled = false, locked = false, reason = %L WHERE key = %L', 'Default off for the notices case.', K));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES (%L, %L, true, %L, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = excluded.until', K, HIL, 'Plan to the tenth day.', U));
+    PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 1, format('§156 (notices): the grant answers %s, live %s', got, _v181_live_lapse(K, HIL, U)));
+    got := _v181_try(format('UPDATE feature_grant SET until = %L, note = %L WHERE key = %L AND school_id = %L', date '2028-03-10', 'Renewed to March 2028.', K, HIL));
+    PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 0,
+                    format('§156 (notices): renewed, the old notice is live %s', _v181_live_lapse(K, HIL, U)));
+    -- The sweep in a statement of its own: a stable read in the same
+    -- statement would not see what it wrote.
+    n := feature_grant_lapse_notices();
+    PERFORM _assert(_v181_live_lapse(K, HIL, U) = 0, format('§156 (notices): the sweep (%s) wrote the old notice again', n));
+    got := _v181_try(format('UPDATE feature_grant SET until = %L, note = %L WHERE key = %L AND school_id = %L', U, 'Back to the tenth day.', K, HIL));
+    PERFORM _assert(_v181_live_lapse(K, HIL, U) = 1, format('§156 (notices): the date back, live %s', _v181_live_lapse(K, HIL, U)));
+    got := _v181_try(format('UPDATE feature_grant SET granted = false, until = NULL, note = %L WHERE key = %L AND school_id = %L', 'Revoked for the notices case.', K, HIL));
+    PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 0,
+                    format('§156 (notices): revoked, the notice is live %s', _v181_live_lapse(K, HIL, U)));
+    got := _v181_try(format('UPDATE feature_grant SET granted = true, until = %L, note = %L WHERE key = %L AND school_id = %L', U, 'Granted again to the tenth.', K, HIL));
+    PERFORM _assert(_v181_live_lapse(K, HIL, U) = 1, format('§156 (notices): granted again, live %s', _v181_live_lapse(K, HIL, U)));
+    got := _v181_try(format('UPDATE feature_flag SET enabled = true, reason = %L WHERE key = %L', 'Default on for the notices case.', K));
+    PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 0,
+                    format('§156 (notices): the default on, the notice is live %s', _v181_live_lapse(K, HIL, U)));
+    got := _v181_try(format('UPDATE feature_flag SET enabled = false, reason = %L WHERE key = %L', 'Default off again for the notices.', K));
+    PERFORM _assert(got = 'ok 1', format('§156 (notices): the default off again answers %s', got));
+    n := feature_grant_lapse_notices();
+    PERFORM _assert(n >= 1 AND _v181_live_lapse(K, HIL, U) = 1,
+                    format('§156 (notices): the default off again, the sweep wrote %s and left it live %s', n, _v181_live_lapse(K, HIL, U)));
+
+  ELSIF p_case = 'planted' THEN
+    -- (planted) A row at another school with the subject a lapse notice
+    -- would take does not stop this school's office being told.
+    U := sa_today() + 9;
+    PERFORM _v181_plant(K, HIL, U, WES);
+    PERFORM _as(PA);
+    got := _v181_try(format('UPDATE feature_flag SET enabled = false, locked = false, reason = %L WHERE key = %L', 'Default off for the planted case.', K));
+    got := _v181_try(format('INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES (%L, %L, true, %L, %L) ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note, until = excluded.until', K, HIL, 'Plan to the ninth day.', U));
+    PERFORM _assert(got = 'ok 1' AND _v181_live_lapse(K, HIL, U) = 1,
+                    format('§156 (planted): the grant answers %s; the office''s notice is live %s', got, _v181_live_lapse(K, HIL, U)));
+
+  ELSIF p_case = 'support' THEN
+    -- (support) A support session's assignment starts on Johannesburg's day:
+    -- the body db/128 pins, spelling no current_date.
+    got := _v181_body('support_access_begin(uuid,text,text,text,integer)');
+    PERFORM _assert(got = 'ed44daf8f4c7873cd3d9fecdf693baf0|false', format('§156 (support): the body reads %s', got));
+
+  ELSIF p_case = 'grants' THEN
+    -- (grants) The new functions: the reason test the application's; the
+    -- rest nobody's; nothing to PUBLIC; every trigger in place.
+    PERFORM _assert(has_function_privilege('scrbrd_app', 'control_reason_ok(text)', 'EXECUTE'),
+                    '§156 (grants): the application cannot ask control_reason_ok()');
+    PERFORM _assert(has_function_privilege('scrbrd_app', 'control_reason_key(text)', 'EXECUTE')
+                    AND has_function_privilege('scrbrd_app', 'control_change_school_auditor(uuid)', 'EXECUTE'),
+                    '§156 (grants): the application cannot ask control_reason_key() or control_change_school_auditor()');
+    FOREACH v IN ARRAY ARRAY['feature_grant_lapse_notices_withdraw(text,uuid,date)', 'feature_switch_deleted_log()',
+                             'switch_never_truncated()', 'control_change_append_only()', 'feature_flag_lapse_notice()'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', v, 'EXECUTE'), format('§156 (grants): the application may call %s', v));
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                                   WHERE p.oid = v::regprocedure AND a.grantee = 0),
+                      format('§156 (grants): PUBLIC may call %s', v));
+    END LOOP;
+    FOR r IN SELECT * FROM (VALUES ('feature_flag', 'feature_switch_deleted'), ('feature_grant', 'feature_switch_deleted'),
+                                   ('feature_flag', 'feature_switch_never_truncated'), ('feature_grant', 'feature_switch_never_truncated'),
+                                   ('control_change', 'control_change_never_truncated'), ('control_change', 'control_change_append_only'),
+                                   ('feature_flag', 'feature_flag_lapse_notices'), ('feature_grant', 'feature_grant_lapse_notice')) AS x(t, g) LOOP
+      PERFORM _assert(EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = r.t::regclass AND t.tgname = r.g AND t.tgenabled = 'O'),
+                      format('§156 (grants): %s has no trigger %s', r.t, r.g));
+    END LOOP;
+  ELSE
+    RAISE EXCEPTION '§156: no case %', p_case;
+  END IF;
+  PERFORM set_config('app.user_id', '', true);
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/181 (section 156) ─────────────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -56338,6 +56631,60 @@ $m130$;
   PERFORM _v180_case('grants');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/180 (section 155) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§156 Platform controls: the follow-ups');
+  -- ┌── db/181 (section 156) ─────────────────────────────────────────
+  -- ── 156. Platform controls, the follow-ups (db/181; PLATFORM_CONTROLS §3, §4.1, §5, §6) ──
+  -- Each case makes its own platform people and runs as scrbrd_app
+  -- (_v181_case, an invoker). Labels:
+  --   (reason)  ten tabs, ten line breaks, ten zero-width or non-breaking
+  --             spaces, and eight letters are refused at the switches'
+  --             trigger (23514) and at both platform doors
+  --             (reason_required), and nothing is logged; ten letters
+  --             between tabs are taken; the log refuses a blank row, the
+  --             owner's too
+  --   (again)   a change on the last change's reason, or the same words
+  --             padded with spaces, a tab, a zero-width or non-breaking
+  --             space, or in capitals, is refused and logs nothing, on a flag and on a
+  --             grant's end date; saying why again is taken; a write that
+  --             moves nothing needs nothing
+  --   (stamp)   a stamp-only write by another platform person keeps the
+  --             flag's changed_by, and logs nothing
+  --   (delete)  the platform may not delete a grant (42501); the owner's
+  --             delete leaves a log row with "no reason was given", or the
+  --             reason he set ("Deleted with no reason given." without one); a truncate of either switch table or of the
+  --             log is refused, and so is the owner's UPDATE or DELETE of
+  --             the log; the application holds no DELETE or TRUNCATE
+  --   (auditor) a school-wide principal reads Hilton's log rows; one
+  --             narrowed to the 1st XI, or to one fixture, reads none
+  --   (notices) a grant ten days out is told; renewed, its notice is
+  --             withdrawn and the sweep does not bring it back; the date
+  --             back, it is told again; revoked, withdrawn; granted again,
+  --             told; the default on, withdrawn; off again, the sweep tells
+  --             it
+  --   (planted) a row at Westville with the subject Hilton's notice would
+  --             take does not stop Hilton's office being told
+  --   (support) support_access_begin() is db/128's body, on sa_today()
+  --   (grants)  control_reason_ok() the application's; the rest nobody's,
+  --             nothing to PUBLIC; every new trigger in place
+  -- Broken by hand (2 Dec 2026), each went red for its own reason:
+  --   control_reason_ok() as length(btrim())            → (reason) red: ten tabs answer ok 1
+  --   the "same reason" test taken out of the trigger   → (again) red: a change on the last reason answers ok 1
+  --   the stamp kept only for the owner                 → (stamp) red: the flag reads changed by the second person
+  --   the delete trigger dropped                        → (delete) red: the owner's delete logged nothing
+  --   control_change_read back on team '*'              → (auditor) red: the narrowed principal reads rows
+  --   the lapse trigger back on its WHEN clause         → (notices) red: revoked, the notice is live 1
+  --   the writer's EXISTS without the school            → (planted) red: the office's notice is live 0
+  PERFORM _v181_case('reason');
+  PERFORM _v181_case('again');
+  PERFORM _v181_case('stamp');
+  PERFORM _v181_case('delete');
+  PERFORM _v181_case('auditor');
+  PERFORM _v181_case('notices');
+  PERFORM _v181_case('planted');
+  PERFORM _v181_case('support');
+  PERFORM _v181_case('grants');
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/181 (section 156) ─────────────────────────────────────────
   RAISE NOTICE '%', pg_temp._v_section('§157 The umpire confirms the result; the director of sport acknowledges it');
   -- ┌── db/182 (section 157) ─────────────────────────────────────────
   -- ── 157. The umpire confirms, the director acknowledges (db/182; Kameel, 2 Dec 2026) ──

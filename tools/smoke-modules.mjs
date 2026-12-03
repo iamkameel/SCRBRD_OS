@@ -263,8 +263,12 @@ try {
     const row = async (token, school) => ((await read("module_settings", token, `?schoolId=${school}`)).body?.rows ?? [])
       .find((r) => r.key === "scouting");
     const own = await row(registrar, HIL);
-    ok("Hilton's office reads Hilton's grant and the platform's note on it",
-       own?.school_granted === false && own?.grant_note === "Plan lapsed.", JSON.stringify(own));
+    // db/181 (Kameel, 2 Dec 2026, K3): the note is the platform's on the
+    // switch; the school's auditor reads it in the control log.
+    ok("Hilton's office reads Hilton's grant, and not the platform's note on it",
+       own?.school_granted === false && own?.grant_note == null, JSON.stringify(own));
+    ok("...nor a flag's reason (the platform's alone)",
+       ((await read("module_settings", registrar, `?schoolId=${HIL}`)).body?.rows ?? []).every((r) => r.reason == null));
     const theirs = await row(wesAdmin, HIL);
     ok("Westville's office asking about Hilton gets the row with no grant and no note",
        !!theirs && theirs.school_granted == null && theirs.grant_note == null, JSON.stringify(theirs));
@@ -303,8 +307,8 @@ try {
     const watcher = await login("watcher@example.invalid");
     for (const key of ["injuries", "skills", "training", "analytics", "sponsors", "staff"]) {
       await q(`delete from feature_suppression where key = $1`, [key]);
-      await q(`insert into feature_grant (key, school_id, granted, note) values ($1, $2, true, 'smoke-modules: every module on')
-               on conflict (key, school_id) do update set granted = true`, [key, HIL]);
+      await q(`insert into feature_grant (key, school_id, granted, note) values ($1, $2, true, 'smoke-modules: every module on at ' || clock_timestamp()::text)
+               on conflict (key, school_id) do update set granted = true, note = excluded.note`, [key, HIL]);
     }
     const rowsFor = async (r) => {
       const res = await read(r, watcher);
@@ -495,6 +499,15 @@ try {
        && row?.school_id === null, JSON.stringify(row));
     await flag("analytics", platform, { enabled: true, reason: "Back on after the platform walk." });
     ok("each change is its own row", (await flagRows()) === flagsBefore + 2);
+    // db/181 (Kameel, 2 Dec 2026, K5): a change never rides on the last one's words.
+    const again = await flag("analytics", platform, { enabled: false, reason: "Back on after the platform walk." });
+    ok("a change with the last change's reason is refused, in words",
+       again.status === 409 && again.body?.error === "reason_same_as_last" && /Say why again/.test(again.body?.detail ?? ""),
+       JSON.stringify(again.body));
+    ok("...and nothing moved or was logged", (await flagRows()) === flagsBefore + 2
+       && (await q(`select enabled from feature_flag where key = 'analytics'`))[0].enabled === true);
+    const blank = await flag("analytics", platform, { enabled: false, reason: "\u200B".repeat(12) });
+    ok("ten zero-width spaces are no reason", blank.status === 400 && blank.body?.error === "reason_required");
   }
 
   group("A grant can end on a date, and the office is told (db/178)");

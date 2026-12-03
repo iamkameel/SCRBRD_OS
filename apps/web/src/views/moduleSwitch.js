@@ -22,9 +22,26 @@ export const SWITCH_WORDS = Object.freeze({
   unreachable: "The server did not answer. Read the switches again before trying: it may or may not have changed.",
 });
 
-/** null when the reason will do; otherwise why not, in words. */
+/**
+ * Who reads a change's reason (Kameel, 2 Dec 2026, K3), said under the box:
+ * a flag's is the platform's alone; a grant's note is in the control log,
+ * where the school's auditor reads it, and never on the school's screen.
+ */
+export const REASON_READERS = Object.freeze({
+  flag: "Only the platform reads this.",
+  grant: "The school's auditor can read this in the control log. It is not shown on the school's screen.",
+});
+
+/** Who reads the reason a sheet asks for: a grant's or a revoke's note, or a flag's. */
+export const reasonReaders = (/** @type {string} */ act) =>
+  (act === "grant" || act === "revoke" ? REASON_READERS.grant : REASON_READERS.flag);
+
+/** Every kind of space a reason may be padded with (db/181's control_reason_ok()). */
+const SPACES = /[\s\u00A0\u1680\u2000-\u200D\u2028\u2029\u202F\u205F\u2060\u3000\uFEFF]/g;
+
+/** null when the reason will do; otherwise why not, in words. Counts letters, not spaces. */
 export function reasonProblem(reason) {
-  return String(reason ?? "").trim().length < REASON_MIN ? SWITCH_WORDS.reason_required : null;
+  return String(reason ?? "").replace(SPACES, "").length < REASON_MIN ? SWITCH_WORDS.reason_required : null;
 }
 
 /**

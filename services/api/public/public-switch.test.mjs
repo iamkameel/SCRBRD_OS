@@ -318,5 +318,19 @@ console.log("\n── Asked again before the log and the shells (F11) ──");
   await new Promise((r) => srv.close(() => r(null)));
 }
 
+// F12's open part (db/181's slice): the switch is read on a connection of
+// its own, so a queue on the shared pool cannot time it out.
+{
+  const { readFileSync } = await import("node:fs");
+  const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  ok("the server reads the switch on a pool of its own, one connection",
+     /const switchPool = PUBLIC_ON \? new pg\.Pool\(\{ connectionString: DATABASE_URL, max: 1/.test(server)
+     && /inApp: \(\) => readPlatformPublicOn\(switchPool \?\? pool\)/.test(server)
+     && !/inApp: \(\) => readPlatformPublicOn\(pool\)/.test(server));
+  ok("...which logs a dropped connection rather than crashing, and gives up in two seconds",
+     /switchPool\?\.on\("error", \(e\) => console\.error\("public switch pool:", safeErr\(e\)\)\)/.test(server)
+     && /connectionTimeoutMillis: 2000, statement_timeout: 2000/.test(server));
+}
+
 console.log(`\nPUBLIC SWITCH: ${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

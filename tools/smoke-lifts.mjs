@@ -66,8 +66,8 @@ const pool = new pg.Pool({ connectionString: ownerUrl() });
 /** @param {string} t @param {unknown[]} [p] */
 const q = async (t, p) => (await pool.query(t, p)).rows;
 const grant = (/** @type {boolean} */ on) => q(
-  `insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, $2, 'smoke-lifts')
-   on conflict (key, school_id) do update set granted = excluded.granted`, [HIL, on]);
+  `insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, $2, 'smoke-lifts: ' || clock_timestamp()::text)
+   on conflict (key, school_id) do update set granted = excluded.granted, note = excluded.note`, [HIL, on]);
 
 const POLICY = "Lifts to fixtures are arranged between families; the school facilitates and does not operate them, "
   + "and does not inspect or insure any car. A driver undertakes that she holds a licence, that the car is insured "
