@@ -385,13 +385,24 @@ try {
   ok("first on his list, Pending", qh.body?.rows?.[0]?.matchId === H && !!qh.body.rows[0].pendingSince, show(qh));
   const [{ id: WESDOS }] = await q(`select id from app_user where email = 'smoke114.wesdos@example.invalid'`);
   const reminders = () => q(`select title, body, urgency, kind, retraction_kind from notification where recipient_id = $1 and title like 'Results to confirm%' order by published_at, id`, [WESDOS]);
-  await q(`select result_ack_reminders()`);
-  await q(`select result_ack_reminders()`);
+  // The sweep reminds only from 08:00 to 20:00 Johannesburg (db/182, never in
+  // the night), so a walk run in the evening asked "now" and was told nothing
+  // (CI at 21:11 SAST, 3 Dec). It sweeps at a moment inside the window instead:
+  // now when it is day, else the next 10:00. The same moment for every sweep
+  // below, so "once a day" and the take-back are judged as on one day.
+  const [{ at: SWEEP_AT }] = await q(`select case
+      when (now() at time zone 'Africa/Johannesburg')::time >= time '08:00'
+       and (now() at time zone 'Africa/Johannesburg')::time <  time '20:00' then now()
+      else (date_trunc('day', now() at time zone 'Africa/Johannesburg') + interval '1 day 10 hours') at time zone 'Africa/Johannesburg'
+    end as at`);
+  const sweep = () => q(`select result_ack_reminders_at($1::timestamptz)`, [SWEEP_AT]);
+  await sweep();
+  await sweep();
   const r1 = await reminders();
   ok("the sweep reminds him once (twice asked), naming the sides and no child",
      r1.length === 1 && r1[0].kind === "fixture" && r1[0].urgency === "medium" && r1[0].body.includes("5XI v ") && r1[0].retraction_kind === null, JSON.stringify(r1));
   const h3 = await post(`/api/matches/${H}/confirm`, wesDos);
-  await q(`select result_ack_reminders()`);
+  await sweep();
   const r2 = await reminders();
   ok("he confirms it (no umpire on SCRBRD): official, and the next sweep takes the reminder back",
      h3.body?.ok === true && (await official(H, wesDos)).body?.state === "official" && r2.length === 1 && r2[0].retraction_kind === "superseded",
