@@ -201,5 +201,5 @@ Another school's boy's details, a name on the pavilion screen where a position s
 
 ## Open for Kameel
 
-- **Who publishes at each pilot school, and who acknowledges results.** Open, not decided. On the day, the director of sport or the sports admin publishes the school's fixtures (the platform does not). Which of the two does it at each pilot school is for Kameel to name.
-- **Two holders of `result.confirm` at each pilot school.** Open, not decided. Each pilot school needs two holders of `result.confirm` (for example the director of sport and the principal). Kameel is to say who the two are at each school.
+- Who publishes at each pilot school, and who acknowledges results: Open, not decided. On the day, the director of sport or the sports admin publishes the school's fixtures (the platform does not). Which of the two does it at each pilot school is for Kameel to name.
+- Two holders of `result.confirm` at each pilot school: Open, not decided. Each pilot school needs two holders of `result.confirm` (for example the director of sport and the principal). Kameel is to say who the two are at each school.
