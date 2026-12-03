@@ -3409,6 +3409,22 @@ coaches).
 - **The switch** `check_book` starts OFF. With it off nothing above answers
   and production behaves exactly as today. The demo turns it on for one
   school (a `feature_grant` row, with a note).
+- **The red-team's fixes** (Fable, 3 Dec 2026; Kameel: "All as recommended").
+  Nobody reads a check row but its keeper and its decider (a restrictive read
+  policy; the pen's comparison reads `check_book_rows()`, the open book's).
+  Who decides is fixed at the finish (`check_book_umpire`, written by a
+  trigger on `match`): withdrawing the umpire moves nothing; the platform
+  reassigns with `check_book_umpire_reassign()` (platform.tenant.manage, a
+  reason, logged in `scoring_audit`). An umpire who settles by a release or an
+  amendment is a hand on the log, and the home director (or the organiser)
+  confirms, as db/114 and db/182 already allow. The card opens on the
+  scorer's tap only. A check row's key is `check:<device>:…`; the pen's may not
+  start `check:`; 3,000 check rows a keeper a match. After the finish, no
+  check ball once a row is decided or a result stands. "Settled" needs both
+  scorers. A match left live is the book's for 36 hours. The sides' reads are
+  logged at the away school too. A keeper who takes the pen loses the book; a
+  book silent ten minutes is replaced by the same side. The settle note is the
+  server's words.
 
 Its proof is db/99 §158; its walk is `smoke-browser-check-book`.
 
@@ -3419,13 +3435,23 @@ To paste:
   lead sets the order.
 - **As one transaction, outside a match:** the new column takes a short lock
   on `ball_event_quarantine` (ten-second `lock_timeout`, reset by its last
-  statement); a paste that timed out is simply run again. Run it as the schema
-  owner; it refuses any other role. No existing row is changed.
+  statement); the two new tables' foreign keys take a short lock on `match`,
+  `school` and `app_user` the first time, and the new trigger one on `match`;
+  a paste that timed out is simply run again. Run it as the schema owner; it
+  refuses any other role. No existing row is changed.
+- **Before pasting on production, read the needles:** the three patched
+  bodies (`quarantine_resolve`, `second_account_amend`,
+  `scoring_amendment_decide`) must each hold their needle once; the file
+  refuses otherwise and changes nothing. A body stored with CRLF line ends is
+  matched as well.
+- **After it, a re-paste of db/136 or db/69 must be followed by db/183**: both
+  re-create those functions whole and would silently put the approver back as
+  the decider of a check row and drop `you_kept_a_book`.
 - **Before the API deploys.** `services/api/expected-migrations.json` lists 183.
 - It can be pasted again: `IF NOT EXISTS`, `CREATE OR REPLACE`, the policies
   dropped and made again, each needle skipped where this file's text stands.
 
-Not pasted yet. Hash: `sha256 26584b50d2eb42abc270a8b326dfc1f984d6eae1fa22cb6b1e67652161dfac43`.
+Not pasted yet. Hash: `sha256 8dd969c28d993211d43b8d6af44a825f6dad6274fee7a87af02b01a6da0e3194`.
 <!-- ── end db/183 ── -->
 
 ### 5 · Cloud Run, the first time

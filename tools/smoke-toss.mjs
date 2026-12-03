@@ -271,7 +271,11 @@ try {
                                           "match_completion",
                                           // db/182: the reminder sweep's ledger (one per reader per day): RLS on, nothing
                                           // granted to scrbrd_app, read and written by result_ack_reminders() alone.
-                                          "result_ack_reminder"]);
+                                          "result_ack_reminder",
+                                          // db/183 (K2): who decides a finished match's check book: RLS on, nothing granted
+                                          // to scrbrd_app, written by the finish's trigger and check_book_umpire_reassign(),
+                                          // read only by db/183's SECURITY DEFINER functions.
+                                          "check_book_umpire"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c
