@@ -26319,6 +26319,13 @@ BEGIN
     -- 'fixture.read' is the capability its notices require of their reader,
     -- as progression_check's. Nobody's to call: db/114's doors and triggers
     -- call it as the owner.
+    -- result_umpire_lapse_notices (db/182, Kameel 3 Dec 2026): asks no
+    -- capability by that name; 'fixture.read' is what the umpire's notice
+    -- requires of its reader. It asks result_confirm_as() as each candidate
+    -- acknowledger with the pad scope lifted (a pad's correction reaches it
+    -- through db/114's lapse trigger) and puts the caller's app.user_id and
+    -- app.scope back, raise or not (§157 (lapse-ump)); it returns only the
+    -- notices' ids to result_lapse(). Nobody's to call: the owner's alone.
     -- result_staff (db/114): asks 'scoring.edit' among the capabilities that
     -- make a reader "staff" for D11's words, and answers false under pad scope
     -- before it asks anything (NOT app_pad_scoped()); nobody's to call.
@@ -26360,7 +26367,7 @@ BEGIN
     -- device already holds, which ends the credential (db/50's trigger).
     PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,'
                              || 'match_playing_conditions,match_result_readable,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
-                             || 'result_official_notices,result_staff,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
+                             || 'result_official_notices,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
 
