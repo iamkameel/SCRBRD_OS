@@ -3252,6 +3252,13 @@ decision of 2 Dec 2026 on who confirms a result (OFFICIAL_RESULT.md, "Decided
   first sweep after one turns pending and then at the first sweep at or after
   08:00 Johannesburg each day, never two in a day, naming fixtures by their
   sides and date and no child; taken back when none is outstanding.
+- **An unacknowledged confirmation that lapses** (Kameel, 3 Dec 2026, "All as
+  recommended"). A correction (or a decision, or a status change) that lapses
+  an umpire's confirmation before anyone acknowledged it tells the umpire and
+  each person who may acknowledge it: one `fixture` notice each (medium, by
+  recipient, the fixture by its sides, no child, no ball), once per lapse,
+  kept on the row (`lapse_notice_ids`); a later lapse on the match retracts
+  them `superseded`. The sides hear nothing: it was never official.
 
 Its proof is db/99 §157; its walks are `smoke-official` (groups G and H) and
 the Match Centre browser walk (its db/182 group); its unit suites are
@@ -3274,7 +3281,7 @@ To paste:
   reads dropped and made again with their grants, the backfill `ON CONFLICT DO
   NOTHING`.
 
-Hash: `sha256 58b044d8b0d9e4675608b5cc781ed18b6763e4004ba94a7cde63f00dc6ab6533`.
+Hash: `sha256 aae2e01f2c85a50daae8f970c41e7ccda29216fcdc62fabc9d3e34c8dc6862f3`.
 <!-- ── end db/182 ── -->
 
 ### 5 · Cloud Run, the first time

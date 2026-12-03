@@ -21718,6 +21718,28 @@ CREATE OR REPLACE FUNCTION _v182_reminders(p_user uuid) RETURNS jsonb AS $$
     FROM notification n JOIN result_ack_reminder r ON r.notice_id = n.id
    WHERE n.recipient_id = p_user AND n.kind = 'fixture' AND n.title LIKE 'Results to confirm%'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The notices an umpire's lapsed confirmation of a match wrote (gap 7), oldest
+-- first, as the owner reads them; and the ids its rows keep.
+CREATE OR REPLACE FUNCTION _v182_lapse_told(p_match uuid) RETURNS jsonb AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'recipient', n.recipient_id, 'school', n.school_id, 'team', n.team_code,
+                                               'kind', n.kind, 'urgency', n.urgency, 'cap', n.required_capability, 'title', n.title,
+                                               'body', n.body, 'retracted', n.retraction_kind, 'person', n.subject_person_id,
+                                               'names_a_child', EXISTS (SELECT 1 FROM player p WHERE length(p.full_name) > 3
+                                                                           AND position(p.full_name IN n.body) > 0))
+                            ORDER BY n.published_at, n.id), '[]'::jsonb)
+    FROM notification n WHERE n.subject_kind = 'match' AND n.subject_id = p_match AND n.kind = 'fixture'
+     AND n.title LIKE 'Umpire''s confirmation lapsed · %'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v182_lapse_kept(p_match uuid) RETURNS uuid[] AS $$
+  SELECT coalesce(array_agg(u.id ORDER BY u.id), '{}') FROM match_result_confirmation c CROSS JOIN LATERAL unnest(c.lapse_notice_ids) u(id)
+   WHERE c.match_id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A decision on the result recorded, as the owner (it makes a log a void
+-- unsealed confirmable again: D6).
+CREATE OR REPLACE FUNCTION _v182_decide(p_match uuid, p_by uuid) RETURNS void AS $$
+  INSERT INTO match_result_decision (match_id, kind, side, reason, decided_by)
+  VALUES (p_match, 'conceded', 'away', 'Verify 182: the visitors conceded.', p_by)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A void appended to the log (a correction reaching it, as the pad's would).
 CREATE OR REPLACE FUNCTION _v182_void(p_match uuid, p_by uuid) RETURNS void AS $$
   SELECT _v114_ev(p_match, 1::smallint, 'void', NULL, NULL,
@@ -55079,6 +55101,15 @@ $m130$;
   --               one low notice per side; a second → already_official
   --   (lapse)     a correction: provisional again, the acknowledgement gone
   --               with the row, the reopening said to both sides
+  --   (lapse-ump) gap 7 (Kameel, 3 Dec 2026): an umpire's confirmation a
+  --               pad's correction lapses before it was acknowledged tells
+  --               the umpire (fixture.read) and each who may acknowledge it,
+  --               the home director among them (result.confirm), one medium
+  --               fixture notice each, by sides,
+  --               no child, no ball, read by each under RLS and by nobody
+  --               else; the sides hear nothing; the caller's session put
+  --               back; a second correction says nothing more; confirmed and
+  --               lapsed again, the new pair supersedes the old
   --   (coach)     an umpire who coaches Westville's U13C confirms (allowed);
   --               staff read "also coach of …" beside the confirmation and on
   --               the director's list; the public read does not; Hilton's
@@ -55103,6 +55134,10 @@ $m130$;
   --   the acknowledgement without the confirmer's test (both)     → (ack) red: the away director acknowledged
   --   result_ack_refusal() without the standing query             → (query) red: a queried result was acknowledged
   --   result_lapse() never saying the reopening                   → (lapse) red: no medium "Result reopened"
+  --   result_lapse() not telling the umpire and the director (3 Dec) → (lapse-ump) red: not each told once
+  --   the lapse notices asked under the pad's scope (3 Dec)       → (lapse-ump) red: the director not told
+  --   the lapse not superseding the last one's notices (3 Dec)    → (lapse-ump) red: the first pair stands
+  --   the lapse notices not putting the session back (3 Dec)      → (lapse-ump) red: another session left behind
   --   match_result_confirm() not keeping the coach line           → (coach) red: the record does not say so
   --   match_official_state() giving the coach line to a follower  → (coach) red: a follower reads it
   --   result_pending_since() without the 48 hours                 → (confirm) red: F reads Pending at once
@@ -55128,7 +55163,7 @@ $m130$;
     CU  uuid := (y->>'coachump')::uuid;
     FOL uuid := (y->>'follower')::uuid;
     D0  timestamptz := (sa_today()::timestamp) AT TIME ZONE 'Africa/Johannesburg';
-    r record; o record; j jsonb; n integer; c1 uuid;
+    r record; o record; j jsonb; n integer; c1 uuid; k1 uuid[]; nr integer;
   BEGIN
     -- (is)
     PERFORM _assert(_v182_is(F, UMP) AND _v182_is(F, UMP2), '§157 (is): the appointed umpires of F are not its umpires');
@@ -55232,6 +55267,76 @@ $m130$;
                     AND (SELECT count(*) FROM jsonb_array_elements(j) x WHERE x->>'urgency' = 'medium'
                            AND x->>'title' LIKE 'Result reopened · %') = 2,
       format('§157 (lapse): the reopening was not said: %s', j));
+    PERFORM _assert(jsonb_array_length(_v182_lapse_told(F)) = 0 AND _v182_lapse_kept(F) = '{}',
+      format('§157 (lapse): an acknowledged result''s lapse told the umpire as if unacknowledged: %s', _v182_lapse_told(F)));
+
+    -- (lapse-ump) Kameel, 3 Dec 2026, gap 7: G's umpire confirms; a pad's
+    -- correction lapses it before anyone acknowledged it.
+    PERFORM _as(OTHER);
+    SELECT * INTO r FROM match_result_confirm(G);
+    PERFORM _assert(r.ok AND _v182_row(G)->>'confirmed_as' = 'umpire',
+      format('§157 (lapse-ump): G''s umpire could not confirm it: %s', r.reason));
+    PERFORM _as(UMP2);
+    PERFORM set_config('app.scope', 'pad', true);
+    PERFORM set_config('app.match_id', G::text, true);
+    PERFORM _v182_void(G, SC2);
+    PERFORM _assert(current_setting('app.user_id', true) = UMP2::text AND current_setting('app.scope', true) = 'pad',
+      format('§157 (lapse-ump): the lapse left another session behind: %s / %s',
+             current_setting('app.user_id', true), current_setting('app.scope', true)));
+    PERFORM set_config('app.scope', '', true);
+    PERFORM set_config('app.match_id', '', true);
+    -- The umpire, and each who may acknowledge a Hilton friendly (its director
+    -- of sport, and the database's own Hilton holders of result.confirm): one each.
+    j := _v182_lapse_told(G);
+    n := jsonb_array_length(j);
+    PERFORM _assert(_v182_row(G)->>'lapsed_reason' = 'correction' AND n >= 2
+                    AND (SELECT count(DISTINCT x->>'recipient') FROM jsonb_array_elements(j) x) = n
+                    AND (SELECT count(*) FROM jsonb_array_elements(j) x WHERE x->>'cap' = 'fixture.read') = 1
+                    AND (SELECT count(*) FROM jsonb_array_elements(j) x
+                          WHERE (x->>'recipient')::uuid = OTHER AND x->>'cap' = 'fixture.read') = 1
+                    AND (SELECT count(*) FROM jsonb_array_elements(j) x
+                          WHERE (x->>'recipient')::uuid = HDOS AND x->>'cap' = 'result.confirm') = 1
+                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j) x
+                                     WHERE (x->>'recipient')::uuid IN (WDOS, UMP, UMP2, SC2, FOL)
+                                        OR (x->>'cap' = 'result.confirm' AND (x->>'school')::uuid <> '11111111-1111-1111-1111-111111111111'))
+                    AND (SELECT bool_and(coalesce(x->>'kind' = 'fixture' AND x->>'urgency' = 'medium' AND x->>'team' IS NULL
+                                         AND x->>'person' IS NULL AND x->>'retracted' IS NULL
+                                         AND (x->>'names_a_child')::boolean = false
+                                         AND x->>'title' LIKE 'Umpire''s confirmation lapsed · %U13D v %U13D'
+                                         AND x->>'body' LIKE '%U13D v %U13D (%) lapsed before it was acknowledged: the scorecard was corrected at %'
+                                         AND x->>'body' NOT ILIKE '%ball%', false))
+                           FROM jsonb_array_elements(j) x)
+                    AND _v182_lapse_kept(G) = (SELECT array_agg((x->>'id')::uuid ORDER BY (x->>'id')::uuid) FROM jsonb_array_elements(j) x),
+      format('§157 (lapse-ump): the umpire and the director were not each told once: %s', j));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM jsonb_array_elements(_v114_notes(G)) x WHERE x->>'recipient' IS NULL),
+      format('§157 (lapse-ump): the sides were told of a result never said to be official: %s', _v114_notes(G)));
+    k1 := _v182_lapse_kept(G);
+    -- Each reads his own, under RLS; the away director and a follower read neither.
+    FOREACH c1 IN ARRAY ARRAY[OTHER, HDOS, WDOS, FOL] LOOP
+      PERFORM _as(c1);
+      SELECT count(*) INTO nr FROM notification x WHERE x.id = ANY (_v182_lapse_kept(G));
+      PERFORM _assert(nr = CASE WHEN c1 IN (OTHER, HDOS) THEN 1 ELSE 0 END,
+        format('§157 (lapse-ump): %s reads %s of the lapse notices', c1, nr));
+    END LOOP;
+    -- Once per lapse: a second correction, with nothing standing, says nothing more.
+    PERFORM _v182_void(G, SC2);
+    PERFORM _assert(jsonb_array_length(_v182_lapse_told(G)) = n,
+      format('§157 (lapse-ump): a second correction told them again: %s', _v182_lapse_told(G)));
+    -- Confirmed again (a decision recorded, the void having unsealed the log)
+    -- and lapsed again: the new notices, the old ones superseded saying nothing.
+    PERFORM _v182_decide(G, HDOS);
+    PERFORM _assert(jsonb_array_length(_v182_lapse_told(G)) = n,
+      format('§157 (lapse-ump): a decision with nothing standing told them again: %s', _v182_lapse_told(G)));
+    PERFORM _as(OTHER);
+    SELECT * INTO r FROM match_result_confirm(G);
+    PERFORM _assert(r.ok, format('§157 (lapse-ump): G''s umpire could not confirm it again: %s', r.reason));
+    PERFORM _v182_void(G, SC2);
+    j := _v182_lapse_told(G);
+    PERFORM _assert(jsonb_array_length(j) = 2 * n AND cardinality(_v182_lapse_kept(G)) = 2 * n
+                    AND jsonb_array_length(_v114_notes(G)) = 2 * n
+                    AND (SELECT bool_and(CASE WHEN (x->>'id')::uuid = ANY (k1) THEN x->>'retracted' IS NOT DISTINCT FROM 'superseded'
+                                              ELSE x->>'retracted' IS NULL END) FROM jsonb_array_elements(j) x),
+      format('§157 (lapse-ump): the second lapse did not supersede the first''s notices: %s', j));
 
     -- (coach)
     PERFORM _assert(_v182_also(C, CU) LIKE 'also coach of %U13C' AND _v182_also(F, UMP) IS NULL,

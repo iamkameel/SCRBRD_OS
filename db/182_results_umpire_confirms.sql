@@ -40,8 +40,8 @@
 --      other row by being the confirmer's own act (with no umpire on SCRBRD
 --      the director's confirm is confirm and acknowledge in one, as before).
 --      The official notices are written at the acknowledgement. A correction
---      lapses both (D9 unchanged); an unacknowledged row lapses quietly (it
---      was never said to be official).
+--      lapses both (D9 unchanged); an unacknowledged row was never said to be
+--      official, so the sides hear nothing of its lapse (item 5 says who does).
 --   1b. THE COACH WHO UMPIRES (Kameel, 2 Dec 2026, 23:35: "A team coach will
 --      more than often also be the match umpire."). Either appointed umpire
 --      may confirm even when he coaches one of the sides. The confirmation
@@ -69,6 +69,17 @@
 --      at most one per reader per day, until none is outstanding. Each new
 --      day's notice retracts the last (superseded, saying nothing); when none
 --      is outstanding the standing one is retracted the same way.
+--   5. THE LAPSE OF AN UNACKNOWLEDGED CONFIRMATION (Kameel, 3 Dec 2026: "All
+--      as recommended", the builder's gap 7). When a correction (or a
+--      decision, or a status change: whatever moves the head or the hash)
+--      lapses an umpire's confirmation before anyone acknowledged it,
+--      result_umpire_lapse_notices() tells the umpire who confirmed it and
+--      each person who may acknowledge it, one notice each — kind `fixture`,
+--      medium, by recipient, the fixture by its sides and date, db/114's
+--      words for the reason, no child's name, no ball — once per lapse (the
+--      lapse is stamped once). The row keeps them (lapse_notice_ids); a later
+--      lapse on the match retracts them `superseded`, saying nothing, as
+--      db/114's official notice gives way to its reopening.
 --
 -- WHAT CHANGES ON A LIVE DATABASE
 --   table      + match_completion (backfilled for every finished match: the
@@ -76,11 +87,12 @@
 --                start), RLS on, no grant: written by trigger only
 --              + result_ack_reminder (empty), RLS on, no grant: the sweep's ledger
 --   columns    + match_result_confirmation.acknowledged_by, acknowledged_at,
---                umpire_also; confirmed_as and disputed_as admit 'umpire'
+--                umpire_also, lapse_notice_ids; confirmed_as and disputed_as
+--                admit 'umpire'
 --   trigger    + match AFTER INSERT OR UPDATE OF status → match_completion_stamp
 --   functions  + match_umpire_is, match_umpire_also, result_umpire_holds, result_confirm_role,
---                result_ack_refusal, result_pending_since, match_completion_stamp
---                (internal); match_result_acknowledge, result_ack_reminders
+--                result_ack_refusal, result_pending_since, match_completion_stamp,
+--                result_umpire_lapse_notices (internal); match_result_acknowledge, result_ack_reminders
 --                (the application's)
 --              ~ replaced, same signature: match_result_confirmation_guard,
 --                result_staff, result_official_at, match_official_core,
@@ -195,6 +207,13 @@ ALTER TABLE match_result_confirmation ADD CONSTRAINT match_result_confirmation_a
                                      AND acknowledged_at >= confirmed_at));
 COMMENT ON COLUMN match_result_confirmation.acknowledged_at IS
   'db/182: the director of sport''s (or the organiser''s) acknowledgement of an umpire''s confirmation. An umpire''s row is official only once stamped; any other row is its confirmer''s own acknowledgement.';
+-- Kameel, 3 Dec 2026 ("All as recommended", gap 7): an umpire's confirmation
+-- that lapses before anyone acknowledged it tells the umpire and the
+-- acknowledger(s), once. The notices that lapse wrote, kept with it, so the
+-- next lapse's notice supersedes them.
+ALTER TABLE match_result_confirmation ADD COLUMN IF NOT EXISTS lapse_notice_ids uuid[];
+COMMENT ON COLUMN match_result_confirmation.lapse_notice_ids IS
+  'db/182 (Kameel, 3 Dec 2026): the notices written when this umpire''s confirmation lapsed unacknowledged (to the umpire and the acknowledgers), stamped with the lapse. NULL for any other row.';
 
 -- The guard (db/114's), with the acknowledgement: born unstamped, stamped
 -- once, and the official notices written with it.
@@ -209,7 +228,7 @@ BEGIN
   END IF;
   IF TG_OP = 'INSERT' THEN
     IF NEW.lapsed_at IS NOT NULL OR NEW.disputed_at IS NOT NULL OR NEW.dispute_cleared_at IS NOT NULL
-       OR NEW.withdrawn_at IS NOT NULL OR NEW.acknowledged_at IS NOT NULL THEN
+       OR NEW.withdrawn_at IS NOT NULL OR NEW.acknowledged_at IS NOT NULL OR NEW.lapse_notice_ids IS NOT NULL THEN
       RAISE EXCEPTION 'a confirmation is born standing: no lapse, dispute, withdrawal or acknowledgement'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'match_result_confirmation_is_kept';
     END IF;
@@ -223,6 +242,9 @@ BEGIN
      -- the notices are written once: at the confirmation, or (an umpire's) at its acknowledgement
      OR (NEW.notice_ids IS DISTINCT FROM OLD.notice_ids
          AND NOT (OLD.acknowledged_at IS NULL AND NEW.acknowledged_at IS NOT NULL))
+     -- the lapse's notices are stamped with the lapse, and only then
+     OR (NEW.lapse_notice_ids IS DISTINCT FROM OLD.lapse_notice_ids
+         AND NOT (OLD.lapsed_at IS NULL AND NEW.lapsed_at IS NOT NULL))
      OR (OLD.acknowledged_at IS NOT NULL AND (NEW.acknowledged_at, NEW.acknowledged_by)
                                              IS DISTINCT FROM (OLD.acknowledged_at, OLD.acknowledged_by))
      OR (OLD.lapsed_at IS NOT NULL AND (NEW.lapsed_at, NEW.lapsed_seq, NEW.lapsed_reason)
@@ -390,16 +412,114 @@ BEGIN
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION match_official_core(uuid) FROM PUBLIC;
 
+-- An umpire's confirmation lapsed before anyone acknowledged it (Kameel,
+-- 3 Dec 2026, "All as recommended", gap 7). The sides were never told it was
+-- official, so they hear nothing; the two who were acting on it do: one
+-- notice to the umpire who confirmed, and one to each person who may
+-- acknowledge it (result_confirm_as(), asked as him, as the reminder asks it;
+-- his hand not on the log). Kind `fixture`, medium, by recipient; the fixture
+-- by its sides and date, the reason in db/114's words and its time — never a
+-- child, never a ball. Filed where each reads it: the umpire under the school
+-- his official assignment for the fixture names (else the home school) with
+-- fixture.read, which an official holds; an acknowledger under the school he
+-- acknowledges for, with result.confirm. Nobody who is a pupil is written to
+-- (SG-9 refuses it, and a refusal here would refuse the scorer's
+-- correction). Returns the notices written. The caller's session (app.user_id,
+-- app.scope: a pad's correction reaches here) is put back, raise or not.
+CREATE OR REPLACE FUNCTION result_umpire_lapse_notices(p_match uuid, p_reason text, p_at timestamptz, p_umpire uuid)
+RETURNS uuid[] AS $$
+DECLARE
+  m match%ROWTYPE;
+  v_old_user  text := current_setting('app.user_id', true);
+  v_old_scope text := current_setting('app.scope', true);
+  v_home text; v_away text; v_title text; v_body text; v_life timestamptz;
+  v_clock text := to_char(p_at AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI');
+  v_day   text := to_char(p_at AT TIME ZONE 'Africa/Johannesburg', 'FMDD Mon');
+  v_ids uuid[] := '{}';
+  v_id uuid; v_school uuid; v_as text;
+  p record;
+BEGIN
+  SELECT * INTO m FROM match x WHERE x.id = p_match;
+  IF NOT FOUND THEN RETURN v_ids; END IF;
+  v_home := coalesce(fixture_side_label(m.school_id, m.team_code), m.team_code, 'Home');
+  v_away := coalesce(fixture_side_label(m.away_school_id, m.away_team_code), m.opponent, 'Away');
+  v_life := greatest(m.starts_at, p_at) + interval '7 days';
+  v_title := 'Umpire''s confirmation lapsed · ' || v_home || ' v ' || v_away;
+  v_body := 'The umpire''s confirmation of ' || v_home || ' v ' || v_away || ' ('
+            || to_char(m.starts_at AT TIME ZONE 'Africa/Johannesburg', 'FMDD Mon') || ') lapsed before it was acknowledged: '
+            || CASE p_reason WHEN 'correction' THEN 'the scorecard was corrected at '
+                             WHEN 'decision'   THEN 'a decision on the result was recorded or withdrawn at '
+                             ELSE 'the match''s status changed at ' END
+            || v_clock || ', ' || v_day || '. The umpire confirms it again, then it is acknowledged.';
+  -- The umpire who confirmed.
+  IF p_umpire IS NOT NULL AND NOT person_is_pupil(p_umpire) THEN
+    SELECT a.school_id INTO v_school FROM role_assignment a
+     WHERE a.person_id = p_umpire AND a.role = 'official' AND a.school_id IN (m.school_id, m.away_school_id)
+       AND (a.fixture_id IS NULL OR a.fixture_id = m.id)
+     ORDER BY a.active DESC, (a.fixture_id IS NOT NULL) DESC, a.id
+     LIMIT 1;
+    INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                              required_capability, is_public, subject_kind, subject_id, recipient_id, expires_at)
+    VALUES (coalesce(v_school, m.school_id), NULL, 'school', 'fixture', 'medium', v_title, v_body,
+            'fixture.read', false, 'match', p_match, p_umpire, v_life)
+    RETURNING id INTO v_id;
+    v_ids := v_ids || v_id;
+  END IF;
+  -- Each acknowledger, asked as himself (never under the caller's pad scope).
+  PERFORM set_config('app.scope', '', true);
+  FOR p IN
+    SELECT DISTINCT a.person_id
+      FROM role_assignment a JOIN role_capability rc ON rc.role = a.role AND rc.capability = 'result.confirm'
+     WHERE a.active AND a.role <> 'superadmin' AND a.person_id IS DISTINCT FROM p_umpire
+       AND (a.valid_from IS NULL OR a.valid_from <= sa_today())
+       AND (a.valid_until IS NULL OR a.valid_until > sa_today())
+       AND (a.expires_at IS NULL OR a.expires_at > now())
+       AND (a.school_id IS NULL OR a.school_id IN (m.school_id, m.away_school_id, competition_organiser(m.competition_id)))
+     ORDER BY a.person_id
+  LOOP
+    PERFORM set_config('app.user_id', p.person_id::text, true);
+    v_as := result_confirm_as(p_match);
+    CONTINUE WHEN v_as IS NULL OR person_is_pupil(p.person_id) OR result_hand_on_log(p_match, p.person_id) IS NOT NULL;
+    v_school := CASE WHEN v_as = 'organiser' THEN coalesce(competition_organiser(m.competition_id), m.school_id)
+                     WHEN v_as = 'away_school' THEN m.away_school_id ELSE m.school_id END;
+    INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                              required_capability, is_public, subject_kind, subject_id, recipient_id, expires_at)
+    VALUES (v_school, NULL, 'school', 'fixture', 'medium', v_title, v_body,
+            'result.confirm', false, 'match', p_match, p.person_id, v_life)
+    RETURNING id INTO v_id;
+    v_ids := v_ids || v_id;
+  END LOOP;
+  PERFORM set_config('app.user_id', coalesce(v_old_user, ''), true);
+  PERFORM set_config('app.scope', coalesce(v_old_scope, ''), true);
+  RETURN v_ids;
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.user_id', coalesce(v_old_user, ''), true);
+  PERFORM set_config('app.scope', coalesce(v_old_scope, ''), true);
+  RAISE;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION result_umpire_lapse_notices(uuid, text, timestamptz, uuid) FROM PUBLIC;
+
 -- D9 with the acknowledgement: the standing row stamped lapsed; the reopening
--- said only where the result had been said to be official. An umpire's row
--- not yet acknowledged was never official: it lapses quietly.
+-- said to the sides only where the result had been said to be official. An
+-- umpire's row not yet acknowledged was never official: the sides hear
+-- nothing, and the umpire and the acknowledgers are told once, with the lapse
+-- (above); an earlier lapse's notices on this match give way to these,
+-- retracted `superseded` saying nothing, as db/114's official notice gives way
+-- to its reopening.
 CREATE OR REPLACE FUNCTION result_lapse(p_match uuid, p_reason text) RETURNS boolean AS $$
-DECLARE c match_result_confirmation%ROWTYPE; v_at timestamptz := clock_timestamp();
+DECLARE c match_result_confirmation%ROWTYPE; v_at timestamptz := clock_timestamp(); v_told uuid[];
 BEGIN
   SELECT * INTO c FROM match_result_confirmation x
    WHERE x.match_id = p_match AND x.lapsed_at IS NULL AND x.withdrawn_at IS NULL FOR UPDATE;
   IF NOT FOUND THEN RETURN false; END IF;
-  UPDATE match_result_confirmation SET lapsed_at = v_at, lapsed_seq = match_head_seq(p_match), lapsed_reason = p_reason
+  IF c.confirmed_as = 'umpire' AND c.acknowledged_at IS NULL THEN
+    PERFORM result_official_unsay((SELECT array_agg(u.id) FROM match_result_confirmation x
+                                     CROSS JOIN LATERAL unnest(x.lapse_notice_ids) u(id)
+                                    WHERE x.match_id = p_match AND x.lapsed_at IS NOT NULL));
+    v_told := result_umpire_lapse_notices(p_match, p_reason, v_at, c.confirmed_by);
+  END IF;
+  UPDATE match_result_confirmation SET lapsed_at = v_at, lapsed_seq = match_head_seq(p_match), lapsed_reason = p_reason,
+                                       lapse_notice_ids = v_told
    WHERE id = c.id;
   PERFORM result_official_unsay(c.notice_ids);
   IF c.confirmed_as <> 'umpire' OR c.acknowledged_at IS NOT NULL THEN
@@ -917,7 +1037,7 @@ BEGIN
       FOREACH f IN ARRAY ARRAY[
           'match_completion_stamp()', 'match_umpire_is(uuid,uuid)', 'match_umpire_also(uuid,uuid)', 'match_result_dispute(uuid,text)', 'result_umpire_holds(uuid)', 'result_confirm_role(uuid)',
           'result_ack_refusal(uuid)', 'result_pending_since(uuid,text)', 'match_result_acknowledge(uuid)',
-          'result_ack_reminders()', 'result_ack_reminders_at(timestamptz)', 'match_official_state(uuid)', 'results_to_confirm()'] LOOP
+          'result_umpire_lapse_notices(uuid,text,timestamptz,uuid)', 'result_ack_reminders()', 'result_ack_reminders_at(timestamptz)', 'match_official_state(uuid)', 'results_to_confirm()'] LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
       END LOOP;
     END IF;
@@ -949,7 +1069,7 @@ BEGIN
   -- The internal ones: the owner's alone.
   FOREACH f IN ARRAY ARRAY['match_umpire_is(uuid,uuid)', 'match_umpire_also(uuid,uuid)', 'result_umpire_holds(uuid)', 'result_confirm_role(uuid)',
                            'result_ack_refusal(uuid)', 'result_pending_since(uuid,text)', 'match_completion_stamp()',
-                           'result_ack_reminders_at(timestamptz)',
+                           'result_ack_reminders_at(timestamptz)', 'result_umpire_lapse_notices(uuid,text,timestamptz,uuid)',
                            'result_staff(uuid)', 'result_official_at(uuid,text)', 'match_official_core(uuid)', 'result_lapse(uuid,text)'] LOOP
     SELECT string_agg(coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC') || ':' || a.privilege_type, ', ') INTO v
       FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
@@ -960,8 +1080,13 @@ BEGIN
   IF has_table_privilege('scrbrd_app', 'match_completion', 'SELECT') OR has_table_privilege('scrbrd_app', 'match_completion', 'INSERT')
      OR has_table_privilege('scrbrd_app', 'result_ack_reminder', 'SELECT') OR has_table_privilege('scrbrd_app', 'result_ack_reminder', 'INSERT')
      OR has_column_privilege('scrbrd_app', 'match_result_confirmation', 'acknowledged_by', 'SELECT')
-     OR has_column_privilege('scrbrd_app', 'match_result_confirmation', 'umpire_also', 'SELECT') THEN
+     OR has_column_privilege('scrbrd_app', 'match_result_confirmation', 'umpire_also', 'SELECT')
+     OR has_column_privilege('scrbrd_app', 'match_result_confirmation', 'lapse_notice_ids', 'SELECT') THEN
     RAISE EXCEPTION 'db/182: the application reaches match_completion, result_ack_reminder or who acknowledged';
+  END IF;
+  -- An unacknowledged umpire's confirmation that lapses tells the umpire and the acknowledgers.
+  IF position('result_umpire_lapse_notices(' IN (SELECT prosrc FROM pg_proc WHERE oid = 'result_lapse(uuid,text)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'db/182: result_lapse() does not tell the umpire and the acknowledgers of a lapse';
   END IF;
   -- Official asks the acknowledgement.
   IF position('acknowledged_at IS NOT NULL' IN (SELECT prosrc FROM pg_proc WHERE oid = 'result_official_at(uuid,text)'::regprocedure)) = 0 THEN
