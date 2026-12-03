@@ -3216,6 +3216,80 @@ Hash: `sha256 fb389d830f946067479b425aca107581a1555366230a3f25c7506b0c2887ce84`.
 Pasted on the demo and production, 2 Dec 2026, from 3114a806. Hash-checked: `sha256 fb389d83…`. `platform_control.public_pages` reads `on` on both. Merged in #424 (9c2ec156).
 <!-- ── end db/179 ── -->
 
+<!-- ── db/180: a pupil leaving and coming back ── -->
+#### A pupil leaving the school, and coming back (db/180)
+
+`db/180_player_leaving.sql` (branch claude/wip-player-leave, on db/178; the
+lead orders it after db/179 at merge). docs/design/ACCOUNT_LIFECYCLE.md §3,
+slice 4 of §12 (D6, D7, D8, D10, Q4, Q9; Kameel, 7 Oct and 2 Dec 2026).
+
+- **The record** (D6): `player_departure`, one row per departure and its
+  return: the day, why (finished, moved, withdrawn, transferred, other), the
+  school on SCRBRD for a transfer, the office's note (300 characters, read
+  back to the office alone), who recorded it, and whether the app told his
+  parents. One open departure per boy. Read by the office alone (READERS Q2:
+  not `audit.read`); written by the two doors alone.
+- **The office** (Kameel, 2 Dec 2026): `player.profile.manage` held at the
+  school through a school role. A holder of any platform-wide role and
+  anybody under a support session at the school are not the office: they do
+  not record a leaving or a return, and read no departure, note or standing
+  (`player_departure_office()`, asked by every door, read and policy here).
+- **The leaving sheet says first** what will happen
+  (`player_leave_preview()`, `GET /api/players/:id/leave-preview`): every
+  role of his at the school that will end, whether a school's yes for his own
+  sign-in ends, and whether the public pages tick can take anything off.
+- **`player_leave()`** (D7), the office's, in one transaction: the public
+  pages tick (the office's "no" on the departure form, Q5: off; refused for
+  a boy of eighteen, whose name is his own, and for a boy with no live
+  parent link); off the sheets of fixtures still to come from the day he
+  left; his seats on those fixtures void, the driver and the asker told;
+  every role of his at the school ended with db/77's row and notice, but his
+  own record (selfaccess) and a family's guardian link; a school's yes for
+  his own sign-in closed, so a minor who has left stops signing in on the
+  school's word; no side, dated the day (his school stays); every membership
+  closed, so db/62 dates his parents' links (a minor's to his eighteenth
+  birthday); the row; his side's staff told which fixtures he came off, and
+  his parents told, with no reason and never the note, unless the office
+  ticked that it will tell them itself (off by default). While he is
+  scoring a live match it waits, in words (`scoring_now`).
+- **`player_return()`**: the departure closed, his side and membership
+  opened from the day, his `player` role appointed again to an account that
+  is still his and active. No other role, and no yes for his own sign-in,
+  comes back: each is given again.
+- **Selection refuses him** for a fixture still to come on or after the day
+  he left (23514, `player_departed`, "Rohan Pillay left the school on 30
+  November and cannot be selected."), to a caller who may pick that side;
+  anyone else is refused as the insert policy refuses them. A sheet he is
+  already on, and any sheet of a match begun or played, stays editable. The
+  move route and the import cannot give him a side.
+- **Q9's cut**: a restrictive read on `development_note`, `player_skill`,
+  `development_target`, `disciplinary_record` and `load_entry`, and beside
+  db/116's on `injury` and `injury_review`: nothing of a boy with a recorded
+  departure, but to the office, his live guardians and himself. A boy
+  between sides, with no departure, is not cut.
+
+No existing row is changed; no boy has a departure. Its proof is db/99 §155;
+its walks are `smoke-roster` and `smoke-browser-cleanup`.
+
+To paste:
+
+- **After db/179.** It needs db/22, db/62, db/70/76, db/77, db/105, db/111,
+  db/112, db/116, db/117, db/128, db/155 and db/169, and refuses to run
+  without them. Run it as the schema owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. The new triggers take a short lock on
+  `player` and `match_squad`, the policies on the seven tables and
+  `notification` (ten-second `lock_timeout`, reset by its last statement); a
+  paste that timed out on its lock is simply run again.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  180, and the API refuses to start on a database without it.
+- It can be pasted again: `CREATE TABLE IF NOT EXISTS`, `CREATE OR REPLACE`,
+  each policy created only when missing, the triggers `CREATE OR REPLACE`.
+  Nothing shipped is dropped.
+
+Not pasted yet. Hash: `sha256 198aa8beff0c167ce5cffbab642276ba4c11c7f363d8b772b84df98b6fc3165f`.
+<!-- ── end db/180 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

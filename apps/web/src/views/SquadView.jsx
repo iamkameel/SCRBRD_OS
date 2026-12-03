@@ -16,6 +16,7 @@ import { heldTeams, holdsAsHeld } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { AvailabilityPanel, PlayerAvailability } from "./availability.jsx";
 import { EditProfile, mayEditProfile } from "./playeredit.jsx";
+import { LeftTheSchool } from "./playerleave.jsx";
 // SCRBRD-124 (db/70): lifts on the side's fixture.
 import { LiftDayStaff, LiftsPanel } from "./lifts.jsx";
 import { ColoursPanel } from "./colours.jsx";
@@ -316,7 +317,8 @@ function SquadView({ role, onOpenTeam = null }) {
                   </div>
                   {act==="edit"&&mayEdit&&<EditProfile role={role} player={selected} teams={teams}
                     onMoved={(to)=>{ setRosterNonce(x=>x+1); chooseTeam(to); }}
-                    onRenamed={()=>setRosterNonce(x=>x+1)}/>}
+                    onRenamed={()=>setRosterNonce(x=>x+1)}
+                    onLeft={()=>{ setRosterNonce(x=>x+1); setSelectedId(null); setAct(null); }}/>}
                   {act==="availability"&&mayAvail&&<div style={{marginTop:"12px"}}><PlayerAvailability role={role} team={selected.team} player={selected}/></div>}
                 </div>
               );
@@ -324,6 +326,10 @@ function SquadView({ role, onOpenTeam = null }) {
           </Card>
         )}
       </div>
+      {/* The pupils who have left the school (db/180): the office's list,
+          with "He has come back". Nothing for anyone else, nothing when none. */}
+      {canEdit&&signedIn()&&<LeftTheSchool role={role} teams={teams} nonce={rosterNonce}
+        onReturned={()=>setRosterNonce(x=>x+1)}/>}
       {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,
           on his side's page; Management is not his (it is user.role.assign's),
           and the deciders decide there. */}

@@ -748,6 +748,26 @@ export const READ_QUERIES = {
    * (logsReads): it lists the adults around a child, and "who read this boy's
    * family" is a question the DSO answers from the log.
    */
+  /**
+   * The pupils who have left the school and not come back (db/180,
+   * ACCOUNT_LIFECYCLE D6, §3.6 "the office: … the departure row and
+   * 'departed' on his roster line"). Under player_departure's own policy:
+   * the office (player.profile.manage held school-wide); nobody else reads a
+   * row (audit.read neither: READERS Q2; no platform-wide holder and no
+   * support session: player_departure_office()). The office's note comes back to the
+   * office alone (player_departure_note()), and a read that returns one is
+   * logged. The Squad screen's "Left the school" list.
+   */
+  departures: {
+    text: `select d.id, d.player_id, d.school_id, p.full_name, d.left_on, d.kind,
+                  d.to_school_id, ts.name as to_school_name, d.recorded_at, d.public_name_off, d.parents_told,
+                  player_departure_note(d.id) as note
+             from player_departure d
+             left join player p on p.id = d.player_id
+             left join school ts on ts.id = d.to_school_id
+            where d.returned_on is null
+            order by d.left_on desc, d.recorded_at desc, d.id`,
+  },
   child_links: {
     // db/99 §111 (links) runs this same text, between the child_links markers.
     text: /* child_links:begin */`select g.id as link_id, player_school(g.player_id) as school_id, g.player_id,
@@ -4451,6 +4471,9 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   // A child's guardians and why a link ended (db/109): every read is logged
   // (logsReads); these name what came back.
   child_links: ["guardian_email", "verified_note", "ending_reason"],
+  // A departure (db/180): why he left, the school he went to, and the
+  // office's note are the family's matter; a read that returns one is logged.
+  departures: ["note", "kind", "to_school_id"],
   // Dotted, because a rating is nested. What is disclosed here is a named
   // coach's judgement of a named child and the number it has moved to — which
   // is the development record, and as restricted as the assessment it is
@@ -4499,7 +4522,7 @@ const SUBJECT_ID = { players: "id", injuries: "player_id", skills: "player_id",
                      // which is always logged, names the child it counted.
                      emergency_contact_count: "player_id",
                      clearance_register: "person_id", clearances: "person_id",
-                     users: "id", accounts: "id", child_links: "player_id", ratings: "player_id", notes: "player_id",
+                     users: "id", accounts: "id", child_links: "player_id", departures: "player_id", ratings: "player_id", notes: "player_id",
                      skills_history: "player_id", coaching_points: "player_id",
                      targets: "player_id", development_since: "player_id",
                      disciplinary_records: "player_id",

@@ -318,6 +318,12 @@ export const NEVER_PUBLIC = Object.freeze({
   // all). Never on a page, never to the parent (D13); the whole table.
   guardian_link_ending: "N4",
 
+  // ── db/180, account lifecycle slice 4 ──
+  // N4. That a boy left the school, on which day, why, the school he went
+  // to, and the office's note about his family: the office's record. Never
+  // on a page; the whole table.
+  player_departure: "N4",
+
   // ── db/124, the union passport ──
   // N5. Which union's selectors opened a boy's passport, and when: a
   // union's interest in a named child, the scouting class. His family's to
