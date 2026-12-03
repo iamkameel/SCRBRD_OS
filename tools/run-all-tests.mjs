@@ -515,6 +515,9 @@ const SUITES = [
   // Correcting a player's name: the rule, and full_name the only column written.
   ["roster-rename", "services/api/write/roster-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],
+  // A pupil leaving the school and coming back (db/180): the routes and the screen's words.
+  ["roster-leave", "services/api/write/roster-leave.test.mjs"],
+  ["player-leave", "apps/web/test/player-leave.test.mjs"],
   ["family-register-api", "services/api/write/family-register-api.test.mjs"],
   // EXPERIENCE_PASS Q8 (db/160): the follow list's routes, as the caller and
   // nobody else; its Today is the public list kept to his schools.

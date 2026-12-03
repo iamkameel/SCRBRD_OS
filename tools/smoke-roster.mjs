@@ -10,7 +10,10 @@
  *
  * And correcting a boy's name (POST /api/players/:id/name): the office may,
  * full_name is the only column that moves, and a spectator, another school's
- * office and a bad name are each refused in plain words.
+ * office and a bad name are each refused in plain words. And a boy leaving
+ * the school and coming back (POST /api/players/:id/leave and /return,
+ * db/180): the office's alone, his side cleared and given back, his
+ * departure on the office's list and nobody else's.
  *
  * The assertions that matter are the negative ones. A roster is a list of
  * children, and the whole argument for it is that it stays a list of children
@@ -195,6 +198,63 @@ try {
     ok("an id that is not a player's is refused, not a server error", notAnId.status === 403);
 
     await q(`delete from player where id = $1`, [boy.id]).catch(() => {});
+  }
+
+  group("A pupil leaving the school, and coming back (db/180): the office's two doors");
+  {
+    const office  = await login("registrar@example.invalid");      // schooladmin, Hilton
+    const wesHead = await login("registrar.wes@example.invalid");  // schooladmin, Westville
+    const hilton = "11111111-1111-1111-1111-111111111111";
+    const [{ today }] = await q(`select sa_today()::text as today`);
+    // An invented boy on the 1st XI (the seed's coach@ is its coach), made for this walk.
+    const [boy] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+       values ($1, '1XI', 'Walkroster Leaver', 978, 'batter', current_date - interval '16 years') returning id`, [hilton]);
+    const leave = (token, body, id = boy.id) => api(`/api/players/${id}/leave`, { method: "POST", token, body });
+    const back = (token, body, id = boy.id) => api(`/api/players/${id}/return`, { method: "POST", token, body });
+    const sideNow = async () => (await q(`select team_code from player where id = $1`, [boy.id]))[0].team_code;
+    const body = { leftOn: today, kind: "moved", note: "Walk: the family moves to Durban" };
+
+    for (const [who, token] of [["a spectator", watcher], ["his coach", first], ["another school's office", wesHead], ["nobody signed in", null]]) {
+      const r = await leave(token, body);
+      ok(`${who} is refused, and he keeps his side`, (r.status === 403 || r.status === 401) && await sideNow() === "1XI");
+    }
+    const preview = (token) => api(`/api/players/${boy.id}/leave-preview`, { token });
+    const sheet = await preview(office);
+    ok("the office's leaving sheet says what ends before the tap",
+       sheet.status === 200 && Array.isArray(sheet.body?.roles) && sheet.body?.scoringNow === false
+       && ["ok", "adult", "no_guardian", "not_permitted"].includes(sheet.body?.publicNameTick));
+    const coachSheet = await preview(first);
+    ok("...and his coach is not shown it", coachSheet.status === 403 && coachSheet.body?.error === "not_permitted");
+    const future = await leave(office, { ...body, leftOn: "2999-01-01" });
+    ok("a day still to come is refused in words", future.status === 422 && future.body?.error === "left_on_in_future");
+    const noKind = await leave(office, { leftOn: today });
+    ok("no reason given is refused before the database", noKind.status === 400 && noKind.body?.error === "kind_not_allowed");
+
+    const done = await leave(office, body);
+    ok("the office records that he has left", done.status === 200 && done.body?.ok === true && /^[0-9a-f-]{36}$/.test(done.body?.departureId ?? ""));
+    ok("...the answer names the departure and nothing about him",
+       JSON.stringify(Object.keys(done.body ?? {}).sort()) === JSON.stringify(["departureId", "leftOn", "ok", "playerId"]));
+    ok("...he has no side", await sideNow() === null);
+    const again = await leave(office, body);
+    ok("a second leaving is refused: he has already left", again.status === 409 && again.body?.error === "already_left");
+
+    const mine = (await read("departures", office)).filter((d) => d.player_id === boy.id);
+    ok("the office's list has him, with its note", mine.length === 1 && mine[0].kind === "moved" && mine[0].note === body.note);
+    ok("his coach reads no departure at all", (await read("departures", first)).length === 0);
+    ok("...nor does a parent", (await read("departures", parent)).length === 0);
+    const coachRow = (await read("players", first)).find((p) => p.id === boy.id);
+    ok("on his coach's roster he is on no side", !coachRow || coachRow.team_code === null);
+
+    const moved = await api(`/api/players/${boy.id}/team`, { method: "POST", token: office, body: { teamCode: "1XI" } });
+    ok("the move route will not put him on a side: that is a return", moved.status === 422 && /come back/.test(moved.body?.detail ?? ""));
+    const byCoach = await back(first, { joinedOn: today, teamCode: "1XI" });
+    ok("his coach may not record his return", byCoach.status === 403 && await sideNow() === null);
+    const returned = await back(office, { joinedOn: today, teamCode: "1XI" });
+    ok("the office records that he has come back, on the 1st XI", returned.status === 200 && await sideNow() === "1XI");
+    ok("...and he is off the list of those who left",
+       (await read("departures", office)).every((d) => d.player_id !== boy.id));
+    const twice = await back(office, { joinedOn: today, teamCode: "1XI" });
+    ok("a second return is refused: he has not left", twice.status === 409 && twice.body?.error === "not_departed");
   }
 } catch (e) {
   ok(`the roster walk threw: ${e.message?.slice(0, 160)}`, false);
