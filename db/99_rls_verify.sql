@@ -26422,7 +26422,14 @@ BEGIN
     -- own match, and the release is the holder's own (this person, this
     -- device, this generation): it can only put down a pen the credential's
     -- device already holds, which ends the credential (db/50's trigger).
-    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,'
+    -- check_book_side_of (db/183, SECOND_SCORER §2.2): scoring.start at
+    -- the host's or the away side of one match, answered 'home', 'away' or
+    -- NULL; refused outright under pad scope (`OR app_pad_scoped()` before
+    -- it asks), and app_can() refuses scoring.start to a credential besides
+    -- (db/50's guard), so a credential never keeps a check book (§158
+    -- (pad)). It returns a side's word only: no boy, no row, no write; the
+    -- elevens are scoring_sides()'s, refused under pad scope on its own.
+    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,'
                              || 'match_playing_conditions,match_result_readable,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
                              || 'result_official_notices,result_staff,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
@@ -55386,6 +55393,8 @@ $m130$;
   --              ('home'); a third school's scorer and a spectator nothing;
   --              the away scorer still may not claim the pen or write a ball
   --   (switch)   the switch off at the host: nobody may, nothing is held
+  --   (pad)      under a pad credential for the match, neither the pen nor
+  --              the away scorer may keep it, nor open it
   --   (open)     C1 the pen-holder may not (one_book_each); C2 the home
   --              standby opens it, the away scorer replaces him (his row
   --              kept, closed 'replaced'), the standby may not take it back
@@ -55415,6 +55424,9 @@ $m130$;
   --   check_book_open() without C1                      → (open) red: the pen-holder opened it
   --   scoring_sides() writing no access_log row         → (sides) red: the read was not logged
   --   check_book_side_of() without the switch           → (switch) red: off, the away scorer may still keep it
+  -- Not falsifiable here alone: check_book_side_of()'s own pad line (broken
+  -- by hand, 3 Dec: (pad) stays green, since app_can() refuses scoring.start
+  -- to a credential (db/50's guard), the second lock; (pad) holds both).
   -- Not falsifiable here: second_account_waiting()'s kind filter (the write
   -- path holds a check row with no current epoch, which it already skips).
   DECLARE
@@ -55460,6 +55472,20 @@ $m130$;
     PERFORM _as(PEN);
     PERFORM _assert(check_book_party(M) IS NULL, '§158 (switch): off, the pen''s pad is told of a check book');
     PERFORM _v183_switch(true);
+
+    -- (pad) A credential for M, the pen's or one the away scorer could
+    -- never hold: nobody keeps the check book through it.
+    FOREACH f IN ARRAY ARRAY[PEN::text, AW::text] LOOP
+      PERFORM _as(f::uuid); PERFORM set_config('app.device_id', 'v183-pad', true);
+      PERFORM set_config('app.scope', 'pad', true);
+      PERFORM set_config('app.match_id', M::text, true);
+      t := check_book_side_of(M);
+      SELECT * INTO r FROM check_book_open(M, 'v183-pad');
+      PERFORM set_config('app.scope', '', true);
+      PERFORM set_config('app.match_id', '', true);
+      PERFORM _assert(t IS NULL AND NOT r.ok AND r.reason = 'not_permitted',
+        format('§158 (pad): under a credential for M the check book answered %s, the opening %s %s', t, r.ok, r.reason));
+    END LOOP;
 
     -- (open)
     PERFORM _as(PEN); PERFORM set_config('app.device_id', 'v183-pen', true);
