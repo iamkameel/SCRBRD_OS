@@ -644,7 +644,7 @@ BEGIN
              AND g.verification_state = 'verified' AND g.consent_state = 'granted'
              AND (g.valid_until IS NULL OR g.valid_until > sa_today())
            ORDER BY u.email LIMIT 1)
-    FROM (VALUES ('1xi.1', '1XI', 1), ('1xi.2', '1XI', 2), ('1xi.3', '1XI', 3), ('1xi.4', '1XI', 4),
+    FROM (VALUES ('1xi.1', '1XI', 1), ('1xi.2', '1XI', 2), ('1xi.8', '1XI', 8), ('1xi.11', '1XI', 11),
                  ('1xi.9', '1XI', 9), ('1xi.10', '1XI', 10),
                  ('u15a.2', 'U15A', 2), ('u15a.5', 'U15A', 5), ('u15a.6', 'U15A', 6)) v(tag, team, sq)
     JOIN player p ON p.school_id = WES AND p.team_code = v.team AND p.squad_no = v.sq
@@ -673,17 +673,17 @@ BEGIN
   -- The three driving parents: a live declaration already, his name, and his son's first contact.
   INSERT INTO _dr (k, v)
   SELECT 'e.declared.' || d.tag, x.id
-    FROM (VALUES ('1xi.2'), ('1xi.3'), ('u15a.2')) d(tag)
+    FROM (VALUES ('1xi.2'), ('1xi.11'), ('u15a.2')) d(tag)
     JOIN _dr g ON g.k = 'e.' || d.tag
     JOIN lift_driver_declaration x ON x.person_id = g.t::uuid AND x.school_id = WES AND x.withdrawn_at IS NULL
                                   AND x.expires_on > sa_today() AND x.seats >= 3;
   INSERT INTO _dr (k, t)
-  SELECT 'e.name.' || d.tag, u.name FROM (VALUES ('1xi.2'), ('1xi.3'), ('u15a.2')) d(tag)
+  SELECT 'e.name.' || d.tag, u.name FROM (VALUES ('1xi.2'), ('1xi.11'), ('u15a.2')) d(tag)
     JOIN _dr g ON g.k = 'e.' || d.tag JOIN app_user u ON u.id = g.t::uuid;
   INSERT INTO _dr (k, v)
   SELECT 'e.contact.' || d.tag,
          (SELECT c.id FROM emergency_contact c WHERE c.player_id = g.v AND c.active ORDER BY c.priority LIMIT 1)
-    FROM (VALUES ('1xi.2'), ('1xi.3'), ('u15a.2')) d(tag) JOIN _dr g ON g.k = 'e.' || d.tag;
+    FROM (VALUES ('1xi.2'), ('1xi.11'), ('u15a.2')) d(tag) JOIN _dr g ON g.k = 'e.' || d.tag;
   IF (SELECT t::uuid FROM _dr WHERE k = 'e.1xi.1') IS DISTINCT FROM (SELECT id FROM app_user WHERE email = 'parent.001@example.invalid') THEN
     RAISE EXCEPTION 'parent.001 is not the 1XI''s number 1''s parent here. Nothing was changed.';
   END IF;
@@ -723,18 +723,18 @@ BEGIN
   SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.1xi.1'));
   IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'parent.001''s seat out: %. Nothing was changed.', r.reason; END IF;
   s1 := r.seat_id;
-  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.1xi.4'));
-  SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.1xi.4'));
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.1xi.8'));
+  SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.1xi.8'));
   IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A seat out: %. Nothing was changed.', r.reason; END IF;
   s2 := r.seat_id;
   PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.1xi.2'));
   SELECT * INTO r FROM lift_seat_accept(ARRAY[s1, s2]);
   IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driver could not accept the seats out: %. Nothing was changed.', r.reason; END IF;
 
-  -- Saturday, back: the number 3's father, from the ground after the match;
+  -- Saturday, back: the number 11's father, from the ground after the match;
   -- parent.001 has asked, and the driver has not answered yet.
-  PERFORM pg_temp.dr_driver('1xi.3', WES,
-                            'White bakkie, double cab (demo)', 'DEMO 003');
+  PERFORM pg_temp.dr_driver('1xi.11', WES,
+                            'White bakkie, double cab (demo)', 'DEMO 011');
   SELECT * INTO r FROM lift_offer_create(SAT, 'back', 3, 'ground', timestamptz '2026-12-05 14:15+02',
                                          'Back from Kearsney Main after the match (demo).');
   IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'Saturday''s lift back: %. Nothing was changed.', r.reason; END IF;
