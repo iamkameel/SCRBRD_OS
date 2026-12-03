@@ -3391,7 +3391,8 @@ Its proof is db/99 §158; its walk is `smoke-browser-check-book`.
 To paste:
 
 - **After db/182** (match_umpire_is, match_umpire_also): the guard refuses
-  without them. 180–182 are on other branches; the lead sets the order.
+  without them. db/180 is on main; 181 and 182 are on other branches; the
+  lead sets the order.
 - **As one transaction, outside a match:** the new column takes a short lock
   on `ball_event_quarantine` (ten-second `lock_timeout`, reset by its last
   statement); a paste that timed out is simply run again. Run it as the schema
