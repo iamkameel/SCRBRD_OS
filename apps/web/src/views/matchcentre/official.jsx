@@ -21,6 +21,14 @@ import { CardHead, Panel } from "./bits.jsx";
  *                   and his own Withdraw. Every refusal in words; the server
  *                   decides every one of them (the scorer of the log is never
  *                   offered "Confirm", and is refused anyway: D5).
+ *
+ * Decided 2 Dec 2026 (Kameel; db/182): "Umpires confirm the result and
+ * publish." The fixture's appointed umpire sees "Confirm result", its sheet in
+ * his words ("This confirms the result and publishes it. The director of
+ * sport acknowledges it."); the director of sport (the organiser for a
+ * competition) then sees "Acknowledge" and "Query" (the dispute, D7). What
+ * else the umpire is at the fixture ("also coach of …") is said to staff
+ * beside the confirmation.
  */
 
 /** Every answer a door can give, in words. */
@@ -41,6 +49,12 @@ export const OFFICIAL_REFUSALS = Object.freeze({
   not_disputed: "No dispute stands on it.",
   not_standing: "That confirmation no longer stands.",
   cannot_clear_your_own: "You disputed it, so somebody else clears it.",
+  // db/182 (Kameel, 3 Dec 2026, F9): an umpire since made a director.
+  cannot_acknowledge_your_own: "You confirmed it as the umpire, so somebody else acknowledges it.",
+  // db/182 (Kameel, 2 Dec 2026): the umpire confirms, the director acknowledges.
+  already_confirmed: "The umpire has confirmed it: the director of sport acknowledges it or queries it.",
+  not_confirmed: "Nobody has confirmed it yet, so there is nothing to acknowledge.",
+  under_review: "It has been queried: it is cleared, or a correction reopens it, first.",
 });
 
 const refusal = (/** @type {any} */ e) => OFFICIAL_REFUSALS[/** @type {keyof typeof OFFICIAL_REFUSALS} */ (e?.code)]
@@ -65,9 +79,10 @@ export function useOfficial(match, on, seen) {
     return () => { cancelled = true; clearInterval(t); };
   }, [match.id, on, seen, n]);
   const reload = useCallback(() => setN((x) => x + 1), []);
-  /** @param {"confirm" | "dispute" | "clear" | "withdraw"} what @param {string | null} [note] */
+  /** @param {"confirm" | "acknowledge" | "dispute" | "clear" | "withdraw"} what @param {string | null} [note] */
   const act = useCallback(async (what, note = null) => {
     const path = what === "confirm" ? `/api/matches/${match.id}/confirm`
+      : what === "acknowledge" ? `/api/matches/${match.id}/acknowledge`
       : what === "dispute" ? `/api/matches/${match.id}/dispute`
       : what === "clear" ? `/api/results/disputes/${data?.confirmationId}/clear`
       : `/api/results/confirmations/${data?.confirmationId}/withdraw`;
@@ -121,29 +136,42 @@ export function OfficialPanel({ official, step, setStep, result }) {
   const [said, setSaid] = useState(/** @type {{ok: boolean, text: string} | null} */ (null));
   if (!o?.staff) return null;
   const may = o.may ?? {};
-  const any = may.confirm || may.dispute || may.clear || may.withdraw;
+  const any = may.confirm || may.dispute || may.clear || may.withdraw || may.acknowledge;
   if (!any && !said) return null;
-  const go = async (/** @type {"confirm" | "dispute" | "clear" | "withdraw"} */ what) => {
-    if (what !== "confirm" && note.trim().length < 10) { setSaid({ ok: false, text: OFFICIAL_REFUSALS.note_required }); return; }
+  const asUmpire = o.confirmAs === "umpire";
+  // A query is the dispute (D7) of a confirmation that is not yet official: the umpire's, awaiting acknowledgement.
+  const query = o.state !== "official";
+  const go = async (/** @type {"confirm" | "acknowledge" | "dispute" | "clear" | "withdraw"} */ what) => {
+    if (what !== "confirm" && what !== "acknowledge" && note.trim().length < 10) { setSaid({ ok: false, text: OFFICIAL_REFUSALS.note_required }); return; }
     setBusy(true); setSaid(null);
-    const r = await official.act(what, what === "confirm" ? null : note.trim());
+    const r = await official.act(what, what === "confirm" || what === "acknowledge" ? null : note.trim());
     setBusy(false);
     if (r.ok) { setNote(""); setStep(null); }
-    setSaid(r.ok ? { ok: true, text: what === "confirm" ? "Confirmed: the result is official, and both schools are told."
-      : what === "dispute" ? "Disputed: the result is under review." : what === "clear" ? "Cleared: the result stands official."
-      : "Withdrawn: the result is provisional again, and both schools are told." } : { ok: false, text: r.text ?? "" });
+    setSaid(r.ok ? { ok: true, text: what === "confirm" ? (asUmpire
+        ? "Confirmed and published. The director of sport acknowledges it; until then it reads provisional."
+        : "Confirmed: the result is official, and both schools are told.")
+      : what === "acknowledge" ? "Acknowledged: the result is official, and both schools are told."
+      : what === "dispute" ? (query ? "Queried: the result is under review." : "Disputed: the result is under review.")
+      : what === "clear" ? "Cleared: the result stands." : "Withdrawn: the result is provisional again." } : { ok: false, text: r.text ?? "" });
   };
   const closes = o.windowClosesAt ? whenWords(o.windowClosesAt) : null;
   return (
     <Panel testid="mc-official-panel">
       <CardHead icon="shield-check">Official result</CardHead>
       <div style={{ padding: T.space.md, display: "grid", gap: T.space.sm }}>
+        {o.umpireAlso && (
+          <p data-testid="mc-official-umpire-also" style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>
+            The umpire who confirmed it is {o.umpireAlso}.
+          </p>
+        )}
         {step == null && (
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
+            {may.acknowledge && <button type="button" data-testid="mc-official-acknowledge" onClick={() => { setSaid(null); setStep("acknowledge"); }} className="pressBtn os-state" style={btn(true)}>
+              <Icon name="shield-check"/> Acknowledge</button>}
             {may.confirm && <button type="button" data-testid="mc-official-confirm" onClick={() => { setSaid(null); setStep("confirm"); }} className="pressBtn os-state" style={btn(true)}>
               <Icon name="shield-check"/> Confirm result</button>}
             {may.dispute && <button type="button" data-testid="mc-official-dispute" onClick={() => { setSaid(null); setStep("dispute"); }} className="pressBtn os-state" style={btn(false)}>
-              <Icon name="scale"/> Dispute</button>}
+              <Icon name="scale"/> {query ? "Query" : "Dispute"}</button>}
             {may.clear && <button type="button" data-testid="mc-official-clear" onClick={() => { setSaid(null); setStep("clear"); }} className="pressBtn os-state" style={btn(false)}>
               <Icon name="circle-check"/> Clear the dispute</button>}
             {may.withdraw && <button type="button" data-testid="mc-official-withdraw" onClick={() => { setSaid(null); setStep("withdraw"); }} className="pressBtn os-state" style={btn(false)}>
@@ -154,11 +182,26 @@ export function OfficialPanel({ official, step, setStep, result }) {
           <div data-testid="mc-official-confirm-sheet" style={{ display: "grid", gap: T.space.sm }}>
             {result && <p style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{result}</p>}
             <p data-testid="mc-official-confirm-words" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>
-              This makes the result official, as the scorecard stands now (head {o.headSeq}). Both schools are told. A later correction reopens it.
+              {asUmpire
+                ? `This confirms the result and publishes it. The director of sport acknowledges it. It is the scorecard as it stands now (head ${o.headSeq}); a later correction reopens it.`
+                : `This makes the result official, as the scorecard stands now (head ${o.headSeq}). Both schools are told. A later correction reopens it.`}
             </p>
             <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
               <button type="button" data-testid="mc-official-confirm-go" disabled={busy} onClick={() => go("confirm")} className="pressBtn os-state" style={btn(true)}>
                 {busy ? "Confirming…" : "Confirm the result"}</button>
+              <button type="button" data-testid="mc-official-cancel" onClick={() => setStep(null)} className="pressBtn os-state" style={btn(false)}>Not now</button>
+            </div>
+          </div>
+        )}
+        {step === "acknowledge" && (
+          <div data-testid="mc-official-acknowledge-sheet" style={{ display: "grid", gap: T.space.sm }}>
+            {result && <p style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{result}</p>}
+            <p data-testid="mc-official-acknowledge-words" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>
+              The umpire confirmed this result. Acknowledging it makes it the official result, and both schools are told. If something is wrong, query it instead.
+            </p>
+            <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
+              <button type="button" data-testid="mc-official-acknowledge-go" disabled={busy} onClick={() => go("acknowledge")} className="pressBtn os-state" style={btn(true)}>
+                {busy ? "Acknowledging…" : "Acknowledge the result"}</button>
               <button type="button" data-testid="mc-official-cancel" onClick={() => setStep(null)} className="pressBtn os-state" style={btn(false)}>Not now</button>
             </div>
           </div>
@@ -176,7 +219,7 @@ export function OfficialPanel({ official, step, setStep, result }) {
             </label>
             <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
               <button type="button" data-testid="mc-official-go" disabled={busy} onClick={() => go(/** @type {any} */ (step))} className="pressBtn os-state" style={btn(true)}>
-                {busy ? "Sending…" : step === "dispute" ? "Dispute it" : step === "clear" ? "Clear it" : "Withdraw it"}</button>
+                {busy ? "Sending…" : step === "dispute" ? (query ? "Query it" : "Dispute it") : step === "clear" ? "Clear it" : "Withdraw it"}</button>
               <button type="button" data-testid="mc-official-cancel" onClick={() => setStep(null)} className="pressBtn os-state" style={btn(false)}>Not now</button>
             </div>
           </div>

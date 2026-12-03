@@ -29,6 +29,11 @@ import { Icon } from "./iconCore.jsx";
  *                reads it to them as provisional.
  *   official     "Official result"; `why` is the time it was confirmed (the
  *                public's), or the role word (staff): never a name.
+ *   pending      STAFF ONLY (Kameel, 2 Dec 2026; db/182): finished 48 hours
+ *                ago and not yet acknowledged by the director of sport (the
+ *                organiser for a competition). "Pending"; `why` says whom it
+ *                waits on. The public and a family keep "Provisional": the
+ *                server reads it to them so.
  *
  * Text and an icon, never colour alone. 12px at the least. It is a label, not
  * a control, and draws nothing tappable. Tokens only (the style lock).
@@ -42,6 +47,7 @@ export const STATE_WORDS = Object.freeze({
   provisional: "Provisional",
   review: "Under review",
   official: "Official result",
+  pending: "Pending",
 });
 
 /** The kinds, in the order the brief names them. */
@@ -55,11 +61,12 @@ const KIND = {
   provisional: { icon: "hourglass", tone: () => T.content.secondary, weight: 600 },
   review: { icon: "scale", tone: () => T.semantic.warningText, weight: 700 },
   official: { icon: "shield-check", tone: () => T.content.primary, weight: 700 },
+  pending: { icon: "hourglass", tone: () => T.semantic.warningText, weight: 700 },
 };
 
 /**
  * @param {object} props
- * @param {"demo" | "practice" | "pilot" | "readonly" | "provisional" | "review" | "official"} props.kind
+ * @param {"demo" | "practice" | "pilot" | "readonly" | "provisional" | "review" | "official" | "pending"} props.kind
  * @param {string | null} [props.why]   one short line, after the words: why it is this state, where known
  * @param {boolean} [props.compact]     12px rather than 13px (the floor is 12)
  * @param {import("react").ReactNode} [props.children]  anything that belongs on the same line (a practice match's "last saved")

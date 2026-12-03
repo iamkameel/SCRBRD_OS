@@ -18,6 +18,16 @@
  *                             1XI, 12 Oct · under review"), what a provisional
  *                             result waits on, and "was official … reopened …"
  *
+ * Decided 2 Dec 2026 (Kameel; db/182): "Umpires confirm the result and
+ * publish." The appointed umpire's confirmation stands but is not yet
+ * official: staff read "Provisional · confirmed by the umpire, 20:15 ·
+ * awaiting the director of sport"; the director of sport (the organiser for a
+ * competition) acknowledges it, and then it is "Official result". 48 hours
+ * after the finish, unacknowledged, staff read "Pending · awaiting the
+ * director's confirmation"; the public and a family keep "Provisional" (the
+ * server reads it to them so). What else the umpire is at the fixture ("also
+ * coach of …") is staff words only.
+ *
  * Pure, and small: the public bundle carries it.
  */
 
@@ -46,6 +56,20 @@ export const ROLE_WORDS = Object.freeze({
   home_school: "the home school",
   away_school: "the away school",
   platform: "the platform",
+  // db/182: the fixture's appointed umpire.
+  umpire: "the umpire",
+});
+
+/** Who acknowledges, by fixture class (db/182): the organiser for a competition, else the director of sport. */
+export const ACK_WORDS = Object.freeze({
+  organiser: "awaiting the organiser",
+  director: "awaiting the director of sport",
+});
+
+/** The staff's word once 48 hours have passed unacknowledged (Kameel, 2 Dec 2026). */
+export const PENDING_WORDS = Object.freeze({
+  organiser: "awaiting the organiser's confirmation",
+  director: "awaiting the director's confirmation",
 });
 
 /** What a provisional result waits on, for staff (D6's blockers). */
@@ -99,15 +123,31 @@ export function publicOfficial(result, status, now = Date.now()) {
  * @param {number} [now]
  * @param {{finished?: boolean, competition?: boolean}} [fixture]  `finished`: the match has been finished (the
  *   coach's confirm, db/130); `competition`: it is a competition fixture. Only a finished one is reworded.
- * @returns {{kind: "provisional" | "review" | "official", why: string | null, words?: string} | null}
+ * @returns {{kind: "provisional" | "review" | "official" | "pending", why: string | null, words?: string} | null}
  */
 export function officialWords(o, names = {}, now = Date.now(), fixture = {}) {
   if (!o || !o.state || o.state === "not_finished") return null;
   const t = (/** @type {any} */ x) => whenWords(x, now);
+  const acker = fixture.competition ? "organiser" : "director";
+  const umpire = o.umpireAlso ? `the umpire (${o.umpireAlso})` : "the umpire";
   if (o.state === "official") {
     if (!o.staff) return { kind: "official", why: o.confirmedAt ? `confirmed ${t(o.confirmedAt)}` : null };
+    if (o.confirmedAs === "umpire") {
+      return { kind: "official", why: [`confirmed by ${umpire}`, `acknowledged ${t(o.acknowledgedAt ?? o.confirmedAt)}`].filter(Boolean).join(", ") };
+    }
     const who = ROLE_WORDS[/** @type {keyof typeof ROLE_WORDS} */ (o.confirmedAs)] ?? null;
-    return { kind: "official", why: [who ? `confirmed by ${who}` : "confirmed", t(o.confirmedAt)].filter(Boolean).join(", ") };
+    // db/182 (Kameel, 3 Dec 2026, F7): a director who coaches a side says so too.
+    const also = o.umpireAlso ? ` (${o.umpireAlso})` : "";
+    return { kind: "official", why: [who ? `confirmed by ${who}${also}` : "confirmed", t(o.confirmedAt)].filter(Boolean).join(", ") };
+  }
+  // db/182: Pending is staff's alone (the server never gives it to anyone else).
+  // A blocker's words, where one stands (F4, Kameel 3 Dec 2026: the server
+  // never says Pending then; the words say what it waits on instead).
+  const waits = BLOCK_WORDS[/** @type {keyof typeof BLOCK_WORDS} */ (o.blockedBy)];
+  if (o.state === "pending" && o.staff) {
+    const ump = o.umpireConfirmedAt ? `confirmed by ${umpire}, ${t(o.umpireConfirmedAt)} · ` : "";
+    if (waits) return { kind: "provisional", why: `${ump}${waits}` };
+    return { kind: "pending", why: `${ump}${PENDING_WORDS[acker]}` };
   }
   if (o.state === "under_review" && o.staff) {
     const by = o.disputedAs === "away_school" ? names.away : o.disputedAs === "home_school" ? names.home
@@ -121,11 +161,14 @@ export function officialWords(o, names = {}, now = Date.now(), fixture = {}) {
   // by a change to it; a withdrawn confirmation is not a correction, and the
   // server gives them no time for one.
   if (!o.staff) return { kind: "provisional", why: o.lapsedAt ? `corrected ${t(o.lapsedAt)}` : null };
+  // db/182: the umpire has confirmed it; it waits on the director's acknowledgement.
+  if (o.umpireConfirmedAt) {
+    return { kind: "provisional", why: `confirmed by ${umpire}, ${t(o.umpireConfirmedAt)} · ${waits ?? ACK_WORDS[acker]}` };
+  }
   if (reopened && o.wasOfficialAt) {
     const how = o.lapsedAt ? REOPENED_BY[/** @type {keyof typeof REOPENED_BY} */ (o.lapsedReason)] ?? "reopened" : "the confirmation was withdrawn";
     return { kind: "provisional", why: `was official ${t(o.wasOfficialAt)} · ${how} ${t(reopened)} · needs confirming again` };
   }
-  const waits = BLOCK_WORDS[/** @type {keyof typeof BLOCK_WORDS} */ (o.blockedBy)];
   // Finished, nothing in the way, and confirmed by nobody yet: say who it waits on, not "Provisional".
   if (!waits && fixture.finished) {
     return { kind: "provisional", why: null, words: WAITING_WORDS[o.may?.confirm === true ? "yours" : fixture.competition ? "organiser" : "director"] };

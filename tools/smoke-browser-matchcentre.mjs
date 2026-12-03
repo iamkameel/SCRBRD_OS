@@ -1477,6 +1477,67 @@ try {
      await until(dos2.page, () => /approving reopens it, and both schools and the organiser are told/.test(document.querySelector('[data-testid^="corr-reopens-"]')?.textContent ?? ""), 8000));
   ok("no console errors (director, official)", dos2.errors.length === 0, dos2.errors.join(" | "));
   await dos2.ctx.close();
+
+  // ── Decided 2 Dec 2026 (Kameel; db/182): the umpire confirms, the director acknowledges ──
+  group("db/182: the umpire confirms the result; the director of sport acknowledges it");
+  // The correction is withdrawn, and the principal's confirmation with it (as her own withdrawal would):
+  // the result is provisional again. E Ndlovu (the seed's official) is appointed this fixture's umpire.
+  await q(`update scoring_amendment set state = 'withdrawn' where match_id = $1 and state = 'pending'`, [fx.live]);
+  await q(`update match_result_confirmation set withdrawn_by = confirmed_by, withdrawn_at = now(), withdrawn_note = 'Smoke walk: the umpire confirms it now'
+            where match_id = $1 and lapsed_at is null and withdrawn_at is null`, [fx.live]);
+  const [{ id: NDLOVU }] = await q(`select id from app_user where email = 'e.ndlovu@example.invalid'`);
+  await q(`insert into role_assignment (person_id, role, school_id, fixture_id) select $1, 'official', m.school_id, m.id from match m where m.id = $2`, [NDLOVU, fx.live]);
+  await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) select m.id, m.school_id, 'umpire', 'E Ndlovu', $1 from match m where m.id = $2`, [NDLOVU, fx.live]);
+  const um = await open();
+  // He is not on the sign-in screen's list of seeded people: his address is typed (as smoke-browser-discipline does).
+  await click(um.page, /Get Started|Log In/, 5000);
+  await um.page.waitForTimeout(500);
+  if (!(await click(um.page, /e\.ndlovu@example\.invalid/, 3000))) await um.page.fill("#login-email", "e.ndlovu@example.invalid");
+  await click(um.page, /^Sign In$/, 5000);
+  await afterReads(um.page, 2000);
+  ok("the umpire signs in", (await um.page.locator('[data-testid="os-main"]').count()) > 0);
+  ok("the decided fixture opens", await openMatch(um.page, fx.live));
+  ok("he is offered Confirm result", await until(um.page, () => !!document.querySelector('[data-testid="mc-official-confirm"]'), 20000));
+  const umBox = await tid(um.page, "mc-official-confirm").boundingBox();
+  ok("...a 44px target", (umBox?.height ?? 0) >= 44, JSON.stringify(umBox));
+  await tid(um.page, "mc-official-confirm").click();
+  ok("the sheet says it in the umpire's words",
+     /^This confirms the result and publishes it\. The director of sport acknowledges it\./.test(await tid(um.page, "mc-official-confirm-words").innerText().catch(() => "")),
+     await tid(um.page, "mc-official-confirm-words").innerText().catch(() => "∅"));
+  await tid(um.page, "mc-official-confirm-go").click();
+  ok("confirmed and published, in words", await until(um.page, () => /Confirmed and published/.test(document.querySelector('[data-testid="mc-official-said"]')?.textContent ?? ""), 8000));
+  ok("the header: Provisional, confirmed by the umpire, awaiting the director of sport (text, not colour alone)",
+     await until(um.page, () => !!document.querySelector('[data-testid="mc-official"] [data-state="provisional"]')
+       && /confirmed by the umpire, .* · awaiting the director of sport/.test(document.querySelector('[data-testid="mc-official"]')?.textContent ?? ""), 8000),
+     await tid(um.page, "mc-official").innerText().catch(() => "∅"));
+  ok("no console errors (umpire)", um.errors.length === 0, um.errors.join(" | "));
+  await um.ctx.close();
+  const ack = await open();
+  ok("the principal signs in", await signIn(ack.page, /principal@example\.invalid|Principal/));
+  ok("the decided fixture opens", await openMatch(ack.page, fx.live));
+  ok("she is offered Acknowledge, and Query beside it",
+     await until(ack.page, () => !!document.querySelector('[data-testid="mc-official-acknowledge"]'), 20000)
+     && /Query/.test(await tid(ack.page, "mc-official-dispute").innerText().catch(() => "")));
+  const ackBox = await tid(ack.page, "mc-official-acknowledge").boundingBox();
+  const qBox = await tid(ack.page, "mc-official-dispute").boundingBox();
+  ok("...each a 44px target", (ackBox?.height ?? 0) >= 44 && (qBox?.height ?? 0) >= 44, `${JSON.stringify(ackBox)} ${JSON.stringify(qBox)}`);
+  const tiny = await ack.page.evaluate(() => [...document.querySelectorAll('[data-testid="mc-official-panel"] *, [data-testid="mc-official"] *')]
+    .filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).length);
+  ok("nothing in the panel or the label under 12px", tiny === 0, tiny);
+  await tid(ack.page, "mc-official-acknowledge").click();
+  ok("the sheet says what acknowledging does",
+     /Acknowledging it makes it the official result/.test(await tid(ack.page, "mc-official-acknowledge-words").innerText().catch(() => "")));
+  await tid(ack.page, "mc-official-acknowledge-go").click();
+  ok("acknowledged, in words", await until(ack.page, () => /Acknowledged: the result is official/.test(document.querySelector('[data-testid="mc-official-said"]')?.textContent ?? ""), 8000));
+  ok("the header now says Official result, confirmed by the umpire and acknowledged",
+     await until(ack.page, () => !!document.querySelector('[data-testid="mc-official"] [data-state="official"]')
+       && /confirmed by the umpire, acknowledged /.test(document.querySelector('[data-testid="mc-official"]')?.textContent ?? ""), 8000),
+     await tid(ack.page, "mc-official").innerText().catch(() => "∅"));
+  const [ackRow] = await q(`select confirmed_as, acknowledged_at is not null as acked from match_result_confirmation
+                             where match_id = $1 and lapsed_at is null and withdrawn_at is null`, [fx.live]);
+  ok("...one standing confirmation, the umpire's, acknowledged", ackRow?.confirmed_as === "umpire" && ackRow.acked === true, JSON.stringify(ackRow));
+  ok("no console errors (principal, acknowledging)", ack.errors.length === 0, ack.errors.join(" | "));
+  await ack.ctx.close();
   // ── end OFFICIAL_RESULT ──
 
   group("At 390 wide: the sides by code, and nothing wider than the screen");

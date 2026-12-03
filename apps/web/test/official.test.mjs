@@ -90,7 +90,8 @@ group("After the coach's confirm: who the official result waits on (Kameel, 25 N
 
 group("Every door's refusal has words (db/114)");
 {
-  const sql = readFileSync(new URL("../../../db/114_official_result.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../../db/114_official_result.sql", import.meta.url), "utf8")
+    + readFileSync(new URL("../../../db/182_results_umpire_confirms.sql", import.meta.url), "utf8");
   const codes = new Set([...sql.matchAll(/SELECT false, '([a-z_]+)'::text/g)].map((m) => m[1]));
   for (const c of ["not_permitted", "not_finished", "innings_unsealed", "amendment_pending", "ball_held", "already_official", "you_wrote_this_log"])
     codes.add(c);
@@ -129,6 +130,50 @@ group("The To-resolve rows (§3, GA-I09)");
   ok("a league organiser appointed with no school reads it; a scorer and a coach do not",
      resultsReader([A("competitionadmin")]) && isQueueReader([A("competitionadmin")])
      && !resultsReader([A("scorer", "s1")]) && !resultsReader([A("coach", "s1")]) && resultsReader([A("principal", "s1")]));
+}
+
+group("The umpire confirms, the director acknowledges (Kameel, 2 Dec 2026; db/182)");
+{
+  const NOW = Date.parse("2026-10-14T08:00:00Z");
+  const ump = st({ state: "provisional", confirmedAs: "umpire", umpireConfirmedAt: AT });
+  ok("the umpire's confirmation: Provisional, by the umpire, awaiting the director of sport",
+     ump?.kind === "provisional" && ump.why === "confirmed by the umpire, 20:15, 11 Oct · awaiting the director of sport", JSON.stringify(ump));
+  ok("...the organiser for a competition", /awaiting the organiser$/.test(officialWords({ staff: true, state: "provisional", umpireConfirmedAt: AT }, {}, LATER, { competition: true })?.why ?? ""));
+  ok("...and what else the umpire is, to staff", /confirmed by the umpire \(also coach of Westville Boys' High U15A\)/.test(
+     st({ state: "provisional", umpireConfirmedAt: AT, umpireAlso: "also coach of Westville Boys' High U15A" })?.why ?? ""));
+  ok("acknowledged: Official result, by the umpire, acknowledged when",
+     st({ state: "official", confirmedAs: "umpire", confirmedAt: AT, acknowledgedAt: AT })?.why === "confirmed by the umpire, acknowledged 20:15, 11 Oct");
+  const pend = st({ state: "pending", umpireConfirmedAt: AT });
+  ok("48 hours on: Pending, awaiting the director's confirmation (staff)", pend?.kind === "pending"
+     && pend.why === "confirmed by the umpire, 20:15, 11 Oct · awaiting the director's confirmation", JSON.stringify(pend));
+  ok("...with no umpire: Pending, awaiting the director's confirmation", st({ state: "pending" })?.why === "awaiting the director's confirmation");
+  ok("a family never reads Pending, nor the umpire (the server gives them neither)",
+     fam({ state: "provisional" })?.kind === "provisional" && !/umpire|director/.test(JSON.stringify(fam({ state: "provisional" }))));
+  ok("the umpire is a role word", ROLE_WORDS.umpire === "the umpire");
+  const r = resultRows({ now: NOW, rows: [
+    { matchId: "m1", startsAt: "2026-10-11T08:00:00Z", home: "Hilton College U15A", away: "Westville Boys' High U15A", competitionId: null,
+      kind: "acknowledge", umpireConfirmedAt: AT, umpireAlso: "also coach of Westville Boys' High U15A", pendingSince: "2026-10-13T16:00:00Z" },
+    { matchId: "m2", startsAt: "2026-10-12T08:00:00Z", home: "Hilton College U15B", away: "Westville Boys' High U15B", competitionId: null, kind: "confirm" },
+  ] });
+  ok("the director's row: Pending first, to acknowledge or query, by the umpire and what else he is",
+     r.rows[0].fact === "Pending · Result to acknowledge · Hilton College U15A v Westville Boys' High U15A · confirmed by the umpire (also coach of Westville Boys' High U15A)"
+     && r.rows[0].action?.label === "Acknowledge or query" && r.rows[0].deadline?.due === true, JSON.stringify(r.rows[0]));
+  ok("...a result within its 48 hours is not pending", r.rows[1].fact === "Result to confirm · Hilton College U15B v Westville Boys' High U15B" && r.rows[1].deadline === null);
+}
+
+group("The red-team's calls (Kameel, 3 Dec 2026, \"All as recommended\"; db/182)");
+{
+  // F4: where a blocker stands the words say it, never Pending.
+  const held = st({ state: "pending", blockedBy: "innings_unsealed" });
+  ok("F4: a blocker's words, not Pending", held?.kind === "provisional" && held.why === "an innings is not sealed by the scorer", JSON.stringify(held));
+  const umpHeld = st({ state: "provisional", umpireConfirmedAt: AT, blockedBy: "amendment_pending" });
+  ok("F4: the umpire's confirmation with a correction awaiting approval says so",
+     umpHeld?.why === "confirmed by the umpire, 20:15, 11 Oct · a correction is awaiting approval", JSON.stringify(umpHeld));
+  // F7: a director who coaches a side confirms; staff read what else he is.
+  ok("F7: the director's own confirmation carries his coach line",
+     /^confirmed by .+ \(also coach of Hilton College 1st XI\), 20:15, 11 Oct$/.test(
+       st({ state: "official", confirmedAs: "home_school", confirmedAt: AT, umpireAlso: "also coach of Hilton College 1st XI" })?.why ?? ""),
+     JSON.stringify(st({ state: "official", confirmedAs: "home_school", confirmedAt: AT, umpireAlso: "also coach of Hilton College 1st XI" })));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

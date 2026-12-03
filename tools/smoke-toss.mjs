@@ -264,7 +264,14 @@ try {
                                           // db/175: every agreement of a guardian's terms; the trigger's and the owner's alone.
                                           "guardian_terms_record",
                                           // db/176: each refused try at a boy's missing date of birth, never the date; "Record it"'s doors alone.
-                                          "player_born_refusal"]);
+                                          "player_born_refusal",
+                                          // db/182: when each match was finished (the director's 48 hours): RLS on, nothing
+                                          // granted to scrbrd_app, written by its trigger alone, read only by db/182's
+                                          // SECURITY DEFINER reads (match_official_state, results_to_confirm, the sweep).
+                                          "match_completion",
+                                          // db/182: the reminder sweep's ledger (one per reader per day): RLS on, nothing
+                                          // granted to scrbrd_app, read and written by result_ack_reminders() alone.
+                                          "result_ack_reminder"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

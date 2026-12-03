@@ -26,6 +26,16 @@
  *   POST /api/results/confirmations/:id/withdraw        { note } the confirmer, within the window (D14)
  *   GET  /api/results/to-confirm                        the reader's results to confirm or settle
  *
+ * Decided 2 Dec 2026 (Kameel; db/182): "Umpires confirm the result and publish."
+ *   POST /api/matches/:id/confirm                       also the fixture's appointed umpire (confirmed_as
+ *                                                       umpire): standing, not yet official
+ *   POST /api/matches/:id/acknowledge                   the director of sport (the organiser for a
+ *                                                       competition) acknowledges the umpire's
+ *                                                       confirmation: official from now. "Query" is
+ *                                                       the dispute above.
+ *   48 hours after the finish, unacknowledged: `pending` to staff (the public keeps
+ *   Provisional); the reminder is services/api/notify/result-ack-sweep.mjs.
+ *
  * Finishing the match (db/130; Kameel, 4 Nov 2026, option A):
  *   POST /api/matches/:id/finalise                      scoring.finalise at the home side, from the
  *                                                       pad's result screen: status complete, or
@@ -115,8 +125,12 @@ export function officialOut(r, id) {
     withdrawnAt: r.withdrawn_at ?? null, withdrawnNote: r.withdrawn_note ?? null,
     blockedBy: r.blocked_by ?? null, confirmer: r.confirmer ?? null,
     confirmRefusal: r.confirm_refusal ?? null,
+    // db/182: the umpire's confirmation awaiting acknowledgement, Pending, and what else the umpire is (staff only).
+    umpireConfirmedAt: r.umpire_confirmed_at ?? null, acknowledgedAt: r.acknowledged_at ?? null,
+    completedAt: r.completed_at ?? null, pendingSince: r.pending_since ?? null, confirmAs: r.confirm_as ?? null,
+    umpireAlso: r.umpire_also ?? null,
     may: { confirm: r.can_confirm === true, dispute: r.can_dispute === true, clear: r.can_clear === true,
-           withdraw: r.can_withdraw === true },
+           withdraw: r.can_withdraw === true, acknowledge: r.can_acknowledge === true },
   };
 }
 
@@ -424,6 +438,21 @@ export function resultsRoutes({ pool, secret, onChange }) {
       return out;
     }),
 
+    // POST /api/matches/:id/acknowledge → { ok, id }   (db/182: the director's acknowledgement of the umpire's confirmation)
+    //   refusals: not_permitted (403), support_session, not_confirmed, already_official,
+    //             cannot_acknowledge_your_own, under_review, innings_unsealed, amendment_pending, ball_held,
+    //             you_wrote_this_log
+    acknowledge: handle(async (req) => {
+      const id = idOf(req);
+      const out = await runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows } = await client.query(`select * from match_result_acknowledge($1)`, [id]);
+        const r = answer(rows[0]);
+        return { ok: true, id: r.confirmation_id };
+      });
+      changed(id);
+      return out;
+    }),
+
     // POST /api/matches/:id/finalise → { ok, state: finished | already_complete, message }
     //   db/130 (Kameel, 4 Nov 2026, option A): whoever holds scoring.finalise
     //   at the home side finishes a match the log has decided; a second call
@@ -490,15 +519,19 @@ export function resultsRoutes({ pool, secret, onChange }) {
     }),
 
     // GET /api/results/to-confirm
-    //   → { rows: [{ matchId, startsAt, status, home, away, competitionId, kind, blockedBy, windowClosesAt, disputedAt }] }
-    //   kind: confirm (he may, now) · blocked (he would but for blockedBy) · review (a dispute he may settle, or his).
+    //   → { rows: [{ matchId, startsAt, status, home, away, competitionId, kind, blockedBy, windowClosesAt, disputedAt,
+    //               pendingSince, completedAt, umpireConfirmedAt, umpireAlso }] }   pending first (db/182)
+    //   kind: confirm (he may, now) · acknowledge (the umpire confirmed it; his to acknowledge or query, db/182) ·
+    //         blocked (he would but for blockedBy) · review (a dispute he may settle, or his).
     toConfirm: handle(async (req) =>
       runAsPrincipal(pool, secret, as(req), async (client) => {
         const { rows } = await client.query(`select * from results_to_confirm()`);
         return { rows: rows.map((r) => ({
           matchId: r.match_id, startsAt: r.starts_at, status: r.status, home: r.home_label, away: r.away_label,
           competitionId: r.competition_id ?? null, kind: r.kind, blockedBy: r.blocked_by ?? null,
-          windowClosesAt: r.window_closes_at ?? null, disputedAt: r.disputed_at ?? null })) };
+          windowClosesAt: r.window_closes_at ?? null, disputedAt: r.disputed_at ?? null,
+          pendingSince: r.pending_since ?? null, completedAt: r.completed_at ?? null,
+          umpireConfirmedAt: r.umpire_confirmed_at ?? null, umpireAlso: r.umpire_also ?? null })) };
       })),
     // ── end OFFICIAL_RESULT S1 ──
 

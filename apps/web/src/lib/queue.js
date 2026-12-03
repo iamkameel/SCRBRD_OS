@@ -325,6 +325,9 @@ const RESULT_BLOCK = Object.freeze({
   you_wrote_this_log: "your hand is on its scorecard, so somebody else confirms it",
 });
 
+/** db/182 (Kameel, 2 Dec 2026): 48 hours after the finish, unacknowledged, the row says so first. */
+const pendingWords = (/** @type {any} */ r) => (r.pendingSince ? "Pending · " : "");
+
 /**
  * The results rows: one per match, oldest first, each with its door to the
  * fixture. Counts and sides only — no child, no note, no person (§5).
@@ -349,8 +352,17 @@ export function resultRows({ rows, now, error = null }) {
         action: { kind: "result", label: "Settle it", matchId: r.matchId } });
     }
     const waits = r.kind === "blocked" ? RESULT_BLOCK[/** @type {keyof typeof RESULT_BLOCK} */ (r.blockedBy)] ?? "not yet confirmable" : null;
-    return mk({ id: `result:${r.matchId}`, rule: r.kind === "blocked" ? "R2" : "R1", count: 1,
-      fact: `Result to confirm · ${sides}${waits ? ` · ${waits}` : ""}`,
+    // db/182: the umpire confirmed it; the reader acknowledges or queries it.
+    const pend = Date.parse(r.pendingSince ?? "");
+    const deadline = Number.isFinite(pend) ? { clock: "record", at: pend, due: pend <= now, words: "48 hours passed" } : null;
+    if (r.kind === "acknowledge" || (r.kind === "blocked" && r.umpireConfirmedAt)) {
+      return mk({ id: `result:${r.matchId}`, rule: r.kind === "blocked" ? "R2" : "R1", count: 1,
+        fact: `${pendingWords(r)}Result to acknowledge · ${sides} · confirmed by the umpire${r.umpireAlso ? ` (${r.umpireAlso})` : ""}${waits ? ` · ${waits}` : ""}`,
+        source: "the results to confirm", owner: "you", age: ago ? `played ${ago === "today" ? "today" : `${ago} ago`}` : null, deadline,
+        action: { kind: "result", label: r.kind === "blocked" ? "Open the fixture" : "Acknowledge or query", matchId: r.matchId } });
+    }
+    return mk({ id: `result:${r.matchId}`, rule: r.kind === "blocked" ? "R2" : "R1", count: 1, deadline,
+      fact: `${pendingWords(r)}Result to confirm · ${sides}${waits ? ` · ${waits}` : ""}`,
       source: "the results to confirm", owner: "you", age: ago ? `played ${ago === "today" ? "today" : `${ago} ago`}` : null,
       action: { kind: "result", label: r.kind === "blocked" ? "Open the fixture" : "Confirm", matchId: r.matchId } });
   });

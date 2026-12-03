@@ -153,6 +153,7 @@ import { revisionFromEnv } from "./revision.mjs";
 import { appUrl, port } from "../../tools/db-url.mjs";
 import { safeErr } from "./log-safe.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
+import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { Handler, IdHandler, ExactHandler } from "./api-types.mjs" */
 
@@ -1142,6 +1143,8 @@ const PLAYER_ROUTES = [
   // the dispute window, and who reads which words.
   [/^\/api\/matches\/([^/]+)\/official$/,                      "GET",  results.official],
   [/^\/api\/matches\/([^/]+)\/confirm$/,                       "POST", results.confirm],
+  // db/182 (Kameel, 2 Dec 2026): the director acknowledges the umpire's confirmation.
+  [/^\/api\/matches\/([^/]+)\/acknowledge$/,                   "POST", results.acknowledge],
   // db/130: finishing the match (scoring.finalise at the home side), from the pad.
   [/^\/api\/matches\/([^/]+)\/finalise$/,                      "POST", results.finalise],
   [/^\/api\/matches\/([^/]+)\/dispute$/,                       "POST", results.dispute],
@@ -1894,6 +1897,11 @@ await assertSchemaCurrent();
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
 const lapseSweep = startLapseSweep(pool);
 server.on("close", () => lapseSweep.stop());
+// db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
+// 48 hours after the finish, then each morning from 08:00; the database writes
+// it (result_ack_reminders(), idempotent), this asks at boot and hourly.
+const resultAckSweep = startResultAckSweep(pool);
+server.on("close", () => resultAckSweep.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);

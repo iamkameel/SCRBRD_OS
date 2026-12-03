@@ -3222,7 +3222,6 @@ Pasted on the demo and production, 2 Dec 2026, from 3114a806. Hash-checked: `sha
 also writes; pasting db/179 again puts them back and undoes most of db/181,
 with no error. If it was pasted again, paste db/181 again after it.
 <!-- ── end db/179 ── -->
-
 <!-- ── db/180: a pupil leaving and coming back ── -->
 #### A pupil leaving the school, and coming back (db/180)
 
@@ -3296,7 +3295,6 @@ To paste:
 
 Not pasted yet. Hash: `sha256 198aa8beff0c167ce5cffbab642276ba4c11c7f363d8b772b84df98b6fc3165f`.
 <!-- ── end db/180 ── -->
-
 <!-- ── db/181: platform controls, the follow-ups ── -->
 #### Platform controls: the follow-ups to db/178 and db/179 (db/181)
 
@@ -3387,6 +3385,93 @@ To paste:
 
 Not pasted yet. Hash: `sha256 9137e8fb820b4e1fca545c38321c22e410cc8b344775847a226d325467eb4d3b`.
 <!-- ── end db/181 ── -->
+
+<!-- ── db/182: the umpire confirms the result; the director of sport acknowledges it ── -->
+#### The umpire confirms the result; the director of sport acknowledges it (db/182)
+
+`db/182_results_umpire_confirms.sql` (branch claude/wip-results-umpire). Kameel's
+decision of 2 Dec 2026 on who confirms a result (OFFICIAL_RESULT.md, "Decided
+2 Dec 2026 (Kameel)"). **Not pasted yet.**
+
+- **The umpire confirms.** `match_umpire_is(match, person)`: the one
+  definition of "this account is the fixture's appointed umpire" (a
+  `match_official` umpire duty naming the account, not withdrawn or
+  suspended, and a live `official` assignment reaching the fixture, the
+  duty's linked one where it has one). db/183 (the check book) reads it too;
+  so does its companion `match_umpire_also(match, person)` ("also coach of
+  Westville Boys' High U15A", staff only). The umpire confirms through
+  `POST /api/matches/:id/confirm` (`confirmed_as = 'umpire'`), never as a hand
+  on the log; the result is not official yet and nothing is said to the sides.
+  A coach who is the appointed umpire may confirm; the record says so beside
+  his name; db/107's conflict flag stays a flag.
+- **The director acknowledges or queries.** `POST /api/matches/:id/acknowledge`
+  (`match_result_acknowledge()`): the home school's director of sport or
+  principal for a friendly, the organiser for a competition. Official from
+  then, and both sides told. A query is db/114's dispute; the other appointed
+  umpire may query too. With no umpire on SCRBRD the director's confirm works
+  as before (confirm and acknowledge in one). A correction lapses both.
+- **48 hours.** `match_completion` keeps when each match was finished
+  (stamped by trigger; backfilled at the paste from the finish on the scoring
+  audit, else the last ball, else the start). A result finished 48 hours ago,
+  not official and not under review, reads **Pending** to staff; the public
+  keeps Provisional. **Results finished before the paste never turn Pending
+  and are never reminded** (Kameel, 3 Dec 2026, the red-team's K2): the
+  backfill marks them, and they stay on the director's list as "Result to
+  confirm". The 48 hours count only for matches finished after the paste.
+  Pending and the reminder count only results the director can act on now:
+  where an innings is unsealed, a correction awaits approval or a ball is
+  held, staff read that instead.
+- **The reminder.** `result_ack_reminders()`, called by the API at boot and
+  hourly (`services/api/notify/result-ack-sweep.mjs`): one `fixture` notice
+  (medium, by recipient) per acknowledger with results outstanding, at the
+  first sweep of the day **from 08:00 to 20:00 Johannesburg only** (never in
+  the night, never at a boot outside those hours), never two in a day, naming fixtures by their
+  sides and date and no child; taken back when none is outstanding.
+- **An unacknowledged confirmation that lapses** (Kameel, 3 Dec 2026, "All as
+  recommended"). A correction (or a decision, or a status change) that lapses
+  an umpire's confirmation before anyone acknowledged it tells the umpire and
+  each person who may acknowledge it: one `fixture` notice each (medium, by
+  recipient, the fixture by its sides, no child, no ball), once per lapse,
+  kept on the row (`lapse_notice_ids`); a later lapse on the match retracts
+  them `superseded`. The sides hear nothing: it was never official.
+- **The red-team's calls** (Kameel, 3 Dec 2026, "All as recommended"). The
+  other side's 7 days to query run from the acknowledgement; while the
+  umpire's confirmation waits, a query and his withdrawal stay open
+  (`result_window_closes()`). A director may clear his own query of an
+  umpire's confirmation he has not acknowledged. One query per confirmation
+  stays; the side whose query is cleared is told (a `fixture` notice, sides
+  only). A director who coaches a side keeps the coach line on his own
+  confirmation; scorers do not read it. `service_role` is revoked beside
+  `anon` and `authenticated`.
+- **Before Saturday** (the red-team's F14): each pilot school needs two
+  `result.confirm` holders (director of sport and principal), so a director
+  whose hand is on a scorecard leaves somebody to acknowledge it.
+
+Its proof is db/99 §157; its walks are `smoke-official` (groups G and H) and
+the Match Centre browser walk (its db/182 group); its unit suites are
+`official` (the words and the rows) and `result-ack-sweep`.
+
+To paste:
+
+- **After db/179, which its guard requires** (and db/114 and db/34, which it
+  amends). Run it as the schema owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. It takes short locks on `match` (a new
+  trigger) and `match_result_confirmation` (new columns and CHECKs; ten-second
+  `lock_timeout`; a paste that timed out is simply run again). No existing
+  confirmation changes meaning: none is an umpire's.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  182, and the API refuses to start on a database without it. db/180 (on
+  main) is pasted before it; db/181 is on another branch. This file needs
+  neither.
+- It can be pasted again: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT
+  EXISTS`, each CHECK dropped and made again, `CREATE OR REPLACE`, the two
+  reads dropped and made again with their grants, the backfill `ON CONFLICT DO
+  NOTHING`.
+
+Hash: `sha256 dc44629e16292941004ab4f21b981bdf8c2d2fd4fbdb80176e51df20f222f2e8`.
+<!-- ── end db/182 ── -->
+
 
 ### 5 · Cloud Run, the first time
 

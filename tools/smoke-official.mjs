@@ -25,6 +25,15 @@
  *      approved its correction may not confirm it (you_wrote_this_log, D5);
  *      the principal does, and it stands alone. The organiser's To-resolve
  *      list and the director's.
+ *   G. Decided 2 Dec 2026 (Kameel; db/182): the fixture's appointed umpire
+ *      confirms (staff read "confirmed by the umpire", the public Provisional,
+ *      nothing said to the sides); Westville's director and the umpire may not
+ *      acknowledge a Hilton friendly; Hilton's director acknowledges: official,
+ *      on the public page too, one low notice per side.
+ *   H. 48 hours: a result finished 49 hours ago reads Pending to staff and
+ *      Provisional to the public, first on the director's list; the sweep
+ *      writes him one reminder (once a day), and takes it back once nothing
+ *      is outstanding.
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-official.mjs
@@ -312,6 +321,81 @@ try {
   ok("the principal confirms it, as the home school, and it stands alone",
      f3.body?.ok === true && f4.body?.state === "official" && f4.body.confirmedAs === "home_school", `${show(f3)} ${show(f4)}`);
   ok("...one notice, to the home side only", (await notes(F)).length === 1);
+
+  // ── G ──────────────────────────────────────────────────────────
+  group("G. The umpire confirms, the director acknowledges (db/182)");
+  const [{ id: G }] = await q(
+    `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+     values ($1, '4XI', $2, '4XI', 'x', $3, 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, WES, STARTS]);
+  const sg = await score(scorer, G, [
+    { bat: "4XI", bowl: "Westville 4XI", squad: HIL_XI, bowlingSquad: WES_XI, runs: [1, 1, 1, 1, 1, 1] },
+    { bat: "Westville 4XI", bowl: "4XI", squad: WES_XI, bowlingSquad: HIL_XI, runs: [0, 0, 0, 0, 0, 0], target: 7 },
+  ]);
+  await q(`update match set status = 'complete' where id = $1`, [G]);
+  await q(`insert into fixture_publication (match_id, side, school_id, team_code, published, set_by) values ($1, 'home', $2, '4XI', true, $3)`, [G, HIL, OWNER]);
+  const [{ id: UMP }] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'smoke182.umpire@example.invalid', 'Smoke182 Umpire', 'official') returning id`, [HIL]);
+  await q(`insert into role_assignment (person_id, role, school_id, fixture_id) values ($1, 'official', $2, $3)`, [UMP, HIL, G]);
+  await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'umpire', 'Smoke182 Umpire', $3)`, [G, HIL, UMP]);
+  const umpire = await login("smoke182.umpire@example.invalid");
+  ok("G scored and finished; its umpire signs in", sg.accepted === 20 && !!umpire, JSON.stringify(sg).slice(0, 200));
+  const g1 = await official(G, umpire);
+  ok("the umpire reads it as staff, and may confirm it as the umpire", g1.status === 200 && g1.body?.staff === true
+     && g1.body.may?.confirm === true && g1.body.confirmAs === "umpire" && g1.body.may?.acknowledge === false, show(g1));
+  const g2 = await post(`/api/matches/${G}/confirm`, umpire);
+  ok("the umpire confirms it", g2.status === 200 && g2.body?.ok === true, show(g2));
+  const g3 = await official(G, sarah);
+  ok("Hilton's director reads it confirmed by the umpire, his to acknowledge or query, not yet official",
+     g3.body?.state === "provisional" && g3.body.confirmedAs === "umpire" && !!g3.body.umpireConfirmedAt
+     && g3.body.may?.acknowledge === true && g3.body.may?.dispute === true && g3.body.confirmRefusal === "already_confirmed", show(g3));
+  const g4 = await api(`/api/public/matches/${G}`);
+  // (The umpire's name may be on the page: the officials of a fixture are public adults. Who confirmed is not.)
+  ok("the public page: not official yet, and nothing of who confirmed it", g4.body?.match?.result?.official === false
+     && !/confirmedAs|umpireConfirmed|confirmed by|also coach/i.test(g4.text), show(g4));
+  ok("...and nothing said to the sides yet", (await notes(G)).length === 0, JSON.stringify(await notes(G)));
+  const g5 = await post(`/api/matches/${G}/acknowledge`, wesDos);
+  const g6 = await post(`/api/matches/${G}/acknowledge`, umpire);
+  ok("Westville's director and the umpire may not acknowledge a Hilton friendly: 403",
+     g5.status === 403 && g6.status === 403 && g5.body?.error === "not_permitted", `${show(g5)} ${show(g6)}`);
+  const qa = await api(`/api/results/to-confirm`, { token: sarah });
+  ok("his list has it to acknowledge", qa.body?.rows?.some((r) => r.matchId === G && r.kind === "acknowledge" && !!r.umpireConfirmedAt), show(qa));
+  const g7 = await post(`/api/matches/${G}/acknowledge`, sarah);
+  const g8 = await official(G, sarah);
+  ok("Hilton's director acknowledges it: official, confirmed by the umpire and acknowledged",
+     g7.status === 200 && g7.body?.ok === true && g8.body?.state === "official" && g8.body.confirmedAs === "umpire" && !!g8.body.acknowledgedAt,
+     `${show(g7)} ${show(g8)}`);
+  const g9 = await until(async () => { const r = await api(`/api/public/matches/${G}`); return { r, done: r.body?.match?.result?.official === true }; });
+  ok("the public page says it: official", g9?.done === true, show(g9?.r ?? {}));
+  const nG = await notes(G);
+  ok("...and one low notice per side", nG.length === 2 && nG.every((n) => n.urgency === "low" && n.title.startsWith("Official result · ")), JSON.stringify(nG));
+  const g10 = await post(`/api/matches/${G}/acknowledge`, sarah);
+  ok("a second acknowledgement: 422 already_official", g10.status === 422 && g10.body?.error === "already_official", show(g10));
+
+  // ── H ──────────────────────────────────────────────────────────
+  group("H. 48 hours: Pending to staff, Provisional to the public, and the reminder");
+  const [{ id: H }] = await q(
+    `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+     values ($1, '5XI', $2, '5XI', 'x', $3, 'cricket', 'T20', 20, 'abandoned') returning id`, [WES, HIL, STARTS]);
+  await q(`insert into fixture_publication (match_id, side, school_id, team_code, published, set_by) values ($1, 'home', $2, '5XI', true, $3)`, [H, WES, OWNER]);
+  await q(`update match_completion set completed_at = now() - interval '49 hours' where match_id = $1`, [H]);
+  const h1 = await official(H, wesDos);
+  ok("Westville's director reads Pending, and since when", h1.body?.state === "pending" && !!h1.body.pendingSince && h1.body.may?.confirm === true, show(h1));
+  const h2 = await api(`/api/public/matches/${H}`);
+  ok("the public page reads it as not official, and never Pending", h2.body?.match?.result?.official !== true && !/pending/i.test(h2.text), show(h2));
+  const qh = await api(`/api/results/to-confirm`, { token: wesDos });
+  ok("first on his list, Pending", qh.body?.rows?.[0]?.matchId === H && !!qh.body.rows[0].pendingSince, show(qh));
+  const [{ id: WESDOS }] = await q(`select id from app_user where email = 'smoke114.wesdos@example.invalid'`);
+  const reminders = () => q(`select title, body, urgency, kind, retraction_kind from notification where recipient_id = $1 and title like 'Results to confirm%' order by published_at, id`, [WESDOS]);
+  await q(`select result_ack_reminders()`);
+  await q(`select result_ack_reminders()`);
+  const r1 = await reminders();
+  ok("the sweep reminds him once (twice asked), naming the sides and no child",
+     r1.length === 1 && r1[0].kind === "fixture" && r1[0].urgency === "medium" && r1[0].body.includes("5XI v ") && r1[0].retraction_kind === null, JSON.stringify(r1));
+  const h3 = await post(`/api/matches/${H}/confirm`, wesDos);
+  await q(`select result_ack_reminders()`);
+  const r2 = await reminders();
+  ok("he confirms it (no umpire on SCRBRD): official, and the next sweep takes the reminder back",
+     h3.body?.ok === true && (await official(H, wesDos)).body?.state === "official" && r2.length === 1 && r2[0].retraction_kind === "superseded",
+     `${show(h3)} ${JSON.stringify(r2)}`);
 } catch (err) {
   ok(`the walk threw: ${err.message?.slice(0, 300)}`, false);
   console.log(err.stack?.split("\n").slice(0, 6).join("\n"));
