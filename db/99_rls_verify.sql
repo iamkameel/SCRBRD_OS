@@ -57772,9 +57772,11 @@ $m130$;
   --            with nothing to do
   --   (body)   the same fourteen columns; a pinned definer, the
   --            application's alone; no door that folds the match again
-  -- Hand-break (each turned (same) red, then put back): db/185 without the
-  -- 'already_confirmed' step; listing an official result; the hand-on-log
-  -- check dropped from the confirm; Pending not first.
+  -- Hand-break (3 Dec 2026, each put back): listing an official result, and
+  -- the hand-on-log check dropped from the confirm, each turn (same) red;
+  -- Pending not first turns §157 (pending) red before this section runs.
+  -- Dropping the 'already_confirmed' step changes nothing listed (neither
+  -- that reason nor 'already_official' is ever listed): green, as it should.
   DECLARE
     y jsonb; j2 jsonb; r record;
     HDOS uuid := _v185_who('hdos');
