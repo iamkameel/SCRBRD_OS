@@ -53,6 +53,14 @@
 --                     league match's balls with the players mapped onto the
 --                     new sides by squad number, confirmed by the league's
 --                     organiser (league@) through match_result_confirm().
+--   E  every role     (asked by the lead for Kameel, 3 Dec) six WES 1XI boys'
+--                     guardians name the KZN union on the passport consent,
+--                     four also opt in to scouting (scout.wes@, selector.kzn@);
+--                     three parent lifts, Sat 5 Dec out and back and Wed 9 Dec,
+--                     four seats confirmed and one asked (parent.001@ has one of
+--                     each); the groundsman's report on Westville Main today
+--                     and a closure on 7-8 Dec (facilities.wes@); two kit lines
+--                     and two issues to 1XI boys. All through the app's doors.
 --
 -- HOW IT WRITES
 --   As the owner (the SQL Editor's role) where the app has no door the demo
@@ -244,16 +252,22 @@ BEGIN
   RETURN m;
 END $clone$;
 
--- One copied event's payload: the boys (ids and names) mapped, its own key,
--- and an innings' start naming the new sides (home: the team code; away: the
--- fixture's label), batting as the copied innings did.
+-- One copied event's payload: the boys mapped wherever the pad wrote them
+-- (an id, or a name as a whole JSON string: a squad's names, a catch's
+-- fielder), its own key, and an innings' start naming the new sides (home:
+-- the team code; away: the fixture's label), batting as the copied innings
+-- did. Names go through a placeholder, so a new name that happens to be an
+-- old one is not mapped twice.
 CREATE FUNCTION pg_temp.dr_payload(p jsonb, p_kind text, p_key text, p_home_label text, p_away_label text)
 RETURNS jsonb LANGUAGE plpgsql AS $pl$
 DECLARE t text := p::text; d record; j jsonb; v_home_bats boolean;
 BEGIN
-  FOR d IN SELECT * FROM _dr_map WHERE old <> new LOOP
+  FOR d IN SELECT row_number() OVER (ORDER BY old) AS i, * FROM _dr_map WHERE old <> new LOOP
     t := replace(t, d.old::text, d.new::text);
-    t := replace(t, '"name": ' || to_jsonb(d.old_name)::text, '"name": ' || to_jsonb(d.new_name)::text);
+    t := replace(t, to_jsonb(d.old_name)::text, '"@@dr' || d.i || '@@"');
+  END LOOP;
+  FOR d IN SELECT row_number() OVER (ORDER BY old) AS i, * FROM _dr_map WHERE old <> new LOOP
+    t := replace(t, '"@@dr' || d.i || '@@"', to_jsonb(d.new_name)::text);
   END LOOP;
   j := t::jsonb;
   IF j ? 'id' THEN j := j || jsonb_build_object('id', p_key); END IF;
@@ -554,6 +568,240 @@ BEGIN
   RAISE NOTICE 'B: the umpire''s two confirmations stand; the reminder sweep wrote % notice(s) now.', v_rem;
 END $umpire$;
 
+-- ── E · every role has something to show (the lead, 3 Dec, for Kameel) ──
+-- Each through the door the app uses, as the person whose act it is:
+--   (1) six Westville 1XI boys' guardians (the first six minors after the
+--       captain, by squad number) name the KZN union on their son's
+--       passport consent (POST /api/passport/consent's insert: db/124's
+--       writer, recipient and in-force rules) and four also opt him in to
+--       scouting (scouting_consent_set()): the union selector and the scout
+--       then read what their capabilities already allow. Nothing widens a
+--       reader; no read is written (selector reads log themselves).
+--   (2) three parent lifts: Saturday's league fixture at Kearsney Main, out
+--       and back, and the U15A's home fixture on Wednesday 9 December. A
+--       driving parent declares his car first where he has not
+--       (lift_driver_declare(), with his own number on his son's card as the
+--       contact the door asks for); families ask for seats
+--       (lift_seat_request()), and the drivers accept some
+--       (lift_seat_accept()). parent.001 has a confirmed seat out and a
+--       request back.
+--   (3) the groundsman's report on Westville Main today, and a closure of
+--       it on Mon 7 - Tue 8 Dec for work on the practice strips.
+--   (4) two kit lines at Westville and one issue each to a 1XI boy.
+-- The pg_temp helpers below run as whoever calls them (scrbrd_app here).
+CREATE FUNCTION pg_temp.dr_as(p_user uuid) RETURNS void LANGUAGE plpgsql AS $as$
+BEGIN
+  PERFORM app_session_begin(p_user, 'demo-refresh', NULL, NULL);
+  IF app_user_id() IS DISTINCT FROM p_user THEN RAISE EXCEPTION 'Could not act as %. Nothing was changed.', p_user; END IF;
+END $as$;
+-- A guardian who will drive: his declaration, unless he has a live one
+-- (read by the owner in e_prep, with the card's first contact, if any).
+CREATE FUNCTION pg_temp.dr_driver(p_tag text, p_school uuid, p_car text, p_reg text) RETURNS void
+LANGUAGE plpgsql AS $drv$
+DECLARE
+  v_parent uuid := (SELECT t::uuid FROM _dr WHERE k = 'e.' || p_tag);
+  v_child uuid := (SELECT v FROM _dr WHERE k = 'e.' || p_tag);
+  v_contact uuid := (SELECT v FROM _dr WHERE k = 'e.contact.' || p_tag);
+  r record;
+BEGIN
+  PERFORM pg_temp.dr_as(v_parent);
+  IF EXISTS (SELECT 1 FROM _dr WHERE k = 'e.declared.' || p_tag) THEN RETURN; END IF;
+  IF v_contact IS NULL THEN
+    -- His own number on his son's card (POST /api/players/:id/contacts), invented.
+    INSERT INTO emergency_contact (player_id, school_id, priority, name, relationship, phone)
+    VALUES (v_child, p_school, 1, (SELECT t FROM _dr WHERE k = 'e.name.' || p_tag), 'guardian',
+            '+27 82 000 ' || lpad((abs(hashtext(v_parent::text)) % 10000)::text, 4, '0'))
+    RETURNING id INTO v_contact;
+  END IF;
+  SELECT * INTO r FROM lift_driver_declare(p_school, p_car, p_reg, 3, true, true, true, true, true, v_contact);
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A driving parent could not declare his car: %. Nothing was changed.', r.reason; END IF;
+END $drv$;
+
+DO $e_prep$
+DECLARE
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  e text;
+BEGIN
+  FOREACH e IN ARRAY ARRAY['facilities.wes@example.invalid', 'manager.wes.1xi@example.invalid', 'scout.wes@example.invalid',
+                           'selector.kzn@example.invalid', 'parent.001@example.invalid'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM app_user WHERE email = e AND active) THEN
+      RAISE EXCEPTION 'The demo cast is not here (% is missing). Nothing was changed.', e;
+    END IF;
+  END LOOP;
+  IF school_union(WES) IS NULL THEN RAISE EXCEPTION 'Westville has no union on this database. Nothing was changed.'; END IF;
+  INSERT INTO _dr VALUES ('e.union', school_union(WES));
+  INSERT INTO _dr (k, v) SELECT 'u.' || email, id FROM app_user
+   WHERE email IN ('facilities.wes@example.invalid', 'manager.wes.1xi@example.invalid')
+  ON CONFLICT (k) DO NOTHING;
+  -- Boys and their guardians by side and squad number among the 330 (never
+  -- by name, as the cast picks its pupils), each on a live, verified and
+  -- consented link to a parent's account.
+  INSERT INTO _dr (k, v, t)
+  SELECT 'e.' || v.tag, p.id,
+         (SELECT a.person_id::text FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
+            JOIN app_user u ON u.id = a.person_id
+           WHERE g.player_id = p.id AND a.role = 'guardian' AND a.active AND u.email LIKE 'parent.%'
+             AND g.verification_state = 'verified' AND g.consent_state = 'granted'
+             AND (g.valid_until IS NULL OR g.valid_until > sa_today())
+           ORDER BY u.email LIMIT 1)
+    FROM (VALUES ('1xi.1', '1XI', 1), ('1xi.2', '1XI', 2), ('1xi.3', '1XI', 3), ('1xi.4', '1XI', 4),
+                 ('1xi.9', '1XI', 9), ('1xi.10', '1XI', 10),
+                 ('u15a.2', 'U15A', 2), ('u15a.5', 'U15A', 5), ('u15a.6', 'U15A', 6)) v(tag, team, sq)
+    JOIN player p ON p.school_id = WES AND p.team_code = v.team AND p.squad_no = v.sq
+                 AND p.id::text LIKE 'de300000-0000-4000-8000-%';
+  -- For (1): the first six 1XI boys after the captain who are still minors
+  -- (a guardian's "yes" holds until eighteen; after that it is the boy's own).
+  INSERT INTO _dr (k, v, t)
+  SELECT 'e.pp.' || row_number() OVER (ORDER BY x.squad_no), x.id, x.gid
+    FROM (SELECT p.id, p.squad_no,
+                 (SELECT a.person_id::text FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
+                    JOIN app_user u ON u.id = a.person_id
+                   WHERE g.player_id = p.id AND a.role = 'guardian' AND a.active AND u.email LIKE 'parent.%'
+                     AND g.verification_state = 'verified' AND g.consent_state = 'granted'
+                     AND (g.valid_until IS NULL OR g.valid_until > sa_today())
+                   ORDER BY u.email LIMIT 1) AS gid
+            FROM player p
+           WHERE p.school_id = WES AND p.team_code = '1XI' AND p.squad_no >= 2
+             AND p.id::text LIKE 'de300000-0000-4000-8000-%' AND majority_on(p.born) > sa_today()) x
+   WHERE x.gid IS NOT NULL
+   ORDER BY x.squad_no LIMIT 6;
+  IF (SELECT count(*) FROM _dr WHERE k LIKE 'e.1xi.%' OR k LIKE 'e.u15a.%') <> 9
+     OR (SELECT count(*) FROM _dr WHERE k LIKE 'e.pp.%') <> 6
+     OR EXISTS (SELECT 1 FROM _dr WHERE (k LIKE 'e.1xi.%' OR k LIKE 'e.u15a.%' OR k LIKE 'e.pp.%') AND t IS NULL) THEN
+    RAISE EXCEPTION 'Not every boy E needs has a consenting parent on this database. Nothing was changed.';
+  END IF;
+  -- The three driving parents: a live declaration already, his name, and his son's first contact.
+  INSERT INTO _dr (k, v)
+  SELECT 'e.declared.' || d.tag, x.id
+    FROM (VALUES ('1xi.2'), ('1xi.3'), ('u15a.2')) d(tag)
+    JOIN _dr g ON g.k = 'e.' || d.tag
+    JOIN lift_driver_declaration x ON x.person_id = g.t::uuid AND x.school_id = WES AND x.withdrawn_at IS NULL
+                                  AND x.expires_on > sa_today() AND x.seats >= 3;
+  INSERT INTO _dr (k, t)
+  SELECT 'e.name.' || d.tag, u.name FROM (VALUES ('1xi.2'), ('1xi.3'), ('u15a.2')) d(tag)
+    JOIN _dr g ON g.k = 'e.' || d.tag JOIN app_user u ON u.id = g.t::uuid;
+  INSERT INTO _dr (k, v)
+  SELECT 'e.contact.' || d.tag,
+         (SELECT c.id FROM emergency_contact c WHERE c.player_id = g.v AND c.active ORDER BY c.priority LIMIT 1)
+    FROM (VALUES ('1xi.2'), ('1xi.3'), ('u15a.2')) d(tag) JOIN _dr g ON g.k = 'e.' || d.tag;
+  IF (SELECT t::uuid FROM _dr WHERE k = 'e.1xi.1') IS DISTINCT FROM (SELECT id FROM app_user WHERE email = 'parent.001@example.invalid') THEN
+    RAISE EXCEPTION 'parent.001 is not the 1XI''s number 1''s parent here. Nothing was changed.';
+  END IF;
+END $e_prep$;
+
+SET LOCAL ROLE scrbrd_app;
+DO $e_doors$
+DECLARE
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  WM  uuid := 'ffffffff-0000-0000-0000-000000000002';
+  SAT uuid := 'de5e0000-0000-4000-a000-000000000207';   -- KEA 1XI v WES 1XI, Sat 5 Dec 10:00, Kearsney Main (league)
+  WED uuid := 'de5e0000-0000-4000-a000-000000000204';   -- WES U15A v KEA U15A, Wed 9 Dec 14:30, Westville Main
+  r record; w text; i integer := 0; m uuid; s1 uuid; s2 uuid; v_eq1 uuid; v_eq2 uuid;
+BEGIN
+  -- (1) The passport and scouting consents, each by the boy's guardian.
+  FOREACH w IN ARRAY ARRAY['e.pp.1', 'e.pp.2', 'e.pp.3', 'e.pp.4', 'e.pp.5', 'e.pp.6'] LOOP
+    i := i + 1;
+    PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = w));
+    INSERT INTO passport_consent (player_id, to_school_id)
+    VALUES ((SELECT v FROM _dr WHERE k = w), (SELECT v FROM _dr WHERE k = 'e.union'))
+    RETURNING id INTO m;
+    IF m IS NULL THEN RAISE EXCEPTION 'A guardian could not name the union (%). Nothing was changed.', w; END IF;
+    IF i <= 4 THEN
+      SELECT * INTO r FROM scouting_consent_set((SELECT v FROM _dr WHERE k = w), true);
+      IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A guardian could not opt his son in to scouting: %. Nothing was changed.', r.reason; END IF;
+    END IF;
+  END LOOP;
+
+  -- (2) Saturday, out: the 1XI's number 2's father drives from the junior school gate.
+  PERFORM pg_temp.dr_driver('1xi.2', WES,
+                            'Silver hatchback (demo)', 'DEMO 002');
+  SELECT * INTO r FROM lift_offer_create(SAT, 'out', 3, 'school', timestamptz '2026-12-05 08:30+02',
+                                         'From the junior school gate (demo).');
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'Saturday''s lift out: %. Nothing was changed.', r.reason; END IF;
+  m := r.offer_id; INSERT INTO _dr VALUES ('e.lift.out', m);
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.1xi.1'));                 -- parent.001
+  SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.1xi.1'));
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'parent.001''s seat out: %. Nothing was changed.', r.reason; END IF;
+  s1 := r.seat_id;
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.1xi.4'));
+  SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.1xi.4'));
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A seat out: %. Nothing was changed.', r.reason; END IF;
+  s2 := r.seat_id;
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.1xi.2'));
+  SELECT * INTO r FROM lift_seat_accept(ARRAY[s1, s2]);
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driver could not accept the seats out: %. Nothing was changed.', r.reason; END IF;
+
+  -- Saturday, back: the number 3's father, from the ground after the match;
+  -- parent.001 has asked, and the driver has not answered yet.
+  PERFORM pg_temp.dr_driver('1xi.3', WES,
+                            'White bakkie, double cab (demo)', 'DEMO 003');
+  SELECT * INTO r FROM lift_offer_create(SAT, 'back', 3, 'ground', timestamptz '2026-12-05 14:15+02',
+                                         'Back from Kearsney Main after the match (demo).');
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'Saturday''s lift back: %. Nothing was changed.', r.reason; END IF;
+  m := r.offer_id; INSERT INTO _dr VALUES ('e.lift.back', m);
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.1xi.1'));
+  SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.1xi.1'));
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'parent.001''s seat back: %. Nothing was changed.', r.reason; END IF;
+
+  -- Wednesday 9 Dec, the U15A home from Westville Main: two boys, confirmed.
+  PERFORM pg_temp.dr_driver('u15a.2', WES,
+                            'Blue family sedan (demo)', 'DEMO 152');
+  SELECT * INTO r FROM lift_offer_create(WED, 'back', 3, 'ground', timestamptz '2026-12-09 18:00+02',
+                                         'Home to Westville North after the match (demo).');
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'Wednesday''s lift: %. Nothing was changed.', r.reason; END IF;
+  m := r.offer_id; INSERT INTO _dr VALUES ('e.lift.wed', m);
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.u15a.5'));
+  SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.u15a.5'));
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A seat on Wednesday: %. Nothing was changed.', r.reason; END IF;
+  s1 := r.seat_id;
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.u15a.6'));
+  SELECT * INTO r FROM lift_seat_request(m, (SELECT v FROM _dr WHERE k = 'e.u15a.6'));
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A seat on Wednesday: %. Nothing was changed.', r.reason; END IF;
+  s2 := r.seat_id;
+  PERFORM pg_temp.dr_as((SELECT t::uuid FROM _dr WHERE k = 'e.u15a.2'));
+  SELECT * INTO r FROM lift_seat_accept(ARRAY[s1, s2]);
+  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driver could not accept Wednesday''s seats: %. Nothing was changed.', r.reason; END IF;
+
+  -- (3) The groundsman (POST /grounds/:id/condition; POST /api/grounds/:id/closures).
+  PERFORM pg_temp.dr_as((SELECT v FROM _dr WHERE k = 'u.facilities.wes@example.invalid'));
+  INSERT INTO ground_condition (ground_id, school_id, moisture_pct, grass_mm, roller, outfield, drainage_min,
+                                last_rolled, last_mown, notes, reported_by, reported_at)
+  SELECT g.id, g.school_id, 18, 6, 'heavy', 'fast', 40, sa_today(), sa_today() - 1,
+         'Square rolled this morning and the covers are off. The outfield is quick after a dry week; the bowlers'' run-ups are firm.',
+         app_user_id(), now()
+    FROM ground g WHERE g.id = WM
+  ON CONFLICT (ground_id) DO UPDATE
+    SET moisture_pct = excluded.moisture_pct, grass_mm = excluded.grass_mm, roller = excluded.roller,
+        outfield = excluded.outfield, drainage_min = excluded.drainage_min, last_rolled = excluded.last_rolled,
+        last_mown = excluded.last_mown, notes = excluded.notes, reported_by = excluded.reported_by, reported_at = now()
+  RETURNING ground_id INTO m;
+  IF m IS NULL THEN RAISE EXCEPTION 'The groundsman could not report on Westville Main. Nothing was changed.'; END IF;
+  m := NULL;
+  INSERT INTO ground_closure (ground_id, closed_from, closed_to, reason)
+  VALUES (WM, timestamptz '2026-12-07 07:00+02', timestamptz '2026-12-08 17:00+02',
+          'Square renovation: scarifying and top-dressing the practice strips')
+  RETURNING id INTO m;
+  IF m IS NULL THEN RAISE EXCEPTION 'The groundsman could not close Westville Main for the work. Nothing was changed.'; END IF;
+
+  -- (4) Kit, by the director of sport (POST /api/equipment, POST /api/equipment/:id/issue: team.manage).
+  PERFORM pg_temp.dr_as((SELECT v FROM _dr WHERE k = 'u.dos.wes@example.invalid'));
+  INSERT INTO equipment (school_id, kind, label, quantity, condition, notes)
+  VALUES (WES, 'helmet', '1st XI helmets', 12, 'good', 'Grille checked at the start of term (demo).') RETURNING id INTO v_eq1;
+  INSERT INTO equipment (school_id, kind, label, quantity, condition, notes)
+  VALUES (WES, 'pads', '1st XI batting pads', 8, 'good', 'Four pairs left-handed (demo).') RETURNING id INTO v_eq2;
+  IF v_eq1 IS NULL OR v_eq2 IS NULL THEN RAISE EXCEPTION 'The director of sport could not add the kit. Nothing was changed.'; END IF;
+  m := NULL;
+  INSERT INTO equipment_issue (equipment_id, player_id) VALUES (v_eq1, (SELECT v FROM _dr WHERE k = 'e.1xi.9')) RETURNING id INTO m;
+  IF m IS NULL THEN RAISE EXCEPTION 'The director of sport could not issue a helmet. Nothing was changed.'; END IF;
+  m := NULL;
+  INSERT INTO equipment_issue (equipment_id, player_id) VALUES (v_eq2, (SELECT v FROM _dr WHERE k = 'e.1xi.10')) RETURNING id INTO m;
+  IF m IS NULL THEN RAISE EXCEPTION 'The director of sport could not issue pads. Nothing was changed.'; END IF;
+
+  PERFORM set_config('app.user_id', '', true);
+  PERFORM set_config('app.device_id', '', true);
+END $e_doors$;
+RESET ROLE;
+
 -- ── The check, as the owner: everything above is there, or nothing is ──
 DO $check$
 DECLARE
@@ -590,6 +838,20 @@ BEGIN
   END IF;
   SELECT count(*) INTO n FROM _dr d CROSS JOIN LATERAL match_official_core(d.v) o WHERE d.k IN ('d1', 'd2', 'd3') AND o.state = 'official';
   IF n <> 3 THEN v_bad := v_bad || ' ' || n || ' of 3 league results official;'; END IF;
+  -- E
+  IF (SELECT count(*) FROM passport_consent WHERE withdrawn_at IS NULL AND to_school_id = (SELECT v FROM _dr WHERE k = 'e.union')
+         AND player_id IN (SELECT v FROM _dr WHERE k LIKE 'e.pp.%')) <> 6 THEN v_bad := v_bad || ' not six union consents;'; END IF;
+  IF (SELECT count(*) FROM player_scouting_consent WHERE consent_state = 'granted'
+         AND player_id IN (SELECT v FROM _dr WHERE k LIKE 'e.pp.%')) <> 4 THEN v_bad := v_bad || ' not four scouting opt-ins;'; END IF;
+  IF (SELECT count(*) FROM lift_seat WHERE offer_id IN (SELECT v FROM _dr WHERE k LIKE 'e.lift.%') AND state = 'confirmed') <> 4
+     OR (SELECT count(*) FROM lift_seat WHERE offer_id IN (SELECT v FROM _dr WHERE k LIKE 'e.lift.%') AND state = 'requested') <> 1 THEN
+    v_bad := v_bad || ' the lifts'' seats are not four confirmed and one asked;';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM ground_condition WHERE ground_id = 'ffffffff-0000-0000-0000-000000000002' AND reported_at = now())
+     OR NOT EXISTS (SELECT 1 FROM ground_closure WHERE ground_id = 'ffffffff-0000-0000-0000-000000000002' AND closed_from = '2026-12-07 07:00+02')
+     THEN v_bad := v_bad || ' the ground report or closure is missing;'; END IF;
+  IF (SELECT count(*) FROM equipment_issue i JOIN equipment e ON e.id = i.equipment_id
+       WHERE e.school_id = '22222222-2222-2222-2222-222222222222' AND i.returned_on IS NULL) < 2 THEN v_bad := v_bad || ' no kit issued;'; END IF;
   IF v_bad <> '' THEN RAISE EXCEPTION 'The refresh is incomplete:%. Rolled back.', v_bad; END IF;
   RAISE NOTICE 'Done. B(1) % awaits the director; B(2) % is Pending since %.', b1, b2,
     to_char(result_pending_since(b2, 'provisional') AT TIME ZONE 'Africa/Johannesburg', 'Dy DD Mon HH24:MI');
