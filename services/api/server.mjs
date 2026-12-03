@@ -38,6 +38,8 @@
  *   POST /api/targets/:id/withdraw                withdraw a target, with a reason (db/105)
  *   POST /api/training/:id/plan                   a session's plan from the drill library (db/105)
  *   POST /api/training/:id/attendance             a session's register; never `injured` (db/105)
+ *   POST /api/players/:id/leave · /return          the office records that a pupil left, or came back (db/180)
+ *   GET  /api/players/:id/leave-preview            what the leaving sheet says before the tap (db/180)
  *   POST /api/players/:id/access-request          ask that player's coach for access
  *   POST /api/players/:id/guardians/:link/revoke { kind, reason }   the office ends one guardian link, saying how and why (db/109)
  *   POST /api/access-requests/:id/decide          answer such a request
@@ -180,6 +182,13 @@ const DEV = process.env.NODE_ENV !== "production";
 // worktree's database when SCRBRD_DB is set, the plain local one otherwise.
 const DATABASE_URL = process.env.DATABASE_URL || appUrl();
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
+// An idle connection the database or the network drops raises 'error' on the
+// pool. With no listener, Node treats it as unhandled and the whole API exits,
+// on a match day as on any other. The pool has already discarded that client
+// and opens a fresh one on the next query, so saying so is all there is to do.
+pool.on("error", (/** @type {any} */ e) => {
+  console.error("database pool: an idle connection failed and was replaced:", safeErr(e));
+});
 
 /**
  * Refuse to serve on a connection that row-level security cannot restrain.
@@ -523,7 +532,7 @@ const rewards  = rewardWeightRoutes({ pool, secret: SECRET });
 // capability in five roles with nothing it could act on.
 const fixtures = fixtureRoutes({ pool, secret: SECRET });
 // Moving a boy between sides, dated. The history row is the trigger's.
-const roster   = rosterRoutes({ pool, secret: SECRET });
+const roster   = rosterRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const dobCapture = dobCaptureRoutes({ pool, secret: SECRET });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
@@ -876,6 +885,11 @@ const PLAYER_ROUTES = [
   // Correcting his name. Writes only player.full_name, under player_update
   // (db/09, player.profile.manage); see roster-api.mjs rename.
   [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
+  // A pupil leaving the school, and coming back (db/180, ACCOUNT_LIFECYCLE
+  // D7): the office's two doors, player_leave() and player_return().
+  [/^\/api\/players\/([^/]+)\/leave$/,          "POST", roster.leave],
+  [/^\/api\/players\/([^/]+)\/return$/,         "POST", roster.return],
+  [/^\/api\/players\/([^/]+)\/leave-preview$/,  "GET",  roster.preview],
   // The one door back from a NULL date of birth. Refuses whenever born is
   // already set — see dob-capture-api.mjs for why that is the WHERE clause
   // rather than a check here.
@@ -1633,6 +1647,9 @@ const NOT_PLATFORM_LOGGED = new Set([
   dobCapture.comingOfAge,
   // The links a correction dated (db/176): the same office, the same refusal.
   dobCapture.linksToReview,
+  // The leaving sheet's preview (db/180): the office of his school only, never
+  // under a platform-wide key or a support session (player_departure_office()).
+  roster.preview,
 ]);
 // Decided, not forgotten: a GET route in neither stops the server at boot,
 // so the first walk that starts it says which. Neither set may hold

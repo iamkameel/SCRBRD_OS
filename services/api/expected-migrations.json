@@ -170,6 +170,7 @@
   "177_feb29_birthdays.sql",
   "178_platform_controls_s1.sql",
   "179_public_pages_in_app.sql",
+  "180_player_leaving.sql",
   "182_results_umpire_confirms.sql",
   "183_check_book.sql"
 ]

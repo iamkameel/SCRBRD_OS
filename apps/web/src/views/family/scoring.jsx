@@ -26,7 +26,7 @@ import { signedIn } from "../../lib/api.js";
 import { profile } from "../../lib/session.js";
 import { useLive } from "../../lib/live.js";
 import { personaOf } from "../../lib/features.js";
-import { humanDate, humanDateTime } from "../../lib/format.js";
+import { humanDay, humanWhen } from "../../lib/format.js";
 import { SCORE_CAPABILITY, scorerFixtures } from "../../lib/scorerHome.js";
 import { Action, Card, Line } from "./parts.jsx";
 
@@ -56,13 +56,13 @@ function Appointed({ item, onOpenScorer, testid }) {
     <div data-testid={testid} data-match={m.id} data-group={item.group} style={{ display: "grid", gap: "2px" }}>
       {a ? (
         <p style={{ ...T.role.label, color: T.brand.accentText, margin: 0 }} data-testid={`${testid}-words`}>
-          Appointed to score{a.appointedAt ? ` · named ${humanDate(a.appointedAt)}` : ""}
+          Appointed to score{a.appointedAt ? ` · named ${humanDay(a.appointedAt)}` : ""}
         </p>
       ) : (
         <p style={{ ...T.role.label, color: T.content.tertiary, margin: 0 }} data-testid={`${testid}-words`}>Your side&apos;s fixture</p>
       )}
       <Line strong>{sidesOf(m)}</Line>
-      <Line quiet>{humanDateTime(m.date, m.time)}{m.venue ? ` · ${m.venue}` : ""}</Line>
+      <Line quiet>{humanWhen(m.date, m.time)}{m.venue ? ` · ${m.venue}` : ""}</Line>
       {a?.paused
         ? <Line testid={`${testid}-paused`}>The school office has paused your appointment to this match. They can tell you more.</Line>
         : onOpenScorer && <div><Action primary testid={`${testid}-open`} label={`Open the pad: ${sidesOf(m)}`} onClick={() => onOpenScorer(m)}>Open the pad</Action></div>}

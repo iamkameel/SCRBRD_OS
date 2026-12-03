@@ -19,6 +19,9 @@
  *      missing birthday and who to ring, and a coach without those capabilities
  *      is not offered it; Log Injury is gone; a demonstration offers no writes.
  *   7. The Fields pitch drawing is the same on every render.
+ *   8. A pupil leaving and coming back (db/180): the office records it from
+ *      Edit Profile, with what follows said first, and he comes back from
+ *      the "Left the school" list.
  *
  * Falsified one assertion at a time (see the commit message for which):
  * putting each leftover back turned its own assertion red.
@@ -311,6 +314,53 @@ try {
   ok("moving him changes his side in the database", moved?.team_code === to, JSON.stringify(moved));
   await q(`update player set team_code = '1XI' where id = $1`, [PILLAY]);
   movedBack = true;
+
+  // db/180: a pupil leaving the school, and coming back, from the office's
+  // screen. An invented boy on the 1st XI, made for this walk.
+  group("Squad → Edit Profile → Record that he has left; Left the school → He has come back");
+  {
+    const [boy] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+       values ($1, '1XI', 'Walkcleanup Leaver', 979, 'batter', current_date - interval '16 years') returning id`, [HIL]);
+    // Away and back, so the roster is read again with him on it.
+    await go(dir.page, "injuries");
+    await go(dir.page, "squad");
+    await tid(dir.page, "squad-team-1XI").click();
+    await dir.page.waitForTimeout(600);
+    const opened = await pick(dir.page, boy.id);
+    ok("the office opens his panel", opened, opened ? "" : await where(dir.page, `squad-card-${boy.id}`));
+    await tid(dir.page, "player-edit-profile").click();
+    await dir.page.waitForTimeout(800);
+    await tid(dir.page, "edit-leave-open").click();
+    const says = await tid(dir.page, "edit-leave-says").innerText();
+    ok("what follows is said before the tap", /nobody can pick him/.test(says) && /until his 18th birthday/.test(says)
+       && /reason and your note are not shown/.test(says), says.slice(0, 160));
+    ok("Record is not offered until a reason is chosen", await tid(dir.page, "edit-leave-save").isDisabled());
+    ok("the public pages tick is not offered without guardian.link.manage", await tid(dir.page, "edit-leave-public").count() === 0);
+    const lf = await floors(dir.page, "edit-leave");
+    ok("the leaving form keeps the floors", lf.small.length === 0 && lf.tiny.length === 0, [...lf.small, ...lf.tiny].join(" · "));
+    await tid(dir.page, "edit-leave-kind").selectOption("moved");
+    await tid(dir.page, "edit-leave-note").fill("Walk: moving to Durban");
+    await tid(dir.page, "edit-leave-save").click();
+    await afterReads(dir.page, 2000);
+    const [d] = await q(`select kind, note, left_on = sa_today() as today from player_departure where player_id = $1 and returned_on is null`, [boy.id]);
+    ok("it saves: the departure is recorded, today, with the note", d?.kind === "moved" && d?.note === "Walk: moving to Durban" && d?.today === true, JSON.stringify(d));
+    const [p1] = await q(`select team_code from player where id = $1`, [boy.id]);
+    ok("...and he has no side", p1?.team_code === null);
+    await afterReads(dir.page, 1500);
+    const left = tid(dir.page, "left-the-school");
+    ok("he is on the office's Left the school list", await left.count() === 1 && /Walkcleanup Leaver/.test(await left.innerText()));
+    ok("...with the day and why in words, and the office's note", /Left on \d{1,2} \w+ \d{4}\. His family moved away\./.test(await left.innerText())
+       && /Office note: Walk: moving to Durban/.test(await left.innerText()));
+    const row = left.locator('[data-testid="left-the-school-row"]', { hasText: "Walkcleanup Leaver" });
+    await row.locator('[data-testid="left-the-school-return-open"]').click();
+    await row.locator('[data-testid="left-the-school-return-team"]').selectOption("1XI");
+    await row.locator('[data-testid="left-the-school-return-save"]').click();
+    await afterReads(dir.page, 2000);
+    const [p2] = await q(`select team_code from player where id = $1`, [boy.id]);
+    ok("He has come back: he is on the 1st XI again", p2?.team_code === "1XI", JSON.stringify(p2));
+    await afterReads(dir.page, 1500);
+    ok("...and the Left the school list, with nobody on it, is gone", await tid(dir.page, "left-the-school").count() === 0);
+  }
 
   // A coach holds neither player.profile.manage nor player.emergency.manage.
   const coach = await open(); all.push(coach);

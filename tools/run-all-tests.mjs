@@ -15,6 +15,8 @@ const SUITES = [
   ["laws-audit","packages/scoring/test/laws-audit.test.mjs"],
   // ...and F4's server half: which later balls an amendment re-judges (db/121).
   ["rejudge",  "services/api/write/rejudge.test.mjs"],
+  // An idle pool connection that drops must not exit the API (Fable, db/181 review).
+  ["pool-errors", "services/api/pool-errors.test.mjs"],
   // TWO_PHONES R5: the pen's book and a second account lined up by legal ball.
   ["second-account", "services/api/write/second-account.test.mjs"],
   ["check-book", "services/api/write/check-book.test.mjs"],
@@ -30,6 +32,7 @@ const SUITES = [
   ["design",   "apps/web/test/design.test.mjs"],
   ["analytics","apps/web/test/analytics.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
+  ["human-dates","apps/web/test/human-dates.test.mjs"],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
   ["dob",      "packages/policy/test/date-of-birth.test.mjs"],
@@ -514,6 +517,9 @@ const SUITES = [
   // Correcting a player's name: the rule, and full_name the only column written.
   ["roster-rename", "services/api/write/roster-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],
+  // A pupil leaving the school and coming back (db/180): the routes and the screen's words.
+  ["roster-leave", "services/api/write/roster-leave.test.mjs"],
+  ["player-leave", "apps/web/test/player-leave.test.mjs"],
   ["family-register-api", "services/api/write/family-register-api.test.mjs"],
   // EXPERIENCE_PASS Q8 (db/160): the follow list's routes, as the caller and
   // nobody else; its Today is the public list kept to his schools.

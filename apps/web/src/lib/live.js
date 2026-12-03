@@ -1223,6 +1223,20 @@ function asDobGap(r) {
 }
 
 /**
+ * A pupil recorded as having left and not come back (db/180), for the
+ * office's "Left the school" list. `note` is the office's own, and the server
+ * answers it to the office alone.
+ */
+function asDeparture(r) {
+  const d = (v) => (v ? String(v).slice(0, 10) : null);
+  return { id: r.id, playerId: r.player_id, school: r.school_id, fullName: r.full_name,
+           leftOn: d(r.left_on), kind: r.kind, toSchoolId: r.to_school_id ?? null,
+           toSchoolName: r.to_school_name ?? null, publicNameOff: r.public_name_off === true,
+           parentsTold: r.parents_told !== false,
+           note: r.note ?? null, live: true };
+}
+
+/**
  * A career line, with the derived figures the squad screens draw.
  *
  * Averages and rates are computed here, from the counts the database returned,
@@ -1451,6 +1465,7 @@ const ADAPT = {
   access_log: asAccessLog,
   support_access: asSupportAccess,
   dob_gaps: asDobGap,
+  departures: asDeparture,
   vehicles: asVehicle,
   trips: asTrip,
   availability: asAvailability,
