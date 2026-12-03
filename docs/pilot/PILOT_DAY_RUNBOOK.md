@@ -174,6 +174,7 @@ Another school's boy's details, a name on the pavilion screen where a position s
 3. In the Match Centre tap **Open v** and the other side, then **Scorecard**, and compare with the umpires' book.
 4. The public page is at the link in the **Public page** panel: [match link from Matches]. Only players whose family has consented are named; everyone else is shown by position.
 5. To take the public page down, tap **Withdraw** in the same panel.
+6. The result is made official in two steps (Kameel, 2–3 Dec 2026). The match's appointed umpire confirms it in the Match Centre, and it is published as **Provisional**: the public keeps that word until the school's director of sport acknowledges it. The director then has 48 hours from the end of the match to acknowledge it or query it. After 48 hours staff read **Pending**, the public still reads **Provisional**, and the director gets a reminder each morning (08:00 to 20:00) until nothing is outstanding. A scorer never confirms; a scorer scores.
 
 ---
 
@@ -195,3 +196,10 @@ Another school's boy's details, a name on the pavilion screen where a position s
 - [ ] `account_set_active(false)` on a test scorer mid-practice: the pad stops sending and holds; enabled again and signed in, it sends.
 - [ ] A parent's question "who read my child's record" can be answered from "On the record: who read what" by the office in under five minutes.
 - [ ] The register template is on the lead's encrypted disk; both scorers hold the card; the second reader knows they are it.
+
+---
+
+## Open for Kameel
+
+- **Who publishes at each pilot school, and who acknowledges results.** Open, not decided. On the day, the director of sport or the sports admin publishes the school's fixtures (the platform does not). Which of the two does it at each pilot school is for Kameel to name.
+- **Two holders of `result.confirm` at each pilot school.** Open, not decided. A director whose hand is on a scorecard cannot acknowledge it himself, so each pilot school needs two holders of `result.confirm` (for example the director of sport and the principal). Kameel is to say who the two are at each school.
