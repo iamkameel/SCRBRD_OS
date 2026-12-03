@@ -374,7 +374,7 @@ try {
     const by = (await inner(s.page, `availability-by-${PILLAY}`)).replace(/\s+/g, " ").trim();
     ok("his Home's lead suggests Not available, saying why in the injury line's own words, no diagnosis",
        was.length > 0 && await key("unavailable").getAttribute("data-suggested").catch(() => null) === "true"
-       && /^Injured · back Fri 5 Mar\. Not available is suggested; nothing is sent until you tap an answer\.$/.test(by)
+       && /^Injured · back Fri 5 Mar 2027\. Not available is suggested; nothing is sent until you tap an answer\.$/.test(by)
        && !/hamstring|strain|Grade/i.test(await inner(s.page, "next-fixture")), by);
     ok("...suggested is not answered: no key pressed, and the server holds no answer of his",
        await s.page.locator(`[data-testid="availability-state-${PILLAY}"] [aria-pressed="true"]`).count() === 0
@@ -561,7 +561,7 @@ try {
   {
     // R4 (D6, §7): where each mark came from, in words beside its mark.
     const miles = await inner(s.page, "passport-milestones");
-    ok("R4: his five-for says the scorer has not sealed it yet", /Five-for \(5 wickets\) · v Verify R4 XI · Sat 19 Sep · not yet sealed by the scorer/.test(miles), miles);
+    ok("R4: his five-for says the scorer has not sealed it yet", /Five-for \(5 wickets\) · v Verify R4 XI · Sat 19 Sep( 2026)? · not yet sealed by the scorer/.test(miles), miles);
     ok("...beside a dashed star, hidden from a screen reader (the words say it)",
        await s.page.locator('[data-testid="passport-milestone-seal"][data-sealed="false"][aria-hidden="true"]').count() >= 1);
     // D3, D4: his withdrawn honour stays on his own passport, its date and no reason.

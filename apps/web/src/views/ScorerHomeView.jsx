@@ -4,7 +4,8 @@ import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
 import { useDutyCoverage, useLive } from "../lib/live.js";
 import { combineReads, readState } from "../lib/readState.js";
-import { humanDate, humanDateTime } from "../lib/format.js";
+import { humanDay, humanWhen } from "../lib/format.js";
+import { saClock, saDate } from "../lib/saTime.js";
 import { deviceMatches } from "../lib/deviceMatches.js";
 import { deviceId } from "../lib/device.js";
 import { practiceHomeRows } from "../lib/practice.js";
@@ -160,12 +161,11 @@ function useFold(matchId, wanted, nonce) {
 
 /** "today 10:42", "yesterday 17:05", "3 Oct 14:30": when this phone last saved the log. */
 function savedAtWords(ts, now) {
-  const d = new Date(ts), n = new Date(now);
-  const hm = d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: false });
-  const day = (x) => x.toDateString();
-  if (day(d) === day(n)) return `today ${hm}`;
-  if (day(d) === day(new Date(now - 864e5))) return `yesterday ${hm}`;
-  return `${d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" })} ${hm}`;
+  const hm = saClock(ts) ?? "";
+  const day = saDate(ts), here = saDate(now), before = saDate(now - 864e5);
+  if (day === here) return `today ${hm}`;
+  if (day === before) return `yesterday ${hm}`;
+  return `${humanDay(ts, now)} ${hm}`;
 }
 
 function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
@@ -294,7 +294,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
           <Icon name="notebook-pen"/> Scoring
         </h1>
         <div style={{ ...line(), display: "flex", flexWrap: "wrap", alignItems: "center", gap: `0 ${T.space.sm}` }}>
-          <span>{new Date(now).toLocaleDateString("en-ZA", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</span>
+          <span>{humanDay(now)}</span>
           {!live && <StateLabel kind="demo" compact why="no server connected"/>}
         </div>
       </div>
@@ -472,7 +472,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                           innings={said[m.id]?.innings ?? null} resultSaid={said[m.id]?.text ?? null}
                           aside={a ? (
                             <span data-testid={`fixture-${m.id}-appointed`} style={{ ...T.role.label, color: T.brand.accentText }}>
-                              Appointed to score{a.appointedAt ? ` · named ${humanDate(a.appointedAt)}` : ""}
+                              Appointed to score{a.appointedAt ? ` · named ${humanDay(a.appointedAt)}` : ""}
                             </span>
                           ) : <span style={{ ...T.role.label, color: T.content.tertiary }}>Your side's fixture</span>}
                           line={<span style={{ color: T.content.primary, fontWeight: 600 }}>{held ? `Live · ${held}` : w.label}</span>} lineTestid={`fixture-${m.id}-state`}
@@ -499,7 +499,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                 {prepMatch && (
                   <div data-testid="scorer-prep" style={{ ...stack(T.space.sm), paddingTop: T.space.sm, borderTop: `1px solid ${T.line.subtle}` }}>
                     <h3 style={{ ...T.role.label, color: T.content.tertiary, margin: 0 }}>Before the toss</h3>
-                    <p style={strong()} data-testid="scorer-prep-match">{sidesOf(prepMatch)} · {humanDateTime(prepMatch.date, prepMatch.time)}</p>
+                    <p style={strong()} data-testid="scorer-prep-match">{sidesOf(prepMatch)} · {humanWhen(prepMatch.date, prepMatch.time)}</p>
                     {prepDuties === undefined
                       ? <ReadState read={readState({ loading: true }, { what: "the duty roster" })} compact testId="scorer-prep-read"/>
                       : (

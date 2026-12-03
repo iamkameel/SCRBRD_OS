@@ -112,7 +112,7 @@ group("injuredLine: his open injury in one line, no diagnosis, and nobody else's
   ok("two open: the one he is back from last", L([inj({ id: "a", rtw: "2026-11-30" }), inj({ id: "b", rtw: "2026-12-11" })]) === "Injured · back Fri 11 Dec");
   const cards = readFileSync(new URL("../src/views/family/cards.jsx", import.meta.url), "utf8");
   const fn = cards.slice(cards.indexOf("export function InjuryLine"));
-  ok("the Home's card draws the line alone: it reads no injury field itself", /injuredLine\(rows, child, humanDate\)/.test(fn) && !/\.(type|severity|notes|physio)\b/.test(fn));
+  ok("the Home's card draws the line alone: it reads no injury field itself", /injuredLine\(rows, child, humanDay\)/.test(fn) && !/\.(type|severity|notes|physio)\b/.test(fn));
   ok("...from the narrow `injury_status` read, never the clinical `injuries` read", /useLive\("injury_status", role\)/.test(fn.slice(0, 600)) && !/useLive\("injuries"/.test(fn.slice(0, 600)));
   const parts = readFileSync(new URL("../src/views/family/parts.jsx", import.meta.url), "utf8");
   const block = parts.slice(parts.indexOf("export function AvailabilityBlock"), parts.indexOf("export function AvailabilityBlock") + 800);

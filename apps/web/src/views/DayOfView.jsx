@@ -38,7 +38,7 @@
  */
 import { useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
-import { dateStr, today } from "../lib/format.js";
+import { dateStr, humanDay, humanWhen, today } from "../lib/format.js";
 import { api } from "../lib/api.js";
 import { profile } from "../lib/session.js";
 import { useLive } from "../lib/live.js";
@@ -150,7 +150,7 @@ function DriverDayView({ role }) {
           <Icon name="bus"/> Your trips
         </h1>
         <p style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>
-          {new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" })}
+          {humanDay(Date.now())}
         </p>
       </div>
 
@@ -179,7 +179,7 @@ function DriverDayView({ role }) {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ fontFamily: D.body, fontSize: "13px", fontWeight: 600, color: D.textPrimary }}>
-                    {new Date(t.departAt).toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Johannesburg" })} · {hm(t.departAt)}
+                    {humanWhen(t.departAt)}
                   </div>
                   <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
                     {fixtureOf(t) ? `${fixtureOf(t).homeTeam} vs ${fixtureOf(t).awayTeam} · ` : ""}{t.pickup || "Pickup not recorded"}
@@ -285,7 +285,7 @@ function GroundskeeperDayView({ role }) {
           <Icon name="ground"/> Today's grounds
         </h1>
         <p style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>
-          {new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" })}
+          {humanDay(Date.now())}
         </p>
       </div>
 

@@ -179,6 +179,13 @@ const DEV = process.env.NODE_ENV !== "production";
 // worktree's database when SCRBRD_DB is set, the plain local one otherwise.
 const DATABASE_URL = process.env.DATABASE_URL || appUrl();
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
+// An idle connection the database or the network drops raises 'error' on the
+// pool. With no listener, Node treats it as unhandled and the whole API exits,
+// on a match day as on any other. The pool has already discarded that client
+// and opens a fresh one on the next query, so saying so is all there is to do.
+pool.on("error", (/** @type {any} */ e) => {
+  console.error("database pool: an idle connection failed and was replaced:", safeErr(e));
+});
 
 /**
  * Refuse to serve on a connection that row-level security cannot restrain.

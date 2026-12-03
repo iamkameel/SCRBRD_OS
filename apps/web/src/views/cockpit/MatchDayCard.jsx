@@ -5,7 +5,7 @@ import { profile } from "../../lib/session.js";
 import { requestCoach } from "../../lib/cockpitNav.js";
 import { busOf, isMatchDay, sideFoot, sideRows, unanswered, withSwitches } from "../../lib/cockpit.js";
 import { useFeatures } from "../../lib/features.js";
-import { humanDate } from "../../lib/format.js";
+import { humanDay } from "../../lib/format.js";
 import { sidesOf } from "../../lib/matchCentre.js";
 import { chooseFixtures, countOf, fixtureRows, needsYouWords, splitForReader } from "../../lib/queue.js";
 import { BentoCard } from "../../ui/surfaces.jsx";
@@ -76,7 +76,7 @@ export function MatchDayCard({ matches, onNav, only = null, skip = null }) {
           <button type="button" className="os-state" data-testid="matchday-later-toggle" aria-expanded={later} aria-controls={laterId}
                   onClick={() => setLater((v) => !v)}
                   style={{ ...btn(), width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", textAlign: "left" }}>
-            <span>Later · {picks.later.length} {picks.later.length === 1 ? "fixture" : "fixtures"} · from {humanDate(picks.later[0].match.date)}</span>
+            <span>Later · {picks.later.length} {picks.later.length === 1 ? "fixture" : "fixtures"} · from {humanDay(picks.later[0].match.date)}</span>
             <span aria-hidden="true">{later ? "Hide" : "Show"}</span>
           </button>
         </BentoCard>
