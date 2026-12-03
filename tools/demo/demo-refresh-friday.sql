@@ -164,6 +164,8 @@ GRANT ALL ON _dr TO scrbrd_app;
 -- play (match_squad_is_registered() refuses any other); a side that is the same
 -- school and team keeps its own boys), toss, panel officials (not the
 -- linked duties), both sides' publication and the scorer's "finalised" line.
+-- The toss goes in before the balls: the database refuses a toss once a
+-- delivery is recorded.
 -- It is finished (status complete), and its completion is the copied last
 -- ball's time. Returns the new fixture.
 CREATE FUNCTION pg_temp.dr_clone(p_src uuid, p_home uuid, p_home_team text, p_away uuid, p_away_team text,
@@ -212,6 +214,11 @@ BEGIN
          p_start - interval '2 days'
     FROM _dr_map;
 
+  -- The toss, before the first ball (match_toss_before_first_ball() refuses
+  -- one after it). The only row copied here that a trigger ties to the balls.
+  INSERT INTO match_toss (match_id, school_id, won_by, decision, called_by, called_at)
+  SELECT m, p_home, t.won_by, t.decision, NULL, t.called_at + v_shift FROM match_toss t WHERE t.match_id = p_src;
+
   -- The balls.
   INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq,
                           client_ts, server_ts, kind, ball_type, value, shot, contact, trajectory, seg, zone,
@@ -237,8 +244,6 @@ BEGIN
   SELECT max(server_ts) INTO v_end FROM ball_event WHERE match_id = m;
   UPDATE match_completion SET completed_at = v_end WHERE match_id = m;
 
-  INSERT INTO match_toss (match_id, school_id, won_by, decision, called_by, called_at)
-  SELECT m, p_home, t.won_by, t.decision, NULL, t.called_at + v_shift FROM match_toss t WHERE t.match_id = p_src;
   INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, official_id, panel, appointed_by, appointed_at)
   SELECT m, p_home, o.duty, o.person_name, NULL, o.official_id, o.panel, v_home_by, p_start - interval '3 days'
     FROM match_official o WHERE o.match_id = p_src AND o.person_id IS NULL AND NOT o.withdrawn;
