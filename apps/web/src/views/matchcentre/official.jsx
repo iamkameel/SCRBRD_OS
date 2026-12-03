@@ -49,6 +49,8 @@ export const OFFICIAL_REFUSALS = Object.freeze({
   not_disputed: "No dispute stands on it.",
   not_standing: "That confirmation no longer stands.",
   cannot_clear_your_own: "You disputed it, so somebody else clears it.",
+  // db/182 (Kameel, 3 Dec 2026, F9): an umpire since made a director.
+  cannot_acknowledge_your_own: "You confirmed it as the umpire, so somebody else acknowledges it.",
   // db/182 (Kameel, 2 Dec 2026): the umpire confirms, the director acknowledges.
   already_confirmed: "The umpire has confirmed it: the director of sport acknowledges it or queries it.",
   not_confirmed: "Nobody has confirmed it yet, so there is nothing to acknowledge.",

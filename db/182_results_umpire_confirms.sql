@@ -56,7 +56,9 @@
 --   3. 48 HOURS. match_completion keeps when a match was finished (complete
 --      or abandoned), stamped by trigger. A finished match not official and
 --      not under review 48 hours after its completion (and within 180 days,
---      the to-confirm list's horizon) is PENDING: match_official_state()
+--      the to-confirm list's horizon), finished after this file was pasted
+--      (K2 below) and with nothing of D6 in the way (F4 below) is PENDING:
+--      match_official_state()
 --      answers 'pending' to staff and 'provisional' to everyone else; the
 --      public result is unchanged (Provisional). The director's to-confirm
 --      list gives these first.
@@ -64,9 +66,9 @@
 --      hourly (services/api/notify/result-ack-sweep.mjs), writes to each
 --      person who may acknowledge an outstanding result one notice — kind
 --      `fixture`, medium, by recipient — counting them and naming each by its
---      sides and date (never a child): at the first run after a result turns
---      pending, then at the first run at or after 08:00 Johannesburg each day,
---      at most one per reader per day, until none is outstanding. Each new
+--      sides and date (never a child): at the first run of each day from
+--      08:00 to 20:00 Johannesburg (F2 below), at most one per reader per
+--      day, until none is outstanding. Each new
 --      day's notice retracts the last (superseded, saying nothing); when none
 --      is outstanding the standing one is retracted the same way.
 --   5. THE LAPSE OF AN UNACKNOWLEDGED CONFIRMATION (Kameel, 3 Dec 2026: "All
@@ -80,11 +82,38 @@
 --      lapse is stamped once). The row keeps them (lapse_notice_ids); a later
 --      lapse on the match retracts them `superseded`, saying nothing, as
 --      db/114's official notice gives way to its reopening.
+--   6. THE RED-TEAM'S CALLS (Fable's red-team at 6ac4a79c; Kameel, 3 Dec 2026,
+--      ~07:00: "All as recommended").
+--      K1 (F1) The other side's query window runs from the acknowledgement:
+--         result_window_closes() — open-ended while an umpire's confirmation
+--         waits for the director (a query and his withdrawal stay open), then
+--         the acknowledgement plus the row's days; any other row as frozen.
+--         The query, the withdrawal, the state and the list read it.
+--      K2 (F3) A result finished before the paste never turns Pending and is
+--         never reminded (match_completion.finished_before_paste, set by the
+--         backfill alone; finished again after the paste, it counts).
+--      K3 (F5) A director may clear his own query while the umpire's
+--         confirmation he queried is unacknowledged ("query answered"); a
+--         query of an official result is still never cleared by its disputant.
+--      K4 (F6) One query per confirmation stays; the querying side is told
+--         when its query is cleared (result_query_cleared_notice(): kind
+--         `fixture`, sides and date, never the note or a child).
+--      F2 Reminders are written only from 08:00 to 20:00 Johannesburg.
+--      F4 Pending and the reminder count only results the director can act
+--         on now (result_actionable()); where a blocker stands, staff read
+--         its words instead.
+--      F7 The coach line is kept for every confirmer (a director who coaches
+--         a side, too). F8 "was official" only of a row that was. F9 the
+--         acknowledgement answers not_confirmed when the row lapsed under it,
+--         and cannot_acknowledge_your_own for an umpire since made director.
+--         F10 the coach line reaches the result's directors, the organiser
+--         and the umpires, not every scorer. V4: service_role revoked too.
 --
 -- WHAT CHANGES ON A LIVE DATABASE
 --   table      + match_completion (backfilled for every finished match: the
 --                finish on the scoring audit, else the last ball, else the
---                start), RLS on, no grant: written by trigger only
+--                start; each marked finished_before_paste), RLS on, no grant:
+--                written by trigger only
 --              + result_ack_reminder (empty), RLS on, no grant: the sweep's ledger
 --   columns    + match_result_confirmation.acknowledged_by, acknowledged_at,
 --                umpire_also, lapse_notice_ids; confirmed_as and disputed_as
@@ -92,12 +121,15 @@
 --   trigger    + match AFTER INSERT OR UPDATE OF status → match_completion_stamp
 --   functions  + match_umpire_is, match_umpire_also, result_umpire_holds, result_confirm_role,
 --                result_ack_refusal, result_pending_since, match_completion_stamp,
---                result_umpire_lapse_notices (internal); match_result_acknowledge, result_ack_reminders
---                (the application's)
+--                result_umpire_lapse_notices, result_window_closes, result_window_open,
+--                result_actionable, result_query_cleared_notice (internal);
+--                match_result_acknowledge, result_ack_reminders (the application's)
 --              ~ replaced, same signature: match_result_confirmation_guard,
 --                result_staff, result_official_at, match_official_core,
 --                result_lapse, match_confirmable, match_result_confirm,
---                match_result_dispute, match_result_confirmation_withdraw
+--                match_result_dispute, match_result_confirmation_withdraw,
+--                match_result_dispute_clear (db/114's; no later file restated
+--                any of these: V1)
 --              ~ dropped and made again (columns added, last):
 --                match_official_state, results_to_confirm
 --   No existing confirmation changes meaning: none is an umpire's, so each
@@ -148,6 +180,13 @@ CREATE TABLE IF NOT EXISTS match_completion (
 );
 COMMENT ON TABLE match_completion IS
   'db/182 (Kameel, 2 Dec 2026): when each match was last finished (complete or abandoned). The director''s 48 hours run from it. Written by trigger alone.';
+-- Kameel, 3 Dec 2026 (the red-team's K2, "All as recommended"): a result
+-- finished before this file was pasted never turns Pending and is never
+-- reminded; it stays on the director's list to confirm. The backfill marks
+-- those rows; a match finished again after the paste loses the mark.
+ALTER TABLE match_completion ADD COLUMN IF NOT EXISTS finished_before_paste boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN match_completion.finished_before_paste IS
+  'db/182 (Kameel, 3 Dec 2026, K2): last finished before db/182 was pasted: never Pending, never reminded.';
 ALTER TABLE match_completion ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON match_completion FROM PUBLIC;
 REVOKE ALL ON match_completion FROM scrbrd_app;
@@ -158,8 +197,8 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF OLD.status IN ('complete', 'abandoned') THEN RETURN NULL; END IF;
   END IF;
-  INSERT INTO match_completion (match_id, completed_at) VALUES (NEW.id, clock_timestamp())
-    ON CONFLICT (match_id) DO UPDATE SET completed_at = excluded.completed_at;
+  INSERT INTO match_completion (match_id, completed_at, finished_before_paste) VALUES (NEW.id, clock_timestamp(), false)
+    ON CONFLICT (match_id) DO UPDATE SET completed_at = excluded.completed_at, finished_before_paste = false;
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION match_completion_stamp() FROM PUBLIC;
@@ -168,11 +207,12 @@ CREATE TRIGGER match_completion_stamp AFTER INSERT OR UPDATE OF status ON match
   FOR EACH ROW EXECUTE FUNCTION match_completion_stamp();
 
 -- Every match already finished: its finish on the scoring audit (db/130),
--- else its last ball reaching the server, else its start.
-INSERT INTO match_completion (match_id, completed_at)
+-- else its last ball reaching the server, else its start; marked as finished
+-- before the paste (K2), so none of them turns Pending.
+INSERT INTO match_completion (match_id, completed_at, finished_before_paste)
 SELECT m.id, coalesce((SELECT max(a.at) FROM scoring_audit a WHERE a.match_id = m.id AND a.event = 'match_finalised'),
                       (SELECT max(b.server_ts) FROM ball_event b WHERE b.match_id = m.id),
-                      m.starts_at, now())
+                      m.starts_at, now()), true
   FROM match m
  WHERE m.status IN ('complete', 'abandoned')
 ON CONFLICT (match_id) DO NOTHING;
@@ -187,7 +227,7 @@ ALTER TABLE match_result_confirmation ADD COLUMN IF NOT EXISTS acknowledged_at t
 ALTER TABLE match_result_confirmation ADD COLUMN IF NOT EXISTS umpire_also text;
 ALTER TABLE match_result_confirmation DROP CONSTRAINT IF EXISTS match_result_confirmation_umpire_also;
 ALTER TABLE match_result_confirmation ADD CONSTRAINT match_result_confirmation_umpire_also
-  CHECK (umpire_also IS NULL OR (confirmed_as = 'umpire' AND length(umpire_also) BETWEEN 1 AND 1000));
+  CHECK (umpire_also IS NULL OR length(umpire_also) BETWEEN 1 AND 1000);
 -- The other appointed umpire may query an umpire's confirmation (the built dispute).
 ALTER TABLE match_result_confirmation DROP CONSTRAINT IF EXISTS match_result_confirmation_disputed_as_check;
 ALTER TABLE match_result_confirmation DROP CONSTRAINT IF EXISTS match_result_confirmation_disputed_as;
@@ -354,6 +394,27 @@ REVOKE ALL ON FUNCTION result_staff(uuid) FROM PUBLIC;
 
 
 -- ── 4 · Official needs the acknowledgement ──────────────────────────
+-- When the query window of a confirmation closes (Kameel, 3 Dec 2026, the
+-- red-team's K1, "All as recommended"): the other side's days run from when
+-- the result became official. An umpire's confirmation nobody has
+-- acknowledged has no close yet — open to a query and to its umpire's
+-- withdrawal (NULL); once acknowledged, the acknowledgement plus the days the
+-- row was given; any other row, its window as frozen. The one rule: the
+-- query, the withdrawal, the state and the director's list read it.
+CREATE OR REPLACE FUNCTION result_window_closes(p_confirmation uuid) RETURNS timestamptz AS $$
+  SELECT CASE WHEN c.confirmed_as <> 'umpire' THEN c.window_closes_at
+              WHEN c.acknowledged_at IS NULL THEN NULL
+              ELSE c.acknowledged_at + (c.window_closes_at - c.confirmed_at) END
+    FROM match_result_confirmation c WHERE c.id = p_confirmation
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION result_window_closes(uuid) FROM PUBLIC;
+-- Is the window open now (an open-ended one is)?
+CREATE OR REPLACE FUNCTION result_window_open(p_confirmation uuid) RETURNS boolean AS $$
+  SELECT p_confirmation IS NOT NULL
+     AND coalesce(clock_timestamp() <= result_window_closes(p_confirmation), true)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION result_window_open(uuid) FROM PUBLIC;
+
 -- When the match, as it stands, was made official: the standing confirmation
 -- naming the current head and hash, no dispute standing, and acknowledged —
 -- an umpire's by its stamp (the time is the acknowledgement's), any other by
@@ -406,7 +467,7 @@ BEGIN
     v_block := result_confirm_blocker(p_match);
     IF v_block IN ('not_finished', 'already_official') THEN v_block := NULL; END IF;
   END IF;
-  RETURN QUERY SELECT v_state, c.id, c.confirmed_at, c.confirmed_as, v_head, c.window_closes_at,
+  RETURN QUERY SELECT v_state, c.id, c.confirmed_at, c.confirmed_as, v_head, result_window_closes(c.id),
                       c.disputed_at, c.disputed_as, c.disputed_by, c.dispute_cleared_at, c.confirmed_by,
                       l.id, l.confirmed_at, l.lapsed_at, l.lapsed_reason, l.withdrawn_at, v_block;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -531,14 +592,27 @@ REVOKE ALL ON FUNCTION result_lapse(uuid, text) FROM PUBLIC;
 
 
 -- ── 5 · 48 hours ───────────────────────────────────────────────────
+-- May the director act on it now (the red-team's F4, Kameel 3 Dec 2026)?
+-- Nothing of D6 stands in the way: no unsealed innings, no correction
+-- awaiting approval, no held ball. (An umpire's standing confirmation reads
+-- already_official here: he may acknowledge it.) Where a blocker stands the
+-- result is not Pending and not reminded; staff read the blocker's words.
+CREATE OR REPLACE FUNCTION result_actionable(p_match uuid) RETURNS boolean AS $$
+  SELECT coalesce(result_confirm_blocker(p_match), 'already_official') = 'already_official'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION result_actionable(uuid) FROM PUBLIC;
+
 -- When a result turned pending: 48 hours after its completion, while it is
--- provisional (not official, not under review) and finished within the last
--- 180 days (the to-confirm list's horizon). NULL when it is not pending.
+-- provisional (not official, not under review), finished within the last
+-- 180 days (the to-confirm list's horizon), finished after db/182 was pasted
+-- (K2) and his to act on now (F4). NULL when it is not pending.
 CREATE OR REPLACE FUNCTION result_pending_since(p_match uuid, p_state text) RETURNS timestamptz AS $$
   SELECT k.completed_at + interval '48 hours'
     FROM match_completion k JOIN match m ON m.id = k.match_id
    WHERE k.match_id = p_match AND p_state = 'provisional' AND m.status IN ('complete', 'abandoned')
+     AND NOT k.finished_before_paste
      AND k.completed_at <= now() - interval '48 hours' AND k.completed_at > now() - interval '180 days'
+     AND result_actionable(p_match)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION result_pending_since(uuid, text) FROM PUBLIC;
 
@@ -609,7 +683,7 @@ BEGIN
                                          confirmed_as, window_closes_at, notice_ids, umpire_also)
   VALUES (p_match, v_head, v_hash, v_dec, v_me, v_at, v_as,
           v_at + make_interval(days => result_dispute_days(p_match)), v_ids,
-          CASE WHEN v_as = 'umpire' THEN match_umpire_also(p_match, v_me) END)
+          match_umpire_also(p_match, v_me))
   RETURNING id INTO v_id;
   RETURN QUERY SELECT true, NULL::text, v_id;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -642,7 +716,7 @@ BEGIN
      AND x.head_seq = match_head_seq(p_match) AND x.result_hash = v_hash FOR UPDATE;
   IF NOT FOUND THEN RETURN QUERY SELECT false, 'not_official'::text, NULL::uuid; RETURN; END IF;
   IF c.disputed_at IS NOT NULL THEN RETURN QUERY SELECT false, 'already_disputed'::text, c.id; RETURN; END IF;
-  IF clock_timestamp() > c.window_closes_at THEN RETURN QUERY SELECT false, 'window_closed'::text, c.id; RETURN; END IF;
+  IF NOT result_window_open(c.id) THEN RETURN QUERY SELECT false, 'window_closed'::text, c.id; RETURN; END IF;
   IF c.confirmed_by = v_me THEN RETURN QUERY SELECT false, 'cannot_dispute_your_own'::text, c.id; RETURN; END IF;
   UPDATE match_result_confirmation
      SET disputed_by = v_me, disputed_at = clock_timestamp(), disputed_as = v_as, dispute_note = btrim(p_note)
@@ -651,6 +725,104 @@ BEGIN
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION match_result_dispute(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION match_result_dispute(uuid, text) TO scrbrd_app;
+
+-- The querying side is told its query was cleared (the red-team's K4, Kameel
+-- 3 Dec 2026: one query per confirmation stays; the side that spent it learns
+-- it was answered, and may ask for a correction). Kind `fixture`, medium; the
+-- fixture by its sides and date and the time — never the note, never a child.
+-- A school's query: to its result.confirm holders (school scope, no team).
+-- An umpire's, the organiser's or the platform's: to the person who queried,
+-- by recipient. Nobody is written to who cleared his own query, or is a pupil.
+CREATE OR REPLACE FUNCTION result_query_cleared_notice(p_confirmation uuid, p_at timestamptz) RETURNS uuid AS $$
+DECLARE
+  c match_result_confirmation%ROWTYPE;
+  m match%ROWTYPE;
+  v_home text; v_away text; v_school uuid; v_cap text; v_to uuid; v_id uuid;
+BEGIN
+  SELECT * INTO c FROM match_result_confirmation x WHERE x.id = p_confirmation;
+  IF NOT FOUND OR c.disputed_by IS NULL OR c.dispute_cleared_by IS NOT DISTINCT FROM c.disputed_by THEN RETURN NULL; END IF;
+  SELECT * INTO m FROM match x WHERE x.id = c.match_id;
+  v_home := coalesce(fixture_side_label(m.school_id, m.team_code), m.team_code, 'Home');
+  v_away := coalesce(fixture_side_label(m.away_school_id, m.away_team_code), m.opponent, 'Away');
+  IF c.disputed_as = 'home_school' THEN v_school := m.school_id; v_cap := 'result.confirm';
+  ELSIF c.disputed_as = 'away_school' AND m.away_school_id IS NOT NULL THEN v_school := m.away_school_id; v_cap := 'result.confirm';
+  ELSE
+    IF person_is_pupil(c.disputed_by) THEN RETURN NULL; END IF;
+    v_to := c.disputed_by;
+    IF c.disputed_as = 'umpire' THEN
+      v_cap := 'fixture.read';
+      SELECT a.school_id INTO v_school FROM role_assignment a
+       WHERE a.person_id = v_to AND a.role = 'official' AND a.school_id IN (m.school_id, m.away_school_id)
+         AND (a.fixture_id IS NULL OR a.fixture_id = m.id)
+       ORDER BY a.active DESC, (a.fixture_id IS NOT NULL) DESC, a.id LIMIT 1;
+    ELSE
+      v_cap := 'result.confirm';
+      v_school := CASE WHEN c.disputed_as = 'organiser' THEN competition_organiser(m.competition_id) END;
+    END IF;
+    v_school := coalesce(v_school, m.school_id);
+  END IF;
+  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                            required_capability, is_public, subject_kind, subject_id, recipient_id, expires_at)
+  VALUES (v_school, NULL, 'school', 'fixture', 'medium',
+          'Query cleared · ' || v_home || ' v ' || v_away,
+          'The query on the result of ' || v_home || ' v ' || v_away || ' ('
+            || to_char(m.starts_at AT TIME ZONE 'Africa/Johannesburg', 'FMDD Mon') || ') was cleared at '
+            || to_char(p_at AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI') || ', '
+            || to_char(p_at AT TIME ZONE 'Africa/Johannesburg', 'FMDD Mon')
+            || '. If the scorecard is still wrong, ask for a correction.',
+          v_cap, false, 'match', c.match_id, v_to, greatest(m.starts_at, p_at) + interval '7 days')
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION result_query_cleared_notice(uuid, timestamptz) FROM PUBLIC;
+
+-- Clear a query (D7 (b)): db/114's, with two changes (Kameel, 3 Dec 2026,
+-- the red-team's K3 and K4, "All as recommended"). K3: a director may clear
+-- his own query while the umpire's confirmation he queried is not yet
+-- acknowledged ("query answered") — that case only; a query of an official
+-- result is never cleared by its disputant. K4: the querying side is told.
+--   support_session · not_permitted · note_required · not_disputed ·
+--   not_standing · cannot_clear_your_own
+CREATE OR REPLACE FUNCTION match_result_dispute_clear(p_confirmation uuid, p_note text)
+RETURNS TABLE (ok boolean, reason text) AS $$
+DECLARE
+  v_me uuid := app_user_id();
+  c match_result_confirmation%ROWTYPE;
+  v_comp uuid;
+  v_may boolean;
+  v_at timestamptz;
+BEGIN
+  IF app_support_access_id() IS NOT NULL AND v_me IS NOT NULL THEN
+    RETURN QUERY SELECT false, 'support_session'::text; RETURN;
+  END IF;
+  SELECT * INTO c FROM match_result_confirmation x WHERE x.id = p_confirmation;
+  IF FOUND THEN
+    SELECT m.competition_id INTO v_comp FROM match m WHERE m.id = c.match_id;
+    v_may := CASE WHEN v_comp IS NOT NULL THEN result_scope_holds(c.match_id, 'organiser')
+                  ELSE result_scope_holds(c.match_id, 'home_school') OR result_scope_holds(c.match_id, 'away_school') END;
+  END IF;
+  IF c.id IS NULL OR NOT coalesce(v_may, false) THEN RETURN QUERY SELECT false, 'not_permitted'::text; RETURN; END IF;
+  IF p_note IS NULL OR length(btrim(p_note)) < 10 THEN RETURN QUERY SELECT false, 'note_required'::text; RETURN; END IF;
+  PERFORM match_conditions_lock(c.match_id);
+  SELECT * INTO c FROM match_result_confirmation x WHERE x.id = p_confirmation FOR UPDATE;
+  IF c.disputed_at IS NULL OR c.dispute_cleared_at IS NOT NULL THEN
+    RETURN QUERY SELECT false, 'not_disputed'::text; RETURN;
+  END IF;
+  IF c.lapsed_at IS NOT NULL OR c.withdrawn_at IS NOT NULL THEN
+    RETURN QUERY SELECT false, 'not_standing'::text; RETURN;
+  END IF;
+  IF c.disputed_by = v_me AND NOT (c.confirmed_as = 'umpire' AND c.acknowledged_at IS NULL) THEN
+    RETURN QUERY SELECT false, 'cannot_clear_your_own'::text; RETURN;
+  END IF;
+  v_at := clock_timestamp();
+  UPDATE match_result_confirmation
+     SET dispute_cleared_by = v_me, dispute_cleared_at = v_at, dispute_cleared_note = btrim(p_note)
+   WHERE id = c.id;
+  PERFORM result_query_cleared_notice(c.id, v_at);
+  RETURN QUERY SELECT true, NULL::text;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION match_result_dispute_clear(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION match_result_dispute_clear(uuid, text) TO scrbrd_app;
 
 -- Why the caller may not acknowledge now, or NULL (internal: the door, the
 -- state and the list ask it). In order: not_permitted (not the result's
@@ -667,6 +839,8 @@ BEGIN
      AND x.head_seq = match_head_seq(p_match) AND x.result_hash = v_hash;
   IF NOT FOUND THEN RETURN 'not_confirmed'; END IF;
   IF c.confirmed_as <> 'umpire' OR c.acknowledged_at IS NOT NULL THEN RETURN 'already_official'; END IF;
+  -- F9: an umpire since made a director does not acknowledge his own.
+  IF c.confirmed_by = app_user_id() THEN RETURN 'cannot_acknowledge_your_own'; END IF;
   IF c.disputed_at IS NOT NULL AND c.dispute_cleared_at IS NULL THEN RETURN 'under_review'; END IF;
   v_block := result_confirm_blocker(p_match);
   IF v_block IS NOT NULL AND v_block <> 'already_official' THEN RETURN v_block; END IF;
@@ -679,8 +853,8 @@ REVOKE ALL ON FUNCTION result_ack_refusal(uuid) FROM PUBLIC;
 -- umpire's standing confirmation. The result is official from now, and both
 -- sides are told as a confirmation tells them.
 --   support_session · not_permitted · not_confirmed · already_official ·
---   under_review · innings_unsealed · amendment_pending · ball_held ·
---   you_wrote_this_log
+--   cannot_acknowledge_your_own · under_review · innings_unsealed ·
+--   amendment_pending · ball_held · you_wrote_this_log
 CREATE OR REPLACE FUNCTION match_result_acknowledge(p_match uuid)
 RETURNS TABLE (ok boolean, reason text, confirmation_id uuid) AS $$
 DECLARE
@@ -706,6 +880,10 @@ BEGIN
   SELECT * INTO c FROM match_result_confirmation x
    WHERE x.match_id = p_match AND x.lapsed_at IS NULL AND x.withdrawn_at IS NULL
      AND x.head_seq = match_head_seq(p_match) AND x.result_hash = v_hash FOR UPDATE;
+  -- F9: lapsed between the refusal and the lock (a status change takes neither).
+  IF NOT FOUND OR c.acknowledged_at IS NOT NULL THEN
+    RETURN QUERY SELECT false, 'not_confirmed'::text, NULL::uuid; RETURN;
+  END IF;
   v_at := clock_timestamp();
   UPDATE match_result_confirmation
      SET acknowledged_by = v_me, acknowledged_at = v_at,
@@ -739,7 +917,7 @@ BEGIN
     RETURN QUERY SELECT false, 'not_standing'::text; RETURN;
   END IF;
   v_at := clock_timestamp();
-  IF v_at > c.window_closes_at THEN RETURN QUERY SELECT false, 'window_closed'::text; RETURN; END IF;
+  IF NOT result_window_open(c.id) THEN RETURN QUERY SELECT false, 'window_closed'::text; RETURN; END IF;
   UPDATE match_result_confirmation SET withdrawn_by = v_me, withdrawn_at = v_at, withdrawn_note = btrim(p_note)
    WHERE id = c.id;
   PERFORM result_official_unsay(c.notice_ids);
@@ -782,6 +960,7 @@ DECLARE
   v_pending timestamptz;
   v_done timestamptz;
   v_awaits boolean;
+  v_was timestamptz;
 BEGIN
   IF NOT match_result_readable(p_match) AND NOT result_umpire_holds(p_match) THEN RETURN; END IF;
   SELECT * INTO o FROM match_official_core(p_match);
@@ -813,19 +992,23 @@ BEGIN
                                                AND app_can('audit.read', m.away_school_id, m.away_team_code,
                                                            '00000000-0000-0000-0000-000000000000'::uuid, m.id)))));
   SELECT * INTO q FROM match_confirmable(p_match);
-  v_open := o.standing_id IS NOT NULL AND clock_timestamp() <= o.window_closes_at;
+  v_open := result_window_open(o.standing_id);
   IF result_scope_holds(p_match, 'organiser') OR (o.last_id IS NOT NULL AND
                        (SELECT x.confirmed_by FROM match_result_confirmation x WHERE x.id = o.last_id) = v_me) THEN
     SELECT x.withdrawn_note INTO v_w FROM match_result_confirmation x WHERE x.id = o.last_id;
   END IF;
   SELECT k.completed_at INTO v_done FROM match_completion k WHERE k.match_id = p_match;
+  -- F8 (Kameel, 3 Dec 2026): "was official" only of a row that was — any
+  -- confirmer's but an umpire's, or an umpire's once acknowledged (its time).
+  SELECT CASE WHEN x.confirmed_as <> 'umpire' THEN x.confirmed_at ELSE x.acknowledged_at END INTO v_was
+    FROM match_result_confirmation x WHERE x.id = o.last_id;
   RETURN QUERY SELECT CASE WHEN v_pending IS NOT NULL THEN 'pending' ELSE o.state END, true, o.standing_id,
     o.confirmed_at, o.confirmed_as, o.head_seq, o.window_closes_at,
     o.disputed_at, o.disputed_as,
     CASE WHEN v_note_reader AND o.standing_id IS NOT NULL
          THEN (SELECT x.dispute_note FROM match_result_confirmation x WHERE x.id = o.standing_id) END,
     o.dispute_cleared_at,
-    o.last_confirmed_at, o.lapsed_at, o.lapsed_reason, o.withdrawn_at, v_w, o.blocked_by,
+    v_was, o.lapsed_at, o.lapsed_reason, o.withdrawn_at, v_w, o.blocked_by,
     CASE WHEN o.standing_id IS NOT NULL AND o.confirmed_by = v_me THEN 'you' END,
     coalesce(q.ok, false), CASE WHEN q.reason IS DISTINCT FROM 'not_permitted' THEN q.reason END,
     -- may dispute (query): a standing result — official, or an umpire's
@@ -834,14 +1017,16 @@ BEGIN
     ((o.state = 'official' OR (o.state = 'provisional' AND v_awaits)) AND v_open AND o.disputed_at IS NULL
      AND o.confirmed_by IS DISTINCT FROM v_me
      AND (result_dispute_as(p_match) IS NOT NULL OR result_umpire_holds(p_match))),
-    (o.state = 'under_review' AND o.disputed_by IS DISTINCT FROM v_me
+    (o.state = 'under_review' AND (o.disputed_by IS DISTINCT FROM v_me OR v_awaits)
      AND CASE WHEN v_comp IS NOT NULL THEN result_scope_holds(p_match, 'organiser')
               ELSE result_scope_holds(p_match, 'home_school') OR result_scope_holds(p_match, 'away_school') END),
     (o.standing_id IS NOT NULL AND o.confirmed_by = v_me AND v_open AND result_confirm_role(p_match) IS NOT NULL),
     CASE WHEN v_awaits THEN o.confirmed_at END, v_ack, v_done, v_pending,
     result_confirm_role(p_match),
     (v_awaits AND result_ack_refusal(p_match) IS NULL),
-    (SELECT x.umpire_also FROM match_result_confirmation x WHERE x.id = o.standing_id);
+    -- F10: the coach line to the result's directors, the organiser and the umpires, not every scorer
+    CASE WHEN result_dispute_as(p_match) IS NOT NULL OR result_umpire_holds(p_match)
+         THEN (SELECT x.umpire_also FROM match_result_confirmation x WHERE x.id = o.standing_id) END;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION match_official_state(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION match_official_state(uuid) TO scrbrd_app;
@@ -920,11 +1105,13 @@ REVOKE ALL ON result_ack_reminder FROM scrbrd_app;
 -- The sweep. For every person who may stand behind results (a live
 -- assignment of a role holding result.confirm, the platform's own key
 -- excepted), the results outstanding for him — finished 48 hours or more
--- ago (within 180 days), not official, not under review, his to acknowledge
--- or confirm (result_confirm_as(), asked as him), his hand not on the log —
--- and, where there are any, one notice a day: the first run once a result
--- has turned pending since his last notice, or the first run at or after
--- 08:00 Johannesburg; never two in one day. A new notice retracts his older
+-- ago (within 180 days, and after the paste: K2), not official, not under
+-- review, nothing in the way of acting on it (F4), his to acknowledge or
+-- confirm (result_confirm_as(), asked as him), his hand not on the log —
+-- and, where there are any, one notice a day: the first run of the day from
+-- 08:00 to 20:00 Johannesburg (the red-team's F2, Kameel 3 Dec 2026: never in
+-- the night, never at a deploy's boot outside those hours); never two in one
+-- day. A new notice retracts his older
 -- ones; none outstanding retracts them all (superseded, saying nothing).
 -- Returns the notices written. Never names a child: sides and dates only.
 -- result_ack_reminders_at(p_at) is the sweep as at a given moment (the
@@ -935,12 +1122,12 @@ DECLARE
   v_old     text := current_setting('app.user_id', true);
   v_now     timestamptz := p_at;
   v_day     date := (p_at AT TIME ZONE 'Africa/Johannesburg')::date;
-  v_morning boolean := (p_at AT TIME ZONE 'Africa/Johannesburg')::time >= time '08:00';
+  -- F2: written only from 08:00 to 20:00 Johannesburg.
+  v_awake   boolean := (p_at AT TIME ZONE 'Africa/Johannesburg')::time >= time '08:00'
+                       AND (p_at AT TIME ZONE 'Africa/Johannesburg')::time < time '20:00';
   v_out     uuid[];
   p         record;
   v_ids     uuid[];
-  v_last    timestamptz;
-  v_newest  timestamptz;
   v_first   uuid;
   v_as      text;
   v_school  uuid;
@@ -950,12 +1137,14 @@ DECLARE
   n         integer := 0;
   rx        record;
 BEGIN
-  -- Outstanding for somebody: finished, 48 hours on, provisional.
+  -- Outstanding for somebody: finished after the paste (K2), 48 hours on,
+  -- provisional, and nothing in the way of acting on it (F4).
   SELECT coalesce(array_agg(k.match_id ORDER BY k.completed_at, k.match_id), '{}') INTO v_out
     FROM match_completion k JOIN match m ON m.id = k.match_id
-   WHERE m.status IN ('complete', 'abandoned')
+   WHERE m.status IN ('complete', 'abandoned') AND NOT k.finished_before_paste
      AND k.completed_at <= v_now - interval '48 hours' AND k.completed_at > v_now - interval '180 days'
-     AND (SELECT o.state FROM match_official_core(k.match_id) o) = 'provisional';
+     AND (SELECT o.state FROM match_official_core(k.match_id) o) = 'provisional'
+     AND result_actionable(k.match_id);
 
   FOR p IN
     SELECT DISTINCT a.person_id
@@ -968,10 +1157,8 @@ BEGIN
     SELECT r.person_id FROM result_ack_reminder r JOIN notification nt ON nt.id = r.notice_id WHERE nt.retracted_at IS NULL
   LOOP
     PERFORM set_config('app.user_id', p.person_id::text, true);
-    SELECT coalesce(array_agg(o.id ORDER BY o.ord), '{}'), max(k.completed_at) + interval '48 hours'
-      INTO v_ids, v_newest
+    SELECT coalesce(array_agg(o.id ORDER BY o.ord), '{}') INTO v_ids
       FROM unnest(v_out) WITH ORDINALITY o(id, ord)
-      JOIN match_completion k ON k.match_id = o.id
      WHERE result_confirm_as(o.id) IS NOT NULL AND result_hand_on_log(o.id, p.person_id) IS NULL;
     v_n := cardinality(v_ids);
     IF v_n = 0 THEN
@@ -982,8 +1169,7 @@ BEGIN
       CONTINUE;
     END IF;
     IF EXISTS (SELECT 1 FROM result_ack_reminder r WHERE r.person_id = p.person_id AND r.day = v_day) THEN CONTINUE; END IF;
-    SELECT max(r.written_at) INTO v_last FROM result_ack_reminder r WHERE r.person_id = p.person_id;
-    IF NOT (v_morning OR v_last IS NULL OR v_newest > v_last) THEN CONTINUE; END IF;
+    IF NOT v_awake THEN CONTINUE; END IF;
 
     v_first := v_ids[1];
     v_as := result_confirm_as(v_first);
@@ -1031,13 +1217,18 @@ GRANT EXECUTE ON FUNCTION result_ack_reminders() TO scrbrd_app;
 DO $managed$
 DECLARE r text; f text;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+  -- service_role too (V4, the red-team's pre-paste check): Supabase's default
+  -- privileges grant it EXECUTE on new functions, and the closing check
+  -- refuses any grant but the application's.
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('REVOKE ALL ON match_completion, result_ack_reminder FROM %I', r);
       FOREACH f IN ARRAY ARRAY[
           'match_completion_stamp()', 'match_umpire_is(uuid,uuid)', 'match_umpire_also(uuid,uuid)', 'match_result_dispute(uuid,text)', 'result_umpire_holds(uuid)', 'result_confirm_role(uuid)',
           'result_ack_refusal(uuid)', 'result_pending_since(uuid,text)', 'match_result_acknowledge(uuid)',
-          'result_umpire_lapse_notices(uuid,text,timestamptz,uuid)', 'result_ack_reminders()', 'result_ack_reminders_at(timestamptz)', 'match_official_state(uuid)', 'results_to_confirm()'] LOOP
+          'result_umpire_lapse_notices(uuid,text,timestamptz,uuid)', 'result_ack_reminders()',
+          'result_window_closes(uuid)', 'result_window_open(uuid)', 'result_actionable(uuid)',
+          'result_query_cleared_notice(uuid,timestamptz)', 'match_result_dispute_clear(uuid,text)', 'result_ack_reminders_at(timestamptz)', 'match_official_state(uuid)', 'results_to_confirm()'] LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
       END LOOP;
     END IF;
@@ -1051,6 +1242,7 @@ DECLARE f text; v text;
 BEGIN
   -- The doors: definers, pinned, the application's EXECUTE and nobody else's.
   FOREACH f IN ARRAY ARRAY['match_confirmable(uuid)', 'match_result_confirm(uuid)', 'match_result_acknowledge(uuid)', 'match_result_dispute(uuid,text)',
+                           'match_result_dispute_clear(uuid,text)',
                            'match_result_confirmation_withdraw(uuid,text)', 'match_official_state(uuid)',
                            'results_to_confirm()', 'result_ack_reminders()'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND prosecdef
@@ -1070,6 +1262,8 @@ BEGIN
   FOREACH f IN ARRAY ARRAY['match_umpire_is(uuid,uuid)', 'match_umpire_also(uuid,uuid)', 'result_umpire_holds(uuid)', 'result_confirm_role(uuid)',
                            'result_ack_refusal(uuid)', 'result_pending_since(uuid,text)', 'match_completion_stamp()',
                            'result_ack_reminders_at(timestamptz)', 'result_umpire_lapse_notices(uuid,text,timestamptz,uuid)',
+                           'result_window_closes(uuid)', 'result_window_open(uuid)', 'result_actionable(uuid)',
+                           'result_query_cleared_notice(uuid,timestamptz)',
                            'result_staff(uuid)', 'result_official_at(uuid,text)', 'match_official_core(uuid)', 'result_lapse(uuid,text)'] LOOP
     SELECT string_agg(coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC') || ':' || a.privilege_type, ', ') INTO v
       FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a

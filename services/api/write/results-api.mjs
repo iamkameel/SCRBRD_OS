@@ -439,8 +439,9 @@ export function resultsRoutes({ pool, secret, onChange }) {
     }),
 
     // POST /api/matches/:id/acknowledge → { ok, id }   (db/182: the director's acknowledgement of the umpire's confirmation)
-    //   refusals: not_permitted (403), support_session, not_confirmed, already_official, under_review,
-    //             innings_unsealed, amendment_pending, ball_held, you_wrote_this_log
+    //   refusals: not_permitted (403), support_session, not_confirmed, already_official,
+    //             cannot_acknowledge_your_own, under_review, innings_unsealed, amendment_pending, ball_held,
+    //             you_wrote_this_log
     acknowledge: handle(async (req) => {
       const id = idOf(req);
       const out = await runAsPrincipal(pool, secret, as(req), async (client) => {
