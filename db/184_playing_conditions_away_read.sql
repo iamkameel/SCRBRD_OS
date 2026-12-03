@@ -56,9 +56,16 @@
 -- competition's (or the fixture's) rules of play. Nothing here writes, and no
 -- policy changes. The row policies on match_conditions and
 -- match_condition_override already admit the away school (db/106, "the
--- satellites"; restated with the pupil gate by db/129). That table read,
--- and the route's list of overrides with their reasons that rests on it,
--- are not this file's.
+-- satellites"; restated with the pupil gate by db/129).
+--
+-- KNOWN, AND FILTERED IN THE API. That policy lets the away school read
+-- match_condition_override.reason directly: a pre-existing table read, not
+-- this file's. Until now the route never reached it for a visitor (the 403
+-- above came first). With this file it does, so the route
+-- (services/api/write/playing-conditions-api.mjs, GET
+-- /api/matches/:id/playing-conditions) gives a reader who is not the host's,
+-- by the same test as here, each override with `reason: null`. A later
+-- migration may narrow the table's policy itself; this one does not touch it.
 --
 -- WHO MAY CALL WHAT. The three are SECURITY DEFINER with their search_path
 -- pinned, executable by scrbrd_app alone (none to PUBLIC), as before. Each
