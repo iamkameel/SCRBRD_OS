@@ -3552,6 +3552,45 @@ To paste:
 Pasted on the demo and production, 3 Dec 2026, from 7c5c392d, on Kameel's word: the switch off on production, on for Westville on the demo (`tools/demo/check-book-friday.sql`). Hash-checked: `sha256 8dd969c2…`. Merged in #437 (eea8af15).
 <!-- ── end db/183 ── -->
 
+<!-- ── db/185: the list of results to confirm, folded once a match ── -->
+#### The list of results to confirm, folded once a match (db/185)
+
+`db/185_results_to_confirm_speed.sql` (branch claude/wip-read-speed-1203). A
+speed fix with no change to who reads what.
+
+- **Why.** On the demo (3 Dec 2026) `GET /api/results/to-confirm` took 10 s for
+  the director of sport, every time; on the home screen beside ~30 other reads
+  it passed the app's 25 s limit ("1 read failed"). db/182's
+  `results_to_confirm()` folded each finished match five to eight times
+  (`match_official_core`, `match_confirmable` and `result_ack_refusal`, each
+  through `match_result_compute`, the blocker and the seals), and did so for
+  official results it would never list.
+- **What.** `results_to_confirm()` re-created (CREATE OR REPLACE): the same
+  columns, the same rows in the same order for every reader. It folds each
+  match once, and skips a match the reader may not confirm that has no query
+  standing before folding it. Every helper that decides who holds what is
+  asked as before and is unchanged. Still a pinned STABLE definer, EXECUTE for
+  `scrbrd_app` alone. Nothing else changes.
+- **Measured locally** at the demo's size (49 fixtures, 20 with balls, the
+  cast's director): 7.1-7.9 s before, 1.6-2.0 s after, the same 5 rows.
+
+Its proof is db/99 §161 (two past the next free number: db/184 is on another
+branch): db/185's list against db/182's own text, row for row and in order,
+for every person holding a live assignment, in the states §157 and §158 leave
+and six more staged friendlies (to confirm, to acknowledge, blocked by an
+unsealed innings and by the reader's own hand, under review, Pending).
+
+To paste:
+
+- **After db/182.** The guard refuses without it.
+- **As the schema owner, in one transaction**; no lock but the function's own.
+  Safe at any time, match day included. It can be pasted again.
+- **Before or after the API**: the API calls the same function with the same
+  columns. `services/api/expected-migrations.json` lists 185.
+
+Not pasted yet. Hash: `sha256 210d1fbf…`.
+<!-- ── end db/185 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
