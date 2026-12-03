@@ -21955,6 +21955,47 @@ CREATE OR REPLACE FUNCTION _v183_withdraw_umpire(p_match uuid, p_off boolean) RE
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/183 (section 158) ─────────────────────────────────────────────
 
+-- ┌── db/184 (section 159). A fixture's playing conditions follow the fixture to both schools
+-- Everything below is invented for the proof: a third school (neither side),
+-- the readers the change is about, a Hilton 16XI fixture at home to
+-- Westville's 16XI tomorrow, and one Hilton 16XI fixture with no away school.
+-- Written as the owner.
+CREATE OR REPLACE FUNCTION _v184_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  THIRD uuid; ids jsonb; fx uuid; fn uuid;
+BEGIN
+  INSERT INTO school (code, name, kind, province) VALUES ('V184', 'Verify OneEightyFour College', 'school', 'KwaZulu-Natal')
+  RETURNING id INTO THIRD;
+  ids := _v71_people('v184', ARRAY[
+    ARRAY['hilcoach',  'coach',           HIL::text,   '16XI', ''],
+    ARRAY['wescoach',  'coach',           WES::text,   '16XI', ''],
+    ARRAY['wesdos',    'directorofsport', WES::text,   '',     ''],
+    ARRAY['wes15',     'coach',           WES::text,   '15XI', ''],
+    ARRAY['tcoach',    'coach',           THIRD::text, '16XI', ''],
+    ARRAY['tdos',      'directorofsport', THIRD::text, '',     '']]);
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneEightyFour Westville',
+          ((sa_today() + 1)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fx;
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', 'Verify OneEightyFour Elsewhere',
+          ((sa_today() + 1)::timestamp + time '14:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fn;
+  RETURN ids || jsonb_build_object('third', THIRD, 'fx', fx, 'fn', fn);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- What each of the three definers answers this reader for one fixture:
+-- rows of match_playing_conditions / match_conditions_resolve /
+-- match_fold_context, and the document's hash where there is one.
+CREATE OR REPLACE FUNCTION _v184_reads(p_match uuid) RETURNS text AS $$
+  SELECT concat_ws('/', (SELECT count(*) FROM match_playing_conditions(p_match)),
+                        (SELECT count(*) FROM match_conditions_resolve(p_match)),
+                        (SELECT count(*) FROM match_fold_context(p_match)))
+$$ LANGUAGE sql STABLE;
+-- └── db/184 (section 159) ─────────────────────────────────────────────
+
 
 
 
@@ -57621,6 +57662,80 @@ $m130$;
   PERFORM set_config('app.user_id', '', true);
   PERFORM set_config('app.device_id', '', true);
   -- └── db/183 (section 158) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§159 A fixture''s playing conditions follow the fixture to both schools (db/184)');
+  -- ┌── db/184 (section 159) ─────────────────────────────────────────
+  -- ── 159. The playing conditions follow the fixture (db/184) ──
+  -- db/97's rule (AV-D1) applied to the three definers that read a
+  -- fixture's conditions and fold context: match_playing_conditions(),
+  -- match_conditions_resolve() and match_fold_context(). Rows are
+  -- _v184_stage()'s, invented. What each label holds:
+  --   (away)     Westville's 16XI coach and Westville's director of sport
+  --              read Hilton's home fixture against Westville from all
+  --              three, the same document (hash, set) the host reads, and
+  --              the same start and format
+  --   (host)     Hilton's 16XI coach still reads all three
+  --   (third)    a third school's coach and director of sport read none,
+  --              without an error
+  --   (scope)    a Westville coach of another side (15XI), whose scope does
+  --              not reach the away team, reads none
+  --   (no away)  a fixture with no away school: Hilton's coach reads it,
+  --              Westville's director reads none, and nothing raises
+  --   (body)     each is a pinned definer closed to PUBLIC
+  --
+  -- Falsified once, by running this section with db/184 rolled back
+  -- (db/61's and db/54's host-only bodies in place): red at (away) for both
+  -- Westville readers ('0/0/0' where '1/1/1' is due). (host), (third),
+  -- (scope) and (no away) stayed green, as they should.
+  DECLARE
+    z      jsonb := _v184_stage();
+    FX     uuid := (z->>'fx')::uuid;
+    FN     uuid := (z->>'fn')::uuid;
+    k      text;
+    f      text;
+    host_h text; host_s uuid; host_t timestamptz; host_f text;
+    got_h  text; got_s uuid;  got_t timestamptz;  got_f text;
+  BEGIN
+    -- (host)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v184_reads(FX) = '1/1/1', format('§159 (host): Hilton''s coach reads %s of his own fixture', _v184_reads(FX)));
+    SELECT doc_hash, set_id INTO host_h, host_s FROM match_playing_conditions(FX);
+    SELECT starts_at, format INTO host_t, host_f FROM match_fold_context(FX);
+    PERFORM _assert(host_h IS NOT NULL AND host_t IS NOT NULL AND host_f = 'T20', '§159 (host): the host''s answer is empty');
+
+    -- (away)
+    FOREACH k IN ARRAY ARRAY['wescoach', 'wesdos'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v184_reads(FX) = '1/1/1', format('§159 (away): %s reads %s of Hilton v Westville', k, _v184_reads(FX)));
+      SELECT doc_hash, set_id INTO got_h, got_s FROM match_playing_conditions(FX);
+      SELECT starts_at, format INTO got_t, got_f FROM match_fold_context(FX);
+      PERFORM _assert(got_h = host_h AND got_s IS NOT DISTINCT FROM host_s AND got_t = host_t AND got_f = host_f,
+        format('§159 (away): %s reads another answer than the host (%s/%s, %s/%s)', k, got_h, host_h, got_f, host_f));
+      PERFORM _assert((SELECT doc_hash FROM match_conditions_resolve(FX)) = host_h,
+        format('§159 (away): %s resolves another document than the host reads', k));
+    END LOOP;
+
+    -- (third) and (scope)
+    FOREACH k IN ARRAY ARRAY['tcoach', 'tdos', 'wes15'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v184_reads(FX) = '0/0/0', format('§159 (third/scope): %s reads %s of Hilton v Westville', k, _v184_reads(FX)));
+    END LOOP;
+
+    -- (no away)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v184_reads(FN) = '1/1/1', format('§159 (no away): Hilton''s coach reads %s', _v184_reads(FN)));
+    PERFORM _as((z->>'wesdos')::uuid);
+    PERFORM _assert(_v184_reads(FN) = '0/0/0', format('§159 (no away): Westville''s director reads %s', _v184_reads(FN)));
+
+    -- (body)
+    FOREACH f IN ARRAY ARRAY['match_playing_conditions(uuid)', 'match_conditions_resolve(uuid)', 'match_fold_context(uuid)'] LOOP
+      PERFORM _assert((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                         AND NOT has_function_privilege('public', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = f::regprocedure),
+        format('§159 (body): %s is not a pinned definer closed to PUBLIC', f));
+    END LOOP;
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/184 (section 159) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

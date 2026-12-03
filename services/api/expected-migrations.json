@@ -173,5 +173,6 @@
   "180_player_leaving.sql",
   "181_platform_controls_followups.sql",
   "182_results_umpire_confirms.sql",
-  "183_check_book.sql"
+  "183_check_book.sql",
+  "184_playing_conditions_away_read.sql"
 ]
