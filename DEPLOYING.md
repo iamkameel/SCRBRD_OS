@@ -3578,12 +3578,13 @@ host OR away, as `ball_event_read` and `match_read` ask it.
 - **Not changed.** No table, row, policy or grant. The row policies on
   `match_conditions` and `match_condition_override` already admit the away
   school (db/106, the satellites, lines 428–440; restated by db/129). The
-  route's `overrides` list (`playing-conditions-api.mjs:311`) reads that table
-  under its own policy, reasons included, and is reached by a visitor once
-  this file lets him past the 403: that is the API's to filter, not this
-  file's.
+  route's `overrides` list (`playing-conditions-api.mjs`, the match read)
+  reads that table under its own policy, and a visitor reaches it once this
+  file lets him past the 403; the route, shipped with this file, gives a
+  reader who is not the host's each override with `reason: null`. A later
+  migration may narrow the table's policy.
 
-Its proof is db/99 §159.
+Its proof is db/99 §159; the route's filter is walked by `smoke-playing-conditions` (group F).
 
 To paste:
 
@@ -3591,10 +3592,12 @@ To paste:
 - **As one transaction, any time:** no table lock. Run it as the schema owner;
   it refuses any other role. Safe to paste twice. It checks its own filter on
   a sample before it commits.
-- **Before or with the API:** `services/api/expected-migrations.json` lists 184;
-  the API needs no new code for it.
+- **With the API that filters the overrides' reasons** (the same PR):
+  `services/api/expected-migrations.json` lists 184. Paste it and deploy that
+  API together; the old API works with it, but would show a visitor the
+  reasons in its overrides list.
 
-Not pasted yet. Hash: `sha256 4b17e4c7…`.
+Not pasted yet. Hash: `sha256 9bbd219c…`.
 <!-- ── end db/184 ── -->
 
 <!-- ── db/185: the list of results to confirm, folded once a match ── -->

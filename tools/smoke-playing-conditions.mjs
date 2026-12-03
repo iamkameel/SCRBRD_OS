@@ -276,6 +276,31 @@ try {
   ok("the departure is in the document, with its reason", d1b?.doc?.play?.["bowling.max_overs_per_bowler_innings"] === 3
      && d1b?.sources?.["bowling.max_overs_per_bowler_innings"]?.from === "override" && d1b?.overrides?.length === 1);
 
+  // db/184: both schools read a fixture's conditions; the host's reasons stay
+  // the host's (Kameel, 22 Oct 2026). A friendly at Hilton against Westville's
+  // 1st XI, with a departure Hilton made before play.
+  const coachWes = await login("coach.wes@example.invalid");
+  const [{ id: AW }] = await q(
+    `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs, status)
+     values ($1, '1XI', $2, '1XI', 'Westville 1st XI', (sa_today() + 3)::timestamp AT TIME ZONE 'Africa/Johannesburg' + interval '10 hours', 'T20', 20, 'scheduled')
+     returning id`, [HIL, WES]);
+  const AW_WHY = "heat forecast, both coaches agreed shorter spells";
+  ok("Hilton departs from its friendly against Westville", (await ov(AW, { key: "bowling.max_overs_per_bowler_innings", value: 3, reason: AW_WHY }, sarah)).body?.ok === true);
+  const awHost = await api(`/api/matches/${AW}/playing-conditions`, { token: sarah });
+  const awAway = await api(`/api/matches/${AW}/playing-conditions`, { token: coachWes });
+  ok("the host reads the departure with its reason, in the sources and the overrides",
+     awHost.status === 200 && awHost.body?.sources?.["bowling.max_overs_per_bowler_innings"]?.reason === AW_WHY
+     && awHost.body?.overrides?.length === 1 && awHost.body.overrides[0].reason === AW_WHY, JSON.stringify(awHost.body?.overrides));
+  ok("Westville's coach reads the same conditions (not 403)",
+     awAway.status === 200 && awAway.body?.docHash === awHost.body?.docHash && awAway.body?.doc?.play?.["bowling.max_overs_per_bowler_innings"] === 3,
+     `${awAway.status} ${JSON.stringify(awAway.body)}`);
+  ok("...with the departure marked but no reason anywhere: not in the sources, and null in the overrides",
+     awAway.body?.sources?.["bowling.max_overs_per_bowler_innings"]?.from === "override"
+     && !JSON.stringify(awAway.body?.sources ?? {}).includes("reason") && !JSON.stringify(awAway.body ?? {}).includes(AW_WHY)
+     && awAway.body?.overrides?.length === 1 && awAway.body.overrides[0].reason === null
+     && awAway.body.overrides[0].key === "bowling.max_overs_per_bowler_innings" && awAway.body.overrides[0].value === 3
+     && awAway.body.overrides[0].setBy === awHost.body.overrides[0].setBy, JSON.stringify(awAway.body?.overrides));
+
   // ── G ──────────────────────────────────────────────────────────
   group("G. The first event fixes it, on the live path, inside the lock");
   const c1 = await api(`/api/matches/${M1}/session/claim`, { method: "POST", token: scorer, body: { device: DEV_A } });
