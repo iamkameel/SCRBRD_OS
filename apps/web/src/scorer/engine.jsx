@@ -32,7 +32,7 @@ import { clearDraft, inProgressPractice, loadPractice, savePractice, updatePract
 import { PILOT_WORDS, createBody, namesBody, demoteToPractice, listPilot, loadPilot, pilotStatus, purgeExpiredNames, updatePilotState, abandonCode, scrubPurgedLog, noteWriteFailed, clearWriteFailed } from "../lib/pilot.js";
 import { PilotList, PilotFinish, PilotCallOff } from "./pilotList.jsx";
 import { scorecardFileName, scorecardText, saveTextFile } from "../lib/practiceExport.js";
-import { api, signedIn } from "../lib/api.js";
+import { api, signedIn, PAD_TIMEOUT_MS } from "../lib/api.js";
 import { profile } from "../lib/session.js";
 import { FinishGate, FinishMatch, finishOffer } from "./finishMatch.jsx";
 import { PadSync } from "../lib/sync.js";
@@ -151,8 +151,8 @@ function eventsFromInnings(i){
 async function liveSides(cfg) {
   if (!cfg?.matchId || !signedIn()) return null;
   const [players, squad] = await Promise.all([
-    api("/api/read/players").then((r) => r.rows ?? null, () => null),
-    api(`/api/read/match_squad?matchId=${encodeURIComponent(cfg.matchId)}`).then((r) => r.rows ?? null, () => null),
+    api("/api/read/players", { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
+    api(`/api/read/match_squad?matchId=${encodeURIComponent(cfg.matchId)}`, { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
   ]);
   const sides = sidesFor({ players, squad, teamCode: cfg.teamCode ?? null });
   // SECOND_SCORER §9 A3: an end with no side this pad can read takes the
@@ -247,7 +247,7 @@ const askedOf = (row, known) => (row ? (row.capture_profile ?? null) : (known ??
 async function liveLog(cfg) {
   if (!cfg?.matchId || !signedIn()) return null;
   try {
-    const r = await api(`/api/matches/${cfg.matchId}/events`);
+    const r = await api(`/api/matches/${cfg.matchId}/events`, { timeoutMs: PAD_TIMEOUT_MS });
     return (r?.events ?? []).map(fromRow);
   } catch {
     return null;
@@ -264,7 +264,7 @@ async function liveLog(cfg) {
 async function liveFold(cfg) {
   if (!cfg?.matchId || !signedIn()) return null;
   try {
-    const r = await api(`/api/matches/${cfg.matchId}/events?since=2147483647`);
+    const r = await api(`/api/matches/${cfg.matchId}/events?since=2147483647`, { timeoutMs: PAD_TIMEOUT_MS });
     return r?.fold ?? null;
   } catch {
     return null;

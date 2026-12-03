@@ -68,6 +68,17 @@ export class ApiError extends Error {
   }
 }
 
+// How long a request waits. A READ waits longer than a write (demo, 3 Dec
+// 2026): on a slow day the demo's database answered the home's burst of reads
+// in seven to ten seconds, and the old ten for everything aborted the rest
+// exactly at ten, so a screen said "Couldn't load" of a read on its way. A
+// write keeps ten. The pad's reads keep ten as well (PAD_TIMEOUT_MS, given by
+// the pad's own calls): a scorer at a ground with one bar is better told
+// soon, and the pad's own log is on the phone whatever the server says.
+export const READ_TIMEOUT_MS = 25000;
+export const WRITE_TIMEOUT_MS = 10000;
+export const PAD_TIMEOUT_MS = 10000;
+
 /**
  * One request. Throws ApiError on a non-2xx so callers cannot accidentally
  * treat a refusal as data — the read path in particular must never fall back
@@ -81,7 +92,9 @@ export class ApiError extends Error {
  * before the first await — signOut() relies on that to send its last request
  * with the token it is about to forget.
  */
-export async function api(path, { method = "GET", body, timeoutMs = 10000, authorize } = {}) {
+export async function api(path, { method = "GET", body, timeoutMs, authorize } = {}) {
+  // A pad's signed request (padKey.js) keeps the ten seconds it always had.
+  if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
@@ -125,19 +138,48 @@ export async function api(path, { method = "GET", body, timeoutMs = 10000, autho
  * the signal came back its sign-in page still offered the demo and the mock
  * accounts, and a scorer with a pad full of balls to send could only "sign in"
  * to nothing. A failed check is asked again next time; it costs one request.
+ *
+ * A SLOW SERVER IS NOT NO SERVER (demo, 3 Dec 2026). When the page came from
+ * the API itself (same origin: VITE_API_BASE built empty, as every deployed
+ * service is), there IS a server, and one three-second try was deciding
+ * otherwise: on a cold or busy day health took two seconds and more, and 1 in
+ * 13 sign-ins fell into the offline prototype and its mock accounts. So on the
+ * same origin health is asked up to three times, eight seconds each, and a
+ * health that answered at all (its database failing) is a server: sign-in then
+ * fails as a failed sign-in, never as "no account, try a demo". Elsewhere (the
+ * laptop prototype, a walk pointed at a dead port) one short try still decides.
+ *
+ * Screens that ask together share one check, so the sign-in page's two
+ * questions (live? dev sign-in?) are one request, not two.
  */
-export async function apiStatus() {
-  if (_reachable?.live) return _reachable;
-  try {
-    const h = await api("/api/health", { timeoutMs: 3000 });
-    _reachable = { live: !!h?.ok, health: h };
-    return _reachable;
-  } catch {
-    return { live: false, health: null };
+const SAME_ORIGIN = BASE === "";
+const HEALTH_TRIES = SAME_ORIGIN ? [8000, 8000, 8000] : [3000];
+let _asking = null;
+
+export function apiStatus() {
+  if (_reachable?.live) return Promise.resolve(_reachable);
+  _asking ??= askHealth().finally(() => { _asking = null; });
+  return _asking;
+}
+
+async function askHealth() {
+  let answered = null;
+  for (let i = 0; i < HEALTH_TRIES.length; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 1000));
+    try {
+      const h = await api("/api/health", { timeoutMs: HEALTH_TRIES[i] });
+      if (h?.ok) { _reachable = { live: true, health: h }; return _reachable; }
+      if (h && typeof h === "object" && "db" in h) answered = h;
+    } catch (e) {
+      // A 4xx is a host that answered and has no API (a static server): asking again changes nothing.
+      if (e instanceof ApiError && e.status < 500) break;
+    }
   }
+  if (SAME_ORIGIN && answered) { _reachable = { live: true, health: answered }; return _reachable; }
+  return { live: false, health: answered };
 }
 
 /** For tests and for signing out on a shared device. */
-export function resetApi() { _token = null; _reachable = null; }
+export function resetApi() { _token = null; _reachable = null; _asking = null; }
 
 export const apiBase = () => BASE;

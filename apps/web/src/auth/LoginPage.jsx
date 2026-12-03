@@ -106,8 +106,19 @@ function LoginPage({ onLogin, liveOnly = false, onBack }) {
   const handleLogin = async () => {
     setLoading(true); setError("");
 
+    // Still asking, or the last answer was "no server": ask (again) before the
+    // demo's mock accounts are ever consulted. A slow server is not no server
+    // (lib/api.js apiStatus), and a real person typing a real email must never
+    // be told "No account for that email. Try a demo account below." because
+    // the first health check was late. A cached YES answers at once.
+    let isLive = live, dev = devLogin;
+    if (isLive !== true) {
+      isLive = (await apiMode().catch(() => "demo")) === "live";
+      if (isLive) { dev = await devLoginAvailable().catch(() => false); setLive(true); setDevLogin(dev); }
+    }
+
     // Live: the server decides. No fallback — see the header.
-    if (live) {
+    if (isLive) {
       try {
         // A CODE is the real path. SCRBRD sends no email, so the school office
         // issues one and hands it over; this is the exchange that turns it into
@@ -120,7 +131,7 @@ function LoginPage({ onLogin, liveOnly = false, onBack }) {
         const code = password.trim();
         const p = code
           ? await signInWithCode(email.trim(), code)
-          : devLogin
+          : dev
             ? await signIn(email.trim())
             : (() => { throw Object.assign(new Error("code_required"), { code: "code_required" }); })();
         onLogin(primaryRole(p), p?.user?.name || email, p);
@@ -337,6 +348,11 @@ function LoginPage({ onLogin, liveOnly = false, onBack }) {
               reader never learns about at all — they press Sign In and
               nothing appears to happen. */}
           {error&&<div id="login-error" role="alert" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.semantic.criticalText,marginBottom:"12px",padding:"8px 12px",borderRadius:"8px",background:clr(T.semantic.critical,0.1),border:`1px solid ${clr(T.semantic.critical,0.2)}`}}>{error}</div>}
+
+          {/* A cold or busy server can take a while to say it is there
+              (lib/api.js apiStatus asks up to three times). Said, so the wait
+              reads as a wait; Sign In still works and waits for the answer. */}
+          {live === null && <div role="status" data-testid="login-checking" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.content.tertiary,marginBottom:"10px"}}>Checking for a server…</div>}
 
           <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",padding:"12px",borderRadius:"12px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"13px",fontWeight:700,color:T.light.ink,marginBottom:0,boxShadow:`0 4px 20px ${clr(T.brand.blue,0.35)}`}}>
             {loading?"Signing in…":"Sign In"}
