@@ -15,6 +15,8 @@ const SUITES = [
   ["laws-audit","packages/scoring/test/laws-audit.test.mjs"],
   // ...and F4's server half: which later balls an amendment re-judges (db/121).
   ["rejudge",  "services/api/write/rejudge.test.mjs"],
+  // An idle pool connection that drops must not exit the API (Fable, db/181 review).
+  ["pool-errors", "services/api/pool-errors.test.mjs"],
   // TWO_PHONES R5: the pen's book and a second account lined up by legal ball.
   ["second-account", "services/api/write/second-account.test.mjs"],
   // The scoring proof (Kameel, 12 Nov 2026): invented matches' paper — the
