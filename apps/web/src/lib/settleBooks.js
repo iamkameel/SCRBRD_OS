@@ -22,7 +22,7 @@
  */
 
 /** Does a row agree, so that it closes in the one tap (never a row after the books stop lining up). @param {BookRow} r */
-export const agrees = (r) => r.status === "agrees" && !r.afterDrift;
+const closesInOneTap = (r) => r.status === "agrees" && !r.afterDrift;
 
 /** "1 ball", "3 balls". @param {number} n */
 const balls = (n) => `${n} ball${n === 1 ? "" : "s"}`;
@@ -38,8 +38,8 @@ const balls = (n) => `${n} ball${n === 1 ? "" : "s"}`;
 export function booksSummary(accounts) {
   const live = (accounts ?? []).filter((a) => (a.open ?? 0) > 0);
   const rows = live.flatMap((a) => a.rows ?? []);
-  const agree = rows.filter(agrees);
-  const differ = rows.filter((r) => !agrees(r));
+  const agree = rows.filter(closesInOneTap);
+  const differ = rows.filter((r) => !closesInOneTap(r));
   const open = live.reduce((n, a) => n + (a.open ?? 0), 0);
   const line = open === 0 ? null
     : differ.length === 0 ? "Scorers' books: two books · all balls agree"

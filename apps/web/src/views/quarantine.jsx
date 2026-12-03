@@ -5,7 +5,7 @@ import { holdsCapability } from "../rbac/index.js";
 import { profile } from "../lib/session.js";
 import { Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
-import { SECOND_ACCOUNT_REFUSALS as REFUSAL } from "../lib/settleBooks.js";
+import { SECOND_ACCOUNT_REFUSALS } from "../lib/settleBooks.js";
 
 /**
  * The set-aside balls, as a second scorer's book beside the match's.
@@ -40,6 +40,9 @@ import { SECOND_ACCOUNT_REFUSALS as REFUSAL } from "../lib/settleBooks.js";
  * stop. Every state is said in words beside its colour; every control is 44px
  * to tap; nothing is under 12px.
  */
+
+/** Every answer the doors give, in words (shared with the match page's settle panel). */
+const REFUSAL = SECOND_ACCOUNT_REFUSALS;
 
 /**
  * A released ball meets the Laws, as a live one does (SCRBRD-071, db/37). The

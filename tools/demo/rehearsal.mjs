@@ -370,6 +370,7 @@ try {
   await step("Umpire confirms and publishes the result", ["umpire"], async () => {
     await tid(U.page, "mc-official-confirm").click({ timeout: 6000 });
     const words = squash(await until(async () => tid(U.page, "mc-official-confirm-words").first().innerText().catch(() => ""), 10000));
+    if (!/This confirms the result and publishes it/.test(words)) throw new Error(`the confirm sheet does not read the umpire's words: "${words}"`);
     await tid(U.page, "mc-official-confirm-go").click({ timeout: 6000 });
     need(await until(async () => /Confirmed and published/.test(await tid(U.page, "mc-official-said").first().textContent().catch(() => "")), WAIT), "\"Confirmed and published\"");
     const head = await until(async () => {
