@@ -6,7 +6,10 @@
  * words (role="img" and an aria-label), and none is drawn over nothing: the
  * caller draws a sentence instead.
  */
+import { useEffect, useState } from "react";
 import { D, textOn } from "../../design/tokens.js";
+import { signedIn } from "../../lib/api.js";
+import { readOnce, readQuery } from "../../lib/live.js";
 import { Card } from "../../ui/primitives.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { sparkGeometry, spokenSeries } from "../../lib/journey.js";
@@ -159,4 +162,26 @@ export function Hero({ name, initialsOf, color, badges, line, children, testId }
 export function initialsFrom(name) {
   const words = String(name ?? "").trim().split(/\s+/).filter((w) => w && !/^(mr|ms|mrs|dr|prof)\.?$/i.test(w));
   return words.map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
+}
+
+const IDLE = { rows: [], live: false, loading: false, error: null, status: null };
+/**
+ * One read, made only when `params` is given and a session exists: no params
+ * is no request at all (a read with its narrowing param missing would be
+ * refused, or worse, answered wider). The same adapter and query useLive()
+ * uses, so it can ask no more than the screen that already makes it.
+ * @param {string} resource  @param {Record<string, string> | null} params  @param {number} [nonce]
+ */
+export function useReadIf(resource, params, nonce = 0) {
+  const query = params ? readQuery(params) : null;
+  const on = signedIn() && query != null;
+  const [state, setState] = useState(on ? { ...IDLE, loading: true } : IDLE);
+  useEffect(() => {
+    if (!on) { setState(IDLE); return; }
+    let cancelled = false;
+    setState((s) => ({ ...s, loading: true }));
+    readOnce(resource, query).then((next) => { if (!cancelled) setState(next); });
+    return () => { cancelled = true; };
+  }, [on, resource, query, nonce]);
+  return state;
 }

@@ -1,10 +1,10 @@
 import { Suspense, lazy, useState, useEffect } from "react";
 import { ROLES } from "../design/roles.js";
 import { D, T, inkOn, px, textOn, themed } from "../design/tokens.js";
-import { atLeast, bookNote, fitnessColor, humanDate, stat } from "../lib/format.js";
+import { atLeast, bookNote, fitnessColor, humanDate, humanDob, stat } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { can, filterRecord, holdsCapability } from "../rbac/index.js";
-import { Avatar, Badge, Card, EmptyState, Pill, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
+import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { ShotHeatMap, ShotSpider, ShotWheel } from "../scorer/charts.jsx";
 import { WagonAnalysisPanel } from "../scorer/wagonAnalysisPanel.jsx";
@@ -159,7 +159,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
             <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
               {p.born&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
                 <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Born</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginTop:"2px"}}>{p.born}</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginTop:"2px"}}>{p.live?humanDob(p.born):p.born}</div>
               </div>}
               {p.height&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
                 <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Height</div>
@@ -502,124 +502,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
     );
   };
 
-  // ── Coach Profile Panel ──
-  const CoachProfile = ({c}) => {
-    const tabs = ["overview","career","sessions"];
-    const coachPlayers = PLAYERS.filter(p=>p.team===c.team && (!c.school || p.school===c.school));
-    return (
-      <div style={{flex:1,overflowY:"auto"}}>
-        <div style={{background:`linear-gradient(135deg,${D.emerald}18,${D.surf1} 60%)`,padding:"24px",borderBottom:`1px solid ${D.border}`}}>
-          <div style={{display:"flex",gap:"18px",alignItems:"flex-start",flexWrap:"wrap"}}>
-            <div style={{width:"72px",height:"72px",borderRadius:"50%",background:D.emerald+"2a",border:`3px solid ${D.emerald}55`,display:"flex",alignItems:"center",justifyContent:"center"}}>
-              <span style={{fontFamily:D.head,fontSize:"24px",fontWeight:800,color:D.emerald}}>{c.name.split(" ").filter(w=>w!=="Mr"&&w!=="Ms"&&w!=="Mrs").map(w=>w[0]).join("").slice(0,2)}</span>
-            </div>
-            <div style={{flex:1}}>
-              <div style={{fontFamily:D.head,fontSize:"22px",fontWeight:800,color:D.textPrimary,marginBottom:"4px"}}>{c.name}</div>
-              <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"8px"}}>
-                <Badge color={D.emerald}>{c.role}</Badge>
-                <Badge color={D.sky}>{c.team}</Badge>
-                <Badge color={D.teal}>{c.qual}</Badge>
-              </div>
-              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,maxWidth:"520px",lineHeight:1.5}}>{c.bio}</div>
-            </div>
-          </div>
-        </div>
-        <div style={{display:"flex",gap:"4px",padding:"10px 16px",borderBottom:`1px solid ${D.border}`}}>
-          {tabs.map(t=>(
-            <button key={t} onClick={()=>setTab(t)} className="pressBtn" style={{
-              padding:"0 14px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",textTransform:"capitalize",
-              border:`1px solid ${tab===t?D.emerald+"55":D.border}`,background:tab===t?D.emerald+"12":"transparent",
-              fontFamily:D.body,fontSize:"12px",fontWeight:tab===t?600:400,color:tab===t?D.emerald:D.textMuted,
-            }}>{t}</button>
-          ))}
-        </div>
-        <div style={{padding:"18px"}}>
-          {tab==="overview"&&(
-            <>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(100px,1fr))",gap:"8px",marginBottom:"16px"}}>
-                <StatBox label="Matches" value={c.stats.matchesCoached} big/>
-                <StatBox label="Wins" value={c.stats.wins} color={D.emerald} big/>
-                <StatBox label="Losses" value={c.stats.losses} color={D.rose} big/>
-                <StatBox label="Win Rate" value={`${c.stats.winRate}%`} color={c.stats.winRate>=65?D.emerald:D.amber} big/>
-                <StatBox label="Promoted" value={c.stats.playersPromoted} color={D.sky} sub="To Province" big/>
-              </div>
-              <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"12px"}}>
-                <Card sx={{padding:"14px"}}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"10px"}}>QUALIFICATIONS</div>
-                  {c.qualifications.map(q=>(
-                    <div key={q} style={{display:"flex",alignItems:"flex-start",gap:"7px",padding:"5px 0",borderBottom:`1px solid ${D.border}`}}>
-                      <div style={{width:"5px",height:"5px",borderRadius:"50%",background:D.emerald,marginTop:"5px",flexShrink:0}}/>
-                      <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{q}</span>
-                    </div>
-                  ))}
-                </Card>
-                <Card sx={{padding:"14px"}}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"10px"}}>CONTACT</div>
-                  {[["phone","Phone",c.phone],["mail","Email",c.email],["house","Hometown",c.hometown||"—"],["cake","Born",c.born||"—"]].map(([ic,l,v])=>(
-                    <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid ${D.border}`}}>
-                      <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}><Icon name={ic}/> {l}</span>
-                      <span style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary}}>{v}</span>
-                    </div>
-                  ))}
-                </Card>
-              </div>
-              <Card sx={{padding:"14px",marginTop:"12px"}}>
-                <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"10px"}}>SQUAD — {c.team}</div>
-                <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
-                  {coachPlayers.map(p=>(
-                    <button key={p.id} onClick={()=>{handleSelect(p.id,"players");}} className="pressBtn" style={{
-                      display:"flex",alignItems:"center",gap:"7px",padding:"6px 10px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`,cursor:"pointer",
-                    }}>
-                      <Avatar name={p.name} size={24} color={seesFitness?fitnessColor(p.fitness):D.textMuted}/>
-                      <div style={{textAlign:"left"}}>
-                        <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{p.name}</div>
-                        <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{p.role}</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </Card>
-            </>
-          )}
-          {tab==="career"&&(
-            <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-              {c.coachingCareer?.map((r,i)=>(
-                <div key={i} style={{display:"flex",gap:"14px",alignItems:"center",padding:"12px 14px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
-                  <div style={{width:"8px",height:"8px",borderRadius:"50%",background:i===0?D.emerald:D.textMuted,flexShrink:0}}/>
-                  <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,width:"90px"}}>{r.year}</div>
-                  <div>
-                    <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>{r.role} · {r.team}</div>
-                    <Badge color={r.level==="Provincial"?D.violet:r.level==="School"?D.sky:D.amber}>{r.level}</Badge>
-                  </div>
-                </div>
-              ))}
-              <Card sx={{padding:"14px",marginTop:"4px"}}>
-                <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"8px"}}>SPECIALISATION</div>
-                <p style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.6}}>{c.specialisation}</p>
-                <div style={{marginTop:"10px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}><Icon name="calendar"/> Availability: {c.availability}</div>
-                {c.notes&&<div style={{marginTop:"8px",padding:"8px 10px",background:D.amber+"0a",borderRadius:D.sm,fontFamily:D.body,fontSize:"12px",color:D.textSecondary,fontStyle:"italic"}}>{c.notes}</div>}
-              </Card>
-            </div>
-          )}
-          {tab==="sessions"&&(
-            <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-              {TRAINING_SESSIONS.filter(s=>s.coach===c.id).map(s=>(
-                <Card key={s.id} sx={{padding:"13px 15px"}}>
-                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"6px"}}>
-                    <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary}}>{s.title}</div>
-                    <Badge color={s.type==="fitness"?D.amber:s.type==="batting"?D.sky:D.emerald}>{s.type}</Badge>
-                  </div>
-                  <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{s.date} · {s.time} · {s.duration}min · {s.venue}</div>
-                  <div style={{marginTop:"6px",display:"flex",gap:"4px",flexWrap:"wrap"}}>{s.drills.map(d=><Pill key={d} color={D.indigo}>{d}</Pill>)}</div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
   // Grouped by each row's own school and side. This used to filter on the
   // demo's abbreviations ("HIL", "WES") and two hard-coded team lists, which
   // a live row — school as an id, sides the school actually fields — never
@@ -645,7 +527,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
           {/* Category tabs */}
           <div style={{display:"flex",gap:"4px",marginBottom:"12px"}}>
             {["players","coaches","staff"].map(c2=>(
-              <button key={c2} type="button" onClick={()=>{setCat(c2);setSelId(null);}} className="pressBtn" style={{
+              <button key={c2} type="button" onClick={()=>{setCat(c2);setSelId(null);}} className="pressBtn" data-testid={`profiles-cat-${c2}`} aria-pressed={cat===c2} style={{
                 // §3.5: 44px to tap (T.floor.target); the segment was 30 tall.
                 flex:1,minHeight:px(T.floor.target),padding:"0",borderRadius:D.md,cursor:"pointer",textTransform:"capitalize",
                 border:`1px solid ${cat===c2?D.violet+"55":D.border}`,background:cat===c2?D.violet+"14":"transparent",
@@ -694,7 +576,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
           {cat==="coaches"&&(
             <div style={{display:"flex",flexDirection:"column",gap:"4px"}}>
               {COACHES.map(c2=>(
-                <button key={c2.id} onClick={()=>handleSelect(c2.id,"coaches")} className="pressBtn" style={{
+                <button key={c2.id} onClick={()=>handleSelect(c2.id,"coaches")} className="pressBtn" data-testid={`roster-coach-${c2.id}`} style={{
                   width:"100%",padding:"9px 10px",borderRadius:D.md,cursor:"pointer",textAlign:"left",marginBottom:"2px",
                   border:`1px solid ${selId===c2.id?D.emerald+"55":D.border}`,background:selId===c2.id?D.emerald+"10":D.surf1,
                 }}>
@@ -750,7 +632,12 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
               no hooks, so calling it keeps its children (ConductTab, the
               cards below it) mounted, with their state. */}
           {selId&&selPlayer&&PlayerProfile({p:selPlayer})}
-          {selId&&selCoach&&!selPlayer&&<CoachProfile c={selCoach}/>}
+          {selId&&selCoach&&!selPlayer&&(
+            <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading the coach's profile…"}} compact/>}>
+              <CoachProfileView key={selCoach.id} c={selCoach} players={PLAYERS} training={TRAINING_SESSIONS} seesFitness={seesFitness}
+                onOpenPlayer={(id)=>handleSelect(id,"players")}/>
+            </Suspense>
+          )}
           {selId&&selStaff&&!selPlayer&&!selCoach&&(
             <Card sx={{padding:"24px"}}>
               <div style={{fontFamily:D.head,fontSize:"18px",fontWeight:800,color:D.textPrimary,marginBottom:"6px"}}>{selStaff.name}</div>
@@ -932,6 +819,8 @@ function PassportCard({ playerId, role }) {
 const PassportTab = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.PassportTab })));
 // A boy's Journey tab (3 Dec 2026): its own chunk, read only when the tab is open.
 const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
+// A coach's profile (3 Dec 2026): his side's results, who came through it, the sessions he led.
+const CoachProfileView = lazy(() => import("./profiles/coach.jsx"));
 function PassportConsentPart({ player, role }) {
   const [open, setOpen] = useState(false);
   return (
