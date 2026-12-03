@@ -21,6 +21,8 @@ const SUITES = [
   ["second-account", "services/api/write/second-account.test.mjs"],
   ["check-book", "services/api/write/check-book.test.mjs"],
   ["check-book-pad", "apps/web/test/check-book.test.mjs"],
+  // The umpire settles the books on the match page (SECOND_SCORER §3.5, §4).
+  ["settle-books", "apps/web/test/settle-books.test.mjs"],
   // The scoring proof (Kameel, 12 Nov 2026): invented matches' paper — the
   // balls and the card worked by hand — scored through the pad's event path,
   // folded, and every figure held to the card (test/scorebook/).

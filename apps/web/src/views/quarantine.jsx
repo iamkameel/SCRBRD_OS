@@ -5,6 +5,7 @@ import { holdsCapability } from "../rbac/index.js";
 import { profile } from "../lib/session.js";
 import { Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
+import { SECOND_ACCOUNT_REFUSALS as REFUSAL } from "../lib/settleBooks.js";
 
 /**
  * The set-aside balls, as a second scorer's book beside the match's.
@@ -39,27 +40,6 @@ import { DISMISSAL_LABEL } from "@scrbrd/scoring";
  * stop. Every state is said in words beside its colour; every control is 44px
  * to tap; nothing is under 12px.
  */
-const REFUSAL = {
-  not_permitted: "You do not hold the approval capability for this match.",
-  cannot_release_your_own: "You sent this ball yourself — somebody else has to decide it.",
-  you_scored_this_match: "You scored balls in this match's record, so you are a party to the difference and may not decide it. Another person who approves corrections, or the platform, must decide.",
-  already_accepted: "Somebody already released this ball.",
-  already_rejected: "Somebody already set this ball aside.",
-  already_superseded: "The scorer's device sent this ball again and it is already in the log.",
-  already_recorded: "That ball is already in the log by another road; nothing was written.",
-  idempotency_conflict: "A different ball is already in the log under this ball's id. Nothing was written — set this one aside.",
-  no_such_quarantine: "That row is gone.",
-  you_hold_the_pen: "You hold this match's scoring pen, so you are a party to the difference and may not decide it. Another person who approves corrections, or the platform, must decide.",
-  pen_has_this_ball: "The pen has a ball here: set it aside, or ask for an amendment.",
-  not_a_ball: "This is not a ball the pen missed (a change of bowler or batters, or a ball its own phone undid): set it aside.",
-  no_such_counterpart: "The pen's ball it was compared with is not in this match's record.",
-  row_required: "Could not rebuild the delivery — nothing was written.",
-  dismissal_unknown: "The dismissal on this ball is not one of the recognised kinds.",
-  note_required: "Say why first: what the paper book or the umpires say.",
-  not_open_here: "The two accounts have changed since you opened them. Look again.",
-  no_counterpart: "The pen has no ball here to amend. If the other phone's ball happened, the pen missed it.",
-  one_ball_at_a_time: "Decide one ball at a time.",
-};
 
 /**
  * A released ball meets the Laws, as a live one does (SCRBRD-071, db/37). The
