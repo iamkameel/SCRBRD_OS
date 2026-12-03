@@ -22094,7 +22094,7 @@ END $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION _v185_who(p_tag text) RETURNS uuid AS $$
   SELECT u.id FROM app_user u WHERE u.email = 'v182.' || p_tag || '@example.invalid'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
--- Eight more friendlies of Hilton's under-15 sides against Westville's, for
+-- Eight more friendlies of Hilton's sides against Westville's (under-15 and under-12), for
 -- the states §157 leaves behind no longer: Q (finished 49 hours ago: Pending),
 -- U (an umpire to confirm it: to acknowledge), H (Hilton's director scored
 -- it: his hand on the log), R (to be confirmed, then queried: under review),
@@ -22116,9 +22116,9 @@ BEGIN
   INSERT INTO competition (school_id, name, comp_type, format, level)
   VALUES (NULL, 'Verify OneEightyFive League', 'league', 'T20', 'school') RETURNING id INTO v_c;
   INSERT INTO competition_entrant (competition_id, school_id, team_code, display_name)
-  VALUES (v_c, HIL, 'U15J', 'V185 Hilton U15J'), (v_c, WES, 'U15J', 'V185 Westville U15J');
+  VALUES (v_c, HIL, 'U12C', 'V185 Hilton U12C'), (v_c, WES, 'U12C', 'V185 Westville U12C');
   FOR k, t IN SELECT * FROM (VALUES ('Q', 'U15A'), ('U', 'U15B'), ('H', 'U15C'), ('R', 'U15D'), ('A', 'U15E'), ('D', 'U15F'),
-                                    ('M', 'U15G'), ('B', 'U15H'), ('L', 'U15J')) x(k, t) LOOP
+                                    ('M', 'U12A'), ('B', 'U12B'), ('L', 'U12C')) x(k, t) LOOP
     INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status, competition_id)
     VALUES (HIL, t, WES, t, 'x', v_t0, 'cricket', 'T20', 1, 'live', CASE WHEN k = 'L' THEN v_c END) RETURNING id INTO m;
     ids := ids || jsonb_build_object(k, m);
