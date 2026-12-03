@@ -189,6 +189,16 @@ const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
 pool.on("error", (/** @type {any} */ e) => {
   console.error("database pool: an idle connection failed and was replaced:", safeErr(e));
 });
+// A connection IN USE is not covered by that: the pool listens to a client
+// only while it is idle, so a client that a request holds when the database
+// restarts (a compute upgrade, a failover) raises 'error' with no listener and
+// the API exits (demo, 3 Dec 2026, 19:02: "results → 57P01", then the crash).
+// Every client gets its own listener the moment it connects; the request's own
+// query still rejects and is answered as a failed read, and the pool discards
+// the broken client when it is released.
+pool.on("connect", (/** @type {any} */ c) => {
+  c.on("error", (/** @type {any} */ e) => console.error("database pool: a connection in use failed:", safeErr(e)));
+});
 
 /**
  * Refuse to serve on a connection that row-level security cannot restrain.
@@ -318,6 +328,7 @@ if (!DEV && process.env.PUBLIC_NAME_INITIALS === "on") {
 const switchPool = PUBLIC_ON ? new pg.Pool({ connectionString: DATABASE_URL, max: 1, allowExitOnIdle: true,
                                              connectionTimeoutMillis: 2000, statement_timeout: 2000 }) : null;
 switchPool?.on("error", (e) => console.error("public switch pool:", safeErr(e)));
+switchPool?.on("connect", (/** @type {any} */ c) => c.on("error", (/** @type {any} */ e) => console.error("public switch pool, in use:", safeErr(e))));
 const publicSite = publicPages({
   pool, enabled: PUBLIC_ON, secret: PUBLIC_SECRET, initials: PUBLIC_INITIALS,
   trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0),
