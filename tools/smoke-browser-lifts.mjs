@@ -88,8 +88,8 @@ await new Promise((r) => web.listen(WEB_PORT, r));
 
 const pool = new pg.Pool({ connectionString: ownerUrl() });
 const q = async (t, p) => (await pool.query(t, p)).rows;
-const grant = (on) => q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, $2, 'browser-lifts')
-                         on conflict (key, school_id) do update set granted = excluded.granted`, [HIL, on]);
+const grant = (on) => q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, $2, 'browser-lifts: ' || clock_timestamp()::text)
+                         on conflict (key, school_id) do update set granted = excluded.granted, note = excluded.note`, [HIL, on]);
 const browser = await chromium.launch({ ...launchOptions() });
 
 async function open() {

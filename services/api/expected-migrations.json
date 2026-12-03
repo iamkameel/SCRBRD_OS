@@ -171,5 +171,6 @@
   "178_platform_controls_s1.sql",
   "179_public_pages_in_app.sql",
   "180_player_leaving.sql",
+  "181_platform_controls_followups.sql",
   "182_results_umpire_confirms.sql"
 ]

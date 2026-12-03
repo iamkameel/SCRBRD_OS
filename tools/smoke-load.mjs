@@ -88,8 +88,8 @@ try {
   ok("a nets band is refused while the module is off", off.status === 403 && off.body?.error === "module_disabled", JSON.stringify(off.body));
   const offRead = await api(`/api/read/load?playerId=${PILLAY}`, { token: coach });
   ok("...and so is the load read", offRead.status === 403 && offRead.body?.error === "module_disabled", JSON.stringify(offRead.body));
-  await q(`insert into feature_grant (key, school_id, granted, note) values ('workload_monitoring', $1, true, 'smoke-load')
-           on conflict (key, school_id) do update set granted = true`, [HIL]);
+  await q(`insert into feature_grant (key, school_id, granted, note) values ('workload_monitoring', $1, true, 'smoke-load: ' || clock_timestamp()::text)
+           on conflict (key, school_id) do update set granted = true, note = excluded.note`, [HIL]);
 
   // ── 2. The band ────────────────────────────────────────────────
   group("2. A band per boy, his own figure counting once");

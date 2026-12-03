@@ -3136,6 +3136,9 @@ To paste:
   each needle skipped where this file's text is already in place.
 
 Pasted on the demo and production, 2 Dec 2026, from 8ee16fa5. Hash-checked: `sha256 d7a6a626…`. Merged in #425 (c0267d51).
+**After db/181, never paste db/178 alone.** db/181 replaces bodies this file
+also writes; pasting db/178 again puts them back and undoes most of db/181,
+with no error. If it was pasted again, paste db/181 again after it.
 <!-- ── end db/178 ── -->
 <!-- ── db/179: public pages switched in the app, and a school's listing hold ── -->
 #### Public pages switched from inside the app, and a hold on one school's listing (db/179)
@@ -3214,6 +3217,10 @@ To paste:
 Hash: `sha256 fb389d830f946067479b425aca107581a1555366230a3f25c7506b0c2887ce84`.
 
 Pasted on the demo and production, 2 Dec 2026, from 3114a806. Hash-checked: `sha256 fb389d83…`. `platform_control.public_pages` reads `on` on both. Merged in #424 (9c2ec156).
+
+**After db/181, never paste db/179 alone.** db/181 replaces bodies this file
+also writes; pasting db/179 again puts them back and undoes most of db/181,
+with no error. If it was pasted again, paste db/181 again after it.
 <!-- ── end db/179 ── -->
 <!-- ── db/180: a pupil leaving and coming back ── -->
 #### A pupil leaving the school, and coming back (db/180)
@@ -3288,6 +3295,97 @@ To paste:
 
 Not pasted yet. Hash: `sha256 198aa8beff0c167ce5cffbab642276ba4c11c7f363d8b772b84df98b6fc3165f`.
 <!-- ── end db/180 ── -->
+<!-- ── db/181: platform controls, the follow-ups ── -->
+#### Platform controls: the follow-ups to db/178 and db/179 (db/181)
+
+`db/181_platform_controls_followups.sql` (branch claude/wip-db181, on
+db/180). docs/design/PLATFORM_CONTROLS.md §3, §4.1, §5 and §6, on Kameel's
+word of 2 Dec 2026. db/178 and db/179 are shipped and do not move; what they
+do changes here.
+
+- **A reason counts its letters** (`control_reason_ok()`): ten characters or
+  more once every space, tab, line break, non-breaking and zero-width
+  character is out. Asked by the switches' trigger, the platform's two doors
+  (`platform_control_set()`, `public_listing_hold()`, each patched by needle)
+  and a CHECK on every new row of the control log (`NOT VALID`: old rows are
+  not asked).
+- **A change needs a reason of its own.** A change to a flag or a grant whose
+  reason is the last change's is refused ("say why again"); the API answers
+  `reason_same_as_last` in words. A write that moves only the stamp, by a
+  signed-in person, keeps the stamp it had.
+- **Nothing deleted without a record.** The application deletes no switch.
+  The schema owner's delete of a flag or a grant leaves a row in the control
+  log (the reason from `SET LOCAL scrbrd.control_reason = '…'`, or "Deleted
+  with no reason given."), and a deleted grant's lapse notices go with it. A
+  truncate of either, or of the log, is refused; the log is append-only, the
+  owner included.
+- **A change needs a reason of its own** compares letters: spaces of every
+  kind, zero-width ones included, and case are set aside; the API answers 409
+  `reason_same_as_last`.
+- **A school's auditor is a school-wide one**: the log's read asks for a live
+  `audit.read` assignment at the school with no side and no fixture
+  (`control_change_school_auditor()`), so an auditor narrowed to a side or to
+  one fixture reads none of the school's rows.
+- **A lapse notice goes when its lapse does.** A new end date, a revoke, the
+  date taken off, the default switched on or the flag locked expire the
+  notices of the date that no longer holds; the writer asks whether that
+  school's office notice is live, not whether some row with its subject
+  exists.
+- **`support_access_begin()` on Johannesburg's day** where db/57's body is
+  still live: the body becomes db/128's exactly (the md5 db/128 pins), so
+  db/128's own guard still passes. A database already holding db/128's is
+  left alone.
+
+With it, in the API and the screens: a flag's reason and a grant's note come
+back on the Modules read to the platform alone (K3), and each sheet says who
+reads its reason; the public switch is read on a connection of its own (with an error
+listener and a two-second connect and statement limit), so a busy pool
+cannot time it out; the walks that switch a module on and off give
+each change its own reason.
+
+No row is changed or backfilled. Its proof is db/99 §156; its walk is
+`smoke-modules`.
+
+To paste:
+
+- **After db/180.** It refuses to run without db/178, db/179, db/180 and
+  db/128, and as any role but the schema owner. Each body it replaces is
+  checked by md5 first (db/178's, db/179's, db/57's or db/128's, or its own);
+  anything else stops the paste.
+- **As one transaction:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. Short locks on `feature_flag`,
+  `feature_grant` and `control_change` (ten-second `lock_timeout`, reset by
+  its last statement).
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  181. The API with it reads the same tables; the Modules read's change needs
+  nothing new from the database.
+- **A switch moved by hand afterwards** says why afresh each time; the same
+  words as the last change are refused.
+- It can be pasted again: `CREATE OR REPLACE`, the triggers and the read
+  policy re-made, the CHECK added only when missing.
+- **Never paste db/178 or db/179 again after it.** Each puts back bodies
+  db/181 replaces (the reason trigger, the lapse writer and trigger, the two
+  platform doors), with no error. If either was pasted again, paste db/181
+  again. After the night's pastes, this must return six rows, each `t`:
+  `SELECT p.oid::regprocedure, md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) IN
+  ('fcf8…', '174d…', 'ea1b…', '4834…', '86f4…', 'ed44daf8f4c7873cd3d9fecdf693baf0')` over the
+  six functions of its §0 table (the full md5s are in the file, §0).
+- **Paste with `psql -f`** where possible, and afterwards check that
+  `SELECT control_reason_ok(repeat(U&'\FEFF', 12)), control_reason_ok(repeat(U&'\2060', 12)),
+  control_reason_ok(repeat(U&'\00A0', 12));` answers three `f` (the file's
+  own closing check asks every character of the set too).
+- **Deploy the API straight after the paste.** Until it is out, a repeated
+  reason answers the old API's "Say why" refusal, and the Modules screen still
+  shows the platform's reasons to schools (K3 is closed by the route).
+- **For Kameel (K4).** A switch is never deleted without a record: the owner's
+  delete is logged ("Deleted with no reason given." when he gives none), not
+  refused, so a school can still be removed with its grants and the verify
+  file can clean up. Kameel's K4 recommended that it be refused outright;
+  this is built as "logged", for his call.
+
+Not pasted yet. Hash: `sha256 9137e8fb820b4e1fca545c38321c22e410cc8b344775847a226d325467eb4d3b`.
+<!-- ── end db/181 ── -->
+
 <!-- ── db/182: the umpire confirms the result; the director of sport acknowledges it ── -->
 #### The umpire confirms the result; the director of sport acknowledges it (db/182)
 
@@ -3373,6 +3471,7 @@ To paste:
 
 Hash: `sha256 dc44629e16292941004ab4f21b981bdf8c2d2fd4fbdb80176e51df20f222f2e8`.
 <!-- ── end db/182 ── -->
+
 
 ### 5 · Cloud Run, the first time
 
