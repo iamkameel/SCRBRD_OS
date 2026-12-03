@@ -13,7 +13,7 @@ import { useLive } from "../../lib/live.js";
 import { useNotifications } from "../../lib/notifications.js";
 import { ReadState } from "../../ui/primitives.jsx";
 import { resultText, withOpponents } from "../../lib/matchCentre.js";
-import { humanDate } from "../../lib/format.js";
+import { humanDay, humanWhen } from "../../lib/format.js";
 import { injuredLine } from "../../lib/injury.js";
 import { fixturesOf, lineFor, noticesFor, opponentOf, endOf } from "../../lib/family.js";
 import { MatchCard } from "../../ui/matchCard.jsx";
@@ -173,7 +173,7 @@ export function SeasonCard({ child, role, self = false }) {
           {m && (
             <Line testid="season-milestone">
               <SealMark sealed={isSealed(m)} testid="season-milestone-seal"/>{" "}
-              {said ? said.line : <>{m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDate(m.on)}` : ""}</>}
+              {said ? said.line : <>{m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDay(m.on)}` : ""}</>}
               {(said?.note || notes.length > 0) && (
                 <span data-testid="season-milestone-note" style={{ color: T.content.secondary }}> · {said ? said.note : notes.join(" · ")}</span>
               )}
@@ -233,7 +233,7 @@ export function NewsCard({ child, role }) {
       {posts.map((p) => (
         <div key={p.id} style={{ display: "grid", gap: "2px" }}>
           <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{p.title}</span>
-          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{[p.audience, humanDate(String(p.at ?? "").slice(0, 10))].filter(Boolean).join(" · ")}</span>
+          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{[p.audience, humanDay(p.at)].filter(Boolean).join(" · ")}</span>
         </div>
       ))}
     </Card>
@@ -250,7 +250,7 @@ export function TrainingCard({ child, role, now }) {
   if (!next) return null;
   return (
     <Card label="Training" testid="training-card" weight="quiet">
-      <Line>{[humanDate(next.date), next.time, next.venue].filter(Boolean).join(" · ")}</Line>
+      <Line>{[humanWhen(next.date, next.time), next.venue].filter(Boolean).join(" · ")}</Line>
       {next.title && <Line quiet>{next.title}</Line>}
     </Card>
   );
@@ -269,7 +269,7 @@ export function TrainingCard({ child, role, now }) {
 export function InjuryLine({ child, role, onOpen }) {
   const { rows, loading, error, disabled } = useLive("injury_status", role);
   if (disabled || loading || error) return null;
-  const line = injuredLine(rows, child, humanDate);
+  const line = injuredLine(rows, child, humanDay);
   if (!line) return null;
   return onOpen
     ? <OpenRow testid="home-injury" onClick={onOpen} aside="Health"><span style={{ ...T.role.body, color: T.content.secondary }}>{line}</span></OpenRow>

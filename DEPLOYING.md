@@ -3145,7 +3145,7 @@ with no error. If it was pasted again, paste db/181 again after it.
 
 `db/179_public_pages_in_app.sql` (branch claude/wip-platform-s2, from
 57c05cf2; the red-team's fixes of 2 Dec 2026 folded in before any paste). PLATFORM_CONTROLS slice 2 (§4.4, D16, D17, D3), decided by Kameel
-on 31 Oct 2026. **Not pasted yet.**
+on 31 Oct 2026. **Pasted 2 Dec 2026** (below).
 
 - **The platform-wide switch:** `platform_control` (key, value, reason,
   changed_by, changed_at), one row `public_pages`. The API serves a public
@@ -3215,6 +3215,9 @@ To paste:
   it is once it carries the test.
 
 Hash: `sha256 fb389d830f946067479b425aca107581a1555366230a3f25c7506b0c2887ce84`.
+
+Pasted on the demo and production, 2 Dec 2026, from 3114a806. Hash-checked: `sha256 fb389d83…`. `platform_control.public_pages` reads `on` on both. Merged in #424 (9c2ec156).
+
 **After db/181, never paste db/179 alone.** db/181 replaces bodies this file
 also writes; pasting db/179 again puts them back and undoes most of db/181,
 with no error. If it was pasted again, paste db/181 again after it.

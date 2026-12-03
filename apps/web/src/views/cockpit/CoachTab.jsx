@@ -12,7 +12,7 @@ import {
 } from "../../lib/cockpit.js";
 import { MATCHUP_FLOOR } from "../../lib/signals.js";
 import { observedStamp } from "../../lib/weatherStamp.js";
-import { humanDateTime } from "../../lib/format.js";
+import { humanWhen } from "../../lib/format.js";
 import { Board } from "../../ui/board.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { bowlerCapWords, conditionsWords } from "../../scorer/conditionsLine.jsx";
@@ -169,7 +169,7 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
             {panels.opposition && reads.opposition && (
               <Part label={`${reads.opposition.theirLabel ?? "The opposition"} · dossier`} testid="coach-opposition">
                 <p style={body()}>{reads.opposition.open
-                  ? `Open until ${saTime(reads.opposition.closesAt) ? humanDateTime(saDay(Date.parse(String(reads.opposition.closesAt))), saTime(reads.opposition.closesAt)) : "the first ball"}.`
+                  ? `Open until ${saTime(reads.opposition.closesAt) ? humanWhen(saDay(Date.parse(String(reads.opposition.closesAt))), saTime(reads.opposition.closesAt)) : "the first ball"}.`
                   : reads.opposition.reason === "not_yet_open" ? "The dossier has not opened yet." : "The dossier is not open for this fixture."}</p>
                 {reads.opposition.open && (
                   <button type="button" data-testid="coach-dossier-open" className="os-state" onClick={() => setDossier(true)} style={{ ...btn(), justifySelf: "start" }}>Open the dossier</button>
