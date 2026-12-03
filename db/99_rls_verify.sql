@@ -22028,6 +22028,7 @@ CREATE OR REPLACE FUNCTION _v185_compare(p_label text) RETURNS jsonb AS $$
 DECLARE
   who uuid; a jsonb; b jsonb; e jsonb; busy uuid; most integer := 0;
   readers integer := 0; empty integer := 0; kinds text[] := '{}'; blocks text[] := '{}'; pend integer := 0;
+  comp_review integer := 0;
 BEGIN
   FOREACH who IN ARRAY _v185_people() LOOP
     PERFORM _as(who);
@@ -22041,34 +22042,44 @@ BEGIN
       IF NOT (e->>'kind') = ANY (kinds) THEN kinds := kinds || (e->>'kind'); END IF;
       IF e->>'blocked_by' IS NOT NULL AND NOT (e->>'blocked_by') = ANY (blocks) THEN blocks := blocks || (e->>'blocked_by'); END IF;
       IF e->>'pending_since' IS NOT NULL THEN pend := pend + 1; END IF;
+      IF e->>'kind' = 'review' AND e->>'competition_id' IS NOT NULL THEN comp_review := comp_review + 1; END IF;
     END LOOP;
   END LOOP;
   PERFORM set_config('app.user_id', '', true);
   RETURN jsonb_build_object('readers', readers, 'empty', empty, 'kinds', to_jsonb(kinds), 'blocks', to_jsonb(blocks),
-                            'pending', pend, 'busy', busy);
+                            'pending', pend, 'comp_review', comp_review, 'busy', busy);
 END $$ LANGUAGE plpgsql;
 -- A §157 account by its tag.
 CREATE OR REPLACE FUNCTION _v185_who(p_tag text) RETURNS uuid AS $$
   SELECT u.id FROM app_user u WHERE u.email = 'v182.' || p_tag || '@example.invalid'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
--- Six more friendlies of Hilton's under-15 sides against Westville's, for
+-- Eight more friendlies of Hilton's under-15 sides against Westville's, for
 -- the states §157 leaves behind no longer: Q (finished 49 hours ago: Pending),
 -- U (an umpire to confirm it: to acknowledge), H (Hilton's director scored
 -- it: his hand on the log), R (to be confirmed, then queried: under review),
--- A (abandoned before a ball) and D (an unsealed chase, a decision recorded).
--- Written as the owner, as §157's are.
+-- A (abandoned before a ball), D (an unsealed chase, a decision recorded),
+-- M (a correction pending) and B (a ball held); and L, a fixture of a league
+-- with no organising school (its organiser a platform-wide competitionadmin),
+-- to be confirmed by him and queried by Westville: a competition match under
+-- review. Written as the owner, as §157's are.
 CREATE OR REPLACE FUNCTION _v185_stage() RETURNS jsonb AS $$
 DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
   WES uuid := '22222222-2222-2222-2222-222222222222';
   v_t0 timestamptz := (sa_today()::timestamp + time '09:00') AT TIME ZONE 'Africa/Johannesburg';
   ids jsonb := '{}';
-  m uuid; k text; t text;
+  m uuid; k text; t text; v_c uuid;
 BEGIN
-  ids := jsonb_build_object('ump', _v182_person('v185ump', 'official', HIL, NULL));
-  FOR k, t IN SELECT * FROM (VALUES ('Q', 'U15A'), ('U', 'U15B'), ('H', 'U15C'), ('R', 'U15D'), ('A', 'U15E'), ('D', 'U15F')) x(k, t) LOOP
-    INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-    VALUES (HIL, t, WES, t, 'x', v_t0, 'cricket', 'T20', 1, 'live') RETURNING id INTO m;
+  ids := jsonb_build_object('ump', _v182_person('v185ump', 'official', HIL, NULL),
+                            'org', _v182_person('v185org', 'competitionadmin', NULL, NULL));
+  INSERT INTO competition (school_id, name, comp_type, format, level)
+  VALUES (NULL, 'Verify OneEightyFive League', 'league', 'T20', 'school') RETURNING id INTO v_c;
+  INSERT INTO competition_entrant (competition_id, school_id, team_code, display_name)
+  VALUES (v_c, HIL, 'U15J', 'V185 Hilton U15J'), (v_c, WES, 'U15J', 'V185 Westville U15J');
+  FOR k, t IN SELECT * FROM (VALUES ('Q', 'U15A'), ('U', 'U15B'), ('H', 'U15C'), ('R', 'U15D'), ('A', 'U15E'), ('D', 'U15F'),
+                                    ('M', 'U15G'), ('B', 'U15H'), ('L', 'U15J')) x(k, t) LOOP
+    INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status, competition_id)
+    VALUES (HIL, t, WES, t, 'x', v_t0, 'cricket', 'T20', 1, 'live', CASE WHEN k = 'L' THEN v_c END) RETURNING id INTO m;
     ids := ids || jsonb_build_object(k, m);
     IF k <> 'A' THEN
       PERFORM _v114_innings(m, 0::smallint, t, 'Westville ' || t, ARRAY[1, 1, 1, 1, 1, 1], NULL,
@@ -22081,6 +22092,9 @@ BEGIN
   PERFORM _v182_appoint((ids->>'U')::uuid, (ids->>'ump')::uuid, HIL);
   PERFORM _v182_decide((ids->>'D')::uuid, _v185_who('hdos'));
   UPDATE match_completion SET completed_at = now() - interval '49 hours' WHERE match_id = (ids->>'Q')::uuid;
+  PERFORM _v114_request((ids->>'M')::uuid, (SELECT b.idempotency_key FROM ball_event b WHERE b.match_id = (ids->>'M')::uuid AND b.kind = 'ball'
+                                            ORDER BY b.seq DESC LIMIT 1), _v185_who('sc2'));
+  PERFORM _v114_hold((ids->>'B')::uuid, _v185_who('sc2'), false);
   RETURN ids;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/185 (section 161) ─────────────────────────────────────────────
@@ -57759,17 +57773,19 @@ $m130$;
   -- db/182's own text (kept above as _v185_old_results_to_confirm()), every
   -- row, every column and the order, for every person holding a live
   -- assignment and every account §157 made, in the states the file leaves
-  -- behind and six more friendlies (_v185_stage()): Pending, an
+  -- behind and nine more fixtures (_v185_stage()): Pending, an
   -- umpire's confirmation to acknowledge, the director's own hand on a log,
   -- one confirmed and queried, one abandoned before a ball, an unsealed chase
-  -- with a decision. (The number is two past the next free one: another
+  -- with a decision, a correction pending, a ball held, and a league fixture
+  -- its organiser confirmed and Westville queried. (The number is two past the next free one: another
   -- branch is adding db/184 and may take §159.) Labels:
   --   (same)   each reader's list from db/185 is db/182's, exactly
   --   (pad)    a pad's session reads nothing from either
   --   (cover)  not vacuous: the readers met a result to confirm, one to
-  --            acknowledge, one blocked by an unsealed innings and one by the
-  --            reader's own hand, one under review, one Pending, and readers
-  --            with nothing to do
+  --            acknowledge, one blocked by each of an unsealed innings, the
+  --            reader's own hand, a pending correction and a held ball, one
+  --            under review and a competition match under review, one
+  --            Pending, and readers with nothing to do
   --   (body)   the same fourteen columns; a pinned definer, the
   --            application's alone; no door that folds the match again
   -- Hand-break (3 Dec 2026, each put back): listing an official result, and
@@ -57782,7 +57798,7 @@ $m130$;
     HDOS uuid := _v185_who('hdos');
     WDOS uuid := _v185_who('wdos');
   BEGIN
-    -- (same) in the states the file leaves, and six more
+    -- (same) in the states the file leaves, and nine more
     y := _v185_stage();
     PERFORM _as((y->>'ump')::uuid);
     SELECT * INTO r FROM match_result_confirm((y->>'U')::uuid);
@@ -57793,7 +57809,13 @@ $m130$;
     PERFORM _as(WDOS);
     SELECT * INTO r FROM match_result_dispute((y->>'R')::uuid, 'Verify 185: the last ball was a dot');
     PERFORM _assert(r.ok, format('§161 (stage): Westville''s director could not query R: %s', r.reason));
-    j2 := _v185_compare('six more');
+    PERFORM _as((y->>'org')::uuid);
+    SELECT * INTO r FROM match_result_confirm((y->>'L')::uuid);
+    PERFORM _assert(r.ok, format('§161 (stage): the league''s organiser could not confirm L: %s', r.reason));
+    PERFORM _as(WDOS);
+    SELECT * INTO r FROM match_result_dispute((y->>'L')::uuid, 'Verify 185: the last over was miscounted');
+    PERFORM _assert(r.ok, format('§161 (stage): Westville''s director could not query L: %s', r.reason));
+    j2 := _v185_compare('nine more');
 
     -- (pad) the reader with the longest list, on a pad's credential
     PERFORM _as((j2->>'busy')::uuid);
@@ -57806,7 +57828,8 @@ $m130$;
     PERFORM _assert((j2->>'readers')::int > 20 AND (j2->>'empty')::int > 0,
       format('§161 (cover): %s readers, %s with nothing', j2->>'readers', j2->>'empty'));
     PERFORM _assert((j2->'kinds') @> '["confirm", "acknowledge", "blocked", "review"]'::jsonb
-                    AND (j2->'blocks') @> '["innings_unsealed", "you_wrote_this_log"]'::jsonb AND (j2->>'pending')::int > 0,
+                    AND (j2->'blocks') @> '["innings_unsealed", "you_wrote_this_log", "amendment_pending", "ball_held"]'::jsonb
+                    AND (j2->>'pending')::int > 0 AND (j2->>'comp_review')::int > 0,
       format('§161 (cover): the readers met only %s', j2));
 
     -- (body)

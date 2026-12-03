@@ -42,6 +42,10 @@
 --      acknowledgement) or match_confirmable()'s, each step in its own order.
 --   Labels, pending_since, completed_at and the coach line as before. Pending
 --   first, then the start, then the id; 200 at most.
+-- The blocker and the seals are written out from db/114, the only file that
+-- defines result_confirm_blocker and match_seals_stand (checked 3 Dec 2026
+-- against every db/ file); a later file that re-creates either must re-state
+-- this one, and db/99 §161 turns red if they part.
 -- Every helper it asks is db/114's and db/182's, unchanged: who holds what
 -- (result_dispute_as, result_confirm_as, result_scope_holds,
 -- result_hand_on_log, result_pending_since, result_window_closes) is asked
@@ -153,11 +157,11 @@ BEGIN
       v_kind := 'review';
       v_close := result_window_closes(c.id);
     ELSIF v_state = 'provisional' AND v_conf IS NOT NULL THEN
-      -- 5 · The blocker (db/114, db/183), from the one fold.
+      -- 5 · The blocker (db/114's result_confirm_blocker, line for line), from the one fold.
       v_block := NULL;
       IF NOT EXISTS (SELECT 1 FROM match_result_decision d WHERE d.match_id = x.id AND d.withdrawn_at IS NULL)
          AND NOT (x.status = 'abandoned' AND coalesce(jsonb_array_length(r.innings), 0) = 0) THEN
-        -- The seals (db/121's match_seals_stand), its innings the fold's.
+        -- The seals (db/114's match_seals_stand, line for line), its innings the fold's.
         IF NOT (
              WITH inns AS (
                SELECT (i->>'innings')::smallint AS innings, coalesce((i->>'sealed')::boolean, false) AS sealed
