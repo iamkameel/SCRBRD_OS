@@ -21670,8 +21670,17 @@ BEGIN
     PERFORM _v114_innings(m, 1::smallint, 'Westville ' || t, t, ARRAY[0, 0, 0, 0, 0, 0], 7,
                           (ids->>CASE WHEN k = 'S' THEN 'sco' ELSE 'sc2' END)::uuid);
   END LOOP;
+  -- K (the red-team's K1: the window) and B (F4: an innings the scorer never sealed).
+  FOR k, t IN SELECT * FROM (VALUES ('K', 'U13F'), ('B', 'U14A')) x(k, t) LOOP
+    INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+    VALUES (HIL, t, WES, t, 'x', v_t0, 'cricket', 'T20', 1, 'live') RETURNING id INTO m;
+    ids := ids || jsonb_build_object(k, m);
+    PERFORM _v114_innings(m, 0::smallint, t, 'Westville ' || t, ARRAY[1, 1, 1, 1, 1, 1], NULL, (ids->>'sc2')::uuid);
+    PERFORM _v114_innings(m, 1::smallint, 'Westville ' || t, t, ARRAY[0, 0, 0, 0, 0, 0], 7, (ids->>'sc2')::uuid, k <> 'B');
+  END LOOP;
   UPDATE match SET status = 'complete' WHERE id IN ((ids->>'F')::uuid, (ids->>'S')::uuid, (ids->>'C')::uuid,
-                                                   (ids->>'G')::uuid, (ids->>'P')::uuid);
+                                                   (ids->>'G')::uuid, (ids->>'P')::uuid, (ids->>'K')::uuid, (ids->>'B')::uuid);
+  PERFORM _v182_appoint((ids->>'K')::uuid, (ids->>'ump')::uuid, HIL);
   PERFORM _v182_appoint((ids->>'F')::uuid, (ids->>'ump')::uuid, HIL);
   PERFORM _v182_appoint((ids->>'F')::uuid, (ids->>'ump2')::uuid, WES);
   PERFORM _v182_appoint((ids->>'F')::uuid, (ids->>'ended')::uuid, HIL, sa_today());
@@ -21720,6 +21729,58 @@ CREATE OR REPLACE FUNCTION _v182_reminders(p_user uuid) RETURNS jsonb AS $$
                             ORDER BY r.written_at, n.id), '[]'::jsonb)
     FROM notification n JOIN result_ack_reminder r ON r.notice_id = n.id
    WHERE n.recipient_id = p_user AND n.kind = 'fixture' AND n.title LIKE 'Results to confirm%'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The notices an umpire's lapsed confirmation of a match wrote (gap 7), oldest
+-- first, as the owner reads them; and the ids its rows keep.
+CREATE OR REPLACE FUNCTION _v182_lapse_told(p_match uuid) RETURNS jsonb AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'recipient', n.recipient_id, 'school', n.school_id, 'team', n.team_code,
+                                               'kind', n.kind, 'urgency', n.urgency, 'cap', n.required_capability, 'title', n.title,
+                                               'body', n.body, 'retracted', n.retraction_kind, 'person', n.subject_person_id,
+                                               'names_a_child', EXISTS (SELECT 1 FROM player p WHERE length(p.full_name) > 3
+                                                                           AND position(p.full_name IN n.body) > 0))
+                            ORDER BY n.published_at, n.id), '[]'::jsonb)
+    FROM notification n WHERE n.subject_kind = 'match' AND n.subject_id = p_match AND n.kind = 'fixture'
+     AND n.title LIKE 'Umpire''s confirmation lapsed · %'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v182_lapse_kept(p_match uuid) RETURNS uuid[] AS $$
+  SELECT coalesce(array_agg(u.id ORDER BY u.id), '{}') FROM match_result_confirmation c CROSS JOIN LATERAL unnest(c.lapse_notice_ids) u(id)
+   WHERE c.match_id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A decision on the result recorded, as the owner (it makes a log a void
+-- unsealed confirmable again: D6).
+CREATE OR REPLACE FUNCTION _v182_decide(p_match uuid, p_by uuid) RETURNS void AS $$
+  INSERT INTO match_result_decision (match_id, kind, side, reason, decided_by)
+  VALUES (p_match, 'conceded', 'away', 'Verify 182: the visitors conceded.', p_by)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The red-team's calls (Kameel, 3 Dec 2026). A confirmation moved back in
+-- time by p_by — confirmed, its frozen window and any acknowledgement alike —
+-- with the guard set aside for the one statement, as _v114_age() does.
+CREATE OR REPLACE FUNCTION _v182_shift(p_id uuid, p_by interval) RETURNS void AS $$
+BEGIN
+  ALTER TABLE match_result_confirmation DISABLE TRIGGER match_result_confirmation_guard;
+  UPDATE match_result_confirmation SET confirmed_at = confirmed_at - p_by, window_closes_at = window_closes_at - p_by,
+         acknowledged_at = acknowledged_at - p_by WHERE id = p_id;
+  ALTER TABLE match_result_confirmation ENABLE TRIGGER match_result_confirmation_guard;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A role given, and ended, as the office would.
+CREATE OR REPLACE FUNCTION _v182_role(p_user uuid, p_role text, p_school uuid, p_team text) RETURNS uuid AS $$
+  INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (p_user, p_role, p_school, p_team) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v182_role_end(p_id uuid) RETURNS void AS $$
+  UPDATE role_assignment SET active = false WHERE id = p_id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A match finished at p_at, before db/182 was pasted (K2: as the backfill marks it).
+CREATE OR REPLACE FUNCTION _v182_before_paste(p_match uuid, p_at timestamptz) RETURNS void AS $$
+  UPDATE match_completion SET completed_at = p_at, finished_before_paste = true WHERE match_id = p_match;
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The "query cleared" notices of a match (K4), as the owner reads them.
+CREATE OR REPLACE FUNCTION _v182_cleared(p_match uuid) RETURNS jsonb AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'recipient', n.recipient_id, 'school', n.school_id, 'team', n.team_code,
+                                               'kind', n.kind, 'urgency', n.urgency, 'cap', n.required_capability, 'title', n.title,
+                                               'body', n.body, 'person', n.subject_person_id)
+                            ORDER BY n.published_at, n.id), '[]'::jsonb)
+    FROM notification n WHERE n.subject_kind = 'match' AND n.subject_id = p_match AND n.kind = 'fixture'
+     AND n.title LIKE 'Query cleared · %'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A void appended to the log (a correction reaching it, as the pad's would).
 CREATE OR REPLACE FUNCTION _v182_void(p_match uuid, p_by uuid) RETURNS void AS $$
@@ -21826,6 +21887,7 @@ CREATE OR REPLACE FUNCTION _v183_withdraw_umpire(p_match uuid, p_off boolean) RE
   UPDATE match_official SET withdrawn = p_off WHERE match_id = p_match AND duty = 'umpire'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/183 (section 158) ─────────────────────────────────────────────
+
 
 
 
@@ -27315,6 +27377,16 @@ BEGIN
     -- 'fixture.read' is the capability its notices require of their reader,
     -- as progression_check's. Nobody's to call: db/114's doors and triggers
     -- call it as the owner.
+    -- result_umpire_lapse_notices (db/182, Kameel 3 Dec 2026): asks no
+    -- capability by that name; 'fixture.read' is what the umpire's notice
+    -- requires of its reader. It asks result_confirm_as() as each candidate
+    -- acknowledger with the pad scope lifted (a pad's correction reaches it
+    -- through db/114's lapse trigger) and puts the caller's app.user_id and
+    -- app.scope back, raise or not (§157 (lapse-ump)); it returns only the
+    -- notices' ids to result_lapse(). Nobody's to call: the owner's alone.
+    -- result_query_cleared_notice (db/182, Kameel 3 Dec 2026, K4): asks no
+    -- capability; 'fixture.read' is what an umpire's "query cleared" notice
+    -- requires of its reader. The owner's alone, called by the clear.
     -- result_staff (db/114): asks 'scoring.edit' among the capabilities that
     -- make a reader "staff" for D11's words, and answers false under pad scope
     -- before it asks anything (NOT app_pad_scoped()); nobody's to call.
@@ -27369,7 +27441,7 @@ BEGIN
     -- fixture's two elevens, today or live, every read logged.
     PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,'
                              || 'match_playing_conditions,match_result_readable,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
-                             || 'result_official_notices,result_staff,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
+                             || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
 
@@ -56226,19 +56298,78 @@ $m130$;
   --               one low notice per side; a second → already_official
   --   (lapse)     a correction: provisional again, the acknowledgement gone
   --               with the row, the reopening said to both sides
+  --   (lapse-ump) gap 7 (Kameel, 3 Dec 2026): an umpire's confirmation a
+  --               pad's correction lapses before it was acknowledged tells
+  --               the umpire (fixture.read) and each who may acknowledge it,
+  --               the home director among them (result.confirm), one medium
+  --               fixture notice each, by sides,
+  --               no child, no ball, read by each under RLS and by nobody
+  --               else; the sides hear nothing; the caller's session put
+  --               back; a second correction says nothing more; confirmed and
+  --               lapsed again, the new pair supersedes the old
   --   (coach)     an umpire who coaches Westville's U13C confirms (allowed);
   --               staff read "also coach of …" beside the confirmation and on
   --               the director's list; the public read does not; Hilton's
   --               director (the other side) queries it
+  --   The red-team's calls (Kameel, 3 Dec 2026, "All as recommended"):
+  --   (query-told) K4: a cleared query tells the side that queried — the
+  --               umpire by recipient, a school's holders by school — never
+  --               the note; an official result's query is never cleared by
+  --               its disputant
+  --   (clear-own) K3: a director clears his own query of an umpire's
+  --               confirmation he has not acknowledged
+  --   (window)    K1: nine days after an umpire's confirmation, unacknowledged,
+  --               the umpire may withdraw and the away director query; once
+  --               acknowledged, seven days from the acknowledgement (closed at
+  --               eight, open at one, though confirmed ten days ago)
+  --   (ack-own)   F9: the umpire since made director does not acknowledge his own
+  --   (was)       F8: "was official" only of a row that was, at its acknowledgement
+  --   (paste)     K2: a result finished before the paste is neither Pending nor reminded
+  --   (blocked)   F4: an unsealed innings: provisional with its blocker, not
+  --               Pending, not reminded
+  --   (night)     F2: no reminder before 08:00 or from 20:00
+  --   (coach-dir) F7: a director who coaches the side keeps the line on his own
+  --               confirmation; F10: a scorer does not read it
   --   (pending)   48 hours after its completion, unacknowledged: Pending for
   --               staff, Provisional for a follower and the public, first on
   --               the director's list
-  --   (remind)    the first sweep after it turns pending writes him one
-  --               notice (fixture, medium, by recipient, naming no child);
+  --   (remind)    the first sweep from 08:00 after it turns pending writes him
+  --               one notice (fixture, medium, by recipient, naming no child);
   --               a second sweep that day none; the next day before 08:00
   --               none, at 08:30 one, the last retracted; acknowledged (here
   --               confirmed by him, no umpire on SCRBRD), the next sweep
   --               retracts it and writes none
+  --
+  -- Broken by hand (2 Dec 2026), one db/182 function each, each red for its own reason:
+  --   match_umpire_is() without the assignment's end date          → (is) red: the ended umpire is still F's
+  --   match_umpire_is() not tying the duty to this fixture        → (is) red: a school-wide official appointed to G is F's
+  --   match_confirmable() without result_hand_on_log()            → (who) red: the umpire who scored S answered ok
+  --   result_official_at() without the acknowledgement            → (confirm) red: the public reads the umpire's confirmation as official
+  --   match_result_confirm() saying "official" for the umpire     → (confirm) red: the row carries notices
+  --   match_result_dispute() without the umpire                   → (query) red: the umpire answered not_permitted
+  --   the acknowledgement without the confirmer's test (both)     → (ack) red: the away director acknowledged
+  --   result_ack_refusal() without the standing query             → (query) red: a queried result was acknowledged
+  --   result_lapse() never saying the reopening                   → (lapse) red: no medium "Result reopened"
+  --   result_lapse() not telling the umpire and the director (3 Dec) → (lapse-ump) red: not each told once
+  --   the lapse notices asked under the pad's scope (3 Dec)       → (lapse-ump) red: the director not told
+  --   the lapse not superseding the last one's notices (3 Dec)    → (lapse-ump) red: the first pair stands
+  --   the lapse notices not putting the session back (3 Dec)      → (lapse-ump) red: another session left behind
+  --   the window from the umpire's confirmation (K1)              → (window) red: nine days on the umpire may not withdraw
+  --   Pending / the sweep without the paste mark (K2, each)        → (paste) red: Pending; reminded
+  --   Pending / the sweep without result_actionable() (F4, each)  → (blocked) red: Pending; reminded
+  --   the sweep without its 08:00-20:00 test (F2)                 → (night) red: a 06:00 reminder
+  --   the clear without K3's case                                 → (clear-own) red: cannot_clear_your_own
+  --   the clear without telling the side (K4)                     → (query-told) red: the umpire not told
+  --   was_official_at the last row's confirmation (F8)            → (was) red: not its acknowledgement
+  --   the refusal without the umpire's own (F9)                   → (ack-own) red: the ack_umpire CHECK raises
+  --   the coach line for the umpire alone (F7)                    → (coach-dir) red: no coach line
+  --   the coach line to every staff reader (F10)                  → (coach-dir) red: a scorer reads it
+  --   match_result_confirm() not keeping the coach line           → (coach) red: the record does not say so
+  --   match_official_state() giving the coach line to a follower  → (coach) red: a follower reads it
+  --   result_pending_since() without the 48 hours                 → (confirm) red: F reads Pending at once
+  --   match_official_state() giving Pending to a follower         → (pending) red: a follower reads Pending
+  --   the sweep without its once-a-day test                       → (remind) red: the ledger refuses a second (duplicate key)
+  --   the sweep not taking a reminder back                        → (remind) red: nothing outstanding, the reminder stands
   DECLARE
     y   jsonb := _v182_stage();
     F   uuid := (y->>'F')::uuid;
@@ -56257,7 +56388,9 @@ $m130$;
     CU  uuid := (y->>'coachump')::uuid;
     FOL uuid := (y->>'follower')::uuid;
     D0  timestamptz := (sa_today()::timestamp) AT TIME ZONE 'Africa/Johannesburg';
-    r record; o record; j jsonb; n integer; c1 uuid;
+    K   uuid := (y->>'K')::uuid;
+    B   uuid := (y->>'B')::uuid;
+    r record; o record; j jsonb; n integer; c1 uuid; k1 uuid[]; nr integer; ra uuid;
   BEGIN
     -- (is)
     PERFORM _assert(_v182_is(F, UMP) AND _v182_is(F, UMP2), '§157 (is): the appointed umpires of F are not its umpires');
@@ -56324,6 +56457,15 @@ $m130$;
     PERFORM _as(WDOS);
     SELECT * INTO r FROM match_result_dispute_clear((_v182_row(F)->>'id')::uuid, 'Verify 182: both books say a single');
     PERFORM _assert(r.ok, format('§157 (query): the away director could not clear it: %s', r.reason));
+    -- K4 (Kameel, 3 Dec 2026): the umpire who queried is told it was cleared, by recipient; nothing of the note.
+    j := _v182_cleared(F);
+    PERFORM _assert(jsonb_array_length(j) = 1 AND (j->0->>'recipient')::uuid = UMP2 AND j->0->>'cap' = 'fixture.read'
+                    AND j->0->>'urgency' = 'medium' AND j->0->>'person' IS NULL AND j->0->>'team' IS NULL
+                    AND j->0->>'title' LIKE 'Query cleared · %U13A v %U13A' AND j->0->>'body' NOT LIKE '%single%',
+      format('§157 (query-told): the umpire who queried was not told it was cleared: %s', j));
+    PERFORM _as(UMP2);
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.id = (j->0->>'id')::uuid) = 1,
+      '§157 (query-told): the umpire who queried cannot read that it was cleared');
 
     -- (ack)
     PERFORM _as(WDOS);
@@ -56343,7 +56485,8 @@ $m130$;
     SELECT * INTO o FROM public_match_result(F);
     PERFORM _assert(o.official AND o.official_at = (j->>'acknowledged_at')::timestamptz,
       format('§157 (ack): the public reads %s, %s', o.official, o.official_at));
-    j := _v114_notes(F);
+    -- (the sides' notices: the cleared query's, by recipient to the umpire who queried, is not one)
+    SELECT coalesce(jsonb_agg(x), '[]') INTO j FROM jsonb_array_elements(_v114_notes(F)) x WHERE x->>'recipient' IS NULL;
     PERFORM _assert(jsonb_array_length(j) = 2 AND (SELECT bool_and(x->>'urgency' = 'low' AND x->>'title' LIKE 'Official result · %'
                                                                  AND x->>'person' IS NULL) FROM jsonb_array_elements(j) x),
       format('§157 (ack): the sides were told %s', j));
@@ -56361,6 +56504,84 @@ $m130$;
                     AND (SELECT count(*) FROM jsonb_array_elements(j) x WHERE x->>'urgency' = 'medium'
                            AND x->>'title' LIKE 'Result reopened · %') = 2,
       format('§157 (lapse): the reopening was not said: %s', j));
+    PERFORM _as(HDOS);
+    PERFORM _assert((SELECT x.was_official_at FROM match_official_state(F) x) = (_v182_row(F)->>'acknowledged_at')::timestamptz,
+      format('§157 (was): an acknowledged umpire''s row reads "was official" at %s, not its acknowledgement',
+             (SELECT x.was_official_at FROM match_official_state(F) x)));
+    PERFORM _assert(jsonb_array_length(_v182_lapse_told(F)) = 0 AND _v182_lapse_kept(F) = '{}',
+      format('§157 (lapse): an acknowledged result''s lapse told the umpire as if unacknowledged: %s', _v182_lapse_told(F)));
+
+    -- (lapse-ump) Kameel, 3 Dec 2026, gap 7: G's umpire confirms; a pad's
+    -- correction lapses it before anyone acknowledged it.
+    PERFORM _as(OTHER);
+    SELECT * INTO r FROM match_result_confirm(G);
+    PERFORM _assert(r.ok AND _v182_row(G)->>'confirmed_as' = 'umpire',
+      format('§157 (lapse-ump): G''s umpire could not confirm it: %s', r.reason));
+    PERFORM _as(UMP2);
+    PERFORM set_config('app.scope', 'pad', true);
+    PERFORM set_config('app.match_id', G::text, true);
+    PERFORM _v182_void(G, SC2);
+    PERFORM _assert(current_setting('app.user_id', true) = UMP2::text AND current_setting('app.scope', true) = 'pad',
+      format('§157 (lapse-ump): the lapse left another session behind: %s / %s',
+             current_setting('app.user_id', true), current_setting('app.scope', true)));
+    PERFORM set_config('app.scope', '', true);
+    PERFORM set_config('app.match_id', '', true);
+    -- The umpire, and each who may acknowledge a Hilton friendly (its director
+    -- of sport, and the database's own Hilton holders of result.confirm): one each.
+    j := _v182_lapse_told(G);
+    n := jsonb_array_length(j);
+    PERFORM _assert(_v182_row(G)->>'lapsed_reason' = 'correction' AND n >= 2
+                    AND (SELECT count(DISTINCT x->>'recipient') FROM jsonb_array_elements(j) x) = n
+                    AND (SELECT count(*) FROM jsonb_array_elements(j) x WHERE x->>'cap' = 'fixture.read') = 1
+                    AND (SELECT count(*) FROM jsonb_array_elements(j) x
+                          WHERE (x->>'recipient')::uuid = OTHER AND x->>'cap' = 'fixture.read') = 1
+                    AND (SELECT count(*) FROM jsonb_array_elements(j) x
+                          WHERE (x->>'recipient')::uuid = HDOS AND x->>'cap' = 'result.confirm') = 1
+                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j) x
+                                     WHERE (x->>'recipient')::uuid IN (WDOS, UMP, UMP2, SC2, FOL)
+                                        OR (x->>'cap' = 'result.confirm' AND (x->>'school')::uuid <> '11111111-1111-1111-1111-111111111111'))
+                    AND (SELECT bool_and(coalesce(x->>'kind' = 'fixture' AND x->>'urgency' = 'medium' AND x->>'team' IS NULL
+                                         AND x->>'person' IS NULL AND x->>'retracted' IS NULL
+                                         AND (x->>'names_a_child')::boolean = false
+                                         AND x->>'title' LIKE 'Umpire''s confirmation lapsed · %U13D v %U13D'
+                                         AND x->>'body' LIKE '%U13D v %U13D (%) lapsed before it was acknowledged: the scorecard was corrected at %'
+                                         AND x->>'body' NOT ILIKE '%ball%', false))
+                           FROM jsonb_array_elements(j) x)
+                    AND _v182_lapse_kept(G) = (SELECT array_agg((x->>'id')::uuid ORDER BY (x->>'id')::uuid) FROM jsonb_array_elements(j) x),
+      format('§157 (lapse-ump): the umpire and the director were not each told once: %s', j));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM jsonb_array_elements(_v114_notes(G)) x WHERE x->>'recipient' IS NULL),
+      format('§157 (lapse-ump): the sides were told of a result never said to be official: %s', _v114_notes(G)));
+    k1 := _v182_lapse_kept(G);
+    PERFORM _as(HDOS);
+    PERFORM _assert((SELECT x.was_official_at FROM match_official_state(G) x) IS NULL,
+      format('§157 (was): staff read "was official" of an umpire''s confirmation nobody acknowledged: %s',
+             (SELECT x.was_official_at FROM match_official_state(G) x)));
+    -- Each reads his own, under RLS; the away director and a follower read neither.
+    FOREACH c1 IN ARRAY ARRAY[OTHER, HDOS, WDOS, FOL] LOOP
+      PERFORM _as(c1);
+      SELECT count(*) INTO nr FROM notification x WHERE x.id = ANY (_v182_lapse_kept(G));
+      PERFORM _assert(nr = CASE WHEN c1 IN (OTHER, HDOS) THEN 1 ELSE 0 END,
+        format('§157 (lapse-ump): %s reads %s of the lapse notices', c1, nr));
+    END LOOP;
+    -- Once per lapse: a second correction, with nothing standing, says nothing more.
+    PERFORM _v182_void(G, SC2);
+    PERFORM _assert(jsonb_array_length(_v182_lapse_told(G)) = n,
+      format('§157 (lapse-ump): a second correction told them again: %s', _v182_lapse_told(G)));
+    -- Confirmed again (a decision recorded, the void having unsealed the log)
+    -- and lapsed again: the new notices, the old ones superseded saying nothing.
+    PERFORM _v182_decide(G, HDOS);
+    PERFORM _assert(jsonb_array_length(_v182_lapse_told(G)) = n,
+      format('§157 (lapse-ump): a decision with nothing standing told them again: %s', _v182_lapse_told(G)));
+    PERFORM _as(OTHER);
+    SELECT * INTO r FROM match_result_confirm(G);
+    PERFORM _assert(r.ok, format('§157 (lapse-ump): G''s umpire could not confirm it again: %s', r.reason));
+    PERFORM _v182_void(G, SC2);
+    j := _v182_lapse_told(G);
+    PERFORM _assert(jsonb_array_length(j) = 2 * n AND cardinality(_v182_lapse_kept(G)) = 2 * n
+                    AND jsonb_array_length(_v114_notes(G)) = 2 * n
+                    AND (SELECT bool_and(CASE WHEN (x->>'id')::uuid = ANY (k1) THEN x->>'retracted' IS NOT DISTINCT FROM 'superseded'
+                                              ELSE x->>'retracted' IS NULL END) FROM jsonb_array_elements(j) x),
+      format('§157 (lapse-ump): the second lapse did not supersede the first''s notices: %s', j));
 
     -- (coach)
     PERFORM _assert(_v182_also(C, CU) LIKE 'also coach of %U13C' AND _v182_also(F, UMP) IS NULL,
@@ -56383,6 +56604,65 @@ $m130$;
     SELECT * INTO r FROM match_result_dispute(C, 'Verify 182: our umpire coaches their side');
     PERFORM _assert(r.ok, format('§157 (coach): the other side''s director could not query it: %s', r.reason));
 
+    -- (clear-own) K3 (Kameel, 3 Dec 2026): he may clear his own query of an
+    -- umpire's confirmation he has not acknowledged; nobody is told (he cleared it).
+    SELECT * INTO o FROM match_official_state(C);
+    PERFORM _assert(o.state = 'under_review' AND o.can_clear, format('§157 (clear-own): the director reads %s', row_to_json(o)));
+    SELECT * INTO r FROM match_result_dispute_clear((_v182_row(C)->>'id')::uuid, 'Verify 182: the umpire explained it');
+    PERFORM _assert(r.ok AND (SELECT x.state FROM match_official_state(C) x) = 'provisional'
+                    AND jsonb_array_length(_v182_cleared(C)) = 0,
+      format('§157 (clear-own): he could not clear his own query: %s %s', r.reason, _v182_cleared(C)));
+
+    -- (window) K1: the other side's days run from the acknowledgement.
+    PERFORM _as(UMP);
+    SELECT * INTO r FROM match_result_confirm(K);
+    PERFORM _assert(r.ok, format('§157 (window): K''s umpire could not confirm it: %s', r.reason));
+    PERFORM _v182_shift((_v182_row(K)->>'id')::uuid, interval '9 days');
+    SELECT * INTO o FROM match_official_state(K);
+    PERFORM _assert(o.can_withdraw AND o.window_closes_at IS NULL,
+      format('§157 (window): nine days on, unacknowledged, the umpire may not withdraw it: %s', row_to_json(o)));
+    PERFORM _as(WDOS);
+    SELECT * INTO o FROM match_official_state(K);
+    PERFORM _assert(o.can_dispute AND o.window_closes_at IS NULL,
+      format('§157 (window): nine days on, unacknowledged, the away director may not query it: %s', row_to_json(o)));
+    -- (ack-own) F9: the umpire, since made Hilton's director, does not acknowledge his own.
+    ra := _v182_role(UMP, 'directorofsport', '11111111-1111-1111-1111-111111111111', NULL);
+    PERFORM _as(UMP);
+    SELECT * INTO r FROM match_result_acknowledge(K);
+    PERFORM _assert(r.ok = false AND r.reason = 'cannot_acknowledge_your_own',
+      format('§157 (ack-own): the umpire made director acknowledged his own: %s', r.reason));
+    PERFORM _v182_role_end(ra);
+    PERFORM _as(HDOS);
+    SELECT * INTO r FROM match_result_acknowledge(K);
+    PERFORM _assert(r.ok, format('§157 (window): the director could not acknowledge K: %s', r.reason));
+    -- Acknowledged eight days ago: closed. A day ago: open, seven days from the acknowledgement.
+    PERFORM _v182_shift((_v182_row(K)->>'id')::uuid, interval '8 days');
+    PERFORM _as(WDOS);
+    SELECT * INTO r FROM match_result_dispute(K, 'Verify 182: too late for this one');
+    PERFORM _assert(r.reason = 'window_closed', format('§157 (window): a query eight days after the acknowledgement answered %s', r.reason));
+    PERFORM _v182_shift((_v182_row(K)->>'id')::uuid, interval '-7 days');
+    SELECT * INTO o FROM match_official_state(K);
+    PERFORM _assert(o.window_closes_at = (_v182_row(K)->>'acknowledged_at')::timestamptz + interval '7 days',
+      format('§157 (window): the window does not close seven days after the acknowledgement: %s / %s', row_to_json(o), _v182_row(K)));
+    SELECT * INTO r FROM match_result_dispute(K, 'Verify 182: the last over was miscounted');
+    PERFORM _assert(r.ok, format('§157 (window): acknowledged a day ago, confirmed ten, the away director could not query: %s', r.reason));
+    -- (query-told) K4: an official result's query is never cleared by its disputant; cleared by Hilton, Westville is told.
+    SELECT * INTO r FROM match_result_dispute_clear((_v182_row(K)->>'id')::uuid, 'Verify 182: withdrawn after all');
+    PERFORM _assert(r.reason = 'cannot_clear_your_own', format('§157 (clear-own): the away director cleared his own query of an official result: %s', r.reason));
+    PERFORM _as(HDOS);
+    SELECT * INTO r FROM match_result_dispute_clear((_v182_row(K)->>'id')::uuid, 'Verify 182: both books agree on it');
+    j := _v182_cleared(K);
+    PERFORM _assert(r.ok AND jsonb_array_length(j) = 1 AND j->0->>'recipient' IS NULL
+                    AND (j->0->>'school')::uuid = '22222222-2222-2222-2222-222222222222' AND j->0->>'cap' = 'result.confirm'
+                    AND j->0->>'team' IS NULL AND j->0->>'title' LIKE 'Query cleared · %U13F v %U13F'
+                    AND j->0->>'body' NOT LIKE '%agree%',
+      format('§157 (query-told): Westville was not told its query was cleared: %s %s', r.reason, j));
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.id = (j->0->>'id')::uuid) = 0,
+      '§157 (query-told): Hilton reads Westville''s notice');
+    PERFORM _as(WDOS);
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.id = (j->0->>'id')::uuid) = 1,
+      '§157 (query-told): Westville''s director cannot read that its query was cleared');
+
     -- (pending)
     PERFORM _v182_finished(P, D0 - interval '49 hours');
     PERFORM _as(HDOS);
@@ -56402,30 +56682,60 @@ $m130$;
     PERFORM _as(WDOS);
     PERFORM _assert((SELECT x.state FROM match_official_state(F) x) = 'provisional',
       '§157 (pending): a result corrected minutes ago reads Pending');
+    -- (paste) K2: S finished before db/182 was pasted: never Pending.
+    PERFORM _v182_before_paste(S, D0 - interval '49 hours');
+    PERFORM _as(HDOS);
+    SELECT * INTO o FROM match_official_state(S);
+    PERFORM _assert(o.state = 'provisional' AND o.pending_since IS NULL,
+      format('§157 (paste): a result finished before the paste reads %s', row_to_json(o)));
+    -- (blocked) F4: B's chase never sealed: provisional with its blocker, not Pending.
+    PERFORM _v182_finished(B, D0 - interval '49 hours');
+    SELECT * INTO o FROM match_official_state(B);
+    PERFORM _assert(o.state = 'provisional' AND o.pending_since IS NULL AND o.blocked_by = 'innings_unsealed',
+      format('§157 (blocked): a result the director cannot act on reads %s', row_to_json(o)));
 
     -- (remind)
     PERFORM set_config('app.user_id', '', true);
+    -- F2: never in the night: 06:00 and 21:00 write nothing; 08:30 writes.
     PERFORM _v182_remind(D0 + interval '6 hours');
+    PERFORM _v182_remind(D0 - interval '3 hours');
+    PERFORM _assert(jsonb_array_length(_v182_reminders(HDOS)) = 0,
+      format('§157 (night): a reminder was written outside 08:00 to 20:00: %s', _v182_reminders(HDOS)));
+    PERFORM _v182_remind(D0 + interval '8 hours 30 minutes');
     j := _v182_reminders(HDOS);
     PERFORM _assert(jsonb_array_length(j) = 1 AND j->0->>'kind' = 'fixture' AND j->0->>'urgency' = 'medium'
                     AND j->0->>'cap' = 'result.confirm' AND j->0->>'title' ~ '^Results to confirm · [0-9]+ outstanding$'
                     AND j->0->>'body' LIKE '%U13E v %U13E (%' AND j->0->>'body' NOT LIKE '%U13A%'
                     AND (j->0->>'names_a_child')::boolean = false AND j->0->>'person' IS NULL,
       format('§157 (remind): the first sweep wrote %s', j));
+    PERFORM _assert(j->0->>'body' NOT LIKE '%U13B%', format('§157 (paste): a result finished before the paste was reminded: %s', j));
+    PERFORM _assert(j->0->>'body' NOT LIKE '%U14A%', format('§157 (blocked): a result the director cannot act on was reminded: %s', j));
     PERFORM _assert(jsonb_array_length(_v182_reminders(WDOS)) = 0 AND jsonb_array_length(_v182_reminders(UMP)) = 0,
       '§157 (remind): the away director or the umpire was reminded of a home friendly');
     PERFORM _assert(current_setting('app.user_id', true) IS NOT DISTINCT FROM '', '§157 (remind): the sweep left a session behind');
-    PERFORM _v182_remind(D0 + interval '7 hours');
+    PERFORM _v182_remind(D0 + interval '9 hours');
+    PERFORM _v182_remind(D0 + interval '20 hours 30 minutes');
     PERFORM _v182_remind(D0 + interval '1 day 7 hours');
     PERFORM _assert(jsonb_array_length(_v182_reminders(HDOS)) = 1, format('§157 (remind): more than one a day, or before 08:00: %s', _v182_reminders(HDOS)));
     PERFORM _v182_remind(D0 + interval '1 day 8 hours 30 minutes');
+    PERFORM _v182_remind(D0 + interval '1 day 8 hours 45 minutes');
     j := _v182_reminders(HDOS);
     PERFORM _assert(jsonb_array_length(j) = 2 AND j->0->>'retracted' = 'superseded' AND j->1->>'retracted' IS NULL,
       format('§157 (remind): the next morning''s reminder: %s', j));
+    -- (coach-dir) F7: Hilton's director, who also coaches the U13E, confirms P himself: the line is kept.
+    ra := _v182_role(HDOS, 'coach', '11111111-1111-1111-1111-111111111111', 'U13E');
     PERFORM _as(HDOS);
     SELECT * INTO r FROM match_result_confirm(P);
     PERFORM _assert(r.ok AND (SELECT x.state FROM match_official_state(P) x) = 'official',
       format('§157 (remind): with no umpire on SCRBRD the director''s confirm is not official at once: %s', r.reason));
+    PERFORM _assert(_v182_row(P)->>'umpire_also' LIKE 'also coach of %U13E'
+                    AND (SELECT x.umpire_also FROM match_official_state(P) x) LIKE 'also coach of %U13E',
+      format('§157 (coach-dir): the director who coaches the side confirmed with no coach line: %s', _v182_row(P)));
+    -- F10: a scorer is staff, and does not read it.
+    PERFORM _as(SC2);
+    SELECT * INTO o FROM match_official_state(P);
+    PERFORM _assert(o.staff AND o.umpire_also IS NULL, format('§157 (coach-dir): a scorer reads the coach line: %s', row_to_json(o)));
+    PERFORM _v182_role_end(ra);
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v182_remind(D0 + interval '1 day 9 hours');
     j := _v182_reminders(HDOS);
@@ -56436,7 +56746,6 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/182 (section 157) ─────────────────────────────────────────
-  PERFORM set_config('app.user_id', '', true);
   PERFORM set_config('app.user_id', '', true);
 
   RAISE NOTICE '%', pg_temp._v_section('§158 The check book: two scorers, two books');

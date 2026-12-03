@@ -161,5 +161,20 @@ group("The umpire confirms, the director acknowledges (Kameel, 2 Dec 2026; db/18
   ok("...a result within its 48 hours is not pending", r.rows[1].fact === "Result to confirm · Hilton College U15B v Westville Boys' High U15B" && r.rows[1].deadline === null);
 }
 
+group("The red-team's calls (Kameel, 3 Dec 2026, \"All as recommended\"; db/182)");
+{
+  // F4: where a blocker stands the words say it, never Pending.
+  const held = st({ state: "pending", blockedBy: "innings_unsealed" });
+  ok("F4: a blocker's words, not Pending", held?.kind === "provisional" && held.why === "an innings is not sealed by the scorer", JSON.stringify(held));
+  const umpHeld = st({ state: "provisional", umpireConfirmedAt: AT, blockedBy: "amendment_pending" });
+  ok("F4: the umpire's confirmation with a correction awaiting approval says so",
+     umpHeld?.why === "confirmed by the umpire, 20:15, 11 Oct · a correction is awaiting approval", JSON.stringify(umpHeld));
+  // F7: a director who coaches a side confirms; staff read what else he is.
+  ok("F7: the director's own confirmation carries his coach line",
+     /^confirmed by .+ \(also coach of Hilton College 1st XI\), 20:15, 11 Oct$/.test(
+       st({ state: "official", confirmedAs: "home_school", confirmedAt: AT, umpireAlso: "also coach of Hilton College 1st XI" })?.why ?? ""),
+     JSON.stringify(st({ state: "official", confirmedAs: "home_school", confirmedAt: AT, umpireAlso: "also coach of Hilton College 1st XI" })));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

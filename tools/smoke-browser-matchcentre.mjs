@@ -1489,7 +1489,13 @@ try {
   await q(`insert into role_assignment (person_id, role, school_id, fixture_id) select $1, 'official', m.school_id, m.id from match m where m.id = $2`, [NDLOVU, fx.live]);
   await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) select m.id, m.school_id, 'umpire', 'E Ndlovu', $1 from match m where m.id = $2`, [NDLOVU, fx.live]);
   const um = await open();
-  ok("the umpire signs in", await signIn(um.page, "e.ndlovu@example.invalid"));
+  // He is not on the sign-in screen's list of seeded people: his address is typed (as smoke-browser-discipline does).
+  await click(um.page, /Get Started|Log In/, 5000);
+  await um.page.waitForTimeout(500);
+  if (!(await click(um.page, /e\.ndlovu@example\.invalid/, 3000))) await um.page.fill("#login-email", "e.ndlovu@example.invalid");
+  await click(um.page, /^Sign In$/, 5000);
+  await afterReads(um.page, 2000);
+  ok("the umpire signs in", (await um.page.locator('[data-testid="os-main"]').count()) > 0);
   ok("the decided fixture opens", await openMatch(um.page, fx.live));
   ok("he is offered Confirm result", await until(um.page, () => !!document.querySelector('[data-testid="mc-official-confirm"]'), 20000));
   const umBox = await tid(um.page, "mc-official-confirm").boundingBox();

@@ -136,11 +136,17 @@ export function officialWords(o, names = {}, now = Date.now(), fixture = {}) {
       return { kind: "official", why: [`confirmed by ${umpire}`, `acknowledged ${t(o.acknowledgedAt ?? o.confirmedAt)}`].filter(Boolean).join(", ") };
     }
     const who = ROLE_WORDS[/** @type {keyof typeof ROLE_WORDS} */ (o.confirmedAs)] ?? null;
-    return { kind: "official", why: [who ? `confirmed by ${who}` : "confirmed", t(o.confirmedAt)].filter(Boolean).join(", ") };
+    // db/182 (Kameel, 3 Dec 2026, F7): a director who coaches a side says so too.
+    const also = o.umpireAlso ? ` (${o.umpireAlso})` : "";
+    return { kind: "official", why: [who ? `confirmed by ${who}${also}` : "confirmed", t(o.confirmedAt)].filter(Boolean).join(", ") };
   }
   // db/182: Pending is staff's alone (the server never gives it to anyone else).
+  // A blocker's words, where one stands (F4, Kameel 3 Dec 2026: the server
+  // never says Pending then; the words say what it waits on instead).
+  const waits = BLOCK_WORDS[/** @type {keyof typeof BLOCK_WORDS} */ (o.blockedBy)];
   if (o.state === "pending" && o.staff) {
     const ump = o.umpireConfirmedAt ? `confirmed by ${umpire}, ${t(o.umpireConfirmedAt)} · ` : "";
+    if (waits) return { kind: "provisional", why: `${ump}${waits}` };
     return { kind: "pending", why: `${ump}${PENDING_WORDS[acker]}` };
   }
   if (o.state === "under_review" && o.staff) {
@@ -157,13 +163,12 @@ export function officialWords(o, names = {}, now = Date.now(), fixture = {}) {
   if (!o.staff) return { kind: "provisional", why: o.lapsedAt ? `corrected ${t(o.lapsedAt)}` : null };
   // db/182: the umpire has confirmed it; it waits on the director's acknowledgement.
   if (o.umpireConfirmedAt) {
-    return { kind: "provisional", why: `confirmed by ${umpire}, ${t(o.umpireConfirmedAt)} · ${ACK_WORDS[acker]}` };
+    return { kind: "provisional", why: `confirmed by ${umpire}, ${t(o.umpireConfirmedAt)} · ${waits ?? ACK_WORDS[acker]}` };
   }
   if (reopened && o.wasOfficialAt) {
     const how = o.lapsedAt ? REOPENED_BY[/** @type {keyof typeof REOPENED_BY} */ (o.lapsedReason)] ?? "reopened" : "the confirmation was withdrawn";
     return { kind: "provisional", why: `was official ${t(o.wasOfficialAt)} · ${how} ${t(reopened)} · needs confirming again` };
   }
-  const waits = BLOCK_WORDS[/** @type {keyof typeof BLOCK_WORDS} */ (o.blockedBy)];
   // Finished, nothing in the way, and confirmed by nobody yet: say who it waits on, not "Provisional".
   if (!waits && fixture.finished) {
     return { kind: "provisional", why: null, words: WAITING_WORDS[o.may?.confirm === true ? "yours" : fixture.competition ? "organiser" : "director"] };

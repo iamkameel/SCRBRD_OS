@@ -3316,15 +3316,38 @@ decision of 2 Dec 2026 on who confirms a result (OFFICIAL_RESULT.md, "Decided
   (stamped by trigger; backfilled at the paste from the finish on the scoring
   audit, else the last ball, else the start). A result finished 48 hours ago,
   not official and not under review, reads **Pending** to staff; the public
-  keeps Provisional. **At the paste, every finished result of the last 180
-  days that is not official is Pending at once**, and each director is
-  reminded of them at the API's first sweep.
+  keeps Provisional. **Results finished before the paste never turn Pending
+  and are never reminded** (Kameel, 3 Dec 2026, the red-team's K2): the
+  backfill marks them, and they stay on the director's list as "Result to
+  confirm". The 48 hours count only for matches finished after the paste.
+  Pending and the reminder count only results the director can act on now:
+  where an innings is unsealed, a correction awaits approval or a ball is
+  held, staff read that instead.
 - **The reminder.** `result_ack_reminders()`, called by the API at boot and
   hourly (`services/api/notify/result-ack-sweep.mjs`): one `fixture` notice
   (medium, by recipient) per acknowledger with results outstanding, at the
-  first sweep after one turns pending and then at the first sweep at or after
-  08:00 Johannesburg each day, never two in a day, naming fixtures by their
+  first sweep of the day **from 08:00 to 20:00 Johannesburg only** (never in
+  the night, never at a boot outside those hours), never two in a day, naming fixtures by their
   sides and date and no child; taken back when none is outstanding.
+- **An unacknowledged confirmation that lapses** (Kameel, 3 Dec 2026, "All as
+  recommended"). A correction (or a decision, or a status change) that lapses
+  an umpire's confirmation before anyone acknowledged it tells the umpire and
+  each person who may acknowledge it: one `fixture` notice each (medium, by
+  recipient, the fixture by its sides, no child, no ball), once per lapse,
+  kept on the row (`lapse_notice_ids`); a later lapse on the match retracts
+  them `superseded`. The sides hear nothing: it was never official.
+- **The red-team's calls** (Kameel, 3 Dec 2026, "All as recommended"). The
+  other side's 7 days to query run from the acknowledgement; while the
+  umpire's confirmation waits, a query and his withdrawal stay open
+  (`result_window_closes()`). A director may clear his own query of an
+  umpire's confirmation he has not acknowledged. One query per confirmation
+  stays; the side whose query is cleared is told (a `fixture` notice, sides
+  only). A director who coaches a side keeps the coach line on his own
+  confirmation; scorers do not read it. `service_role` is revoked beside
+  `anon` and `authenticated`.
+- **Before Saturday** (the red-team's F14): each pilot school needs two
+  `result.confirm` holders (director of sport and principal), so a director
+  whose hand is on a scorecard leaves somebody to acknowledge it.
 
 Its proof is db/99 §157; its walks are `smoke-official` (groups G and H) and
 the Match Centre browser walk (its db/182 group); its unit suites are
@@ -3340,14 +3363,15 @@ To paste:
   `lock_timeout`; a paste that timed out is simply run again). No existing
   confirmation changes meaning: none is an umpire's.
 - **Before the API deploys.** `services/api/expected-migrations.json` lists
-  182, and the API refuses to start on a database without it. db/180 and
-  db/181 are on other branches; this file needs neither.
+  182, and the API refuses to start on a database without it. db/180 (on
+  main) is pasted before it; db/181 is on another branch. This file needs
+  neither.
 - It can be pasted again: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT
   EXISTS`, each CHECK dropped and made again, `CREATE OR REPLACE`, the two
   reads dropped and made again with their grants, the backfill `ON CONFLICT DO
   NOTHING`.
 
-Hash: `sha256 HASH182`.
+Hash: `sha256 dc44629e16292941004ab4f21b981bdf8c2d2fd4fbdb80176e51df20f222f2e8`.
 <!-- ── end db/182 ── -->
 
 <!-- ── db/183: the check book ── -->

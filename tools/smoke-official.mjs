@@ -348,7 +348,9 @@ try {
      g3.body?.state === "provisional" && g3.body.confirmedAs === "umpire" && !!g3.body.umpireConfirmedAt
      && g3.body.may?.acknowledge === true && g3.body.may?.dispute === true && g3.body.confirmRefusal === "already_confirmed", show(g3));
   const g4 = await api(`/api/public/matches/${G}`);
-  ok("the public page: not official yet, and no word of an umpire", g4.body?.match?.result?.official === false && !/umpire/i.test(g4.text), show(g4));
+  // (The umpire's name may be on the page: the officials of a fixture are public adults. Who confirmed is not.)
+  ok("the public page: not official yet, and nothing of who confirmed it", g4.body?.match?.result?.official === false
+     && !/confirmedAs|umpireConfirmed|confirmed by|also coach/i.test(g4.text), show(g4));
   ok("...and nothing said to the sides yet", (await notes(G)).length === 0, JSON.stringify(await notes(G)));
   const g5 = await post(`/api/matches/${G}/acknowledge`, wesDos);
   const g6 = await post(`/api/matches/${G}/acknowledge`, umpire);
