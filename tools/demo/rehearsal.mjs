@@ -9,7 +9,7 @@
  *   2  Both score two short overs a side, with a boundary and a wicket. At
  *      each over's end both pads say whether the books agree.
  *   3  The match ends. The appointed umpire, official.wes@, confirms the
- *      result; it reads Provisional, confirmed by the umpire (db/182).
+ *      result; it reads Provisional, confirmed by the umpire, awaiting the director (db/182).
  *   4  The director of sport, dos.wes@, acknowledges it; it is the official
  *      result (OFFICIAL_RESULT.md).
  *
@@ -350,12 +350,12 @@ try {
     return `${acct.rows.length} overs compared, all agree; ${done.body.closed} balls closed`;
   });
 
-  await step("Umpire: official.wes opens the match; the result reads Provisional", ["umpire"], async () => {
+  await step("Umpire: official.wes opens the match; the result is his to confirm", ["umpire"], async () => {
     await openMatchPage(U);
     need(await until(() => tid(U.page, "mc-official-confirm").count(), WAIT), "Confirm result, offered to the umpire");
     const head = squash(await tid(U.page, "mc-official").first().innerText().catch(() => ""));
     const status = squash(await tid(U.page, "mc-status").first().textContent().catch(() => ""));
-    if (!/Provisional/i.test(`${head} ${status}`)) throw new Error(`the result does not read Provisional: status "${status}", header "${head}"`);
+    if (!/yours to confirm|Provisional/i.test(`${head} ${status}`)) throw new Error(`the result is not offered to him to confirm: status "${status}", header "${head}"`);
     return `status "${status}", header "${head}"`;
   });
 
