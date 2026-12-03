@@ -7,7 +7,7 @@ import { useLive } from "../lib/live.js";
 import { schoolsWhere } from "../lib/session.js";
 import { Icon } from "../ui/icons.jsx";
 import {
-  REASON_MIN, earliestUntil, grantInForce, grantLine, sheetAction, sheetIntro, sheetProblem, sheetRequest, sheetTitle, switchRefusal,
+  REASON_MIN, earliestUntil, reasonReaders, grantInForce, grantLine, sheetAction, sheetIntro, sheetProblem, sheetRequest, sheetTitle, switchRefusal,
 } from "./moduleSwitch.js";
 
 // ══════════════════════════════════════════════════════
@@ -361,6 +361,10 @@ function SwitchSheet({ act, row, schoolId, schoolName, onClose, onDone }) {
         <Input label={`Why (${REASON_MIN} characters or more)`} value={reason} onChange={setReason}
           placeholder={isGrant ? "Included in their plan for 2027" : "Say what changed"}
           data-testid="switch-reason"/>
+        <div data-testid="switch-reason-readers"
+          style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, margin: "-8px 0 14px", lineHeight: 1.5 }}>
+          {reasonReaders(act)}
+        </div>
 
         {said && (
           <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: D.roseText, marginBottom: "14px" }}>

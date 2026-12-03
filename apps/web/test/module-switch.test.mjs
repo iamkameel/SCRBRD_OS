@@ -17,11 +17,12 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  REASON_MIN, SWITCH_WORDS, dayWords, earliestUntil, grantInForce, grantLine, reasonProblem, saToday,
+  REASON_MIN, REASON_READERS, SWITCH_WORDS, dayWords, earliestUntil, grantInForce, grantLine, reasonProblem, reasonReaders, saToday,
   sheetAction, sheetIntro, sheetProblem, sheetRequest, sheetTitle, switchRefusal, untilProblem,
 } from "../src/views/moduleSwitch.js";
 import { SwitchSheet } from "../src/views/ModulesView.jsx";
-import { FEATURE_REFUSALS, REASON_MIN as ROUTE_REASON_MIN, untilOf } from "../../../services/api/write/scouting-api.mjs";
+import { FEATURE_REFUSALS, REASON_MIN as ROUTE_REASON_MIN, reasonLetters, untilOf } from "../../../services/api/write/scouting-api.mjs";
+import { readFileSync } from "node:fs";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
@@ -117,6 +118,30 @@ group("Drawn: the sheets");
                                                    onClose: () => {}, onDone: () => {} }));
   ok("the revoke sheet asks no end date", !rv.includes("Ends on a date") && rv.includes("Revoke Scouting at Hilton College"));
   ok("...and asks why", rv.includes("Why (10 characters or more)"));
+}
+
+group("db/181: a reason counts its letters, says who reads it, and is never the last one's");
+{
+  ok("ten tabs are no reason", reasonProblem("\t".repeat(12)) === SWITCH_WORDS.reason_required);
+  ok("...nor ten zero-width spaces", reasonProblem("\u200B".repeat(12)) === SWITCH_WORDS.reason_required);
+  ok("...nor a non-breaking run around nine letters", reasonProblem("\u00A0\u00A0nine let\u00A0\u00A0") === SWITCH_WORDS.reason_required);
+  ok("ten letters between tabs will do", reasonProblem("\tTen letters\t") === null);
+  ok("the route counts the same way", reasonLetters("\u200B\u200B\u200B0123456789\uFEFF") === 10 && reasonLetters("\t\n \u00A0") === 0);
+  ok("a flag's reason is the platform's alone", reasonReaders("default_on") === REASON_READERS.flag
+     && reasonReaders("default_off") === REASON_READERS.flag && /Only the platform/.test(REASON_READERS.flag));
+  ok("a grant's or a revoke's note is the school's auditor's, never the school's screen",
+     reasonReaders("grant") === REASON_READERS.grant && reasonReaders("revoke") === REASON_READERS.grant
+     && /school's auditor can read this/.test(REASON_READERS.grant) && /not shown on the school's screen/.test(REASON_READERS.grant));
+  ok("the same reason twice has words of its own", /Say why again/.test(FEATURE_REFUSALS.reason_same_as_last?.[1] ?? ""));
+  const row = { key: "scouting", label: "Scouting" };
+  const g = renderToStaticMarkup(h(SwitchSheet, { act: "grant", row, schoolId: "s1", schoolName: "Hilton College", onClose: () => {}, onDone: () => {} }));
+  ok("the grant sheet says who reads its reason", g.includes("The school&#x27;s auditor can read this") || g.includes("The school's auditor can read this"));
+  const read = readFileSync(new URL("../../../services/api/read/read-api.mjs", import.meta.url), "utf8");
+  const ms = read.slice(read.indexOf("module_settings: {"), read.indexOf("module_settings: {") + 1500);
+  ok("the Modules read returns a flag's reason to the platform alone",
+     /case when app_holds\('platform\.feature\.manage'\) then f\.reason end as reason/.test(ms) && !/f\.locked, f\.reason/.test(ms));
+  ok("...and a grant's note to the platform alone",
+     /case when app_holds\('platform\.feature\.manage'\) then g\.note end as grant_note/.test(ms) && !/g\.note as grant_note/.test(ms));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

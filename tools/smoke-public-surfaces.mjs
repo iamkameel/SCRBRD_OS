@@ -63,7 +63,8 @@ async function names(/** @type {string} */ match) {
            by: Object.fromEntries(rows.map((r) => [r.player_id, nameFor(r, r.served_on)])) };
 }
 const switchOn = (/** @type {boolean} */ on) =>
-  q(`update feature_flag set enabled = $1, changed_by = $2, changed_at = now(), reason = reason
+  q(`update feature_flag set enabled = $1, changed_by = $2, changed_at = now(),
+      reason = 'smoke-public-surfaces: ' || case when $1 then 'on' else 'off' end || ' at ' || clock_timestamp()::text
       where key = 'public_name_surfaces'`, [on, on ? OFFICE : null]);
 
 /** A boy of 14 at Hilton's U16B, and a guardian with one verified link to him, made long ago. */

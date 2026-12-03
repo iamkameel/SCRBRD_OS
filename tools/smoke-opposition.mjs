@@ -150,7 +150,7 @@ try {
     ok("...and so does the function underneath", f.ok && f.rows[0]?.reason === "feature_off");
     ok("a school cannot switch it on for itself",
        [403, 401].includes((await api("/api/admin/features/opposition", { method: "POST",
-         token: await login("registrar@example.invalid"), body: { enabled: true, reason: "we want it" } })).status));
+         token: await login("registrar@example.invalid"), body: { enabled: true, reason: "we would like it switched on" } })).status));
     ok("the platform can", (await api("/api/admin/features/opposition", { method: "POST", token: platform,
          body: { enabled: true, reason: "Pilot: Hilton and Westville, window rule walked through" } })).status === 200);
   }

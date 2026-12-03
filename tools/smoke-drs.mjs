@@ -261,7 +261,7 @@ try {
        && (await reviews(m2, wesAdmin))[0]?.outcome === "upheld");
   // The reader's side: DRS on at Hilton, hidden by Westville for itself.
   ok("Westville hiding DRS for itself: its reader is refused (403)",
-     (await suppress("drs_review", wesAdmin, { schoolId: WES, hidden: true, reason: "Not for us." })).status === 200
+     (await suppress("drs_review", wesAdmin, { schoolId: WES, hidden: true, reason: "Not for us this season." })).status === 200
        && (await reviewsRaw(m2, wesAdmin)).status === 403);
   // (Not Hilton's director: she is also a guardian at Westville, and off at
   // any school a reader belongs to is off for her, by design.)

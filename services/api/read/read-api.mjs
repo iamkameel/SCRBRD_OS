@@ -3051,9 +3051,16 @@ export const READ_QUERIES = {
    * own, or none), which would read as "hidden from nobody".
    */
   module_settings: {
+    // db/181 (Kameel, 2 Dec 2026, K3): the platform's reasons are the
+    // platform's. A flag's reason and a grant's note come back to a holder of
+    // platform.feature.manage alone; a school reads a grant's note in the
+    // control log (its auditor), never on the switch.
     text: `select f.key, f.kind, f.label, f.enabled as platform_default,
-                  f.locked, f.reason, f.changed_at,
-                  g.granted as school_granted, g.note as grant_note,
+                  f.locked,
+                  case when app_holds('platform.feature.manage') then f.reason end as reason,
+                  f.changed_at,
+                  g.granted as school_granted,
+                  case when app_holds('platform.feature.manage') then g.note end as grant_note,
                   -- db/178 (PLATFORM_CONTROLS D4): the day the grant lapses,
                   -- and whether it has. A lapsed grant stays on the row; the
                   -- resolver below no longer counts it.

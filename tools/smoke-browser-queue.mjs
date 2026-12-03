@@ -268,7 +268,7 @@ try {
   await q(`insert into adult_clearance (person_id, school_id, kind, issued_on, expires_on) values ($1, $2, 'police_clearance', current_date - 180, current_date - 10)`, [NDLOVU, HIL]);
   // A late lift for A, so the office has an exception to be shown on a tap.
   const head = await login("principal@example.invalid"), driver = await login("parent.whitfield@example.invalid"), mum = await login("parent.bekker@example.invalid");
-  await q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, true, 'browser-queue') on conflict (key, school_id) do update set granted = true`, [HIL]);
+  await q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, true, 'browser-queue: ' || clock_timestamp()::text) on conflict (key, school_id) do update set granted = true, note = excluded.note`, [HIL]);
   await call("/api/lifts/policy", { method: "POST", token: head, body: { schoolId: HIL, body: "Lifts are arranged between families; the school facilitates and does not operate them. A driver undertakes that she holds a licence, that the car is insured and roadworthy, and that every boy wears a belt." } });
   const card = (await q(`select id from emergency_contact where player_id = $1 and active order by priority limit 1`, [WHITFIELD]))[0];
   await call("/api/lifts/declaration", { method: "POST", token: driver, body: { schoolId: HIL, vehicle: "silver Toyota Fortuner", registration: "nd 123-456", seats: 3,
