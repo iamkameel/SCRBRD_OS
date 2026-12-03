@@ -68,6 +68,17 @@ export class ApiError extends Error {
   }
 }
 
+// How long a request waits. A READ waits longer than a write (demo, 3 Dec
+// 2026): on a slow day the demo's database answered the home's burst of reads
+// in seven to ten seconds, and the old ten for everything aborted the rest
+// exactly at ten, so a screen said "Couldn't load" of a read on its way. A
+// write keeps ten. The pad's reads keep ten as well (PAD_TIMEOUT_MS, given by
+// the pad's own calls): a scorer at a ground with one bar is better told
+// soon, and the pad's own log is on the phone whatever the server says.
+export const READ_TIMEOUT_MS = 25000;
+export const WRITE_TIMEOUT_MS = 10000;
+export const PAD_TIMEOUT_MS = 10000;
+
 /**
  * One request. Throws ApiError on a non-2xx so callers cannot accidentally
  * treat a refusal as data — the read path in particular must never fall back
@@ -81,17 +92,6 @@ export class ApiError extends Error {
  * before the first await — signOut() relies on that to send its last request
  * with the token it is about to forget.
  */
-// How long a request waits. A READ waits longer than a write (demo, 3 Dec
-// 2026): on a slow day the demo's database answered the home's burst of reads
-// in seven to ten seconds, and the old ten for everything aborted the rest
-// exactly at ten, so a screen said "Couldn't load" of a read on its way. A
-// write keeps ten. The pad's reads keep ten as well (PAD_TIMEOUT_MS, given by
-// the pad's own calls): a scorer at a ground with one bar is better told
-// soon, and the pad's own log is on the phone whatever the server says.
-export const READ_TIMEOUT_MS = 25000;
-export const WRITE_TIMEOUT_MS = 10000;
-export const PAD_TIMEOUT_MS = 10000;
-
 export async function api(path, { method = "GET", body, timeoutMs, authorize } = {}) {
   // A pad's signed request (padKey.js) keeps the ten seconds it always had.
   if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
