@@ -545,12 +545,15 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 -- Both elevens of this match, as their coaches named them (not withdrawn, not
 -- the twelfth man, in batting order): player id, the name on the team sheet,
 -- the batting hand. Nothing else of either squad: no reason for an absence,
--- no age, no date of birth. For the pen-holder and the keeper of the open
--- check book alone (F9: not every host holder of scoring.start), while the
--- match is today's or live (a live one within 36 hours of its start, F8) and
--- the switch is on; refused once it is over. Every call writes access_log
--- at the host with the ids it returned, and (F9) at the away school with its
--- own boys' ids, so each school can see who read its side.
+-- no age, no date of birth. For the pen-holder, the keeper of the open check
+-- book, and a host scorer who may take the pen (A3: the pen's pad reads the
+-- away eleven from here as it opens, before its claim, so both pads pick
+-- from one list; the red-team's F9 would drop this branch, and the pen's pad
+-- would open with no away side), while the match is today's or live (a live
+-- one within 36 hours of its start, F8) and the switch is on; refused once it
+-- is over. Every call writes access_log at the host with the ids it
+-- returned, and (F9) at the away school with its own boys' ids, so each
+-- school can see who read its side.
 CREATE OR REPLACE FUNCTION scoring_sides(p_match uuid)
 RETURNS TABLE (side text, player_id uuid, name text, bat_hand text, batting_no smallint) AS $$
 DECLARE
@@ -559,12 +562,14 @@ DECLARE
   v_away uuid[];
 BEGIN
   SELECT * INTO m FROM match x WHERE x.id = p_match;
-  -- The pen-holder or the keeper. Each asks the capability now: the keeper
-  -- through check_book_side_of(); the pen-holder as the lease check asks it
+  -- The pen-holder, the keeper, or a host scorer about to take the pen.
+  -- Each asks the capability now: the keeper and the host scorer through
+  -- check_book_side_of(); the pen-holder as the lease check asks it
   -- (scoring.edit at the match), so a session row that still names a person
   -- whose role or account has since closed reads nothing.
   IF NOT FOUND OR app_user_id() IS NULL OR app_pad_scoped()
-     OR NOT coalesce(check_book_party(p_match) = 'check'
+     OR NOT coalesce(check_book_may(p_match) = 'home'
+                     OR check_book_party(p_match) = 'check'
                      OR (check_book_party(p_match) = 'pen'
                          AND app_can('scoring.edit', match_school(p_match), match_team(p_match), NULL, p_match)), false) THEN
     RAISE EXCEPTION 'not_permitted' USING ERRCODE = '42501';

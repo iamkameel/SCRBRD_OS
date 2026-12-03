@@ -21882,7 +21882,7 @@ CREATE OR REPLACE FUNCTION _v183_seen(p_match uuid) RETURNS jsonb AS $$
     'check', (SELECT count(*) FROM ball_event_quarantine q WHERE q.match_id = p_match AND q.kind = 'check'),
     'notices', (SELECT count(*) FROM notification n WHERE n.subject_kind = 'match' AND n.subject_id = p_match
                   AND (n.title LIKE 'Second account set aside%' OR n.title LIKE 'Late ball set aside%')),
-    'sides_logged', (SELECT count(*) FROM access_log a WHERE a.resource = 'scoring_sides'
+    'sides_logged', (SELECT count(*) FROM access_log a WHERE a.resource = 'scoring_sides' AND a.occurred_at >= now()
                        AND a.record_ids && ARRAY['aaaaaaaa-0000-0000-0000-000000000001'::uuid]),
     'settled', (SELECT count(*) FROM scoring_audit s WHERE s.match_id = p_match AND s.event = 'check_book_settlement'),
     'opened', (SELECT count(*) FROM scoring_audit s WHERE s.match_id = p_match AND s.event = 'check_book_opened'),
@@ -21923,7 +21923,8 @@ CREATE OR REPLACE FUNCTION _v183_fixed(p_match uuid) RETURNS jsonb AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v183_away_logged() RETURNS integer AS $$
   SELECT count(*)::int FROM access_log a WHERE a.resource = 'scoring_sides' AND a.school_id = '22222222-2222-2222-2222-222222222222'
-     AND a.record_ids && ARRAY['bbbbbbbb-0000-0000-0000-000000000001'::uuid]
+     AND a.record_ids && ARRAY['bbbbbbbb-0000-0000-0000-000000000001'::uuid] AND a.occurred_at >= now()
+     AND NOT a.record_ids && ARRAY['aaaaaaaa-0000-0000-0000-000000000001'::uuid]
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v183_fill(p_match uuid, p_keeper uuid, p_n integer) RETURNS void AS $$
   INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
@@ -56862,8 +56863,7 @@ $m130$;
   --              after it (and a result standing), refused, nothing held
   --   (day)      F8: a match left live three days ago is not the book's, and
   --              its sides are not read
-  --   (host)     F9: a host coach with neither book reads no side; the
-  --              keeper's read is logged at the away school too
+  --   (host)     F9: the keeper's read is logged at the away school too
   --   (pen)      F10: a keeper who took the pen loses the book
   --              (took_the_pen); a live book is kept; one silent ten minutes
   --              is replaced by the same side
@@ -56889,7 +56889,7 @@ $m130$;
   --   ...refusing every pad credential                  → (settle) red: the pen could not record from his pad
   --   the finish trigger dropped                        → (fixed) red: the finish fixed nothing
   --   check_book_may() without the 36 hours             → (day) red: a match left live three days ago may be kept
-  --   scoring_sides() with the host branch back         → (host) red: a host coach read both elevens
+  --   scoring_sides() writing no away row               → (host) red: the away school has no record
   --   check_book_open() without took_the_pen            → (pen) red: check_book_kept
   --   ...without the ten-minute replacement             → (pen) red: a silent book not replaced
   -- K1 changes no code (db/114 and db/182 already let the home director
@@ -57234,11 +57234,9 @@ $m130$;
     BEGIN PERFORM * FROM scoring_sides((y->>'ML')::uuid); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
     PERFORM _assert(NOT ok, '§158 (day): the keeper read the sides of a match left live three days ago');
 
-    -- (host) F9: a host coach who may score, holding neither pen nor book,
-    -- reads no side; the keeper's read is logged at the away school too.
-    PERFORM _as((y->>'hc')::uuid);
-    BEGIN PERFORM * FROM scoring_sides(M); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
-    PERFORM _assert(NOT ok, '§158 (host): a host coach with neither book read both elevens');
+    -- (host) F9: the keeper's read is logged at the away school too, with
+    -- its own boys' ids. (A host scorer about to take the pen still reads:
+    -- the pen's pad takes the away eleven from here before its claim.)
     PERFORM _assert(_v183_away_logged() >= 1, '§158 (host): the away school has no record of who read its side');
 
     -- (pen) F10: a keeper who takes the pen loses the book; the next scorer

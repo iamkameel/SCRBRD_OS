@@ -232,18 +232,20 @@ const waitCard = async (who, ms = 25000) => {
 };
 // K3: the card opens on the scorer's tap only — the line ("… · Confer") at an
 // over's end, or the flag ("… for the umpires") at a wicket.
-const tapLine = async (who, re = /· Confer/) => {
-  if (!(await waitLine(who, re))) return false;
+// A sheet the pad put up (the next bowler, the innings' end) is answered or
+// put away first, as the scorer would, then the line is tapped.
+const tapOn = async (who, testid) => {
   await clearBlockers(who);
-  await tid(who.page, "check-line").first().click({ timeout: 3000 }).catch(() => {});
+  for (let i = 0; i < 4 && (await who.page.locator('[role="dialog"]').count()); i++) {
+    await who.page.keyboard.press("Escape").catch(() => {});
+    await who.page.waitForTimeout(300);
+  }
+  await tid(who.page, testid).first().click({ timeout: 3000 }).catch(() => {});
   return waitCard(who, 8000);
 };
-const tapFlag = async (who, re = /for the umpires/) => {
-  if (!(await until(who.page, async () => re.test(await flagged(who)), 25000))) return false;
-  await clearBlockers(who);
-  await tid(who.page, "check-flagged").first().click({ timeout: 3000 }).catch(() => {});
-  return waitCard(who, 8000);
-};
+const tapLine = async (who, re = /· Confer/) => (await waitLine(who, re)) && tapOn(who, "check-line");
+const tapFlag = async (who, re = /for the umpires/) =>
+  (await until(who.page, async () => re.test(await flagged(who)), 25000)) && tapOn(who, "check-flagged");
 const keysY = async (who) => (await tid(who.page, "basic-pad").first().boundingBox().catch(() => null))?.y ?? null;
 const checkRows = () => dbq(`select idempotency_key, resolved_at, resolution from ball_event_quarantine where match_id = $1 and kind = 'check' order by id`, [MATCH]);
 const settlements = () => dbq(`select actor_id, at, detail from scoring_audit where match_id = $1 and event = 'check_book_settlement' order by at, id`, [MATCH]);
@@ -363,7 +365,7 @@ try {
   group("5 · Over 5: 4.6 differs and is left open");
   await over(A, ["1", "2", "1", "2", "1", "1"]);
   await over(B, ["1", "2", "1", "2", "1", "2"]);
-  ok("A's card for over 5, from his line", await tapLine(A, /Over 5 · books differ · Confer/) && /Over 5/.test(await card(A)), await card(A));
+  ok("A's card for over 5, from his line", await tapLine(A, /Over 5 · books differ · Confer/) && /Over 5/.test(await card(A)), `${await line(A)} | ${await card(A)}`);
   await tid(A.page, "confer-waive").first().click({ timeout: 3000 }).catch(() => {});
 
   group("6 · The match finished: the record is the pen's; the umpire decides what is left");
