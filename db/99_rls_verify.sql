@@ -57758,8 +57758,8 @@ $m130$;
   -- A speed fix and nothing else: db/185's results_to_confirm() against
   -- db/182's own text (kept above as _v185_old_results_to_confirm()), every
   -- row, every column and the order, for every person holding a live
-  -- assignment and every account §157 made. First in the states the file
-  -- leaves behind; then with six more friendlies (_v185_stage()): Pending, an
+  -- assignment and every account §157 made, in the states the file leaves
+  -- behind and six more friendlies (_v185_stage()): Pending, an
   -- umpire's confirmation to acknowledge, the director's own hand on a log,
   -- one confirmed and queried, one abandoned before a ball, an unsealed chase
   -- with a decision. (The number is two past the next free one: another
@@ -57776,14 +57776,11 @@ $m130$;
   -- 'already_confirmed' step; listing an official result; the hand-on-log
   -- check dropped from the confirm; Pending not first.
   DECLARE
-    y jsonb; j1 jsonb; j2 jsonb; r record;
+    y jsonb; j2 jsonb; r record;
     HDOS uuid := _v185_who('hdos');
     WDOS uuid := _v185_who('wdos');
   BEGIN
-    -- (same) as the file leaves it
-    j1 := _v185_compare('as §158 leaves it');
-
-    -- (same) with the six more
+    -- (same) in the states the file leaves, and six more
     y := _v185_stage();
     PERFORM _as((y->>'ump')::uuid);
     SELECT * INTO r FROM match_result_confirm((y->>'U')::uuid);
@@ -57804,7 +57801,7 @@ $m130$;
     PERFORM set_config('app.scope', '', true);
 
     -- (cover)
-    PERFORM _assert((j1->>'readers')::int > 20 AND (j2->>'empty')::int > 0,
+    PERFORM _assert((j2->>'readers')::int > 20 AND (j2->>'empty')::int > 0,
       format('§161 (cover): %s readers, %s with nothing', j2->>'readers', j2->>'empty'));
     PERFORM _assert((j2->'kinds') @> '["confirm", "acknowledge", "blocked", "review"]'::jsonb
                     AND (j2->'blocks') @> '["innings_unsealed", "you_wrote_this_log"]'::jsonb AND (j2->>'pending')::int > 0,
