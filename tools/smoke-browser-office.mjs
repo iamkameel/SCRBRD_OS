@@ -220,7 +220,10 @@ try {
     const partsNow = await p.page.$$eval('[data-testid^="platform-part-"]', (els) => els.map((e) => e.getAttribute("data-testid").slice("platform-part-".length))).catch(() => []);
     ok("...Frozen now, Clocks running, Health, Support sessions live, Schools, Features, Control log, School requests, DLS table, What's built",
        partsNow.join() === "frozen,clocks,health,support,schools,features,log,requests,dls,roadmap", partsNow.join());
-    ok("...the three not built yet are one quiet line each", await p.page.locator('[data-testid^="platform-part-"][data-quiet="true"]').count() >= 3);
+    // Frozen now and Clocks running are not built yet: one quiet line each. The Control log is built (4 Dec): a panel, not a quiet line.
+    ok("...the two not built yet are one quiet line each, Frozen now and Clocks running",
+       await p.page.locator('[data-testid="platform-part-frozen"][data-quiet="true"], [data-testid="platform-part-clocks"][data-quiet="true"]').count() === 2);
+    ok("...and the Control log is a panel, not a quiet line", await p.page.locator('[data-testid="platform-part-log"]:not([data-quiet="true"])').count() === 1);
     ok("...and its health is the server's answer", await tid(p.page, "platform-health-db").count() === 1);
     ok("Platform: Overview, School requests, Support access, DLS table, What's built, Pitch deck", (await sections(p.page, "platform")).join() === "Overview,School requests,Support access,DLS table,What's built,Pitch deck",
       (await sections(p.page, "platform")).join());
