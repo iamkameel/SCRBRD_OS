@@ -25,7 +25,10 @@
  *           would have refused (the card then says the result could not be read)
  *   lines   { innings, correctedAt }: deriveMatch()'s innings, each with its
  *           plain fields and its batting and bowling lines, and the time a
- *           correction last moved the log; null where the log could not be read
+ *           correction last moved the log; null where the log could not be read.
+ *           For a FINISHED match's card: the live match keeps its own read of
+ *           its log (DashboardView useLiveScore, lib/liveFolds.js), whose
+ *           in-play sentence reads the ball-by-ball this leaves out
  */
 import { useEffect, useState } from "react";
 import { api, getToken, onForgetReads, signedIn, SHARE_MS } from "./api.js";

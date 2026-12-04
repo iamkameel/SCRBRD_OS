@@ -49,7 +49,9 @@ const plain = (v) => v === null || ["string", "number", "boolean"].includes(type
 const plainOf = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => plain(v)));
 
 /**
- * One innings of deriveMatch(), as a card reads it: its plain fields (the
+ * One innings of deriveMatch(), as a FINISHED match's card reads it (the
+ * live match keeps its own read of the log: its in-play sentence reads the
+ * ball-by-ball, which is not here): its plain fields (the
  * sides batting and bowling, runs, wickets, balls, overs, target, complete,
  * its end, the super over it belongs to), where play stopped, and the
  * scorecard's lines with their plain fields. Every list a card never reads

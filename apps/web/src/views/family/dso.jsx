@@ -22,7 +22,7 @@
  */
 import { useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
-import { api, signedIn } from "../../lib/api.js";
+import { readShared, signedIn } from "../../lib/api.js";
 import { Icon } from "../../ui/icons.jsx";
 import { Action, Card, Line } from "./parts.jsx";
 
@@ -32,7 +32,8 @@ function useContacts() {
   useEffect(() => {
     if (!signedIn()) { setC({ rows: [], guardianAppUrl: null, loading: false, error: false }); return undefined; }
     let off = false;
-    api("/api/safeguarding/contacts")
+    // Shared (lib/api.js readShared): a home that draws the card twice, or beside another reader of it, asks once.
+    readShared("/api/safeguarding/contacts")
       .then((r) => { if (!off) setC({ rows: r?.rows ?? [], guardianAppUrl: r?.guardianAppUrl ?? null, loading: false, error: false }); })
       .catch(() => { if (!off) setC({ rows: [], guardianAppUrl: null, loading: false, error: true }); });
     return () => { off = true; };

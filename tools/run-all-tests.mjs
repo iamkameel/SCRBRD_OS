@@ -551,6 +551,10 @@ const SUITES = [
   // `players` read held to the API's.
   ["player-columns", "services/api/player-columns.test.mjs"],
   ["notif-store", "apps/web/test/notifications-store.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // One answer per question on a screen (demo, 4 Dec 2026): shared reads, and a list's match cards in one read.
+  ["shared-reads", "apps/web/test/shared-reads.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // ...and the cards' route: the figures the homes draw, the same as the per-match reads gave them.
+  ["match-cards", "services/api/write/match-cards.test.mjs"],
   // Redesign slice 17: Notices in day groups by Johannesburg's day, the subject's link per reader, the school rule.
   ["notice-list", "apps/web/test/notice-list.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The pilot load's checker (docs/pilot/PILOT_LOAD.md): duplicates, a bad
