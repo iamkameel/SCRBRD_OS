@@ -20,6 +20,7 @@ import { liveSuperOverLine, matchInningsOf, superOverCommentary } from "../../li
 import { Quiet } from "./bits.jsx";
 import { ConfirmResultPanel, ConfirmScorecardPrompt, OnwardLinks, PreTossCard, RevisionBanner } from "./fulltime.jsx";
 import { OfficialLine, OfficialPanel, useOfficial } from "./official.jsx";
+import { SettleBooks } from "./settleBooks.jsx";
 import { PotmPanel, usePotm } from "./potm.jsx";
 import { liveRefreshMs, useMoments, useTicker } from "./live.js";
 import { BigScreen, useGroundSides } from "./bigscreen.jsx";
@@ -779,6 +780,11 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           {match.status === "complete" && !log.demo && (
             <>
               <OnwardLinks match={match} sides={sides} matches={matches} onOpenFixture={onOpenFixture} onTeamResults={onTeamResults}/>
+              {/* SECOND_SCORER §3.5 (db/183, "The umpire settles"): while the books' balls are held the result
+                  answers ball_held and nobody is offered Confirm; the umpire settles them here, and Confirm follows. */}
+              <ErrorBoundary name="scorers' books">
+                <SettleBooks match={match} held={official.data?.blockedBy === "ball_held"} onSettled={official.reload}/>
+              </ErrorBoundary>
               <OfficialPanel official={official} step={officialStep} setStep={setOfficialStep} result={result}/>
               <PotmPanel potm={potm}/>
               <ConfirmScorecardPrompt match={match} role={role} commentary={commentary} innings={played} onFiled={corrections.reload}

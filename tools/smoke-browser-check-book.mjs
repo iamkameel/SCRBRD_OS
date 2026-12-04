@@ -31,12 +31,17 @@
  *   5  Over 5: A has 1 at 4.6, B has 2, left open.
  *   6  The match is finished. Nothing of the check book is in the log; the
  *      live score is the pen's book alone. The result answers ball_held. The
- *      umpire (also Westville's coach) opens the comparison, closes the
- *      agreeing balls in one tap and decides the one left: pen stands. The
- *      result no longer answers ball_held; the staff view says who decided,
- *      "the umpire", "also coach of Westville …". Every settlement is in the
- *      audit with who, when, which over and which moment, in the server's
- *      words. The pen-holder's own reads (the set-aside list, the
+ *      umpire (also Westville's coach) opens the match page, on screen (the
+ *      rehearsal's gap, 3 Dec): the result says a ball is held, no Confirm;
+ *      "Scorers' books: 2 balls differ · to be decided before you can
+ *      confirm". He taps "Pen stands for the N that agree"; the differences
+ *      open only on his tap (K3), with K1's words; he decides each, pen
+ *      stands, with a reason. "Scorers' books: settled", and Confirm result
+ *      is offered at once; he confirms and publishes. The director of sport
+ *      acknowledges: the result is official. The staff view says who
+ *      decided, "the umpire", "also coach of Westville …". Every settlement
+ *      is in the audit with who, when, which over and which moment, in the
+ *      server's words. The pen-holder's own reads (the set-aside list, the
  *      corrections) carry no check ball (F1).
  *
  *   node tools/migrate.mjs --reset --seed
@@ -252,7 +257,7 @@ const keysY = async (who) => (await tid(who.page, "basic-pad").first().boundingB
 const checkRows = () => dbq(`select idempotency_key, resolved_at, resolution from ball_event_quarantine where match_id = $1 and kind = 'check' order by id`, [MATCH]);
 const settlements = () => dbq(`select actor_id, at, detail from scoring_audit where match_id = $1 and event = 'check_book_settlement' order by at, id`, [MATCH]);
 
-let A, B, U;
+let A, B, U, D;
 try {
   group("A opens the pad and holds the pen; B keeps the check book from the match page");
   A = await phone("scorer@example.invalid", "pen");
@@ -402,16 +407,73 @@ try {
   const read = await (await fetch(`${API}/api/matches/${MATCH}/second-account`, { headers: { authorization: `Bearer ${tok}` } })).json();
   const acct = (read.accounts ?? []).find((a) => a.kind === "check");
   ok("the umpire reads the comparison: the check book, named by its role", acct?.sender === "The check book" && acct.open > 0, JSON.stringify(read).slice(0, 300));
-  const agree = acct.rows.filter((r) => r.status === "agrees" && !r.afterDrift).flatMap((r) => r.heldIds);
-  const differ = acct.rows.filter((r) => r.status !== "agrees" || r.afterDrift).flatMap((r) => r.heldIds);
-  const r1 = await (await fetch(`${API}/api/matches/${MATCH}/second-account/pen-stands`, { method: "POST",
-    headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify({ ids: agree }) })).json();
-  ok("the umpire closes the agreeing balls in one tap", r1.ok === true && r1.closed === agree.length, JSON.stringify(r1));
-  const r2 = await (await fetch(`${API}/api/matches/${MATCH}/second-account/pen-stands`, { method: "POST",
-    headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify({ ids: differ, note: "The umpire: the pen's 1 at 4.6 stands" }) })).json();
-  ok("...and decides the difference left: pen stands", r2.ok === true, JSON.stringify(r2));
-  const [blk2] = await dbq(`select result_confirm_blocker($1) as b`, [MATCH]);
-  ok("the result no longer answers ball_held", blk2.b !== "ball_held", blk2.b);
+  const agreeing = acct.rows.filter((r) => r.status === "agrees" && !r.afterDrift).length;
+  const differing = acct.rows.filter((r) => r.status !== "agrees" || r.afterDrift).length;
+
+  // On screen (the rehearsal's gap, 3 Dec): the umpire settles on the match page, then confirms.
+  await U.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(U.page, 1500);
+  ok("the umpire opens the finished fixture from his Match Centre",
+     await tid(U.page, `mc-open-${MATCH}`).first().click({ timeout: 8000 }).then(() => true, () => false), (await U.text()).slice(0, 300));
+  await afterReads(U.page, 2500);
+  const offText = async () => ((await tid(U.page, "mc-official").first().innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  ok("the result says a ball is held for a decision", await until(U.page, async () => /a late ball is held for a decision/.test(await offText())), await offText());
+  ok("...and he is not offered Confirm", (await tid(U.page, "mc-official-confirm").count()) === 0);
+  const booksLine = async () => ((await tid(U.page, "mc-books-line").first().innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+  const nDiffer = `${differing} ball${differing === 1 ? "" : "s"} ${differing === 1 ? "differs" : "differ"}`;
+  ok(`the scorers' books, in the design's line: ${nDiffer} · to be decided before you can confirm`,
+     await until(U.page, async () => (await booksLine()) === `Scorers' books: ${nDiffer} · to be decided before you can confirm`), await booksLine());
+  ok("...naming no boy and no scorer", !/Bekker|Pillay|Mkhize|Botha|Cele|Naidoo|Moodley/.test(await tid(U.page, "mc-books").first().innerText().catch(() => "")));
+  ok("no difference opened by itself (K3)", (await tid(U.page, "mc-books-differ").count()) === 0);
+  const agreeBtn = ((await tid(U.page, "mc-books-agree").first().innerText().catch(() => "")) || "").trim();
+  ok(`one tap: "Pen stands for the ${agreeing} that agree"`, agreeBtn === `Pen stands for the ${agreeing} that agree`, agreeBtn);
+  await tid(U.page, "mc-books-agree").first().click({ timeout: 4000 });
+  ok("the agreeing balls close; the differences are left", await until(U.page, async () => (await tid(U.page, "mc-books-agree").count()) === 0
+     && (await booksLine()).startsWith(`Scorers' books: ${nDiffer}`)), await booksLine());
+  ok("...closed in the record: only the differences still held",
+     (await checkRows()).filter((r) => r.resolved_at == null).length === acct.rows.filter((r) => r.status !== "agrees" || r.afterDrift).flatMap((r) => r.heldIds).length);
+  await tid(U.page, "mc-books-differ-open").first().click({ timeout: 4000 });
+  ok("on his tap, the differences, one card a ball, with K1's words", await until(U.page, async () => (await tid(U.page, "mc-books-differ").count()) === 1)
+     && /the director of sport then confirms the result, not you/.test(await tid(U.page, "mc-books-differ").first().innerText()));
+  const rowIds = async () => U.page.$$eval('[data-testid^="mc-books-row-"][data-status]', (els) => els.map((e) => e.getAttribute("data-testid").slice("mc-books-row-".length)));
+  const first = (await rowIds())[0];
+  ok("Pen stands asks why first", first && await tid(U.page, `mc-books-row-${first}-pen-stands`).first().isDisabled());
+  for (let i = 0; i < 6; i++) {
+    const ids = await rowIds();
+    if (!ids.length) break;
+    const k = ids[0];
+    await tid(U.page, `mc-books-row-${k}-note`).first().fill("The umpire: the pen's ball stands, as the paper book says");
+    await tid(U.page, `mc-books-row-${k}-pen-stands`).first().click({ timeout: 4000 });
+    await until(U.page, async () => !(await rowIds()).includes(k), 15000);
+  }
+  ok("he decides each difference: pen stands; the books are settled", await until(U.page, async () => /Scorers' books: settled/.test(await booksLine())), await booksLine());
+  const [blkUi] = await dbq(`select result_confirm_blocker($1) as b`, [MATCH]);
+  ok("the result no longer answers ball_held", blkUi.b !== "ball_held", blkUi.b);
+  ok("Confirm result is offered to him now, without a reload", await until(U.page, async () => (await tid(U.page, "mc-official-confirm").count()) > 0), await offText());
+  await tid(U.page, "mc-official-confirm").first().click({ timeout: 4000 });
+  ok("...in the umpire's words", /This confirms the result and publishes it\. The director of sport acknowledges it\./.test(
+     await tid(U.page, "mc-official-confirm-words").first().innerText().catch(() => "")));
+  await tid(U.page, "mc-official-confirm-go").first().click({ timeout: 4000 });
+  ok("the umpire confirms: Confirmed and published", await until(U.page, async () => /Confirmed and published/.test(await tid(U.page, "mc-official-said").first().innerText().catch(() => ""))),
+     await tid(U.page, "mc-official-said").first().innerText().catch(() => ""));
+  ok("...the header: confirmed by the umpire, awaiting the director of sport", await until(U.page, async () => /confirmed by the umpire.*awaiting the director of sport/.test(await offText())), await offText());
+
+  D = await phone("sarah@example.invalid", "director");
+  await D.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(D.page, 1500);
+  ok("the director of sport opens the fixture", await tid(D.page, `mc-open-${MATCH}`).first().click({ timeout: 8000 }).then(() => true, () => false));
+  await afterReads(D.page, 2500);
+  ok("...and is offered Acknowledge", await until(D.page, async () => (await tid(D.page, "mc-official-acknowledge").count()) > 0),
+     ((await tid(D.page, "mc-official").first().innerText().catch(() => "")) || "").replace(/\s+/g, " "));
+  ok("...with no books left for him to settle", (await tid(D.page, "mc-books-agree").count()) === 0);
+  await tid(D.page, "mc-official-acknowledge").first().click({ timeout: 4000 });
+  await tid(D.page, "mc-official-acknowledge-go").first().click({ timeout: 4000 });
+  ok("the director acknowledges: the result is official", await until(D.page, async () => /Acknowledged: the result is official/.test(await tid(D.page, "mc-official-said").first().innerText().catch(() => ""))),
+     await tid(D.page, "mc-official-said").first().innerText().catch(() => ""));
+  const [cf] = await dbq(`select confirmed_as, confirmed_by, acknowledged_by from match_result_confirmation
+                            where match_id = $1 and lapsed_at is null and withdrawn_at is null`, [MATCH]);
+  ok("...in the record: confirmed as the umpire, by him; acknowledged by the director",
+     cf?.confirmed_as === "umpire" && cf.confirmed_by === ump.id && cf.acknowledged_by === ds.id, JSON.stringify(cf));
   const after = await (await fetch(`${API}/api/matches/${MATCH}/second-account`, { headers: { authorization: `Bearer ${tok}` } })).json();
   ok("staff read who decided: the umpire, also coach of Westville", (after.decisions ?? []).some((d) => d.asUmpire && /also coach of Westville/.test(d.also ?? "")),
      JSON.stringify(after.decisions?.[0]));
@@ -423,11 +485,11 @@ try {
   ok("every settlement in the audit has who, when, which over and which moment",
      s3.length >= 3 && s3.every((s) => s.actor_id && s.at && Number.isInteger(s.detail.over) && ["over_end", "drinks", "dismissal", "stoppage"].includes(s.detail.trigger)), JSON.stringify(s3.map((s) => s.detail)));
 
-  for (const w of [A, B, U]) ok(`no console errors on ${w.label}'s phone`, w.errors.length === 0, w.errors.slice(0, 3).join(" | "));
+  for (const w of [A, B, U, D]) if (w) ok(`no console errors on ${w.label}'s phone`, w.errors.length === 0, w.errors.slice(0, 3).join(" | "));
 } catch (e) {
   fail++;
   console.log("  ✗ the walk stopped:", e?.stack ?? e);
-  if (DEBUG) for (const w of [A, B, U]) if (w) console.log(`[${w.label}]`, (await w.text()).slice(0, 800));
+  if (DEBUG) for (const w of [A, B, U, D]) if (w) console.log(`[${w.label}]`, (await w.text()).slice(0, 800));
 } finally {
   if (apiErr.length && DEBUG) console.log(apiErr.join("").slice(-2000));
   await browser.close().catch(() => {});
