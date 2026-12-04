@@ -69,8 +69,8 @@
 --     alone: they are what keep the matches he was picked for, their log,
 --     their satellites and a correction's notice.
 --   ~ lift_at_school() (db/70, the lift policy's read): a named assignment
---     with a live child counts only through one at this school who has not
---     left.
+--     with a child who has left counts only through a live, verified child
+--     at this school who has not left.
 --     lift_family_at() (db/70, which lift_driver_standing() and so
 --     lift_driver_eligible(), lift_driver_declare() and lift_offer_create()
 --     ask): a child who has left is not "a child at the school".
@@ -153,7 +153,7 @@ DECLARE
     "my_sides(text)":                                         ["5ef53bb8be32516980daad2a1f22e5ec", "cc329158babd067da5930c90c4b0b3ca"],
     "news_own_old_side(uuid,text,date)":                      ["8190c60ef6510cefa2954623242d6749", "424fc15fa6981003eb11a6c4dd2b4e8c"],
     "news_plan_reach(uuid,text,date)":                        ["2da22ae8c9bad2100509e99225d2b4c1", "436b2e86c1decb059c549ecad92c2225"],
-    "lift_at_school(uuid)":                                   ["8f5524e99181f7daad9810aafe3445e8", "9544b13cc7d9dc34b386f77e44330324"],
+    "lift_at_school(uuid)":                                   ["8f5524e99181f7daad9810aafe3445e8", "c499100d89c75edf2daf8757f5a17729"],
     "lift_family_at(uuid,uuid,text)":                         ["4951f14ccbd1885c48bb239f789474f7", "f92611ea53315896eccfa7986097f3c5"],
     "lift_is_driver(lift_offer)":                             ["765b8065246f744a0e2710bc622189e9", "62ca505e8c218965448259a25fb1842f"],
     "lift_my_offers()":                                       ["683cfb9a47428efb49f587ebc2b894fb", "d7fd26126f6e6e35a75849497a730ec8"],
@@ -782,9 +782,10 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 --  4 · Lifts: the two tests that do not ask app_can()
 -- ══════════════════════════════════════════════════════════════════
 -- db/70 (db/128's day, db/164's sign-in gate): a live assignment of any kind
--- at the school; a named one (guardian, selfaccess, enquiry) with a live,
--- verified child only through one at this school who has not left. A named
--- assignment with no live child (pending, ended) answers as before.
+-- at the school; a named one (guardian, selfaccess, enquiry) with a child
+-- who has left only through a live, verified child at this school who has
+-- not left (a pending claim or an ended link is not one). A named
+-- assignment with no child who has left answers as before.
 CREATE OR REPLACE FUNCTION lift_at_school(p_school uuid) RETURNS boolean AS $$
   SELECT EXISTS (
     SELECT 1 FROM role_assignment a
@@ -792,12 +793,11 @@ CREATE OR REPLACE FUNCTION lift_at_school(p_school uuid) RETURNS boolean AS $$
        -- db/164: a pupil's own account counts only while his own sign-in is in force.
        AND pupil_signin_open(a.person_id)
        -- db/187 {
-       -- A named assignment (guardian, selfaccess, enquiry) with a live child counts
-       -- only through one at this school who has not left; with none live, as before.
+       -- A named assignment (guardian, selfaccess, enquiry) with a child who has left
+       -- counts only through a live, verified child at this school who has not left.
        AND (a.role <> ALL (ARRAY['guardian', 'selfaccess', 'enquiry']::text[])
             OR NOT EXISTS (SELECT 1 FROM assignment_subject g
-                            WHERE g.assignment_id = a.id AND g.verification_state = 'verified'
-                              AND g.valid_from <= sa_today() AND (g.valid_until IS NULL OR g.valid_until > sa_today()))
+                            WHERE g.assignment_id = a.id AND player_departed_now(g.player_id))
             OR EXISTS (SELECT 1 FROM assignment_subject g JOIN player pl ON pl.id = g.player_id
                         WHERE g.assignment_id = a.id AND g.verification_state = 'verified'
                           AND g.valid_from <= sa_today() AND (g.valid_until IS NULL OR g.valid_until > sa_today())
@@ -850,9 +850,11 @@ CREATE OR REPLACE FUNCTION lift_driver_family_left(o lift_offer) RETURNS boolean
          AND player_departed_now(p.id)
          AND app_can('transport.lift.arrange', o.school_id, o.team_code, p.id, o.match_id))
     -- Kameel, 4 Dec 2026 ("Yes, that day only"): her link to a boy who left at
-    -- eighteen ends that day (db/62); she keeps the lift under way until the
-    -- day ends. Verified, not revoked, her assignment live and not suspended.
-    OR EXISTS (
+    -- eighteen ends that day (db/62); she keeps the lift under way that day,
+    -- not ended and met that day, until the day ends. Verified, not revoked,
+    -- her assignment live and not suspended.
+    OR (o.state IN ('open', 'closed') AND (o.meet_at AT TIME ZONE 'Africa/Johannesburg')::date = sa_today()
+        AND EXISTS (
       SELECT 1 FROM role_assignment a
         JOIN assignment_subject g ON g.assignment_id = a.id
         JOIN player p ON p.id = g.player_id AND p.school_id = o.school_id
@@ -861,7 +863,7 @@ CREATE OR REPLACE FUNCTION lift_driver_family_left(o lift_offer) RETURNS boolean
          AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
          AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
          AND g.verification_state = 'verified' AND g.valid_until = sa_today()
-         AND player_departed_now(p.id)))
+         AND player_departed_now(p.id))))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- db/70: the driver of this offer. db/187: a lift on the road stays the

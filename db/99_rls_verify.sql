@@ -22392,8 +22392,9 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 -- ┌── db/187 (section 163): what a family's link reaches after the child has left ──
 -- Helpers. The stage and the swap are the owner's (definers); the readers'
--- counts are invokers, run as the application under each reader, so what
--- they prove is the application's. Every name is invented (the design's
+-- reads are invokers, run as the application under each reader, so what
+-- they prove is the application's. Rows are compared by identity (the id,
+-- else the ctid), never by count. Every name is invented (the design's
 -- Rohan Pillay).
 
 -- The fifteen bodies db/187 re-emits that decide a read, and the md5 of the
@@ -22416,23 +22417,12 @@ CREATE OR REPLACE FUNCTION _v187_fns() RETURNS TABLE (fn text, was text) AS $$
          ('lift_my_offers()',                             '683cfb9a47428efb49f587ebc2b894fb')
 $$ LANGUAGE sql IMMUTABLE;
 
--- A definition as it stood before db/187: each of db/187's lines (every one
--- marked db/187) taken out. Greedy patterns only, no `.`: the text between
--- is spelled.
+-- A definition as it stood before db/187: each of its blocks (from
+-- `-- db/187 {` to `-- db/187 }`, no brace between) and each line marked
+-- db/187 taken out. Greedy patterns only, no `.`.
 CREATE OR REPLACE FUNCTION _v187_undo(t text) RETURNS text AS $$
-  SELECT regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(t,
-    -- app_can() and its twin: the zeros question's condition
-    E'\\n[ ]*-- db/187: asked about nobody in particular, a link counts only\\n[ ]*-- through a child still at his school \\(no open departure\\)\\.\\n'
-    || E'[ ]*AND \\(p_person IS DISTINCT FROM ''00000000-0000-0000-0000-000000000000''::uuid\\n'
-    || E'[ ]*OR NOT EXISTS \\(SELECT 1 FROM player_departure d\\n[ ]*WHERE d\\.player_id = g\\.player_id AND d\\.returned_on IS NULL\\n'
-    || E'[ ]*AND d\\.left_on <= sa_today\\(\\)\\)\\)\\)', ')'),
-    -- the side's past (one line in each dated branch), and app_enrolled_at()
-    E'\\n[ ]*AND NOT EXISTS \\(SELECT 1 FROM player_departure d  -- db/187\\n[ ]*WHERE d\\.player_id = (p\\.id|g\\.player_id) AND d\\.returned_on IS NULL AND d\\.left_on <= sa_today\\(\\)\\)',
-    '', 'g'),
-    -- lift_at_school()
-    E'\\n[ ]*-- db/187: a family whose every child named here has left is not at the school\\.\\n'
-    || E'[ ]*AND \\(NOT EXISTS \\(SELECT 1 FROM assignment_subject g WHERE g\\.assignment_id = a\\.id\\)\\n'
-    || E'[ ]*OR EXISTS \\(SELECT 1 FROM assignment_subject g\\n[ ]*WHERE g\\.assignment_id = a\\.id AND NOT player_departed_now\\(g\\.player_id\\)\\)\\)\\)', ')'),
+  SELECT regexp_replace(regexp_replace(regexp_replace(t,
+    E'\\n[ ]*-- db/187 [{][^}]*-- db/187 [}]', '', 'g'),
     -- lift_is_driver(), lift_my_offers(): the lift on the road
     E'\\n[ ]*OR \\(lift_on_the_road\\(o\\.id\\) AND lift_driver_family_left\\(o\\)\\)\\)  -- db/187', ''),
     E'AND \\(app_can\\(''transport\\.lift\\.arrange''', E'AND app_can(''transport.lift.arrange''')
@@ -22532,82 +22522,151 @@ CREATE OR REPLACE FUNCTION _v187_his_matches(p_boy uuid) RETURNS uuid[] AS $$
   SELECT coalesce(array_agg(q.match_id ORDER BY q.match_id), '{}') FROM match_squad q WHERE q.player_id = p_boy AND NOT q.withdrawn
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- The school's other boys ('boys'), or its fixtures, home or away, whose
+-- sheet does not name this boy ('matches'): the owner's lists.
+CREATE OR REPLACE FUNCTION _v187_rest(p_school uuid, p_boy uuid, p_what text) RETURNS uuid[] AS $$
+  SELECT CASE p_what
+    WHEN 'boys' THEN (SELECT coalesce(array_agg(p.id), '{}') FROM player p WHERE p.school_id = p_school AND p.id <> p_boy)
+    ELSE (SELECT coalesce(array_agg(m.id), '{}') FROM match m
+           WHERE (m.school_id = p_school OR m.away_school_id = p_school) AND NOT m.id = ANY (_v187_his_matches(p_boy))) END
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Every table under row security the application may select from, with
+-- its columns. Asked as the application.
+CREATE OR REPLACE FUNCTION _v187_tables() RETURNS TABLE (t text, cols text[]) AS $$
+  SELECT c.relname::text, array_agg(a.attname::text)
+    FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+   WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
+     AND has_table_privilege(c.oid, 'SELECT')
+   GROUP BY c.relname ORDER BY c.relname
+$$ LANGUAGE sql STABLE;
+
+-- The rows of one table the caller reads that p_where admits, by identity:
+-- the id where the table has one, else the ctid; sorted, or NULL for none.
+-- $1 a school or fixture, $2 a boy, $3 and $5 lists, $4 the reader. An invoker.
+CREATE OR REPLACE FUNCTION _v187_ids(p_table text, p_has_id boolean, p_where text,
+                                     a1 uuid, a2 uuid, a3 uuid[], a4 uuid, a5 uuid[] DEFAULT NULL) RETURNS jsonb AS $$
+DECLARE v jsonb;
+BEGIN
+  EXECUTE format('SELECT jsonb_agg(y.k ORDER BY y.k) FROM (SELECT %s AS k FROM %I x WHERE %s) y',
+                 CASE WHEN p_has_id THEN 'x.id::text' ELSE 'x.ctid::text' END, p_table, p_where)
+    INTO v USING a1, a2, a3, a4, a5;
+  RETURN v;
+EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_array('error:' || SQLSTATE);
+END $$ LANGUAGE plpgsql;
+
 -- What the reader reads of a school that is not about the boy: for every
 -- table under row security with a school_id column, the rows of that school
 -- but those about him (his id in player_id or subject_person_id, a fixture
 -- of his sheet in match_id, fixture_id, a notice's subject or the match's
--- own id) and the
--- reader's own (recipient, person, driver, author, her own account); and
--- the fixtures it is the away side of. {table: rows}, for the tables with
--- any. An invoker.
+-- own id) and the reader's own (recipient, person, driver, author, her own
+-- account); and the fixtures it is the away side of. {table: [rows]}, for
+-- the tables with any. An invoker.
 CREATE OR REPLACE FUNCTION _v187_school_rows(p_school uuid, p_boy uuid, p_reader uuid) RETURNS jsonb AS $$
 DECLARE
-  t record; v bigint; j jsonb := '{}'; m uuid[] := _v187_his_matches(p_boy); notme text;
+  t record; v jsonb; j jsonb := '{}'; m uuid[] := _v187_his_matches(p_boy); notme text;
 BEGIN
   PERFORM _as(p_reader);
-  FOR t IN SELECT c.relname,
-                  array_agg(a.attname::text) AS cols
-             FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
-              AND has_table_privilege(c.oid, 'SELECT')
-            GROUP BY c.relname
-           HAVING 'school_id' = ANY (array_agg(a.attname::text))
-            ORDER BY c.relname LOOP
+  FOR t IN SELECT * FROM _v187_tables() x WHERE 'school_id' = ANY (x.cols) LOOP
     notme := concat_ws(' OR ',
       CASE WHEN 'player_id' = ANY (t.cols) THEN 'x.player_id = $2' END,
       CASE WHEN 'subject_person_id' = ANY (t.cols) THEN 'x.subject_person_id = $2' END,
       CASE WHEN 'match_id' = ANY (t.cols) THEN 'x.match_id = ANY ($3)' END,
       CASE WHEN 'fixture_id' = ANY (t.cols) THEN 'x.fixture_id = ANY ($3)' END,
-      CASE WHEN t.relname = 'match' THEN 'x.id = ANY ($3)' END,
+      CASE WHEN t.t = 'match' THEN 'x.id = ANY ($3)' END,
       CASE WHEN 'subject_kind' = ANY (t.cols) AND 'subject_id' = ANY (t.cols) THEN '(x.subject_kind = ''match'' AND x.subject_id = ANY ($3))' END,
-      CASE WHEN t.relname = 'player' THEN 'x.id = $2' END,
-      CASE WHEN t.relname = 'app_user' THEN 'x.id = $4' END,
+      CASE WHEN t.t = 'player' THEN 'x.id = $2' END,
+      CASE WHEN t.t = 'app_user' THEN 'x.id = $4' END,
       CASE WHEN 'recipient_id' = ANY (t.cols) THEN 'x.recipient_id = $4' END,
       CASE WHEN 'person_id' = ANY (t.cols) THEN 'x.person_id = $4' END,
       CASE WHEN 'driver_id' = ANY (t.cols) THEN 'x.driver_id = $4' END,
       CASE WHEN 'author_id' = ANY (t.cols) THEN 'x.author_id = $4' END);
-    BEGIN
-      EXECUTE format('SELECT count(*) FROM %I x WHERE x.school_id = $1 AND NOT coalesce(%s, false)', t.relname, coalesce(nullif(notme, ''), 'false'))
-        INTO v USING p_school, p_boy, m, p_reader;
-    EXCEPTION WHEN OTHERS THEN v := -1;
-    END;
-    IF v <> 0 THEN j := j || jsonb_build_object(t.relname, v); END IF;
+    v := _v187_ids(t.t, 'id' = ANY (t.cols),
+                   format('x.school_id = $1 AND NOT coalesce(%s, false)', coalesce(nullif(notme, ''), 'false')),
+                   p_school, p_boy, m, p_reader);
+    IF v IS NOT NULL THEN j := j || jsonb_build_object(t.t, v); END IF;
   END LOOP;
-  SELECT count(*) INTO v FROM match x WHERE x.away_school_id = p_school AND NOT x.id = ANY (m);
-  IF v <> 0 THEN j := j || jsonb_build_object('match (away)', v); END IF;
+  v := _v187_ids('match', true, 'x.away_school_id = $1 AND NOT x.id = ANY ($3)', p_school, p_boy, m, p_reader);
+  IF v IS NOT NULL THEN j := j || jsonb_build_object('match (away)', v); END IF;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN j;
+END $$ LANGUAGE plpgsql;
+
+-- What the reader reads of the school that carries no school_id: in every
+-- table under row security without one, the rows about another of its boys
+-- (player_id) or hung on one of its fixtures that his sheet does not name
+-- (match_id, fixture_id). {table: [rows]}. An invoker.
+CREATE OR REPLACE FUNCTION _v187_hung_rows(p_school uuid, p_boy uuid, p_reader uuid) RETURNS jsonb AS $$
+DECLARE
+  t record; v jsonb; j jsonb := '{}'; w text;
+  boys uuid[] := _v187_rest(p_school, p_boy, 'boys'); fx uuid[] := _v187_rest(p_school, p_boy, 'matches');
+BEGIN
+  PERFORM _as(p_reader);
+  FOR t IN SELECT * FROM _v187_tables() x
+            WHERE NOT 'school_id' = ANY (x.cols) AND x.cols && ARRAY['player_id', 'match_id', 'fixture_id'] LOOP
+    w := concat_ws(' OR ',
+      CASE WHEN 'player_id' = ANY (t.cols) THEN 'x.player_id = ANY ($3)' END,
+      CASE WHEN 'match_id' = ANY (t.cols) THEN 'x.match_id = ANY ($5)' END,
+      CASE WHEN 'fixture_id' = ANY (t.cols) THEN 'x.fixture_id = ANY ($5)' END);
+    v := _v187_ids(t.t, 'id' = ANY (t.cols), w, NULL, NULL, boys, p_reader, fx);
+    IF v IS NOT NULL THEN j := j || jsonb_build_object(t.t, v); END IF;
+  END LOOP;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN j;
+END $$ LANGUAGE plpgsql;
+
+-- Every row the reader reads hung on one fixture: the match itself, and in
+-- every table under row security its match_id or fixture_id, or a notice's
+-- subject. {table: [rows]}. An invoker.
+CREATE OR REPLACE FUNCTION _v187_match_set(p_match uuid, p_reader uuid) RETURNS jsonb AS $$
+DECLARE t record; v jsonb; j jsonb := '{}'; w text;
+BEGIN
+  PERFORM _as(p_reader);
+  FOR t IN SELECT * FROM _v187_tables() LOOP
+    w := concat_ws(' OR ',
+      CASE WHEN t.t = 'match' THEN 'x.id = $1' END,
+      CASE WHEN 'match_id' = ANY (t.cols) THEN 'x.match_id = $1' END,
+      CASE WHEN 'fixture_id' = ANY (t.cols) THEN 'x.fixture_id = $1' END,
+      CASE WHEN 'subject_kind' = ANY (t.cols) AND 'subject_id' = ANY (t.cols) THEN '(x.subject_kind = ''match'' AND x.subject_id = $1)' END);
+    CONTINUE WHEN w = '';
+    v := _v187_ids(t.t, 'id' = ANY (t.cols), w, p_match, NULL, NULL, p_reader);
+    IF v IS NOT NULL THEN j := j || jsonb_build_object(t.t, v); END IF;
+  END LOOP;
   PERFORM set_config('app.user_id', '', true);
   RETURN j;
 END $$ LANGUAGE plpgsql;
 
 -- What the reader reads about the boy himself: every table under row
--- security with a player_id column, {table: rows about him}. Not the sheet
+-- security with a player_id column, {table: [rows about him]}. Not the sheet
 -- (match_squad): which fixtures' sheets name him is (4)'s, and the leaving
 -- takes him off those still to come. An invoker.
 CREATE OR REPLACE FUNCTION _v187_his_rows(p_boy uuid, p_reader uuid) RETURNS jsonb AS $$
-DECLARE t text; v bigint; j jsonb := '{}';
+DECLARE t record; v jsonb; j jsonb := '{}';
 BEGIN
   PERFORM _as(p_reader);
-  FOR t IN SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'player_id' AND NOT a.attisdropped
-            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND c.relname <> 'match_squad'
-              AND has_table_privilege(c.oid, 'SELECT') ORDER BY c.relname LOOP
-    BEGIN
-      EXECUTE format('SELECT count(*) FROM %I x WHERE x.player_id = $1', t) INTO v USING p_boy;
-    EXCEPTION WHEN OTHERS THEN v := -1;
-    END;
-    IF v <> 0 THEN j := j || jsonb_build_object(t, v); END IF;
+  FOR t IN SELECT * FROM _v187_tables() x WHERE 'player_id' = ANY (x.cols) AND x.t <> 'match_squad' LOOP
+    v := _v187_ids(t.t, 'id' = ANY (t.cols), 'x.player_id = $2', NULL, p_boy, NULL, p_reader);
+    IF v IS NOT NULL THEN j := j || jsonb_build_object(t.t, v); END IF;
   END LOOP;
   PERFORM set_config('app.user_id', '', true);
   RETURN j;
 END $$ LANGUAGE plpgsql;
 
--- What m reads beyond base, table by table: a family's reads of a school
--- against those of somebody enrolled elsewhere, whose reads of it are what
--- every enrolled person's are (app_enrolled(), db/81: the platform's
--- catalogues, REACH O2's feature grants).
+-- The rows of m that base does not hold, table by table: a family's reads of
+-- a school against those of somebody enrolled elsewhere, whose reads of it
+-- are what every enrolled person's are (app_enrolled(), db/81: the
+-- platform's catalogues, REACH O2's feature grants). {} when m ⊆ base.
 CREATE OR REPLACE FUNCTION _v187_beyond(m jsonb, base jsonb) RETURNS jsonb AS $$
-  SELECT coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb)
+  SELECT coalesce(jsonb_object_agg(k.key, d.ids), '{}'::jsonb)
     FROM jsonb_each(m) k
-   WHERE (k.value)::bigint > coalesce((base->>k.key)::bigint, 0)
+    CROSS JOIN LATERAL (SELECT jsonb_agg(e.v ORDER BY e.v) AS ids FROM jsonb_array_elements_text(k.value) e(v)
+                         WHERE NOT coalesce(base->k.key, '[]'::jsonb) ? e.v) d
+   WHERE d.ids IS NOT NULL
+$$ LANGUAGE sql IMMUTABLE;
+
+-- Did any table refuse the scan (an `error:` in place of its rows)?
+CREATE OR REPLACE FUNCTION _v187_clean(m jsonb) RETURNS boolean AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM jsonb_each(m) k, jsonb_array_elements_text(k.value) e(v) WHERE e.v LIKE 'error:%')
 $$ LANGUAGE sql IMMUTABLE;
 
 -- Which of these fixtures the reader reads (an invoker): their tags, sorted.
@@ -22634,6 +22693,17 @@ BEGIN
   RETURN s;
 END $$ LANGUAGE plpgsql;
 
+-- His career figures as the reader reads them (the batting view, from the
+-- ball log). An invoker.
+CREATE OR REPLACE FUNCTION _v187_career(p_boy uuid, p_reader uuid) RETURNS jsonb AS $$
+DECLARE v jsonb;
+BEGIN
+  PERFORM _as(p_reader);
+  SELECT jsonb_agg(to_jsonb(c) ORDER BY to_jsonb(c)::text) INTO v FROM player_batting_career c WHERE c.player_id = p_boy;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+
 -- The departure's notices as the owner reads them, for (words): every
 -- column of each, one text.
 CREATE OR REPLACE FUNCTION _v187_departure_notices(p_boy uuid) RETURNS text AS $$
@@ -22649,8 +22719,8 @@ CREATE OR REPLACE FUNCTION _v187_notice_body(p_boy uuid, p_to uuid) RETURNS text
      AND n.recipient_id = p_to
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- A notice, as the owner writes one: about the school (no team, nobody), a
--- fixture's correction (its side, the match), or about a boy. Its id.
+-- A notice, as the owner writes one: about the school (no team, nobody) or
+-- about a boy. Its id.
 CREATE OR REPLACE FUNCTION _v187_notice(p_school uuid, p_team text, p_match uuid, p_boy uuid, p_title text) RETURNS uuid AS $$
   INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public,
                             subject_kind, subject_id, subject_person_id)
@@ -22658,6 +22728,35 @@ CREATE OR REPLACE FUNCTION _v187_notice(p_school uuid, p_team text, p_match uuid
           'news.read', false, CASE WHEN p_match IS NOT NULL THEN 'match' ELSE 'system' END, p_match, p_boy)
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A notice to one person by name, at a school: its kind, the capability it
+-- is filed under, and the child it is about, if any. Its id. The owner's.
+CREATE OR REPLACE FUNCTION _v187_note_to(p_school uuid, p_to uuid, p_kind text, p_cap text, p_about uuid, p_title text) RETURNS uuid AS $$
+  INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public,
+                            subject_person_id, recipient_id)
+  VALUES (p_school, 'school', p_kind, 'medium', p_title, p_title || '.', p_cap, false, p_about, p_to)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A result confirmed and standing (db/114), so that a correction reopens it
+-- through result_lapse(); the owner's, as the confirm door would write it.
+CREATE OR REPLACE FUNCTION _v187_confirm(p_match uuid, p_by uuid) RETURNS void AS $$
+  INSERT INTO match_result_confirmation (match_id, head_seq, result_hash, confirmed_by, confirmed_as, window_closes_at)
+  VALUES (p_match, match_head_seq(p_match), md5('v187:' || p_match::text), p_by, 'home_school', now() + interval '7 days')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A correction asked for a ball (the scorer's request, as the owner
+-- writes it); its id. scoring_amendment_decide() is the real door.
+CREATE OR REPLACE FUNCTION _v187_amend(p_match uuid, p_key text, p_by uuid) RETURNS uuid AS $$
+  INSERT INTO scoring_amendment (match_id, school_id, target_key, reason, requested_by)
+  SELECT m.id, m.school_id, p_key, 'V187: the book has a dot ball here.', p_by FROM match m WHERE m.id = p_match
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The concern a reference names (the owner's).
+CREATE OR REPLACE FUNCTION _v187_concern(p_ref text) RETURNS uuid AS $$
+  SELECT c.id FROM safeguarding_concern c WHERE c.reference = p_ref
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- An offer, as the owner makes one: the driver, his declaration, the fixture,
 -- the leg. Its id.
@@ -22668,39 +22767,91 @@ CREATE OR REPLACE FUNCTION _v187_offer(p_driver uuid, p_decl uuid, p_match uuid,
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- The car has left (the owner's, as lift_mark() would stamp it).
+CREATE OR REPLACE FUNCTION _v187_depart(p_offer uuid, p_at timestamptz) RETURNS void AS $$
+  UPDATE lift_offer SET departed_at = p_at, state = 'closed' WHERE id = p_offer
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A seat on an offer for a boy, asked by a guardian of his on her link: in
+-- this state, boarded or not. Its id. The owner's.
+CREATE OR REPLACE FUNCTION _v187_seat(p_offer uuid, p_boy uuid, p_by uuid, p_state text, p_boarded timestamptz) RETURNS uuid AS $$
+  INSERT INTO lift_seat (offer_id, school_id, match_id, team_code, leg, player_id, consent_by, guardian_assignment_id,
+                         guardian_link_id, requested_by, state, guardian_ok_version, driver_ok_version, boarded_at)
+  SELECT p_offer, NULL, NULL, NULL, NULL, p_boy, 'guardian', x.assignment_id, x.id, p_by, p_state,
+         CASE WHEN p_state IN ('confirmed', 'done') THEN o.version END, CASE WHEN p_state IN ('confirmed', 'done') THEN o.version END,
+         p_boarded
+    FROM assignment_subject x JOIN role_assignment a ON a.id = x.assignment_id
+    JOIN lift_offer o ON o.id = p_offer
+   WHERE a.person_id = p_by AND x.player_id = p_boy
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Lift clubs live at Hilton: the platform's key, no default locked off and
+-- nothing hidden from the school (earlier sections move all three), and a
+-- signed policy. The owner's.
+CREATE OR REPLACE FUNCTION _v187_lifts_live(p_signer uuid) RETURNS void AS $$
+DECLARE HIL uuid := '11111111-1111-1111-1111-111111111111';
+BEGIN
+  PERFORM _v70_grant(HIL, true);
+  UPDATE feature_flag SET locked = false WHERE key = 'lift_club' AND locked AND NOT enabled;
+  UPDATE feature_suppression SET lifted_at = now() WHERE key = 'lift_club' AND school_id = HIL AND lifted_at IS NULL;
+  INSERT INTO lift_policy (school_id, version, body, signed_by)
+  SELECT HIL, 187, 'V187: the school''s lift policy. ' || repeat('Only known adults drive; every boy wears a belt. ', 5), p_signer
+   WHERE NOT EXISTS (SELECT 1 FROM lift_policy p WHERE p.school_id = HIL AND p.withdrawn_at IS NULL);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A driver's declaration at Hilton; its id. The owner's.
+CREATE OR REPLACE FUNCTION _v187_declare(p_driver uuid) RETURNS uuid AS $$
+  INSERT INTO lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held,
+                                       insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
+  VALUES (p_driver, '11111111-1111-1111-1111-111111111111', 'V187 blue sedan', 'V187 GP', 3, true, true, true, true, true, 1,
+          sa_today() + 300)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A fixture of a side today, begun half an hour ago; its id. The owner's.
+CREATE OR REPLACE FUNCTION _v187_today(p_team text, p_tag text) RETURNS uuid AS $$
+  INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'V187 ' || p_tag || ' today XI', now() - interval '30 minutes', 'T20', 20, 'scheduled')
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- The stage: §155's (_v180_stage: Rohan, 13 here, on the U15A since sixty
 -- days ago, his mother, his own account, his team-mate and the team-mate's
 -- mother who drives, the staff, three fixtures, his record), and beside it:
 --   fx  a U15A fixture fifteen days ago he was not picked for (his team-mate was)
 --   ft  a U15A fixture today, begun half an hour ago
 --   a team post and a training session of the U15A ten days ago, a plan for
---   fx, a school post, and a school notice, all while he was on the side
---   his mother as a driver: her declaration, an offer to ff his team-mate's
---   mother asked a seat on, and an offer to ft already on the road
+--   fx and a plan for fp, a school post, and a school notice, all while he
+--   was on the side; a contact for him (Who to ring)
+--   his mother as a driver: her declaration; an offer to ff his team-mate's
+--   mother asked a seat on; one to ft already on the road, his team-mate's
+--   seat on it confirmed, not yet boarded; and one to fx last week, done,
+--   his team-mate on board
 --   his own sign-in, by her yes, so his own account is in force
 -- p_sibling: a brother at Hilton too, on that side, by her link ('U14A',
 -- 'U15A'), or none.
 CREATE OR REPLACE FUNCTION _v187_stage(p_tag text, p_age int, p_sibling text DEFAULT NULL) RETURNS jsonb AS $$
 DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
-  z jsonb; b uuid; b2 uuid; g uuid; gm uuid; c uuid; fx uuid; ft uuid; d uuid; o1 uuid; o2 uuid; s uuid; v uuid; sib uuid; l record;
+  z jsonb; b uuid; b2 uuid; g uuid; gm uuid; c uuid; fx uuid; ft uuid; fp uuid; d uuid; o1 uuid; o2 uuid; o3 uuid;
+  s uuid; s2 uuid; s3 uuid; v uuid; sib uuid; t0 timestamptz;
 BEGIN
   z := _v180_stage('v187' || p_tag, p_age, 'U15A');
   b := (z->>'b')::uuid; b2 := (z->>'b2')::uuid; g := (z->>'g')::uuid; gm := (z->>'gm')::uuid; c := (z->>'coach')::uuid;
+  fp := (z->>'fp')::uuid;
   PERFORM set_config('app.user_id', '', true);
   fx := _v180_fixture('U15A', sa_today() - 15, 'v187' || p_tag || ' notpicked');
   INSERT INTO match_squad (match_id, player_id, side) VALUES (fx, b2, 'home');
   -- A ball in the log of the match he played and of the one he was not picked for.
   PERFORM _insert_past_the_door(jsonb_build_array(
-    jsonb_build_object('match_id', (z->>'fp')::uuid, 'seq', 1, 'epoch', 1, 'innings', 0, 'scorer_user_id', c, 'device_id', 'verify-187',
+    jsonb_build_object('match_id', fp, 'seq', 1, 'epoch', 1, 'innings', 0, 'scorer_user_id', c, 'device_id', 'verify-187',
                        'idempotency_key', 'verify:187:' || p_tag || ':fp', 'client_seq', 1, 'kind', 'ball', 'ball_type', NULL, 'value', 1,
                        'striker_id', b, 'bowler_id', NULL),
     jsonb_build_object('match_id', fx, 'seq', 1, 'epoch', 1, 'innings', 0, 'scorer_user_id', c, 'device_id', 'verify-187',
                        'idempotency_key', 'verify:187:' || p_tag || ':fx', 'client_seq', 1, 'kind', 'ball', 'ball_type', NULL, 'value', 2,
                        'striker_id', b2, 'bowler_id', NULL)));
-  INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status)
-  VALUES (HIL, 'U15A', 'V187 ' || p_tag || ' today XI', now() - interval '30 minutes', 'T20', 20, 'scheduled')
-  RETURNING id INTO ft;
+  ft := _v187_today('U15A', p_tag);
   INSERT INTO news_post (scope, school_id, team_code, title, body, published_at, author_id)
   VALUES ('team', HIL, 'U15A', 'V187 ' || p_tag || ' nets on Thursday', 'The U15A nets move to Thursday.', now() - interval '10 days', c)
   RETURNING id INTO v;
@@ -22709,6 +22860,13 @@ BEGIN
   VALUES ('team', HIL, 'U15A', 'V187 ' || p_tag || ' the plan', 'Meet at the pavilion at eight.', now() - interval '16 days', c, 'plan', fx)
   RETURNING id INTO v;
   z := z || jsonb_build_object('plan', v);
+  -- The plan of the match he played: it follows the sheet (Kameel, 4 Dec 2026).
+  INSERT INTO news_post (scope, school_id, team_code, title, body, published_at, author_id, kind, fixture_id)
+  SELECT 'team', HIL, 'U15A', 'V187 ' || p_tag || ' the plan for his match', 'Meet at the nets at seven.',
+         least(m.starts_at - interval '1 day', now() - interval '1 hour'), c, 'plan', fp
+    FROM match m WHERE m.id = fp
+  RETURNING id INTO v;
+  z := z || jsonb_build_object('plan2', v);
   INSERT INTO news_post (scope, school_id, title, body, published_at, author_id)
   VALUES ('school', HIL, 'V187 ' || p_tag || ' prize-giving', 'Prize-giving is on Friday.', now() - interval '10 days', (z->>'office')::uuid)
   RETURNING id INTO v;
@@ -22717,30 +22875,24 @@ BEGIN
   VALUES (HIL, 'U15A', 'V187 ' || p_tag || ' nets', now() - interval '10 days', 90, 'batting')
   RETURNING id INTO v;
   z := z || jsonb_build_object('ts', v, 'sn0', _v187_notice(HIL, NULL, NULL, NULL, 'V187 ' || p_tag || ' the school is closed on Monday'));
-  -- Lift clubs live at Hilton: the platform's key, no default locked off
-  -- and nothing hidden from the school (earlier sections move all three),
-  -- and a signed policy.
-  PERFORM _v70_grant(HIL, true);
-  UPDATE feature_flag SET locked = false WHERE key = 'lift_club' AND locked AND NOT enabled;
-  UPDATE feature_suppression SET lifted_at = now() WHERE key = 'lift_club' AND school_id = HIL AND lifted_at IS NULL;
-  INSERT INTO lift_policy (school_id, version, body, signed_by)
-  SELECT HIL, 187, 'V187: the school''s lift policy. ' || repeat('Only known adults drive; every boy wears a belt. ', 5), (z->>'prin')::uuid
-   WHERE NOT EXISTS (SELECT 1 FROM lift_policy p WHERE p.school_id = HIL AND p.withdrawn_at IS NULL);
+  -- Who to ring for him.
+  INSERT INTO emergency_contact (player_id, priority, name, relationship, phone)
+  SELECT b, 3, 'V187 Aunt ' || initcap(p_tag), 'family', '082 000 0187'
+   WHERE NOT EXISTS (SELECT 1 FROM emergency_contact e WHERE e.player_id = b AND e.priority = 3 AND e.active);
+  PERFORM _v187_lifts_live((z->>'prin')::uuid);
   -- His mother drives: her declaration, an offer to the next fixture with
-  -- his team-mate's seat asked by his mother, and one on the road today.
-  INSERT INTO lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held,
-                                       insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
-  VALUES (g, HIL, 'V187 blue sedan', 'V187 GP', 3, true, true, true, true, true, 1, sa_today() + 300)
-  RETURNING id INTO d;
+  -- his team-mate's seat asked by his mother, one on the road today with
+  -- his team-mate's seat confirmed, and last week's, done.
+  d := _v187_declare(g);
   o1 := _v187_offer(g, d, (z->>'ff')::uuid, 'back');
-  SELECT x.assignment_id, x.id INTO l FROM assignment_subject x JOIN role_assignment a ON a.id = x.assignment_id
-   WHERE a.person_id = gm AND x.player_id = b2;
-  INSERT INTO lift_seat (offer_id, school_id, match_id, team_code, leg, player_id, consent_by, guardian_assignment_id,
-                         guardian_link_id, requested_by, state)
-  VALUES (o1, NULL, NULL, NULL, NULL, b2, 'guardian', l.assignment_id, l.id, gm, 'requested')
-  RETURNING id INTO s;
+  s := _v187_seat(o1, b2, gm, 'requested', NULL);
   o2 := _v187_offer(g, d, ft, 'out');
+  s2 := _v187_seat(o2, b2, gm, 'confirmed', NULL);
   UPDATE lift_offer SET departed_at = now() - interval '5 minutes', state = 'closed' WHERE id = o2;
+  o3 := _v187_offer(g, d, fx, 'out');
+  t0 := (SELECT m.starts_at FROM match m WHERE m.id = fx);
+  s3 := _v187_seat(o3, b2, gm, 'done', t0 - interval '50 minutes');
+  UPDATE lift_offer SET departed_at = t0 - interval '55 minutes', arrived_at = t0 - interval '10 minutes', state = 'done' WHERE id = o3;
   -- His own sign-in, by his mother's yes on her link.
   INSERT INTO pupil_signin_consent (player_id, answer, how, link_id, terms_version, given_by)
   VALUES (b, 'yes', 'guardian', (z->>'g_link')::uuid, 'popia-2026-01', g);
@@ -22756,7 +22908,8 @@ BEGIN
     RETURNING id INTO v;
     z := z || jsonb_build_object('sib', sib, 'sibpost', v);
   END IF;
-  RETURN z || jsonb_build_object('fx', fx, 'ft', ft, 'decl', d, 'o1', o1, 'o2', o2, 'seat_b2', s);
+  RETURN z || jsonb_build_object('contact', (SELECT e.id FROM emergency_contact e WHERE e.player_id = b AND e.priority = 3 AND e.active),
+                                 'fx', fx, 'ft', ft, 'decl', d, 'o1', o1, 'o2', o2, 'o3', o3, 'seat_b2', s, 'seat_o2', s2, 'seat_o3', s3);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- His own row at the school he moved to (D9: each school its own row), on a
@@ -22772,23 +22925,54 @@ BEGIN
   RETURN v;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- Her link ends today, as db/62 dates it on his eighteenth birthday. The owner's.
-CREATE OR REPLACE FUNCTION _v187_link_ends_today(p_link uuid) RETURNS void AS $$
+-- Her link ends on this day, as db/62 dates it (his eighteenth birthday, or
+-- the day a man of eighteen left); or, read, the day it ends. The owner's.
+CREATE OR REPLACE FUNCTION _v187_link_ends(p_link uuid, p_on date) RETURNS void AS $$
 BEGIN
-  UPDATE assignment_subject SET valid_until = sa_today() WHERE id = p_link;
-  IF NOT FOUND THEN RAISE EXCEPTION '_v187_link_ends_today: no link %', p_link; END IF;
+  UPDATE assignment_subject SET valid_until = p_on WHERE id = p_link;
+  IF NOT FOUND THEN RAISE EXCEPTION '_v187_link_ends: no link %', p_link; END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v187_link_until(p_link uuid) RETURNS date AS $$
+  SELECT g.valid_until FROM assignment_subject g WHERE g.id = p_link
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- The facts of her lifts, as the owner reads them.
 CREATE OR REPLACE FUNCTION _v187_lift_facts(z jsonb) RETURNS jsonb AS $$
   SELECT jsonb_build_object(
     'o1', (SELECT o.state || '|' || coalesce(o.cancel_kind, '') FROM lift_offer o WHERE o.id = (z->>'o1')::uuid),
     'o2', (SELECT o.state || '|' || coalesce(o.cancel_kind, '') || '|' || (o.arrived_at IS NOT NULL) FROM lift_offer o WHERE o.id = (z->>'o2')::uuid),
+    'o3', (SELECT o.state FROM lift_offer o WHERE o.id = (z->>'o3')::uuid),
     'seat_b2', (SELECT s.state FROM lift_seat s WHERE s.id = (z->>'seat_b2')::uuid),
+    'seat_o2', (SELECT s.state FROM lift_seat s WHERE s.id = (z->>'seat_o2')::uuid),
     'told_gm', (SELECT string_agg(n.title || '|' || n.body, ' ; ') FROM notification n
                  WHERE n.recipient_id = (z->>'gm')::uuid AND n.title = 'A lift is no longer available'),
     'decl_withdrawn', (SELECT d.withdrawn_at IS NOT NULL FROM lift_driver_declaration d WHERE d.id = (z->>'decl')::uuid))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- What a family keeps of the school when he has left, beyond what anybody
+-- enrolled reads: the seats on the lifts she drove (o2 on the road, o3 last
+-- week's), and the plan of the match he played's notice (the owner's list).
+CREATE OR REPLACE FUNCTION _v187_kept(z jsonb) RETURNS jsonb AS $$
+  SELECT jsonb_build_object(
+    'lift_seat', (SELECT jsonb_agg(x ORDER BY x) FROM unnest(ARRAY[z->>'seat_o2', z->>'seat_o3']) x),
+    'notification', (SELECT jsonb_agg(n.id::text ORDER BY n.id::text) FROM notification n
+                      WHERE n.subject_kind = 'news' AND n.subject_id = (z->>'plan2')::uuid))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The lift rows the reader reads at Hilton, by identity, but the boy's own
+-- seats (his record, (3)'s). An invoker.
+CREATE OR REPLACE FUNCTION _v187_lift_rows(p_reader uuid, p_boy uuid) RETURNS jsonb AS $$
+DECLARE v jsonb;
+BEGIN
+  PERFORM _as(p_reader);
+  v := jsonb_build_object(
+    'offers', (SELECT coalesce(jsonb_agg(o.id::text ORDER BY o.id::text), '[]') FROM lift_offer o WHERE o.school_id = '11111111-1111-1111-1111-111111111111'),
+    'seats', (SELECT coalesce(jsonb_agg(s.id::text ORDER BY s.id::text), '[]') FROM lift_seat s
+                WHERE s.school_id = '11111111-1111-1111-1111-111111111111' AND s.player_id <> p_boy),
+    'policy', (SELECT count(*) FROM lift_policy p WHERE p.school_id = '11111111-1111-1111-1111-111111111111'));
+  PERFORM set_config('app.user_id', '', true);
+  RETURN v;
+END $$ LANGUAGE plpgsql;
 
 -- What leaving does at the end of its transaction, here and now: db/62's
 -- link dates first, then db/70's lifts.
@@ -22809,6 +22993,7 @@ DECLARE
   ZERO uuid := '00000000-0000-0000-0000-000000000000';
   z jsonb; j jsonb; m0 jsonb; m1 jsonb; h0 jsonb; h1 jsonb; hu0 jsonb; f jsonb; r record; got text; k text; n bigint;
   b uuid; g uuid; u uuid; bw uuid; v uuid; readers uuid[]; D date := sa_today() - 2;
+  w0 jsonb; w1 jsonb; ww jsonb; p0 jsonb; p1 jsonb; x0 jsonb; c0 jsonb; fx0 text; bl0 text;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
 
@@ -22835,15 +23020,26 @@ BEGIN
   ELSIF p_case = 'school' THEN
     -- (2) school, (3) record, (4) matches, (10) notices, (11) himself,
     -- (12) others, (13) words. Rohan, 13, leaves; his mother has no other
-    -- child at Hilton.
+    -- child at Hilton. Every comparison is of rows by identity.
     z := _v187_stage('school', 13); b := (z->>'b')::uuid; g := (z->>'g')::uuid; u := (z->>'u')::uuid;
+    PERFORM _v187_confirm((z->>'fp')::uuid, (z->>'coach')::uuid);
+    PERFORM _v187_confirm((z->>'fx')::uuid, (z->>'coach')::uuid);
     m0 := _v187_school_rows(HIL, b, g);
-    PERFORM _assert(m0 ?& ARRAY['match', 'news_post', 'training_session', 'notification', 'lift_policy']
-                    OR m0 ?& ARRAY['match', 'news_post', 'training_session', 'notification'],
-      format('§163 (school): before, his mother reads too little of Hilton for the proof to mean anything: %s', m0));
+    w0 := _v187_hung_rows(HIL, b, g);
+    p0 := _v187_match_set((z->>'fp')::uuid, g);
+    x0 := _v187_match_set((z->>'fx')::uuid, g);
+    -- (The tables that name no school: his coach reads other boys' sheet
+    -- rows there, so the scan reaches them.)
+    PERFORM _assert(m0 ?& ARRAY['match', 'news_post', 'training_session', 'notification']
+                    AND p0 ?& ARRAY['match', 'ball_event', 'news_post'] AND x0 ?& ARRAY['match', 'ball_event']
+                    AND _v187_hung_rows(HIL, b, (z->>'coach')::uuid) ? 'match_squad'
+                    AND _v187_clean(m0) AND _v187_clean(w0) AND _v187_clean(p0) AND _v187_clean(x0),
+      format('§163 (school): before, his mother reads too little of Hilton for the proof to mean anything: %s / %s / %s / %s', m0, w0, p0, x0));
     h0 := _v187_his_rows(b, g);
     hu0 := _v187_his_rows(b, u);
-    PERFORM _assert(_v180_signin(b) AND h0 ? 'injury' AND hu0 ? 'injury', format('§163 (school): before, his record reads %s / %s', h0, hu0));
+    c0 := _v187_career(b, g);
+    PERFORM _assert(_v180_signin(b) AND h0 ?& ARRAY['injury', 'emergency_contact'] AND hu0 ? 'injury' AND c0 IS NOT NULL,
+      format('§163 (school): before, his record reads %s / %s, his figures %s', h0, hu0, c0));
     PERFORM _assert(_v187_fixtures(z, g) = 'ff,fp,fs,ft,fx', format('§163 (school): before, his mother reads fixtures %s', _v187_fixtures(z, g)));
     PERFORM _assert(_v187_balls(z, g) = 'fp,fx', format('§163 (school): before, his mother reads the balls of %s', _v187_balls(z, g)));
     PERFORM _as((z->>'office')::uuid);
@@ -22853,57 +23049,97 @@ BEGIN
     PERFORM set_config('app.user_id', '', true);
     -- (2) No row of any table under row security that names Hilton and is
     -- not about him: no reference row, post, plan, session, notice, lift or
-    -- fixture of the school's.
+    -- fixture of the school's; nor, in the tables that name no school, a row
+    -- about another of its boys or hung on a fixture his sheet does not name.
     -- Measured against Westville's office, who reads of Hilton what every
     -- enrolled person reads.
     j := _v187_school_rows(HIL, b, (z->>'wes')::uuid);
+    ww := _v187_hung_rows(HIL, b, (z->>'wes')::uuid);
     m1 := _v187_school_rows(HIL, b, g);
-    PERFORM _assert(_v187_beyond(m1, j) = '{}'::jsonb, format('§163 (school, 2): after, his mother reads of Hilton %s (anybody enrolled: %s)', m1, j));
-    PERFORM _assert(_v187_beyond(_v187_school_rows(HIL, b, u), j) = '{}'::jsonb,
-      format('§163 (himself, 11): after, he reads of Hilton %s', _v187_school_rows(HIL, b, u)));
+    w1 := _v187_hung_rows(HIL, b, g);
+    -- Beyond it, only what she keeps: the seats on the lifts she drove, and
+    -- the notice of his match's plan (Kameel, 4 Dec 2026).
+    PERFORM _assert(_v187_beyond(m1, j) = _v187_kept(z) AND _v187_kept(z)->'notification' IS NOT NULL
+                    AND _v187_clean(m1) AND _v187_clean(j),
+      format('§163 (school, 2): after, his mother reads of Hilton beyond anybody enrolled %s, not %s', _v187_beyond(m1, j), _v187_kept(z)));
+    PERFORM _assert(_v187_beyond(w1, ww) = '{}'::jsonb AND _v187_clean(w1),
+      format('§163 (school, 2): after, his mother reads of Hilton''s other boys and fixtures: %s', _v187_beyond(w1, ww)));
+    PERFORM _assert(_v187_beyond(_v187_school_rows(HIL, b, u), j) = '{}'::jsonb
+                    AND _v187_beyond(_v187_hung_rows(HIL, b, u), ww) = '{}'::jsonb,
+      format('§163 (himself, 11): after, he reads of Hilton %s / %s',
+             _v187_beyond(_v187_school_rows(HIL, b, u), j), _v187_beyond(_v187_hung_rows(HIL, b, u), ww)));
     PERFORM _assert(_v187_beyond(m0, j) ?& ARRAY['news_post', 'training_session', 'notification'],
       format('§163 (school, 2): before, his mother read no more of Hilton than anybody enrolled: %s', _v187_beyond(m0, j)));
-    -- (3) Every row about him she read before, and he read before.
+    -- (3) Every row about him she read before, and he read before; Who to
+    -- ring among them; his career figures from the ball log.
     h1 := _v187_his_rows(b, g);
     PERFORM _assert(h1 = h0, format('§163 (school, 3): his record to his mother was %s, is %s', h0, h1));
     PERFORM _assert(_v187_his_rows(b, u) = hu0, format('§163 (himself, 11): his own record was %s, is %s', hu0, _v187_his_rows(b, u)));
+    PERFORM _assert(_v187_career(b, g) = c0, format('§163 (school, 3): his career figures to his mother were %s, are %s', c0, _v187_career(b, g)));
+    PERFORM _as(g);
+    PERFORM _assert(EXISTS (SELECT 1 FROM school s WHERE s.id = HIL), '§163 (school, 3): she no longer reads the name of the school he left');
     -- (4) The fixtures his sheet named, and no other of his side's: not the
     -- one he was not picked for, not the two to come, not today's.
     PERFORM _assert(_v187_fixtures(z, g) = 'fp', format('§163 (school, 4): after, his mother reads fixtures %s', _v187_fixtures(z, g)));
     PERFORM _assert(_v187_balls(z, g) = 'fp', format('§163 (school, 4): after, his mother reads the balls of %s', _v187_balls(z, g)));
-    -- He reads none of his old side's fixtures. Nor, today, the match he
-    -- played: his `player` role ended with the leaving (db/180 step 4), and
-    -- `selfaccess` holds no fixture.read, so his own past matches wait on a
-    -- capability decision (reported with db/187; not widened here, because
-    -- fixture.read on a self link would also read the whole school's
-    -- fixtures for a boy at school). The assertion holds either answer.
-    PERFORM _assert(_v187_fixtures(z, u) IN ('', 'fp'), format('§163 (himself, 11): after, he reads fixtures %s', _v187_fixtures(z, u)));
+    -- Of the match he played, every row she read before, its plan among them
+    -- (a plan follows the sheet: Kameel, 4 Dec 2026); of the one he was not
+    -- picked for, only what anybody enrolled reads, and the lift she drove
+    -- to it with its seat (Kameel, 4 Dec 2026).
+    p1 := _v187_match_set((z->>'fp')::uuid, g);
+    PERFORM _assert(p1 = p0 AND p1->'news_post' ? (z->>'plan2'),
+      format('§163 (school, 4): of the match he played she read %s, reads %s', p0, p1));
+    PERFORM _assert(_v187_beyond(_v187_match_set((z->>'fx')::uuid, g), _v187_match_set((z->>'fx')::uuid, (z->>'wes')::uuid))
+                    = jsonb_build_object('lift_offer', jsonb_build_array(z->>'o3'), 'lift_seat', jsonb_build_array(z->>'seat_o3')),
+      format('§163 (school, 4): of the match he was not picked for she reads %s',
+             _v187_beyond(_v187_match_set((z->>'fx')::uuid, g), _v187_match_set((z->>'fx')::uuid, (z->>'wes')::uuid))));
+    -- He reads none of his old side's fixtures, nor yet the match he played:
+    -- his `player` role ended with the leaving (db/180 step 4) and
+    -- `selfaccess` holds no fixture.read. Pinned to none until that is decided.
+    PERFORM _assert(_v187_fixtures(z, u) = '', format('§163 (himself, 11): after, he reads fixtures %s', _v187_fixtures(z, u)));
     PERFORM _as(g);
     PERFORM _assert((SELECT count(*) FROM fixture_sheet((z->>'fp')::uuid)) >= 2, '§163 (school, 4): she no longer reads the sheet of a match he played');
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM news_post p WHERE p.id IN ((z->>'tp')::uuid, (z->>'plan')::uuid, (z->>'sp')::uuid))
+    PERFORM _assert(EXISTS (SELECT 1 FROM news_post p WHERE p.id = (z->>'plan2')::uuid)
+                    AND NOT EXISTS (SELECT 1 FROM news_post p WHERE p.id IN ((z->>'tp')::uuid, (z->>'plan')::uuid, (z->>'sp')::uuid))
                     AND NOT EXISTS (SELECT 1 FROM training_session t WHERE t.id = (z->>'ts')::uuid),
-      '§163 (school, 4): she reads his old side''s post, plan or session, or the school''s post');
-    -- A correction's notice for his match reaches her; one for a fixture he
-    -- was not picked for does not.
+      '§163 (school, 4): she reads his old side''s post, the plan of a match he did not play, a session or the school''s post, or not the plan of his match');
+    -- A correction through the real door (a request, its approval by the
+    -- director of sport, the void, db/114's reopening notice): the notice
+    -- for his match reaches her; the one for the match he did not play does not.
     PERFORM set_config('app.user_id', '', true);
-    v := _v187_notice(HIL, 'U15A', (z->>'fp')::uuid, NULL, 'V187 the score of his match was corrected');
-    PERFORM _v187_notice(HIL, 'U15A', (z->>'fx')::uuid, NULL, 'V187 the score of a match he did not play was corrected');
+    v := _v187_amend((z->>'fp')::uuid, 'verify:187:school:fp', (z->>'coach')::uuid);
+    PERFORM _as((z->>'dos')::uuid);
+    SELECT * INTO r FROM scoring_amendment_decide(v, true, 'V187: checked against the book.');
+    PERFORM _assert(r.ok, format('§163 (school, 4): the correction of his match answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
+    v := _v187_amend((z->>'fx')::uuid, 'verify:187:school:fx', (z->>'coach')::uuid);
+    PERFORM _as((z->>'dos')::uuid);
+    SELECT * INTO r FROM scoring_amendment_decide(v, true, 'V187: checked against the book.');
+    PERFORM _assert(r.ok, format('§163 (school, 4): the correction of the other match answers %s', r.reason));
+    PERFORM set_config('app.user_id', '', true);
     PERFORM _as(g);
-    got := (SELECT string_agg(n.title, ',' ORDER BY n.title) FROM my_notifications n WHERE n.title LIKE 'V187 the score of%');
-    PERFORM _assert(got = 'V187 the score of his match was corrected', format('§163 (school, 4): the corrections she reads: %s', got));
+    got := (SELECT string_agg(CASE n.subject_id WHEN (z->>'fp')::uuid THEN 'fp' WHEN (z->>'fx')::uuid THEN 'fx' END || ':' || n.kind,
+                              ',' ORDER BY n.subject_id::text)
+              FROM my_notifications n WHERE n.title LIKE 'Result reopened%' AND n.subject_id IN ((z->>'fp')::uuid, (z->>'fx')::uuid));
+    PERFORM _assert(got = 'fp:fixture', format('§163 (school, 4): the reopened results she reads: %s', got));
+    PERFORM _as((z->>'gm')::uuid);
+    got := (SELECT string_agg(CASE n.subject_id WHEN (z->>'fp')::uuid THEN 'fp' WHEN (z->>'fx')::uuid THEN 'fx' END, ',' ORDER BY 1)
+              FROM my_notifications n WHERE n.title LIKE 'Result reopened%' AND n.subject_id IN ((z->>'fp')::uuid, (z->>'fx')::uuid));
+    PERFORM _assert(got IN ('fp,fx', 'fx,fp'), format('§163 (school, 4): the door wrote no notice a present parent reads: %s', got));
     -- (10) Notices: the school's, from before and after, gone from her list
-    -- and her count; one about him, written after, reaches her; her unread
-    -- count is the rows her list shows.
+    -- and her count; one about him, written after, reaches her, as does his
+    -- match's plan's; her unread count is the rows her list shows.
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v187_notice(HIL, NULL, NULL, NULL, 'V187 the school after he left');
     PERFORM _v187_notice(HIL, NULL, NULL, b, 'V187 a notice about him after he left');
     PERFORM _as(g);
-    got := (SELECT string_agg(n.title, ',' ORDER BY n.title) FROM my_notifications n WHERE n.title LIKE 'V187 %' AND n.title NOT LIKE 'V187 the score%');
-    PERFORM _assert(got = 'V187 a notice about him after he left', format('§163 (notices, 10): she reads %s', got));
+    got := (SELECT string_agg(n.title, ',' ORDER BY n.title) FROM my_notifications n WHERE n.title LIKE 'V187 %');
+    PERFORM _assert(got = 'V187 a notice about him after he left,V187 school the plan for his match', format('§163 (notices, 10): she reads %s', got));
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_notifications n
                                  WHERE n.school_id = HIL AND n.subject_person_id IS NULL
                                    AND n.title <> 'Recorded as having left Hilton College'
-                                   AND NOT (n.subject_kind = 'match' AND n.subject_id = (z->>'fp')::uuid))
+                                   AND NOT (n.subject_kind = 'match' AND n.subject_id = (z->>'fp')::uuid)
+                                   AND NOT (n.subject_kind = 'news' AND n.subject_id = (z->>'plan2')::uuid))
                     AND EXISTS (SELECT 1 FROM my_notifications n WHERE n.title = 'Recorded as having left Hilton College' AND NOT n.read),
       format('§163 (notices, 10): her list (and so her unread count, the same view) holds a notice of the school or a side: %s',
              (SELECT string_agg(n.title, ' | ') FROM my_notifications n WHERE n.school_id = HIL AND n.subject_person_id IS NULL)));
@@ -22932,13 +23168,16 @@ BEGIN
     PERFORM _assert((j->>'readers')::int = 14 AND (j->>'errors')::int = 0 AND j->'diff' = '[]'::jsonb,
       format('§163 (others, 12): with a departure, another reader''s rows moved: %s', j));
     -- A parent at the school who is also on its staff (a U14A coach, and
-    -- Rohan's mother by a second link): her staff reads are her coach's.
+    -- Rohan's mother by a second link): her staff reads are her coach's,
+    -- and beyond them only what a family keeps.
     v := _v180_person('v187.both', 'coach', HIL, 'U14A');
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v175_link(v, b, 'granted');
-    PERFORM _assert(_v187_school_rows(HIL, b, v) = _v187_school_rows(HIL, b, (z->>'coach14')::uuid),
-      format('§163 (others, 12): a parent who coaches reads %s of Hilton, a coach of her side %s',
-             _v187_school_rows(HIL, b, v), _v187_school_rows(HIL, b, (z->>'coach14')::uuid)));
+    PERFORM _assert(_v187_beyond(_v187_beyond(_v187_school_rows(HIL, b, v), _v187_school_rows(HIL, b, (z->>'coach14')::uuid)), _v187_kept(z)) = '{}'::jsonb
+                    AND _v187_beyond(_v187_school_rows(HIL, b, (z->>'coach14')::uuid), _v187_school_rows(HIL, b, v)) = '{}'::jsonb,
+      format('§163 (others, 12): a parent who coaches reads of Hilton beyond a coach of her side %s, short of it %s',
+             _v187_beyond(_v187_school_rows(HIL, b, v), _v187_school_rows(HIL, b, (z->>'coach14')::uuid)),
+             _v187_beyond(_v187_school_rows(HIL, b, (z->>'coach14')::uuid), _v187_school_rows(HIL, b, v))));
 
   ELSIF p_case = 'sibling' THEN
     -- (5) A brother still at Hilton (on the U14A): the school reads as
@@ -22984,18 +23223,21 @@ BEGIN
     -- (8) Her open offer on his side is cancelled at the leaving's end and
     -- the family on it told, without a reason; the one on the road stands
     -- and takes its marks; her declaration is withdrawn; she can neither
-    -- declare nor offer again; she reads no lift row at Hilton but the one
-    -- she is driving.
+    -- declare nor offer again. Of Hilton's lift tables she reads the lifts
+    -- she drove, with their seats (Kameel, 4 Dec 2026: the one on the road
+    -- today and last week's), and nothing else: not the cancelled offer,
+    -- not the policy.
     z := _v187_stage('lifts', 13); b := (z->>'b')::uuid; g := (z->>'g')::uuid;
     f := _v187_lift_facts(z);
-    PERFORM _assert(f->>'o1' = 'open|' AND f->>'o2' = 'closed||false' AND NOT (f->>'decl_withdrawn')::boolean, format('§163 (lifts): before, %s', f));
+    PERFORM _assert(f->>'o1' = 'open|' AND f->>'o2' = 'closed||false' AND f->>'o3' = 'done' AND f->>'seat_o2' = 'confirmed'
+                    AND NOT (f->>'decl_withdrawn')::boolean, format('§163 (lifts): before, %s', f));
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_leave(b, D, 'withdrawn', NULL, NULL, false);
     PERFORM _assert(r.ok, format('§163 (lifts): the leaving answers %s', r.reason));
     PERFORM _v187_settle();
     f := _v187_lift_facts(z);
     PERFORM _assert(f->>'o1' = 'cancelled|link_ended' AND f->>'seat_b2' = 'cancelled' AND f->>'o2' = 'closed||false'
-                    AND (f->>'decl_withdrawn')::boolean,
+                    AND f->>'seat_o2' = 'confirmed' AND f->>'o3' = 'done' AND (f->>'decl_withdrawn')::boolean,
       format('§163 (lifts, 8): after, %s', f));
     PERFORM _assert(f->>'told_gm' LIKE 'A lift is no longer available|%is no longer available. Please make other arrangements.'
                     AND position('left' IN f->>'told_gm') = 0 AND position('school' IN f->>'told_gm') = 0,
@@ -23003,23 +23245,60 @@ BEGIN
     PERFORM _as(g);
     got := (SELECT s.reason || '|' || s.may_drive FROM my_lift_standing(HIL) s);
     PERFORM _assert(got = 'no_child_at_school|false', format('§163 (lifts, 8): her standing at Hilton reads %s', got));
-    SELECT * INTO r FROM lift_driver_declare(HIL, 'V187 blue sedan', 'V187 GP', 3, true, true, true, true, true, NULL);
-    PERFORM _assert(NOT r.ok, format('§163 (lifts, 8): declaring again answers %s', r.reason));
+    SELECT * INTO r FROM lift_driver_declare(HIL, 'V187 blue sedan', 'V187 GP', 3, true, true, true, true, true, (z->>'contact')::uuid);
+    PERFORM _assert(NOT r.ok AND r.reason = 'no_child_at_school', format('§163 (lifts, 8): declaring again answers %s', r.reason));
     SELECT * INTO r FROM lift_offer_create((z->>'fs')::uuid, 'out', 2, 'school',
                                            (SELECT m.starts_at FROM match m WHERE m.id = (z->>'fs')::uuid) - interval '1 hour', NULL);
     PERFORM _assert(NOT r.ok, format('§163 (lifts, 8): offering again answers %s', r.reason));
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM lift_policy p WHERE p.school_id = HIL)
-                    AND (SELECT coalesce(string_agg(o.id::text, ','), '') FROM lift_offer o WHERE o.school_id = HIL) = z->>'o2',
-      '§163 (lifts, 8): she reads a lift row at Hilton other than the lift she is driving');
+    f := _v187_lift_rows(g, b);
+    PERFORM _assert(f->'offers' = (SELECT jsonb_agg(x ORDER BY x) FROM jsonb_array_elements_text(jsonb_build_array(z->>'o2', z->>'o3')) x)
+                    AND f->'seats' = (SELECT jsonb_agg(x ORDER BY x) FROM jsonb_array_elements_text(jsonb_build_array(z->>'seat_o2', z->>'seat_o3')) x)
+                    AND (f->>'policy')::int = 0,
+      format('§163 (lifts, 8): of Hilton''s lifts she reads %s (the lifts she drove: %s, %s)', f, z->>'o2', z->>'o3'));
+    PERFORM _as(g);
     SELECT * INTO r FROM lift_mark((z->>'o2')::uuid, 'arrived');
     PERFORM _assert(r.ok, format('§163 (lifts, 8): marking the lift on the road arrived answers %s', r.reason));
 
+  ELSIF p_case = 'wheel' THEN
+    -- (8) A man of eighteen leaves while his mother is driving: her link
+    -- ends that day (db/62), and she keeps the lift under way, its marks
+    -- among it, until the day ends (Kameel, 4 Dec 2026: "Yes, that day only").
+    z := _v180_stage('v187wheel', 18, '1XI'); b := (z->>'b')::uuid; g := (z->>'g')::uuid;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v187_lifts_live((z->>'prin')::uuid);
+    v := _v187_offer(g, _v187_declare(g), _v187_today('1XI', 'wheel'), 'back');
+    PERFORM _v187_seat(v, (z->>'b2')::uuid, (z->>'gm')::uuid, 'confirmed', NULL);
+    PERFORM _assert(_v187_seat(v, b, g, 'confirmed', now() - interval '6 minutes') IS NOT NULL, '§163 (wheel): no seat for him');
+    PERFORM _v187_depart(v, now() - interval '7 minutes');
+    PERFORM _as((z->>'office')::uuid);
+    SELECT * INTO r FROM player_leave(b, sa_today(), 'finished', NULL, NULL, false);
+    PERFORM _assert(r.ok, format('§163 (wheel): the leaving answers %s', r.reason));
+    PERFORM _v187_settle();
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v187_link_until((z->>'g_link')::uuid) = sa_today(),
+      format('§163 (wheel, 8): her link to him ends %s, not today', _v187_link_until((z->>'g_link')::uuid)));
+    PERFORM _as(g);
+    PERFORM _assert(EXISTS (SELECT 1 FROM lift_offer o WHERE o.id = v), '§163 (wheel, 8): the day his link ended, she no longer reads the lift she is driving');
+    SELECT * INTO r FROM lift_mark(v, 'arrived');
+    PERFORM _assert(r.ok, format('§163 (wheel, 8): the day his link ended, marking her lift arrived answers %s', r.reason));
+    -- The next day (her link ended yesterday) the lift is no longer hers.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v187_link_ends((z->>'g_link')::uuid, sa_today() - 1);
+    PERFORM _as(g);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM lift_offer o WHERE o.id = v), '§163 (wheel, 8): the day after, she still reads the lift');
+    SELECT * INTO r FROM lift_mark(v, 'arrived');
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§163 (wheel, 8): the day after, marking it answers %s', r.reason));
+
   ELSIF p_case = 'doors' THEN
     -- (9) The doors that must not close: she raises a concern about him and
-    -- reads the DSO's name on that door, agrees the terms, says no to his
-    -- name on public pages, reads the departure notice, reads the day he
-    -- left on her own link. (Asking for his data, POPIA s23, has no door in
-    -- the app yet: ACCESS_REQUESTS is a design, not a build.)
+    -- reads the DSO's name on that door, and the DSO's reply; agrees the
+    -- terms; says no to his name on public pages; reads the departure
+    -- notice; reads the day he left on her own link; and, as the driver of
+    -- the lift on the road, the notice that a seat on it was withdrawn.
+    -- One wide door (Kameel, 4 Dec 2026): a notice addressed to her by name,
+    -- about no child, at a school where her link lives, whatever its kind.
+    -- (Asking for his data, POPIA s23, has no door in the app yet:
+    -- ACCESS_REQUESTS is a design, not a build.)
     z := _v187_stage('doors', 13); b := (z->>'b')::uuid; g := (z->>'g')::uuid;
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
@@ -23029,8 +23308,38 @@ BEGIN
     SELECT * INTO r FROM safeguarding_concern_raise(HIL, 'child', ARRAY['bullying'], 'suspicion',
       'V187: something he told me at home about the nets last term.', 'told', b);
     PERFORM _assert(r.ok, format('§163 (doors, 9): raising a concern answers %s', r.reason));
+    got := r.reference;
+    PERFORM set_config('app.user_id', '', true);
+    v := _v187_concern(got);
+    PERFORM _as((z->>'dso')::uuid);
+    SELECT * INTO r FROM safeguarding_share(v, g, ARRAY['summary'], now() + interval '7 days',
+                                            'V187: what the school has done since you raised it.', NULL);
+    PERFORM _assert(r.ok, format('§163 (doors, 9): the DSO sharing with her answers %s', r.reason));
+    PERFORM _as(g);
+    PERFORM _assert(EXISTS (SELECT 1 FROM my_notifications n WHERE n.title = 'The DSO has shared something with you' AND n.kind = 'safeguarding')
+                    AND EXISTS (SELECT 1 FROM my_safeguarding_shares() s),
+      '§163 (doors, 9): she does not read the DSO''s reply, or what was shared');
     got := (SELECT string_agg(c.name, ',') FROM dso_contacts(HIL) c);
     PERFORM _assert(got LIKE '%v187doors.dso%', format('§163 (doors, 9): the DSO''s name on her door reads %s', got));
+    -- His team-mate's mother withdraws his seat on the lift on the road: the
+    -- driver's notice reaches her.
+    PERFORM _as((z->>'gm')::uuid);
+    SELECT * INTO r FROM lift_seat_withdraw((z->>'seat_o2')::uuid);
+    PERFORM _assert(r.ok, format('§163 (doors, 9): withdrawing the seat on her lift answers %s', r.reason));
+    PERFORM _as(g);
+    PERFORM _assert(EXISTS (SELECT 1 FROM my_notifications n WHERE n.title = 'A seat was withdrawn' AND n.kind = 'lift'
+                                                               AND n.subject_id = (z->>'ft')::uuid),
+      '§163 (doors, 9): as the driver of the lift on the road, she does not read that a seat on it was withdrawn');
+    -- A third kind, filed under a capability she holds nowhere: the door is
+    -- wide. Not one at a school where no link of hers lives, nor one about a
+    -- child of the school.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v187_note_to(HIL, g, 'availability', 'competition.manage', NULL, 'V187 doors a notice to her by name');
+    PERFORM _v187_note_to(WES, g, 'availability', 'news.read', NULL, 'V187 doors a notice to her at Westville');
+    PERFORM _v187_note_to(HIL, g, 'availability', 'news.read', (z->>'b2')::uuid, 'V187 doors a notice about his team-mate');
+    PERFORM _as(g);
+    got := (SELECT string_agg(n.title, ',' ORDER BY n.title) FROM my_notifications n WHERE n.title LIKE 'V187 doors a notice %');
+    PERFORM _assert(got = 'V187 doors a notice to her by name', format('§163 (doors, 9): of the notices to her by name she reads %s', got));
     SELECT * INTO r FROM guardian_consent_record(g, b, 'popia-2026-01');
     PERFORM _assert(r.ok, format('§163 (doors, 9): agreeing the terms answers %s', r.reason));
     SELECT * INTO r FROM public_name_consent_set(b, false, 'public-names-2026-10', NULL, NULL, NULL, NULL);
@@ -23057,8 +23366,12 @@ BEGIN
     -- Of Hilton, nothing beyond what Westville's office reads of it (a
     -- fixture between the two schools, its entry): her Westville reach.
     j := _v187_school_rows(HIL, b, (z->>'wes')::uuid);
-    PERFORM _assert(_v187_beyond(_v187_school_rows(HIL, b, g), j) = '{}'::jsonb,
-      format('§163 (two schools, 6): of Hilton she reads %s, Westville''s office %s', _v187_school_rows(HIL, b, g), j));
+    PERFORM _assert(_v187_beyond(_v187_school_rows(HIL, b, g), j) = _v187_kept(z),
+      format('§163 (two schools, 6): of Hilton she reads beyond Westville''s office %s, not %s',
+             _v187_beyond(_v187_school_rows(HIL, b, g), j), _v187_kept(z)));
+    PERFORM _assert(_v187_beyond(_v187_hung_rows(HIL, b, g), _v187_hung_rows(HIL, b, (z->>'wes')::uuid)) = '{}'::jsonb,
+      format('§163 (two schools, 6): of Hilton''s other boys and fixtures she reads %s',
+             _v187_beyond(_v187_hung_rows(HIL, b, g), _v187_hung_rows(HIL, b, (z->>'wes')::uuid))));
     PERFORM _as(g);
     PERFORM _assert(app_can('news.read', WES, '*', ZERO, ZERO) AND NOT app_can('news.read', HIL, '*', ZERO, ZERO),
       '§163 (two schools, 6): Westville is not hers as a present parent, or Hilton still is');
@@ -23067,26 +23380,38 @@ BEGIN
     PERFORM _assert(my_child_left_on(bw) IS NULL AND my_child_left_on(b) = D, '§163 (two schools, 6): the two rows'' standings are crossed');
 
   ELSIF p_case = 'return' THEN
-    -- (7) He comes back: her reach is a present parent's again; her
-    -- cancelled offer and withdrawn declaration stay as they are.
+    -- (7) He comes back: her reach is a present parent's again, row for row
+    -- (every row of the school she read before, the same fixtures and balls),
+    -- and she may declare as a driver again; her cancelled offer and
+    -- withdrawn declaration stay as they are.
     z := _v187_stage('back', 13); b := (z->>'b')::uuid; g := (z->>'g')::uuid;
     m0 := _v187_school_rows(HIL, b, g);
+    w0 := _v187_hung_rows(HIL, b, g);
+    fx0 := _v187_fixtures(z, g); bl0 := _v187_balls(z, g);
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
     PERFORM _v187_settle();
-    PERFORM _assert(_v187_school_rows(HIL, b, g) = '{}'::jsonb, '§163 (return): the leaving did not narrow her reach');
+    PERFORM _assert(_v187_beyond(m0, _v187_school_rows(HIL, b, g)) ?& ARRAY['news_post', 'training_session'],
+      '§163 (return): the leaving did not narrow her reach');
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_return(b, sa_today(), 'U15A');
     PERFORM _assert(r.ok, format('§163 (return): the return answers %s %s', r.reason, r.detail));
     PERFORM _v187_settle();
     m1 := _v187_school_rows(HIL, b, g);
-    PERFORM _assert(m1 ?& ARRAY(SELECT jsonb_object_keys(m0)), format('§163 (return, 7): before %s, after the return %s', m0, m1));
+    PERFORM _assert(_v187_beyond(m0, m1) = '{}'::jsonb AND _v187_beyond(w0, _v187_hung_rows(HIL, b, g)) = '{}'::jsonb,
+      format('§163 (return, 7): rows she read before and not after the return: %s / %s',
+             _v187_beyond(m0, m1), _v187_beyond(w0, _v187_hung_rows(HIL, b, g))));
+    PERFORM _assert(_v187_fixtures(z, g) = fx0 AND _v187_balls(z, g) = bl0,
+      format('§163 (return, 7): fixtures %s and balls %s were %s and %s', _v187_fixtures(z, g), _v187_balls(z, g), fx0, bl0));
     PERFORM _as(g);
     PERFORM _assert(app_can('news.read', HIL, '*', ZERO, ZERO) AND my_child_left_on(b) IS NULL, '§163 (return, 7): she is not a present parent again');
     PERFORM set_config('app.user_id', '', true);
     f := _v187_lift_facts(z);
     PERFORM _assert(f->>'o1' = 'cancelled|link_ended' AND (f->>'decl_withdrawn')::boolean,
       format('§163 (return, 7): her lifts came back: %s', f));
+    PERFORM _as(g);
+    SELECT * INTO r FROM lift_driver_declare(HIL, 'V187 blue sedan', 'V187 GP', 3, true, true, true, true, true, (z->>'contact')::uuid);
+    PERFORM _assert(r.ok, format('§163 (return, 7): declaring again answers %s', r.reason));
 
   ELSIF p_case = 'eighteen' THEN
     -- (14) On his eighteenth birthday her link ends by its date, as built:
@@ -23097,12 +23422,17 @@ BEGIN
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
     PERFORM _v187_settle();
     PERFORM set_config('app.user_id', '', true);
-    PERFORM _v187_link_ends_today((z->>'g_link')::uuid);   -- his birthday, today
+    PERFORM _v187_link_ends((z->>'g_link')::uuid, sa_today());   -- his birthday, today
     PERFORM _v187_settle();
-    -- Her own link row stays hers to read (my_links says "ended"); nothing else.
+    -- Her own link row stays hers to read (my_links says "ended"), and the
+    -- lift she is driving today, with its seat, until the day ends (Kameel,
+    -- 4 Dec 2026: "that day only"); nothing else, not last week's lift.
     j := _v187_school_rows(HIL, b, (z->>'wes')::uuid);
-    PERFORM _assert(_v187_his_rows(b, g) = '{"assignment_subject": 1}'::jsonb AND _v187_beyond(_v187_school_rows(HIL, b, g), j) = '{}'::jsonb,
-      format('§163 (eighteen, 14): on his birthday she reads %s of him, %s of Hilton', _v187_his_rows(b, g), _v187_school_rows(HIL, b, g)));
+    PERFORM _assert(_v187_his_rows(b, g) = jsonb_build_object('assignment_subject', jsonb_build_array(z->>'g_link'))
+                    AND _v187_beyond(_v187_school_rows(HIL, b, g), j) = jsonb_build_object('lift_seat', jsonb_build_array(z->>'seat_o2'))
+                    AND _v187_beyond(_v187_hung_rows(HIL, b, g), _v187_hung_rows(HIL, b, (z->>'wes')::uuid)) = '{}'::jsonb,
+      format('§163 (eighteen, 14): on his birthday she reads %s of him, %s of Hilton', _v187_his_rows(b, g),
+             _v187_beyond(_v187_school_rows(HIL, b, g), j)));
     PERFORM _as(g);
     PERFORM _assert(my_child_left_on(b) IS NULL AND NOT is_family_of(b), '§163 (eighteen, 14): her ended link still reads him');
     z := _v180_stage('v187adult', 18, '1XI'); b := (z->>'b')::uuid; g := (z->>'g')::uuid;
@@ -43623,7 +43953,7 @@ $v49$;
     -- or since db/187 the same with a boy who has left on no side (§163):
     -- db/112 itself does not touch it.
     PERFORM _assert(_v112_fact('child_md5') IN ('78db5a4d195937ed800efc92e0489516', '69846e82142ceea5c17809122f375706',
-                                                'a3742e93e4b0402c1d1180d7b584dc67'),
+                                                'be05bdc30d6da8fd3e1e30ae5fd6b0bf'),
       '§89 (guardians): my_child_fixtures() is not db/100''s, nor db/117''s, nor db/187''s');
     n := 0;
     BM := _v106_ball_matches();
@@ -59079,19 +59409,22 @@ $m130$;
   -- under db/187's bodies and under the bodies it replaced (rebuilt by
   -- taking out db/187's marked lines, and refused unless each comes back to
   -- the md5 db/187's guard holds).
-  -- Broken by hand (4 Dec 2026), each on a fresh database, went red for its own reason:
-  --   app_can()'s condition always true (taken out)    → (school, 2) red: she reads Hilton's grounds, posts, notices, equipment
-  --   the six side functions' lines taken out          → (school, 2) red: she reads a fixture and a session of his old side
-  --   my_child_fixtures()'s lines taken out            → (school, 2) red: she reads a ball of the match he was not picked for
-  --   lift_is_driver() without the road                → (lifts, 8) red: marking the lift on the road answers not_permitted
-  --   step (11) left out of player_leave()             → (lifts, 8) red: her declaration is not withdrawn
-  --   the condition asked of every person, not zeros   → (school, 3) red: his record to his mother shrinks to her link
+  -- Broken by hand, each on a fresh database, went red for its own reason:
+  --   app_can()'s condition always true (taken out)    → (school, 2) red
+  --   the six side functions' lines taken out          → (school, 2) red
+  --   my_child_fixtures()'s lines taken out            → (school, 2) red
+  --   lift_is_driver() without the road                → (lifts, 8) red
+  --   lift_driver_family_left() without its second arm → (wheel, 8) red
+  --   the notice door (notification_named_to_me) gone  → (doors, 9) red
+  --   step (11) left out of player_leave()             → (lifts, 8) red
+  --   the condition asked of every person, not zeros   → (school, 3) red
   -- And db/187 itself refuses to be pasted over any of these bodies (its guard names the function).
   PERFORM _v187_case('before');
   PERFORM _v187_case('school');
   PERFORM _v187_case('sibling');
   PERFORM _v187_case('sameside');
   PERFORM _v187_case('lifts');
+  PERFORM _v187_case('wheel');
   PERFORM _v187_case('doors');
   PERFORM _v187_case('twoschools');
   PERFORM _v187_case('return');
