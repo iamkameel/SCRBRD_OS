@@ -284,6 +284,8 @@ function CorrectBirthday({ player }) {
   // db/188 (Q5): what the office saw, asked when the new date makes him 18
   // within 60 days and the one on record did not.
   const [seen, setSeen] = useState("");
+  // The server's own answer, should the school's day and this device's differ.
+  const [seenRequired, setSeenRequired] = useState(false);
   // db/188: what followed, as the correction answered it, with its acts.
   const [followups, setFollowups] = useState(/** @type {{ schoolId: string, rows: any[] } | null} */ (null));
   const [busy, setBusy] = useState(false);
@@ -298,16 +300,19 @@ function CorrectBirthday({ player }) {
   if (!state || !state.born) return null;
   const check = born ? resolveBirthDate({ born }) : null;
   const reason = /[\p{L}\p{N}]/u.test(why) ? why.trim() : "";
-  const asked = !!check?.ok && seenAsked(state.born, check.born, todayIso());
+  const asked = !!check?.ok && (seenRequired || seenAsked(state.born, check.born, todayIso()));
   const save = async () => {
     setBusy(true); setSaid({ text: "", bad: false }); setFollowups(null);
     try {
       const r = await api(`/api/players/${player.id}/date-of-birth/correction`,
                           { method: "POST", body: { born, reason, ...(asked && seen ? { seen } : {}) } });
-      setBorn(""); setWhy(""); setSeen(""); setNonce((n) => n + 1);
+      setBorn(""); setWhy(""); setSeen(""); setSeenRequired(false); setNonce((n) => n + 1);
       setFollowups(r?.schoolId && Array.isArray(r?.followups) && r.followups.length ? { schoolId: r.schoolId, rows: r.followups } : null);
       setSaid({ text: r?.unchanged ? "That is the date already on record." : "Date of birth corrected.", bad: false });
-    } catch (e) { setSaid({ text: words(e), bad: true }); }
+    } catch (e) {
+      if (/** @type {any} */ (e)?.code === "seen_required") setSeenRequired(true);
+      setSaid({ text: words(e), bad: true });
+    }
     finally { setBusy(false); }
   };
   return (
