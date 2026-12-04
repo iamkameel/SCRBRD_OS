@@ -15,6 +15,7 @@ import { inningsStart, batters, bowler, ball, deriveInnings, BALL_TYPE } from "@
 import {
   howOutWord, lineFor, fixturesOf, isTheirs, opponentOf, chooseChild, noticesFor, linkEndWords, longDate,
   pendingWords, linkWords, doorTo, takeDoor, termsGated, forgetChild, recallChild, rememberChild,
+  hasLeft, atSchool, closedCardWords, noChildAtSchoolWords, shortDate, endOf,
 } from "../src/lib/family.js";
 import { healthPromptKey } from "../src/lib/childKeys.js";
 import { TermsGate } from "../src/views/family/terms.jsx";
@@ -573,6 +574,39 @@ group("Q12: the passport board's source line (§3.4)");
   ok("a scorebook innings is said, with what it lacks", basisWords({ innings: 14, ballsFaced: 212, ballsBowled: 96, bookInnings: 2, inningsWithoutBalls: 2 })
      === "Worked out from 14 innings: 212 balls faced, 96 balls bowled. 2 of 14 innings came from a scorebook; for 2 of them the balls were not recorded.");
   ok("no career row: no line", basisWords(null) === null);
+}
+
+group("db/187: a child who has left his school (DEPARTED_FAMILY §6)");
+{
+  const ROHAN = { id: "p-rohan", name: "Rohan Pillay", knownAs: "Rohan", school: "hil", schoolName: "Hilton College", team: null,
+                  standing: "left", leftOn: "2026-11-30", until: "2029-03-14" };
+  const ASHA = { id: "p-asha", name: "Asha Pillay", knownAs: "Asha", school: "hil", schoolName: "Hilton College", team: "U13A", standing: "enrolled" };
+  const AWAY = { ...ASHA, id: "p-kiran", knownAs: "Kiran", school: "wes", schoolName: "Westville BHS" };
+  ok("the server's word decides: 'left' has left, anything else has not", hasLeft(ROHAN) && !hasLeft(ASHA) && !hasLeft({ standing: null }) && !hasLeft(null));
+  ok("the switcher's children are the ones at a school", atSchool([ROHAN, ASHA]).map((c) => c.id).join() === "p-asha" && atSchool(null).length === 0);
+  ok("the day in the card's words", shortDate("2026-11-30") === "30 Nov 2026" && shortDate(null) === null);
+  const c = closedCardWords(ROHAN, [ROHAN]);
+  ok("the closed card's heading and line, §6's words",
+     c.title === "Rohan · left Hilton College"
+     && c.line === "Left on 30 Nov 2026. His record there stays yours to read until his 18th birthday, 14 Mar 2029. Nothing new is added to it.", c);
+  ok("no other child of hers at the school: the school's line, once",
+     c.schoolLine === "Hilton College's fixtures, news and lifts are no longer shown to you. Its public page still shows its matches.");
+  ok("a sibling still at Hilton: no school line", closedCardWords(ROHAN, [ROHAN, ASHA]).schoolLine === null);
+  ok("a child at another school does not keep Hilton's line away", closedCardWords(ROHAN, [ROHAN, AWAY]).schoolLine !== null);
+  ok("the card never says how he left, where he went, or who recorded it",
+     !/moved|withdrawn|transferred|finished|Westville|office|recorded/i.test(Object.values(c).join(" ")));
+  ok("Home and Matches with no child at a school: §6's sentence",
+     noChildAtSchoolWords([ROHAN]) === "No child of yours is at a school on SCRBRD now. Rohan's record is in Family.");
+  ok("...two who have left are both named", noChildAtSchoolWords([ROHAN, { ...ROHAN, id: "x", knownAs: "Dev" }])
+     === "No child of yours is at a school on SCRBRD now. Rohan's and Dev's records are in Family.");
+  ok("...and nothing is said while a child of hers is at a school, or with no children", noChildAtSchoolWords([ROHAN, ASHA]) === null && noChildAtSchoolWords([]) === null);
+  const M = (id, o) => ({ id, schoolId: "hil", homeTeam: "U15A", awaySchoolId: null, awayTeamCode: null, status: "complete",
+                          startsAt: "2026-10-01T10:00:00Z", ...o });
+  const his = { ...ROHAN, sheets: ["m-picked"] };
+  const f = fixturesOf([M("m-picked"), M("m-not"), M("m-next", { status: "upcoming", startsAt: "2027-02-01T10:00:00Z" })], his, Date.parse("2026-12-04T10:00:00Z"));
+  ok("his matches are the sheets that named him, not his old side's", f.played.map((m) => m.id).join() === "m-picked" && f.upcoming.length === 0);
+  ok("...and none without the sheets read", !isTheirs(M("m-picked"), ROHAN));
+  ok("...his end is his school's", endOf(M("m-picked"), his) === "home" && endOf(M("m-away", { schoolId: "kes", awaySchoolId: "hil" }), his) === "away");
 }
 
 console.log(`\n${"─".repeat(52)}\nFAMILY APPS: ${pass} passed, ${fail} failed`);

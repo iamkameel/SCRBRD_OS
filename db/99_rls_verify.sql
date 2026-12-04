@@ -32474,11 +32474,14 @@ select s.player_id, p.full_name, p.known_as, p.team_code,
                   p.school_id, sc.name as school_name, sc.kind as school_kind,
                   s.relationship, s.verification_state, s.consent_state,
                   s.consent_version, s.consent_at,
-                  s.valid_from, s.valid_until
+                  s.valid_from, s.valid_until,
+                  -- db/187: a child who has left the school (DEPARTED_FAMILY §6): the day, to her own link alone.
+                  case when d.left_on is null then 'enrolled' else 'left' end as standing, d.left_on
              from role_assignment a
              join assignment_subject s on s.assignment_id = a.id
              join player p on p.id = s.player_id
              left join school sc on sc.id = p.school_id
+             left join lateral (select my_child_left_on(s.player_id) as left_on) d on true
             where a.person_id = app_user_id()
               and a.role = 'guardian'
               and a.active
@@ -32495,6 +32498,7 @@ select s.player_id, p.full_name, p.known_as, p.team_code,
            select t.player_id, t.full_name, null, null,
                   t.school_id, t.school_name, null,
                   null, 'verified', 'pending',
+                  null, null,
                   null, null,
                   null, null
              from my_terms_due() t

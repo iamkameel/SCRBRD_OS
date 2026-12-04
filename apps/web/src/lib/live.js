@@ -1127,7 +1127,15 @@ function asChild(r) {
            relationship: r.relationship, verification: r.verification_state, consent: r.consent_state,
            // GA-I20 A1 (R8a): the wording of the terms her own link was agreed under, and when.
            consentVersion: r.consent_version ?? null, consentAt: r.consent_at ?? null,
-           from: d10(r.valid_from), until: d10(r.valid_until), live: true };
+           from: d10(r.valid_from), until: d10(r.valid_until),
+           // db/187 (DEPARTED_FAMILY §6): 'left' with the day for a child who has left his school; the
+           // kind, the note and where he went are never sent.
+           standing: r.standing ?? null, leftOn: d10(r.left_on), live: true };
+}
+
+/** A fixture whose sheet names one child (db/187: the matches a child who has left was picked for). */
+function asChildSheet(r) {
+  return { matchId: r.match_id, playerId: r.player_id };
 }
 
 /**
@@ -1536,6 +1544,7 @@ const ADAPT = {
   injury_reviews: asInjuryReview,
   injury_worklist: asWorkItem,
   my_children: asChild,
+  child_sheets: asChildSheet,
   my_links: asLink,
   match_squad: asSquadLine,
   skills: asSkill,

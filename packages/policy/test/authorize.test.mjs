@@ -278,5 +278,29 @@ group("F. A suspended duty, and the hour hand — the SQL liveness rule, mirrore
      resource: { school: HIL }, at: new Date("2026-09-23T11:00:00Z") }));
 }
 
+// ── db/187: a family whose child has left the school ──
+group("F. A child who has left: the school through a child still at it (DEPARTED_FAMILY §3)");
+{
+  const left = { role: "guardian", school: HIL, children: ["child-rohan"], liveSubjects: ["child-rohan"], leftSubjects: ["child-rohan"] };
+  const ground = { school: HIL, team: "*", person: "*" };
+  ok("asked about him, his record stays hers",
+     may({ assignments: [left], capability: "player.profile.read", resource: { school: HIL, team: null, person: "child-rohan" } }));
+  ok("asked about nobody in particular, the school is not hers",
+     !may({ assignments: [left], capability: "competition.read", resource: ground }));
+  const sibling = { ...left, children: ["child-rohan", "child-asha"], liveSubjects: ["child-rohan", "child-asha"] };
+  ok("with a sibling still at the school, the school reads as before",
+     may({ assignments: [sibling], capability: "competition.read", resource: ground }));
+  ok("a guardian with no departure answers exactly as before",
+     may({ assignments: [{ role: "guardian", school: HIL, children: ["child-james"] }], capability: "competition.read", resource: ground })
+     && may({ assignments: [{ role: "guardian", school: HIL, children: ["child-james"], liveSubjects: ["child-james"], leftSubjects: [] }],
+              capability: "competition.read", resource: ground }));
+  const himself = { role: "selfaccess", school: HIL, person: "child-rohan", liveSubjects: ["child-rohan"], leftSubjects: ["child-rohan"] };
+  ok("the boy himself: his own record, and not the school",
+     may({ assignments: [himself], capability: "player.profile.read", resource: { school: HIL, team: null, person: "child-rohan" } })
+     && !may({ assignments: [himself], capability: "competition.read", resource: ground }));
+  ok("an unnamed assignment beside it (she is also staff) is untouched",
+     may({ assignments: [left, { role: "coach", school: HIL, team: "U15A" }], capability: "competition.read", resource: ground }));
+}
+
 console.log(`\n${"─".repeat(52)}\nAUTHORIZE SUITE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

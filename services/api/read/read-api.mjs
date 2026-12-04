@@ -3986,11 +3986,14 @@ export const READ_QUERIES = {
                   p.school_id, sc.name as school_name, sc.kind as school_kind,
                   s.relationship, s.verification_state, s.consent_state,
                   s.consent_version, s.consent_at,
-                  s.valid_from, s.valid_until
+                  s.valid_from, s.valid_until,
+                  -- db/187: a child who has left the school (DEPARTED_FAMILY §6): the day, to her own link alone.
+                  case when d.left_on is null then 'enrolled' else 'left' end as standing, d.left_on
              from role_assignment a
              join assignment_subject s on s.assignment_id = a.id
              join player p on p.id = s.player_id
              left join school sc on sc.id = p.school_id
+             left join lateral (select my_child_left_on(s.player_id) as left_on) d on true
             where a.person_id = app_user_id()
               and a.role = 'guardian'
               and a.active
@@ -4008,9 +4011,25 @@ export const READ_QUERIES = {
                   t.school_id, t.school_name, null,
                   null, 'verified', 'pending',
                   null, null,
+                  null, null,
                   null, null
              from my_terms_due() t
             order by full_name, player_id`/* my_children:end */,
+  },
+
+  /*
+   * THE FIXTURES ONE CHILD WAS PICKED FOR (db/187, DEPARTED_FAMILY §2, §6): his
+   * own rows of the sheet, not withdrawn, so his family's Matches can list the
+   * matches of a boy who has left the school (he has no side to list them by).
+   * Under match_squad's own policy: his row, under player.profile.read about
+   * him. No other boy's row: the filter is his id, and the policy is the wall.
+   */
+  child_sheets: {
+    text: `select s.match_id, s.player_id
+             from match_squad s
+            where s.player_id = $1
+              and not s.withdrawn`,
+    params: q => [req(q, "playerId")],
   },
 
   /*

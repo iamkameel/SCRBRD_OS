@@ -59,12 +59,74 @@ export function keepsConsentInSettings(assignments, persona) {
 /** Is this fixture one of this child's side's — at either end of a shared fixture? */
 export function isTheirs(m, child) {
   if (!m || !child) return false;
+  // db/187: a child who has left has no side; his are the fixtures whose sheet named him.
+  if (hasLeft(child)) return Array.isArray(child.sheets) && child.sheets.includes(m.id);
   return (m.schoolId === child.school && m.homeTeam === child.team)
       || (m.awaySchoolId != null && m.awaySchoolId === child.school && m.awayTeamCode === child.team);
 }
 
-/** Which end of the fixture the child's side is at. */
-export const endOf = (m, child) => (m.schoolId === child.school && m.homeTeam === child.team ? "home" : "away");
+/** Which end of the fixture the child's side is at (a child who has left: the end of his school). */
+export const endOf = (m, child) => (m.schoolId === child.school && (hasLeft(child) || m.homeTeam === child.team) ? "home" : "away");
+
+// ── A child who has left his school (db/187, docs/design/DEPARTED_FAMILY.md §6) ──
+
+/** Has this child left his school? The server's word on her own link (my_children's `standing`), never a guess. */
+export function hasLeft(child) {
+  return child?.standing === "left";
+}
+
+/** The children still at a school: the ones the switcher, Home and Matches are about (ACCOUNT_LIFECYCLE §3.5). */
+export function atSchool(children) {
+  return (children ?? []).filter((c) => !hasLeft(c));
+}
+
+const SHORT_MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "30 Nov 2026", the closed card's day. */
+export function shortDate(iso) {
+  if (!iso) return null;
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getUTCDate()} ${SHORT_MONTH[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/**
+ * The closed card on Family for a child who has left (§6), in its words:
+ * the heading, the line under it, and, once, the school's line when no other
+ * child of hers is at that school. Never the kind of leaving, the office's
+ * note, the school he went to, who recorded it, or any other child: the read
+ * carries none of them, and nothing here would say them.
+ * @param {any} child  a my_children row (lib/live.js asChild) whose standing is 'left'
+ * @param {any[]} children  all her my_children rows, to know whether another is at the same school
+ */
+export function closedCardWords(child, children) {
+  const name = child.knownAs || child.name;
+  const school = child.schoolName || "the school";
+  const left = shortDate(child.leftOn);
+  const until = shortDate(child.until);
+  const line = `${left ? `Left on ${left}. ` : ""}His record there stays yours to read`
+    + `${until ? ` until his 18th birthday, ${until}` : ""}. Nothing new is added to it.`;
+  const another = (children ?? []).some((c) => c.id !== child.id && !hasLeft(c) && c.school === child.school);
+  return {
+    title: `${name} · left ${school}`,
+    line,
+    schoolLine: another ? null : `${school}'s fixtures, news and lifts are no longer shown to you. Its public page still shows its matches.`,
+  };
+}
+
+/**
+ * Home and Matches for a parent with no child at any school on SCRBRD now
+ * (§6): one sentence, naming the children whose records are in Family.
+ * Null when a child of hers is at a school (the screens draw him instead).
+ * @param {any[]} children  her my_children rows
+ */
+export function noChildAtSchoolWords(children) {
+  const kids = children ?? [];
+  if (!kids.length || atSchool(kids).length) return null;
+  const names = kids.map((c) => `${c.knownAs || c.name || "Your child"}'s`);
+  const said = names.length === 1 ? `${names[0]} record is`
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} records are`;
+  return `No child of yours is at a school on SCRBRD now. ${said} in Family.`;
+}
 
 /** The other side, named: the opponent as the child's family says it. */
 export function opponentOf(m, child) {
