@@ -43,9 +43,10 @@
 --     my_own_side_fixtures() (db/117), news_own_old_side() (db/117, the
 --     side's old notices to the boy) and news_plan_reach() (db/96, db/129:
 --     a fixture's plan). Each dated-side branch through a named link, or
---     through the boy's own account (my_own_boy()), gains
---     `AND NOT player_departed_now(p.id)`: a child who has left is on no
---     side, on any day. The sheet branches (a boy named on the fixture's
+--     through the boy's own account (my_own_boy()), gains the same test as
+--     app_can()'s, written inline (no open departure in force for p.id), so
+--     the planner joins it as it joins the rest: a child who has left is on
+--     no side, on any day. The sheet branches (a boy named on the fixture's
 --     sheet, not withdrawn: fixture_end_reach() (3) and (4),
 --     my_fixture_ends() (3) and (4), my_own_sheet_fixtures()) are left
 --     alone: they are what keep the matches he was picked for, their log,
@@ -103,14 +104,14 @@ DECLARE
   want CONSTANT jsonb := '{
     "app_can(text,uuid,text,uuid,uuid)":                      ["7ecd1c9fc7c38bafbcad24f8ff6216bc", "8295bff62a16927a53b1461b5cbee587"],
     "app_can_but_player(text,uuid,text,uuid,uuid)":           ["23e4fb25a4a33d2eb288fb411cea811d", "34a1230278ef38fce9aa9348cac053c7"],
-    "side_reach_on(text,uuid,text,uuid,date)":                ["81d5c93a5cc9e61ce1d3b506045da6b7", "9b4a8381ce7f4b5be5d484972b5770de"],
-    "my_fixture_ends(text)":                                  ["20e1d4e3c4c93d3c423586a97e9542f8", "ec5cb145e912bcef5e5466c3d56b4c27"],
-    "my_own_side_fixtures()":                                 ["3d403c41fe04705cc002c3886b12d073", "2ad6c6eb1117570894a580d7ff725d1f"],
-    "my_sides(text)":                                         ["5ef53bb8be32516980daad2a1f22e5ec", "20054f794214289960be1967208e987f"],
-    "news_own_old_side(uuid,text,date)":                      ["8190c60ef6510cefa2954623242d6749", "710b535c6953e32e2cdfeb3171153efd"],
-    "news_plan_reach(uuid,text,date)":                        ["2da22ae8c9bad2100509e99225d2b4c1", "02fcc146605fb906d9c8f620d39af2b2"],
+    "side_reach_on(text,uuid,text,uuid,date)":                ["81d5c93a5cc9e61ce1d3b506045da6b7", "e2b889ca9e4c3b887b392794f9d39fc0"],
+    "my_fixture_ends(text)":                                  ["20e1d4e3c4c93d3c423586a97e9542f8", "12aca4b93f1f3ecd9eeab6d64ceda7ec"],
+    "my_own_side_fixtures()":                                 ["3d403c41fe04705cc002c3886b12d073", "13f3bdfcdacdb24ab53289005f2a1bfe"],
+    "my_sides(text)":                                         ["5ef53bb8be32516980daad2a1f22e5ec", "a12aa8eb76ce1629ce061f17d55bdba9"],
+    "news_own_old_side(uuid,text,date)":                      ["8190c60ef6510cefa2954623242d6749", "fcf2de490a8db1d4e44bcb840527aaea"],
+    "news_plan_reach(uuid,text,date)":                        ["2da22ae8c9bad2100509e99225d2b4c1", "d6f7d105bc3a65d453856a2069c7cecb"],
     "lift_at_school(uuid)":                                   ["8f5524e99181f7daad9810aafe3445e8", "fe42bca651c106c1e30406c67d27856b"],
-    "lift_family_at(uuid,uuid,text)":                         ["4951f14ccbd1885c48bb239f789474f7", "b21859d19a6b9596a5b1361600634a66"],
+    "lift_family_at(uuid,uuid,text)":                         ["4951f14ccbd1885c48bb239f789474f7", "f86c6362ab948c7d982a90e9b8067303"],
     "player_leave(uuid,date,text,uuid,text,boolean,boolean)": ["f10e85d0e4a89699782050ad643410f3", "b9e408fbd0f11bb0a91f9093188dc6c5"]
   }';
 BEGIN
@@ -356,14 +357,16 @@ RETURNS boolean AS $$
                 WHERE a.person_id = app_user_id()
                   AND p.school_id = p_school
                   AND p_team IN (SELECT side_on(p.id, p_school, p_on))
-                  AND NOT player_departed_now(p.id)  -- db/187
+                  AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                                   WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
                   AND app_can(p_capability, p_school, p_team, p.id, p_fixture))
     OR EXISTS (SELECT 1
                  FROM player p
                 WHERE p.id = ANY (my_own_boy())
                   AND p.school_id = p_school
                   AND p_team IN (SELECT side_on(p.id, p_school, p_on))
-                  AND NOT player_departed_now(p.id)  -- db/187
+                  AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                                   WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
                   AND app_can(p_capability, p.school_id, p.team_code, p.id, p_fixture))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -383,7 +386,8 @@ RETURNS TABLE(match_id uuid, school_id uuid, team_code text) AS $$
                         AND tm.joined_on <= sa_date(m.starts_at)
                         AND (tm.left_on IS NULL OR tm.left_on >= sa_date(m.starts_at))
            WHERE a.person_id = app_user_id()
-             AND NOT player_departed_now(p.id)  -- db/187
+             AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                              WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
              AND app_can(p_capability, m.school_id, m.team_code, p.id, m.id)
           UNION ALL
           -- (3) home: a boy his links name, on the home sheet, not withdrawn
@@ -408,7 +412,8 @@ RETURNS TABLE(match_id uuid, school_id uuid, team_code text) AS $$
                         AND tm.joined_on <= sa_date(m.starts_at)
                         AND (tm.left_on IS NULL OR tm.left_on >= sa_date(m.starts_at))
            WHERE a.person_id = app_user_id()
-             AND NOT player_departed_now(p.id)  -- db/187
+             AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                              WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
              AND app_can(p_capability, m.away_school_id, m.away_team_code, p.id, m.id)
           UNION ALL
           -- (3) away
@@ -443,7 +448,8 @@ RETURNS TABLE(match_id uuid, school_id uuid, team_code text) AS $$
                         AND tm.joined_on <= sa_date(m.starts_at)
                         AND (tm.left_on IS NULL OR tm.left_on >= sa_date(m.starts_at))
            WHERE p.id = ANY (my_own_boy())
-             AND NOT player_departed_now(p.id)  -- db/187
+             AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                              WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
              AND app_can(p_capability, p.school_id, p.team_code, p.id, m.id)) x(match_id, school_id, team_code)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -457,7 +463,8 @@ CREATE OR REPLACE FUNCTION my_own_side_fixtures() RETURNS uuid[] AS $$
                 AND tm.joined_on <= sa_date(m.starts_at)
                 AND (tm.left_on IS NULL OR tm.left_on >= sa_date(m.starts_at))
    WHERE p.id = ANY (my_own_boy())
-     AND NOT player_departed_now(p.id)  -- db/187
+     AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                      WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
      AND app_can('fixture.read', p.school_id, p.team_code, p.id, m.id)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -472,7 +479,8 @@ RETURNS TABLE(school_id uuid, team_code text, joined_on date, left_on date) AS $
             JOIN player p ON p.id = g.player_id
             JOIN team_membership tm ON tm.player_id = p.id AND tm.school_id = p.school_id AND tm.sport = 'cricket'
            WHERE a.person_id = app_user_id()
-             AND NOT player_departed_now(p.id)  -- db/187
+             AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                              WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
              AND app_can(p_capability, tm.school_id, tm.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
           UNION ALL
           -- (5) the boy himself, asked at his own side
@@ -480,7 +488,8 @@ RETURNS TABLE(school_id uuid, team_code text, joined_on date, left_on date) AS $
             FROM player p
             JOIN team_membership tm ON tm.player_id = p.id AND tm.school_id = p.school_id AND tm.sport = 'cricket'
            WHERE p.id = ANY (my_own_boy())
-             AND NOT player_departed_now(p.id)  -- db/187
+             AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                              WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
              AND app_can(p_capability, p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)) x
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -496,7 +505,8 @@ CREATE OR REPLACE FUNCTION news_own_old_side(p_school uuid, p_team text, p_on da
        AND tm.team_code = p_team
        AND tm.left_on IS NOT NULL
        AND tm.joined_on <= p_on AND tm.left_on >= p_on
-       AND NOT player_departed_now(p.id)  -- db/187
+       AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                        WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
        AND app_can('news.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
        AND app_can('team.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -513,7 +523,8 @@ CREATE OR REPLACE FUNCTION news_plan_reach(p_school uuid, p_team text, p_on date
                        JOIN player p ON p.id = tm.player_id AND p.school_id = p_school
                       WHERE tm.school_id = p_school AND tm.team_code = p_team AND tm.sport = 'cricket'
                         AND tm.joined_on <= p_on AND (tm.left_on IS NULL OR tm.left_on >= p_on)
-                        AND NOT player_departed_now(p.id)  -- db/187
+                        AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                                         WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
                         AND (app_can('team.read', p_school, p_team, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
                              AND pupil_side_on('team.read', p_school, p_team, p.id, '00000000-0000-0000-0000-000000000000'::uuid, p_on))))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -553,7 +564,8 @@ CREATE OR REPLACE FUNCTION lift_family_at(p_person uuid, p_school uuid, p_team t
     JOIN player p ON p.id = g.player_id
    WHERE a.person_id = p_person AND a.role = 'guardian'
      AND p.school_id = p_school AND (p_team IS NULL OR p.team_code = p_team)
-     AND NOT player_departed_now(p.id)  -- db/187
+     AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                      WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
      AND a.active
      AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
      AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
