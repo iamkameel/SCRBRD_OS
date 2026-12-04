@@ -3597,7 +3597,7 @@ To paste:
   API together; the old API works with it, but would show a visitor the
   reasons in its overrides list.
 
-Not pasted yet. Hash: `sha256 9bbd219c…`.
+Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 9bbd219c…`. Merged in #443 (e0d54f11).
 <!-- ── end db/184 ── -->
 
 <!-- ── db/185: the list of results to confirm, folded once a match ── -->
@@ -3636,7 +3636,7 @@ To paste:
 - **Before or after the API**: the API calls the same function with the same
   columns. `services/api/expected-migrations.json` lists 185.
 
-Not pasted yet. Hash: `sha256 952fc170…`.
+Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 952fc170…`. Merged in #443 (e0d54f11).
 <!-- ── end db/185 ── -->
 
 <!-- ── db/186: career reads ask the free-hit question in the statement ── -->
@@ -3691,7 +3691,7 @@ To paste:
 - **Before or after the API**: no route changes.
   `services/api/expected-migrations.json` lists 186.
 
-Not pasted yet. Hash: `sha256 8b059cdd…`.
+Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 8b059cdd…`. Merged in #443 (e0d54f11).
 <!-- ── end db/186 ── -->
 
 ### 5 · Cloud Run, the first time
