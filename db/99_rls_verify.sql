@@ -22202,17 +22202,22 @@ CREATE OR REPLACE FUNCTION _v186_people() RETURNS TABLE (person uuid, roles text
    GROUP BY a.person_id ORDER BY a.person_id
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The balls this reader reads where db/186's answer and the function's
--- differ: the same rows of ball_event_career; after_no_ball the second half
--- of ball_on_free_hit(); ball_wicket_stands_after() ball_wicket_stands().
+-- differ: the same rows of ball_event_career, column for column; and on
+-- every wicket (the only rows any view asks it of: ball_wicket_stands_after()
+-- answers false for any other before it reads after_no_ball),
+-- match_free_hits_apply() AND after_no_ball is ball_on_free_hit(), and
+-- ball_wicket_stands_after() is ball_wicket_stands().
 CREATE OR REPLACE FUNCTION _v186_ball_misses() RETURNS bigint AS $$
   SELECT count(*)
     FROM ball_event_career c
     FULL JOIN ball_event_career_free_hit f ON f.id = c.id
    WHERE c.id IS NULL OR f.id IS NULL
-      OR ball_on_free_hit(c.match_id, c.innings, c.seq) IS DISTINCT FROM (match_free_hits_apply(f.match_id) AND f.after_no_ball)
-      OR ball_wicket_stands(c.match_id, c.innings, c.seq, c.kind, c.ball_type, c.dismissal)
-           IS DISTINCT FROM ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)
       OR to_jsonb(c) IS DISTINCT FROM (to_jsonb(f) - 'after_no_ball')
+      OR CASE WHEN ball_is_wicket(c.ball_type, c.dismissal) THEN
+                ball_on_free_hit(c.match_id, c.innings, c.seq) IS DISTINCT FROM (match_free_hits_apply(f.match_id) AND f.after_no_ball)
+             OR ball_wicket_stands(c.match_id, c.innings, c.seq, c.kind, c.ball_type, c.dismissal)
+                  IS DISTINCT FROM ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)
+              ELSE false END
 $$ LANGUAGE sql STABLE;
 -- Every reader's rows of the thirteen views from db/186 and from before it,
 -- compared (§162 (same)); what they met, for (cover).
@@ -22221,6 +22226,7 @@ DECLARE
   r record; v text; a jsonb; b jsonb; n bigint;
   readers integer := 0; rows_seen bigint := 0; misses bigint := 0;
   figured text[] := '{}';   -- roles of the readers who read at least one career row
+  balled  text[] := '{}';   -- roles of the readers who read at least one ball
   vs CONSTANT text[] := ARRAY['bowler_hat_trick', 'bowler_innings_figures', 'fielding_credit', 'keeper_dismissal',
                               'player_batting_career', 'player_batting_by_season', 'player_bowling_career',
                               'player_bowling_by_season', 'player_dismissals', 'player_dismissals_by_season',
@@ -22231,6 +22237,7 @@ BEGIN
     readers := readers + 1;
     n := _v186_ball_misses();
     PERFORM _assert(n = 0, format('§162 (ball): %s (%s) reads %s balls where db/186''s free-hit answer is not the function''s', r.person, r.roles, n));
+    IF EXISTS (SELECT 1 FROM ball_event_career) THEN balled := balled || r.roles; END IF;
     FOREACH v IN ARRAY vs LOOP
       a := _v186_rows(v);
       b := _v186_rows('_v186_old_' || v);
@@ -22244,7 +22251,8 @@ BEGIN
   END LOOP;
   PERFORM set_config('app.user_id', '', true);
   RETURN jsonb_build_object('readers', readers, 'rows', rows_seen,
-                            'figured', (SELECT to_jsonb(array_agg(DISTINCT x ORDER BY x)) FROM unnest(figured) x));
+                            'figured', (SELECT to_jsonb(array_agg(DISTINCT x ORDER BY x)) FROM unnest(figured) x),
+                            'balled', (SELECT to_jsonb(array_agg(DISTINCT x ORDER BY x)) FROM unnest(balled) x));
 END $$ LANGUAGE plpgsql;
 -- What the log holds that the free-hit question turns on, as the owner reads it.
 CREATE OR REPLACE FUNCTION _v186_log_cover() RETURNS jsonb AS $$
@@ -58147,14 +58155,17 @@ $m130$;
   --            are the rows before it, exactly
   --   (cover)  not vacuous: the log holds wickets the free hit saved and one
   --            that stood on a free hit; readers who read career figures
-  --            include a director of sport, a coach, a pupil (his own), a
-  --            parent (his child) and a spectator
+  --            include a director of sport, a coach, a pupil (his own) and a
+  --            parent (his child); a spectator reads balls (and no figures:
+  --            his rows, none, are compared too)
   --   (body)   the views still invoker; the new view and function the
   --            application's alone; no view asks ball_wicket_stands()
-  -- Hand-break (4 Dec 2026, each put back): after_no_ball read as `false`
-  -- turns (ball) red for the readers of §20's match and (same) red on
-  -- player_dismissals; a view re-created without security_invoker fails
-  -- db/186's own check before this runs.
+  -- Hand-break (4 Dec 2026, on a seed with §20's over and these helpers,
+  -- each put back): after_no_ball read as `false`, and
+  -- ball_wicket_stands_after() without its free-hit branch, each turn (ball)
+  -- red at the first reader of §20's match. A view whose text differs from
+  -- the one db/186 replaced by more than the two substitutions fails the
+  -- setup above (and db/186's own check) before this runs.
   DECLARE
     j  jsonb;
     lc jsonb;
@@ -58166,8 +58177,9 @@ $m130$;
 
     j := _v186_compare();
     PERFORM _assert((j->>'readers')::int > 20 AND (j->>'rows')::bigint > 0, format('§162 (cover): %s', j));
-    PERFORM _assert((j->'figured') @> '["directorofsport", "coach", "selfaccess", "guardian", "spectator"]'::jsonb,
-      format('§162 (cover): career figures were read only by %s', j->'figured'));
+    PERFORM _assert((j->'figured') @> '["directorofsport", "coach", "selfaccess", "guardian"]'::jsonb
+                    AND (j->'balled') @> '["spectator"]'::jsonb,
+      format('§162 (cover): career figures were read only by %s, balls by %s', j->'figured', j->'balled'));
 
     -- (body)
     FOREACH v IN ARRAY ARRAY['ball_event_career_free_hit', 'bowler_hat_trick', 'bowler_innings_figures', 'fielding_credit',
