@@ -157,10 +157,18 @@ async function request(path, method, body, timeoutMs, authorize) {
  * server they queued behind each other: 33 seconds before the page settled.
  *
  * readShared() is a GET that the parts of a screen share: a question already
- * on its way is joined, not asked again, and one answered in the last
- * SHARE_MS is answered again from memory. It is the same request, with the
- * same bearer and the same path, so nothing is read that the caller was not
- * already reading, and the database still decides every answer.
+ * on its way is joined, not asked again, and one answered while the screen is
+ * still opening is answered again from memory. It is the same request, with
+ * the same bearer and the same path, so nothing is read that the caller was
+ * not already reading, and the database still decides every answer.
+ *
+ * WHILE THE SCREEN IS OPENING, AND NO LONGER. An answer is kept while any
+ * shared read is still on its way, and for QUIET_MS after the last one
+ * answered (never past SHARE_MS): the parts that mount as the first answers
+ * land (a list drawn once the fixtures arrive) are given what is already
+ * known. Once the screen has gone quiet, nothing kept is given: a card a
+ * person opens a moment later, or a list drawn again, reads afresh and sees
+ * what changed since.
  *
  *   - Keyed by the bearer and the path (query included): another sign-in,
  *     another question, never the same answer.
@@ -177,8 +185,35 @@ async function request(path, method, body, timeoutMs, authorize) {
  * Signed out there is nothing to share (no bearer): it is api() as it was.
  */
 export const SHARE_MS = 15000;
+/** How long after the last shared read answered the screen counts as still opening. */
+export const QUIET_MS = 1000;
 /** @type {Map<string, {at: number | null, promise: Promise<any>}>} */
 const _shared = new Map();
+let _onTheWay = 0;
+let _quietSince = 0;
+
+/**
+ * Count a shared read on its way, so the screen is known to be opening until
+ * it answers. For the stores that keep their own (lib/matchCards.js).
+ * @template T @param {Promise<T>} p @returns {Promise<T>}
+ */
+export function onTheWay(p) {
+  _onTheWay++;
+  const done = () => { _onTheWay--; if (_onTheWay <= 0) { _onTheWay = 0; _quietSince = Date.now(); } };
+  p.then(done, done);
+  return p;
+}
+
+/**
+ * May an answer given at `at` be given again: the screen still opening (a
+ * shared read on its way, or the last one answered under QUIET_MS ago), and
+ * the answer under SHARE_MS old.
+ * @param {number} at
+ */
+export function stillOpening(at) {
+  const now = Date.now();
+  return now - at < SHARE_MS && (_onTheWay > 0 || now - _quietSince < QUIET_MS);
+}
 
 /** @type {Set<() => void>} */
 const _forgetting = new Set();
@@ -205,10 +240,10 @@ export function readShared(path, { timeoutMs, fresh = false } = {}) {
   if (_token == null) return api(path, { timeoutMs });
   const key = `${_token}\n${path}`;
   const hit = _shared.get(key);
-  if (hit && (hit.at == null || (!fresh && Date.now() - hit.at < SHARE_MS))) return hit.promise.then(copyOf);
+  if (hit && (hit.at == null || (!fresh && stillOpening(hit.at)))) return hit.promise.then(copyOf);
   /** @type {{at: number | null, promise: Promise<any>}} */
   const entry = { at: null, promise: /** @type {Promise<any>} */ (/** @type {unknown} */ (null)) };
-  entry.promise = api(path, { timeoutMs }).then(
+  entry.promise = onTheWay(api(path, { timeoutMs })).then(
     (data) => { if (_shared.get(key) === entry) entry.at = Date.now(); return data; },
     (e) => { if (_shared.get(key) === entry) _shared.delete(key); throw e; });
   _shared.set(key, entry);

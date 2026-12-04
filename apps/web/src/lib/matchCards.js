@@ -15,10 +15,10 @@
  * parts of a screen mounting together: This week, Last match, Recent
  * matches) goes in one request, at most MAX_IDS a request; a match asked for
  * twice is asked once. An answer is kept, per match, for as long as the
- * screen's other shared reads are (lib/api.js readShared: SHARE_MS, and
- * forgotten on a write, a new page, a role switch, or another sign-in), so a
- * part mounting a moment later is answered from it. A failed read is never
- * kept. `fresh` (a Retry) takes no kept answer.
+ * screen's other shared reads are (lib/api.js readShared: while the screen is
+ * still opening, and forgotten on a write, a new page, a role switch, or
+ * another sign-in), so a part mounting a moment later is answered from it. A
+ * failed read is never kept. `fresh` (a Retry) takes no kept answer.
  *
  * What a card holds, per match:
  *   result  GET /api/matches/:id/result's answer, or null where that route
@@ -31,7 +31,7 @@
  *           in-play sentence reads the ball-by-ball this leaves out
  */
 import { useEffect, useState } from "react";
-import { api, getToken, onForgetReads, signedIn, SHARE_MS } from "./api.js";
+import { api, getToken, onForgetReads, onTheWay, signedIn, stillOpening } from "./api.js";
 
 /** The server's own ceiling (match-cards.mjs MAX_CARDS). */
 export const MAX_IDS = 40;
@@ -61,7 +61,7 @@ function flush() {
   for (const [list, lines] of /** @type {[string[], boolean][]} */ ([[withLines, true], [without, false]])) {
     for (let i = 0; i < list.length; i += MAX_IDS) {
       const part = list.slice(i, i + MAX_IDS);
-      api(`/api/match-cards?ids=${part.join(",")}${lines ? "&lines=1" : ""}`).then((b) => {
+      onTheWay(api(`/api/match-cards?ids=${part.join(",")}${lines ? "&lines=1" : ""}`)).then((b) => {
         /** @type {Map<string, any>} */
         const by = new Map((b?.cards ?? []).map((/** @type {any} */ c) => [String(c.matchId).toLowerCase(), c]));
         for (const id of part) {
@@ -84,7 +84,7 @@ export function cardOf(id, { lines = false, fresh = false } = {}) {
   const key = `${getToken() ?? ""}\n${match}`;
   const hit = kept.get(key);
   // A kept card with lines answers an ask without; one without does not answer an ask with.
-  if (hit && (hit.lines || !lines) && (hit.at == null || (!fresh && Date.now() - hit.at < SHARE_MS))) return hit.promise.then(copy);
+  if (hit && (hit.lines || !lines) && (hit.at == null || (!fresh && stillOpening(hit.at)))) return hit.promise.then(copy);
   /** @type {Kept} */
   const entry = { at: null, lines, promise: /** @type {Promise<Card>} */ (/** @type {unknown} */ (null)) };
   entry.promise = new Promise((resolve, reject) => {

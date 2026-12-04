@@ -5,8 +5,10 @@
  * Held here, with a fake fetch and no server:
  *
  *   - readShared(): the same question asked twice while the first is on its
- *     way is one request; asked again within SHARE_MS it is answered from
- *     memory; each caller gets its own copy
+ *     way is one request; asked again while the screen is still opening (a
+ *     shared read on its way, or the last answered under QUIET_MS ago) it is
+ *     answered from memory; once the screen is quiet, a card opened later
+ *     reads afresh; each caller gets its own copy
  *   - nothing is kept past a write, a change of sign-in, forgetReads(), or
  *     SHARE_MS; a failure is never kept; `fresh` (a Retry) asks again
  *   - keyed by the bearer: another sign-in is never given this one's answer
@@ -22,7 +24,7 @@
  *   node --import ./tools/register-jsx.mjs apps/web/test/shared-reads.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { SHARE_MS, api, forgetReads, readShared, resetApi, setToken } from "../src/lib/api.js";
+import { QUIET_MS, SHARE_MS, api, forgetReads, readShared, resetApi, setToken } from "../src/lib/api.js";
 import { readLive, readOnce } from "../src/lib/live.js";
 import { MAX_IDS, cardOf } from "../src/lib/matchCards.js";
 
@@ -98,6 +100,29 @@ group("What forgets: SHARE_MS, a Retry, a write, another sign-in, forgetReads()"
   forgetReads();
   await readShared("/api/read/summary");
   ok("forgetReads() (a move, a role switch) forgets", gets("/api/read/summary") === 7);
+}
+
+group("Kept while the screen opens, and no longer (a card opened later reads afresh)");
+{
+  resetApi(); calls.length = 0; setToken("token-a");
+  let n = 0;
+  server = (path) => (path === "/api/read/passport_union_reads" ? { status: 200, body: { rows: [{ n: ++n }] } }
+    : path === "/api/read/matches" ? { status: 200, body: { rows: [] } } : { status: 404, body: {} });
+  await readShared("/api/read/passport_union_reads");
+  // Another read of the screen still on its way: the screen is opening, so the kept answer is given.
+  let release;
+  hold = new Promise((r) => { release = r; });
+  const slow = readShared("/api/read/matches");
+  await tick();
+  skew = QUIET_MS + 50;
+  hold = null;
+  const mid = await readShared("/api/read/passport_union_reads");
+  ok("a part mounting while another read is on its way: given the kept answer", gets("/api/read/passport_union_reads") === 1 && mid.rows[0].n === 1);
+  release(); await slow;
+  skew += QUIET_MS + 50;
+  const later = await readShared("/api/read/passport_union_reads");
+  ok(`the screen quiet for ${QUIET_MS} ms: a card opened now reads afresh, and sees what changed`, gets("/api/read/passport_union_reads") === 2 && later.rows[0].n === 2);
+  skew = 0;
 }
 
 group("A read that set out before a write is not kept");
