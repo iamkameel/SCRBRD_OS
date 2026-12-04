@@ -53,6 +53,7 @@
  *   POST /api/schools/:id/listing/hold         the platform holds a school off it (db/179)
  *   GET/POST /api/platform/public-pages        the public pages, switched in the app (db/179)
  *   GET  /api/platform/listing-holds           every school's listing and hold, for the platform
+ *   GET  /api/platform/control-log?limit=&before=  the control log, newest first, as the caller's RLS reads it (§6)
  *   POST /api/news/:id/public/{request,approve,withdraw}  a notice on the public home page (db/83)
  *   POST /api/news/:id/edit · /delete             change an unsent plan; throw away one never sent (db/110)
  *   GET/POST /api/players/:id/public-name      a child's public-name consent (and …/never-public, the mark)
@@ -132,6 +133,7 @@ import { logPlatformRead, isPlatformReader } from "./read/platform-reads.mjs";
 import { groundNamesRoutes } from "./read/ground-names-api.mjs";
 import { listingRoutes } from "./write/listing-api.mjs";
 import { platformPublicRoutes } from "./write/platform-public-api.mjs";
+import { controlLogRoutes } from "./read/control-log-api.mjs";
 import { publicNameRoutes } from "./write/public-name-api.mjs";
 import { scorebookRoutes, scorebookFileRoutes } from "./write/scorebook-api.mjs";
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
@@ -612,6 +614,8 @@ const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterC
 const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,
   onSwitch: () => afterCommit(() => publicSite.switchChanged()),
   onChange: (note) => afterCommit(() => publicSite.changed(note)) });
+// The control log (PLATFORM_CONTROLS §6): read as the caller, the policy deciding every row.
+const controlLog = controlLogRoutes({ pool, secret: SECRET });
 const publicName = publicNameRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const playing = playingConditionsRoutes({ pool, secret: SECRET });
 // The fixture planner, phase 2 (SCRBRD-123, db/67).
@@ -892,6 +896,7 @@ const MATCH_ROUTES = [
   [/^\/api\/platform\/public-pages$/,                 "GET",  platformPublic.read],
   [/^\/api\/platform\/public-pages$/,                 "POST", platformPublic.set],
   [/^\/api\/platform\/listing-holds$/,                "GET",  platformPublic.holds],
+  [/^\/api\/platform\/control-log$/,                  "GET",  controlLog.list],
   // A child's name on the public pages (SCRBRD-083 C1-C5, db/47): the
   // family's consent, the never-public mark, a school's names-off switch per
   // age group. Each door checks its own authority (public-name-api.mjs). Not
@@ -1657,6 +1662,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,
+  // The control log (§6): the platform's own acts, a school's name, a role; never a child.
+  controlLog.list,
   staffRegister.list, staffRegister.redactDue,
   playing.catalogue, playing.entered, playing.list, playing.preview, playing.match,
   planner.inputs, planner.list, planner.get, planner.blackouts, planner.windows, planner.closures,
