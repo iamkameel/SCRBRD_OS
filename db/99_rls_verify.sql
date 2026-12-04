@@ -22241,7 +22241,11 @@ BEGIN
   FOREACH k IN ARRAY ARRAY['directorofsport', 'coach', 'selfaccess', 'guardian', 'spectator', 'scout|unionselector'] LOOP
     SELECT a.person_id INTO who FROM role_assignment a
      WHERE a.active AND a.role = ANY (string_to_array(k, '|')) AND NOT a.person_id = ANY (got)
-     ORDER BY array_position(string_to_array(k, '|'), a.role),
+     -- A spectator at a school whose matches carry balls, so his comparison
+     -- is not empty: on a full seed the first spectator read none (CI, 4 Dec).
+     ORDER BY (k = 'spectator' AND NOT EXISTS (SELECT 1 FROM ball_event b JOIN match m ON m.id = b.match_id
+                                                WHERE m.school_id = a.school_id OR m.away_school_id = a.school_id)),
+              array_position(string_to_array(k, '|'), a.role),
               (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id
      LIMIT 1;
     IF who IS NOT NULL THEN got := got || who; END IF;
