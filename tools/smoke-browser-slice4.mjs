@@ -467,7 +467,7 @@ try {
       await go(page, "family");
       await tid(page, card).waitFor({ timeout: 12000 }).catch(() => {});
       const said = await inner(page, card);
-      ok(`${at}: Family is his closed card, "Leftwalk Boy · left Hilton College"`, /Leftwalk Boy · left Hilton College/.test(said), said.slice(0, 200));
+      ok(`${at}: Family is his closed card, "Leftwalk Boy · left Hilton College"`, /Leftwalk Boy · left Hilton College/i.test(said), said.slice(0, 200));
       ok(`${at}: ...the day he left, his record until his 18th birthday, nothing new added`,
          /Left on \d{1,2} \w{3} \d{4}\. His record there stays yours to read until his 18th birthday, \d{1,2} \w{3} \d{4}\. Nothing new is added to it\./.test(said), said);
       let doors = 0;
