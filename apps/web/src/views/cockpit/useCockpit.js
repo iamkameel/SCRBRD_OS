@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, signedIn } from "../../lib/api.js";
+import { api, readShared, signedIn } from "../../lib/api.js";
 import { readLive } from "../../lib/live.js";
 import { profile } from "../../lib/session.js";
 import { conditionsState, liftCounts, saDay, termsFromConditions } from "../../lib/cockpit.js";
@@ -54,36 +54,40 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
     const at = {};
     /** The read's rows, its answer time noted under its name; a read that failed (null) has none. @template T @param {string} name @param {Promise<T> | null} p @returns {Promise<T | null>} */
     const timed = (name, p) => (p == null ? Promise.resolve(null) : p.then((r) => { if (r != null) at[name] = Date.now(); return r; }));
+    // reload() (the sheet just named) asks the server again; the first read shares the screen's answers.
+    const fresh = again > 0;
+    /** @param {string} r @param {Record<string, string> | null} [p] */
+    const rl = (r, p = null) => readLive(r, p, { fresh });
     (async () => {
-      const squad = await timed("match_squad", readLive("match_squad", q));
+      const squad = await timed("match_squad", rl("match_squad", q));
       const sheet = (squad ?? []).filter((r) => r.side === end && !r.twelfth);
       const [readiness, workload, spells, phases, trips, duties, officials, pitch, weather, conditions, notices, opposition, directives,
         liftRows, liftExc, points] = await Promise.all([
-        panels.side ? timed("readiness", readLive("readiness", q)) : null,
-        panels.load ? timed("workload", readLive("workload", teamCode ? { teamCode } : null)) : null,
-        panels.load ? timed("bowling_spells", readLive("bowling_spells", q)) : null,
-        match.status !== "upcoming" ? readLive("phases", q) : null,
-        panels.bus ? timed("trips", readLive("trips", q)) : null,
-        panels.day ? timed("match_duties", readLive("match_duties", q)) : null,
-        panels.day ? readLive("officials", q) : null,
-        panels.day ? readLive("pitch_report", q) : null,
-        panels.day ? timed("weather", readLive("weather")) : null,
-        panels.day ? timed("playing-conditions", api(`/api/matches/${id}/playing-conditions`).catch(() => null)) : null,
-        timed("notifications", readLive("notifications")),
-        panels.opposition ? readLive("opposition_context", q) : null,
-        panels.day ? readLive("bowling_directives") : null,
+        panels.side ? timed("readiness", rl("readiness", q)) : null,
+        panels.load ? timed("workload", rl("workload", teamCode ? { teamCode } : null)) : null,
+        panels.load ? timed("bowling_spells", rl("bowling_spells", q)) : null,
+        match.status !== "upcoming" ? rl("phases", q) : null,
+        panels.bus ? timed("trips", rl("trips", q)) : null,
+        panels.day ? timed("match_duties", rl("match_duties", q)) : null,
+        panels.day ? rl("officials", q) : null,
+        panels.day ? rl("pitch_report", q) : null,
+        panels.day ? timed("weather", rl("weather")) : null,
+        panels.day ? timed("playing-conditions", readShared(`/api/matches/${id}/playing-conditions`, { fresh }).catch(() => null)) : null,
+        timed("notifications", rl("notifications")),
+        panels.opposition ? rl("opposition_context", q) : null,
+        panels.day ? rl("bowling_directives") : null,
         lifts && panels.lifts ? timed("lift_expected", api(`/api/matches/${id}/lifts/expected`).then((r) => r.rows ?? []).catch(() => null)) : null,
         lifts && panels.liftOffice && school ? timed("lift_exceptions", api(`/api/lifts/exceptions?schoolId=${school}&matchId=${id}`).then((r) => r.rows ?? []).catch(() => null)) : null,
         // S13 (GA-I27 slice 2): this fixture's coaching points, asked for only
         // by a reader whose assignment holds player.note.read; the server
         // answers under the note's policy and logs the read.
-        panels.points ? timed("coaching_points", readLive("coaching_points", q)) : null,
+        panels.points ? timed("coaching_points", rl("coaching_points", q)) : null,
       ]);
       // Our boys against pace and spin: one read per boy on the sheet, with its coverage beside it.
       let by = null;
       if (matchups && panels.matchups && squad) {
         const pairs = await Promise.all(sheet.map(async (r) => {
-          const [rows, cov] = await Promise.all([readLive("matchups", { batterId: r.playerId }), readLive("matchup_coverage", { batterId: r.playerId })]);
+          const [rows, cov] = await Promise.all([rl("matchups", { batterId: r.playerId }), rl("matchup_coverage", { batterId: r.playerId })]);
           return [r.playerId, rows ? { rows, coverage: cov?.[0] ? { attributable: cov[0].attributable, deliveries: cov[0].deliveries } : null } : null];
         }));
         by = Object.fromEntries(pairs.filter(([, v]) => v));
@@ -115,7 +119,8 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
     let cancelled = false;
     const q = { matchId: /** @type {string} */ (id) };
     const t = setTimeout(async () => {
-      const [spells, workload] = await Promise.all([readLive("bowling_spells", q), readLive("workload", teamCode ? { teamCode } : null)]);
+      // Asked again because the log moved: never a shared answer from before it did.
+      const [spells, workload] = await Promise.all([readLive("bowling_spells", q, { fresh: true }), readLive("workload", teamCode ? { teamCode } : null, { fresh: true })]);
       const now = Date.now();
       if (!cancelled) setReads((r) => ({ ...r, spells: spells ?? r.spells, workload: workload ?? r.workload,
         at: { ...r.at, ...(spells ? { bowling_spells: now } : {}), ...(workload ? { workload: now } : {}) } }));
@@ -157,7 +162,7 @@ export function useBowlerDay({ match, gate, fielding = [], seen = 0 }) {
     if (!on || !date) { setRows({ rows: null, at: null }); return undefined; }
     let cancelled = false;
     const t = setTimeout(async () => {
-      const r = await readLive("bowler_day", teamCode ? { date, teamCode } : { date });
+      const r = await readLive("bowler_day", teamCode ? { date, teamCode } : { date }, { fresh: true });
       const at = Date.now();
       if (!cancelled) setRows((prev) => (r ? { rows: r, at } : prev));
     }, 400);

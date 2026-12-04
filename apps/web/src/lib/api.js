@@ -50,7 +50,9 @@ const BASE = import.meta.env?.VITE_API_BASE
 let _token = null;
 let _reachable = null;   // null = not yet asked
 
-export function setToken(t) { _token = t || null; }
+// A new sign-in, or none, starts with nothing shared (readShared below): what
+// one person read is never another's answer.
+export function setToken(t) { const next = t || null; if (next !== _token) forgetReads(); _token = next; }
 export function getToken() { return _token; }
 export function signedIn() { return _token != null; }
 
@@ -101,6 +103,21 @@ export const FINALISE_TIMEOUT_MS = 45000;
 export async function api(path, { method = "GET", body, timeoutMs, authorize } = {}) {
   // A pad's signed request (padKey.js) keeps the ten seconds it always had.
   if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
+  // A write makes every shared read stale: the screen that wrote re-reads
+  // (its nonce) and gets the server's answer, not one from before the write.
+  // Forgotten before it is sent and again once it answers, so a read that
+  // set out while the write was on its way is not kept either.
+  const writes = method !== "GET";
+  if (writes) forgetReads();
+  try {
+    return await request(path, method, body, timeoutMs, authorize);
+  } finally {
+    if (writes) forgetReads();
+  }
+}
+
+/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize */
+async function request(path, method, body, timeoutMs, authorize) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
@@ -130,6 +147,72 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize } =
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * ONE ANSWER PER QUESTION ON A SCREEN (demo, 4 Dec 2026). The director of
+ * sport's Today made 208 requests on opening, the same read asked up to four
+ * times by the parts of the screen that each wanted it (the results to
+ * confirm, the summary, a side's season, one match's result), and on a small
+ * server they queued behind each other: 33 seconds before the page settled.
+ *
+ * readShared() is a GET that the parts of a screen share: a question already
+ * on its way is joined, not asked again, and one answered in the last
+ * SHARE_MS is answered again from memory. It is the same request, with the
+ * same bearer and the same path, so nothing is read that the caller was not
+ * already reading, and the database still decides every answer.
+ *
+ *   - Keyed by the bearer and the path (query included): another sign-in,
+ *     another question, never the same answer.
+ *   - Forgotten on every write that goes through api() (before it is sent and
+ *     once it answers), on a change of sign-in (setToken, resetApi), and by
+ *     forgetReads(): the app calls it on a move to another page and on a role
+ *     switch, so a screen opened later reads afresh.
+ *   - A failure is never kept: the next ask asks again.
+ *   - `fresh`: a screen's Retry or its re-read on a clock. A kept answer is
+ *     not taken; a question already on its way is still joined.
+ *   - Each caller gets its own copy, so a screen that changes what it was
+ *     given changes nothing another screen holds.
+ *
+ * Signed out there is nothing to share (no bearer): it is api() as it was.
+ */
+export const SHARE_MS = 15000;
+/** @type {Map<string, {at: number | null, promise: Promise<any>}>} */
+const _shared = new Map();
+
+/** @type {Set<() => void>} */
+const _forgetting = new Set();
+
+/** Forget every shared read: a write, a sign-in or out, a new page, a role switch. */
+export function forgetReads() { _shared.clear(); for (const f of _forgetting) f(); }
+
+/**
+ * A store of reads kept elsewhere (lib/matchCards.js) forgets with these.
+ * @param {() => void} f  @returns {() => void}  to stop
+ */
+export function onForgetReads(f) { _forgetting.add(f); return () => { _forgetting.delete(f); }; }
+
+/** @param {any} data */
+const copyOf = (data) => (data == null || typeof data !== "object" ? data
+  : typeof structuredClone === "function" ? structuredClone(data) : JSON.parse(JSON.stringify(data)));
+
+/**
+ * A GET, shared by every part of the screen that asks the same question.
+ * @param {string} path  @param {{timeoutMs?: number, fresh?: boolean}} [o]
+ * @returns {Promise<any>}
+ */
+export function readShared(path, { timeoutMs, fresh = false } = {}) {
+  if (_token == null) return api(path, { timeoutMs });
+  const key = `${_token}\n${path}`;
+  const hit = _shared.get(key);
+  if (hit && (hit.at == null || (!fresh && Date.now() - hit.at < SHARE_MS))) return hit.promise.then(copyOf);
+  /** @type {{at: number | null, promise: Promise<any>}} */
+  const entry = { at: null, promise: /** @type {Promise<any>} */ (/** @type {unknown} */ (null)) };
+  entry.promise = api(path, { timeoutMs }).then(
+    (data) => { if (_shared.get(key) === entry) entry.at = Date.now(); return data; },
+    (e) => { if (_shared.get(key) === entry) _shared.delete(key); throw e; });
+  _shared.set(key, entry);
+  return entry.promise.then(copyOf);
 }
 
 /**
@@ -186,6 +269,6 @@ async function askHealth() {
 }
 
 /** For tests and for signing out on a shared device. */
-export function resetApi() { _token = null; _reachable = null; _asking = null; }
+export function resetApi() { _token = null; _reachable = null; _asking = null; forgetReads(); }
 
 export const apiBase = () => BASE;

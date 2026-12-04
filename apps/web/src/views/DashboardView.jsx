@@ -37,6 +37,7 @@ import { LastMatch } from "./cockpit/RecentMatches.jsx";
 import { NeedsYou } from "./needsyou.jsx";
 import { DsoCard } from "./family/dso.jsx";
 import { useFollowed } from "../lib/follow.js";
+import { useMatchCards } from "../lib/matchCards.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -166,23 +167,21 @@ function useLiveScore(matchId, pollMs = 0) {
 }
 
 /**
- * The results of this week's played fixtures, by id: the server's words (GET /api/matches/:id/result, the read the
- * Match Centre makes) and each innings' total by side from the same answer (the row's two scores, slice 1), null
- * for a read that failed, absent while asking. Signed in only; the demo has none.
+ * The results of this week's played fixtures, by id: the server's words (GET /api/matches/:id/result's answer, the
+ * read the Match Centre makes) and each innings' total by side from the same answer (the row's two scores, slice 1),
+ * null for a read that failed, absent while asking. Signed in only; the demo has none. All of them in one read with
+ * the screen's other cards (lib/matchCards.js), not one request a row.
  * @param {string[]} ids
  * @returns {Record<string, {text: string | null, innings: any[]} | null>}
  */
 function useWeekResults(ids) {
-  const key = ids.join(",");
-  const [got, setGot] = useState(/** @type {Record<string, {text: string | null, innings: any[]} | null>} */ ({}));
-  useEffect(() => {
-    if (!signedIn() || !key) return undefined;
-    let off = false;
-    Promise.all(key.split(",").map((id) => api(`/api/matches/${id}/result`)
-      .then((r) => [id, { text: resultSaidOf(r), innings: Array.isArray(r?.innings) ? r.innings : [] }], () => [id, null])))
-      .then((pairs) => { if (!off) setGot(Object.fromEntries(pairs)); });
-    return () => { off = true; };
-  }, [key]);
+  const cards = useMatchCards(ids);
+  /** @type {Record<string, {text: string | null, innings: any[]} | null>} */
+  const got = {};
+  for (const [id, c] of Object.entries(cards)) {
+    const r = c?.result ?? null;
+    got[id] = r ? { text: resultSaidOf(r), innings: Array.isArray(r.innings) ? r.innings : [] } : null;
+  }
   return got;
 }
 

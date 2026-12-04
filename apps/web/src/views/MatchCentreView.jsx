@@ -27,7 +27,8 @@ import { useRows, useWeather } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
-import { api, signedIn } from "../lib/api.js";
+import { signedIn } from "../lib/api.js";
+import { cardOf } from "../lib/matchCards.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { ScorebookImportView, ScorebookPanel } from "./scorebook.jsx";
 import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
@@ -202,8 +203,9 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     const want = doneIds.filter((id) => !(id in results));
     if (!want.length) return undefined;
     let off = false;
-    Promise.all(want.map((id) => api(`/api/matches/${id}/result`)
-      .then((r) => [id, { text: resultSaidOf(r), innings: Array.isArray(r?.innings) ? r.innings : [] }], () => [id, null])))
+    // Every card's result in one read (lib/matchCards.js: the result route's answer for each), not one request a row.
+    Promise.all(want.map((id) => cardOf(id).then((c) => c.result)
+      .then((r) => [id, r ? { text: resultSaidOf(r), innings: Array.isArray(r?.innings) ? r.innings : [] } : null], () => [id, null])))
       .then((pairs) => { if (!off) setResults((w) => ({ ...w, ...Object.fromEntries(pairs) })); });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

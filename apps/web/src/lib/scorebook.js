@@ -17,7 +17,7 @@
  * No colour and no token in here, so the suite can run it under plain node.
  */
 import { DISMISSAL_LABEL, summaryRefusal, uncheckedCells } from "@scrbrd/scoring";
-import { ApiError, api, apiBase, getToken } from "./api.js";
+import { ApiError, api, apiBase, forgetReads, getToken } from "./api.js";
 
 // ── Who is offered what ─────────────────────────────────────────────────
 //
@@ -511,6 +511,8 @@ async function failed(res, path) {
 export async function uploadPage(importId, file) {
   const path = `/api/scorebook/${importId}/pages`;
   let res;
+  // A write outside api(): the screen's shared reads are forgotten as api() forgets them for its own.
+  forgetReads();
   try {
     res = await fetch(`${apiBase()}${path}`, {
       method: "POST",
@@ -524,6 +526,7 @@ export async function uploadPage(importId, file) {
     // words say both, rather than guessing one.
     throw new ApiError(0, "photo_not_sent", path);
   }
+  forgetReads();
   if (!res.ok) throw await failed(res, path);
   return res.json();
 }

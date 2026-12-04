@@ -1,0 +1,117 @@
+/**
+ * A LIST'S MATCH CARDS, IN ONE READ (demo, 4 Dec 2026).
+ *
+ * A screen that lists finished matches used to ask, for every row, the
+ * match's result (GET /api/matches/:id/result) and, where it counted our
+ * boys or said when a scorecard was corrected, the whole ball log (GET
+ * /api/matches/:id/events) to fold in the browser. The director of sport's
+ * Today opened with 208 requests that way. Now the rows ask
+ * GET /api/match-cards (services/api/write/match-cards.mjs): the same result
+ * route's answer for each match, and with `lines` the fold's totals and
+ * scorecard lines from the same log, folded by the same function, under the
+ * reader's own row security. Nothing new is read.
+ *
+ * ONE REQUEST FOR THE SCREEN. Every card asked for in the same moment (the
+ * parts of a screen mounting together: This week, Last match, Recent
+ * matches) goes in one request, at most MAX_IDS a request; a match asked for
+ * twice is asked once. An answer is kept, per match, for as long as the
+ * screen's other shared reads are (lib/api.js readShared: SHARE_MS, and
+ * forgotten on a write, a new page, a role switch, or another sign-in), so a
+ * part mounting a moment later is answered from it. A failed read is never
+ * kept. `fresh` (a Retry) takes no kept answer.
+ *
+ * What a card holds, per match:
+ *   result  GET /api/matches/:id/result's answer, or null where that route
+ *           would have refused (the card then says the result could not be read)
+ *   lines   { innings, correctedAt }: deriveMatch()'s innings, each with its
+ *           plain fields and its batting and bowling lines, and the time a
+ *           correction last moved the log; null where the log could not be read
+ */
+import { useEffect, useState } from "react";
+import { api, getToken, onForgetReads, signedIn, SHARE_MS } from "./api.js";
+
+/** The server's own ceiling (match-cards.mjs MAX_CARDS). */
+export const MAX_IDS = 40;
+
+/** @typedef {{result: any, lines: {innings: any[], correctedAt: number | null} | null}} Card */
+/** @typedef {{at: number | null, lines: boolean, promise: Promise<Card>}} Kept */
+
+/** @type {Map<string, Kept>} keyed by bearer and match */
+const kept = new Map();
+onForgetReads(() => kept.clear());
+
+/** @type {Map<string, {lines: boolean, resolve: (c: Card) => void, reject: (e: unknown) => void}[]>} the moment's asks, by match */
+let waiting = new Map();
+let flushing = false;
+
+/** Send the moment's asks: one request per MAX_IDS matches, lines where any ask wanted them. */
+function flush() {
+  flushing = false;
+  const asks = waiting;
+  waiting = new Map();
+  const ids = [...asks.keys()];
+  const withLines = ids.filter((id) => asks.get(id)?.some((a) => a.lines));
+  const without = ids.filter((id) => !withLines.includes(id));
+  for (const [list, lines] of /** @type {[string[], boolean][]} */ ([[withLines, true], [without, false]])) {
+    for (let i = 0; i < list.length; i += MAX_IDS) {
+      const part = list.slice(i, i + MAX_IDS);
+      api(`/api/match-cards?ids=${part.join(",")}${lines ? "&lines=1" : ""}`).then((b) => {
+        /** @type {Map<string, any>} */
+        const by = new Map((b?.cards ?? []).map((/** @type {any} */ c) => [String(c.matchId).toLowerCase(), c]));
+        for (const id of part) {
+          const c = by.get(id);
+          const card = { result: c?.result ?? null, lines: lines ? (c?.lines ?? null) : null };
+          for (const a of asks.get(id) ?? []) a.resolve(card);
+        }
+      }, (e) => { for (const id of part) for (const a of asks.get(id) ?? []) a.reject(e); });
+    }
+  }
+}
+
+/**
+ * One match's card, asked with the screen's other cards.
+ * @param {string} id  @param {{lines?: boolean, fresh?: boolean}} [o]
+ * @returns {Promise<Card>}
+ */
+export function cardOf(id, { lines = false, fresh = false } = {}) {
+  const match = String(id).toLowerCase();
+  const key = `${getToken() ?? ""}\n${match}`;
+  const hit = kept.get(key);
+  // A kept card with lines answers an ask without; one without does not answer an ask with.
+  if (hit && (hit.lines || !lines) && (hit.at == null || (!fresh && Date.now() - hit.at < SHARE_MS))) return hit.promise;
+  /** @type {Kept} */
+  const entry = { at: null, lines, promise: /** @type {Promise<Card>} */ (/** @type {unknown} */ (null)) };
+  entry.promise = new Promise((resolve, reject) => {
+    const list = waiting.get(match) ?? [];
+    list.push({ lines, resolve, reject });
+    waiting.set(match, list);
+    if (!flushing) { flushing = true; setTimeout(flush, 0); }
+  }).then((c) => { if (kept.get(key) === entry) entry.at = Date.now(); return /** @type {Card} */ (c); },
+    (e) => { if (kept.get(key) === entry) kept.delete(key); throw e; });
+  kept.set(key, entry);
+  return entry.promise;
+}
+
+/** Nothing yet: one object, so a screen's memo over it does not run on every render. */
+const NONE = Object.freeze(/** @type {Record<string, Card | null>} */ ({}));
+
+/**
+ * The cards of the matches a list shows, by id: absent while asking, null for
+ * a match whose read failed. Signed in only: the demo has no server to ask.
+ * @param {string[]} ids  @param {{lines?: boolean, nonce?: number}} [o]  `nonce`: a Retry, read again
+ * @returns {Record<string, Card | null>}
+ */
+export function useMatchCards(ids, { lines = false, nonce = 0 } = {}) {
+  const key = signedIn() ? ids.filter(Boolean).join(",") : "";
+  const [got, setGot] = useState(/** @type {{key: string, cards: Record<string, Card | null>}} */ ({ key: "", cards: {} }));
+  useEffect(() => {
+    if (!key) return undefined;
+    let off = false;
+    Promise.all(key.split(",").map((id) => cardOf(id, { lines, fresh: nonce > 0 })
+      .then((c) => /** @type {[string, Card | null]} */ ([id, c]), () => /** @type {[string, Card | null]} */ ([id, null]))))
+      .then((pairs) => { if (!off) setGot({ key, cards: Object.fromEntries(pairs) }); });
+    return () => { off = true; };
+  }, [key, lines, nonce]);
+  // Only the answer for the ids asked now: a list that changed is never drawn from the last list's cards.
+  return got.key === key ? got.cards : NONE;
+}

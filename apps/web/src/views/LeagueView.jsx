@@ -32,7 +32,8 @@ import { Icon } from "../ui/icons.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { SRC_ENTERED, SRC_RECORD, SRC_RESULTS, WINDOW_ALL, ballsFacedBasis, seasonWindow } from "../lib/sourceWords.js";
 import { basisWords } from "../lib/standings.js";
-import { api, signedIn } from "../lib/api.js";
+import { signedIn } from "../lib/api.js";
+import { cardOf } from "../lib/matchCards.js";
 import { sidesOf } from "../lib/matchCentre.js";
 import { humanDateTime } from "../lib/format.js";
 import { MIN_BALLS_FACED } from "@scrbrd/scoring";
@@ -115,7 +116,8 @@ function LeagueView({ role, homeBar = null }) {
     const want = doneKey ? doneKey.split(",").filter((id) => !(id in resultsSaid)) : [];
     if (!want.length) return undefined;
     let off = false;
-    Promise.all(want.map((id) => api(`/api/matches/${id}/result`).then((r) => [id, r?.result?.text ?? null], () => [id, null])))
+    // All of them in one read (lib/matchCards.js: each match's result route answer), not one request a fixture.
+    Promise.all(want.map((id) => cardOf(id).then((c) => [id, c.result?.result?.text ?? null], () => [id, null])))
       .then((pairs) => { if (!off) setResultsSaid((w) => ({ ...w, ...Object.fromEntries(pairs) })); });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

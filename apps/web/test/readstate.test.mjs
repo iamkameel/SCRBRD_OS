@@ -267,7 +267,7 @@ group("useLive keeps the refusal's status, and the retry asks the same question"
 
   const live = src("../src/lib/live.js");
   ok("the hook's effect re-runs on the nonce, with the same resource and query, and calls readOnce",
-    /readOnce\(resource, query\)/.test(live) && /\}, \[resource, role, nonce, query\]\);/.test(live));
+    /readOnce\(resource, query, \{ fresh: nonce > 0 \}\)/.test(live) && /\}, \[resource, role, nonce, query\]\);/.test(live));
   ok("useLive and readLive build the query with the one function", (live.match(/readQuery\(params\)/g) ?? []).length >= 2);
 }
 

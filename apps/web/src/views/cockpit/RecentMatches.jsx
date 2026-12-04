@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { T } from "../../design/tokens.js";
-import { api, signedIn } from "../../lib/api.js";
+import { signedIn } from "../../lib/api.js";
+import { useMatchCards } from "../../lib/matchCards.js";
 import { profile } from "../../lib/session.js";
 import { requestResult } from "../../lib/cockpitNav.js";
-import { clockWords, correctedAt, correctionsOf } from "../../lib/corrections.js";
+import { clockWords } from "../../lib/corrections.js";
 import { sidesOf } from "../../lib/matchCentre.js";
 import { battingWords, bowlingWords, insights, lastMatchWords, leaders, LEADERS, matchSummary, recentSides } from "../../lib/recentMatches.js";
 import { SeasonLine } from "../seasonline.jsx";
@@ -23,8 +23,9 @@ import { openWords, resultSaidOf } from "../../lib/matchCard.js";
  * suggests one is missing. The boys' figures need player.performance.read on
  * the same assignment; a team manager sees the results and totals only.
  *
- * Its reads are the Match Centre's own, per match: the result read and the
- * log, folded as the scorecard is. A corrected ball moves every figure here
+ * Its figures are the Match Centre's own, per match: the result read's answer
+ * and the log folded as the scorecard is, all its matches in one read with the
+ * screen's other cards (lib/matchCards.js). A corrected ball moves every figure here
  * on the next read; a match with a correction says when, and the card says
  * when its reads answered ("as at"). It writes nothing and notifies nobody
  * (D11). Not animated: it appears with its figures, as the cards beside it do.
@@ -39,37 +40,28 @@ export function RecentMatches({ matches, onNav }) {
 }
 
 /**
- * Every pick's two reads, in parallel. `null` for a read that did not answer:
- * the card then says so for that match, never a total of nothing, and offers
- * the reads again (`again()`).
+ * Every pick's result and scorecard, in ONE read with the screen's other cards
+ * (lib/matchCards.js, GET /api/match-cards with its lines): the result route's
+ * answer, and the fold of the log the scorecard draws, folded by the same
+ * function over the same rows, under the reader's own row security. Not two
+ * requests a match. `null` for a read that did not answer: the card then says
+ * so for that match, never a total of nothing, and offers the reads again
+ * (`again()`, which asks the server again rather than take a kept answer).
  * @param {import("../../lib/recentMatches.js").Side} side
  */
 function useRecent(side) {
-  const ids = side.picks.map((p) => p.match.id).join(",");
+  const ids = side.picks.map((p) => p.match.id);
   const [nonce, setNonce] = useState(0);
-  const [got, setGot] = useState(/** @type {{loading: boolean, rows: {route: any, innings: any[] | null, correctedAt: number | null}[], at: number | null}} */ ({ loading: true, rows: [], at: null }));
-  useEffect(() => {
-    let cancelled = false;
-    setGot((g) => ({ ...g, loading: true }));
-    (async () => {
-      const rows = await Promise.all(side.picks.map(async ({ match }) => {
-        const [route, log] = await Promise.all([
-          api(`/api/matches/${match.id}/result`).catch(() => null),
-          api(`/api/matches/${match.id}/events`).catch(() => null),
-        ]);
-        if (!log) return { route, innings: null, correctedAt: null };
-        const evs = (log.events ?? []).map(fromRow);
-        // Folded as the server folds it (SCRBRD-113), exactly as the scorecard is.
-        const { innings } = deriveMatch(evs, log.fold ?? {});
-        const recovered = new Map((log.events ?? []).filter((/** @type {any} */ r) => r.recovered).map((/** @type {any} */ r) => [r.seq, Date.parse(r.server_ts)]));
-        return { route, innings, correctedAt: correctedAt(correctionsOf(evs, recovered)) };
-      }));
-      if (!cancelled) setGot({ loading: false, rows, at: Date.now() });
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, nonce]);
-  return { ...got, again: () => setNonce((n) => n + 1) };
+  const cards = useMatchCards(ids, { lines: true, nonce });
+  // Every pick answered (or failed): the card's rows, and when they answered ("as at").
+  const done = ids.length > 0 && ids.every((id) => cards[id] !== undefined);
+  const [at, setAt] = useState(/** @type {number | null} */ (null));
+  useEffect(() => { setAt(done ? Date.now() : null); }, [done, cards]);
+  const rows = useMemo(() => (done ? ids.map((id) => {
+    const c = cards[id];
+    return { route: c?.result ?? null, innings: c?.lines ? c.lines.innings : null, correctedAt: c?.lines?.correctedAt ?? null };
+  }) : []), [done, cards]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return { loading: !done, rows, at, again: () => setNonce((n) => n + 1) };
 }
 
 // Functions, not constants: the theme's tokens are read when drawn, never at import.
