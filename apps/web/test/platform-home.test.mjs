@@ -21,6 +21,10 @@ import {
 import { STATUS_LABEL, UPGRADES } from "../src/data/roadmap.js";
 import { PLAYERS } from "../src/data/mock.js";
 import { PlatformHome } from "../src/views/PlatformHome.jsx";
+import {
+  LOG_EMPTY, LOG_PAGE, changeWords, joinPages, logPath, logRefusedWords, personWords, schoolWords, stateWords, switchName,
+  whatWords, whenWords, whoWords,
+} from "../src/lib/controlLog.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 300)}`); } };
@@ -40,7 +44,7 @@ group("§7's order, top to bottom, with the platform's standing work after it");
 group("Not built yet: one grey line each, saying so, never that all is well");
 {
   const later = PLATFORM_SECTIONS.filter((s) => s.later);
-  ok("exactly Frozen now, Clocks running and the Control log", eq(later.map((s) => s.key), ["frozen", "clocks", "log"]));
+  ok("exactly Frozen now and Clocks running (the control log is built)", eq(later.map((s) => s.key), ["frozen", "clocks"]));
   ok("each line says the instrument comes with a later release", later.every((s) => /comes? with a later release\./.test(s.later)));
   ok("the freeze's line in §5's voice", PLATFORM_SECTIONS[0].later === "Nothing is frozen. Freezing comes with a later release.");
   ok("no line claims a clock is clear or a log is empty", !later.some((s) => /nothing (is )?(due|running|logged)|all clear|no problems/i.test(s.later)));
@@ -129,12 +133,47 @@ group("Support sessions, schools, features, DLS and what's built, in words");
   ok("what's built in the roadmap's own words", roadmapWords(UPGRADES, STATUS_LABEL).startsWith("Shipped ") && /built, not drawn \d+, planned \d+\.$/.test(roadmapWords(UPGRADES, STATUS_LABEL)));
 }
 
+group("The control log, in words (§6): when, what, which school, before → after, who, why");
+{
+  const label = (r) => ROLES[r]?.label ?? r;
+  ok("the first page asks for twenty; the next carries the exact cursor", logPath() === `/api/platform/control-log?limit=${LOG_PAGE}` && LOG_PAGE === 20
+     && logPath({ before: "2026-12-04T08:18:37.079975Z", beforeId: "bf5694c4-57e4-4834-9695-833ba29cff3b" })
+       === "/api/platform/control-log?limit=20&before=2026-12-04T08%3A18%3A37.079975Z&beforeId=bf5694c4-57e4-4834-9695-833ba29cff3b");
+  ok("the empty log in Kameel's words", LOG_EMPTY === "Nothing has been switched yet.");
+  ok("a failed read says so, and that the rest of the page stands", /^Couldn't read the control log \(unreachable\)\..*rest of this page is unaffected\.$/.test(logRefusedWords("unreachable")));
+  ok("a switch by the Modules screen's label, the key where there is none", switchName("analytics") === "Analytics" && switchName("no_such_switch") === "no_such_switch");
+  ok("what, by kind", whatWords({ kind: "feature_flag", key: "analytics" }) === "Analytics: the default for every school"
+     && whatWords({ kind: "feature_grant", key: "analytics" }) === "Analytics: a school's grant"
+     && whatWords({ kind: "public_pages", key: "public_pages" }) === "The public pages"
+     && whatWords({ kind: "listing_hold", key: null }) === "A hold off the SCRBRD home page"
+     && whatWords({ kind: "freeze", key: "match", fixture: true }) === "A freeze on one fixture");
+  ok("which school: its name, else every school", schoolWords({ school: { id: "x", name: "Westville Boys' High" } }) === "Westville Boys' High"
+     && schoolWords({ school: null }) === "Every school" && schoolWords({ school: { id: "x", name: null } }) === "A school");
+  ok("before → after, per kind", changeWords({ kind: "feature_flag", before: { enabled: false, locked: false }, after: { enabled: true, locked: true } }) === "Off → On, locked"
+     && changeWords({ kind: "public_pages", before: { value: "on" }, after: { value: "off" } }) === "On → Off"
+     && changeWords({ kind: "listing_hold", before: { held: false, listed: true }, after: { held: true, listed: true } }) === "Not held → Held"
+     && changeWords({ kind: "feature_grant", before: null, after: { granted: true, until: "2027-03-31" } }) === "Set: Granted until Wed 31 Mar 2027"
+     && changeWords({ kind: "feature_grant", before: { granted: true, until: null }, after: null }) === "Granted → removed"
+     && stateWords("feature_grant", { granted: false }) === "Withheld" && changeWords({ kind: "standing", before: null, after: null }) === "Changed");
+  ok("who: you, a role, the set-up, or SCRBRD; never a name",
+     whoWords({ mine: true, role: "superadmin" }, label) === "You" && whoWords({ mine: false, role: "platformadmin" }, label) === label("platformadmin")
+     && whoWords({ mine: false, role: null, setup: true }, label) === "SCRBRD's set-up" && whoWords({ mine: false, role: null, setup: false }, label) === "SCRBRD");
+  ok("a person a row is about is a role (§6)", personWords({ role: "player" }, label) === `About one account, a ${label("player")}`
+     && personWords({ role: null }, label) === "About one account" && personWords(null, label) === null);
+  const now = Date.parse("2026-12-04T10:00:00Z");
+  ok("when, on the Johannesburg clock", whenWords("2026-12-04T08:18:37.079975Z", now) === "Today 10:18"
+     && whenWords("2026-12-01T21:30:00Z", now) === "Tue 1 Dec, 23:30", [whenWords("2026-12-04T08:18:37.079975Z", now), whenWords("2026-12-01T21:30:00Z", now)]);
+  ok("pages joined, a row once", eq(joinPages([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }]).map((r) => r.id), ["a", "b", "c"]));
+}
+
 group("Drawn (signed out, the demonstration): its sections, floors, and no child's name");
 {
   const html = renderToStaticMarkup(h(PlatformHome, { role: "superadmin", onNav: () => {} }));
   const order = [...html.matchAll(/data-testid="platform-part-([a-z]+)"/g)].map((m) => m[1]);
   ok("the ten sections in order", eq(order, ["frozen", "clocks", "health", "support", "schools", "features", "log", "requests", "dls", "roadmap"]), order);
-  ok("the three not built yet are quiet lines", ["frozen", "clocks", "log"].every((k) => html.includes(`data-testid="platform-part-${k}" data-quiet="true"`)));
+  ok("the two not built yet are quiet lines", ["frozen", "clocks"].every((k) => html.includes(`data-testid="platform-part-${k}" data-quiet="true"`)));
+  ok("signed out, the control log says why it is not shown", html.includes(`data-testid="platform-part-log" data-quiet="true"`)
+     && /Sign in to the live platform to see the control log\./.test(html));
   ok("signed out, support sessions say why they are not shown", /Sign in to the live platform to see support sessions\./.test(html));
   ok("the pitch deck is offered last, under the home", html.lastIndexOf("platform-go-pitchdeck") > html.indexOf("platform-part-roadmap"));
   ok("each heading is a heading", (html.match(/<h3 /g) ?? []).length === 10);

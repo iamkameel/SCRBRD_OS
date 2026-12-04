@@ -13,6 +13,9 @@ import {
   FEATURES_NOT_YET, HEALTH_NOT_YET, SCHOOLS_NOT_YET, dlsWords, featuresWords, healthRows, liveSessions,
   platformSections, roadmapWords, schoolsWords, supportWho,
 } from "../lib/platformHome.js";
+import {
+  LOG_EMPTY, changeWords, joinPages, logPath, logRefusedWords, personWords, schoolWords, whatWords, whenWords, whoWords,
+} from "../lib/controlLog.js";
 
 // ══════════════════════════════════════════════════════
 //  THE PLATFORM'S HOME  (PLATFORM_CONTROLS §7, slice 5)
@@ -26,7 +29,8 @@ import {
 //  It decides nothing. Each section is drawn under the destination its panel
 //  was drawn for (lib/platformHome.js, through useNav, the menu's own reach),
 //  and every read is the server's: /api/health (no session), public_schools(),
-//  feature_flags, support_access, school_add_requests and the DLS list, each
+//  feature_flags, support_access, school_add_requests, the DLS list and the
+//  control log (read as the caller under RLS: §6 decides each row), each
 //  refused or narrowed there as it was before this screen existed.
 //
 //  A section with nothing to say is one grey line, so the first thing that
@@ -247,6 +251,96 @@ function Line({ text, testid, children }) {
   );
 }
 
+// ── The control log (§6, §7 item 7) ──
+/**
+ * The newest changes to any switch, a page at a time. Each row: when (the
+ * Johannesburg clock), what, which school, before → after, who (a role), and
+ * why. The server reads the log as the caller, so the platform sees all of it;
+ * this draws what came back and decides nothing. A read that fails says so in
+ * this section alone: the rest of the home is drawn as it was.
+ */
+function ControlLog() {
+  const [nonce, setNonce] = useState(0);
+  const [log, setLog] = useState({ rows: [], next: null, loading: true, error: null });
+  const [more, setMore] = useState({ loading: false, error: null });
+  useEffect(() => {
+    let off = false;
+    setLog((l) => ({ ...l, loading: true, error: null }));
+    api(logPath(), { timeoutMs: 6000 })
+      .then((r) => { if (!off) setLog({ rows: r?.rows ?? [], next: r?.next ?? null, loading: false, error: null }); })
+      .catch((e) => { if (!off) setLog({ rows: [], next: null, loading: false, error: e?.code || "unreachable" }); });
+    return () => { off = true; };
+  }, [nonce]);
+  const showMore = async () => {
+    if (!log.next || more.loading) return;
+    setMore({ loading: true, error: null });
+    try {
+      const r = await api(logPath(log.next), { timeoutMs: 6000 });
+      setLog((l) => ({ ...l, rows: joinPages(l.rows, r?.rows ?? []), next: r?.next ?? null }));
+      setMore({ loading: false, error: null });
+    } catch (e) { setMore({ loading: false, error: e?.code || "unreachable" }); }
+  };
+  if (log.loading && !log.rows.length) return <Asking what="the control log"/>;
+  if (log.error) {
+    return (
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px" }}>
+        <p role="alert" data-testid="platform-log-refused" style={{ ...SUB(), margin: 0, flex: "1 1 240px", color: textOn(D.rose) }}>{logRefusedWords(log.error)}</p>
+        <Pill onClick={() => setNonce((n) => n + 1)} testid="platform-log-retry">Try again</Pill>
+      </div>
+    );
+  }
+  if (!log.rows.length) return <p data-testid="platform-log-empty" style={{ ...SUB(), margin: 0 }}>{LOG_EMPTY}</p>;
+  return (
+    <>
+      <ol data-testid="platform-log" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {log.rows.map((r) => <LogRow key={r.id} r={r}/>)}
+      </ol>
+      {more.error && <p role="alert" style={{ ...SUB(), margin: "8px 0 0", color: textOn(D.rose) }}>{logRefusedWords(more.error)}</p>}
+      {log.next && (
+        <div style={{ marginTop: "8px" }}>
+          <Pill onClick={showMore} testid="platform-log-more" busy={more.loading}>{more.loading ? "Asking…" : "Show more"}</Pill>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** One change: what and where, before → after, who and when, and the reason under it. */
+function LogRow({ r }) {
+  const about = personWords(r.person, roleLabel);
+  return (
+    <li data-testid={`platform-log-row-${r.id}`} data-kind={r.kind}
+      style={{ padding: "8px 0", borderTop: `1px solid ${D.border}`, minWidth: 0 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "2px 10px" }}>
+        <span style={{ fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.textPrimary, overflowWrap: "anywhere", flex: "1 1 220px" }}>
+          {whatWords(r)}
+        </span>
+        <time dateTime={r.at} style={{ ...SUB(), whiteSpace: "nowrap" }}>{whenWords(r.at)}</time>
+      </div>
+      <div style={{ ...SUB(), color: D.textSecondary, overflowWrap: "anywhere" }}>
+        {schoolWords(r)}{" · "}<span data-testid="platform-log-change" style={{ fontFamily: D.mono }}>{changeWords(r)}</span>
+        {about ? ` · ${about}` : ""}
+      </div>
+      <div style={{ ...SUB(), overflowWrap: "anywhere" }}>
+        By {whoWords(r.by, roleLabel)}{r.seconded ? ", seconded" : ""}
+        {r.reason ? <>{": "}<q style={{ color: D.textSecondary }}>{r.reason}</q></> : ""}
+      </div>
+    </li>
+  );
+}
+
+/** A button that stays in its section (try again, show more): a pill, 44px tall. */
+function Pill({ children, onClick, testid, busy = false }) {
+  return (
+    <button type="button" onClick={onClick} data-testid={testid} className="pressBtn" disabled={busy} aria-busy={busy || undefined}
+      style={{ display: "inline-flex", alignItems: "center", padding: "6px 16px", minHeight: "44px", boxSizing: "border-box",
+        borderRadius: D.pill, border: `1px solid ${D.border}`, background: "transparent", cursor: busy ? "default" : "pointer",
+        fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.indigoText }}>
+      {children}
+    </button>
+  );
+}
+
 // ── DLS table ──
 function Dls({ onNav }) {
   const read = useRead("/api/admin/dls-tables", { enabled: signedIn(), pick: (r) => r?.tables ?? [] });
@@ -274,6 +368,9 @@ export function PlatformHome({ role, onNav }) {
         : <Quiet key={s.key} k={s.key} title={s.title} line="Sign in to the live platform to see support sessions."/>;
       case "schools":  return <Part key={s.key} k={s.key} title={s.title}><Schools/></Part>;
       case "features": return <Part key={s.key} k={s.key} title={s.title}><Features reach={reach} onNav={onNav}/></Part>;
+      case "log":      return signedIn()
+        ? <Part key={s.key} k={s.key} title={s.title}><ControlLog/></Part>
+        : <Quiet key={s.key} k={s.key} title={s.title} line="Sign in to the live platform to see the control log."/>;
       case "requests": return <Part key={s.key} k={s.key} title={s.title}><SchoolRequestsPanel emptyWords={emptyWords}/></Part>;
       case "dls":      return <Part key={s.key} k={s.key} title={s.title}><Dls onNav={onNav}/></Part>;
       case "roadmap":  return (
