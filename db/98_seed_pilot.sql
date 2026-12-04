@@ -18,6 +18,11 @@ BEGIN;
 INSERT INTO school (id, code, name, kind, province) VALUES
   ('11111111-1111-1111-1111-111111111111', 'HIL', 'Hilton College',        'school', 'KwaZulu-Natal'),
   ('22222222-2222-2222-2222-222222222222', 'WES', 'Westville Boys'' High',  'school', 'KwaZulu-Natal');
+-- db/188: the seed's two schools stand for the schools already on a database
+-- when db/188 is pasted (the pilot's): eighteen counts on the date on record
+-- until the owner switches it. A school created after it starts switched on.
+UPDATE school SET born_confirm_only = false
+ WHERE id IN ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
 
 -- ── Hilton 1st XI ─────────────────────────────────────────────────
 -- The pilot's sides were named at the start of the season, not on the day the

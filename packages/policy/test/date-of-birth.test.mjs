@@ -140,12 +140,41 @@ group("After a correction: the links the old date set, in the office's words (db
   ok("a link ending ahead on the old 18th birthday", ahead === "Fake Mum's link ends on 2027-03-02: his 18th birthday by the old date. By the corrected date he is 18 on 2026-03-02.", ahead);
   const left = bornLinkWords({ guardianName: null, endsOn: "2026-11-16", why: "left_school", ofAgeOn: "2028-05-26" }, "2026-11-26");
   ok("a link that ended when he left school, unnamed", left.startsWith("A guardian's link ended on 2026-11-16: the day he left school") && /18 on 2028-05-26\.$/.test(left), left);
-  ok("the note says nothing is changed, and how she gets a link back", /Nothing here changes a link/.test(BORN_LINKS_NOTE) && /agrees the terms again/.test(BORN_LINKS_NOTE));
-  // Kameel, 26 Nov 2026 (Q3): until the list can reopen a link, the ordinary
-  // door, the terms again, and her yes for his sign-in given again.
-  ok("...until a link can be reopened from the list: the ordinary door, and her yes for his sign-in again",
-     /^Nothing here changes a link\. Until a link can be reopened from this list, /.test(BORN_LINKS_NOTE)
-     && /linking her again on People/.test(BORN_LINKS_NOTE) && /gives her yes for his own sign-in again\.$/.test(BORN_LINKS_NOTE));
+  // db/188 (the re-dating design §5.1): db/176's sentence is replaced; a
+  // reopened link keeps her terms and her yes while the terms are current (§9 Q2).
+  ok("the note no longer says nothing is changed", !/Nothing here changes a link/.test(BORN_LINKS_NOTE) && !/linking her again on People/.test(BORN_LINKS_NOTE));
+  ok("...it says a sooner end has moved, a later one waits for the office",
+     /ends sooner has already moved/.test(BORN_LINKS_NOTE) && /reopen it, or leave it ended with a reason/.test(BORN_LINKS_NOTE));
+  ok("...and that a reopened link keeps her terms and her yes unless the terms have changed",
+     /keeps the terms she agreed and her yes for his own sign-in, unless the terms have changed since/.test(BORN_LINKS_NOTE));
+}
+
+group("What the office saw, and the list after a correction (db/188)");
+{
+  const { seenAsked, BORN_SEEN, followupWords, FOLLOWUP_MESSAGE, BIRTH_DATE_MESSAGE } = await import("../src/date-of-birth.mjs");
+  const today = "2026-12-04";
+  ok("16 to 18 asks what was seen", seenAsked("2010-06-01", "2008-06-01", today));
+  ok("...and 18 within 60 days", seenAsked("2010-06-01", "2009-01-20", today) && seenAsked(null, "2009-02-02", today));
+  ok("...not 18 in 61 days", !seenAsked("2010-06-01", "2009-02-03", today));
+  ok("14 to 15 asks nothing", !seenAsked("2012-06-01", "2011-06-01", today));
+  ok("a boy already 18 by the date before it is not asked", !seenAsked("2008-06-01", "2008-01-01", today));
+  ok("29 February 2008 is 18 on 28 February 2026", seenAsked("2009-03-01", "2008-02-29", "2026-02-28") && seenAsked("2009-03-01", "2008-02-29", "2026-03-01"));
+  ok("the three things seen", Object.keys(BORN_SEEN).join(",") === "id_document,birth_certificate,passport");
+  ok("the door's two refusals have words", !!BIRTH_DATE_MESSAGE.seen_required && !!BIRTH_DATE_MESSAGE.seen_unknown);
+  const base = { fullName: "Fake Pillay", guardianName: "Fake Mum" };
+  const moved = followupWords({ ...base, what: "link_moved", beforeOn: "2027-06-01", afterOn: "2026-12-24" }, today);
+  ok("a moved link is seen, and says both ends", moved.act === "seen" && /now ends on 2026-12-24, not 2027-06-01/.test(moved.line), moved.line);
+  const reopen = followupWords({ ...base, what: "link_to_reopen", beforeOn: "2026-11-24", afterOn: "2028-06-01" }, today);
+  ok("an ended link waits for a tap", reopen.act === "reopen" && /ended on 2026-11-24\. By the corrected date it should be open/.test(reopen.line), reopen.line);
+  const later = followupWords({ ...base, what: "link_ends_later", beforeOn: "2027-06-01", afterOn: "2028-06-01" }, today);
+  ok("a link that ends later waits for a tap too", later.act === "reopen" && /runs to 2028-06-01/.test(later.line), later.line);
+  const sheet = followupWords({ fullName: "Fake Pillay", what: "sheet_withdrawn", fixture: "Fake XI", fixtureOn: "2026-12-12" }, today);
+  ok("a sheet row withdrawn names the fixture, never the date of birth or a reason", sheet.act === "seen"
+     && /taken off the sheet for Fake XI on 2026-12-12/.test(sheet.line) && !/born|reason/.test(sheet.line), sheet.line);
+  const played = followupWords({ fullName: "Fake Pillay", what: "played_over_age", fixture: "Fake XI", fixtureOn: "2026-11-14", fixtureSide: "U14A" }, today);
+  ok("a match played stands as scored", played.act === "seen" && /for U14A; by the corrected date he was over that side's age\. The match stands as scored\./.test(played.line), played.line);
+  ok("every refusal of the two doors has words", ["not_permitted", "own_child", "superseded", "not_reopenable", "nothing_to_open",
+     "act_required", "how_not_allowed", "reason_required", "reason_too_long", "last_verified_link"].every((k) => !!FOLLOWUP_MESSAGE[k]));
 }
 
 console.log(`DATE OF BIRTH: ${pass} passed, ${fail} failed`);

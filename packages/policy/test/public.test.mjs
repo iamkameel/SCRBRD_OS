@@ -455,6 +455,8 @@ const HAND_WRITTEN_SINCE_47 = {
   player_born_refusal: {},
   // db/180: that a boy left the school, when, why and the office's note, is never public as a whole (N4).
   player_departure: {},
+  // db/188: what followed a corrected date of birth, and how the office settled it, is never public as a whole (N1).
+  player_born_change_item: {},
 };
 
 /** The db/NN files from 47 on, which is where hand-written pupil tables are held to this. */
