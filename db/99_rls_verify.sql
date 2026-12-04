@@ -22072,11 +22072,30 @@ BEGIN
   END IF;
   RETURN j;
 END $$ LANGUAGE plpgsql STABLE;
--- Everyone who holds a live assignment, and every account §157 made, as the owner reads them.
+-- The readers, as the owner reads them: for every role, the first person who
+-- holds it live (a person the staged states are about first, so one Hilton
+-- director serves both; then the seed's own accounts, then by id, as §162
+-- picks), and the people the staged states are about: both directors of §157 (one
+-- confirms, scores H, acknowledges U; the other queries R and L), §157's
+-- umpires, the umpire who coaches, the scorer, and this section's umpire and
+-- league organiser. Not everyone: a full seed holds some 800 accounts by
+-- here, and db/182's list, the reference, folds each match five to eight
+-- times for each of them.
 CREATE OR REPLACE FUNCTION _v185_people() RETURNS uuid[] AS $$
+  WITH staged AS (
+    SELECT u.id FROM app_user u
+     WHERE u.email IN ('v182.hdos@example.invalid', 'v182.wdos@example.invalid', 'v182.ump@example.invalid',
+                       'v182.ump2@example.invalid', 'v182.coachump@example.invalid', 'v182.sc2@example.invalid',
+                       'v182.v185ump@example.invalid', 'v182.v185org@example.invalid'))
   SELECT coalesce(array_agg(DISTINCT x.id ORDER BY x.id), '{}')
-    FROM (SELECT a.person_id AS id FROM role_assignment a WHERE a.active
-          UNION SELECT u.id FROM app_user u WHERE u.email LIKE 'v182.%@example.invalid') x
+    FROM (SELECT p.person_id AS id
+            FROM (SELECT a.person_id, row_number() OVER (PARTITION BY a.role
+                                                          ORDER BY (a.person_id NOT IN (SELECT id FROM staged)),
+                                                                   (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id) AS n
+                    FROM (SELECT DISTINCT role, person_id FROM role_assignment WHERE active) a) p
+           WHERE p.n = 1
+          UNION
+          SELECT id FROM staged) x
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Every reader's list from both, compared (§161 (same)); what the readers
 -- met, for (cover): how many read, how many had nothing, the kinds, the
@@ -57944,8 +57963,8 @@ $m130$;
   -- ── 161. The list of results to confirm, folded once a match (db/185, 3 Dec 2026) ──
   -- A speed fix and nothing else: db/185's results_to_confirm() against
   -- db/182's own text (kept above as _v185_old_results_to_confirm()), every
-  -- row, every column and the order, for every person holding a live
-  -- assignment and every account §157 made, in the states the file leaves
+  -- row, every column and the order, for the first holder of every role and
+  -- the people the staged states are about (_v185_people()), in the states the file leaves
   -- behind and nine more fixtures (_v185_stage()): Pending, an
   -- umpire's confirmation to acknowledge, the director's own hand on a log,
   -- one confirmed and queried, one abandoned before a ball, an unsealed chase
@@ -58000,6 +58019,8 @@ $m130$;
     -- (cover)
     PERFORM _assert((j2->>'readers')::int > 20 AND (j2->>'empty')::int > 0,
       format('§161 (cover): %s readers, %s with nothing', j2->>'readers', j2->>'empty'));
+    PERFORM _assert(_v185_people() @> ARRAY[HDOS, WDOS, (y->>'ump')::uuid, (y->>'org')::uuid, _v185_who('coachump')],
+      '§161 (cover): a person the staged states are about was not compared');
     PERFORM _assert((j2->'kinds') @> '["confirm", "acknowledge", "blocked", "review"]'::jsonb
                     AND (j2->'blocks') @> '["innings_unsealed", "you_wrote_this_log", "amendment_pending", "ball_held"]'::jsonb
                     AND (j2->>'pending')::int > 0 AND (j2->>'comp_review')::int > 0,
