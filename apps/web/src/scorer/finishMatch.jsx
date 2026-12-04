@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { D, T } from "../design/tokens.js";
-import { api, signedIn } from "../lib/api.js";
+import { api, signedIn, FINALISE_TIMEOUT_MS } from "../lib/api.js";
 import { couldConfirmResult, profile } from "../lib/session.js";
 import { roleConfirmsResult } from "@scrbrd/policy/roles";
 import { Btn } from "./ui.jsx";
@@ -161,7 +161,7 @@ export function FinishMatch({ matchId, engine, left = 0, sending = false, attach
         setSaid({ ok: false, text: `Not confirmed: ${ballsWords(Math.max(left, 0))}, and they must reach the server first. Check the signal and try again.` });
         return;
       }
-      const r = await api(`/api/matches/${matchId}/finalise`, { method: "POST" });
+      const r = await api(`/api/matches/${matchId}/finalise`, { method: "POST", timeoutMs: FINALISE_TIMEOUT_MS });
       setSaid({ ok: true, text: FINISH_WORDS[/** @type {keyof typeof FINISH_WORDS} */ (r?.state)] ?? FINISH_WORDS.finished });
     } catch (/** @type {any} */ e) {
       setSaid({ ok: false, text: FINISH_WORDS[/** @type {keyof typeof FINISH_WORDS} */ (e?.code)] ?? e?.detail
