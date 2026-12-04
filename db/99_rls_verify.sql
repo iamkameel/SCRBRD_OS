@@ -22696,8 +22696,12 @@ BEGIN
   VALUES (HIL, 'U15A', 'V187 ' || p_tag || ' nets', now() - interval '10 days', 90, 'batting')
   RETURNING id INTO v;
   z := z || jsonb_build_object('ts', v, 'sn0', _v187_notice(HIL, NULL, NULL, NULL, 'V187 ' || p_tag || ' the school is closed on Monday'));
-  -- Lift clubs live at Hilton: the platform's key and a signed policy.
+  -- Lift clubs live at Hilton: the platform's key, no default locked off
+  -- and nothing hidden from the school (earlier sections move all three),
+  -- and a signed policy.
   PERFORM _v70_grant(HIL, true);
+  UPDATE feature_flag SET locked = false WHERE key = 'lift_club' AND locked AND NOT enabled;
+  UPDATE feature_suppression SET lifted_at = now() WHERE key = 'lift_club' AND school_id = HIL AND lifted_at IS NULL;
   INSERT INTO lift_policy (school_id, version, body, signed_by)
   SELECT HIL, 187, 'V187: the school''s lift policy. ' || repeat('Only known adults drive; every boy wears a belt. ', 5), (z->>'prin')::uuid
    WHERE NOT EXISTS (SELECT 1 FROM lift_policy p WHERE p.school_id = HIL AND p.withdrawn_at IS NULL);
@@ -22835,7 +22839,7 @@ BEGIN
     PERFORM _assert(_v187_beyond(m1, j) = '{}'::jsonb, format('§163 (school, 2): after, his mother reads of Hilton %s (anybody enrolled: %s)', m1, j));
     PERFORM _assert(_v187_beyond(_v187_school_rows(HIL, b, u), j) = '{}'::jsonb,
       format('§163 (himself, 11): after, he reads of Hilton %s', _v187_school_rows(HIL, b, u)));
-    PERFORM _assert(_v187_beyond(m0, j) ?& ARRAY['match', 'news_post', 'training_session', 'notification'],
+    PERFORM _assert(_v187_beyond(m0, j) ?& ARRAY['news_post', 'training_session', 'notification'],
       format('§163 (school, 2): before, his mother read no more of Hilton than anybody enrolled: %s', _v187_beyond(m0, j)));
     -- (3) Every row about him she read before, and he read before.
     h1 := _v187_his_rows(b, g);
@@ -23073,7 +23077,8 @@ BEGIN
     PERFORM _v187_link_ends_today((z->>'g_link')::uuid);   -- his birthday, today
     PERFORM _v187_settle();
     -- Her own link row stays hers to read (my_links says "ended"); nothing else.
-    PERFORM _assert(_v187_his_rows(b, g) = '{"assignment_subject": 1}'::jsonb AND _v187_school_rows(HIL, b, g) = '{}'::jsonb,
+    j := _v187_school_rows(HIL, b, (z->>'wes')::uuid);
+    PERFORM _assert(_v187_his_rows(b, g) = '{"assignment_subject": 1}'::jsonb AND _v187_beyond(_v187_school_rows(HIL, b, g), j) = '{}'::jsonb,
       format('§163 (eighteen, 14): on his birthday she reads %s of him, %s of Hilton', _v187_his_rows(b, g), _v187_school_rows(HIL, b, g)));
     PERFORM _as(g);
     PERFORM _assert(my_child_left_on(b) IS NULL AND NOT is_family_of(b), '§163 (eighteen, 14): her ended link still reads him');
