@@ -17185,7 +17185,10 @@ BEGIN
          || 'match_nomination_decide(uuid,text,uuid,jsonb),match_nomination_state(uuid),my_alert_choices(),'
          -- db/180: player_return() is the office's (player_departure_office(),
          -- through app_can(), which the gate closes), as player_born_confirm() is.
-         || 'my_lifts(),nominations_to_decide(),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
+         -- db/187: notification_named_to_me() is one policy's predicate, a bit about
+         -- the caller's own live assignment; it reads no row, and the restrictive
+         -- notice gates (terms, sign-in, side) still bound what its policy admits.
+         || 'my_lifts(),nominations_to_decide(),notification_named_to_me(uuid),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
          || 'player_return(uuid,date,text),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
