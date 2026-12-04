@@ -34,7 +34,11 @@
 --     No role name and no capability name (ADR 0003); no policy text moves.
 --     Every school-reference table, school post and school notice already
 --     asks the zeros question (REACH §3.2, §3.7) and answers differently
---     because app_can() does. app_enrolled() (db/81) is not touched.
+--     because app_can() does. app_enrolled() (db/81, the platform's
+--     catalogues) is not touched.
+--   ~ app_enrolled_at(school) (db/107; the read of a school's feature grants,
+--     REACH O2): the same condition, the one other "is this person at this
+--     school" test a named assignment passes through its subjects.
 --   ~ Q1, the side's past. A named reader reached his old side's dated rows
 --     "through a child on that side that day" in six functions, not one:
 --     side_reach_on() (db/117, and through it db/123's notice_follows_side()
@@ -56,6 +60,12 @@
 --     lift_family_at() (db/70, which lift_driver_standing() and so
 --     lift_driver_eligible(), lift_driver_declare() and lift_offer_create()
 --     ask): a child who has left is not "a child at the school".
+--   ~ lift_is_driver() and lift_my_offers() (db/70): the driver of a lift
+--     already on the road (lift_on_the_road(): left, or a boy marked in the
+--     car) keeps it, its marks, its passengers and its numbers, as §5 step 2
+--     says ("a boy in the car is never put out"). Both asked the zeros
+--     question, which a family whose child has left no longer passes; any
+--     other offer of hers answers as before.
 --   ~ player_leave() (db/180): the guardians' notice in three bodies (§6:
 --     no other child at the school; another child there; eighteen or older,
 --     whose link db/62 ends that day), and step (11): for each guardian
@@ -104,6 +114,7 @@ DECLARE
   want CONSTANT jsonb := '{
     "app_can(text,uuid,text,uuid,uuid)":                      ["7ecd1c9fc7c38bafbcad24f8ff6216bc", "8295bff62a16927a53b1461b5cbee587"],
     "app_can_but_player(text,uuid,text,uuid,uuid)":           ["23e4fb25a4a33d2eb288fb411cea811d", "34a1230278ef38fce9aa9348cac053c7"],
+    "app_enrolled_at(uuid)":                                  ["8a6731ec3ff3815e1074a45477ef994f", "1ead08e35e6171735de358619a0ee678"],
     "side_reach_on(text,uuid,text,uuid,date)":                ["81d5c93a5cc9e61ce1d3b506045da6b7", "e2b889ca9e4c3b887b392794f9d39fc0"],
     "my_fixture_ends(text)":                                  ["20e1d4e3c4c93d3c423586a97e9542f8", "12aca4b93f1f3ecd9eeab6d64ceda7ec"],
     "my_own_side_fixtures()":                                 ["3d403c41fe04705cc002c3886b12d073", "13f3bdfcdacdb24ab53289005f2a1bfe"],
@@ -112,12 +123,15 @@ DECLARE
     "news_plan_reach(uuid,text,date)":                        ["2da22ae8c9bad2100509e99225d2b4c1", "d6f7d105bc3a65d453856a2069c7cecb"],
     "lift_at_school(uuid)":                                   ["8f5524e99181f7daad9810aafe3445e8", "fe42bca651c106c1e30406c67d27856b"],
     "lift_family_at(uuid,uuid,text)":                         ["4951f14ccbd1885c48bb239f789474f7", "f86c6362ab948c7d982a90e9b8067303"],
+    "lift_is_driver(lift_offer)":                             ["765b8065246f744a0e2710bc622189e9", "d9aa985e30eb834b4dca876d73d4e544"],
+    "lift_my_offers()":                                       ["683cfb9a47428efb49f587ebc2b894fb", "48d4bcd78506f8162094a5191fb00139"],
     "player_leave(uuid,date,text,uuid,text,boolean,boolean)": ["f10e85d0e4a89699782050ad643410f3", "b9e408fbd0f11bb0a91f9093188dc6c5"]
   }';
 BEGIN
   IF to_regclass('player_departure') IS NULL OR to_regprocedure('player_departure_open(uuid,uuid)') IS NULL
-     OR to_regprocedure('reader_linked_to(uuid)') IS NULL OR to_regprocedure('lift_links_settle(uuid)') IS NULL THEN
-    RAISE EXCEPTION 'db/187 needs db/180 (a pupil leaving), db/116 and db/70: paste them first';
+     OR to_regprocedure('reader_linked_to(uuid)') IS NULL OR to_regprocedure('lift_links_settle(uuid)') IS NULL
+     OR to_regprocedure('lift_on_the_road(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'db/187 needs db/180 (a pupil leaving), db/116, db/70 and db/76: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT p.proowner FROM pg_proc p WHERE p.oid = 'app_can(text,uuid,text,uuid,uuid)'::regprocedure), 'MEMBER') THEN
     RAISE EXCEPTION 'db/187: run this as the schema owner (current_user is %), not as the application', current_user;
@@ -332,6 +346,34 @@ RETURNS boolean AS $$
                       AND g.valid_from <= sa_today()
                       AND (g.valid_until IS NULL OR g.valid_until > sa_today())))
            END
+  )
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+
+-- db/107 (db/128, db/164): enrolled at this school. A named assignment
+-- counts through a live subject who has not left (db/187).
+CREATE OR REPLACE FUNCTION app_enrolled_at(p_school uuid) RETURNS boolean AS $$
+  SELECT app_user_id() IS NOT NULL AND p_school IS NOT NULL AND EXISTS (
+    SELECT 1
+      FROM role_assignment a
+     WHERE a.person_id = app_user_id()
+       -- db/164: a pupil's own account counts only while his own sign-in is in force.
+       AND pupil_signin_open(a.person_id)
+       AND a.school_id = p_school
+       AND a.active
+       AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+       AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
+       AND (a.expires_at IS NULL OR a.expires_at > now())
+       AND NOT EXISTS (SELECT 1 FROM duty_suspension s
+                        WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
+       AND (a.role <> ALL (ARRAY['guardian', 'selfaccess', 'enquiry']::text[])
+            OR EXISTS (SELECT 1 FROM assignment_subject g
+                        WHERE g.assignment_id = a.id
+                          AND g.verification_state = 'verified'
+                          AND g.valid_from <= sa_today()
+                          AND (g.valid_until IS NULL OR g.valid_until > sa_today())
+                          AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                                           WHERE d.player_id = g.player_id AND d.returned_on IS NULL AND d.left_on <= sa_today())))
   )
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -574,6 +616,25 @@ CREATE OR REPLACE FUNCTION lift_family_at(p_person uuid, p_school uuid, p_team t
      AND g.verification_state = 'verified'
      AND g.valid_from <= sa_today()
      AND (g.valid_until IS NULL OR g.valid_until > sa_today())
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+
+-- db/70: the driver of this offer. db/187: a lift on the road stays its
+-- driver's whatever her family's reach (a boy in the car is never put out).
+CREATE OR REPLACE FUNCTION lift_is_driver(o lift_offer) RETURNS boolean AS $$
+  SELECT o.driver_id = app_user_id() AND lift_uncut(o.school_id)
+     AND (app_can('transport.lift.arrange', o.school_id, o.team_code, '00000000-0000-0000-0000-000000000000'::uuid, o.match_id)
+          OR lift_on_the_road(o.id))  -- db/187
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- db/70: the offers the caller drives, for lift_offer's read; db/187: and one
+-- of hers already on the road, as lift_is_driver() above.
+CREATE OR REPLACE FUNCTION lift_my_offers() RETURNS SETOF uuid AS $$
+  SELECT o.id FROM lift_offer o
+   WHERE o.driver_id = app_user_id()
+     AND (app_can('transport.lift.arrange', o.school_id, o.team_code,
+                  '00000000-0000-0000-0000-000000000000'::uuid, o.match_id)
+          OR lift_on_the_road(o.id))  -- db/187
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
@@ -893,10 +954,12 @@ BEGIN
   FOR p IN SELECT x.oid::regprocedure::text AS f, x.prosecdef, x.provolatile, x.proconfig, x.prosrc
              FROM pg_proc x
             WHERE x.oid IN ('app_can(text,uuid,text,uuid,uuid)'::regprocedure, 'app_can_but_player(text,uuid,text,uuid,uuid)'::regprocedure,
+                            'app_enrolled_at(uuid)'::regprocedure,
                             'side_reach_on(text,uuid,text,uuid,date)'::regprocedure, 'my_fixture_ends(text)'::regprocedure,
                             'my_own_side_fixtures()'::regprocedure, 'my_sides(text)'::regprocedure,
                             'news_own_old_side(uuid,text,date)'::regprocedure, 'news_plan_reach(uuid,text,date)'::regprocedure,
                             'lift_at_school(uuid)'::regprocedure, 'lift_family_at(uuid,uuid,text)'::regprocedure,
+                            'lift_is_driver(lift_offer)'::regprocedure, 'lift_my_offers()'::regprocedure,
                             'player_leave(uuid,date,text,uuid,text,boolean,boolean)'::regprocedure,
                             'player_departed_now(uuid)'::regprocedure, 'my_child_left_on(uuid)'::regprocedure,
                             'player_leave_other_child(uuid,uuid,uuid)'::regprocedure) LOOP
@@ -908,7 +971,7 @@ BEGIN
       RAISE EXCEPTION 'db/187: PUBLIC may call %', p.f;
     END IF;
     IF p.f NOT IN ('player_departed_now(uuid)', 'my_child_left_on(uuid)', 'player_leave_other_child(uuid,uuid,uuid)')
-       AND position('db/187' IN p.prosrc) = 0 THEN
+       AND position('db/187' IN p.prosrc) = 0 AND p.f NOT LIKE 'player_leave(%' THEN
       RAISE EXCEPTION 'db/187: % does not carry its change', p.f;
     END IF;
   END LOOP;
