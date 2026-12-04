@@ -3694,6 +3694,53 @@ To paste:
 Not pasted yet. Hash: `sha256 8b059cdd…`.
 <!-- ── end db/186 ── -->
 
+<!-- ── db/187: what a family's link reaches after the child has left ── -->
+#### What a family's link reaches after the child has left (db/187)
+
+`db/187_departed_family.sql` (branch claude/wip-departed-family-1204).
+docs/design/DEPARTED_FAMILY.md, decided 3 Dec 2026 (Q1 "No, only his
+matches", Q2 "No, show it at once").
+
+- **The rule.** A guardian's link, and the boy's own `selfaccess`, reaches a
+  school only through a child who is at it. For a boy with an open departure
+  (db/180) the link reaches his own record and the matches he was picked
+  for, and nothing else the school holds. The link's dates, its consents and
+  db/62's rule (to his eighteenth birthday) are untouched.
+- **What.** Re-emitted, each md5-guarded against the body it replaces:
+  `app_can()` and `app_can_but_player()` (one condition in the named branch,
+  asked only about nobody in particular), `app_enrolled_at()`; the side's
+  past (`side_reach_on()`, `my_fixture_ends()`, `my_sides()`,
+  `my_own_side_fixtures()`, `news_own_old_side()`, `news_plan_reach()`: a
+  boy who has left is on no side, on any day; the sheet branches unchanged);
+  the lift tests `lift_at_school()` and `lift_family_at()`; `lift_is_driver()`
+  and `lift_my_offers()` (the driver of a lift already on the road whose own
+  boy has left keeps its marks; a revoked driver is still refused, db/76);
+  `player_leave()` (the guardians' notice in three bodies, and her driver's
+  declaration withdrawn when no other child of hers is at the school). New:
+  `my_child_left_on()` (scrbrd_app: the day, to her own live link alone) and
+  three owner-only helpers. No table, column, row, policy or grant.
+- **Her open offers on his side** are cancelled by db/70's deferred
+  `lift_team_changed` trigger when his membership closes (already built);
+  §163 holds it.
+
+Its proof is db/99 §163: every reader's rows of every table under row
+security the same under db/187's bodies and the ones it replaced, with no
+departure (named readers) and with one (staff, a spectator, the platform, a
+support session); and the fourteen cases of the design's §8.
+
+To paste:
+
+- **After db/180** (and db/70, db/76, db/116: the guard refuses without them).
+  It does not depend on db/184 to db/186.
+- **As the schema owner, in one transaction.** Safe at any time, match day
+  included. It can be pasted again.
+- **With the API and the screens of the same PR**: `my_children` reads
+  `my_child_left_on()`, which the old schema does not have (a 42883 on the
+  family's Home). Schema first. `services/api/expected-migrations.json` lists 187.
+
+Not pasted yet. Hash: `sha256 a4e08249…`.
+<!-- ── end db/187 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
