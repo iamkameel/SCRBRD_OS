@@ -41,13 +41,14 @@
 --     REACH O2): the same condition, the one other "is this person at this
 --     school" test a named assignment passes through its subjects.
 --   ~ Q1, the side's past. A named reader reached his old side's dated rows
---     "through a child on that side that day" in six functions, not one:
+--     "through a child on that side that day" in seven functions, not one:
 --     side_reach_on() (db/117, and through it db/123's notice_follows_side()
 --     and notice_side_read()), my_fixture_ends() and my_sides() (db/106,
 --     db/117: the fixture, its satellites, training, posts), the boy's own
 --     my_own_side_fixtures() (db/117), news_own_old_side() (db/117, the
 --     side's old notices to the boy) and news_plan_reach() (db/96, db/129:
---     a fixture's plan). Each dated-side branch through a named link, or
+--     a fixture's plan), and my_child_fixtures() (db/100, db/117: the ball
+--     log of a child's side's matches). Each dated-side branch through a named link, or
 --     through the boy's own account (my_own_boy()), gains the same test as
 --     app_can()'s, written inline (no open departure in force for p.id), so
 --     the planner joins it as it joins the rest: a child who has left is on
@@ -124,6 +125,7 @@ DECLARE
     "side_reach_on(text,uuid,text,uuid,date)":                ["81d5c93a5cc9e61ce1d3b506045da6b7", "e2b889ca9e4c3b887b392794f9d39fc0"],
     "my_fixture_ends(text)":                                  ["20e1d4e3c4c93d3c423586a97e9542f8", "12aca4b93f1f3ecd9eeab6d64ceda7ec"],
     "my_own_side_fixtures()":                                 ["3d403c41fe04705cc002c3886b12d073", "13f3bdfcdacdb24ab53289005f2a1bfe"],
+    "my_child_fixtures()":                                    ["34e08f011b45fabf0873be78f107a42b", "d750c689cf8ecf165f492716f6649001"],
     "my_sides(text)":                                         ["5ef53bb8be32516980daad2a1f22e5ec", "a12aa8eb76ce1629ce061f17d55bdba9"],
     "news_own_old_side(uuid,text,date)":                      ["8190c60ef6510cefa2954623242d6749", "fcf2de490a8db1d4e44bcb840527aaea"],
     "news_plan_reach(uuid,text,date)":                        ["2da22ae8c9bad2100509e99225d2b4c1", "d6f7d105bc3a65d453856a2069c7cecb"],
@@ -588,6 +590,49 @@ RETURNS TABLE(match_id uuid, school_id uuid, team_code text) AS $$
              AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
                               WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
              AND app_can(p_capability, p.school_id, p.team_code, p.id, m.id)) x(match_id, school_id, team_code)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- db/100, db/117: the fixtures whose ball log a parent reads, her child's
+-- side's on the day (only through a boy who has not left) or his sheet.
+CREATE OR REPLACE FUNCTION my_child_fixtures() RETURNS uuid[] AS $$
+  SELECT coalesce(array_agg(DISTINCT x.id), '{}'::uuid[])
+    FROM (SELECT m.id
+            FROM role_assignment a
+            JOIN assignment_subject g ON g.assignment_id = a.id
+            JOIN player p ON p.id = g.player_id
+            JOIN match m ON m.school_id = p.school_id
+           WHERE a.person_id = app_user_id() AND a.active
+             AND g.verification_state = 'verified'
+             AND (EXISTS (SELECT 1 FROM team_membership tm
+                           WHERE tm.player_id = p.id AND tm.school_id = m.school_id AND tm.sport = 'cricket'
+                             AND tm.team_code = m.team_code
+                             AND tm.joined_on <= sa_date(m.starts_at)
+                             AND (tm.left_on IS NULL OR tm.left_on >= sa_date(m.starts_at))
+                             AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                                              WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today()))
+                  OR EXISTS (SELECT 1 FROM match_squad s
+                              WHERE s.match_id = m.id AND s.player_id = p.id
+                                AND s.side = 'home' AND NOT s.withdrawn))
+             AND app_can('fixture.read', m.school_id, m.team_code, p.id, m.id)
+          UNION ALL
+          SELECT m.id
+            FROM role_assignment a
+            JOIN assignment_subject g ON g.assignment_id = a.id
+            JOIN player p ON p.id = g.player_id
+            JOIN match m ON m.away_school_id = p.school_id
+           WHERE a.person_id = app_user_id() AND a.active
+             AND g.verification_state = 'verified'
+             AND (EXISTS (SELECT 1 FROM team_membership tm
+                           WHERE tm.player_id = p.id AND tm.school_id = m.away_school_id AND tm.sport = 'cricket'
+                             AND tm.team_code = m.away_team_code
+                             AND tm.joined_on <= sa_date(m.starts_at)
+                             AND (tm.left_on IS NULL OR tm.left_on >= sa_date(m.starts_at))
+                             AND NOT EXISTS (SELECT 1 FROM player_departure d  -- db/187
+                                              WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today()))
+                  OR EXISTS (SELECT 1 FROM match_squad s
+                              WHERE s.match_id = m.id AND s.player_id = p.id
+                                AND s.side = 'away' AND NOT s.withdrawn))
+             AND app_can('fixture.read', m.away_school_id, m.away_team_code, p.id, m.id)) x
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- db/117: the boy's own side's fixtures, on their days.
@@ -1066,7 +1111,7 @@ BEGIN
                             'app_can_but_scorer(text,uuid,text,uuid,uuid)'::regprocedure,
                             'app_enrolled_at(uuid)'::regprocedure,
                             'side_reach_on(text,uuid,text,uuid,date)'::regprocedure, 'my_fixture_ends(text)'::regprocedure,
-                            'my_own_side_fixtures()'::regprocedure, 'my_sides(text)'::regprocedure,
+                            'my_own_side_fixtures()'::regprocedure, 'my_sides(text)'::regprocedure, 'my_child_fixtures()'::regprocedure,
                             'news_own_old_side(uuid,text,date)'::regprocedure, 'news_plan_reach(uuid,text,date)'::regprocedure,
                             'lift_at_school(uuid)'::regprocedure, 'lift_family_at(uuid,uuid,text)'::regprocedure,
                             'lift_is_driver(lift_offer)'::regprocedure, 'lift_my_offers()'::regprocedure,

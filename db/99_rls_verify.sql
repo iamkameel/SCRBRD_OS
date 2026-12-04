@@ -22396,7 +22396,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- they prove is the application's. Every name is invented (the design's
 -- Rohan Pillay).
 
--- The fourteen bodies db/187 re-emits that decide a read, and the md5 of the
+-- The fifteen bodies db/187 re-emits that decide a read, and the md5 of the
 -- body each replaced (db/187's guard, whitespace folded).
 CREATE OR REPLACE FUNCTION _v187_fns() RETURNS TABLE (fn text, was text) AS $$
   VALUES ('app_can(text,uuid,text,uuid,uuid)',            '7ecd1c9fc7c38bafbcad24f8ff6216bc'),
@@ -22406,6 +22406,7 @@ CREATE OR REPLACE FUNCTION _v187_fns() RETURNS TABLE (fn text, was text) AS $$
          ('side_reach_on(text,uuid,text,uuid,date)',      '81d5c93a5cc9e61ce1d3b506045da6b7'),
          ('my_fixture_ends(text)',                        '20e1d4e3c4c93d3c423586a97e9542f8'),
          ('my_own_side_fixtures()',                       '3d403c41fe04705cc002c3886b12d073'),
+         ('my_child_fixtures()',                          '34e08f011b45fabf0873be78f107a42b'),
          ('my_sides(text)',                               '5ef53bb8be32516980daad2a1f22e5ec'),
          ('news_own_old_side(uuid,text,date)',            '8190c60ef6510cefa2954623242d6749'),
          ('news_plan_reach(uuid,text,date)',              '2da22ae8c9bad2100509e99225d2b4c1'),
@@ -22621,6 +22622,18 @@ BEGIN
   RETURN s;
 END $$ LANGUAGE plpgsql;
 
+-- Of fp and fx, the fixtures whose ball log the reader reads (an invoker).
+CREATE OR REPLACE FUNCTION _v187_balls(z jsonb, p_reader uuid) RETURNS text AS $$
+DECLARE s text;
+BEGIN
+  PERFORM _as(p_reader);
+  SELECT coalesce(string_agg(DISTINCT k.key, ',' ORDER BY k.key), '') INTO s
+    FROM jsonb_each_text(z) k JOIN ball_event e ON e.match_id::text = k.value
+   WHERE k.key IN ('fp', 'fx');
+  PERFORM set_config('app.user_id', '', true);
+  RETURN s;
+END $$ LANGUAGE plpgsql;
+
 -- The departure's notices as the owner reads them, for (words): every
 -- column of each, one text.
 CREATE OR REPLACE FUNCTION _v187_departure_notices(p_boy uuid) RETURNS text AS $$
@@ -22677,6 +22690,14 @@ BEGIN
   PERFORM set_config('app.user_id', '', true);
   fx := _v180_fixture('U15A', sa_today() - 15, 'v187' || p_tag || ' notpicked');
   INSERT INTO match_squad (match_id, player_id, side) VALUES (fx, b2, 'home');
+  -- A ball in the log of the match he played and of the one he was not picked for.
+  PERFORM _insert_past_the_door(jsonb_build_array(
+    jsonb_build_object('match_id', (z->>'fp')::uuid, 'seq', 1, 'epoch', 1, 'innings', 0, 'scorer_user_id', c, 'device_id', 'verify-187',
+                       'idempotency_key', 'verify:187:' || p_tag || ':fp', 'client_seq', 1, 'kind', 'ball', 'ball_type', NULL, 'value', 1,
+                       'striker_id', b, 'bowler_id', NULL),
+    jsonb_build_object('match_id', fx, 'seq', 1, 'epoch', 1, 'innings', 0, 'scorer_user_id', c, 'device_id', 'verify-187',
+                       'idempotency_key', 'verify:187:' || p_tag || ':fx', 'client_seq', 1, 'kind', 'ball', 'ball_type', NULL, 'value', 2,
+                       'striker_id', b2, 'bowler_id', NULL)));
   INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status)
   VALUES (HIL, 'U15A', 'V187 ' || p_tag || ' today XI', now() - interval '30 minutes', 'T20', 20, 'scheduled')
   RETURNING id INTO ft;
@@ -22824,6 +22845,7 @@ BEGIN
     hu0 := _v187_his_rows(b, u);
     PERFORM _assert(_v180_signin(b) AND h0 ? 'injury' AND hu0 ? 'injury', format('§163 (school): before, his record reads %s / %s', h0, hu0));
     PERFORM _assert(_v187_fixtures(z, g) = 'ff,fp,fs,ft,fx', format('§163 (school): before, his mother reads fixtures %s', _v187_fixtures(z, g)));
+    PERFORM _assert(_v187_balls(z, g) = 'fp,fx', format('§163 (school): before, his mother reads the balls of %s', _v187_balls(z, g)));
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, 'V187: family relocating to Durban', false);
     PERFORM _assert(r.ok, format('§163 (school): the leaving answers %s %s', r.reason, r.detail));
@@ -22848,6 +22870,7 @@ BEGIN
     -- (4) The fixtures his sheet named, and no other of his side's: not the
     -- one he was not picked for, not the two to come, not today's.
     PERFORM _assert(_v187_fixtures(z, g) = 'fp', format('§163 (school, 4): after, his mother reads fixtures %s', _v187_fixtures(z, g)));
+    PERFORM _assert(_v187_balls(z, g) = 'fp', format('§163 (school, 4): after, his mother reads the balls of %s', _v187_balls(z, g)));
     -- He reads none of his old side's fixtures. Nor, today, the match he
     -- played: his `player` role ended with the leaving (db/180 step 4), and
     -- `selfaccess` holds no fixture.read, so his own past matches wait on a
@@ -59057,6 +59080,7 @@ $m130$;
   -- Broken by hand (4 Dec 2026), each on a fresh database, went red for its own reason:
   --   app_can()'s condition always true (taken out)    → (school, 2) red: she reads Hilton's grounds, posts, notices, equipment
   --   the six side functions' lines taken out          → (school, 2) red: she reads a fixture and a session of his old side
+  --   my_child_fixtures()'s lines taken out            → (school, 2) red: she reads a ball of the match he was not picked for
   --   lift_is_driver() without the road                → (lifts, 8) red: marking the lift on the road answers not_permitted
   --   step (11) left out of player_leave()             → (lifts, 8) red: her declaration is not withdrawn
   --   the condition asked of every person, not zeros   → (school, 3) red: his record to his mother shrinks to her link
