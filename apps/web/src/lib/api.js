@@ -78,6 +78,12 @@ export class ApiError extends Error {
 export const READ_TIMEOUT_MS = 25000;
 export const WRITE_TIMEOUT_MS = 10000;
 export const PAD_TIMEOUT_MS = 10000;
+// Finishing a match (POST /api/matches/:id/finalise, db/130) does the match's
+// whole close at once: completion, the official result's state, milestones and
+// notices. On the demo database it ran past ten seconds (4 Dec rehearsal) and
+// the page said "Couldn't reach SCRBRD; the result is not confirmed" for a
+// finish the server had made. It waits longer, as a read does.
+export const FINALISE_TIMEOUT_MS = 45000;
 
 /**
  * One request. Throws ApiError on a non-2xx so callers cannot accidentally

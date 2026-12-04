@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
-import { api } from "../../lib/api.js";
+import { api, FINALISE_TIMEOUT_MS } from "../../lib/api.js";
 import { humanDateTime } from "../../lib/format.js";
 import { clockWords } from "../../lib/corrections.js";
 import { holdsCapability } from "../../rbac/index.js";
@@ -243,7 +243,7 @@ export function ConfirmResultPanel({ match, result, done: doneSaid = null, onCon
   const confirm = async () => {
     setBusy(true); setSaid(null);
     try {
-      const r = await api(`/api/matches/${match.id}/finalise`, { method: "POST" });
+      const r = await api(`/api/matches/${match.id}/finalise`, { method: "POST", timeoutMs: FINALISE_TIMEOUT_MS });
       const text = CONFIRM_RESULT_WORDS[/** @type {keyof typeof CONFIRM_RESULT_WORDS} */ (r?.state)] ?? CONFIRM_RESULT_WORDS.finished;
       setSaid({ ok: true, text });
       onConfirmed?.(text);
