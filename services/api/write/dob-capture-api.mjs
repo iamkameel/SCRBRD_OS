@@ -83,7 +83,7 @@ export const linkRow = (r) => ({
  */
 const FOLLOWUP_COLS = `f.item_id, f.player_id, f.full_name, f.team_code, f.what, f.thing_id,
                        to_char(f.before_on, 'YYYY-MM-DD') as before_on, to_char(f.after_on, 'YYYY-MM-DD') as after_on,
-                       f.guardian_name, f.fixture, to_char(f.fixture_on, 'YYYY-MM-DD') as fixture_on,
+                       f.guardian_name, f.fixture, to_char(f.fixture_on, 'YYYY-MM-DD') as fixture_on, f.fixture_side,
                        to_char(f.was, 'YYYY-MM-DD') as was, to_char(f.became, 'YYYY-MM-DD') as became, f.changed_at`;
 
 /**
@@ -94,6 +94,7 @@ export const followupRow = (r) => ({
   itemId: r.item_id, playerId: r.player_id, fullName: r.full_name, teamCode: r.team_code ?? null,
   what: r.what, thingId: r.thing_id, beforeOn: r.before_on ?? null, afterOn: r.after_on ?? null,
   guardianName: r.guardian_name ?? null, fixture: r.fixture ?? null, fixtureOn: r.fixture_on ?? null,
+  fixtureSide: r.fixture_side ?? null,
   was: r.was ?? null, became: r.became ?? null, changedAt: r.changed_at ?? null,
 });
 

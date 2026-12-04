@@ -82,7 +82,8 @@
 --       rejected, her guardian role ended, or a second open link to him);
 --       nothing_to_open (db/62's rule gives an end already passed). Writes
 --       the end db/62's rule gives today, takes back the ending row as db/62's
---       reopen does (or re-dates it), settles the item. A link that had
+--       reopen does (or, for an end with a date, re-dates it with db/109's
+--       kind for that end), settles the item. A link that had
 --       ended keeps her agreement to the terms while its version is the
 --       current one (pupil_signin_terms_version()); otherwise the terms are
 --       due, as for any link (§9 Q2).
@@ -350,7 +351,13 @@ BEGIN
               FOR UPDATE OF s LOOP
     v_old := born_link_end(c.player_id, c.was, l.valid_from);
     v_new := born_link_end(c.player_id, c.became, l.valid_from);
-    CONTINUE WHEN v_old IS NULL OR v_new IS NULL OR l.valid_until <> v_old OR v_new = l.valid_until;
+    -- Dated by the old date: its end is the rule's for it, or the end an
+    -- earlier change left waiting for the office (not moved, not settled).
+    CONTINUE WHEN v_new IS NULL OR v_new = l.valid_until
+               OR NOT (l.valid_until = v_old
+                       OR EXISTS (SELECT 1 FROM player_born_change_item w
+                                   WHERE w.player_id = c.player_id AND w.thing_id = l.id AND w.settled_at IS NULL
+                                     AND w.what IN ('link_to_reopen', 'link_ends_later') AND w.before_on = l.valid_until));
     IF v_new < l.valid_until THEN
       -- Earlier: at once. db/169's trigger records her yes as ended if the
       -- new end has already come.
@@ -567,7 +574,16 @@ BEGIN
   IF v_until IS NULL THEN
     DELETE FROM guardian_link_ending e WHERE e.link_id = g.id AND e.kind IN ('majority', 'left_school');
   ELSE
-    UPDATE guardian_link_ending e SET ends_on = v_until WHERE e.link_id = g.id AND e.kind IN ('majority', 'left_school');
+    -- Re-dated, with db/109's kind for the end it now has: 'majority' when it
+    -- ends on his 18th birthday after the day he left, 'left_school' else.
+    UPDATE guardian_link_ending e
+       SET ends_on = v_until,
+           kind = CASE WHEN v_until = majority_on(x.born)
+                            AND v_until > coalesce((SELECT max(m.left_on) FROM team_membership m JOIN school ms ON ms.id = m.school_id AND ms.kind = 'school'
+                                                     WHERE m.player_id = x.id AND m.left_on IS NOT NULL), v_until - 1)
+                       THEN 'majority' ELSE 'left_school' END
+      FROM player x
+     WHERE e.link_id = g.id AND e.kind IN ('majority', 'left_school') AND x.id = g.player_id;
   END IF;
   UPDATE player_born_change_item it
      SET settled_at = clock_timestamp(), settled_by = v_me, settled_how = 'reopened'
@@ -640,11 +656,11 @@ GRANT EXECUTE ON FUNCTION born_item_settle(uuid, text, text) TO scrbrd_app;
 -- soonest first. A link item a later change made moot is not listed.
 CREATE OR REPLACE FUNCTION born_followups(p_school uuid, p_player uuid DEFAULT NULL)
 RETURNS TABLE (item_id uuid, player_id uuid, full_name text, team_code text, what text, thing_id uuid,
-               before_on date, after_on date, guardian_name text, fixture text, fixture_on date,
+               before_on date, after_on date, guardian_name text, fixture text, fixture_on date, fixture_side text,
                was date, became date, changed_at timestamptz) AS $$
   SELECT i.id, p.id, p.full_name, p.team_code, i.what, i.thing_id, i.before_on, i.after_on,
          u.name, CASE WHEN m.id IS NOT NULL THEN coalesce(nullif(btrim(m.opponent), ''), 'a fixture') END,
-         sa_date(m.starts_at), c.was, c.became, c.at
+         sa_date(m.starts_at), m.team_code, c.was, c.became, c.at
     FROM player_born_change_item i
     JOIN player_born_change c ON c.id = i.change_id
     JOIN player p ON p.id = i.player_id

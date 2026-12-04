@@ -171,7 +171,7 @@ group("What the office saw, and the list after a correction (db/188)");
   const sheet = followupWords({ fullName: "Fake Pillay", what: "sheet_withdrawn", fixture: "Fake XI", fixtureOn: "2026-12-12" }, today);
   ok("a sheet row withdrawn names the fixture, never the date of birth or a reason", sheet.act === "seen"
      && /taken off the sheet for Fake XI on 2026-12-12/.test(sheet.line) && !/born|reason/.test(sheet.line), sheet.line);
-  const played = followupWords({ fullName: "Fake Pillay", what: "played_over_age", fixture: "Fake XI", fixtureOn: "2026-11-14", teamCode: "U14A" }, today);
+  const played = followupWords({ fullName: "Fake Pillay", what: "played_over_age", fixture: "Fake XI", fixtureOn: "2026-11-14", fixtureSide: "U14A" }, today);
   ok("a match played stands as scored", played.act === "seen" && /for U14A; by the corrected date he was over that side's age\. The match stands as scored\./.test(played.line), played.line);
   ok("every refusal of the two doors has words", ["not_permitted", "own_child", "superseded", "not_reopenable", "nothing_to_open",
      "act_required", "how_not_allowed", "reason_required", "reason_too_long", "last_verified_link"].every((k) => !!FOLLOWUP_MESSAGE[k]));

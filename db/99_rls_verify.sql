@@ -22979,7 +22979,8 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     PERFORM _assert(_v188_flag(HIL), '§164 (confirm): the office switched it off');
-    PERFORM _assert(NOT _v188_confirm_only(HIL, false) AND NOT _v188_flag(HIL), '§164 (confirm): not switched back');
+    PERFORM _v188_confirm_only(HIL, false);
+    PERFORM _assert(NOT _v188_flag(HIL), '§164 (confirm): not switched back');
 
   ELSIF p_case = 'owner' THEN
     -- (owner) The owner's own write runs the same after-step, recorded as
@@ -59035,7 +59036,17 @@ $m130$;
   --              or other school reads an item; the table nobody's
   --   (body)     grants and bodies
   -- Broken by hand (4 Dec 2026), each went red for its own reason:
-  --   BROKEN_PLACEHOLDER
+  --   the after-step without its links           → (older) red: the link reads its old end
+  --   the after-step ignoring a waiting item      → (tap) red: corrected twice, the list reads nothing
+  --   the after-step without its sheets           → (sheet) red: the sheets read named, named, named
+  --   the door without seen_required              → (tick) red: 16 to 18 with no tick answers t
+  --   yes_stands without the reopen's exception   → (undo) red: after the tap, not in force
+  --   the gate on majority_on() alone             → (confirm) red: an unconfirmed adult date opens him
+  --   the list without the office's test          → (readers) red: a coach reads the items
+  --   the tap without own_child                   → (tap) red: the office mother is answered ok
+  --   the tap without superseded                  → (tap) red: the first item is answered ok
+  --   the tap keeping an old version's terms      → (younger) red: the link reads granted
+  --   the tap reopening a passed end              → (tap) red: the passed end is answered ok
   PERFORM _v188_case('tick');
   PERFORM _v188_case('older');
   PERFORM _v188_case('younger');

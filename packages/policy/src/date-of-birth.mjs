@@ -259,7 +259,7 @@ export const BORN_LINKS_NOTE =
  * born_followups()), in its words, with its one next act. Pure.
  *   act: "reopen" (Reopen her link, or Leave it ended), or "seen".
  * @param {{ what: string, fullName: string, guardianName?: string | null, beforeOn?: string | null,
- *           afterOn?: string | null, fixture?: string | null, fixtureOn?: string | null, teamCode?: string | null }} r
+ *           afterOn?: string | null, fixture?: string | null, fixtureOn?: string | null, fixtureSide?: string | null }} r
  * @param {string} today  the school's day, yyyy-mm-dd
  * @param {(d: string) => string} [fmt]
  * @returns {{ line: string, act: "reopen" | "seen" }}
@@ -281,7 +281,7 @@ export function followupWords(r, today, fmt = (d) => d) {
       return { line: `${r.fullName} was taken off the sheet for ${r.fixture ?? "a fixture"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}: by the corrected date he is too old for that side. Tell his coach to pick again.`,
                act: "seen" };
     case "played_over_age":
-      return { line: `${r.fullName} played against ${r.fixture ?? "a side"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}${r.teamCode ? ` for ${r.teamCode}` : ""}; by the corrected date he was over that side's age. The match stands as scored.`,
+      return { line: `${r.fullName} played against ${r.fixture ?? "a side"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}${r.fixtureSide ? ` for ${r.fixtureSide}` : ""}; by the corrected date he was over that side's age. The match stands as scored.`,
                act: "seen" };
     default:
       return { line: `${r.fullName}: something followed the corrected date.`, act: "seen" };
