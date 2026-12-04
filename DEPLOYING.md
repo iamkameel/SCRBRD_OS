@@ -3671,8 +3671,8 @@ db/185's branch). A speed fix with no change to who reads what.
 
 Its proof is db/99 §162: the thirteen views against themselves as they stood
 before db/186 (rebuilt by undoing its substitutions, and refused unless each
-comes out exactly as the view it replaced), every row, for every person
-holding a live assignment; and for every wicket each reader reads, the new
+comes out exactly as the view it replaced), every row, for the first holder
+of every live role; and for every wicket each reader reads, the new
 free-hit answer against `ball_on_free_hit()` and `ball_wicket_stands()`. The
 API walks summary, statsmagic, bests, season, passport and dismissals, and
 the browser walks awards, dismissals, seasons, compare and passport-union,

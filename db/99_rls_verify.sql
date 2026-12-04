@@ -22196,9 +22196,22 @@ BEGIN
   EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), ''[]''::jsonb) FROM %I t', p_view) INTO j;
   RETURN j;
 END $$ LANGUAGE plpgsql STABLE;
--- Everyone who holds a live assignment, with each role he holds, as the owner reads them.
+-- The readers: for every role, the first person who holds it live (the
+-- seed's own accounts first, then by id), with each role they hold, as the
+-- owner reads them. Not everyone: by this section §126's cast has added
+-- some 700 accounts, and each reader here reads twenty-six views, thirteen
+-- of them the slow way db/186 replaced. Every role the seed and the
+-- sections give is met once, by the seed's own holder where it has one.
 CREATE OR REPLACE FUNCTION _v186_people() RETURNS TABLE (person uuid, roles text[]) AS $$
-  SELECT a.person_id, array_agg(DISTINCT a.role ORDER BY a.role) FROM role_assignment a WHERE a.active
+  WITH pick AS (
+    SELECT DISTINCT x.person_id
+      FROM (SELECT a.person_id, row_number() OVER (PARTITION BY a.role
+                                                    ORDER BY (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id) AS n
+              FROM (SELECT DISTINCT role, person_id FROM role_assignment WHERE active) a) x
+     WHERE x.n <= 1)
+  SELECT a.person_id, array_agg(DISTINCT a.role ORDER BY a.role)
+    FROM role_assignment a JOIN pick USING (person_id)
+   WHERE a.active
    GROUP BY a.person_id ORDER BY a.person_id
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The balls this reader reads where db/186's answer and the function's
@@ -58138,7 +58151,7 @@ $m130$;
   -- against the same views as they stood before it (rebuilt above as
   -- _v186_old_<view> by undoing db/186's two substitutions, and refused
   -- unless each comes out exactly as the view db/186 replaced), every row
-  -- and every column, for every person holding a live assignment, on the log
+  -- and every column, for the first holder of every live role (_v186_people()), on the log
   -- the sections above leave behind: §20's over of free hits (saved lbw,
   -- stumping and hit wicket; a run out that stands on one; a wide that
   -- carries it; a voided no-ball that takes it back) and every other
