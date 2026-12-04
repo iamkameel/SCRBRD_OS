@@ -1649,8 +1649,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
-  // The cards' results and scorecard lines: the matches and every boy on a line are logged by id from the answer.
-  [matchCards.cards,          { resource: "match_cards" }],
+  // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
+  // lands under the fixture's schools as /matches/:id/result's does (review B1), every boy on a line by id.
+  [matchCards.cards,          { resource: "match_cards", each: "cards" }],
   [scorebook.list,            { resource: "scorebook_imports",   subject: "match" }],
   [scorebook.get,             { resource: "scorebook_import" }],
   [pilotMatch.header,         { resource: "pilot_match",         subject: "match" }],

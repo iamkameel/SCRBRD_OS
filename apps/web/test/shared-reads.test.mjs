@@ -236,6 +236,12 @@ group("A list's cards: one GET /api/match-cards for the moment's asks");
   setToken("token-b"); calls.length = 0;
   await cardOf(ID(3));
   ok("another sign-in asks for itself", calls.length === 1 && calls[0].auth === "Bearer token-b");
+  // Review N2: an ask queued under one sign-in, and another sign-in before it is sent: never sent under the new one.
+  calls.length = 0;
+  const queued = cardOf(ID(4)).then(() => "answered", () => "not read");
+  setToken("token-c");
+  ok("an ask queued under the last sign-in is not sent under the next, and says it was not read",
+     (await queued) === "not read" && calls.length === 0, calls);
 }
 
 group("Wired: the app forgets on a move, and the homes' lists read their cards in one read");

@@ -42,19 +42,29 @@ export const MAX_IDS = 40;
 /** Each asker its own copy, as lib/api.js readShared gives: a screen that changes a card changes nobody else's. @param {Card} c */
 const copy = (c) => (typeof structuredClone === "function" ? structuredClone(c) : JSON.parse(JSON.stringify(c)));
 
+/** @type {Map<string, {lines: boolean, token: string | null, resolve: (c: Card) => void, reject: (e: unknown) => void}[]>} the moment's asks, by match, each with the sign-in it was asked under */
+let waiting = new Map();
+let flushing = false;
+
 /** @type {Map<string, Kept>} keyed by bearer and match */
 const kept = new Map();
 onForgetReads(() => kept.clear());
 
-/** @type {Map<string, {lines: boolean, resolve: (c: Card) => void, reject: (e: unknown) => void}[]>} the moment's asks, by match */
-let waiting = new Map();
-let flushing = false;
-
 /** Send the moment's asks: one request per MAX_IDS matches, lines where any ask wanted them. */
 function flush() {
   flushing = false;
-  const asks = waiting;
+  const all = waiting;
   waiting = new Map();
+  // An ask queued under another sign-in than the one now is never sent under this one (review N2): it is told it
+  // was not read, and its screen (the last person's) is gone or going.
+  const now = getToken() ?? null;
+  /** @type {typeof all} */
+  const asks = new Map();
+  for (const [id, list] of all) {
+    const mine = list.filter((a) => a.token === now);
+    for (const a of list) if (a.token !== now) a.reject(new Error("signed_in_again"));
+    if (mine.length) asks.set(id, mine);
+  }
   const ids = [...asks.keys()];
   const withLines = ids.filter((id) => asks.get(id)?.some((a) => a.lines));
   const without = ids.filter((id) => !withLines.includes(id));
@@ -89,7 +99,7 @@ export function cardOf(id, { lines = false, fresh = false } = {}) {
   const entry = { at: null, lines, promise: /** @type {Promise<Card>} */ (/** @type {unknown} */ (null)) };
   entry.promise = new Promise((resolve, reject) => {
     const list = waiting.get(match) ?? [];
-    list.push({ lines, resolve, reject });
+    list.push({ lines, token: getToken() ?? null, resolve, reject });
     waiting.set(match, list);
     if (!flushing) { flushing = true; setTimeout(flush, 0); }
   }).then((c) => { if (kept.get(key) === entry) entry.at = Date.now(); return /** @type {Card} */ (c); },

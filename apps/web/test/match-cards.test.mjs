@@ -26,7 +26,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveMatch, fromRow, toRow } from "@scrbrd/scoring";
-import { MAX_CARDS, cardInnings, correctedAtOf, idsOf } from "../../../services/api/write/match-cards.mjs";
+import { MAX_CARDS, cardInnings, carded, correctedAtOf, idsOf } from "../../../services/api/write/match-cards.mjs";
 import { parseScorebook } from "../../../packages/scoring/test/scorebook/format.mjs";
 import { buildLog, contextOf } from "../../../packages/scoring/test/scorebook/harness.mjs";
 import { RESULT_LOGS, RESULT_STARTS_AT } from "../../../packages/scoring/test/result-logs.mjs";
@@ -151,11 +151,37 @@ group("The ids asked");
 {
   const ID = (/** @type {number} */ n) => `99999999-0000-0000-0000-${String(n).padStart(12, "0")}`;
   ok("none asked: refused", idsOf("").error === "ids_required" && idsOf(undefined).error === "ids_required");
-  ok("one that is not a UUID: refused", idsOf(`${ID(1)},nope`).error === "malformed");
+  const odd = idsOf(`${ID(1)},nope`);
+  ok("one that is not a UUID does not refuse the list (review N1): taken, and the route answers its card null unread",
+     same(odd.ids, [ID(1), "nope"]) && /UUID\.test\(id\) \? await cardOf\(client, id, lines\) : \{ matchId: id, result: null/.test(readFileSync(join(here, "match-cards.mjs"), "utf8")), odd);
   ok(`more than ${MAX_CARDS}: refused`, idsOf(Array.from({ length: MAX_CARDS + 1 }, (_, i) => ID(i)).join(",")).error === "too_many_ids");
   ok(`${MAX_CARDS}: taken`, idsOf(Array.from({ length: MAX_CARDS }, (_, i) => ID(i)).join(",")).ids?.length === MAX_CARDS);
   const got = idsOf(`${ID(1).toUpperCase()}, ${ID(2)},${ID(1)}`);
   ok("each once, lower case, in the order asked", same(got.ids, [ID(1), ID(2)]), got);
+}
+
+group("Lines for a finished match only (review N5): a live match is drawn from its own /events");
+{
+  ok("a finished match's card carries lines", carded({ status: "complete" }) === true);
+  for (const status of ["live", "scheduled", "postponed", "abandoned"]) ok(`a ${status} match's does not`, carded({ status }) === false);
+  ok("nor one whose result route refused it", carded(null) === false);
+  const route = readFileSync(join(here, "match-cards.mjs"), "utf8");
+  ok("the route folds lines only where carded()", /if \(lines && carded\(result\)\)/.test(route));
+  // What the in-play sentence reads and the card leaves out: why a live card must not be drawn from these.
+  const book = parseScorebook(readFileSync(join(here, "../../../packages/scoring/test/scorebook/books/INV-01.scorebook"), "utf8"), "INV-01");
+  const inn = cardInnings(deriveMatch(buildLog(book).log, contextOf(book)).innings[1]);
+  ok("...which matters: the card's innings has no ball log, extras or interruptions", !("ballLog" in inn) && !("extras" in inn) && !("interruptions" in inn));
+}
+
+group("Failures and connections (review S1, S2, N4)");
+{
+  const route = readFileSync(join(here, "match-cards.mjs"), "utf8");
+  ok("a read that failed for any reason but a refusal is logged before its rollback",
+     /catch \(e\) \{ failed\("result", e\); await client\.query\("rollback to savepoint card"\); \}/.test(route)
+     && /catch \(e\) \{ failed\("lines", e\); await client\.query\("rollback to savepoint card"\); \}/.test(route)
+     && /e\?\.code === "42501"[\s\S]{0,80}console\.error\(`match-cards \$\{what\} →`, safeErr\(e\)\)/.test(route));
+  ok("one connection a request: a single runAsPrincipal, the matches one after another, no workers",
+     (route.match(/runAsPrincipal\(/g) ?? []).length === 1 && /for \(const id of ids\) out\.push/.test(route) && !/WORKERS|Promise\.all/.test(route));
 }
 
 group("Wired: one GET, as the caller, logged, with GET /result's own function");
@@ -164,7 +190,7 @@ group("Wired: one GET, as the caller, logged, with GET /result's own function");
   const route = readFileSync(join(here, "match-cards.mjs"), "utf8");
   const results = readFileSync(join(here, "results-api.mjs"), "utf8");
   ok("the route: GET /api/match-cards", /\[\/\^\\\/api\\\/match-cards\$\/,\s+"GET",\s+matchCards\.cards\]/.test(server));
-  ok("its answer is logged under the platform key, as the routes it stands for", /\[matchCards\.cards,\s+\{ resource: "match_cards" \}\]/.test(server));
+  ok("its answer is logged under the platform key, a row per card under its match (review B1)", /\[matchCards\.cards,\s+\{ resource: "match_cards", each: "cards" \}\]/.test(server));
   ok("every query runs as the caller", /runAsPrincipal\(pool, secret, req\.headers\?\.authorization/.test(route) && !/pool\.query\(/.test(route));
   ok("the result is GET /result's own function, used by both", /resultBody\(client, id\)/.test(route) && /runAsPrincipal\(pool, secret, as\(req\), \(client\) => resultBody\(client, id\)\)/.test(results));
   ok("the log is the events route's columns, the payload as this reader may have it", /select \$\{EVENT_COLUMNS_SEEN\} from ball_event where match_id = \$1/.test(route));

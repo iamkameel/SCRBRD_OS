@@ -184,6 +184,11 @@ async function request(path, method, body, timeoutMs, authorize) {
  *     given changes nothing another screen holds.
  *
  * Signed out there is nothing to share (no bearer): it is api() as it was.
+ *
+ * MEMORY ONLY (review N6). What is kept is a child's data as the server gave
+ * it to this sign-in: it lives in this page's memory, per token, at most
+ * SHARE_MS and only while the screen opens, and it is never written anywhere
+ * (no localStorage, no IndexedDB, no service-worker cache). Keep it so.
  */
 export const SHARE_MS = 15000;
 /** How long after the last shared read answered the screen counts as still opening. */

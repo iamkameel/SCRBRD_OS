@@ -27,9 +27,13 @@
  * in the answer, as its own route answered 403 and the card said the read
  * failed. Less leaves than before: no ball, no squad, no device.
  *
- * At most MAX_CARDS ids a request; each is a UUID or the request is refused.
- * WORKERS matches at once, each in its own transaction as the caller, with a
- * savepoint around each read, so one match that cannot be read leaves the rest.
+ * At most MAX_CARDS ids a request; one that is not a UUID is not read, and its
+ * card is null. One transaction (one connection) for the request, the matches
+ * one after another, a savepoint around each read, so one match that cannot
+ * be read leaves the rest; a failure that is not a refusal is logged.
+ *
+ * FINISHED MATCHES ONLY. The lines are cut for a finished match's card (see
+ * cardInnings): the live match is drawn from its own GET /events read.
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
@@ -56,6 +60,10 @@ const plainOf = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v])
  * its end, the super over it belongs to), where play stopped, and the
  * scorecard's lines with their plain fields. Every list a card never reads
  * (the ball log, the overs, partnerships, the squads) is left out.
+ *
+ * NEVER FOR A LIVE CARD: the in-play sentence (statusSentence, inPlay,
+ * inningsPhase) reads `ballLog`, `extras` and `interruptions`, which are not
+ * here. carded() gives lines only for a finished match, and the test holds it.
  * @param {any} inn
  */
 export function cardInnings(inn) {
@@ -106,12 +114,33 @@ async function linesOf(client, id) {
   return { innings: (innings ?? []).map(cardInnings), correctedAt: correctedAtOf(events, recovered) };
 }
 
-/** How many of a request's matches are read at once (the pool holds ten connections). */
-const WORKERS = 3;
+/**
+ * A card read that failed: a refusal (42501, or a route's own 4xx such as
+ * not_permitted) is the card's null, as its own route answered it; anything
+ * else (a timeout, a missing function, a fold that threw) is also null for
+ * the card, but said in the server's log first, as the per-match routes said
+ * their 500s (review S1).
+ * @param {string} what  @param {any} e
+ */
+function failed(what, e) {
+  if (e?.code === "42501" || (typeof e?.status === "number" && e.status < 500)) return;
+  console.error(`match-cards ${what} →`, safeErr(e));
+}
+
+/**
+ * Does this match get scorecard lines: its result route answered, and the
+ * match is finished (`complete`; a match called off is `abandoned` and has no
+ * card of figures). A live, upcoming or postponed match never does.
+ * @param {any} result  resultBody()'s answer, or null
+ */
+export function carded(result) {
+  return result?.status === "complete";
+}
 
 /**
  * One match's card on the caller's connection: its result, and its lines where
- * asked. A match that refuses (403, an error) is null and nothing else moves.
+ * asked. A match that refuses (403, an error) is null and nothing else moves:
+ * each read under its own savepoint, so a failed one is rolled back alone.
  * @param {{ query: Function }} client  @param {string} id  @param {boolean} lines
  */
 async function cardOf(client, id, lines) {
@@ -121,21 +150,29 @@ async function cardOf(client, id, lines) {
   let got = null;
   await client.query("savepoint card");
   try { result = await resultBody(client, id); await client.query("release savepoint card"); }
-  catch { await client.query("rollback to savepoint card"); }
-  if (lines) {
+  catch (e) { failed("result", e); await client.query("rollback to savepoint card"); }
+  // Lines for a finished match only (review N5): a live match's card is drawn from its own GET /events read,
+  // whose ball-by-ball the in-play sentence needs and cardInnings() leaves out; a match not read (refused, or
+  // not there) has no lines to give.
+  if (lines && carded(result)) {
     await client.query("savepoint card");
     try { got = await linesOf(client, id); await client.query("release savepoint card"); }
-    catch { await client.query("rollback to savepoint card"); }
+    catch (e) { failed("lines", e); await client.query("rollback to savepoint card"); }
   }
   return { matchId: id, result, ...(lines ? { lines: got } : {}) };
 }
 
-/** The ids a request asks for: UUIDs, lower case, each once. @param {unknown} raw */
+/**
+ * The ids a request asks for: lower case, each once, at most MAX_CARDS.
+ * One that is not a UUID is not read and its card is null (review N1): a
+ * stray id in a list blanks its own card, never the list's.
+ * @param {unknown} raw
+ * @returns {{ ids: string[], error?: undefined } | { error: string, ids?: undefined }}
+ */
 export function idsOf(raw) {
   const ids = [...new Set(String(raw ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean))];
   if (!ids.length) return { error: "ids_required" };
   if (ids.length > MAX_CARDS) return { error: "too_many_ids" };
-  if (!ids.every((id) => UUID.test(id))) return { error: "malformed" };
   return { ids };
 }
 
@@ -151,18 +188,14 @@ export function matchCardsRoutes({ pool, secret }) {
       const lines = req.query?.lines === "1";
       try {
         const ids = /** @type {string[]} */ (asked.ids);
-        /** @type {any[]} */
-        const cards = new Array(ids.length);
-        // A few matches at once, each in its own transaction as the caller: the database answers them side by
-        // side as it answered the per-match requests, without taking the whole pool from everybody else.
-        let next = 0;
-        const worker = async () => {
-          while (next < ids.length) {
-            const i = next++;
-            cards[i] = await runAsPrincipal(pool, secret, req.headers?.authorization, (client) => cardOf(client, ids[i], lines));
-          }
-        };
-        await Promise.all(Array.from({ length: Math.min(WORKERS, ids.length) }, worker));
+        // ONE connection and one transaction for the request, the matches one after another, each read under its
+        // own savepoint (review S2): a home opening on match day never takes more than one of the pool's ten from
+        // the pads' uploads. A malformed id is not read.
+        const cards = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          const out = [];
+          for (const id of ids) out.push(UUID.test(id) ? await cardOf(client, id, lines) : { matchId: id, result: null, ...(lines ? { lines: null } : {}) });
+          return out;
+        });
         res.json({ cards });
       } catch (/** @type {any} */ e) {
         if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });

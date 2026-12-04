@@ -44,6 +44,8 @@ const WALKS = [
   "assess", "access", "eligibility", "roster", "audit", "guardian",
   // Pilot item 7: "who read my child's record", the office's five-minute answer.
   "who-read",
+  // A list's match cards in one read (demo, 4 Dec 2026): the key's read on each fixture school's record (review B1).
+  "match-cards",
   "rating", "notes", "amend", "login",
   // GA-I26a (db/104, db/105): a score keeps its assessor and is withdrawn, the
   // coaching point on the note tier, the target, the side's plan and register
