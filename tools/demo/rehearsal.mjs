@@ -20,10 +20,11 @@
  *   node tools/demo/rehearsal.mjs --match <fixture id> \
  *        [--base https://scrbrd-demo.onrender.com] [--out ./rehearsal-shots] \
  *        [--api <api origin>]   (only if the API is on another origin: local walks)
+ *        [--at 16:00]           (the spare fixture's start, as the match page shows it; default 08:30)
  *
  * Sign-in is the email with the code left blank (the demo's dev login). Every
  * name is invented (@example.invalid). It scores ONLY the match it is given,
- * and first checks that match is Westville v Kearsney, at 08:30, with nothing
+ * and first checks that match is Westville v Kearsney, at --at (08:30), with nothing
  * scored yet; otherwise it stops before touching anything.
  *
  * One line a step: OK or FAIL, what was seen, the seconds taken. A screenshot
@@ -50,6 +51,9 @@ const BASE = arg("base", "http://localhost:5173").replace(/\/+$/, "");
 const API = (arg("api") ?? "").replace(/\/+$/, "");
 const MATCH = arg("match");
 const OUT = arg("out", "./rehearsal-shots");
+// The spare fixture's start as the match page shows it: a second rehearsal on one day needs another time.
+const AT = arg("at", "08:30");
+if (!/^\d{2}:\d{2}$/.test(AT)) { console.error("--at is a time like 08:30"); process.exit(2); }
 const WAIT = 40000;
 if (!MATCH || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(MATCH)) {
   console.error("usage: node tools/demo/rehearsal.mjs --match <fixture id> [--base <url>] [--out <dir>] [--api <url>]\n"
@@ -247,11 +251,11 @@ try {
     await openMatchPage(A);
     const t = await A.text();
     if (!/Westville/i.test(t) || !/Kearsney/i.test(t)) throw new Error(`the match page is not Westville v Kearsney: "${squash(t).slice(0, 160)}"`);
-    if (!/08:30/.test(t)) throw new Error(`the match page does not say 08:30 (not the spare fixture; refusing to score it): "${squash(t).slice(0, 200)}"`);
+    if (!t.includes(AT)) throw new Error(`the match page does not say ${AT} (not the spare fixture; refusing to score it): "${squash(t).slice(0, 200)}"`);
     if (/\b(Live|Provisional|Official result|Complete)\b/.test(squash(await tid(A.page, "mc-status").first().textContent().catch(() => "")))) {
       throw new Error(`the match is already under way (${squash(await tid(A.page, "mc-status").first().textContent())}); refusing to score it`);
     }
-    return `Westville v Kearsney, 08:30, status "${squash(await tid(A.page, "mc-status").first().textContent().catch(() => "?"))}"`;
+    return `Westville v Kearsney, ${AT}, status "${squash(await tid(A.page, "mc-status").first().textContent().catch(() => "?"))}"`;
   });
 
   await step("Pen: scorer1.wes enters scoring, calls the toss, holds the pen", ["pen"], async () => {
