@@ -39,6 +39,9 @@ export const MAX_IDS = 40;
 /** @typedef {{result: any, lines: {innings: any[], correctedAt: number | null} | null}} Card */
 /** @typedef {{at: number | null, lines: boolean, promise: Promise<Card>}} Kept */
 
+/** Each asker its own copy, as lib/api.js readShared gives: a screen that changes a card changes nobody else's. @param {Card} c */
+const copy = (c) => (typeof structuredClone === "function" ? structuredClone(c) : JSON.parse(JSON.stringify(c)));
+
 /** @type {Map<string, Kept>} keyed by bearer and match */
 const kept = new Map();
 onForgetReads(() => kept.clear());
@@ -81,7 +84,7 @@ export function cardOf(id, { lines = false, fresh = false } = {}) {
   const key = `${getToken() ?? ""}\n${match}`;
   const hit = kept.get(key);
   // A kept card with lines answers an ask without; one without does not answer an ask with.
-  if (hit && (hit.lines || !lines) && (hit.at == null || (!fresh && Date.now() - hit.at < SHARE_MS))) return hit.promise;
+  if (hit && (hit.lines || !lines) && (hit.at == null || (!fresh && Date.now() - hit.at < SHARE_MS))) return hit.promise.then(copy);
   /** @type {Kept} */
   const entry = { at: null, lines, promise: /** @type {Promise<Card>} */ (/** @type {unknown} */ (null)) };
   entry.promise = new Promise((resolve, reject) => {
@@ -92,7 +95,7 @@ export function cardOf(id, { lines = false, fresh = false } = {}) {
   }).then((c) => { if (kept.get(key) === entry) entry.at = Date.now(); return /** @type {Card} */ (c); },
     (e) => { if (kept.get(key) === entry) kept.delete(key); throw e; });
   kept.set(key, entry);
-  return entry.promise;
+  return entry.promise.then(copy);
 }
 
 /** Nothing yet: one object, so a screen's memo over it does not run on every render. */

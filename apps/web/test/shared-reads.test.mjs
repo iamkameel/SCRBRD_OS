@@ -170,6 +170,8 @@ group("A list's cards: one GET /api/match-cards for the moment's asks");
   ok("each card carries its result route's answer", a.result.result.text === "Result 01" && b.result.result.text === "Result 02" && again.result.result.text === "Result 01");
   ok("...the lines where asked for", b.lines?.innings?.[0]?.runs === 100 && a.lines === null);
   ok("a match the route refused is a card with no result", c.result === null);
+  a.result.result.text = "changed";
+  ok("each asker has its own copy of a card", again.result.result.text === "Result 01" && (await cardOf(ID(1))).result.result.text === "Result 01");
   calls.length = 0;
   await cardOf(ID(2));
   await cardOf(ID(2), { lines: true });
