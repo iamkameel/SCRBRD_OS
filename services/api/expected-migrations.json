@@ -175,5 +175,6 @@
   "182_results_umpire_confirms.sql",
   "183_check_book.sql",
   "184_playing_conditions_away_read.sql",
-  "185_results_to_confirm_speed.sql"
+  "185_results_to_confirm_speed.sql",
+  "186_career_speed.sql"
 ]
