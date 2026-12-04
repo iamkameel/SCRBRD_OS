@@ -192,7 +192,7 @@ export function dobCaptureRoutes({ pool, secret }) {
         // What the office saw (db/188, Q5): one of three, or nothing; the
         // door decides whether it is asked.
         const seen = typeof b.seen === "string" && b.seen.trim() ? b.seen.trim() : null;
-        if (seen && !Object.hasOwn(BORN_SEEN, seen)) throw err("seen_unknown");
+        if (seen && !Object.hasOwn(BORN_SEEN, seen)) throw err("seen_unknown", 422);
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
           const { rows } = await client.query(
             `select ok, reason, to_char(was, 'YYYY-MM-DD') as was, to_char(born, 'YYYY-MM-DD') as born

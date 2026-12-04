@@ -319,13 +319,18 @@ try {
                                   [OFFICE_SCHOOL, `walk.redate.${tag.toLowerCase()}.${RUN.toLowerCase()}@example.invalid`, `Walktest Mother ${tag}`]);
     const [{ id: asg }] = await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 900) returning id`,
                                   [mum, OFFICE_SCHOOL]);
-    await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_at, consent_state, consent_version, consent_at, valid_from)
-             values ($1, $2, 'parent', 'verified', now(), 'granted', 'popia-2026-01', now(), sa_today() - 900)`, [asg, boy]);
+    await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                             consent_state, consent_version, consent_at, created_by, valid_from)
+             select $1, $2, 'parent', 'verified', u.id, now(), 'granted', 'popia-2026-01', now(), u.id, sa_today() - 900
+               from app_user u where u.email = $3`, [asg, boy, OFFICE]);
     await q(`update team_membership set joined_on = least(joined_on, sa_today() - 40), left_on = sa_today() - 10 where player_id = $1 and left_on is null`, [boy]);
     await q(`select guardian_links_close_on_leaving($1, sa_today() - 10)`, [boy]);
     await q(`update player set born = (sa_today() - interval '16 years 6 months')::date where id = $1`, [boy]);
     ADULTS_LEFT.push(boy);
   }
+  // The list was read when Settings first drew: away and back reads it again.
+  await nav(off.page, "squad");
+  await afterReads(off.page, 800);
   await toImport(off.page);
   await tid(off.page, "after-correction-row").first().waitFor({ timeout: 10000 }).catch(() => {});
   const acRows = await off.page.locator('[data-testid="after-correction-row"][data-what="link_to_reopen"]').count();
@@ -376,22 +381,26 @@ try {
   const acPhone = await floors(off.page, '[data-testid="after-correction"]');
   ok("...and After a correction at 390", acPhone.small.length === 0 && acPhone.taps.length === 0
      && (await tid(off.page, "after-correction-row").count()) >= 1, acPhone.small.concat(acPhone.taps).join(" | "));
-  // The other theme (the page starts in the one the browser prefers).
+  // The other theme (the page starts in the one the browser prefers), on a
+  // fresh phone page signed in as the office.
   const themeNow = await off.page.evaluate(() => document.documentElement.getAttribute("data-theme"));
-  await off.page.evaluate((t) => { try { localStorage.setItem("scrbrd:theme", t); } catch { /* no storage */ } }, themeNow === "daylight" ? "floodlit" : "daylight");
-  await off.page.reload();
-  await afterReads(off.page, 1500);
-  await toImport(off.page);
-  await tid(off.page, "after-correction-row").first().waitFor({ timeout: 10000 }).catch(() => {});
-  const themed = await off.page.evaluate(() => {
+  const other = await open(API, { width: 390, height: 844 });
+  await other.page.evaluate((t) => { try { localStorage.setItem("scrbrd:theme", t); } catch { /* no storage */ } }, themeNow === "daylight" ? "floodlit" : "daylight");
+  await other.page.reload({ waitUntil: "networkidle" });
+  ok("the office signs in on a phone in the other theme", await signIn(other.page, OFFICE));
+  await toImport(other.page);
+  await tid(other.page, "after-correction-row").first().waitFor({ timeout: 10000 }).catch(() => {});
+  const themed = await other.page.evaluate(() => {
     const el = document.querySelector('[data-testid="after-correction-row"]');
     const cs = el ? getComputedStyle(el) : null;
     return { theme: document.documentElement.getAttribute("data-theme"), bg: cs?.backgroundColor, fg: el ? getComputedStyle(el.firstElementChild).color : null };
   });
-  const acOther = await floors(off.page, '[data-testid="after-correction"]');
+  const acOther = await floors(other.page, '[data-testid="after-correction"]');
   ok(`...and in the other theme (${themed.theme}), at 390, its words drawn on their own colour`,
      themed.theme !== themeNow && themed.fg && themed.bg && themed.fg !== themed.bg
        && acOther.small.length === 0 && acOther.taps.length === 0, JSON.stringify(themed) + " " + acOther.small.concat(acOther.taps).join(" | "));
+  ok("...with no sideways scroll, and no console errors", await noSideways(other.page) && other.errors.length === 0, other.errors.join(" | "));
+  await other.ctx.close();
   ok("no console errors for the office", off.errors.length === 0, off.errors.join(" | "));
   await off.ctx.close();
 

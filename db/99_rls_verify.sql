@@ -17175,7 +17175,13 @@ BEGIN
     -- player_born_tries_left() and player_born_refused(): each asks
     -- app_can('player.profile.manage') of the caller itself, the row's own
     -- update policy, so neither is on the list; §151 (tries) proves them.
-    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),captain_nominate(uuid,uuid,jsonb),'
+    -- db/188 adds two, reviewed here: born_link_reopen() and born_item_settle()
+    -- are the office's (player_born_office(), through app_can(), which the
+    -- gate closes), asked before anything is read, as player_born_confirm()
+    -- is; app_user_id() is read only to stamp who settled the item and for
+    -- the own-child refusal. born_followups() reads no caller of its own.
+    -- §164 (tap), (settle) and (readers) prove each.
+    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
          || 'colours_decide(uuid,text,text),colours_nominate(uuid,text,text),colours_nominations(),'
          -- db/174 (25 Nov): the family list's three join it. Each asks the office's own question
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
