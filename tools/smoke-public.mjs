@@ -49,6 +49,9 @@
  *      off the home page on the next request; the school's "on" answers
  *      held_by_platform and it reads "held", never who or why; the platform
  *      cannot list it; lifting gives back the school's own choice.
+ *      The control log (§6) reads every one of those changes back, newest
+ *      first and a page at a time, as the caller: the platform all of it,
+ *      a school's office its own school's rows, a coach or a parent none.
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-public.mjs
@@ -646,6 +649,50 @@ try {
     ok("...and the school's own choice stands again: on the home page on the next request", (await liveIds()).includes(held));
     await call(BASE, `/api/schools/${HIL}/listing`, sarahToken, { listed: false });
     await publish(held, "home", false, sarahToken);
+
+    // The control log (§6): each change above is a row, read as the caller, the policy deciding who reads which.
+    const LOG = "/api/platform/control-log";
+    const ownerId = await userId("owner@example.invalid"), platformId = await userId("platform@example.invalid");
+    const plog = await call(BASE, `${LOG}?limit=50`, platformToken);
+    const prows = /** @type {any[]} */ (plog.json?.rows ?? []);
+    ok("the platform reads the control log, newest first", plog.status === 200 && prows.length >= 5
+       && prows.every((r, i) => i === 0 || r.at <= prows[i - 1].at), JSON.stringify(prows.map((r) => r.at)));
+    const holdRows = prows.filter((r) => r.kind === "listing_hold" && r.school?.id === HIL);
+    ok("...the lift first, then the hold: Hilton by name, before and after, the reason, the changer as a role",
+       holdRows[0]?.reason === "Smoke walk: lifted." && holdRows[0]?.before?.held === true && holdRows[0]?.after?.held === false
+       && holdRows[0]?.by?.role === "superadmin" && holdRows[0]?.by?.mine === false && typeof holdRows[0]?.school?.name === "string"
+       && holdRows[1]?.reason === "Smoke walk: held off." && holdRows[1]?.by?.mine === true, JSON.stringify(holdRows.slice(0, 2)));
+    const pageRows = prows.filter((r) => r.kind === "public_pages");
+    ok("...the public switch's changes, with no school", pageRows.length >= 2 && pageRows.every((r) => r.school === null)
+       && pageRows.some((r) => r.reason === "Smoke walk: pages off." && r.after?.value === "off"), JSON.stringify(pageRows));
+    ok("...plain fields: no account id, no email, no name", !prows.some((r) => {
+      const t = JSON.stringify({ ...r, reason: "", school: null });
+      return t.includes(ownerId) || t.includes(platformId) || /example\.invalid|K Ismail|Platform Ops|changed_by/.test(t);
+    }), JSON.stringify(prows[0]));
+    const one = await call(BASE, `${LOG}?limit=1`, platformToken);
+    const nx = one.json?.next;
+    const two2 = nx ? await call(BASE, `${LOG}?limit=1&before=${encodeURIComponent(nx.before)}&beforeId=${nx.beforeId}`, platformToken) : null;
+    ok("paging: one row, then the next one after it, never the same one twice",
+       one.json?.rows?.length === 1 && one.json.rows[0].id === prows[0]?.id && two2?.json?.rows?.length === 1
+       && two2.json.rows[0].id === prows[1]?.id, JSON.stringify([one.json, two2?.json]));
+    const tail = await call(BASE, `${LOG}?limit=100&before=${encodeURIComponent(prows[prows.length - 1].at)}&beforeId=${prows[prows.length - 1].id}`, platformToken);
+    ok("...and the last page says there is no more", tail.status === 200 && tail.json?.next === null, JSON.stringify(tail.json?.next));
+    ok("...a cursor that is not one: 422", (await call(BASE, `${LOG}?before=yesterday`, platformToken)).status === 422);
+    ok("...no session: 401", (await fetch(`${BASE}${LOG}`)).status === 401);
+    const ownerLog = await call(BASE, `${LOG}?limit=50`, ownerToken);
+    ok("the owner reads it too", ownerLog.status === 200 && (ownerLog.json?.rows ?? []).length === prows.length);
+    const office = await call(BASE, `${LOG}?limit=50`, await login("registrar@example.invalid"));
+    const orows = /** @type {any[]} */ (office.json?.rows ?? []);
+    ok("Hilton's office (audit.read, school-wide) reads its own school's rows, the hold's reason with them, and nothing else",
+       office.status === 200 && orows.length >= 2 && orows.every((r) => r.school?.id === HIL)
+       && orows.some((r) => r.reason === "Smoke walk: held off."), JSON.stringify(orows));
+    const wesOffice = await call(BASE, `${LOG}?limit=50`, await login("registrar.wes@example.invalid"));
+    ok("...Westville's office reads none of Hilton's", wesOffice.status === 200
+       && !(wesOffice.json?.rows ?? []).some((/** @type {any} */ r) => r.school?.id === HIL), JSON.stringify(wesOffice.json));
+    for (const [who, token] of /** @type {[string, string][]} */ ([["a coach", coachToken], ["a parent", await login("parent@example.invalid")]])) {
+      const r = await call(BASE, LOG, token);
+      ok(`${who} reads nothing of it`, r.status === 200 && Array.isArray(r.json?.rows) && r.json.rows.length === 0 && r.json.next === null, JSON.stringify(r.json));
+    }
   }
 
   group("7. The shot and where it went (SCRBRD-139, db/78)");

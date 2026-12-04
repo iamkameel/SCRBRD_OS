@@ -468,6 +468,7 @@ const SUITES = [
   // PLATFORM_CONTROLS §7, slice 5: the platform's home. §7's order, each section under its destination's capability,
   // the not-yet sections as one honest grey line, the landing rule, /app/platform, the deck lazy and last, the floors.
   ["platform-home", "apps/web/test/platform-home.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["live-adapt", "apps/web/test/live-adapt.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["icons",    "apps/web/test/icons.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The public home page's sections (SCRBRD-142 phase 1): signed out, the
   // strip and news hidden on a 404, the analytics toggle writes the pref and
