@@ -28,8 +28,8 @@
  * failed. Less leaves than before: no ball, no squad, no device.
  *
  * At most MAX_CARDS ids a request; each is a UUID or the request is refused.
- * One transaction for the request, a savepoint for each match, so one match
- * that cannot be read leaves the rest.
+ * WORKERS matches at once, each in its own transaction as the caller, with a
+ * savepoint around each read, so one match that cannot be read leaves the rest.
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
@@ -106,6 +106,30 @@ async function linesOf(client, id) {
   return { innings: (innings ?? []).map(cardInnings), correctedAt: correctedAtOf(events, recovered) };
 }
 
+/** How many of a request's matches are read at once (the pool holds ten connections). */
+const WORKERS = 3;
+
+/**
+ * One match's card on the caller's connection: its result, and its lines where
+ * asked. A match that refuses (403, an error) is null and nothing else moves.
+ * @param {{ query: Function }} client  @param {string} id  @param {boolean} lines
+ */
+async function cardOf(client, id, lines) {
+  /** @type {any} */
+  let result = null;
+  /** @type {any} */
+  let got = null;
+  await client.query("savepoint card");
+  try { result = await resultBody(client, id); await client.query("release savepoint card"); }
+  catch { await client.query("rollback to savepoint card"); }
+  if (lines) {
+    await client.query("savepoint card");
+    try { got = await linesOf(client, id); await client.query("release savepoint card"); }
+    catch { await client.query("rollback to savepoint card"); }
+  }
+  return { matchId: id, result, ...(lines ? { lines: got } : {}) };
+}
+
 /** The ids a request asks for: UUIDs, lower case, each once. @param {unknown} raw */
 export function idsOf(raw) {
   const ids = [...new Set(String(raw ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean))];
@@ -126,26 +150,19 @@ export function matchCardsRoutes({ pool, secret }) {
       if (asked.error) return res.status(400).json({ error: asked.error });
       const lines = req.query?.lines === "1";
       try {
-        const cards = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
-          const out = [];
-          for (const id of /** @type {string[]} */ (asked.ids)) {
-            // Each match on its own: one that refuses (403, an error) is null and the rest still answer.
-            /** @type {any} */
-            let result = null;
-            /** @type {any} */
-            let got = null;
-            await client.query("savepoint card");
-            try { result = await resultBody(client, id); await client.query("release savepoint card"); }
-            catch { await client.query("rollback to savepoint card"); }
-            if (lines && result) {
-              await client.query("savepoint card");
-              try { got = await linesOf(client, id); await client.query("release savepoint card"); }
-              catch { await client.query("rollback to savepoint card"); }
-            }
-            out.push({ matchId: id, result, ...(lines ? { lines: got } : {}) });
+        const ids = /** @type {string[]} */ (asked.ids);
+        /** @type {any[]} */
+        const cards = new Array(ids.length);
+        // A few matches at once, each in its own transaction as the caller: the database answers them side by
+        // side as it answered the per-match requests, without taking the whole pool from everybody else.
+        let next = 0;
+        const worker = async () => {
+          while (next < ids.length) {
+            const i = next++;
+            cards[i] = await runAsPrincipal(pool, secret, req.headers?.authorization, (client) => cardOf(client, ids[i], lines));
           }
-          return out;
-        });
+        };
+        await Promise.all(Array.from({ length: Math.min(WORKERS, ids.length) }, worker));
         res.json({ cards });
       } catch (/** @type {any} */ e) {
         if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
