@@ -18,7 +18,7 @@
  * Default deny. An empty assignment list decides nothing.
  */
 
-import { ROLE_CAPABILITIES, roleGrants } from "./roles.mjs";
+import { ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, roleGrants } from "./roles.mjs";
 
 /**
  * @typedef {object} Assignment
@@ -151,10 +151,12 @@ export function covers(a, resource = {}) {
     if (resource.person == null || resource.person !== a.person) return false;
   }
   // db/187 (DEPARTED_FAMILY §3), app_can()'s one line: asked about nobody in
-  // particular, a named assignment reaches the school only through a child
-  // still at it. When every live child it names has left, it reaches his own
-  // record (asked by his id, above) and nothing the school holds.
-  if (resource.person === ANY_SCOPE && (a.children?.length || a.person != null) && a.leftSubjects?.length) {
+  // particular, a named assignment (guardian, selfaccess, enquiry; never a
+  // staff one) reaches the school only through a child still at it. When
+  // every live child it names has left, it reaches his own record (asked by
+  // his id, above) and nothing the school holds.
+  if (resource.person === ANY_SCOPE && SUBJECT_SCOPED_ROLES.includes(a.role)
+      && (a.children?.length || a.person != null) && a.leftSubjects?.length) {
     const live = a.liveSubjects ?? a.children ?? (a.person != null ? [a.person] : []);
     if (live.every((id) => a.leftSubjects?.includes(id))) return false;
   }

@@ -80,11 +80,13 @@
 --     its numbers, as §5 step 2 says ("a boy in the car is never put out").
 --     Both asked the zeros question, which a family whose child has left no
 --     longer passes. Through lift_driver_family_left(): she still holds the
---     capability about her own boy who has left, by a live link, or her link
---     ended today because he left at eighteen (Kameel, 4 Dec 2026: "Yes,
---     that day only"); so a driver whose link was revoked or suspended is
---     refused the marks, as db/76 decided. The lifts she drove stay hers to
---     read, with their seats (Kameel, 4 Dec 2026: "Yes").
+--     capability about her own boy who has left, by a live link; or, for a
+--     lift not ended and met today, her link to him ended today by its date
+--     (db/62: he left at eighteen, or it is his eighteenth birthday; Kameel,
+--     4 Dec 2026: "Yes, that day only"). A driver whose link was revoked or
+--     suspended is refused the marks, as db/76 decided. The lifts she set
+--     off on stay hers to read, with their seats, while her link is live
+--     (Kameel, 4 Dec 2026: "Yes").
 --   ~ player_leave() (db/180): the guardians' notice in its bodies (§6:
 --     no other child at the school; another child there; eighteen or older,
 --     whose link db/62 ends that day, or ended on his birthday when the
@@ -113,7 +115,8 @@
 -- unchanged; Kameel, 4 Dec 2026: "Yes, keep it").
 --
 -- COST. One probe of player_departure_one_open (player_id, partial on
--- returned_on IS NULL) per named subject row, only for the zeros question.
+-- returned_on IS NULL) and one of player's key per named subject row, only
+-- for the zeros question.
 --
 -- WHO MAY CALL WHAT: player_departed_now(uuid), player_leave_other_child(),
 -- lift_driver_family_left(): nobody but the definers;

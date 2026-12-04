@@ -33576,7 +33576,7 @@ select s.player_id, p.full_name, p.known_as, p.team_code,
                   null, 'verified', 'pending',
                   null, null,
                   null, null,
-                  null, null
+                  case when my_child_left_on(t.player_id) is null then 'enrolled' else 'left' end, my_child_left_on(t.player_id)
              from my_terms_due() t
             order by full_name, player_id
 -- my_children:end

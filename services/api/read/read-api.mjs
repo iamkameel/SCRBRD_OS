@@ -3975,7 +3975,9 @@ export const READ_QUERIES = {
    * it is not read through the player join: its row comes from my_terms_due(),
    * the child's id, name and school and nothing else, consent_state 'pending',
    * so the family screen draws the "Read the terms" card from her link's own
-   * state, never from whether a read of him returned rows. A parent who is
+   * state, never from whether a read of him returned rows. Whether he has
+   * left, and the day, come with it (db/187: my_child_left_on() asks her live
+   * link, not her agreement). A parent who is
    * also staff reads him as staff; her family card is still the gated one.
    *
    * db/99 §49 runs this same text (between the my_children markers) as each
@@ -4012,7 +4014,7 @@ export const READ_QUERIES = {
                   null, 'verified', 'pending',
                   null, null,
                   null, null,
-                  null, null
+                  case when my_child_left_on(t.player_id) is null then 'enrolled' else 'left' end, my_child_left_on(t.player_id)
              from my_terms_due() t
             order by full_name, player_id`/* my_children:end */,
   },

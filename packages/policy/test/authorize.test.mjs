@@ -300,6 +300,11 @@ group("F. A child who has left: the school through a child still at it (DEPARTED
      && !may({ assignments: [himself], capability: "competition.read", resource: ground }));
   ok("an unnamed assignment beside it (she is also staff) is untouched",
      may({ assignments: [left, { role: "coach", school: HIL, team: "U15A" }], capability: "competition.read", resource: ground }));
+  ok("a staff assignment that names boys who have all left is untouched, as app_can() leaves it",
+     may({ assignments: [{ role: "coach", school: HIL, team: "U15A", children: ["child-rohan"], liveSubjects: ["child-rohan"],
+                           leftSubjects: ["child-rohan"] }], capability: "competition.read", resource: ground }));
+  ok("a named enquiry grant whose boy has left is cut like a guardian's",
+     !may({ assignments: [{ ...left, role: "enquiry" }], capability: "player.profile.read", resource: ground }));
 }
 
 console.log(`\n${"─".repeat(52)}\nAUTHORIZE SUITE: ${pass} passed, ${fail} failed`);
