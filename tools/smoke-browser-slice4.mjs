@@ -436,7 +436,7 @@ try {
     try {
       await c.query("BEGIN");
       await c.query("select set_config('app.user_id', $1, true)", [REGISTRAR]);
-      r = (await c.query("select ok, reason from player_leave($1, sa_today() - 1, 'moved', null, 'Walk: the office''s note', false, true)", [leftKid])).rows[0];
+      r = (await c.query("select ok, reason from player_leave($1, sa_today(), 'moved', null, 'Walk: the office''s note', false, true)", [leftKid])).rows[0];
       await c.query("COMMIT");
     } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
     ok("the office records the leaving", r?.ok === true, JSON.stringify(r));
@@ -480,7 +480,10 @@ try {
       ok(`${at}: the closed card's floors (${JSON.stringify(f)})`, !f.missing && f.unnamed === 0 && f.short === 0 && f.small === 0 && !f.sideways);
       await tid(page, `family-closed-open-matches-${leftKid}`).click({ timeout: 4000 }).catch(() => {});
       await tid(page, `family-closed-matches-${leftKid}`).waitFor({ timeout: 8000 }).catch(() => {});
-      ok(`${at}: his matches open, and say he has none on record`, /No match of his is on record/.test(await inner(page, `family-closed-matches-${leftKid}`)));
+      await page.waitForFunction((id) => !/Reading/.test(document.querySelector(`[data-testid="${id}"]`)?.textContent ?? "Reading"),
+        `family-closed-matches-${leftKid}`, { timeout: 12000 }).catch(() => {});
+      const pm = await inner(page, `family-closed-matches-${leftKid}`);
+      ok(`${at}: his matches open, and say he has none on record`, /No match of his is on record/.test(pm), pm.slice(0, 200) || await inner(page, card));
       await go(page, "children");
       await tid(page, "family-departed").waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${at}: Home says no child of hers is at a school now, his record in Family`,
