@@ -83,7 +83,8 @@ group("What forgets: SHARE_MS, a Retry, a write, another sign-in, forgetReads()"
   skew = SHARE_MS + 1;
   const late = await readShared("/api/read/summary");
   ok(`older than ${SHARE_MS / 1000} s: asked again`, gets("/api/read/summary") === 2 && late.rows[0].n === 2);
-  skew = 0;
+  // Fifteen quiet seconds: that screen has long opened. A new one opens (a move).
+  skew = 0; forgetReads();
   const retry = await readShared("/api/read/summary", { fresh: true });
   ok("a Retry (fresh) asks the server, not memory", gets("/api/read/summary") === 3 && retry.rows[0].n === 3);
   await readShared("/api/read/summary");
@@ -122,6 +123,17 @@ group("Kept while the screen opens, and no longer (a card opened later reads afr
   skew += QUIET_MS + 50;
   const later = await readShared("/api/read/passport_union_reads");
   ok(`the screen quiet for ${QUIET_MS} ms: a card opened now reads afresh, and sees what changed`, gets("/api/read/passport_union_reads") === 2 && later.rows[0].n === 2);
+  // Opened once is opened: a sheet tapped open later asks two reads together, and neither is given a kept answer.
+  hold = new Promise((r) => { release = r; });
+  const other = readShared("/api/read/matches");
+  await tick();
+  hold = null;
+  const tapped = await readShared("/api/read/passport_union_reads");
+  release(); await other;
+  ok("after the screen has opened, a read beside another on its way still asks afresh", gets("/api/read/passport_union_reads") === 3 && tapped.rows[0].n === 3);
+  forgetReads();
+  await readShared("/api/read/passport_union_reads"); await readShared("/api/read/passport_union_reads");
+  ok("...until the next screen opens (a move, a write): then shared again", gets("/api/read/passport_union_reads") === 4);
   skew = 0;
 }
 

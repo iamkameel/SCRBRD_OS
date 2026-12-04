@@ -162,13 +162,14 @@ async function request(path, method, body, timeoutMs, authorize) {
  * the same bearer and the same path, so nothing is read that the caller was
  * not already reading, and the database still decides every answer.
  *
- * WHILE THE SCREEN IS OPENING, AND NO LONGER. An answer is kept while any
- * shared read is still on its way, and for QUIET_MS after the last one
- * answered (never past SHARE_MS): the parts that mount as the first answers
+ * WHILE THE SCREEN IS OPENING, AND NO LONGER. A screen opens when the app
+ * moves to it, signs in, or has just written (forgetReads), and it has opened
+ * once no shared read has been on its way for QUIET_MS. Until then an answer
+ * is kept (never past SHARE_MS): the parts that mount as the first answers
  * land (a list drawn once the fixtures arrive) are given what is already
- * known. Once the screen has gone quiet, nothing kept is given: a card a
- * person opens a moment later, or a list drawn again, reads afresh and sees
- * what changed since.
+ * known. From then on nothing kept is given, only a question already on its
+ * way is joined: a sheet a person opens a moment later, or a card drawn
+ * again, reads afresh and sees what changed since.
  *
  *   - Keyed by the bearer and the path (query included): another sign-in,
  *     another question, never the same answer.
@@ -191,6 +192,11 @@ export const QUIET_MS = 1000;
 const _shared = new Map();
 let _onTheWay = 0;
 let _quietSince = 0;
+/** Is the screen still opening: nothing has yet gone QUIET_MS without a shared read on its way since the last forget. */
+let _opening = true;
+
+/** The screen has opened: nothing kept is given again until the next forgetReads(). */
+function opened() { _opening = false; _shared.clear(); for (const f of _forgetting) f(); }
 
 /**
  * Count a shared read on its way, so the screen is known to be opening until
@@ -199,7 +205,15 @@ let _quietSince = 0;
  */
 export function onTheWay(p) {
   _onTheWay++;
-  const done = () => { _onTheWay--; if (_onTheWay <= 0) { _onTheWay = 0; _quietSince = Date.now(); } };
+  const done = () => {
+    _onTheWay--;
+    if (_onTheWay > 0) return;
+    _onTheWay = 0;
+    const since = _quietSince = Date.now();
+    // Still quiet QUIET_MS later: the screen has opened.
+    const t = setTimeout(() => { if (_onTheWay === 0 && _quietSince === since) opened(); }, QUIET_MS);
+    /** @type {any} */ (t)?.unref?.();
+  };
   p.then(done, done);
   return p;
 }
@@ -212,14 +226,15 @@ export function onTheWay(p) {
  */
 export function stillOpening(at) {
   const now = Date.now();
-  return now - at < SHARE_MS && (_onTheWay > 0 || now - _quietSince < QUIET_MS);
+  if (_opening && _onTheWay === 0 && now - _quietSince >= QUIET_MS) opened();
+  return _opening && now - at < SHARE_MS;
 }
 
 /** @type {Set<() => void>} */
 const _forgetting = new Set();
 
 /** Forget every shared read: a write, a sign-in or out, a new page, a role switch. */
-export function forgetReads() { _shared.clear(); for (const f of _forgetting) f(); }
+export function forgetReads() { _opening = true; _shared.clear(); for (const f of _forgetting) f(); }
 
 /**
  * A store of reads kept elsewhere (lib/matchCards.js) forgets with these.
