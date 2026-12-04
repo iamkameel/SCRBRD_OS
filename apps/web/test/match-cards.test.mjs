@@ -20,25 +20,25 @@
  *   - wired: one route, a GET, logged under the platform key, and run as the
  *     caller (runAsPrincipal), with GET /result's own function
  *
- *   node services/api/write/match-cards.test.mjs
+ *   node --import ./tools/register-jsx.mjs apps/web/test/match-cards.test.mjs
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveMatch, fromRow, toRow } from "@scrbrd/scoring";
-import { MAX_CARDS, cardInnings, correctedAtOf, idsOf } from "./match-cards.mjs";
+import { MAX_CARDS, cardInnings, correctedAtOf, idsOf } from "../../../services/api/write/match-cards.mjs";
 import { parseScorebook } from "../../../packages/scoring/test/scorebook/format.mjs";
 import { buildLog, contextOf } from "../../../packages/scoring/test/scorebook/harness.mjs";
 import { RESULT_LOGS, RESULT_STARTS_AT } from "../../../packages/scoring/test/result-logs.mjs";
-import { cardModel, scoresOf } from "../../../apps/web/src/lib/matchCard.js";
-import { lastMatchWords, leaders, matchSummary } from "../../../apps/web/src/lib/recentMatches.js";
-import { correctedAt, correctionsOf } from "../../../apps/web/src/lib/corrections.js";
+import { cardModel, scoresOf } from "../src/lib/matchCard.js";
+import { lastMatchWords, leaders, matchSummary } from "../src/lib/recentMatches.js";
+import { correctedAt, correctionsOf } from "../src/lib/corrections.js";
 
 let pass = 0, fail = 0;
-const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(JSON.stringify(d)).slice(0, 400)}`); } };
-const group = (t) => console.log("\n" + t);
-const here = dirname(fileURLToPath(import.meta.url));
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = undefined) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(JSON.stringify(d)).slice(0, 400)}`); } };
+const group = (/** @type {string} */ t) => console.log("\n" + t);
+const here = join(dirname(fileURLToPath(import.meta.url)), "../../../services/api/write");
+const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
 const NOW = Date.parse("2026-12-04T10:00:00Z");
 
 /**
@@ -54,15 +54,15 @@ function rowsOf(log, recovered = new Set()) {
   });
 }
 
-/** The old way: the events route's answer, as the browser received it, folded there. */
+/** The old way: the events route's answer, as the browser received it, folded there. @param {any[]} rows @param {any} ctx */
 function before(rows, ctx) {
   const wire = JSON.parse(JSON.stringify({ events: rows, fold: ctx }));
   const evs = wire.events.map(fromRow);
-  const recovered = new Map(wire.events.filter((r) => r.recovered).map((r) => [r.seq, Date.parse(r.server_ts)]));
+  const recovered = new Map(wire.events.filter((/** @type {any} */ r) => r.recovered).map((/** @type {any} */ r) => [r.seq, Date.parse(r.server_ts)]));
   return { innings: deriveMatch(evs, wire.fold ?? {}).innings, correctedAt: correctedAt(correctionsOf(evs, recovered)) };
 }
 
-/** The new way: folded on the server from the same rows, cut to the card, sent as JSON. */
+/** The new way: folded on the server from the same rows, cut to the card, sent as JSON. @param {any[]} rows @param {any} ctx */
 function after(rows, ctx) {
   const evs = rows.map(fromRow);
   const { innings } = deriveMatch(evs, ctx);
@@ -70,13 +70,14 @@ function after(rows, ctx) {
   return JSON.parse(JSON.stringify({ innings: innings.map(cardInnings), correctedAt: correctedAtOf(evs, recovered) }));
 }
 
-/** Every figure a home draws from a match's fold, from one reading of it. */
+/** Every figure a home draws from a match's fold, from one reading of it. @param {any} match @param {any} lines */
 function drawn(match, lines) {
+  /** @type {Record<string, any>} */
   const out = {};
   for (const end of /** @type {const} */ (["home", "away"])) {
     const s = matchSummary({ match, end, theirName: "Them", route: null, innings: lines.innings, correctedAt: lines.correctedAt });
     out[end] = { summary: s, words: lastMatchWords(s, true), leaders: leaders([s.boys]),
-      card: cardModel({ match, fold: { innings: lines.innings, result: null }, ownEnd: end, now: NOW }),
+      card: cardModel(/** @type {any} */ ({ match, fold: { innings: lines.innings, result: null }, ownEnd: end, now: NOW })),
       scores: scoresOf(match, lines.innings) };
   }
   return out;
@@ -98,7 +99,8 @@ group("The same figures, scorebook by scorebook");
     const a = drawn(match, was), b = drawn(match, now);
     ok(`${book.match}: every figure drawn is the same`, same(a, b), { was: a.home.summary.line, now: b.home.summary.line });
     ok(`${book.match}: ...and there are figures to compare (our boys' lines)`, a.home.summary.boys.length > 0 && a.away.summary.boys.length > 0);
-    ok(`${book.match}: the totals on the card are the fold's`, same(was.innings.map((i) => [i.runs, i.wickets, i.balls]), now.innings.map((i) => [i.runs, i.wickets, i.balls])));
+    const totals = (/** @type {any[]} */ xs) => xs.map((i) => [i.runs, i.wickets, i.balls]);
+    ok(`${book.match}: the totals on the card are the fold's`, same(totals(was.innings), totals(now.innings)));
   }
 }
 
@@ -123,7 +125,7 @@ group("When it was corrected: the screens' own rule");
   const b = before(rec, ctx).correctedAt, a = after(rec, ctx).correctedAt;
   ok("a recovered ball: the server's time it was taken, as the card said it", b != null && a === b, { b, a });
   // An approved amendment's void of a ball that counts, at its own time; a void with no amendment (a live undo) is no correction.
-  const target = log.find((e) => e.kind === "ball" || e.kind === "delivery") ?? log[5];
+  const target = /** @type {any} */ (log.find((e) => e.kind !== "innings_start" && /** @type {any} */ (e).id != null) ?? log[5]);
   const tAt = Date.parse("2026-11-02T10:00:00Z");
   const withVoid = [...log, { kind: "void", innings: target.innings ?? 0, target: target.id, amendment: "amd-1", clientTs: tAt, id: "void-1" },
                             { kind: "void", innings: target.innings ?? 0, target: "nothing", clientTs: tAt + 5000, id: "void-2" }];
@@ -140,14 +142,14 @@ group("Less leaves: the card's fields, no ball");
   const c = cardInnings(inn);
   ok("no ball log, over log, partnerships or squads", !("ballLog" in c) && !("overLog" in c) && !("partnerships" in c) && !("squad" in c) && !("bowlingSquad" in c));
   ok("...the innings' totals and sides", c.runs === inn.runs && c.wickets === inn.wickets && c.balls === inn.balls && c.battingTeam === inn.battingTeam && c.complete === inn.complete);
-  ok("...and each line's plain figures only", c.batsmen.every((b) => Object.values(b).every((v) => v === null || typeof v !== "object")) && c.batsmen.length === inn.batsmen.length);
+  ok("...and each line's plain figures only", c.batsmen.every((/** @type {any} */ b) => Object.values(b).every((v) => v === null || typeof v !== "object")) && c.batsmen.length === inn.batsmen.length);
   ok("a fold that is not there stays not there", cardInnings(null) === null);
   ok("the card's answer is far smaller than the log it stands for", JSON.stringify(deriveMatch(log, contextOf(book)).innings.map(cardInnings)).length * 3 < JSON.stringify(rowsOf(log)).length);
 }
 
 group("The ids asked");
 {
-  const ID = (n) => `99999999-0000-0000-0000-${String(n).padStart(12, "0")}`;
+  const ID = (/** @type {number} */ n) => `99999999-0000-0000-0000-${String(n).padStart(12, "0")}`;
   ok("none asked: refused", idsOf("").error === "ids_required" && idsOf(undefined).error === "ids_required");
   ok("one that is not a UUID: refused", idsOf(`${ID(1)},nope`).error === "malformed");
   ok(`more than ${MAX_CARDS}: refused`, idsOf(Array.from({ length: MAX_CARDS + 1 }, (_, i) => ID(i)).join(",")).error === "too_many_ids");

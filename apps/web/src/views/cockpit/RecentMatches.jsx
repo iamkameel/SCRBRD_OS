@@ -59,7 +59,8 @@ function useRecent(side) {
   useEffect(() => { setAt(done ? Date.now() : null); }, [done, cards]);
   const rows = useMemo(() => (done ? ids.map((id) => {
     const c = cards[id];
-    return { route: c?.result ?? null, innings: c?.lines ? c.lines.innings : null, correctedAt: c?.lines?.correctedAt ?? null };
+    const correctedAt = c?.lines?.correctedAt ?? null;
+    return { route: c?.result ?? null, innings: c?.lines ? c.lines.innings : null, correctedAt };
   }) : []), [done, cards]);   // eslint-disable-line react-hooks/exhaustive-deps
   return { loading: !done, rows, at, again: () => setNonce((n) => n + 1) };
 }
