@@ -30,8 +30,14 @@ These are roles, not names. The numbers for each role are on the printed card ea
 
 1. Open `https://scrbrd.onrender.com/api/health` in a browser. The free service sleeps when idle, so the first answer can take up to a minute; open it 30 minutes before the toss.
 2. It must show `"ok":true` and `"db":"ok"`.
-3. It must show `"public":"on"`. If it says `off`, the pavilion screen cannot work: public pages stay off until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (`DEPLOYING.md`, "Turning the public pages on").
+3. It must show `"public":"on"`. If it says `off`, the pavilion screen cannot work. Public pages stay off until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing. The switch is in the app: a platform account opens `/app/platform`, the **Public pages** part, and presses **Switch the public pages on** (or **Switch the public pages off**); every change asks for a reason and lands in the **Control log** on the same page. The `PUBLIC_PAGES` environment variable is only the deploy-time guard the platform team uses as a fallback (`DEPLOYING.md`, "Turning the public pages on"); both must say on.
 4. `"auth":"token_only"` is right for the pilot. `"auth":"dev_login_enabled"` means a test server.
+
+### Who switches what
+
+- A school's own switches for its modules are on its **Modules** screen; each change asks for a reason of 10 characters or more and is logged.
+- The platform's switches, and its log of every change, are at `/app/platform` (the **Control log** part).
+- On Saturday the school's own director of sport or sports admin publishes its fixtures, not the platform: "on Saturday's pilot, the school's own director of sport or sports admin publishes its fixtures, not the platform" (backlog, 2 Dec 2026, evening). A platform account, or a support session, never publishes or withdraws a school's fixtures.
 
 ### Phones and accounts
 
@@ -192,7 +198,7 @@ Another school's boy's details, a name on the pavilion screen where a position s
 
 - [ ] With the API stopped (or suspended on Render), score six balls on a practice match: the pill says **No signal** with the count, not **Refused**; on resume they go to **Sent**.
 - [ ] With the API up and the database string wrong (a test server), the same: the server's 5xx leaves balls waiting on the phone, never **Refused**.
-- [ ] `PUBLIC_PAGES` off and on again: the pavilion page 404s, then returns, within a few minutes; note the time it took.
+- [ ] The public pages switched off and on again from `/app/platform` (**Switch the public pages off**, then **Switch the public pages on**, each with a reason; `PUBLIC_PAGES` is the platform team's fallback): the pavilion page 404s, then returns, within a few minutes; note the time it took.
 - [ ] `account_set_active(false)` on a test scorer mid-practice: the pad stops sending and holds; enabled again and signed in, it sends.
 - [ ] A parent's question "who read my child's record" can be answered from "On the record: who read what" by the office in under five minutes.
 - [ ] The register template is on the lead's encrypted disk; both scorers hold the card; the second reader knows they are it.
