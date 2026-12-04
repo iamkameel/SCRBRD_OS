@@ -18450,10 +18450,10 @@ BEGIN
       PERFORM _assert(_v168_acl(r.fn) IS NOT DISTINCT FROM r.acl, format('§148 (grants): %s is granted %s', r.fn, coalesce(_v168_acl(r.fn), 'NULL (missing)')));
       PERFORM _assert(_v172_definer(r.fn) IS NOT DISTINCT FROM r.definer, format('§148 (grants): %s definer is %s', r.fn, _v172_definer(r.fn)));
     END LOOP;
-    -- N1: the record's CHECKs are the three db/172 and db/173 name.
+    -- N1: the record's CHECKs are the three db/172 and db/173 name, and db/188's seen.
     PERFORM _assert((SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint
                       WHERE conrelid = 'player_born_change'::regclass AND contype = 'c')
-                    = 'player_born_change_how,player_born_change_moved,player_born_change_reason', '§148 (grants): a stray CHECK on player_born_change');
+                    = 'player_born_change_how,player_born_change_moved,player_born_change_reason,player_born_change_seen', '§148 (grants): a stray CHECK on player_born_change');
   ELSE
     RAISE EXCEPTION '§148: no case %', p_case;
   END IF;
