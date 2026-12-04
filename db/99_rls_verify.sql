@@ -22266,8 +22266,8 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 CREATE OR REPLACE FUNCTION _v186_spectators() RETURNS uuid[] AS $$
   WITH c AS (
     SELECT a.person_id,
-           bool_or((a.valid_from IS NULL OR a.valid_from <= current_date)
-                   AND (a.valid_until IS NULL OR a.valid_until > current_date)
+           bool_or((a.valid_from IS NULL OR a.valid_from <= sa_today())
+                   AND (a.valid_until IS NULL OR a.valid_until > sa_today())
                    AND (a.expires_at IS NULL OR a.expires_at > now())
                    AND a.fixture_id IS NULL AND a.team_code IS NULL
                    AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
