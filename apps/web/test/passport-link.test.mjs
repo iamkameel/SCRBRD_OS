@@ -113,8 +113,15 @@ group("2 · No wider than the read: db/124's arms, and db/124 the last word");
   ok("the reads the sheet makes are passport($1) and passport_name($1), and only those",
      /from passport\(\$1::uuid\)/.test(readApi) && /select passport_name\(\$1::uuid\) as name/.test(readApi));
   // app_can() is how the side and school arms scope (the link's reaches() copies it).
-  ok("app_can() is db/50's, the scoping the link copies; a later one means this link is reviewed again",
-     last(/FUNCTION app_can\(/) === "50_pad_resume.sql", last(/FUNCTION app_can\(/));
+  // Reviewed again for db/187 (4 Dec 2026, DEPARTED_FAMILY §3): its one line
+  // reads inside the named branch alone (guardian, selfaccess, enquiry) and
+  // only when asked about anybody (the zero id). reaches() is never asked for
+  // a named role (FAMILY_ROLES and SUBJECT_SCOPED_ROLES are decided before
+  // it), and its side arm asks about him, so the copy is unchanged.
+  ok("app_can() is db/187's, the scoping the link copies; a later one means this link is reviewed again",
+     last(/FUNCTION app_can\(/) === "187_departed_family.sql", last(/FUNCTION app_can\(/));
+  ok("...and db/187's change is the zeros question in the named branch, nothing else",
+     /AND \(p_person IS DISTINCT FROM '00000000-0000-0000-0000-000000000000'::uuid\s+OR NOT EXISTS \(SELECT 1 FROM player_departure d/.test(src("../../../db/187_departed_family.sql")));
   // Who holds the gate's capabilities is roles.mjs's here and role_capability's
   // there: db/01 writes the table whole; no later migration may add or take a
   // row for one of the three without this link being looked at again.

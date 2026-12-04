@@ -22432,7 +22432,7 @@ CREATE OR REPLACE FUNCTION _v187_undo(t text) RETURNS text AS $$
     || E'[ ]*AND \\(NOT EXISTS \\(SELECT 1 FROM assignment_subject g WHERE g\\.assignment_id = a\\.id\\)\\n'
     || E'[ ]*OR EXISTS \\(SELECT 1 FROM assignment_subject g\\n[ ]*WHERE g\\.assignment_id = a\\.id AND NOT player_departed_now\\(g\\.player_id\\)\\)\\)\\)', ')'),
     -- lift_is_driver(), lift_my_offers(): the lift on the road
-    E'\\n[ ]*OR lift_on_the_road\\(o\\.id\\)\\)  -- db/187', ''),
+    E'\\n[ ]*OR \\(lift_on_the_road\\(o\\.id\\) AND lift_driver_family_left\\(o\\)\\)\\)  -- db/187', ''),
     E'AND \\(app_can\\(''transport\\.lift\\.arrange''', E'AND app_can(''transport.lift.arrange''')
 $$ LANGUAGE sql IMMUTABLE;
 

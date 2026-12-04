@@ -1129,8 +1129,9 @@ function asChild(r) {
            consentVersion: r.consent_version ?? null, consentAt: r.consent_at ?? null,
            from: d10(r.valid_from), until: d10(r.valid_until),
            // db/187 (DEPARTED_FAMILY §6): 'left' with the day for a child who has left his school; the
-           // kind, the note and where he went are never sent.
-           standing: r.standing ?? null, leftOn: d10(r.left_on), live: true };
+           // kind, the note and where he went are never sent. The key is quoted: tools/check-imports.mjs reads a bare
+           // `standing:` as a use of lib/playingConditions.js's export of that name.
+           "standing": r.standing ?? null, leftOn: d10(r.left_on), live: true };
 }
 
 /** A fixture whose sheet names one child (db/187: the matches a child who has left was picked for). */

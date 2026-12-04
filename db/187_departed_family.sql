@@ -62,10 +62,13 @@
 --     ask): a child who has left is not "a child at the school".
 --   ~ lift_is_driver() and lift_my_offers() (db/70): the driver of a lift
 --     already on the road (lift_on_the_road(): left, or a boy marked in the
---     car) keeps it, its marks, its passengers and its numbers, as §5 step 2
---     says ("a boy in the car is never put out"). Both asked the zeros
---     question, which a family whose child has left no longer passes; any
---     other offer of hers answers as before.
+--     car) whose own child has left keeps it, its marks, its passengers and
+--     its numbers, as §5 step 2 says ("a boy in the car is never put out").
+--     Both asked the zeros question, which a family whose child has left no
+--     longer passes. Through lift_driver_family_left(): she still holds the
+--     capability about her own boy who has left, by a live link; so a driver
+--     whose link was revoked or suspended is refused the marks, as db/76
+--     decided, and any other offer of hers answers as before.
 --   ~ player_leave() (db/180): the guardians' notice in three bodies (§6:
 --     no other child at the school; another child there; eighteen or older,
 --     whose link db/62 ends that day), and step (11): for each guardian
@@ -90,7 +93,8 @@
 -- COST. One probe of player_departure_one_open (player_id, partial on
 -- returned_on IS NULL) per named subject row, only for the zeros question.
 --
--- WHO MAY CALL WHAT: player_departed_now(uuid): nobody but the definers;
+-- WHO MAY CALL WHAT: player_departed_now(uuid), player_leave_other_child(),
+-- lift_driver_family_left(): nobody but the definers;
 -- my_child_left_on(uuid): scrbrd_app. Every re-emitted function keeps its
 -- signature, SECURITY DEFINER, STABLE or VOLATILE, its pinned search_path,
 -- its owner and its grants (CREATE OR REPLACE); none to PUBLIC, nor to a
@@ -123,8 +127,8 @@ DECLARE
     "news_plan_reach(uuid,text,date)":                        ["2da22ae8c9bad2100509e99225d2b4c1", "d6f7d105bc3a65d453856a2069c7cecb"],
     "lift_at_school(uuid)":                                   ["8f5524e99181f7daad9810aafe3445e8", "fe42bca651c106c1e30406c67d27856b"],
     "lift_family_at(uuid,uuid,text)":                         ["4951f14ccbd1885c48bb239f789474f7", "f86c6362ab948c7d982a90e9b8067303"],
-    "lift_is_driver(lift_offer)":                             ["765b8065246f744a0e2710bc622189e9", "d9aa985e30eb834b4dca876d73d4e544"],
-    "lift_my_offers()":                                       ["683cfb9a47428efb49f587ebc2b894fb", "48d4bcd78506f8162094a5191fb00139"],
+    "lift_is_driver(lift_offer)":                             ["765b8065246f744a0e2710bc622189e9", "62ca505e8c218965448259a25fb1842f"],
+    "lift_my_offers()":                                       ["683cfb9a47428efb49f587ebc2b894fb", "d7fd26126f6e6e35a75849497a730ec8"],
     "player_leave(uuid,date,text,uuid,text,boolean,boolean)": ["f10e85d0e4a89699782050ad643410f3", "b9e408fbd0f11bb0a91f9093188dc6c5"]
   }';
 BEGIN
@@ -619,12 +623,25 @@ CREATE OR REPLACE FUNCTION lift_family_at(p_person uuid, p_school uuid, p_team t
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
--- db/70: the driver of this offer. db/187: a lift on the road stays its
--- driver's whatever her family's reach (a boy in the car is never put out).
+-- db/187: the caller drives this offer as the family of a boy who has left
+-- its school: a live link of hers, holding the lift capability about him.
+-- A revoked or suspended link holds nothing (app_can()).
+CREATE OR REPLACE FUNCTION lift_driver_family_left(o lift_offer) RETURNS boolean AS $$
+  SELECT o.driver_id = app_user_id() AND EXISTS (
+    SELECT 1 FROM role_assignment a
+      JOIN assignment_subject g ON g.assignment_id = a.id
+      JOIN player p ON p.id = g.player_id AND p.school_id = o.school_id
+     WHERE a.person_id = app_user_id() AND a.role = 'guardian'
+       AND player_departed_now(p.id)
+       AND app_can('transport.lift.arrange', o.school_id, o.team_code, p.id, o.match_id))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- db/70: the driver of this offer. db/187: a lift on the road stays the
+-- driver's whose own child has left (a boy in the car is never put out).
 CREATE OR REPLACE FUNCTION lift_is_driver(o lift_offer) RETURNS boolean AS $$
   SELECT o.driver_id = app_user_id() AND lift_uncut(o.school_id)
      AND (app_can('transport.lift.arrange', o.school_id, o.team_code, '00000000-0000-0000-0000-000000000000'::uuid, o.match_id)
-          OR lift_on_the_road(o.id))  -- db/187
+          OR (lift_on_the_road(o.id) AND lift_driver_family_left(o)))  -- db/187
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- db/70: the offers the caller drives, for lift_offer's read; db/187: and one
@@ -634,7 +651,7 @@ CREATE OR REPLACE FUNCTION lift_my_offers() RETURNS SETOF uuid AS $$
    WHERE o.driver_id = app_user_id()
      AND (app_can('transport.lift.arrange', o.school_id, o.team_code,
                   '00000000-0000-0000-0000-000000000000'::uuid, o.match_id)
-          OR lift_on_the_road(o.id))  -- db/187
+          OR (lift_on_the_road(o.id) AND lift_driver_family_left(o)))  -- db/187
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
@@ -923,7 +940,8 @@ DO $grants$
 DECLARE
   f text; r text;
   v_app      text[] := ARRAY['my_child_left_on(uuid)'];
-  v_internal text[] := ARRAY['player_departed_now(uuid)', 'player_leave_other_child(uuid,uuid,uuid)'];
+  v_internal text[] := ARRAY['player_departed_now(uuid)', 'player_leave_other_child(uuid,uuid,uuid)',
+                             'lift_driver_family_left(lift_offer)'];
 BEGIN
   FOREACH f IN ARRAY v_app LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f::regprocedure);
@@ -962,7 +980,8 @@ BEGIN
                             'lift_is_driver(lift_offer)'::regprocedure, 'lift_my_offers()'::regprocedure,
                             'player_leave(uuid,date,text,uuid,text,boolean,boolean)'::regprocedure,
                             'player_departed_now(uuid)'::regprocedure, 'my_child_left_on(uuid)'::regprocedure,
-                            'player_leave_other_child(uuid,uuid,uuid)'::regprocedure) LOOP
+                            'player_leave_other_child(uuid,uuid,uuid)'::regprocedure,
+                            'lift_driver_family_left(lift_offer)'::regprocedure) LOOP
     IF NOT p.prosecdef OR NOT ('search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}')))
        OR p.provolatile <> (CASE WHEN p.f LIKE 'player_leave(%' THEN 'v' ELSE 's' END) THEN
       RAISE EXCEPTION 'db/187: % is not a pinned definer of its own volatility', p.f;
@@ -970,7 +989,8 @@ BEGIN
     IF has_function_privilege('public', p.f, 'EXECUTE') THEN
       RAISE EXCEPTION 'db/187: PUBLIC may call %', p.f;
     END IF;
-    IF p.f NOT IN ('player_departed_now(uuid)', 'my_child_left_on(uuid)', 'player_leave_other_child(uuid,uuid,uuid)')
+    IF p.f NOT IN ('player_departed_now(uuid)', 'my_child_left_on(uuid)', 'player_leave_other_child(uuid,uuid,uuid)',
+                   'lift_driver_family_left(lift_offer)')
        AND position('db/187' IN p.prosrc) = 0 AND p.f NOT LIKE 'player_leave(%' THEN
       RAISE EXCEPTION 'db/187: % does not carry its change', p.f;
     END IF;
@@ -982,7 +1002,8 @@ BEGIN
     END IF;
   END LOOP;
   IF has_function_privilege('scrbrd_app', 'player_departed_now(uuid)', 'EXECUTE')
-     OR has_function_privilege('scrbrd_app', 'player_leave_other_child(uuid,uuid,uuid)', 'EXECUTE') THEN
+     OR has_function_privilege('scrbrd_app', 'player_leave_other_child(uuid,uuid,uuid)', 'EXECUTE')
+     OR has_function_privilege('scrbrd_app', 'lift_driver_family_left(lift_offer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'db/187: the application may call an internal helper';
   END IF;
   -- The twins stay twins: app_can_but_player() is app_can() bar its one line.
