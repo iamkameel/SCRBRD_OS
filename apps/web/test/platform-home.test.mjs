@@ -156,7 +156,7 @@ group("The control log, in words (§6): when, what, which school, before → aft
      && changeWords({ kind: "feature_grant", before: { granted: true, until: null }, after: null }) === "Granted → removed"
      && stateWords("feature_grant", { granted: false }) === "Withheld" && changeWords({ kind: "standing", before: null, after: null }) === "Changed");
   ok("who: you, a role, the set-up, or SCRBRD; never a name",
-     whoWords({ mine: true, role: "superadmin" }, label) === "You" && whoWords({ mine: false, role: "platformadmin" }, label) === label("platformadmin")
+     whoWords({ mine: true, role: "superadmin" }, label) === "you" && whoWords({ mine: false, role: "platformadmin" }, label) === label("platformadmin")
      && whoWords({ mine: false, role: null, setup: true }, label) === "SCRBRD's set-up" && whoWords({ mine: false, role: null, setup: false }, label) === "SCRBRD");
   ok("a person a row is about is a role (§6)", personWords({ role: "player" }, label) === `About one account, a ${label("player")}`
      && personWords({ role: null }, label) === "About one account" && personWords(null, label) === null);

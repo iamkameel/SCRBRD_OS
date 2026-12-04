@@ -318,7 +318,7 @@ function LogRow({ r }) {
         <time dateTime={r.at} style={{ ...SUB(), whiteSpace: "nowrap" }}>{whenWords(r.at)}</time>
       </div>
       <div style={{ ...SUB(), color: D.textSecondary, overflowWrap: "anywhere" }}>
-        {schoolWords(r)}{" · "}<span data-testid="platform-log-change" style={{ fontFamily: D.mono }}>{changeWords(r)}</span>
+        {schoolWords(r)}{" · "}<span data-testid="platform-log-change" style={{ fontWeight: 600, color: D.textPrimary }}>{changeWords(r)}</span>
         {about ? ` · ${about}` : ""}
       </div>
       <div style={{ ...SUB(), overflowWrap: "anywhere" }}>

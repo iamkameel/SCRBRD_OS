@@ -84,11 +84,11 @@ export function changeWords(r) {
 }
 
 /**
- * Who changed it: you, a role, SCRBRD's set-up (no person named), or SCRBRD
+ * Who changed it, after "By": you, a role, SCRBRD's set-up (no person named), or SCRBRD
  * where the reader cannot see which role. Never a name (§5).
  * @param {{ mine?: boolean, role?: string | null, setup?: boolean }} by  @param {(r: string) => string} roleLabel
  */
-export const whoWords = (by, roleLabel) => (by?.mine ? "You"
+export const whoWords = (by, roleLabel) => (by?.mine ? "you"
   : by?.role ? roleLabel(by.role)
   : by?.setup ? "SCRBRD's set-up"
   : "SCRBRD");
