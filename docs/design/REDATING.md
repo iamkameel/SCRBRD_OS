@@ -286,6 +286,10 @@ Opus for the pack and the log; Sonnet for the records.
 | redteam-175-176 7 | "Her yes counts as a guardian's; the decider must be another office person" | §2; §4.1 `own_child`; §6.1 |
 | redteam-175-176 8 | "No change now; ask counsel" | §7 |
 | db161-adult-player-parent | "Keep the account rule for now; revisit with account lifecycle" | §5.2 |
+| redating-s2 1 (4 Dec) | "Hold for slice 3" | §9, answers of 4 Dec |
+| redating-s2 2 (4 Dec) | "Yes, in slice 4" | §9, answers of 4 Dec |
+| redating-s2 3 (4 Dec) | "Yes, it counts again" | §9, answers of 4 Dec |
+| redating-s2 4 (4 Dec) | "Slice 3, with the notices" | §9, answers of 4 Dec |
 
 ---
 
@@ -304,6 +308,13 @@ Five. The first two are where the rebuilt text and the live words differ; the la
 **Q4 · How far does "18 counts only on a confirmed date" reach?** **Recommend:** every door that reads 18, through one function: his sign-in, his own yeses, and a leaver's link ending. Until the office confirms, he reads as under 18 everywhere, which protects. Switched per school, on for every school after the pilot's. The other reading: his sign-in and the family list only.
 
 **Q5 · Too old for a side whose coming sheet names him: taken off, or flagged?** **Recommend:** taken off at once, the coach and team manager told, the item listed; a wrong correction is put right by picking him again. The other way: the row stays, marked, and the sheet cannot be published until the coach acts.
+
+**Answered 4 Dec 2026 (Kameel), on the questions slice 2's build left (db/188):**
+
+- "Hold for slice 3": db/188 is not pasted until slice 3 (the notices and their screens) is built and merged.
+- "Yes, in slice 4": the guardian's 'Allow his own sign-in' offer and db/62's leaver link rule move to the confirmed-date rule (adult_on) in slice 4.
+- "Yes, it counts again": once she re-agrees under a new terms version, her earlier sign-in yes stands (rule F).
+- "Slice 3, with the notices": §9 Q3's limits_held is built in slice 3.
 
 ---
 
