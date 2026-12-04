@@ -29,7 +29,7 @@ import { roleGrants } from "@scrbrd/policy/roles";
  * switched off, is not a failure and says nothing.
  */
 
-/** @param {string} resource @param {Record<string, string> | null} [params] @returns {Promise<{rows: any[] | null, error: string | null}>} */
+/** @param {string} resource @param {Record<string, string> | null} [params] @param {boolean} [fresh]  a Retry: not a shared answer @returns {Promise<{rows: any[] | null, error: string | null}>} */
 async function ask(resource, params = null, fresh = false) {
   const r = await readOnce(resource, readQuery(params), { fresh });
   if (isModuleOff(r) || (r.error && isForbidden(r))) return { rows: [], error: null };
@@ -43,6 +43,7 @@ const NOT_ASKED = Promise.resolve({ rows: /** @type {any[] | null} */ (null), er
  * One fixture's reads.
  * @param {any} match  @param {NonNullable<ReturnType<typeof import("../../lib/queue.js").queueGate>>} gate
  * @param {boolean} lifts  @param {Promise<{rows: any[] | null, error: string | null}>} weather
+ * @param {boolean} [fresh]  the fixture's Retry: asked of the server, not shared
  */
 async function readFixture(match, gate, lifts, weather, fresh = false) {
   const p = gate.panels;
