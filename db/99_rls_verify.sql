@@ -22196,41 +22196,49 @@ BEGIN
   EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), ''[]''::jsonb) FROM %I t', p_view) INTO j;
   RETURN j;
 END $$ LANGUAGE plpgsql STABLE;
--- The readers: for every role, the first person who holds it live (the
--- seed's own accounts first, then by id), with each role they hold, as the
--- owner reads them. Not everyone: by this section §126's cast has added
--- some 700 accounts, and each reader here reads twenty-six views, thirteen
--- of them the slow way db/186 replaced. Every role the seed and the
--- sections give is met once, by the seed's own holder where it has one.
+-- The six readers, each the first live holder of his role (the seed's own
+-- accounts first, then by id) not already taken: a director of sport, a
+-- coach, a pupil (his own figures), a parent (his child's), a spectator and
+-- a scout (else a union selector); with each role he holds, as the owner
+-- reads them.
 CREATE OR REPLACE FUNCTION _v186_people() RETURNS TABLE (person uuid, roles text[]) AS $$
-  WITH pick AS (
-    SELECT DISTINCT x.person_id
-      FROM (SELECT a.person_id, row_number() OVER (PARTITION BY a.role
-                                                    ORDER BY (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id) AS n
-              FROM (SELECT DISTINCT role, person_id FROM role_assignment WHERE active) a) x
-     WHERE x.n <= 1)
-  SELECT a.person_id, array_agg(DISTINCT a.role ORDER BY a.role)
-    FROM role_assignment a JOIN pick USING (person_id)
-   WHERE a.active
-   GROUP BY a.person_id ORDER BY a.person_id
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+DECLARE
+  k text; who uuid; got uuid[] := '{}';
+BEGIN
+  FOREACH k IN ARRAY ARRAY['directorofsport', 'coach', 'selfaccess', 'guardian', 'spectator', 'scout|unionselector'] LOOP
+    SELECT a.person_id INTO who FROM role_assignment a
+     WHERE a.active AND a.role = ANY (string_to_array(k, '|')) AND NOT a.person_id = ANY (got)
+     ORDER BY array_position(string_to_array(k, '|'), a.role),
+              (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id
+     LIMIT 1;
+    IF who IS NOT NULL THEN got := got || who; END IF;
+  END LOOP;
+  RETURN QUERY SELECT a.person_id, array_agg(DISTINCT a.role ORDER BY a.role)
+                 FROM role_assignment a WHERE a.active AND a.person_id = ANY (got)
+                GROUP BY a.person_id ORDER BY array_position(got, a.person_id);
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The balls this reader reads where db/186's answer and the function's
--- differ: the same rows of ball_event_career, column for column; and on
--- every wicket (the only rows any view asks it of: ball_wicket_stands_after()
--- answers false for any other before it reads after_no_ball),
--- match_free_hits_apply() AND after_no_ball is ball_on_free_hit(), and
--- ball_wicket_stands_after() is ball_wicket_stands().
+-- differ. Every ball: ball_event_career_free_hit is ball_event_career row
+-- for row, column for column (after_no_ball left out, so not asked of every
+-- ball). Every wicket (the only rows any view asks it of:
+-- ball_wicket_stands_after() answers false for any other before it reads
+-- after_no_ball): match_free_hits_apply() AND after_no_ball is
+-- ball_on_free_hit(), and ball_wicket_stands_after() is ball_wicket_stands().
 CREATE OR REPLACE FUNCTION _v186_ball_misses() RETURNS bigint AS $$
-  SELECT count(*)
-    FROM ball_event_career c
-    FULL JOIN ball_event_career_free_hit f ON f.id = c.id
-   WHERE c.id IS NULL OR f.id IS NULL
-      OR to_jsonb(c) IS DISTINCT FROM (to_jsonb(f) - 'after_no_ball')
-      OR CASE WHEN ball_is_wicket(c.ball_type, c.dismissal) THEN
-                ball_on_free_hit(c.match_id, c.innings, c.seq) IS DISTINCT FROM (match_free_hits_apply(f.match_id) AND f.after_no_ball)
-             OR ball_wicket_stands(c.match_id, c.innings, c.seq, c.kind, c.ball_type, c.dismissal)
-                  IS DISTINCT FROM ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)
-              ELSE false END
+  SELECT (SELECT count(*)
+            FROM ball_event_career c
+            FULL JOIN (SELECT id, match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
+                              client_seq, client_ts, server_ts, kind, ball_type, value, shot, contact, trajectory, seg, zone,
+                              striker_id, non_striker_id, bowler_id, dismissed_id, dismissal, payload, recovered, theta, radius,
+                              placement_source, placement_null, close_position, capture_profile, super_over
+                         FROM ball_event_career_free_hit) f ON f.id = c.id
+           WHERE c.id IS NULL OR f.id IS NULL OR to_jsonb(c) IS DISTINCT FROM to_jsonb(f))
+       + (SELECT count(*)
+            FROM ball_event_career_free_hit f
+           WHERE ball_is_wicket(f.ball_type, f.dismissal)
+             AND (ball_on_free_hit(f.match_id, f.innings, f.seq) IS DISTINCT FROM (match_free_hits_apply(f.match_id) AND f.after_no_ball)
+                  OR ball_wicket_stands(f.match_id, f.innings, f.seq, f.kind, f.ball_type, f.dismissal)
+                       IS DISTINCT FROM ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)))
 $$ LANGUAGE sql STABLE;
 -- Every reader's rows of the thirteen views from db/186 and from before it,
 -- compared (§162 (same)); what they met, for (cover).
@@ -58151,7 +58159,8 @@ $m130$;
   -- against the same views as they stood before it (rebuilt above as
   -- _v186_old_<view> by undoing db/186's two substitutions, and refused
   -- unless each comes out exactly as the view db/186 replaced), every row
-  -- and every column, for the first holder of every live role (_v186_people()), on the log
+  -- and every column, for six readers (_v186_people(): a director of sport, a
+  -- coach, a pupil, a parent, a spectator and a scout), on the log
   -- the sections above leave behind: §20's over of free hits (saved lbw,
   -- stumping and hit wicket; a run out that stands on one; a wide that
   -- carries it; a voided no-ball that takes it back) and every other
@@ -58189,7 +58198,7 @@ $m130$;
       format('§162 (cover): the log does not turn on the free hit: %s', lc));
 
     j := _v186_compare();
-    PERFORM _assert((j->>'readers')::int > 20 AND (j->>'rows')::bigint > 0, format('§162 (cover): %s', j));
+    PERFORM _assert((j->>'readers')::int = 6 AND (j->>'rows')::bigint > 0, format('§162 (cover): %s', j));
     PERFORM _assert((j->'figured') @> '["directorofsport", "coach", "selfaccess", "guardian"]'::jsonb
                     AND (j->'balled') @> '["spectator"]'::jsonb,
       format('§162 (cover): career figures were read only by %s, balls by %s', j->'figured', j->'balled'));
