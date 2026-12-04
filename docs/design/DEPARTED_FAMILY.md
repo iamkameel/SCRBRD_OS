@@ -27,24 +27,24 @@ his eighteenth birthday) are untouched. What changes is what a live link answers
 
 ## 2 · Item by item
 
-"Today" is how the decided documents describe a parent at the school; "after" is for a link whose child has
-left, when no other child of hers is at the school.
+"At school" is how the decided documents describe a parent at the school; "after" is for a link whose child
+has left, when no other child of hers is at the school.
 
-| what | today | after | why |
+| what | at school | after | why |
 |---|---|---|---|
 | **His record**: profile, contacts, injuries and reviews, load, assessment, conduct, availability he gave, honours | hers, by his id | **unchanged**, until the link's end date; nothing new is added | the school still holds it, and she is the competent person for it (`ACCOUNT_LIFECYCLE.md:425-429`) |
 | **His consents** (terms, public name, health, Passport travel) | hers to read; a "no" always | **unchanged**. She may still take his name off old scorecards | consent is judged on the day a page is served (PUBLIC_DATA §5a) |
 | **His Passport and career figures** | hers | **unchanged** | his record, made to outlive a school |
-| **Matches he was picked for**: the fixture, scorecard, ball log, sheet names, and a later correction's notice | hers through the sheet | **unchanged** | they are what his figures are made of; a corrected score must still reach her |
-| **The rest of his old side's past**: fixtures he was not picked for, team posts, plans, nets | hers, dated to his time on the side (db/117, db/123) | **gone** (Q1) | they are the side's, not his, and name other children |
+| **Matches he was picked for**: the fixture, scorecard, ball log, sheet names, the coach's plan for it, and a later correction's notice | hers through the sheet | **unchanged**: a plan follows the sheet (4 Dec Q1) | they are what his figures are made of; a corrected score must still reach her |
+| **The rest of his old side's past**: fixtures he was not picked for and their plans, team posts, nets | hers, dated to his time on the side (db/117, db/123) | **gone** (Q1) | they are the side's, not his, and name other children |
 | **The school's fixtures to come, results, competitions, grounds, seasons, standings** | hers as a parent at the school (REACH §3.7) | **gone** when signed in. The public pages are hers as anyone's | he plays in none of them |
 | **School news and competition posts** | hers (REACH §3.2) | **gone**, past and future | the school's channel to its present families |
 | **Team posts of any side** | his side's | **gone**: he has no side | — |
 | **Lifts, as a family** | seats for him on his side's fixtures | **gone**: db/180 step 7 voided his seats; she can ask for none | no fixture is his |
-| **Lifts, as a driver** | offers on fixtures of her child's side; a yearly declaration | **gone** (§5): open offers cancelled, declaration withdrawn, the lift policy no longer read | 124's rule 2, "only known adults drive", means a parent of a child on the side |
+| **Lifts, as a driver** | offers on fixtures of her child's side; a yearly declaration | **gone** (§5): open offers cancelled, declaration withdrawn, the lift policy no longer read; except the lifts she drove, which stay hers to read with their seats (4 Dec Q3) | 124's rule 2, "only known adults drive", means a parent of a child on the side |
 | **The To-do list** | every owed answer for him | **two rows at most**: the terms (R8a) and the public name (R8b), when unanswered | they still govern his record and old scorecards; nothing else is owed |
 | **Notices she holds** | her list | those **about him** stay; school-wide and side notices leave her list and her count | one view, one count (`NOTIFICATIONS.md:316`); as when a link ends today, what the reach no longer admits is not kept for her |
-| **New notices** | — | only ones **about him** (an honour taken back, a consent, his link ending) and the doors' own (departure, link ended, role ended) | — |
+| **New notices** | — | ones **about him** (an honour taken back, a consent, his link ending), the doors' own (departure, link ended, role ended), and any notice **addressed to her by name** about no child at a school where her link lives, whatever its kind: the DSO's reply, a driver's notices (4 Dec Q2) | — |
 | **Directory and people** | no staff list (she never held `user.read`) | unchanged: none. Her child's "Who to ring" stays. The school's name on her card comes from `my_children`, not from a table read | — |
 | **Raise a concern, and the DSO's name on that door** | every family screen | **stays for as long as the link lives** | a family that has left may be the one with something to say. Never narrowed by this slice (§3, proof 9) |
 | **Asking for his data** (POPIA s23), agreeing the terms, withdrawing a consent | hers | **unchanged** | rights over the record, not school life |
@@ -58,8 +58,8 @@ started and not ended. It gains one condition, used only when the question is ab
 (the all-zeros person, which REACH §1.2 defines as "the whole school" for a guardian):
 
 ```
--- a subject row counts when … (as today) …
-AND ( p_person = s.subject_person_id                       -- asked about this boy: as today
+-- a subject row counts when … (as before) …
+AND ( p_person = s.subject_person_id                       -- asked about this boy: as before
       OR NOT player_departure_open(s.subject_person_id,    -- asked about nobody: only a child
                                    <the child's own school>) )   -- who is at the school
 ```
@@ -193,7 +193,7 @@ parents ourselves" (Q2).
   which the office alone reads (db/180, READERS Q2).
 - **Cancelled offers** carry `cancel_kind` and the time; **the declaration** carries `withdrawn_at`. Read by
   lift oversight in counts, the office on a logged tap, and the DSO through `lift_history()`, logged.
-- Her reads of his record are logged as today. Nothing is deleted, and no reason is stored.
+- Her reads of his record are logged as before. Nothing is deleted, and no reason is stored.
 
 ---
 
@@ -210,8 +210,9 @@ the three lift tests, `player_leave()`'s notice words and lift step, and `my_chi
    competition post, or school notice at Hilton. The table list is the REACH inventory's class G and B.
 3. **(record)** She reads exactly the rows about him she read before: profile, contacts, injury, load,
    assessment, conduct, consents, Passport, career.
-4. **(matches)** She reads every fixture whose sheet names him, its log and satellites, and a correction's
-   notice for it; and no fixture of his old side he was not picked for, no team post, plan or nets session.
+4. **(matches)** She reads every fixture whose sheet names him, its log and satellites, its plan (a plan
+   follows the sheet, 4 Dec Q1), and a correction's notice for it; and no fixture of his old side he was not picked
+   for, nor its plan, no team post or nets session.
 5. **(sibling)** With a sibling at Hilton she reads the school as before, the sibling's side, and of Rohan
    only (3) and (4).
 6. **(two schools)** With Rohan now at Westville, Hilton is (2)–(4) and Westville is a present parent's; no
@@ -219,17 +220,20 @@ the three lift tests, `player_leave()`'s notice words and lift step, and `my_chi
 7. **(return)** After `player_return()`, (1) holds again. Cancelled offers stay cancelled.
 8. **(lifts)** Her open offers on his side are cancelled and each family told without a reason; one under way
    stands and takes its marks; her declaration is withdrawn; `lift_driver_declare()` and
-   `lift_offer_create()` refuse; she reads no lift table at Hilton. With a sibling on the same side, nothing
-   is cancelled.
-9. **(doors)** She can still raise a concern and read the DSO's name on that door, agree the terms, say no to
-   his public name, read the departure notice, and ask for his data.
+   `lift_offer_create()` refuse; she reads no lift table at Hilton except the lifts she drove, with their
+   seats (4 Dec Q3). With a sibling on the same side, nothing is cancelled. A man of eighteen who leaves while his
+   mother is driving: her link ends that day, and she keeps that lift and its marks until the day ends (4 Dec Q4).
+9. **(doors)** She can still raise a concern and read the DSO's name on that door and the DSO's reply, agree
+   the terms, say no to his public name, read the departure notice, read a driver's notices for the lift she
+   is driving, and ask for his data (4 Dec Q2).
 10. **(notices)** Her unread count equals the rows her list shows. A notice about him written after he left
     reaches her; a school notice does not.
 11. **(himself)** His `selfaccess` gives (2)–(4) for him.
 12. **(others)** Every staff reader, a parent who is also staff, a spectator and the office read the same
     rows as before. A platform-wide holder and a support session gain nothing.
 13. **(words)** The three notice bodies; no kind, note or other child in any column she can read.
-14. **(eighteen)** On his birthday her link reaches nothing, as today.
+14. **(eighteen)** On his birthday her link reaches nothing, as built (but a lift she is driving that day,
+    4 Dec Q4).
 
 **Walks.** The leaving walk that drives `/api/players/:id/leave` gains a parent's leg: Family shows the closed
 card, Home and Matches their empty states, the notice opens. The family-links walk
@@ -268,5 +272,25 @@ changes at once and the closed card appears. Should the card wait?
 school's fixtures and news until someone records that she was told (a new state and a new door), or they
 vanish with nothing on the screen to say why.
 
----
+**Asked on 4 Dec 2026, after the review of db/187.** Kameel's answers are recorded word for word.
 
+**4 Dec Q1 · The plan of a match he was picked for.** The coach's plan for a fixture reaches the families of the
+boys on its sheet. Should his parents keep the plans of the matches he was picked for?
+**Kameel's answer (4 Dec 2026): "Yes, keep it".** A plan follows the sheet: §2's matches row and proof 4 say
+so, and db/99 §163 stages a plan on a match he played and holds that she keeps it.
+
+**4 Dec Q2 · Notices written to her by name, about no child.** The DSO's reply to a concern she raised, and the
+notices to the driver of a lift she is driving, name no child and are filed under the school. Should there be
+one door for every such notice, or one per kind?
+**Kameel's answer (4 Dec 2026): "One wide door".** One permissive read on `notification`: a notice addressed
+to her by name, about no child, at a school where her link lives (`person_live_at()`), reaches her whatever
+its kind. Proof 9 holds the DSO's reply, a driver's notice and a third kind.
+
+**4 Dec Q3 · A lift she drove.** Should she still see a lift she drove, with its seats, after he has left?
+**Kameel's answer (4 Dec 2026): "Yes".** She reads no lift table at Hilton except the lifts she drove; proof 8
+holds today's lift on the road and last week's, each with its seat.
+
+**4 Dec Q4 · The adult leaver's mother at the wheel.** A man of eighteen leaves while his mother is driving; db/62
+ends her link that day. Should she keep the marks to the end of that lift?
+**Kameel's answer (4 Dec 2026): "Yes, that day only".** She keeps a lift under way, met that day, and its
+marks until the day ends; the next day it is no longer hers. Proof 8 holds both days.
