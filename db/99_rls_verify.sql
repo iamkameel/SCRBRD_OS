@@ -22396,11 +22396,12 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- they prove is the application's. Every name is invented (the design's
 -- Rohan Pillay).
 
--- The thirteen bodies db/187 re-emits that decide a read, and the md5 of the
+-- The fourteen bodies db/187 re-emits that decide a read, and the md5 of the
 -- body each replaced (db/187's guard, whitespace folded).
 CREATE OR REPLACE FUNCTION _v187_fns() RETURNS TABLE (fn text, was text) AS $$
   VALUES ('app_can(text,uuid,text,uuid,uuid)',            '7ecd1c9fc7c38bafbcad24f8ff6216bc'),
          ('app_can_but_player(text,uuid,text,uuid,uuid)', '23e4fb25a4a33d2eb288fb411cea811d'),
+         ('app_can_but_scorer(text,uuid,text,uuid,uuid)', '62125ecbca9e593df5d71bcda1f149c4'),
          ('app_enrolled_at(uuid)',                        '8a6731ec3ff3815e1074a45477ef994f'),
          ('side_reach_on(text,uuid,text,uuid,date)',      '81d5c93a5cc9e61ce1d3b506045da6b7'),
          ('my_fixture_ends(text)',                        '20e1d4e3c4c93d3c423586a97e9542f8'),

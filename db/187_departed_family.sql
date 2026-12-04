@@ -27,8 +27,9 @@
 --                                   my_children's `standing` and `left_on`
 --                                   and the workspace's leftSubjects
 --                                   (services/api). scrbrd_app.
---   ~ app_can(), app_can_but_player() (db/129's twin, word for word bar its
---     `player` line): the named branch's first EXISTS gains one condition,
+--   ~ app_can() and its two twins, app_can_but_player() (db/129) and
+--     app_can_but_scorer() (db/171), each word for word bar its one role
+--     line: the named branch's first EXISTS gains one condition,
 --     used only for the zeros question: a subject row counts there only when
 --     its boy has no open departure. Asked about the boy himself, as today.
 --     No role name and no capability name (ADR 0003); no policy text moves.
@@ -118,6 +119,7 @@ DECLARE
   want CONSTANT jsonb := '{
     "app_can(text,uuid,text,uuid,uuid)":                      ["7ecd1c9fc7c38bafbcad24f8ff6216bc", "8295bff62a16927a53b1461b5cbee587"],
     "app_can_but_player(text,uuid,text,uuid,uuid)":           ["23e4fb25a4a33d2eb288fb411cea811d", "34a1230278ef38fce9aa9348cac053c7"],
+    "app_can_but_scorer(text,uuid,text,uuid,uuid)":           ["62125ecbca9e593df5d71bcda1f149c4", "aadde28dc45022591708808cad087211"],
     "app_enrolled_at(uuid)":                                  ["8a6731ec3ff3815e1074a45477ef994f", "1ead08e35e6171735de358619a0ee678"],
     "side_reach_on(text,uuid,text,uuid,date)":                ["81d5c93a5cc9e61ce1d3b506045da6b7", "e2b889ca9e4c3b887b392794f9d39fc0"],
     "my_fixture_ends(text)":                                  ["20e1d4e3c4c93d3c423586a97e9542f8", "12aca4b93f1f3ecd9eeab6d64ceda7ec"],
@@ -189,6 +191,95 @@ RETURNS boolean AS $$
         ON rc.role = a.role
        AND rc.capability = p_capability
      WHERE a.person_id = app_user_id()
+       -- db/164: a pupil's own account counts only while his own sign-in is in force.
+       AND pupil_signin_open(a.person_id)
+       AND a.active
+       AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+       AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
+       AND (a.expires_at IS NULL OR a.expires_at > now())
+       AND NOT EXISTS (SELECT 1 FROM duty_suspension s
+                        WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
+       -- institution. There is no ANY_SCOPE for school: every governed row
+       -- belongs to a tenant, and one that does not state its tenant is one
+       -- nobody should reach.
+       AND (a.school_id IS NULL OR (p_school IS NOT NULL AND a.school_id = p_school))
+       -- team
+       AND (a.team_code IS NULL OR p_team = '*'::text
+            OR (p_team IS NOT NULL AND a.team_code = p_team))
+       -- single fixture (scorers, match officials)
+       AND (a.fixture_id IS NULL OR p_fixture = '00000000-0000-0000-0000-000000000000'::uuid
+            OR (p_fixture IS NOT NULL AND a.fixture_id = p_fixture))
+       -- WHO the assignment is about. An assignment naming people reaches ONLY
+       -- those people: a guardian's children, and a pupil's own record. An
+       -- assignment naming nobody is about nobody in particular and is scoped
+       -- by school and team alone, which is how a coach reaches their squad —
+       -- EXCEPT for the roles that only make sense about a person, which are
+       -- refused outright rather than widened (SUBJECT_SCOPED_ROLES).
+       --
+       -- A LIVE link is verified, started and not ended. Verification is what
+       -- turns a claimed relationship into a permission, and 'pending' is the
+       -- column default, so nothing reaches a child until somebody at the
+       -- school put their name to the link.
+       AND CASE WHEN a.role = ANY (ARRAY['guardian', 'selfaccess', 'enquiry']::text[]) THEN
+             -- A role that only means anything ABOUT SOMEBODY. It must name a
+             -- live person, and then reaches that person and rows with no
+             -- person dimension (a fixture: which is how a parent sees when
+             -- their child is playing). Name nobody live and it reaches
+             -- nothing at all — not the school, not a fixture.
+             EXISTS (SELECT 1 FROM assignment_subject g
+                      WHERE g.assignment_id = a.id
+                        AND g.verification_state = 'verified'
+                        -- db/175: a guardian's link counts once she has agreed the terms.
+                        AND (a.role <> 'guardian' OR g.consent_state = 'granted' OR (g.consent_state = 'withdrawn' AND g.consent_at IS NOT NULL) OR g.relationship IN ('self', 'enquiry'))
+                        AND g.valid_from <= sa_today()
+                        AND (g.valid_until IS NULL OR g.valid_until > sa_today())
+                        -- db/187: asked about nobody in particular, a link counts only
+                        -- through a child still at his school (no open departure).
+                        AND (p_person IS DISTINCT FROM '00000000-0000-0000-0000-000000000000'::uuid
+                             OR NOT EXISTS (SELECT 1 FROM player_departure d
+                                             WHERE d.player_id = g.player_id AND d.returned_on IS NULL
+                                               AND d.left_on <= sa_today())))
+             AND (p_person = '00000000-0000-0000-0000-000000000000'::uuid
+                  OR (p_person IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM assignment_subject g
+                         WHERE g.assignment_id = a.id AND g.player_id = p_person
+                           AND g.verification_state = 'verified'
+                           AND (a.role <> 'guardian' OR g.consent_state = 'granted' OR (g.consent_state = 'withdrawn' AND g.consent_at IS NOT NULL) OR g.relationship IN ('self', 'enquiry'))
+                           AND g.valid_from <= sa_today()
+                           AND (g.valid_until IS NULL OR g.valid_until > sa_today()))))
+           ELSE
+             -- Everyone else. Naming nobody means "about nobody in
+             -- particular", scoped by school and team, which is how a coach
+             -- reaches their squad. The NOT EXISTS counts EVERY row, live or
+             -- not: filtering it to live links would mean that revoking the
+             -- last link turns a person-scoped assignment into a school-wide
+             -- one, so revocation would WIDEN access.
+             NOT EXISTS (SELECT 1 FROM assignment_subject g WHERE g.assignment_id = a.id)
+             OR p_person = '00000000-0000-0000-0000-000000000000'::uuid
+             OR (p_person IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM assignment_subject g
+                    WHERE g.assignment_id = a.id AND g.player_id = p_person
+                      AND g.verification_state = 'verified'
+                      AND g.valid_from <= sa_today()
+                      AND (g.valid_until IS NULL OR g.valid_until > sa_today())))
+           END
+  )
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- db/171's twin: app_can() word for word bar `a.role <> 'scorer'`.
+CREATE OR REPLACE FUNCTION app_can_but_scorer(p_capability text, p_school uuid DEFAULT NULL::uuid, p_team text DEFAULT NULL::text,
+                                              p_person uuid DEFAULT NULL::uuid, p_fixture uuid DEFAULT NULL::uuid)
+RETURNS boolean AS $$
+  SELECT coalesce(NOT app_pad_scoped()
+                  OR (p_capability IN ('fixture.read', 'scoring.edit') AND p_fixture = app_pad_match()), false)
+     AND EXISTS (
+    SELECT 1
+      FROM role_assignment a
+      JOIN role_capability rc
+        ON rc.role = a.role
+       AND rc.capability = p_capability
+     WHERE a.person_id = app_user_id()
+       AND a.role <> 'scorer'
        -- db/164: a pupil's own account counts only while his own sign-in is in force.
        AND pupil_signin_open(a.person_id)
        AND a.active
@@ -972,6 +1063,7 @@ BEGIN
   FOR p IN SELECT x.oid::regprocedure::text AS f, x.prosecdef, x.provolatile, x.proconfig, x.prosrc
              FROM pg_proc x
             WHERE x.oid IN ('app_can(text,uuid,text,uuid,uuid)'::regprocedure, 'app_can_but_player(text,uuid,text,uuid,uuid)'::regprocedure,
+                            'app_can_but_scorer(text,uuid,text,uuid,uuid)'::regprocedure,
                             'app_enrolled_at(uuid)'::regprocedure,
                             'side_reach_on(text,uuid,text,uuid,date)'::regprocedure, 'my_fixture_ends(text)'::regprocedure,
                             'my_own_side_fixtures()'::regprocedure, 'my_sides(text)'::regprocedure,
@@ -1006,9 +1098,13 @@ BEGIN
      OR has_function_privilege('scrbrd_app', 'lift_driver_family_left(lift_offer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'db/187: the application may call an internal helper';
   END IF;
-  -- The twins stay twins: app_can_but_player() is app_can() bar its one line.
+  -- The twins stay twins: each is app_can() bar its one line.
   IF (SELECT replace(prosrc, E'       AND a.role <> ''player''\n', '') FROM pg_proc WHERE oid = 'app_can_but_player(text,uuid,text,uuid,uuid)'::regprocedure)
      IS DISTINCT FROM (SELECT prosrc FROM pg_proc WHERE oid = 'app_can(text,uuid,text,uuid,uuid)'::regprocedure) THEN
     RAISE EXCEPTION 'db/187: app_can_but_player() is no longer app_can() bar its `player` line';
+  END IF;
+  IF (SELECT replace(prosrc, E'       AND a.role <> ''scorer''\n', '') FROM pg_proc WHERE oid = 'app_can_but_scorer(text,uuid,text,uuid,uuid)'::regprocedure)
+     IS DISTINCT FROM (SELECT prosrc FROM pg_proc WHERE oid = 'app_can(text,uuid,text,uuid,uuid)'::regprocedure) THEN
+    RAISE EXCEPTION 'db/187: app_can_but_scorer() is no longer app_can() bar its `scorer` line';
   END IF;
 END $check$;

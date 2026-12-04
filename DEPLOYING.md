@@ -3707,7 +3707,7 @@ matches", Q2 "No, show it at once").
   for, and nothing else the school holds. The link's dates, its consents and
   db/62's rule (to his eighteenth birthday) are untouched.
 - **What.** Re-emitted, each md5-guarded against the body it replaces:
-  `app_can()` and `app_can_but_player()` (one condition in the named branch,
+  `app_can()` and its twins `app_can_but_player()` and `app_can_but_scorer()` (one condition in the named branch,
   asked only about nobody in particular), `app_enrolled_at()`; the side's
   past (`side_reach_on()`, `my_fixture_ends()`, `my_sides()`,
   `my_own_side_fixtures()`, `news_own_old_side()`, `news_plan_reach()`: a
@@ -3738,7 +3738,7 @@ To paste:
   `my_child_left_on()`, which the old schema does not have (a 42883 on the
   family's Home). Schema first. `services/api/expected-migrations.json` lists 187.
 
-Not pasted yet. Hash: `sha256 a4e08249…`.
+Not pasted yet. Hash: `sha256 6480d43e…`.
 <!-- ── end db/187 ── -->
 
 ### 5 · Cloud Run, the first time
