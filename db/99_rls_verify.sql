@@ -22925,6 +22925,18 @@ BEGIN
   RETURN v;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- A link to this boy on the same assignment as another link (one
+-- assignment, two schools' children: the shape REACH §5 item 4 names);
+-- verified. Its id. The owner's.
+CREATE OR REPLACE FUNCTION _v187_link_beside(p_link uuid, p_boy uuid) RETURNS uuid AS $$
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                  consent_state, consent_version, consent_at, created_by, valid_from)
+  SELECT g.assignment_id, p_boy, 'parent', 'verified', '88888888-0000-0000-0000-00000000000c', now(),
+         'granted', 'popia-2026-01', now() - interval '1 day', '88888888-0000-0000-0000-00000000000c', sa_today() - 30
+    FROM assignment_subject g WHERE g.id = p_link
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- Her link ends on this day, as db/62 dates it (his eighteenth birthday, or
 -- the day a man of eighteen left); or, read, the day it ends. The owner's.
 CREATE OR REPLACE FUNCTION _v187_link_ends(p_link uuid, p_on date) RETURNS void AS $$
@@ -23354,8 +23366,9 @@ BEGIN
 
   ELSIF p_case = 'twoschools' THEN
     -- (6) He moves to Westville: a new player row there, and her link to it
-    -- on her Westville assignment. Hilton is (2)-(4); Westville is a present
-    -- parent's; nothing of Hilton's reaches her through the Westville link.
+    -- on her Westville assignment and on her Hilton one. Hilton is (2)-(4);
+    -- Westville is a present parent's; nothing of Hilton's reaches her
+    -- through a link to the Westville row, on either assignment.
     z := _v187_stage('two', 13); b := (z->>'b')::uuid; g := (z->>'g')::uuid;
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_leave(b, D, 'transferred', WES, NULL, false);
@@ -23363,6 +23376,10 @@ BEGIN
     PERFORM _v187_settle();
     bw := _v187_new_school_row(b, WES, '1XI', D);
     PERFORM _v175_link(g, bw, 'granted');
+    -- And the same Westville row linked on her Hilton assignment too: a link
+    -- counts at a school only through a child of that school (his own
+    -- player.school_id), so it answers nothing for Hilton.
+    PERFORM _assert(_v187_link_beside((z->>'g_link')::uuid, bw) IS NOT NULL, '§163 (two schools): no second link');
     -- Of Hilton, nothing beyond what Westville's office reads of it (a
     -- fixture between the two schools, its entry): her Westville reach.
     j := _v187_school_rows(HIL, b, (z->>'wes')::uuid);
@@ -59404,11 +59421,13 @@ $m130$;
   -- docs/design/DEPARTED_FAMILY.md §8's fourteen proofs, on §155's stage
   -- (_v180_stage) with what _v187_stage() adds: Rohan, 13, his mother, a
   -- brother at Hilton (sibling), a second school (twoschools), his return,
-  -- his lifts, the doors that must not close, his birthday. (before) and
-  -- (others) compare every reader's rows of every table under row security,
-  -- under db/187's bodies and under the bodies it replaced (rebuilt by
-  -- taking out db/187's marked lines, and refused unless each comes back to
-  -- the md5 db/187's guard holds).
+  -- his lifts, a man of eighteen leaving while his mother drives (wheel),
+  -- the doors that must not close, his birthday. (before) and (others)
+  -- compare every reader's rows of every table under row security, under
+  -- db/187's bodies and under the bodies it replaced (rebuilt by taking out
+  -- db/187's marked blocks and lines, and refused unless each comes back to
+  -- the md5 db/187's guard holds). Every other comparison is of rows by
+  -- identity, against what anybody enrolled reads of the school.
   -- Broken by hand, each on a fresh database, went red for its own reason:
   --   app_can()'s condition always true (taken out)    → (school, 2) red
   --   the six side functions' lines taken out          → (school, 2) red
@@ -59418,6 +59437,7 @@ $m130$;
   --   the notice door (notification_named_to_me) gone  → (doors, 9) red
   --   step (11) left out of player_leave()             → (lifts, 8) red
   --   the condition asked of every person, not zeros   → (school, 3) red
+  --   the child's own school not asked (pl.school_id)  → (two schools, 6) red
   -- And db/187 itself refuses to be pasted over any of these bodies (its guard names the function).
   PERFORM _v187_case('before');
   PERFORM _v187_case('school');
