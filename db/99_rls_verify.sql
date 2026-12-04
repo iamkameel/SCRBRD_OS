@@ -22534,6 +22534,13 @@ CREATE OR REPLACE FUNCTION _v187_rest(p_school uuid, p_boy uuid, p_what text) RE
            WHERE (m.school_id = p_school OR m.away_school_id = p_school) AND NOT m.id = ANY (_v187_his_matches(p_boy))) END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- A side's fixtures, home or away, dated in these days (the owner's list).
+CREATE OR REPLACE FUNCTION _v187_dated(p_school uuid, p_team text, p_from date, p_to date) RETURNS uuid[] AS $$
+  SELECT coalesce(array_agg(m.id), '{}') FROM match m
+   WHERE ((m.school_id = p_school AND m.team_code = p_team) OR (m.away_school_id = p_school AND m.away_team_code = p_team))
+     AND sa_date(m.starts_at) BETWEEN p_from AND p_to
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- Every table under row security the application may select from, with
 -- its columns. Asked as the application.
 CREATE OR REPLACE FUNCTION _v187_tables() RETURNS TABLE (t text, cols text[]) AS $$
@@ -22564,10 +22571,10 @@ END $$ LANGUAGE plpgsql;
 -- of his sheet in match_id, fixture_id, a notice's subject or the match's
 -- own id) and the reader's own (recipient, person, driver, author, her own
 -- account); and the fixtures it is the away side of. {table: [rows]}, for
--- the tables with any. An invoker.
-CREATE OR REPLACE FUNCTION _v187_school_rows(p_school uuid, p_boy uuid, p_reader uuid) RETURNS jsonb AS $$
+-- the tables with any. p_skip: fixtures left out as his are. An invoker.
+CREATE OR REPLACE FUNCTION _v187_school_rows(p_school uuid, p_boy uuid, p_reader uuid, p_skip uuid[] DEFAULT '{}') RETURNS jsonb AS $$
 DECLARE
-  t record; v jsonb; j jsonb := '{}'; m uuid[] := _v187_his_matches(p_boy); notme text;
+  t record; v jsonb; j jsonb := '{}'; m uuid[] := _v187_his_matches(p_boy) || p_skip; notme text;
 BEGIN
   PERFORM _as(p_reader);
   FOR t IN SELECT * FROM _v187_tables() x WHERE 'school_id' = ANY (x.cols) LOOP
@@ -22599,10 +22606,11 @@ END $$ LANGUAGE plpgsql;
 -- table under row security without one, the rows about another of its boys
 -- (player_id) or hung on one of its fixtures that his sheet does not name
 -- (match_id, fixture_id). {table: [rows]}. An invoker.
-CREATE OR REPLACE FUNCTION _v187_hung_rows(p_school uuid, p_boy uuid, p_reader uuid) RETURNS jsonb AS $$
+CREATE OR REPLACE FUNCTION _v187_hung_rows(p_school uuid, p_boy uuid, p_reader uuid, p_skip uuid[] DEFAULT '{}') RETURNS jsonb AS $$
 DECLARE
   t record; v jsonb; j jsonb := '{}'; w text;
-  boys uuid[] := _v187_rest(p_school, p_boy, 'boys'); fx uuid[] := _v187_rest(p_school, p_boy, 'matches');
+  boys uuid[] := _v187_rest(p_school, p_boy, 'boys');
+  fx uuid[] := ARRAY(SELECT x FROM unnest(_v187_rest(p_school, p_boy, 'matches')) x WHERE NOT x = ANY (p_skip));
 BEGIN
   PERFORM _as(p_reader);
   FOR t IN SELECT * FROM _v187_tables() x
@@ -22762,10 +22770,11 @@ CREATE OR REPLACE FUNCTION _v187_concern(p_ref text) RETURNS uuid AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- An offer, as the owner makes one: the driver, his declaration, the fixture,
--- the leg. Its id.
+-- the leg; met an hour before it starts, on its own day. Its id.
 CREATE OR REPLACE FUNCTION _v187_offer(p_driver uuid, p_decl uuid, p_match uuid, p_leg text) RETURNS uuid AS $$
   INSERT INTO lift_offer (school_id, match_id, team_code, leg, driver_id, declaration_id, seats, meet_kind, meet_at, fixture_starts_at)
-  SELECT m.school_id, m.id, m.team_code, p_leg, p_driver, p_decl, 3, 'school', m.starts_at - interval '60 minutes', m.starts_at
+  SELECT m.school_id, m.id, m.team_code, p_leg, p_driver, p_decl, 3, 'school',
+         greatest(m.starts_at - interval '60 minutes', sa_date(m.starts_at)::timestamp AT TIME ZONE 'Africa/Johannesburg'), m.starts_at
     FROM match m WHERE m.id = p_match
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -22812,10 +22821,12 @@ CREATE OR REPLACE FUNCTION _v187_declare(p_driver uuid) RETURNS uuid AS $$
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- A fixture of a side today, begun half an hour ago; its id. The owner's.
+-- A fixture of a side today, begun half an hour ago (or at midnight, if
+-- that is later: it is today's whatever the hour); its id. The owner's.
 CREATE OR REPLACE FUNCTION _v187_today(p_team text, p_tag text) RETURNS uuid AS $$
   INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status)
-  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'V187 ' || p_tag || ' today XI', now() - interval '30 minutes', 'T20', 20, 'scheduled')
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'V187 ' || p_tag || ' today XI',
+          greatest(now() - interval '30 minutes', sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg'), 'T20', 20, 'scheduled')
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -23401,26 +23412,37 @@ BEGIN
 
   ELSIF p_case = 'return' THEN
     -- (7) He comes back: her reach is a present parent's again, row for row
-    -- (every row of the school she read before, the same fixtures and balls),
+    -- (every row of the school she read before, the same fixtures and balls;
+    -- but his side's fixtures of the days he was away, dated as db/117 dates),
     -- and she may declare as a driver again; her cancelled offer and
     -- withdrawn declaration stay as they are.
+    -- His side's fixture yesterday, while he was away: dated, so not his
+    -- family's after the return either (db/117: on the side that day); the
+    -- comparison leaves out every fixture of his side in his absence.
     z := _v187_stage('back', 13); b := (z->>'b')::uuid; g := (z->>'g')::uuid;
-    m0 := _v187_school_rows(HIL, b, g);
-    w0 := _v187_hung_rows(HIL, b, g);
+    v := _v180_fixture('U15A', sa_today() - 1, 'v187back away');
+    PERFORM _as(g);
+    PERFORM _assert(EXISTS (SELECT 1 FROM match m WHERE m.id = v), '§163 (return): before, she does not read his side''s fixture of yesterday');
+    PERFORM set_config('app.user_id', '', true);
+    m0 := _v187_school_rows(HIL, b, g, _v187_dated(HIL, 'U15A', D, sa_today() - 1));
+    w0 := _v187_hung_rows(HIL, b, g, _v187_dated(HIL, 'U15A', D, sa_today() - 1));
     fx0 := _v187_fixtures(z, g); bl0 := _v187_balls(z, g);
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, NULL, false);
     PERFORM _v187_settle();
-    PERFORM _assert(_v187_beyond(m0, _v187_school_rows(HIL, b, g)) ?& ARRAY['news_post', 'training_session'],
+    PERFORM _assert(_v187_beyond(m0, _v187_school_rows(HIL, b, g, _v187_dated(HIL, 'U15A', D, sa_today() - 1))) ?& ARRAY['news_post', 'training_session'],
       '§163 (return): the leaving did not narrow her reach');
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_return(b, sa_today(), 'U15A');
     PERFORM _assert(r.ok, format('§163 (return): the return answers %s %s', r.reason, r.detail));
     PERFORM _v187_settle();
-    m1 := _v187_school_rows(HIL, b, g);
-    PERFORM _assert(_v187_beyond(m0, m1) = '{}'::jsonb AND _v187_beyond(w0, _v187_hung_rows(HIL, b, g)) = '{}'::jsonb,
-      format('§163 (return, 7): rows she read before and not after the return: %s / %s',
-             _v187_beyond(m0, m1), _v187_beyond(w0, _v187_hung_rows(HIL, b, g))));
+    m1 := _v187_school_rows(HIL, b, g, _v187_dated(HIL, 'U15A', D, sa_today() - 1));
+    w1 := _v187_hung_rows(HIL, b, g, _v187_dated(HIL, 'U15A', D, sa_today() - 1));
+    PERFORM _assert(_v187_beyond(m0, m1) = '{}'::jsonb AND _v187_beyond(w0, w1) = '{}'::jsonb,
+      format('§163 (return, 7): rows she read before and not after the return: %s / %s', _v187_beyond(m0, m1), _v187_beyond(w0, w1)));
+    PERFORM _as(g);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM match m WHERE m.id = v), '§163 (return, 7): she reads his side''s fixture of a day he was away');
+    PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(_v187_fixtures(z, g) = fx0 AND _v187_balls(z, g) = bl0,
       format('§163 (return, 7): fixtures %s and balls %s were %s and %s', _v187_fixtures(z, g), _v187_balls(z, g), fx0, bl0));
     PERFORM _as(g);
