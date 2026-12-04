@@ -3639,6 +3639,61 @@ To paste:
 Not pasted yet. Hash: `sha256 952fc170…`.
 <!-- ── end db/185 ── -->
 
+<!-- ── db/186: career reads ask the free-hit question in the statement ── -->
+#### Career reads ask the free-hit question in the statement (db/186)
+
+`db/186_career_speed.sql` (branch claude/wip-career-speed-1204, on top of
+db/185's branch). A speed fix with no change to who reads what.
+
+- **Why.** On the demo (4 Dec 2026) `GET /api/read/career` took 10 s for the
+  director of sport, `career_by_season` 11 s and `dismissal_breakdown` 4 s; a
+  profile (Journey), the pupil's Passport and Stats fire several at once and
+  passed the app's read limit ("Couldn't load the career figures"). About 80%
+  of each was `ball_on_free_hit()` (db/121), which `ball_wicket_stands()`
+  asks for every wicket the bowler can take: each call is a separate run of
+  `ball_event_live` for that innings, which asks db/152's pin and the
+  reader's right to the match all over again, about 300 times a view.
+- **What.** A new invoker view `ball_event_career_free_hit`
+  (`ball_event_career` plus `after_no_ball`, the function's own subquery
+  word for word, run inside the statement) and a new invoker function
+  `ball_wicket_stands_after()` (`ball_wicket_stands()` reading that column).
+  Thirteen career views re-created (CREATE OR REPLACE) to use them: Postgres'
+  own deparse of each view with two substitutions and nothing else, which
+  the file checks before it commits. Same columns, still security_invoker,
+  owners and grants kept; the new view and function are the application's
+  alone. `ball_on_free_hit()`, `ball_wicket_stands()`, `ball_event_live` and
+  its pin (db/152) are unchanged.
+- **Measured locally** at the demo's size (396 players, 49 fixtures, 20 with
+  balls), as the Westville director: `career` 4.8 s → 1.2 s,
+  `career_by_season` 4.9 s → 1.2 s, `dismissal_breakdown` 1.8 s → 0.3 s,
+  `milestones` 5.0 s → 1.5 s; the same rows. One boy's reads
+  (`innings_by_season`, `recognition`, `personal_bests`) unchanged.
+
+Its proof is db/99 §162: the thirteen views against themselves as they stood
+before db/186 (rebuilt by undoing its substitutions, and refused unless each
+comes out exactly as the view it replaced), every row, for the first holder
+of every live role; and for every wicket each reader reads, the new
+free-hit answer against `ball_on_free_hit()` and `ball_wicket_stands()`. The
+API walks summary, statsmagic, bests, season, passport and dismissals, and
+the browser walks awards, dismissals, seasons, compare and passport-union,
+pass on it.
+
+To paste:
+
+- **After db/152 and db/121** (the guard refuses without them). It does not
+  depend on db/184 or db/185; the lead sets the order.
+- **As the schema owner, in one transaction**; it takes each view's lock for
+  a moment. Safe at any time, match day included. It can be pasted again.
+- **Postgres 17:** the guard compares each view's deparse (whitespace
+  normalised) with the hashes taken on 16, as db/152 does. If the demo's 17
+  deparses a view differently, the paste refuses and names the view; nothing
+  is applied.
+- **Before or after the API**: no route changes.
+  `services/api/expected-migrations.json` lists 186.
+
+Not pasted yet. Hash: `sha256 8b059cdd…`.
+<!-- ── end db/186 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
