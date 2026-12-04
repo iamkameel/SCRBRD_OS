@@ -385,6 +385,9 @@ section that is empty collapses to one grey line so the first red thing is at th
    the control log.
 6. **Features.** Flags by kind with default, locked, reason and the count of schools granted.
 7. **The control log**, newest first, filterable by school and kind.
+   *Built 4 Dec 2026 (#446, merge b63f650d):* the Overview shows the log newest first, paged, read
+   under RLS through `GET /api/platform/control-log`; roles and school names only, no person's name.
+   Frozen now (1) and Clocks running (2) are not built.
 
 Never on it: a child's name, a concern or its count, a reason a school gave for a hide (that is the
 school's), the content of any record. The home renders no child's data, but it is complex frontend code
