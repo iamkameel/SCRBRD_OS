@@ -22229,25 +22229,89 @@ BEGIN
   EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), ''[]''::jsonb) FROM %I t', p_view) INTO j;
   RETURN j;
 END $$ LANGUAGE plpgsql STABLE;
--- The six readers, each the first live holder of his role (the seed's own
--- accounts first, then by id) not already taken: a director of sport, a
--- coach, a pupil (his own figures), a parent (his child's), a spectator and
--- a scout (else a union selector); with each role he holds, as the owner
--- reads them.
-CREATE OR REPLACE FUNCTION _v186_people() RETURNS TABLE (person uuid, roles text[]) AS $$
-DECLARE
-  k text; who uuid; got uuid[] := '{}';
+-- The first live holder of one of the roles k names ('scout|unionselector':
+-- a scout, else a union selector) not already in p_got: for a spectator, the
+-- one given first if he holds it; then the seed's own accounts, then by id.
+CREATE OR REPLACE FUNCTION _v186_pick(k text, p_got uuid[], p_spectator uuid) RETURNS uuid AS $$
+  SELECT a.person_id FROM role_assignment a
+   WHERE a.active AND a.role = ANY (string_to_array(k, '|')) AND NOT a.person_id = ANY (p_got)
+   ORDER BY (k = 'spectator' AND a.person_id IS DISTINCT FROM p_spectator),
+            array_position(string_to_array(k, '|'), a.role),
+            (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id
+   LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The four readers taken before the spectator: a director of sport, a coach,
+-- a pupil (his own figures) and a parent (his child's).
+CREATE OR REPLACE FUNCTION _v186_taken() RETURNS uuid[] AS $$
+DECLARE k text; who uuid; got uuid[] := '{}';
 BEGIN
-  FOREACH k IN ARRAY ARRAY['directorofsport', 'coach', 'selfaccess', 'guardian', 'spectator', 'scout|unionselector'] LOOP
-    SELECT a.person_id INTO who FROM role_assignment a
-     WHERE a.active AND a.role = ANY (string_to_array(k, '|')) AND NOT a.person_id = ANY (got)
-     -- A spectator at a school whose matches carry balls, so his comparison
-     -- is not empty: on a full seed the first spectator read none (CI, 4 Dec).
-     ORDER BY (k = 'spectator' AND NOT EXISTS (SELECT 1 FROM ball_event b JOIN match m ON m.id = b.match_id
-                                                WHERE m.school_id = a.school_id OR m.away_school_id = a.school_id)),
-              array_position(string_to_array(k, '|'), a.role),
-              (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id
-     LIMIT 1;
+  FOREACH k IN ARRAY ARRAY['directorofsport', 'coach', 'selfaccess', 'guardian'] LOOP
+    who := _v186_pick(k, got, NULL);
+    IF who IS NOT NULL THEN got := got || who; END IF;
+  END LOOP;
+  RETURN got;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The spectators who may stand for the role, as the owner reads them, the
+-- likeliest to read a ball first, at most 25, none of the four taken before.
+-- What opens a ball to a spectator is ball_event_read's fixture.read
+-- (app_can()): a live spectator assignment (active, in its dates, not
+-- suspended, naming nobody) at the match's school, or its away school, for
+-- every side or the match's own, on an account whose sign-in is open
+-- (pupil_signin_open(), db/169's gate in app_can()). By §162 the seed's
+-- spectator@ is not one: §148 gave him `player` with no boy, which closes him,
+-- so he read no ball (the 4 Dec proof). So, first: the gate open, an
+-- assignment of that kind for every side, and his school's matches carrying
+-- balls; then an account that is a spectator and nothing else (so it is the
+-- spectator's reach that (cover) sees); then the seed's own, then by id.
+CREATE OR REPLACE FUNCTION _v186_spectators() RETURNS uuid[] AS $$
+  WITH c AS (
+    SELECT a.person_id,
+           bool_or((a.valid_from IS NULL OR a.valid_from <= current_date)
+                   AND (a.valid_until IS NULL OR a.valid_until > current_date)
+                   AND (a.expires_at IS NULL OR a.expires_at > now())
+                   AND a.fixture_id IS NULL AND a.team_code IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
+                   AND NOT EXISTS (SELECT 1 FROM assignment_subject g WHERE g.assignment_id = a.id)
+                   AND EXISTS (SELECT 1 FROM ball_event b JOIN match m ON m.id = b.match_id
+                                WHERE m.school_id = a.school_id OR m.away_school_id = a.school_id))
+             AS likely
+      FROM role_assignment a
+     WHERE a.active AND a.role = 'spectator' AND NOT a.person_id = ANY (_v186_taken())
+     GROUP BY a.person_id),
+  o AS (
+    SELECT c.person_id,
+           row_number() OVER (ORDER BY NOT (c.likely AND pupil_signin_open(c.person_id)),
+                                       EXISTS (SELECT 1 FROM role_assignment r
+                                                WHERE r.person_id = c.person_id AND r.active AND r.role <> 'spectator'),
+                                       (c.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), c.person_id) AS n
+      FROM c)
+  SELECT coalesce(array_agg(o.person_id ORDER BY o.n), '{}') FROM o WHERE o.n <= 25
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The first of them who, signed in as himself, reads a ball of the career
+-- log, as (cover) asks it of him; NULL if none of them does (and _v186_people()
+-- then takes the first live spectator, and (cover) fails on him).
+CREATE OR REPLACE FUNCTION _v186_spectator() RETURNS uuid AS $$
+DECLARE who uuid;
+BEGIN
+  FOREACH who IN ARRAY _v186_spectators() LOOP
+    PERFORM _as(who);
+    IF EXISTS (SELECT 1 FROM ball_event_career) THEN
+      PERFORM set_config('app.user_id', '', true);
+      RETURN who;
+    END IF;
+  END LOOP;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN NULL;
+END $$ LANGUAGE plpgsql;
+-- The six readers: the four taken first, a spectator (p_spectator,
+-- _v186_spectator()'s, unless he is one of the four) and a scout (else a
+-- union selector), each with each role he holds, as the owner reads them.
+CREATE OR REPLACE FUNCTION _v186_people(p_spectator uuid) RETURNS TABLE (person uuid, roles text[]) AS $$
+DECLARE
+  k text; who uuid; got uuid[] := _v186_taken();
+BEGIN
+  FOREACH k IN ARRAY ARRAY['spectator', 'scout|unionselector'] LOOP
+    who := _v186_pick(k, got, p_spectator);
     IF who IS NOT NULL THEN got := got || who; END IF;
   END LOOP;
   RETURN QUERY SELECT a.person_id, array_agg(DISTINCT a.role ORDER BY a.role)
@@ -22290,7 +22354,7 @@ DECLARE
                               'player_bowling_by_season', 'player_dismissals', 'player_dismissals_by_season',
                               'player_dismissal_breakdown', 'player_wicket_breakdown', 'player_innings'];
 BEGIN
-  FOR r IN SELECT * FROM _v186_people() LOOP
+  FOR r IN SELECT * FROM _v186_people(_v186_spectator()) LOOP
     PERFORM _as(r.person);
     readers := readers + 1;
     n := _v186_ball_misses();
