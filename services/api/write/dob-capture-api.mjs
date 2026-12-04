@@ -37,7 +37,7 @@
  * the date. The office is not counted: it reads the ID number on file.
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
-import { resolveBirthDate, BORN_REFUSED_BY_DB } from "@scrbrd/policy/date-of-birth";
+import { resolveBirthDate, BORN_REFUSED_BY_DB, BORN_SEEN } from "@scrbrd/policy/date-of-birth";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -76,6 +76,25 @@ export const linkRow = (r) => ({
   linkId: r.link_id, guardianName: r.guardian_name ?? null,
   endsOn: r.ends_on ?? null, why: r.why, oldOfAgeOn: r.old_of_age_on ?? null, ofAgeOn: r.of_age_on ?? null,
   correctedAt: r.corrected_at ?? null,
+});
+
+/**
+ * born_followups()'s columns (db/188), the days as the database writes them.
+ */
+const FOLLOWUP_COLS = `f.item_id, f.player_id, f.full_name, f.team_code, f.what, f.thing_id,
+                       to_char(f.before_on, 'YYYY-MM-DD') as before_on, to_char(f.after_on, 'YYYY-MM-DD') as after_on,
+                       f.guardian_name, f.fixture, to_char(f.fixture_on, 'YYYY-MM-DD') as fixture_on,
+                       to_char(f.was, 'YYYY-MM-DD') as was, to_char(f.became, 'YYYY-MM-DD') as became, f.changed_at`;
+
+/**
+ * One row of born_followups() (db/188), the office's "After a correction".
+ * @param {any} r
+ */
+export const followupRow = (r) => ({
+  itemId: r.item_id, playerId: r.player_id, fullName: r.full_name, teamCode: r.team_code ?? null,
+  what: r.what, thingId: r.thing_id, beforeOn: r.before_on ?? null, afterOn: r.after_on ?? null,
+  guardianName: r.guardian_name ?? null, fixture: r.fixture ?? null, fixtureOn: r.fixture_on ?? null,
+  was: r.was ?? null, became: r.became ?? null, changedAt: r.changed_at ?? null,
 });
 
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */
@@ -149,10 +168,11 @@ export function dobCaptureRoutes({ pool, secret }) {
       }
     },
 
-    // POST /api/players/:id/date-of-birth/correction { born, reason }
+    // POST /api/players/:id/date-of-birth/correction { born, reason, seen? }
     // The office changes a date already on record (or fills one). The format
     // and the age band are resolveBirthDate()'s, as at every door; who may,
-    // and the ID number on file, are the database's (player_born_correct()).
+    // the ID number on file, and whether what was seen is asked (db/188,
+    // seen_required), are the database's (player_born_correct()).
     correct: async (req, res) => {
       try {
         const id = String(req.params.id ?? "");
@@ -168,20 +188,28 @@ export function dobCaptureRoutes({ pool, secret }) {
         const typed = typeof b.reason === "string" ? b.reason.trim() : "";
         const why = /[\p{L}\p{N}]/u.test(typed) ? typed : null;
         if (why && why.length > 200) throw err("reason_too_long");
+        // What the office saw (db/188, Q5): one of three, or nothing; the
+        // door decides whether it is asked.
+        const seen = typeof b.seen === "string" && b.seen.trim() ? b.seen.trim() : null;
+        if (seen && !Object.hasOwn(BORN_SEEN, seen)) throw err("seen_unknown");
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
           const { rows } = await client.query(
             `select ok, reason, to_char(was, 'YYYY-MM-DD') as was, to_char(born, 'YYYY-MM-DD') as born
-               from player_born_correct($1::uuid, $2::date, $3::text)`, [id, dob.born, why]);
+               from player_born_correct($1::uuid, $2::date, $3::text, $4::text)`, [id, dob.born, why, seen]);
           const r = rows[0];
-          // db/176 (the re-dating design §3.2, Q4; Kameel, 25 Nov 2026): the
-          // guardian links whose end date the old date set, listed for the
-          // office to act on, in the same transaction as the change. Nothing
-          // about them is changed here.
+          // db/188 (the re-dating design §3.2, §4.1): what followed, in the
+          // same transaction as the change: an end made earlier has moved,
+          // one made later waits for the office; a sheet he is too old for
+          // has lost him. The links as db/176 listed them, and every item.
           if (r?.ok && r.reason !== "unchanged") {
             const links = (await client.query(
               `select ${LINK_COLS} from player_masked p cross join lateral born_links_to_review(p.school_id, p.id) l where p.id = $1::uuid`,
               [id])).rows;
-            return { ...r, links: links.map(linkRow) };
+            const followups = (await client.query(
+              `select ${FOLLOWUP_COLS} from player_masked p cross join lateral born_followups(p.school_id, p.id) f where p.id = $1::uuid`,
+              [id])).rows;
+            const [pl] = (await client.query(`select school_id from player_masked where id = $1::uuid`, [id])).rows;
+            return { ...r, schoolId: pl?.school_id ?? null, links: links.map(linkRow), followups: followups.map(followupRow) };
           }
           return r;
         });
@@ -189,7 +217,8 @@ export function dobCaptureRoutes({ pool, secret }) {
           const reason = out?.reason || "refused";
           throw err(reason, reason === "not_permitted" ? 403 : 422);
         }
-        res.json({ id, born: out.born, was: out.was, unchanged: out.reason === "unchanged", links: out.links ?? [] });
+        res.json({ id, born: out.born, was: out.was, unchanged: out.reason === "unchanged", schoolId: out.schoolId ?? null,
+                   links: out.links ?? [], followups: out.followups ?? [] });
       } catch (/** @type {any} */ e) {
         const named = bornRefusal(e);
         if (named) return res.status(named.status).json({ error: named.error });
@@ -240,6 +269,71 @@ export function dobCaptureRoutes({ pool, secret }) {
         });
         if (!out) throw err("not_permitted", 403);
         res.json({ rows: out });
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // GET /api/schools/:id/date-of-birth/followups[?player=]
+    // db/188 (the re-dating design §4.1, §5.1): "After a correction", every
+    // open item at the school, a link first: its one next act. The school's
+    // office alone; anyone else is refused.
+    followups: async (req, res) => {
+      try {
+        const school = String(req.params.id ?? "");
+        if (!UUID.test(school)) throw err("not_found", 404);
+        const player = typeof req.query?.player === "string" && UUID.test(req.query.player) ? req.query.player : null;
+        const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          const [o] = (await client.query(`select player_born_office($1::uuid) as office`, [school])).rows;
+          if (o?.office !== true) return null;
+          const { rows } = await client.query(`select ${FOLLOWUP_COLS} from born_followups($1::uuid, $2::uuid) f`, [school, player]);
+          return rows.map(followupRow);
+        });
+        if (!out) throw err("not_permitted", 403);
+        res.json({ rows: out });
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // POST /api/date-of-birth/followups/:item/reopen
+    // The office's tap (db/188, the re-dating design §3.2, Q4): a link the
+    // corrected date gives more time, reopened to what db/62's rule gives.
+    reopen: async (req, res) => {
+      try {
+        const item = String(req.params.id ?? "");
+        if (!UUID.test(item)) throw err("not_found", 404);
+        const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select ok, reason, to_char(ends_on, 'YYYY-MM-DD') as ends_on from born_link_reopen($1::uuid)`, [item])).rows[0]);
+        if (!r?.ok) {
+          const reason = r?.reason || "refused";
+          throw err(reason, reason === "not_permitted" || reason === "own_child" ? 403 : 422);
+        }
+        res.json({ itemId: item, reopened: true, endsOn: r.ends_on ?? null });
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // POST /api/date-of-birth/followups/:item/settle { how: "left_ended" | "seen", reason? }
+    // "Leave it ended", with a reason, or "Seen" (db/188).
+    settle: async (req, res) => {
+      try {
+        const item = String(req.params.id ?? "");
+        if (!UUID.test(item)) throw err("not_found", 404);
+        const b = req.body || {};
+        const how = typeof b.how === "string" ? b.how : "";
+        const reason = typeof b.reason === "string" ? b.reason : null;
+        const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select ok, reason from born_item_settle($1::uuid, $2::text, $3::text)`, [item, how, reason])).rows[0]);
+        if (!r?.ok) {
+          const why = r?.reason || "refused";
+          throw err(why, why === "not_permitted" || why === "own_child" ? 403 : 422);
+        }
+        res.json({ itemId: item, settled: how });
       } catch (/** @type {any} */ e) {
         const status = e.code === "42501" ? 403 : (e.status || 500);
         res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });

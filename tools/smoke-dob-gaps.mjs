@@ -19,6 +19,10 @@
  *      refused at capture; correcting a recorded date is the office's alone,
  *      through POST …/date-of-birth/correction; every change is read back
  *      through GET …/date-of-birth/changes, by the office only
+ *   6. db/188: a correction that makes him 18 within 60 days names what was
+ *      seen; an end the correction makes earlier moves at once; one it makes
+ *      later waits on the office's list, "After a correction", for its tap
+ *      (reopen) or "Leave it ended"; "Seen" for the rest; the office's alone
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-dob-gaps.mjs
@@ -340,7 +344,14 @@ try {
                                                          consent_state, consent_version, consent_at, created_by, valid_from)
                          values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now(), $3, current_date - 30) returning id`,
                         [asg, LEFT.id, REGISTRAR]))[0].id;
-  await q(`select guardian_links_close_on_leaving($1, current_date - 10)`, [LEFT.id]);
+  // He left: his membership closes, and db/62 dates his parent's link (as a
+  // leaving does; db/188's after-step reads db/62's rule, which asks).
+  const leave = async (boy, days) => {
+    await q(`update team_membership set joined_on = least(joined_on, sa_today() - $2::int - 30), left_on = sa_today() - $2::int
+              where player_id = $1 and left_on is null`, [boy, days]);
+    await q(`select guardian_links_close_on_leaving($1, sa_today() - $2::int)`, [boy, days]);
+  };
+  await leave(LEFT.id, 10);
   const endsOn = (await q(`select to_char(valid_until, 'YYYY-MM-DD') d from assignment_subject where id = $1`, [link]))[0].d;
   ok("the fixture: his parent's link ends on his 18th birthday", endsOn === majorityOf(LEFT.born), `${endsOn} / ${LEFT.born}`);
   const older = `${Number(LEFT.born.slice(0, 4)) - 1}${LEFT.born.slice(4)}`;
@@ -350,7 +361,13 @@ try {
      redated.status === 200 && said.length === 1 && said[0].linkId === link && said[0].why === "eighteenth_birthday"
        && said[0].endsOn === endsOn && said[0].oldOfAgeOn === endsOn && said[0].ofAgeOn === majorityOf(older)
        && said[0].guardianName === "Fake Leaver Mum", JSON.stringify(redated.body));
-  ok("...and leaves the link as it was", (await q(`select to_char(valid_until, 'YYYY-MM-DD') d from assignment_subject where id = $1`, [link]))[0].d === endsOn);
+  // db/188 (§3.2, §9 Q1): an end the correction makes earlier moves with it, at once.
+  ok("...and moves its end to his corrected 18th birthday at once (db/188)",
+     (await q(`select to_char(valid_until, 'YYYY-MM-DD') d from assignment_subject where id = $1`, [link]))[0].d === majorityOf(older));
+  ok("...and answers what followed: the moved link, with both its ends",
+     (redated.body?.followups ?? []).length === 1 && redated.body.followups[0].what === "link_moved"
+       && redated.body.followups[0].thingId === link && redated.body.followups[0].beforeOn === endsOn
+       && redated.body.followups[0].afterOn === majorityOf(older) && redated.body.schoolId === HIL, JSON.stringify(redated.body?.followups));
   const linksOf = async (token) => api(`/api/schools/${HIL}/date-of-birth/links`, { token });
   const listedLinks = await linksOf(registrar);
   ok("the school's list holds it for the office", listedLinks.status === 200
@@ -358,6 +375,68 @@ try {
   for (const [who, token] of [["the director of sport", director], ["the principal", principal], ["a coach", coach], ["another school's office", wesOffice]]) {
     ok(`${who} may not read the list`, (await linksOf(token)).status === 403);
   }
+
+  // ── db/188: what was seen, and "After a correction" ──────────────────
+  group("db/188: what was seen, and what followed a correction");
+  const followupsOf = async (token, player) =>
+    api(`/api/schools/${HIL}/date-of-birth/followups${player ? `?player=${player}` : ""}`, { token });
+  const settle = (item, token, body) => api(`/api/date-of-birth/followups/${item}/settle`, { method: "POST", token, body });
+  const reopen = (item, token) => api(`/api/date-of-birth/followups/${item}/reopen`, { method: "POST", token, body: {} });
+  const followed = (await followupsOf(registrar, LEFT.id)).body?.rows ?? [];
+  ok("the office's list holds the moved link", followed.length === 1 && followed[0].what === "link_moved" && followed[0].guardianName === "Fake Leaver Mum",
+     JSON.stringify(followed));
+  for (const [who, token] of [["the director of sport", director], ["the principal", principal], ["a coach", coach], ["another school's office", wesOffice]]) {
+    ok(`${who} may not read "After a correction"`, (await followupsOf(token)).status === 403);
+    const r = await settle(followed[0]?.itemId, token, { how: "seen" });
+    ok(`...nor settle a row of it`, r.status === 403 && r.body?.error === "not_permitted", JSON.stringify(r.body));
+  }
+  const seenIt = await settle(followed[0]?.itemId, registrar, { how: "seen" });
+  ok("the office marks it seen, and it leaves the list", seenIt.status === 200
+     && ((await followupsOf(registrar, LEFT.id)).body?.rows ?? []).length === 0, JSON.stringify(seenIt.body));
+
+  // A boy of sixteen and a half, corrected to eighteen: the tick is asked.
+  const TEEN = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+                         values ($1, 'U16A', 'Fake Teen Oneeighteight', 188, 'batter', (sa_today() - interval '16 years 6 months')::date)
+                         returning id`, [HIL]))[0].id;
+  const eighteen = (await q(`select to_char(sa_today() - interval '18 years 6 months', 'YYYY-MM-DD') d`))[0].d;
+  const noTick = await correct(TEEN, registrar, { born: eighteen, reason: WHY });
+  ok("a correction that makes him 18 asks what was seen", noTick.status === 422 && noTick.body?.error === "seen_required", JSON.stringify(noTick.body));
+  const oddTick = await correct(TEEN, registrar, { born: eighteen, reason: WHY, seen: "a selfie" });
+  ok("...and refuses anything but the three", oddTick.status === 422 && oddTick.body?.error === "seen_unknown", JSON.stringify(oddTick.body));
+  const ticked = await correct(TEEN, registrar, { born: eighteen, reason: WHY, seen: "birth_certificate" });
+  ok("...and takes it with the tick, recorded with the change", ticked.status === 200
+     && (await q(`select seen from player_born_change where player_id = $1 and how = 'correction'`, [TEEN]))[0]?.seen === "birth_certificate",
+     JSON.stringify(ticked.body));
+
+  // An adult who left school ten days ago, his mother's link ended that day,
+  // corrected to sixteen and a half: the link waits for the office's tap.
+  const ADULT = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+                          values ($1, 'U16A', 'Fake Adult Oneeighteight', 188, 'batter', (sa_today() - interval '18 years 6 months')::date)
+                          returning id`, [HIL]))[0].id;
+  const adultLink = (await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                                              consent_state, consent_version, consent_at, created_by, valid_from)
+                              values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now(), $3, sa_today() - 900) returning id`,
+                             [asg, ADULT, REGISTRAR]))[0].id;
+  await leave(ADULT, 10);
+  const sixteen = (await q(`select to_char(sa_today() - interval '16 years 6 months', 'YYYY-MM-DD') d`))[0].d;
+  const younger = await correct(ADULT, registrar, { born: sixteen, reason: WHY });
+  const waits = (younger.body?.followups ?? [])[0];
+  ok("corrected younger, his mother's ended link waits for the tap, not moved",
+     younger.status === 200 && waits?.what === "link_to_reopen" && waits?.thingId === adultLink && waits?.afterOn === majorityOf(sixteen)
+       && (await q(`select valid_until < sa_today() as ended from assignment_subject where id = $1`, [adultLink]))[0].ended,
+     JSON.stringify(younger.body?.followups));
+  const justSeen = await settle(waits?.itemId, registrar, { how: "seen" });
+  ok("...\"Seen\" is not an answer to it", justSeen.status === 422 && justSeen.body?.error === "act_required", JSON.stringify(justSeen.body));
+  const tooShort = await settle(waits?.itemId, registrar, { how: "left_ended", reason: "short" });
+  ok("...nor \"Leave it ended\" without a reason", tooShort.status === 422 && tooShort.body?.error === "reason_required", JSON.stringify(tooShort.body));
+  ok("...nor anyone's tap but the office's", (await reopen(waits?.itemId, coach)).status === 403 && (await reopen(waits?.itemId, director)).status === 403);
+  const tapped = await reopen(waits?.itemId, registrar);
+  ok("the office's tap reopens it to his corrected 18th birthday", tapped.status === 200 && tapped.body?.endsOn === majorityOf(sixteen)
+     && (await q(`select to_char(valid_until, 'YYYY-MM-DD') d, consent_state c from assignment_subject where id = $1`, [adultLink]))[0].d === majorityOf(sixteen),
+     JSON.stringify(tapped.body));
+  const twiceTapped = await reopen(waits?.itemId, registrar);
+  ok("...once", twiceTapped.status === 403 && twiceTapped.body?.error === "not_permitted", JSON.stringify(twiceTapped.body));
+  ok("...and it leaves the list", !((await followupsOf(registrar)).body?.rows ?? []).some((r) => r.itemId === waits?.itemId));
 
   // B Khumalo now carries 1104075800085: only its own date may stand.
   const offId = await correct(P_U13, registrar, { born: "2011-04-08", reason: WHY });

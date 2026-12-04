@@ -305,6 +305,51 @@ try {
     ok("...and the boy goes in on it", (await boysNamed()).length === 4, (await boysNamed()).map((r) => r.full_name).join());
   }
 
+  // db/188: "After a correction" beside it. Two boys who left school ten
+  // days ago as adults, each mother's link ended that day; the owner's write
+  // re-dates them sixteen and a half (the same after-step as the office's),
+  // so each link waits for the office's tap.
+  const [{ office_school: OFFICE_SCHOOL }] = await q(`select school_id as office_school from app_user where email = $1`, [OFFICE]);
+  const ADULTS_LEFT = [];
+  for (const tag of ["One", "Two"]) {
+    const [{ id: boy }] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+                                   values ($1, 'U16A', $2, 188, 'batter', (sa_today() - interval '18 years 6 months')::date) returning id`,
+                                  [OFFICE_SCHOOL, `Walktest Redate ${tag} ${RUN}`]);
+    const [{ id: mum }] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, $3, 'guardian') returning id`,
+                                  [OFFICE_SCHOOL, `walk.redate.${tag.toLowerCase()}.${RUN.toLowerCase()}@example.invalid`, `Walktest Mother ${tag}`]);
+    const [{ id: asg }] = await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 900) returning id`,
+                                  [mum, OFFICE_SCHOOL]);
+    await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_at, consent_state, consent_version, consent_at, valid_from)
+             values ($1, $2, 'parent', 'verified', now(), 'granted', 'popia-2026-01', now(), sa_today() - 900)`, [asg, boy]);
+    await q(`update team_membership set joined_on = least(joined_on, sa_today() - 40), left_on = sa_today() - 10 where player_id = $1 and left_on is null`, [boy]);
+    await q(`select guardian_links_close_on_leaving($1, sa_today() - 10)`, [boy]);
+    await q(`update player set born = (sa_today() - interval '16 years 6 months')::date where id = $1`, [boy]);
+    ADULTS_LEFT.push(boy);
+  }
+  await toImport(off.page);
+  await tid(off.page, "after-correction-row").first().waitFor({ timeout: 10000 }).catch(() => {});
+  const acRows = await off.page.locator('[data-testid="after-correction-row"][data-what="link_to_reopen"]').count();
+  ok("the office's After a correction lists each link that waits for its tap (db/188)", acRows >= 2, String(acRows));
+  ok("...in words naming the mother and the boy, never his date of birth",
+     /Walktest Mother One's link to Walktest Redate One .* ended on .*By the corrected date it should be open/.test(await tid(off.page, "after-correction").innerText().catch(() => ""))
+     && !/born /.test(await tid(off.page, "after-correction").innerText().catch(() => "")));
+  const acFloors = await floors(off.page, '[data-testid="after-correction"]');
+  ok("...on the 12px and 44px floors at 1366", acFloors.small.length === 0 && acFloors.taps.length === 0, acFloors.small.concat(acFloors.taps).join(" | "));
+  const firstWaiting = off.page.locator('[data-testid="after-correction-row"]', { hasText: "Walktest Mother One" });
+  await firstWaiting.getByTestId("after-correction-leave").click();
+  ok("Leave it ended asks a reason first", await firstWaiting.getByTestId("after-correction-leave-save").isDisabled());
+  await firstWaiting.getByTestId("after-correction-reason").fill("too short");
+  ok("...of ten characters", await firstWaiting.getByTestId("after-correction-leave-save").isDisabled());
+  await firstWaiting.getByTestId("after-correction-reopen").click();
+  await tid(off.page, "after-correction-said").waitFor({ timeout: 8000 }).catch(() => {});
+  ok("Reopen her link reopens it, said once the server answered",
+     /^Reopened: the link now runs to /.test(await tid(off.page, "after-correction-said").innerText().catch(() => ""))
+     && (await off.page.locator('[data-testid="after-correction-row"]', { hasText: "Walktest Mother One" }).count()) === 0,
+     await tid(off.page, "after-correction-said").innerText().catch(() => ""));
+  ok("...and the link is open to his corrected 18th birthday",
+     (await q(`select s.valid_until = majority_on(p.born) as ok from assignment_subject s join player p on p.id = s.player_id where s.player_id = $1`,
+              [ADULTS_LEFT[0]]))[0]?.ok === true);
+
   // db/173: "Coming of age" on the office's same page: the seed's boys whose
   // date nobody at the office checked, each with "Confirm his date".
   await toImport(off.page);
@@ -328,6 +373,25 @@ try {
   ok("...and the panel is on the floors", phone.small.length === 0 && phone.taps.length === 0, phone.small.concat(phone.taps).join(" | "));
   const coaPhone = await floors(off.page, '[data-testid="coming-of-age"]');
   ok("...and Coming of age at 390", coaPhone.small.length === 0 && coaPhone.taps.length === 0, coaPhone.small.concat(coaPhone.taps).join(" | "));
+  const acPhone = await floors(off.page, '[data-testid="after-correction"]');
+  ok("...and After a correction at 390", acPhone.small.length === 0 && acPhone.taps.length === 0
+     && (await tid(off.page, "after-correction-row").count()) >= 1, acPhone.small.concat(acPhone.taps).join(" | "));
+  // The other theme (the page starts in the one the browser prefers).
+  const themeNow = await off.page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+  await off.page.evaluate((t) => { try { localStorage.setItem("scrbrd:theme", t); } catch { /* no storage */ } }, themeNow === "daylight" ? "floodlit" : "daylight");
+  await off.page.reload();
+  await afterReads(off.page, 1500);
+  await toImport(off.page);
+  await tid(off.page, "after-correction-row").first().waitFor({ timeout: 10000 }).catch(() => {});
+  const themed = await off.page.evaluate(() => {
+    const el = document.querySelector('[data-testid="after-correction-row"]');
+    const cs = el ? getComputedStyle(el) : null;
+    return { theme: document.documentElement.getAttribute("data-theme"), bg: cs?.backgroundColor, fg: el ? getComputedStyle(el.firstElementChild).color : null };
+  });
+  const acOther = await floors(off.page, '[data-testid="after-correction"]');
+  ok(`...and in the other theme (${themed.theme}), at 390, its words drawn on their own colour`,
+     themed.theme !== themeNow && themed.fg && themed.bg && themed.fg !== themed.bg
+       && acOther.small.length === 0 && acOther.taps.length === 0, JSON.stringify(themed) + " " + acOther.small.concat(acOther.taps).join(" | "));
   ok("no console errors for the office", off.errors.length === 0, off.errors.join(" | "));
   await off.ctx.close();
 

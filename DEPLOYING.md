@@ -3693,6 +3693,82 @@ To paste:
 
 Not pasted yet. Hash: `sha256 8b059cdd…`.
 <!-- ── end db/186 ── -->
+<!-- ── db/188: re-dating a boy, slice 2 ── -->
+#### What follows a corrected date of birth: the tick, the links, the office's tap (db/188)
+
+`db/188_redating_slice2.sql` (branch claude/wip-redating-s2-1204). The
+re-dating design (`docs/design/REDATING.md`) §4, slice 2; Kameel answered its
+§9 on 2 Dec 2026, "All as recommended". Number 187 is another branch's; this
+file does not depend on it.
+
+- **What was seen** (Q5): `player_born_change.seen` (ID document, birth
+  certificate, passport). The office's door is now
+  `player_born_correct(player, born, reason, seen)`; it refuses
+  `seen_required` when the new date makes him 18 today or within 60 days and
+  the one on record did not, and `seen_unknown` for anything but the three.
+  The three-argument door stays, uncallable by the application.
+- **The after-step**, in the trigger that records every change of a recorded
+  date (the owner's own included), in the same transaction: a guardian link
+  whose end db/62's rule set from the old date is shortened at once when the
+  new date ends it sooner (its ending row re-dated, keeping its kind); one it
+  ends later is not moved and waits for the office. His row on a coming
+  fixture's sheet whose side he is now too old for is withdrawn; a played one
+  is listed. Each is one row of `player_born_change_item` (RLS on, no
+  policy, no privilege).
+- **"After a correction"**: `born_followups()` (the office's alone) and two
+  doors, `born_link_reopen()` (the tap, to what db/62's rule gives today: a
+  link that had ended keeps her agreement while its terms version is the
+  current one, otherwise her terms are due; her yes for his own sign-in,
+  closed when the link ended, stands again) and `born_item_settle()` ("Leave
+  it ended", with a reason, through db/109's door when the link is still
+  live, or "Seen"). Each refuses his own guardian at the office.
+  `born_links_to_review()` (db/176) now reads the same items.
+- **Eighteen on a confirmed date** (Q2, §9 Q4): `school.born_confirm_only`,
+  false for every school already on the database, true for every school
+  created after; the application cannot change it. His own sign-in counts 18
+  through `adult_on()`: at a school with the switch on, only on a date the
+  office wrote or confirmed.
+- Routes: `POST /api/players/:id/date-of-birth/correction` takes `seen` and
+  answers `followups`; `GET /api/schools/:id/date-of-birth/followups`;
+  `POST /api/date-of-birth/followups/:item/reopen` and `…/settle`.
+
+Its proof is db/99 §164 (two past the next free number: §163 is left for
+db/187's branch). The walks are `smoke-dob-gaps` and `smoke-browser-import`.
+
+Read-only counts to run first (nothing moves at the paste; these say how
+much a first correction could touch):
+
+```sql
+-- Guardian links with an end date, by school (the ones a correction can move).
+SELECT p.school_id, count(*) FROM assignment_subject s
+  JOIN role_assignment a ON a.id = s.assignment_id AND a.role = 'guardian'
+  JOIN player p ON p.id = s.player_id
+ WHERE s.valid_until IS NOT NULL AND s.verification_state IN ('pending', 'verified')
+ GROUP BY 1;
+-- The schools the switch will be off for (every school there today).
+SELECT count(*) FROM school;
+```
+
+To paste:
+
+- **Not on production before slice 3 has merged** (REDATING.md §4.2): this
+  file writes no notice, so a link it moves would move with nobody told.
+- **After db/180 and db/186** (the guard refuses without db/172, db/173,
+  db/176, db/169, db/124, db/109, db/62 or db/180). Run it as the schema
+  owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. It takes a short lock on `school` and
+  `player_born_change` (ten-second `lock_timeout`, reset by its last
+  statement); a paste that timed out on its lock is simply run again.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  188. Between the paste and the API built with it, a correction answers
+  "not permitted" (the old door's EXECUTE is taken); nothing else changes.
+- It can be pasted again: each replaced body is guarded by its folded md5
+  (db/173's, db/176's, db/169's, or this file's), `IF NOT EXISTS` and
+  `CREATE OR REPLACE` throughout, nothing shipped dropped.
+
+Not pasted yet. Hash: `sha256 2f36cfba…`.
+<!-- ── end db/188 ── -->
 
 ### 5 · Cloud Run, the first time
 

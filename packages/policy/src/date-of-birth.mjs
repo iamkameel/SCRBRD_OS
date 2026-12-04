@@ -160,7 +160,32 @@ export const BIRTH_DATE_MESSAGE = Object.freeze({
   born_tries_used: "Three dates of birth for him were refused today. Try again tomorrow, or ask the school office.",
   // "Coming of age" (db/173).
   confirm_not_permitted: "Only the school office confirms a date of birth.",
+  // db/188 (the re-dating design's Q5): what the office saw.
+  seen_required: "This date makes him 18 within 60 days. Say what you saw: his ID document, his birth certificate or his passport.",
+  seen_unknown: "Choose what you saw: his ID document, his birth certificate or his passport.",
 });
+
+/**
+ * db/188 (the re-dating design §4.1, Q5): what the office may say it saw for
+ * a correction, in its words. The keys are player_born_change.seen's.
+ */
+/** @type {Readonly<Record<string, string>>} */
+export const BORN_SEEN = Object.freeze({
+  id_document: "His ID document",
+  birth_certificate: "His birth certificate",
+  passport: "His passport",
+});
+
+/**
+ * Does the door ask what was seen (db/188's seen_required)? When the new date
+ * makes him 18 today or within 60 days of `today` and the date before it did
+ * not (or there was none). Days are yyyy-mm-dd, `today` the school's day.
+ * @param {string | null | undefined} was @param {string} became @param {string} today
+ */
+export function seenAsked(was, became, today) {
+  const by = new Date(Date.parse(`${today}T00:00:00Z`) + 60 * 86400000).toISOString().slice(0, 10);
+  return isEighteenOn(became, by) && !(was && isEighteenOn(was, by));
+}
 
 /**
  * The refusals db/172 makes in the database itself (its trigger on player,
@@ -220,10 +245,60 @@ export function bornLinkWords(l, today, fmt = (d) => d) {
 }
 
 /**
- * What the office is told under the list, once (db/176). Kameel, 26 Nov 2026
- * (Q3): until a link can be reopened from the list (the re-dating design's
- * slice 2), the office links her again by the ordinary door, she agrees the
- * terms again, and her yes for his own sign-in is given again.
+ * What the office is told under the list, once. db/176's sentence ("Nothing
+ * here changes a link…") is replaced (the re-dating design §5.1): since
+ * db/188 the correction moves an end it makes earlier at once, and the office
+ * reopens a link from the list. A reopened link keeps her agreement and her
+ * yes for his own sign-in while her terms are the current ones (§9 Q2).
  */
 export const BORN_LINKS_NOTE =
-  "Nothing here changes a link. Until a link can be reopened from this list, give a parent back a link that ended by linking her again on People: she agrees the terms again, and gives her yes for his own sign-in again.";
+  "A link the corrected date ends sooner has already moved. A link it ends later waits for you: reopen it, or leave it ended with a reason. A reopened link keeps the terms she agreed and her yes for his own sign-in, unless the terms have changed since: then she is asked to agree them again.";
+
+/**
+ * One row of the office's "After a correction" list (db/188's
+ * born_followups()), in its words, with its one next act. Pure.
+ *   act: "reopen" (Reopen her link, or Leave it ended), or "seen".
+ * @param {{ what: string, fullName: string, guardianName?: string | null, beforeOn?: string | null,
+ *           afterOn?: string | null, fixture?: string | null, fixtureOn?: string | null, teamCode?: string | null }} r
+ * @param {string} today  the school's day, yyyy-mm-dd
+ * @param {(d: string) => string} [fmt]
+ * @returns {{ line: string, act: "reopen" | "seen" }}
+ */
+export function followupWords(r, today, fmt = (d) => d) {
+  const her = r.guardianName ? `${r.guardianName}'s link` : "A guardian's link";
+  const day = (/** @type {string | null | undefined} */ d) => (d ? fmt(d) : "");
+  switch (r.what) {
+    case "link_moved":
+      return { line: `${her} to ${r.fullName} now ends on ${day(r.afterOn)}, not ${day(r.beforeOn)}: the corrected date makes him 18 sooner.`,
+               act: "seen" };
+    case "link_to_reopen":
+      return { line: `${her} to ${r.fullName} ended on ${day(r.beforeOn)}. By the corrected date it ${String(r.afterOn ?? "") > today || !r.afterOn ? "should be open" : `ran to ${day(r.afterOn)}`}.`,
+               act: "reopen" };
+    case "link_ends_later":
+      return { line: `${her} to ${r.fullName} ends on ${day(r.beforeOn)} by the old date. By the corrected date it runs ${r.afterOn ? `to ${day(r.afterOn)}` : "while he is at school"}.`,
+               act: "reopen" };
+    case "sheet_withdrawn":
+      return { line: `${r.fullName} was taken off the sheet for ${r.fixture ?? "a fixture"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}: by the corrected date he is too old for that side. Tell his coach to pick again.`,
+               act: "seen" };
+    case "played_over_age":
+      return { line: `${r.fullName} played against ${r.fixture ?? "a side"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}${r.teamCode ? ` for ${r.teamCode}` : ""}; by the corrected date he was over that side's age. The match stands as scored.`,
+               act: "seen" };
+    default:
+      return { line: `${r.fullName}: something followed the corrected date.`, act: "seen" };
+  }
+}
+
+/** The words for the list's two doors' refusals (db/188). */
+/** @type {Readonly<Record<string, string>>} */
+export const FOLLOWUP_MESSAGE = Object.freeze({
+  not_permitted: "Only his school's office does this.",
+  own_child: "Another person at the school office does this: he is your own child.",
+  superseded: "His date was corrected again since. Act on the newer row.",
+  not_reopenable: "This link cannot be reopened: it was ended for another reason, her role here has ended, or she has another open link to him.",
+  nothing_to_open: "By the corrected date this link would already have ended, so there is nothing to reopen.",
+  act_required: "Reopen her link, or leave it ended with a reason.",
+  how_not_allowed: "That is not one of the choices for this row.",
+  reason_required: "Say why you are leaving it ended, in ten characters or more.",
+  reason_too_long: "Keep the reason to 2,000 characters.",
+  last_verified_link: "This is his only verified link and he is under 18: link his other guardian first.",
+});

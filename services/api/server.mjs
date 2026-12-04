@@ -930,6 +930,11 @@ const PLAYER_ROUTES = [
   [/^\/api\/schools\/([0-9a-f-]{36})\/coming-of-age$/,       "GET",  dobCapture.comingOfAge],
   // The guardian links a corrected date of birth dated, for the office (db/176).
   [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/links$/, "GET",  dobCapture.linksToReview],
+  // What followed a correction, and the office's tap, "Leave it ended" or
+  // "Seen" on each (db/188).
+  [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/followups$/, "GET",  dobCapture.followups],
+  [/^\/api\/date-of-birth\/followups\/([0-9a-f-]{36})\/reopen$/,     "POST", dobCapture.reopen],
+  [/^\/api\/date-of-birth\/followups\/([0-9a-f-]{36})\/settle$/,     "POST", dobCapture.settle],
   // SCRBRD-012. One role at one school for an hour, on the record — see
   // support-access-api.mjs. In this table rather than the fixed one so a
   // retried "begin" with an Idempotency-Key answers from its receipt.
@@ -1675,6 +1680,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   dobCapture.comingOfAge,
   // The links a correction dated (db/176): the same office, the same refusal.
   dobCapture.linksToReview,
+  // "After a correction" (db/188): the same office, the same refusal.
+  dobCapture.followups,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,

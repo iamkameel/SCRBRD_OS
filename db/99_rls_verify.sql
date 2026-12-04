@@ -1472,10 +1472,12 @@ CREATE OR REPLACE FUNCTION _v60_turn_eighteen(p uuid) RETURNS void AS $$
 DECLARE d int;
 BEGIN
   SELECT majority_on(born) - sa_today() INTO d FROM player WHERE id = p;
-  UPDATE player SET born = born - d, id_number = _id_follows(id_number, born - d) WHERE id = p;
+  -- The links first (db/188: a change of his date re-dates a link dated
+  -- from it; these already carry the wound-back date).
   UPDATE assignment_subject SET valid_from = valid_from - d, valid_until = valid_until - d,
                                 verified_at = verified_at - make_interval(days => d), consent_at = consent_at - make_interval(days => d)
    WHERE player_id = p AND relationship IS DISTINCT FROM 'self';
+  UPDATE player SET born = born - d, id_number = _id_follows(id_number, born - d) WHERE id = p;
   UPDATE health_monitoring_consent SET given_on = given_on - d, form_date = form_date - d,
                                        recorded_at = recorded_at - make_interval(days => d)
    WHERE player_id = p;
@@ -1733,13 +1735,15 @@ END $$ LANGUAGE plpgsql;
 -- back together — so a "yes" given at seventeen is still a yes given while
 -- he was a child, and a link that was to end on his birthday ends d days
 -- sooner. A closed membership's left_on is not moved: the day he left is the
--- day it happened.
+-- day it happened. The links move first: since db/188 a change of his date
+-- re-dates a link db/62's rule dated from it, and the links here already
+-- carry the wound-back date, so the change finds nothing to move.
 CREATE OR REPLACE FUNCTION _v62_older(p uuid, d int) RETURNS void AS $$
 BEGIN
-  UPDATE player SET born = born - d, id_number = _id_follows(id_number, born - d) WHERE id = p;
   UPDATE assignment_subject SET valid_from = valid_from - d, valid_until = valid_until - d,
                                 verified_at = verified_at - make_interval(days => d), consent_at = consent_at - make_interval(days => d)
    WHERE player_id = p AND relationship IS DISTINCT FROM 'self';
+  UPDATE player SET born = born - d, id_number = _id_follows(id_number, born - d) WHERE id = p;
   UPDATE health_monitoring_consent SET given_on = given_on - d, ended_on = ended_on - d, form_date = form_date - d,
                                        recorded_at = recorded_at - make_interval(days => d), ended_at = ended_at - make_interval(days => d)
    WHERE player_id = p;
@@ -22566,7 +22570,7 @@ DECLARE
   PARENT uuid := '88888888-0000-0000-0000-000000000005';   -- a Hilton parent
   WESOFF uuid := '88888888-0000-0000-0000-00000000000d';   -- Westville's office
   OWNER  uuid := '88888888-0000-0000-0000-000000000022';   -- the owner's key (superadmin)
-  WHY    text := 'Verify 188: birth certificate seen';
+  RS     text := 'Verify 188: birth certificate seen';
   D14 date := (sa_today() - make_interval(years => 14, months => 6))::date;
   D15 date := (sa_today() - make_interval(years => 15, months => 6))::date;
   D16 date := (sa_today() - make_interval(years => 16, months => 6))::date;
@@ -22588,38 +22592,38 @@ BEGIN
     -- The three-argument door is nobody's but the owner's.
     B := _v188_boy('tick', D16, 'U16A');
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, NULL) x;
     PERFORM _assert(NOT ok_ AND why = 'seen_required', format('§164 (tick): 16 to 18 with no tick answers %s %s', ok_, why));
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, WHY, '  ') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, '  ') x;
     PERFORM _assert(NOT ok_ AND why = 'seen_required', format('§164 (tick): a blank tick answers %s %s', ok_, why));
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, WHY, 'a selfie') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, 'a selfie') x;
     PERFORM _assert(NOT ok_ AND why = 'seen_unknown', format('§164 (tick): an unknown tick answers %s %s', ok_, why));
     PERFORM _assert(_v188_born(B) = D16 AND _v188_change(B) = 'owner|-|f',
                     format('§164 (tick): a refusal wrote %s, %s', _v188_born(B), _v188_change(B)));
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, WHY, 'passport') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, 'passport') x;
     PERFORM _assert(ok_ AND _v188_born(B) = D18 AND _v188_change(B) = 'correction|passport|t',
                     format('§164 (tick): with the tick it answers %s %s and records %s', ok_, why, _v188_change(B)));
     -- Within 60 days of 18, from sixteen and a half.
     B2 := _v188_boy('tick2', D16, 'U16A');
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B2, NEAR, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B2, NEAR, RS, NULL) x;
     PERFORM _assert(NOT ok_ AND why = 'seen_required', format('§164 (tick): 18 in thirty days with no tick answers %s %s', ok_, why));
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B2, NEAR, WHY, 'id_document') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B2, NEAR, RS, 'id_document') x;
     PERFORM _assert(ok_ AND _v188_change(B2) = 'correction|id_document|t', format('§164 (tick): %s', _v188_change(B2)));
     -- Fourteen to fifteen: no tick asked, none recorded.
     B3 := _v188_boy('tick3', D14, 'U16A');
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B3, D15, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B3, D15, RS, NULL) x;
     PERFORM _assert(ok_ AND why IS NULL AND _v188_change(B3) = 'correction|-|t',
                     format('§164 (tick): 14 to 15 answers %s %s, records %s', ok_, why, _v188_change(B3)));
     -- Already 18 by the date before it: no tick asked.
     B4 := _v188_boy('tick4', D18, 'U16A');
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B4, D18 - 30, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B4, D18 - 30, RS, NULL) x;
     PERFORM _assert(ok_, format('§164 (tick): an adult re-dated older answers %s %s', ok_, why));
     -- The old door.
     BEGIN
-      PERFORM player_born_correct(B3, D14, WHY);
+      PERFORM player_born_correct(B3, D14, RS);
       PERFORM _assert(false, '§164 (tick): the application called the three-argument door');
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
@@ -22636,7 +22640,7 @@ BEGIN
     PERFORM _assert(_v188_link(L) = majority_on(D16) || '|verified|granted' AND _v188_ending(L) = 'majority|' || majority_on(D16),
                     format('§164 (older): the fixture reads %s, %s', _v188_link(L), _v188_ending(L)));
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D17, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D17, RS, NULL) x;
     PERFORM _assert(ok_, format('§164 (older): not corrected (%s)', why));
     PERFORM _assert(_v188_link(L) = majority_on(D17) || '|verified|granted' AND _v188_ending(L) = 'majority|' || majority_on(D17),
                     format('§164 (older): the link reads %s, its ending %s', _v188_link(L), _v188_ending(L)));
@@ -22649,7 +22653,7 @@ BEGIN
     M2 := _v188_mum(B2, 'older2', sa_today() - 1000, 'popia-2026-01'); L2 := _v175_link_of(M2, B2);
     PERFORM _v188_left(B2, sa_today() - 10);
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B2, D18, WHY, 'birth_certificate') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B2, D18, RS, 'birth_certificate') x;
     PERFORM _assert(ok_, format('§164 (older): the second correction did not go in (%s)', why));
     PERFORM _assert(_v188_link(L2) = (sa_today() - 10) || '|verified|granted' AND _v188_ending(L2) = 'majority|' || (sa_today() - 10),
                     format('§164 (older): the adult''s link reads %s, its ending %s', _v188_link(L2), _v188_ending(L2)));
@@ -22673,7 +22677,7 @@ BEGIN
     PERFORM _assert(_v188_link(L) = (sa_today() - 10) || '|verified|granted' AND _v188_ending(L) = 'left_school|' || (sa_today() - 10),
                     format('§164 (younger): the fixture reads %s, %s', _v188_link(L), _v188_ending(L)));
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, RS, NULL) x;
     PERFORM _assert(ok_, format('§164 (younger): not corrected (%s)', why));
     PERFORM _assert(_v188_link(L) = (sa_today() - 10) || '|verified|granted' AND _v188_link(L2) = (sa_today() - 10) || '|verified|granted',
                     format('§164 (younger): the correction moved a link: %s, %s', _v188_link(L), _v188_link(L2)));
@@ -22723,7 +22727,7 @@ BEGIN
     M := _v188_mum(B, 'tapmoved', sa_today() - 1000, 'popia-2026-01');
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
-    PERFORM player_born_correct(B, D17, WHY, NULL);
+    PERFORM player_born_correct(B, D17, RS, NULL);
     SELECT x.ok, x.reason INTO ok_, why FROM born_link_reopen(_v188_item(B, 'link_moved')) x;
     PERFORM _assert(NOT ok_ AND why = 'not_permitted', format('§164 (tap): a moved link''s item answers %s', why));
     -- own_child: a second office person, mother of a boy who left at
@@ -22733,7 +22737,7 @@ BEGIN
     PERFORM _v176_mother(O2, K);
     PERFORM _v188_left(K, sa_today() - 10);
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(K, D15, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(K, D15, RS, NULL) x;
     PERFORM _assert(ok_ AND _v188_items(K) = 'link_ends_later:' || majority_on(D16) || ':' || majority_on(D15) || ':-',
                     format('§164 (tap): her son''s items read %s (%s)', _v188_items(K), why));
     PERFORM _as(O2);
@@ -22756,9 +22760,9 @@ BEGIN
     M := _v188_mum(B, 'tapsup', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
-    PERFORM player_born_correct(B, D15, WHY, NULL);
+    PERFORM player_born_correct(B, D15, RS, NULL);
     I2 := _v188_item(B, 'link_ends_later');
-    PERFORM player_born_correct(B, D14, WHY, NULL);
+    PERFORM player_born_correct(B, D14, RS, NULL);
     SELECT x.ok, x.reason INTO ok_, why FROM born_link_reopen(I2) x;
     PERFORM _assert(NOT ok_ AND why = 'superseded', format('§164 (tap): the first item answers %s', why));
     SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(I2, 'left_ended', 'Verify 188: custody order seen') x;
@@ -22788,7 +22792,7 @@ BEGIN
     M := _v188_mum(B, 'tapnothing', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
     PERFORM _v188_left(B, sa_today() - 365);
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, NULL) x;
     PERFORM _assert(ok_ AND _v188_items(B) = 'link_to_reopen:' || (sa_today() - 365) || ':' || majority_on(D18) || ':-',
                     format('§164 (tap): %s %s; the items read %s', ok_, why, _v188_items(B)));
     SELECT x.ok, x.reason INTO ok_, why FROM born_link_reopen(_v188_item(B, 'link_to_reopen')) x;
@@ -22822,7 +22826,7 @@ BEGIN
     M := _v188_mum(B, 'settlelive', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
-    PERFORM player_born_correct(B, D15, WHY, NULL);
+    PERFORM player_born_correct(B, D15, RS, NULL);
     I := _v188_item(B, 'link_ends_later');
     SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(I, 'left_ended', 'Verify 188: custody order seen') x;
     PERFORM _assert(NOT ok_ AND why = 'last_verified_link' AND _v188_settled(I) LIKE '%|-|-|-',
@@ -22837,7 +22841,7 @@ BEGIN
     M := _v188_mum(B, 'settleseen', sa_today() - 1000, 'popia-2026-01');
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
-    PERFORM player_born_correct(B, D17, WHY, NULL);
+    PERFORM player_born_correct(B, D17, RS, NULL);
     SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(B, 'link_moved'), 'seen', NULL) x;
     PERFORM _assert(ok_ AND _v188_items(B) LIKE '%:seen', format('§164 (settle): Seen answers %s %s, %s', ok_, why, _v188_items(B)));
 
@@ -22856,11 +22860,11 @@ BEGIN
     PERFORM _v188_yes(B, M, L);
     PERFORM _assert(_v169_in_force(B) AND _v169_open(U), '§164 (undo): the fixture is closed');
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, WHY, 'id_document') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, 'id_document') x;
     PERFORM _assert(ok_ AND _v188_link(L) = (sa_today() - 10) || '|verified|granted' AND _v188_ended_nos(B) = 1
                     AND _v169_in_force(B),
                     format('§164 (undo): older answers %s %s; link %s; ended no''s %s', ok_, why, _v188_link(L), _v188_ended_nos(B)));
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, RS, NULL) x;
     PERFORM _assert(ok_ AND _v188_link(L) = (sa_today() - 10) || '|verified|granted' AND NOT _v169_in_force(B) AND NOT _v169_open(U),
                     format('§164 (undo): back answers %s %s; link %s; in force %s', ok_, why, _v188_link(L), _v169_in_force(B)));
     PERFORM _assert(_v188_followups(HIL, B) = 'link_to_reopen:' || L, format('§164 (undo): the list reads %s', _v188_followups(HIL, B)));
@@ -22877,7 +22881,7 @@ BEGIN
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
     PERFORM _assert(_v188_review(HIL, B) = '' AND _v188_followups(HIL, B) = '', '§164 (list): listed before a correction');
-    PERFORM player_born_correct(B, D17, WHY, NULL);
+    PERFORM player_born_correct(B, D17, RS, NULL);
     v := _v188_review(HIL, B);
     PERFORM _assert(v = L || ':eighteenth_birthday:' || majority_on(D16) || ':' || majority_on(D16) || ':' || majority_on(D17)
                     AND _v188_link(L) = majority_on(D17) || '|verified|granted',
@@ -22904,7 +22908,7 @@ BEGIN
     PERFORM _assert(v = 'ok/ok/ok', format('§164 (sheet): the fixture: %s', v));
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, make_date(Y - 16, 7, 1), WHY, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, make_date(Y - 16, 7, 1), RS, NULL) x;
     PERFORM _assert(ok_, format('§164 (sheet): not corrected (%s)', why));
     PERFORM _assert(_v188_sheet(F1, B) = 'withdrawn' AND _v188_sheet(F2, B) = 'named' AND _v188_sheet(F3, B) = 'named',
                     format('§164 (sheet): the sheets read %s, %s, %s', _v188_sheet(F1, B), _v188_sheet(F2, B), _v188_sheet(F3, B)));
@@ -22932,15 +22936,15 @@ BEGIN
       PERFORM _v188_left(B, d - 10);
       PERFORM _assert(_v188_link(L) = '2027-03-01|verified|granted', format('§164 (feb29 %s): the fixture reads %s', d, _v188_link(L)));
       PERFORM _as(REG);
-      SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, date '2008-02-29', WHY, NULL) x;
+      SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, date '2008-02-29', RS, NULL) x;
       PERFORM _assert(NOT ok_ AND why = 'seen_required', format('§164 (feb29 %s): no tick answers %s', d, why));
-      SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, date '2008-02-29', WHY, 'birth_certificate') x;
+      SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, date '2008-02-29', RS, 'birth_certificate') x;
       PERFORM _assert(ok_ AND _v188_link(L) = '2026-02-28|verified|granted' AND _v169_in_force(B),
                       format('§164 (feb29 %s): ticked answers %s %s; link %s; in force %s', d, ok_, why, _v188_link(L), _v169_in_force(B)));
       PERFORM _as(M);
       PERFORM _assert(NOT is_family_of(B), format('§164 (feb29 %s): his mother still reaches him', d));
       PERFORM _as(REG);
-      PERFORM player_born_correct(B, date '2009-03-01', WHY, NULL);
+      PERFORM player_born_correct(B, date '2009-03-01', RS, NULL);
       PERFORM _assert(_v188_followups(HIL, B) = 'link_to_reopen:' || L AND NOT _v169_in_force(B),
                       format('§164 (feb29 %s): back, the list reads %s', d, _v188_followups(HIL, B)));
       SELECT x.ok, x.reason, x.ends_on INTO ok_, why, e FROM born_link_reopen(_v188_item(B, 'link_to_reopen')) x;
@@ -22965,7 +22969,7 @@ BEGIN
     PERFORM _assert(ok_ AND _v169_in_force(B) AND _v169_open(U), format('§164 (confirm): confirmed (%s %s), still closed', ok_, why));
     B2 := _v188_boy('confirm2', D16, 'U16A');
     PERFORM _as(REG);
-    PERFORM player_born_correct(B2, D18, WHY, 'passport');
+    PERFORM player_born_correct(B2, D18, RS, 'passport');
     PERFORM _assert(_v169_in_force(B2), '§164 (confirm): the office''s own correction does not count');
     PERFORM _v188_owner_born(B2, D18 - 1);
     PERFORM _assert(NOT _v169_in_force(B2), '§164 (confirm): the owner''s write counts as the office''s');
