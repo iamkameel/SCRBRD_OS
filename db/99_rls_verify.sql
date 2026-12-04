@@ -22156,6 +22156,110 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/185 (section 161) ─────────────────────────────────────────────
 
+-- ┌── db/186 (section 162): career reads ask the free-hit question in the statement ──
+-- The thirteen views as they stood before db/186, rebuilt from db/186's own
+-- views by undoing its two substitutions, and refused unless each comes out
+-- exactly as the view db/186 replaced (the md5 of its normalised deparse,
+-- the hashes db/186's guard holds). Named _v186_old_<view>, security_invoker
+-- as the originals, SELECT for the application: the reference §162 holds
+-- db/186's views to, row for row.
+DO $v186_old$
+DECLARE
+  v   text;
+  t   text;
+  was CONSTANT jsonb := '{
+    "bowler_hat_trick": "5cd60b70e38f6d26cdb29f698fdc44ec", "bowler_innings_figures": "225f2a8ea0dea9266bdd9c4d825d66cf",
+    "fielding_credit": "56b36149166d8c13fbe0566bc762c803", "keeper_dismissal": "02c3307174a9877468568dac6557efb6",
+    "player_batting_career": "0a7585b41b83d88495ad94c146d75fe9", "player_batting_by_season": "1231ae876691c3130f24aa2b022be58e",
+    "player_bowling_career": "6f5bf1084f8c3288fefbbfa9e81d1fe8", "player_bowling_by_season": "1c546a2e7cd823d505a5b111b594f702",
+    "player_dismissals": "91b7b7c0eba60afb6c1875493af2dcc6", "player_dismissals_by_season": "40023221ed8d902451ccb350c1e854c8",
+    "player_dismissal_breakdown": "aaf39f4f6ab223d99b5abc601ba41118", "player_wicket_breakdown": "ab15d603e213955f4a919f003b5564e9",
+    "player_innings": "0d754cb3894badb6da1ff90519d7fcdf"
+  }';
+BEGIN
+  FOR v IN SELECT jsonb_object_keys(was) LOOP
+    t := replace(replace(pg_get_viewdef(v::regclass),
+                         'ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)',
+                         'ball_wicket_stands(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.dismissal)'),
+                 'ball_event_career_free_hit', 'ball_event_career');
+    IF md5(ball_log_norm(t)) <> was->>v THEN
+      RAISE EXCEPTION '§162 (setup): % undone is not the view db/186 replaced (md5 %)', v, md5(ball_log_norm(t));
+    END IF;
+    EXECUTE format('CREATE VIEW %I WITH (security_invoker = true) AS %s', '_v186_old_' || v, t);
+    EXECUTE format('GRANT SELECT ON %I TO scrbrd_app', '_v186_old_' || v);
+  END LOOP;
+END $v186_old$;
+-- One view's rows as this reader reads them, every column, in one order.
+CREATE OR REPLACE FUNCTION _v186_rows(p_view text) RETURNS jsonb AS $$
+DECLARE j jsonb;
+BEGIN
+  EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), ''[]''::jsonb) FROM %I t', p_view) INTO j;
+  RETURN j;
+END $$ LANGUAGE plpgsql STABLE;
+-- Everyone who holds a live assignment, with each role he holds, as the owner reads them.
+CREATE OR REPLACE FUNCTION _v186_people() RETURNS TABLE (person uuid, roles text[]) AS $$
+  SELECT a.person_id, array_agg(DISTINCT a.role ORDER BY a.role) FROM role_assignment a WHERE a.active
+   GROUP BY a.person_id ORDER BY a.person_id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The balls this reader reads where db/186's answer and the function's
+-- differ: the same rows of ball_event_career; after_no_ball the second half
+-- of ball_on_free_hit(); ball_wicket_stands_after() ball_wicket_stands().
+CREATE OR REPLACE FUNCTION _v186_ball_misses() RETURNS bigint AS $$
+  SELECT count(*)
+    FROM ball_event_career c
+    FULL JOIN ball_event_career_free_hit f ON f.id = c.id
+   WHERE c.id IS NULL OR f.id IS NULL
+      OR ball_on_free_hit(c.match_id, c.innings, c.seq) IS DISTINCT FROM (match_free_hits_apply(f.match_id) AND f.after_no_ball)
+      OR ball_wicket_stands(c.match_id, c.innings, c.seq, c.kind, c.ball_type, c.dismissal)
+           IS DISTINCT FROM ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)
+      OR to_jsonb(c) IS DISTINCT FROM (to_jsonb(f) - 'after_no_ball')
+$$ LANGUAGE sql STABLE;
+-- Every reader's rows of the thirteen views from db/186 and from before it,
+-- compared (§162 (same)); what they met, for (cover).
+CREATE OR REPLACE FUNCTION _v186_compare() RETURNS jsonb AS $$
+DECLARE
+  r record; v text; a jsonb; b jsonb; n bigint;
+  readers integer := 0; rows_seen bigint := 0; misses bigint := 0;
+  figured text[] := '{}';   -- roles of the readers who read at least one career row
+  vs CONSTANT text[] := ARRAY['bowler_hat_trick', 'bowler_innings_figures', 'fielding_credit', 'keeper_dismissal',
+                              'player_batting_career', 'player_batting_by_season', 'player_bowling_career',
+                              'player_bowling_by_season', 'player_dismissals', 'player_dismissals_by_season',
+                              'player_dismissal_breakdown', 'player_wicket_breakdown', 'player_innings'];
+BEGIN
+  FOR r IN SELECT * FROM _v186_people() LOOP
+    PERFORM _as(r.person);
+    readers := readers + 1;
+    n := _v186_ball_misses();
+    PERFORM _assert(n = 0, format('§162 (ball): %s (%s) reads %s balls where db/186''s free-hit answer is not the function''s', r.person, r.roles, n));
+    FOREACH v IN ARRAY vs LOOP
+      a := _v186_rows(v);
+      b := _v186_rows('_v186_old_' || v);
+      PERFORM _assert(a = b, format('§162 (same): %s (%s) reads %s rows of %s from db/186 and %s before it',
+                                    r.person, r.roles, jsonb_array_length(a), v, jsonb_array_length(b)));
+      rows_seen := rows_seen + jsonb_array_length(b);
+      IF v IN ('player_batting_career', 'player_bowling_career') AND jsonb_array_length(b) > 0 THEN
+        figured := figured || r.roles;
+      END IF;
+    END LOOP;
+  END LOOP;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN jsonb_build_object('readers', readers, 'rows', rows_seen,
+                            'figured', (SELECT to_jsonb(array_agg(DISTINCT x ORDER BY x)) FROM unnest(figured) x));
+END $$ LANGUAGE plpgsql;
+-- What the log holds that the free-hit question turns on, as the owner reads it.
+CREATE OR REPLACE FUNCTION _v186_log_cover() RETURNS jsonb AS $$
+  SELECT jsonb_build_object(
+           'after_nb',  (SELECT count(*) FROM ball_event_career_free_hit f WHERE f.after_no_ball),
+           'saved',     (SELECT count(*) FROM ball_event_career_free_hit f
+                          WHERE f.kind = 'ball' AND ball_is_wicket(f.ball_type, f.dismissal)
+                            AND NOT ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)),
+           'stood_on_fh', (SELECT count(*) FROM ball_event_career_free_hit f
+                          WHERE f.after_no_ball AND f.kind = 'ball' AND ball_is_wicket(f.ball_type, f.dismissal)
+                            AND ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)),
+           'wickets',   (SELECT count(*) FROM ball_event_career_free_hit f WHERE f.kind = 'ball' AND ball_is_wicket(f.ball_type, f.dismissal)))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/186 (section 162) ─────────────────────────────────────────────
+
 
 
 
@@ -58018,6 +58122,74 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/185 (section 161) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§162 Career reads ask the free-hit question in the statement (db/186)');
+  -- ┌── db/186 (section 162) ─────────────────────────────────────────
+  -- ── 162. Career reads ask the free-hit question in the statement (db/186, 4 Dec 2026) ──
+  -- A speed fix and nothing else: the thirteen views db/186 re-states,
+  -- against the same views as they stood before it (rebuilt above as
+  -- _v186_old_<view> by undoing db/186's two substitutions, and refused
+  -- unless each comes out exactly as the view db/186 replaced), every row
+  -- and every column, for every person holding a live assignment, on the log
+  -- the sections above leave behind: §20's over of free hits (saved lbw,
+  -- stumping and hit wicket; a run out that stands on one; a wide that
+  -- carries it; a voided no-ball that takes it back) and every other
+  -- section's balls.
+  -- The career reads (career, career_by_season, dismissal_breakdown,
+  -- innings_by_season, recognition, milestones) read the free-hit answer
+  -- only through these views. Labels:
+  --   (ball)   each reader's balls: ball_event_career_free_hit is
+  --            ball_event_career row for row plus after_no_ball; for every
+  --            ball, match_free_hits_apply() AND after_no_ball is
+  --            ball_on_free_hit(), and ball_wicket_stands_after() is
+  --            ball_wicket_stands()
+  --   (same)   each reader's rows of each of the thirteen views from db/186
+  --            are the rows before it, exactly
+  --   (cover)  not vacuous: the log holds wickets the free hit saved and one
+  --            that stood on a free hit; readers who read career figures
+  --            include a director of sport, a coach, a pupil (his own), a
+  --            parent (his child) and a spectator
+  --   (body)   the views still invoker; the new view and function the
+  --            application's alone; no view asks ball_wicket_stands()
+  -- Hand-break (4 Dec 2026, each put back): after_no_ball read as `false`
+  -- turns (ball) red for the readers of §20's match and (same) red on
+  -- player_dismissals; a view re-created without security_invoker fails
+  -- db/186's own check before this runs.
+  DECLARE
+    j  jsonb;
+    lc jsonb;
+    v  text;
+  BEGIN
+    lc := _v186_log_cover();
+    PERFORM _assert((lc->>'after_nb')::int > 0 AND (lc->>'saved')::int >= 3 AND (lc->>'stood_on_fh')::int > 0,
+      format('§162 (cover): the log does not turn on the free hit: %s', lc));
+
+    j := _v186_compare();
+    PERFORM _assert((j->>'readers')::int > 20 AND (j->>'rows')::bigint > 0, format('§162 (cover): %s', j));
+    PERFORM _assert((j->'figured') @> '["directorofsport", "coach", "selfaccess", "guardian", "spectator"]'::jsonb,
+      format('§162 (cover): career figures were read only by %s', j->'figured'));
+
+    -- (body)
+    FOREACH v IN ARRAY ARRAY['ball_event_career_free_hit', 'bowler_hat_trick', 'bowler_innings_figures', 'fielding_credit',
+                             'keeper_dismissal', 'player_batting_career', 'player_batting_by_season', 'player_bowling_career',
+                             'player_bowling_by_season', 'player_dismissals', 'player_dismissals_by_season',
+                             'player_dismissal_breakdown', 'player_wicket_breakdown', 'player_innings'] LOOP
+      PERFORM _assert((SELECT 'security_invoker=true' = ANY (coalesce(c.reloptions, '{}')) FROM pg_class c WHERE c.oid = v::regclass),
+        format('§162 (body): %s is not security_invoker', v));
+      PERFORM _assert(position('ball_wicket_stands(' IN pg_get_viewdef(v::regclass)) = 0,
+        format('§162 (body): %s still asks ball_wicket_stands()', v));
+    END LOOP;
+    PERFORM _assert(has_table_privilege('scrbrd_app', 'ball_event_career_free_hit', 'SELECT')
+                    AND NOT has_table_privilege('scrbrd_app', 'ball_event_career_free_hit', 'INSERT')
+                    AND NOT has_table_privilege('public', 'ball_event_career_free_hit', 'SELECT')
+                    AND has_function_privilege('scrbrd_app', 'ball_wicket_stands_after(uuid,text,text,text,boolean)', 'EXECUTE')
+                    AND NOT has_function_privilege('public', 'ball_wicket_stands_after(uuid,text,text,text,boolean)', 'EXECUTE')
+                    AND (SELECT NOT p.prosecdef AND p.provolatile = 's' FROM pg_proc p
+                          WHERE p.oid = 'ball_wicket_stands_after(uuid,text,text,text,boolean)'::regprocedure),
+      '§162 (body): the new view or function is not the application''s alone, or not a STABLE invoker');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/186 (section 162) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
