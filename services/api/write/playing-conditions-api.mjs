@@ -299,8 +299,15 @@ export function playingConditionsRoutes({ pool, secret }) {
 
     // GET /api/matches/:id/playing-conditions
     //   → { matchId, doc, sources, docHash, fixed, applies, setId, setVersion, setTitle,
-    //       overrides: [{ key, ageBand, value, reason, setBy, setAt }] }
+    //       overrides: [{ key, ageBand, value, reason (the host's readers only; else null), setBy, setAt }] }
     //   The frozen document, or the preview (fixed false) until the first ball.
+    //   Both schools read it (db/184, db/97's rule). An override's reason is the
+    //   host school's free text (Kameel, 22 Oct 2026: a free-text reason in a
+    //   shared match record stays with its own school): a reader who is not the
+    //   host's, by the same test match_playing_conditions() makes, gets
+    //   `reason: null` here, as he gets no reason in `sources`. The table's own
+    //   policy still lets the away school read the column (db/106); this read
+    //   is what filters it.
     match: handle(async (req) => {
       const id = idOf(req);
       return runAsPrincipal(pool, secret, as(req), async (client) => {
@@ -308,7 +315,11 @@ export function playingConditionsRoutes({ pool, secret }) {
         if (!rows.length) throw err("not_permitted", 403);
         const r = rows[0];
         const { rows: o } = await client.query(
-          `select key, age_band, value, reason, set_by, set_at from match_condition_override where match_id = $1 order by key, age_band`, [id]);
+          `select o.key, o.age_band, o.value,
+                  case when app_can('fixture.read', m.school_id, m.team_code, NULL, m.id) then o.reason end as reason,
+                  o.set_by, o.set_at
+             from match_condition_override o join match m on m.id = o.match_id
+            where o.match_id = $1 order by o.key, o.age_band`, [id]);
         return { matchId: id, doc: r.doc, sources: r.sources, docHash: r.doc_hash, fixed: r.fixed, applies: r.applies,
                  setId: r.set_id ?? null, setVersion: r.set_version ?? null, setTitle: r.set_title ?? null,
                  overrides: o.map((x) => ({ key: x.key, ageBand: x.age_band === "" ? null : x.age_band, value: x.value,

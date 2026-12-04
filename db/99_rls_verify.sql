@@ -21955,6 +21955,441 @@ CREATE OR REPLACE FUNCTION _v183_withdraw_umpire(p_match uuid, p_off boolean) RE
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/183 (section 158) ─────────────────────────────────────────────
 
+-- ┌── db/184 (section 159). A fixture's playing conditions follow the fixture to both schools
+-- Everything below is invented for the proof: a third school (neither side),
+-- the readers the change is about, two Hilton 16XI fixtures at home to
+-- Westville's 16XI tomorrow, each departing from its conditions with a
+-- reason (one key whole, one age band), the second fixed (its frozen row),
+-- and one Hilton 16XI fixture with no away school. Written as the owner.
+CREATE OR REPLACE FUNCTION _v184_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  THIRD uuid; ids jsonb; fx uuid; fz uuid; fn uuid; m uuid;
+BEGIN
+  INSERT INTO school (code, name, kind, province) VALUES ('V184', 'Verify OneEightyFour College', 'school', 'KwaZulu-Natal')
+  RETURNING id INTO THIRD;
+  ids := _v71_people('v184', ARRAY[
+    ARRAY['hilcoach',  'coach',           HIL::text,   '16XI', ''],
+    ARRAY['wescoach',  'coach',           WES::text,   '16XI', ''],
+    ARRAY['wesdos',    'directorofsport', WES::text,   '',     ''],
+    ARRAY['wes15',     'coach',           WES::text,   '15XI', ''],
+    ARRAY['tcoach',    'coach',           THIRD::text, '16XI', ''],
+    ARRAY['tdos',      'directorofsport', THIRD::text, '',     '']]);
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneEightyFour Westville',
+          ((sa_today() + 1)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fx;
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneEightyFour Westville, fixed',
+          ((sa_today() + 1)::timestamp + time '11:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fz;
+  FOREACH m IN ARRAY ARRAY[fx, fz] LOOP
+    INSERT INTO match_condition_override (match_id, key, age_band, value, reason, set_by) VALUES
+      (m, 'bowling.max_overs_per_bowler_innings', '', '3'::jsonb, 'Verify OneEightyFour host reason, whole key', (ids->>'hilcoach')::uuid),
+      (m, 'bowling.limit', 'U15', '{"day": 10, "spell": 5}'::jsonb, 'Verify OneEightyFour host reason, U15 band', (ids->>'hilcoach')::uuid);
+  END LOOP;
+  -- The second fixed as match_conditions_fix() fixes it, so its sources are the frozen row's.
+  INSERT INTO match_conditions (match_id, set_id, set_version, doc, sources, doc_hash, fixed_by)
+  SELECT fz, c.set_id, c.set_version, c.doc, c.sources, '', (ids->>'hilcoach')::uuid FROM match_conditions_compute(fz) c;
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', 'Verify OneEightyFour Elsewhere',
+          ((sa_today() + 1)::timestamp + time '14:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fn;
+  RETURN ids || jsonb_build_object('third', THIRD, 'fx', fx, 'fz', fz, 'fn', fn);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- What each of the three definers answers this reader for one fixture:
+-- rows of match_playing_conditions / match_conditions_resolve /
+-- match_fold_context, and the document's hash where there is one.
+CREATE OR REPLACE FUNCTION _v184_reads(p_match uuid) RETURNS text AS $$
+  SELECT concat_ws('/', (SELECT count(*) FROM match_playing_conditions(p_match)),
+                        (SELECT count(*) FROM match_conditions_resolve(p_match)),
+                        (SELECT count(*) FROM match_fold_context(p_match)))
+$$ LANGUAGE sql STABLE;
+-- db/184's filter, owner-only, asked as the owner.
+CREATE OR REPLACE FUNCTION _v184_unreasoned(p jsonb) RETURNS jsonb AS $$ SELECT condition_sources_without_reasons(p) $$
+  LANGUAGE sql IMMUTABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/184 (section 159) ─────────────────────────────────────────────
+
+-- ┌── db/185 (section 161): the list of results to confirm, folded once a match ──
+-- db/182's results_to_confirm(), its text exactly as db/182 left it but for
+-- the name: the reference db/185's list is held to, row for row (§161).
+CREATE OR REPLACE FUNCTION _v185_old_results_to_confirm()
+RETURNS TABLE (match_id uuid, starts_at timestamptz, status text, home_label text, away_label text,
+               competition_id uuid, kind text, blocked_by text, window_closes_at timestamptz, disputed_at timestamptz,
+               pending_since timestamptz, completed_at timestamptz, umpire_confirmed_at timestamptz, umpire_also text) AS $$
+  WITH mine AS (
+    SELECT m.id, m.starts_at, m.status, m.competition_id,
+           coalesce(fixture_side_label(m.school_id, m.team_code), m.team_code, 'Home') AS home_label,
+           coalesce(fixture_side_label(m.away_school_id, m.away_team_code), m.opponent, 'Away') AS away_label
+      FROM match m
+     WHERE m.status IN ('complete', 'abandoned')
+       AND m.starts_at > now() - interval '180 days'
+       AND app_user_id() IS NOT NULL AND NOT app_pad_scoped()
+       AND result_dispute_as(m.id) IS NOT NULL),
+  st AS (
+    SELECT x.*, o.state, o.disputed_by, o.window_closes_at AS closes, o.disputed_at AS dat, c.ok, c.reason,
+           result_confirm_as(x.id) AS conf_as,
+           CASE WHEN o.standing_id IS NOT NULL AND o.confirmed_as = 'umpire' AND o.state = 'provisional'
+                THEN o.confirmed_at END AS ump_at,
+           result_pending_since(x.id, o.state) AS pend,
+           (SELECT k.completed_at FROM match_completion k WHERE k.match_id = x.id) AS done,
+           (SELECT c2.umpire_also FROM match_result_confirmation c2 WHERE c2.id = o.standing_id) AS also
+      FROM mine x
+     CROSS JOIN LATERAL match_official_core(x.id) o
+     CROSS JOIN LATERAL match_confirmable(x.id) c),
+  ack AS (
+    SELECT s.*, CASE WHEN s.ump_at IS NOT NULL THEN result_ack_refusal(s.id) END AS ack_why FROM st s)
+  SELECT s.id, s.starts_at, s.status, s.home_label, s.away_label, s.competition_id,
+         CASE WHEN s.state = 'under_review' THEN 'review'
+              WHEN s.ump_at IS NOT NULL AND s.ack_why IS NULL THEN 'acknowledge'
+              WHEN s.ump_at IS NULL AND s.ok THEN 'confirm' ELSE 'blocked' END,
+         CASE WHEN s.state = 'provisional' AND s.ump_at IS NOT NULL THEN s.ack_why
+              WHEN s.state = 'provisional' AND NOT s.ok THEN s.reason END,
+         CASE WHEN s.state = 'under_review' THEN s.closes END, s.dat,
+         s.pend, s.done, s.ump_at, s.also
+    FROM ack s
+   WHERE (s.state = 'provisional' AND s.conf_as IS NOT NULL
+          AND ((s.ump_at IS NOT NULL AND (s.ack_why IS NULL
+                                          OR s.ack_why IN ('innings_unsealed', 'amendment_pending', 'ball_held', 'you_wrote_this_log')))
+               OR (s.ump_at IS NULL
+                   AND (s.ok OR s.reason IN ('innings_unsealed', 'amendment_pending', 'ball_held', 'you_wrote_this_log')))))
+      OR (s.state = 'under_review'
+          AND (s.disputed_by = app_user_id()
+               OR CASE WHEN s.competition_id IS NOT NULL THEN result_scope_holds(s.id, 'organiser') ELSE true END))
+   ORDER BY (s.pend IS NULL), s.starts_at, s.id
+   LIMIT 200
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- One reader's list, in its order (the ordinality kept), from either.
+CREATE OR REPLACE FUNCTION _v185_list(p_old boolean) RETURNS jsonb AS $$
+DECLARE j jsonb;
+BEGIN
+  IF p_old THEN
+    SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.ordinality), '[]'::jsonb) INTO j FROM _v185_old_results_to_confirm() WITH ORDINALITY t;
+  ELSE
+    SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.ordinality), '[]'::jsonb) INTO j FROM results_to_confirm() WITH ORDINALITY t;
+  END IF;
+  RETURN j;
+END $$ LANGUAGE plpgsql STABLE;
+-- The readers, as the owner reads them: for every role, the first person who
+-- holds it live (one of this section's own people first, then the seed's
+-- own accounts, then by id, as §162 picks), and this section's own people.
+-- Not everyone: a full seed holds some 800 accounts by here and 150 finished
+-- matches at Hilton, and db/182's list, the reference, folds each match five
+-- to eight times for each reader who may query it. So the staged fixtures
+-- are at two schools of their own, and their director, principal, coach,
+-- scorer, umpire and organiser stand for those roles; the platform's own
+-- superadmin still reads every match, §157's and the seed's among them.
+CREATE OR REPLACE FUNCTION _v185_people() RETURNS uuid[] AS $$
+  WITH staged AS (
+    SELECT u.id FROM app_user u
+     WHERE u.email IN ('v182.v185dos@example.invalid', 'v182.v185prin@example.invalid', 'v182.v185adir@example.invalid',
+                       'v182.v185coach@example.invalid', 'v182.v185sco@example.invalid', 'v182.v185ump@example.invalid',
+                       'v182.v185org@example.invalid'))
+  SELECT coalesce(array_agg(DISTINCT x.id ORDER BY x.id), '{}')
+    FROM (SELECT p.person_id AS id
+            FROM (SELECT a.person_id, row_number() OVER (PARTITION BY a.role
+                                                          ORDER BY (a.person_id NOT IN (SELECT id FROM staged)),
+                                                                   (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id) AS n
+                    FROM (SELECT DISTINCT role, person_id FROM role_assignment WHERE active) a) p
+           WHERE p.n = 1
+          UNION
+          SELECT id FROM staged) x
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The live roles no reader holds (none, or the readers are not every role's).
+CREATE OR REPLACE FUNCTION _v185_roles_unmet() RETURNS text[] AS $$
+  SELECT coalesce(array_agg(DISTINCT a.role ORDER BY a.role), '{}') FROM role_assignment a
+   WHERE a.active AND NOT EXISTS (SELECT 1 FROM role_assignment b
+                                   WHERE b.active AND b.role = a.role AND b.person_id = ANY (_v185_people()))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Every reader's list from both, compared (§161 (same)); what the readers
+-- met, for (cover): how many read, how many had nothing, the kinds, the
+-- blockers, how many Pending, and the reader with the longest list.
+CREATE OR REPLACE FUNCTION _v185_compare(p_label text) RETURNS jsonb AS $$
+DECLARE
+  who uuid; a jsonb; b jsonb; e jsonb; busy uuid; most integer := 0;
+  readers integer := 0; empty integer := 0; kinds text[] := '{}'; blocks text[] := '{}'; pend integer := 0;
+  comp_review integer := 0;
+BEGIN
+  FOREACH who IN ARRAY _v185_people() LOOP
+    PERFORM _as(who);
+    a := _v185_list(false);
+    b := _v185_list(true);
+    PERFORM _assert(a = b, format('§161 (same, %s): %s reads %s from db/185 and %s from db/182', p_label, who, a, b));
+    readers := readers + 1;
+    IF jsonb_array_length(b) = 0 THEN empty := empty + 1; END IF;
+    IF jsonb_array_length(b) > most THEN most := jsonb_array_length(b); busy := who; END IF;
+    FOR e IN SELECT * FROM jsonb_array_elements(b) LOOP
+      IF NOT (e->>'kind') = ANY (kinds) THEN kinds := kinds || (e->>'kind'); END IF;
+      IF e->>'blocked_by' IS NOT NULL AND NOT (e->>'blocked_by') = ANY (blocks) THEN blocks := blocks || (e->>'blocked_by'); END IF;
+      IF e->>'pending_since' IS NOT NULL THEN pend := pend + 1; END IF;
+      IF e->>'kind' = 'review' AND e->>'competition_id' IS NOT NULL THEN comp_review := comp_review + 1; END IF;
+    END LOOP;
+  END LOOP;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN jsonb_build_object('readers', readers, 'empty', empty, 'kinds', to_jsonb(kinds), 'blocks', to_jsonb(blocks),
+                            'pending', pend, 'comp_review', comp_review, 'busy', busy);
+END $$ LANGUAGE plpgsql;
+-- A §157 or §161 account by its tag.
+CREATE OR REPLACE FUNCTION _v185_who(p_tag text) RETURNS uuid AS $$
+  SELECT u.id FROM app_user u WHERE u.email = 'v182.' || p_tag || '@example.invalid'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Two schools of the section's own, home (T) and away (V), with T's director
+-- (dos), principal (prin), coach, scorer (sco) and umpire (ump), V's director
+-- (adir), and a league organiser with no school (org). Nine fixtures, T v V:
+-- Q (finished 49 hours ago: Pending), U (its umpire confirms: to
+-- acknowledge), H (T's director scored it: his hand on the log), R (T's
+-- director confirms, V's queries: under review), A (abandoned before a ball),
+-- D (an unsealed chase, a decision recorded), M (a correction pending), B (a
+-- ball held), and L, a fixture of a league with no organising school, which
+-- its organiser confirms and V's director queries: a competition match under
+-- review. Written as the owner, as §157's are.
+CREATE OR REPLACE FUNCTION _v185_stage() RETURNS jsonb AS $$
+DECLARE
+  v_home uuid; v_away uuid;
+  v_t0 timestamptz := (sa_today()::timestamp + time '09:00') AT TIME ZONE 'Africa/Johannesburg';
+  ids jsonb := '{}';
+  m uuid; k text; t text; v_c uuid;
+BEGIN
+  INSERT INTO school (code, name, kind, province) VALUES ('V185', 'Verify OneEightyFive College', 'school', 'KwaZulu-Natal') RETURNING id INTO v_home;
+  INSERT INTO school (code, name, kind, province) VALUES ('V18B', 'Verify OneEightyFive Visitors', 'school', 'KwaZulu-Natal') RETURNING id INTO v_away;
+  ids := jsonb_build_object('T', v_home, 'V', v_away,
+                            'dos',   _v182_person('v185dos',   'directorofsport',  v_home, NULL),
+                            'prin',  _v182_person('v185prin',  'principal',        v_home, NULL),
+                            'coach', _v182_person('v185coach', 'coach',            v_home, 'U15A'),
+                            'sco',   _v182_person('v185sco',   'scorer',           v_home, NULL),
+                            'ump',   _v182_person('v185ump',   'official',         v_home, NULL),
+                            'adir',  _v182_person('v185adir',  'directorofsport',  v_away, NULL),
+                            'org',   _v182_person('v185org',   'competitionadmin', NULL, NULL));
+  INSERT INTO competition (school_id, name, comp_type, format, level)
+  VALUES (NULL, 'Verify OneEightyFive League', 'league', 'T20', 'school') RETURNING id INTO v_c;
+  INSERT INTO competition_entrant (competition_id, school_id, team_code, display_name)
+  VALUES (v_c, v_home, 'U12C', 'V185 Home U12C'), (v_c, v_away, 'U12C', 'V185 Visitors U12C');
+  FOR k, t IN SELECT * FROM (VALUES ('Q', 'U15A'), ('U', 'U15B'), ('H', 'U15C'), ('R', 'U15D'), ('A', 'U15E'), ('D', 'U15F'),
+                                    ('M', 'U12A'), ('B', 'U12B'), ('L', 'U12C')) x(k, t) LOOP
+    INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status, competition_id)
+    VALUES (v_home, t, v_away, t, 'x', v_t0, 'cricket', 'T20', 1, 'live', CASE WHEN k = 'L' THEN v_c END) RETURNING id INTO m;
+    ids := ids || jsonb_build_object(k, m);
+    IF k <> 'A' THEN
+      PERFORM _v114_innings(m, 0::smallint, t, 'Visitors ' || t, ARRAY[1, 1, 1, 1, 1, 1], NULL,
+                            (ids->>CASE WHEN k = 'H' THEN 'dos' ELSE 'sco' END)::uuid);
+      PERFORM _v114_innings(m, 1::smallint, 'Visitors ' || t, t, ARRAY[0, 0, 0, 0, 0, 0], 7,
+                            (ids->>CASE WHEN k = 'H' THEN 'dos' ELSE 'sco' END)::uuid, k <> 'D');
+    END IF;
+    UPDATE match SET status = CASE WHEN k = 'A' THEN 'abandoned' ELSE 'complete' END WHERE id = m;
+  END LOOP;
+  PERFORM _v182_appoint((ids->>'U')::uuid, (ids->>'ump')::uuid, v_home);
+  PERFORM _v182_decide((ids->>'D')::uuid, (ids->>'dos')::uuid);
+  UPDATE match_completion SET completed_at = now() - interval '49 hours' WHERE match_id = (ids->>'Q')::uuid;
+  PERFORM _v114_request((ids->>'M')::uuid, (SELECT b.idempotency_key FROM ball_event b WHERE b.match_id = (ids->>'M')::uuid AND b.kind = 'ball'
+                                            ORDER BY b.seq DESC LIMIT 1), (ids->>'sco')::uuid);
+  PERFORM _v114_hold((ids->>'B')::uuid, (ids->>'sco')::uuid, false);
+  RETURN ids;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/185 (section 161) ─────────────────────────────────────────────
+
+-- ┌── db/186 (section 162): career reads ask the free-hit question in the statement ──
+-- The thirteen views as they stood before db/186, rebuilt from db/186's own
+-- views by undoing its two substitutions, and refused unless each comes out
+-- exactly as the view db/186 replaced (the md5 of its normalised deparse,
+-- the hashes db/186's guard holds). Named _v186_old_<view>, security_invoker
+-- as the originals, SELECT for the application: the reference §162 holds
+-- db/186's views to, row for row.
+DO $v186_old$
+DECLARE
+  v   text;
+  t   text;
+  was CONSTANT jsonb := '{
+    "bowler_hat_trick": "5cd60b70e38f6d26cdb29f698fdc44ec", "bowler_innings_figures": "225f2a8ea0dea9266bdd9c4d825d66cf",
+    "fielding_credit": "56b36149166d8c13fbe0566bc762c803", "keeper_dismissal": "02c3307174a9877468568dac6557efb6",
+    "player_batting_career": "0a7585b41b83d88495ad94c146d75fe9", "player_batting_by_season": "1231ae876691c3130f24aa2b022be58e",
+    "player_bowling_career": "6f5bf1084f8c3288fefbbfa9e81d1fe8", "player_bowling_by_season": "1c546a2e7cd823d505a5b111b594f702",
+    "player_dismissals": "91b7b7c0eba60afb6c1875493af2dcc6", "player_dismissals_by_season": "40023221ed8d902451ccb350c1e854c8",
+    "player_dismissal_breakdown": "aaf39f4f6ab223d99b5abc601ba41118", "player_wicket_breakdown": "ab15d603e213955f4a919f003b5564e9",
+    "player_innings": "0d754cb3894badb6da1ff90519d7fcdf"
+  }';
+BEGIN
+  FOR v IN SELECT jsonb_object_keys(was) LOOP
+    t := replace(replace(pg_get_viewdef(v::regclass),
+                         'ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)',
+                         'ball_wicket_stands(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.dismissal)'),
+                 'ball_event_career_free_hit', 'ball_event_career');
+    IF md5(ball_log_norm(t)) <> was->>v THEN
+      RAISE EXCEPTION '§162 (setup): % undone is not the view db/186 replaced (md5 %)', v, md5(ball_log_norm(t));
+    END IF;
+    EXECUTE format('CREATE VIEW %I WITH (security_invoker = true) AS %s', '_v186_old_' || v, t);
+    EXECUTE format('GRANT SELECT ON %I TO scrbrd_app', '_v186_old_' || v);
+  END LOOP;
+END $v186_old$;
+-- One view's rows as this reader reads them, every column, in one order.
+CREATE OR REPLACE FUNCTION _v186_rows(p_view text) RETURNS jsonb AS $$
+DECLARE j jsonb;
+BEGIN
+  EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), ''[]''::jsonb) FROM %I t', p_view) INTO j;
+  RETURN j;
+END $$ LANGUAGE plpgsql STABLE;
+-- The first live holder of one of the roles k names ('scout|unionselector':
+-- a scout, else a union selector) not already in p_got: for a spectator, the
+-- one given first if he holds it; then the seed's own accounts, then by id.
+CREATE OR REPLACE FUNCTION _v186_pick(k text, p_got uuid[], p_spectator uuid) RETURNS uuid AS $$
+  SELECT a.person_id FROM role_assignment a
+   WHERE a.active AND a.role = ANY (string_to_array(k, '|')) AND NOT a.person_id = ANY (p_got)
+   ORDER BY (k = 'spectator' AND a.person_id IS DISTINCT FROM p_spectator),
+            array_position(string_to_array(k, '|'), a.role),
+            (a.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), a.person_id
+   LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The four readers taken before the spectator: a director of sport, a coach,
+-- a pupil (his own figures) and a parent (his child's).
+CREATE OR REPLACE FUNCTION _v186_taken() RETURNS uuid[] AS $$
+DECLARE k text; who uuid; got uuid[] := '{}';
+BEGIN
+  FOREACH k IN ARRAY ARRAY['directorofsport', 'coach', 'selfaccess', 'guardian'] LOOP
+    who := _v186_pick(k, got, NULL);
+    IF who IS NOT NULL THEN got := got || who; END IF;
+  END LOOP;
+  RETURN got;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The spectators who may stand for the role, as the owner reads them, the
+-- likeliest to read a ball first, at most 25, none of the four taken before.
+-- What opens a ball to a spectator is ball_event_read's fixture.read
+-- (app_can()): a live spectator assignment (active, in its dates, not
+-- suspended, naming nobody) at the match's school, or its away school, for
+-- every side or the match's own, on an account whose sign-in is open
+-- (pupil_signin_open(), db/169's gate in app_can()). By §162 the seed's
+-- spectator@ is not one: §148 gave him `player` with no boy, which closes him,
+-- so he read no ball (the 4 Dec proof). So, first: the gate open, an
+-- assignment of that kind for every side, and his school's matches carrying
+-- balls; then an account that is a spectator and nothing else (so it is the
+-- spectator's reach that (cover) sees); then the seed's own, then by id.
+CREATE OR REPLACE FUNCTION _v186_spectators() RETURNS uuid[] AS $$
+  WITH c AS (
+    SELECT a.person_id,
+           bool_or((a.valid_from IS NULL OR a.valid_from <= sa_today())
+                   AND (a.valid_until IS NULL OR a.valid_until > sa_today())
+                   AND (a.expires_at IS NULL OR a.expires_at > now())
+                   AND a.fixture_id IS NULL AND a.team_code IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
+                   AND NOT EXISTS (SELECT 1 FROM assignment_subject g WHERE g.assignment_id = a.id)
+                   AND EXISTS (SELECT 1 FROM ball_event b JOIN match m ON m.id = b.match_id
+                                WHERE m.school_id = a.school_id OR m.away_school_id = a.school_id))
+             AS likely
+      FROM role_assignment a
+     WHERE a.active AND a.role = 'spectator' AND NOT a.person_id = ANY (_v186_taken())
+     GROUP BY a.person_id),
+  o AS (
+    SELECT c.person_id,
+           row_number() OVER (ORDER BY NOT (c.likely AND pupil_signin_open(c.person_id)),
+                                       EXISTS (SELECT 1 FROM role_assignment r
+                                                WHERE r.person_id = c.person_id AND r.active AND r.role <> 'spectator'),
+                                       (c.person_id::text NOT LIKE '88888888-0000-0000-0000-%'), c.person_id) AS n
+      FROM c)
+  SELECT coalesce(array_agg(o.person_id ORDER BY o.n), '{}') FROM o WHERE o.n <= 25
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The first of them who, signed in as himself, reads a ball of the career
+-- log, as (cover) asks it of him; NULL if none of them does (and _v186_people()
+-- then takes the first live spectator, and (cover) fails on him).
+CREATE OR REPLACE FUNCTION _v186_spectator() RETURNS uuid AS $$
+DECLARE who uuid;
+BEGIN
+  FOREACH who IN ARRAY _v186_spectators() LOOP
+    PERFORM _as(who);
+    IF EXISTS (SELECT 1 FROM ball_event_career) THEN
+      PERFORM set_config('app.user_id', '', true);
+      RETURN who;
+    END IF;
+  END LOOP;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN NULL;
+END $$ LANGUAGE plpgsql;
+-- The six readers: the four taken first, a spectator (p_spectator,
+-- _v186_spectator()'s, unless he is one of the four) and a scout (else a
+-- union selector), each with each role he holds, as the owner reads them.
+CREATE OR REPLACE FUNCTION _v186_people(p_spectator uuid) RETURNS TABLE (person uuid, roles text[]) AS $$
+DECLARE
+  k text; who uuid; got uuid[] := _v186_taken();
+BEGIN
+  FOREACH k IN ARRAY ARRAY['spectator', 'scout|unionselector'] LOOP
+    who := _v186_pick(k, got, p_spectator);
+    IF who IS NOT NULL THEN got := got || who; END IF;
+  END LOOP;
+  RETURN QUERY SELECT a.person_id, array_agg(DISTINCT a.role ORDER BY a.role)
+                 FROM role_assignment a WHERE a.active AND a.person_id = ANY (got)
+                GROUP BY a.person_id ORDER BY array_position(got, a.person_id);
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The balls this reader reads where db/186's answer and the function's
+-- differ. Every ball: ball_event_career_free_hit is ball_event_career row
+-- for row, column for column (after_no_ball left out, so not asked of every
+-- ball). Every wicket (the only rows any view asks it of:
+-- ball_wicket_stands_after() answers false for any other before it reads
+-- after_no_ball): match_free_hits_apply() AND after_no_ball is
+-- ball_on_free_hit(), and ball_wicket_stands_after() is ball_wicket_stands().
+CREATE OR REPLACE FUNCTION _v186_ball_misses() RETURNS bigint AS $$
+  SELECT (SELECT count(*)
+            FROM ball_event_career c
+            FULL JOIN (SELECT id, match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
+                              client_seq, client_ts, server_ts, kind, ball_type, value, shot, contact, trajectory, seg, zone,
+                              striker_id, non_striker_id, bowler_id, dismissed_id, dismissal, payload, recovered, theta, radius,
+                              placement_source, placement_null, close_position, capture_profile, super_over
+                         FROM ball_event_career_free_hit) f ON f.id = c.id
+           WHERE c.id IS NULL OR f.id IS NULL OR to_jsonb(c) IS DISTINCT FROM to_jsonb(f))
+       + (SELECT count(*)
+            FROM ball_event_career_free_hit f
+           WHERE ball_is_wicket(f.ball_type, f.dismissal)
+             AND (ball_on_free_hit(f.match_id, f.innings, f.seq) IS DISTINCT FROM (match_free_hits_apply(f.match_id) AND f.after_no_ball)
+                  OR ball_wicket_stands(f.match_id, f.innings, f.seq, f.kind, f.ball_type, f.dismissal)
+                       IS DISTINCT FROM ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)))
+$$ LANGUAGE sql STABLE;
+-- Every reader's rows of the thirteen views from db/186 and from before it,
+-- compared (§162 (same)); what they met, for (cover).
+CREATE OR REPLACE FUNCTION _v186_compare() RETURNS jsonb AS $$
+DECLARE
+  r record; v text; a jsonb; b jsonb; n bigint;
+  readers integer := 0; rows_seen bigint := 0; misses bigint := 0;
+  figured text[] := '{}';   -- roles of the readers who read at least one career row
+  balled  text[] := '{}';   -- roles of the readers who read at least one ball
+  vs CONSTANT text[] := ARRAY['bowler_hat_trick', 'bowler_innings_figures', 'fielding_credit', 'keeper_dismissal',
+                              'player_batting_career', 'player_batting_by_season', 'player_bowling_career',
+                              'player_bowling_by_season', 'player_dismissals', 'player_dismissals_by_season',
+                              'player_dismissal_breakdown', 'player_wicket_breakdown', 'player_innings'];
+BEGIN
+  FOR r IN SELECT * FROM _v186_people(_v186_spectator()) LOOP
+    PERFORM _as(r.person);
+    readers := readers + 1;
+    n := _v186_ball_misses();
+    PERFORM _assert(n = 0, format('§162 (ball): %s (%s) reads %s balls where db/186''s free-hit answer is not the function''s', r.person, r.roles, n));
+    IF EXISTS (SELECT 1 FROM ball_event_career) THEN balled := balled || r.roles; END IF;
+    FOREACH v IN ARRAY vs LOOP
+      a := _v186_rows(v);
+      b := _v186_rows('_v186_old_' || v);
+      PERFORM _assert(a = b, format('§162 (same): %s (%s) reads %s rows of %s from db/186 and %s before it',
+                                    r.person, r.roles, jsonb_array_length(a), v, jsonb_array_length(b)));
+      rows_seen := rows_seen + jsonb_array_length(b);
+      IF v IN ('player_batting_career', 'player_bowling_career') AND jsonb_array_length(b) > 0 THEN
+        figured := figured || r.roles;
+      END IF;
+    END LOOP;
+  END LOOP;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN jsonb_build_object('readers', readers, 'rows', rows_seen,
+                            'figured', (SELECT to_jsonb(array_agg(DISTINCT x ORDER BY x)) FROM unnest(figured) x),
+                            'balled', (SELECT to_jsonb(array_agg(DISTINCT x ORDER BY x)) FROM unnest(balled) x));
+END $$ LANGUAGE plpgsql;
+-- What the log holds that the free-hit question turns on, as the owner reads it.
+CREATE OR REPLACE FUNCTION _v186_log_cover() RETURNS jsonb AS $$
+  SELECT jsonb_build_object(
+           'after_nb',  (SELECT count(*) FROM ball_event_career_free_hit f WHERE f.after_no_ball),
+           'saved',     (SELECT count(*) FROM ball_event_career_free_hit f
+                          WHERE f.kind = 'ball' AND ball_is_wicket(f.ball_type, f.dismissal)
+                            AND NOT ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)),
+           'stood_on_fh', (SELECT count(*) FROM ball_event_career_free_hit f
+                          WHERE f.after_no_ball AND f.kind = 'ball' AND ball_is_wicket(f.ball_type, f.dismissal)
+                            AND ball_wicket_stands_after(f.match_id, f.kind, f.ball_type, f.dismissal, f.after_no_ball)),
+           'wickets',   (SELECT count(*) FROM ball_event_career_free_hit f WHERE f.kind = 'ball' AND ball_is_wicket(f.ball_type, f.dismissal)))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/186 (section 162) ─────────────────────────────────────────────
+
 
 
 
@@ -57621,6 +58056,282 @@ $m130$;
   PERFORM set_config('app.user_id', '', true);
   PERFORM set_config('app.device_id', '', true);
   -- └── db/183 (section 158) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§159 A fixture''s playing conditions follow the fixture to both schools (db/184)');
+  -- ┌── db/184 (section 159) ─────────────────────────────────────────
+  -- ── 159. The playing conditions follow the fixture (db/184) ──
+  -- db/97's rule (AV-D1) applied to the three definers that read a
+  -- fixture's conditions and fold context: match_playing_conditions(),
+  -- match_conditions_resolve() and match_fold_context(). Rows are
+  -- _v184_stage()'s, invented. What each label holds:
+  --   (away)     Westville's 16XI coach and Westville's director of sport
+  --              read Hilton's home fixtures against Westville from all
+  --              three, the same document (hash, set) the host reads, and
+  --              the same start and format
+  --   (reason)   Kameel's rule of 22 Oct: each override's free-text reason
+  --              stays with the host. The host's coach reads both reasons
+  --              in the sources (the whole key's and the U15 band's), in
+  --              the preview and in the frozen row; the away readers read
+  --              the same sources with no `reason` anywhere, the overrides
+  --              still marked 'override', and nothing else taken out
+  --   (host)     Hilton's 16XI coach still reads all three
+  --   (third)    a third school's coach and director of sport read none,
+  --              without an error
+  --   (scope)    a Westville coach of another side (15XI), whose scope does
+  --              not reach the away team, reads none
+  --   (no away)  a fixture with no away school: Hilton's coach reads it,
+  --              Westville's director reads none, and nothing raises
+  --   (body)     each is a pinned definer closed to PUBLIC
+  --
+  -- Falsified once, by running this section with db/184 rolled back
+  -- (db/61's and db/54's host-only bodies in place): red at (away) for both
+  -- Westville readers ('0/0/0' where '1/1/1' is due). (host), (third),
+  -- (scope) and (no away) stayed green, as they should. And once with the
+  -- two definers widened but the sources not filtered: red at (reason) for
+  -- both Westville readers, in the preview and in the frozen row.
+  DECLARE
+    z      jsonb := _v184_stage();
+    FX     uuid := (z->>'fx')::uuid;
+    FZ     uuid := (z->>'fz')::uuid;
+    FN     uuid := (z->>'fn')::uuid;
+    W      uuid;
+    host_src jsonb; got_src jsonb;
+    k      text;
+    f      text;
+    host_h text; host_s uuid; host_t timestamptz; host_f text;
+    got_h  text; got_s uuid;  got_t timestamptz;  got_f text;
+  BEGIN
+    -- (host)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v184_reads(FX) = '1/1/1', format('§159 (host): Hilton''s coach reads %s of his own fixture', _v184_reads(FX)));
+    SELECT doc_hash, set_id INTO host_h, host_s FROM match_playing_conditions(FX);
+    SELECT starts_at, format INTO host_t, host_f FROM match_fold_context(FX);
+    PERFORM _assert(host_h IS NOT NULL AND host_t IS NOT NULL AND host_f = 'T20', '§159 (host): the host''s answer is empty');
+
+    -- (away)
+    FOREACH k IN ARRAY ARRAY['wescoach', 'wesdos'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v184_reads(FX) = '1/1/1', format('§159 (away): %s reads %s of Hilton v Westville', k, _v184_reads(FX)));
+      SELECT doc_hash, set_id INTO got_h, got_s FROM match_playing_conditions(FX);
+      SELECT starts_at, format INTO got_t, got_f FROM match_fold_context(FX);
+      PERFORM _assert(got_h = host_h AND got_s IS NOT DISTINCT FROM host_s AND got_t = host_t AND got_f = host_f,
+        format('§159 (away): %s reads another answer than the host (%s/%s, %s/%s)', k, got_h, host_h, got_f, host_f));
+      PERFORM _assert((SELECT doc_hash FROM match_conditions_resolve(FX)) = host_h,
+        format('§159 (away): %s resolves another document than the host reads', k));
+    END LOOP;
+
+    -- (reason), the preview (FX) and the frozen row (FZ)
+    FOREACH W IN ARRAY ARRAY[FX, FZ] LOOP
+      PERFORM _as((z->>'hilcoach')::uuid);
+      SELECT sources INTO host_src FROM match_playing_conditions(W);
+      PERFORM _assert((SELECT fixed FROM match_playing_conditions(W)) = (W = FZ), format('§159 (reason): %s is not fixed as staged', W));
+      PERFORM _assert(host_src->'bowling.max_overs_per_bowler_innings'->>'reason' = 'Verify OneEightyFour host reason, whole key'
+                      AND host_src->'bowling.limit'->'U15'->>'reason' = 'Verify OneEightyFour host reason, U15 band',
+        format('§159 (reason): the host''s coach lost a reason: %s', host_src));
+      IF W = FX THEN
+        PERFORM _assert((SELECT sources FROM match_conditions_resolve(W)) = host_src, '§159 (reason): the host resolves other sources');
+      END IF;
+      FOREACH k IN ARRAY ARRAY['wescoach', 'wesdos'] LOOP
+        PERFORM _as((z->>k)::uuid);
+        SELECT sources INTO got_src FROM match_playing_conditions(W);
+        PERFORM _assert(got_src IS NOT NULL AND position('"reason"' IN got_src::text) = 0
+                        AND position('Verify OneEightyFour host reason' IN got_src::text) = 0,
+          format('§159 (reason): %s reads a host reason: %s', k, got_src));
+        PERFORM _assert(got_src->'bowling.max_overs_per_bowler_innings'->>'from' = 'override'
+                        AND got_src->'bowling.limit'->'U15'->>'from' = 'override',
+          format('§159 (reason): %s lost the overrides'' marks: %s', k, got_src));
+        PERFORM _assert(got_src = _v184_unreasoned(host_src)
+                        AND (SELECT count(*) FROM jsonb_object_keys(got_src)) = (SELECT count(*) FROM jsonb_object_keys(host_src)),
+          format('§159 (reason): %s reads more than the reasons taken out', k));
+        IF W = FX THEN
+          PERFORM _assert((SELECT sources FROM match_conditions_resolve(W)) = got_src,
+            format('§159 (reason): %s resolves other sources than he reads', k));
+        END IF;
+      END LOOP;
+    END LOOP;
+
+    -- (third) and (scope)
+    FOREACH k IN ARRAY ARRAY['tcoach', 'tdos', 'wes15'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v184_reads(FX) = '0/0/0' AND _v184_reads(FZ) = '0/0/0',
+        format('§159 (third/scope): %s reads %s and %s of Hilton v Westville', k, _v184_reads(FX), _v184_reads(FZ)));
+    END LOOP;
+
+    -- (no away)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v184_reads(FN) = '1/1/1', format('§159 (no away): Hilton''s coach reads %s', _v184_reads(FN)));
+    PERFORM _as((z->>'wesdos')::uuid);
+    PERFORM _assert(_v184_reads(FN) = '0/0/0', format('§159 (no away): Westville''s director reads %s', _v184_reads(FN)));
+
+    -- (body)
+    FOREACH f IN ARRAY ARRAY['match_playing_conditions(uuid)', 'match_conditions_resolve(uuid)', 'match_fold_context(uuid)'] LOOP
+      PERFORM _assert((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                         AND NOT has_function_privilege('public', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = f::regprocedure),
+        format('§159 (body): %s is not a pinned definer closed to PUBLIC', f));
+    END LOOP;
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/184 (section 159) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§161 The list of results to confirm, folded once a match');
+  -- ┌── db/185 (section 161) ─────────────────────────────────────────
+  -- ── 161. The list of results to confirm, folded once a match (db/185, 3 Dec 2026) ──
+  -- A speed fix and nothing else: db/185's results_to_confirm() against
+  -- db/182's own text (kept above as _v185_old_results_to_confirm()), every
+  -- row, every column and the order, for the first holder of every role (the
+  -- section's own people first) and the section's own people
+  -- (_v185_people()), in the states the file leaves behind and nine more
+  -- fixtures at two schools of the section's own (_v185_stage()): Pending,
+  -- an umpire's confirmation to acknowledge, the director's own hand on a
+  -- log, one confirmed and queried, one abandoned before a ball, an unsealed
+  -- chase with a decision, a correction pending, a ball held, and a league
+  -- fixture its organiser confirmed and the visitors queried. The
+  -- superadmin reads every match: §157's states and the rest of the file's. (The number is two past the next free one: another
+  -- branch is adding db/184 and may take §159.) Labels:
+  --   (same)   each reader's list from db/185 is db/182's, exactly
+  --   (pad)    a pad's session reads nothing from either
+  --   (cover)  not vacuous: every live role was read as, and the readers
+  --            met a result to confirm, one to
+  --            acknowledge, one blocked by each of an unsealed innings, the
+  --            reader's own hand, a pending correction and a held ball, one
+  --            under review and a competition match under review, one
+  --            Pending, and readers with nothing to do
+  --   (body)   the same fourteen columns; a pinned definer, the
+  --            application's alone; no door that folds the match again
+  -- Hand-break (3 Dec 2026, each put back): listing an official result, and
+  -- the hand-on-log check dropped from the confirm, each turn (same) red;
+  -- Pending not first turns §157 (pending) red before this section runs.
+  -- Dropping the 'already_confirmed' step changes nothing listed (neither
+  -- that reason nor 'already_official' is ever listed): green, as it should.
+  DECLARE
+    y jsonb; j2 jsonb; r record; DOS uuid; ADIR uuid;
+  BEGIN
+    -- (same) in the states the file leaves, and nine more
+    y := _v185_stage();
+    DOS := (y->>'dos')::uuid; ADIR := (y->>'adir')::uuid;
+    PERFORM _as((y->>'ump')::uuid);
+    SELECT * INTO r FROM match_result_confirm((y->>'U')::uuid);
+    PERFORM _assert(r.ok, format('§161 (stage): the umpire could not confirm U: %s', r.reason));
+    PERFORM _as(DOS);
+    SELECT * INTO r FROM match_result_confirm((y->>'R')::uuid);
+    PERFORM _assert(r.ok, format('§161 (stage): the home director could not confirm R: %s', r.reason));
+    PERFORM _as(ADIR);
+    SELECT * INTO r FROM match_result_dispute((y->>'R')::uuid, 'Verify 185: the last ball was a dot');
+    PERFORM _assert(r.ok, format('§161 (stage): the away director could not query R: %s', r.reason));
+    PERFORM _as((y->>'org')::uuid);
+    SELECT * INTO r FROM match_result_confirm((y->>'L')::uuid);
+    PERFORM _assert(r.ok, format('§161 (stage): the league''s organiser could not confirm L: %s', r.reason));
+    PERFORM _as(ADIR);
+    SELECT * INTO r FROM match_result_dispute((y->>'L')::uuid, 'Verify 185: the last over was miscounted');
+    PERFORM _assert(r.ok, format('§161 (stage): the away director could not query L: %s', r.reason));
+    j2 := _v185_compare('nine more');
+
+    -- (pad) the reader with the longest list, on a pad's credential
+    PERFORM _as((j2->>'busy')::uuid);
+    PERFORM set_config('app.scope', 'pad', true);
+    PERFORM _assert(j2->>'busy' IS NOT NULL AND _v185_list(false) = '[]'::jsonb AND _v185_list(true) = '[]'::jsonb,
+      '§161 (pad): a pad''s session reads a list');
+    PERFORM set_config('app.scope', '', true);
+
+    -- (cover)
+    PERFORM _assert((j2->>'readers')::int >= 10 AND (j2->>'empty')::int > 0 AND _v185_roles_unmet() = '{}',
+      format('§161 (cover): %s readers, %s with nothing, roles nobody read as: %s', j2->>'readers', j2->>'empty', _v185_roles_unmet()));
+    PERFORM _assert(_v185_people() @> ARRAY[DOS, ADIR, (y->>'prin')::uuid, (y->>'coach')::uuid, (y->>'sco')::uuid,
+                                            (y->>'ump')::uuid, (y->>'org')::uuid],
+      '§161 (cover): a person the staged states are about was not compared');
+    PERFORM _assert(_v185_people() @> ARRAY['88888888-0000-0000-0000-000000000022'::uuid],
+      '§161 (cover): the platform''s superadmin, who reads every match, was not compared');
+    PERFORM _assert((j2->'kinds') @> '["confirm", "acknowledge", "blocked", "review"]'::jsonb
+                    AND (j2->'blocks') @> '["innings_unsealed", "you_wrote_this_log", "amendment_pending", "ball_held"]'::jsonb
+                    AND (j2->>'pending')::int > 0 AND (j2->>'comp_review')::int > 0,
+      format('§161 (cover): the readers met only %s', j2));
+
+    -- (body)
+    PERFORM _assert(pg_get_function_result('results_to_confirm()'::regprocedure)
+                    = pg_get_function_result('_v185_old_results_to_confirm()'::regprocedure),
+      '§161 (body): db/185''s columns are not db/182''s');
+    PERFORM _assert((SELECT p.prosecdef AND p.provolatile = 's' AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                       AND NOT has_function_privilege('public', p.oid, 'EXECUTE') AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')
+                       AND position('match_official_core(' IN p.prosrc) = 0 AND position('match_confirmable(' IN p.prosrc) = 0
+                       AND position('result_ack_refusal(' IN p.prosrc) = 0 AND position('result_confirm_blocker(' IN p.prosrc) = 0
+                     FROM pg_proc p WHERE p.oid = 'results_to_confirm()'::regprocedure),
+      '§161 (body): results_to_confirm() is not a pinned definer of the application''s alone, folding once');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/185 (section 161) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§162 Career reads ask the free-hit question in the statement (db/186)');
+  -- ┌── db/186 (section 162) ─────────────────────────────────────────
+  -- ── 162. Career reads ask the free-hit question in the statement (db/186, 4 Dec 2026) ──
+  -- A speed fix and nothing else: the thirteen views db/186 re-states,
+  -- against the same views as they stood before it (rebuilt above as
+  -- _v186_old_<view> by undoing db/186's two substitutions, and refused
+  -- unless each comes out exactly as the view db/186 replaced), every row
+  -- and every column, for six readers (_v186_people(): a director of sport, a
+  -- coach, a pupil, a parent, a spectator and a scout), on the log
+  -- the sections above leave behind: §20's over of free hits (saved lbw,
+  -- stumping and hit wicket; a run out that stands on one; a wide that
+  -- carries it; a voided no-ball that takes it back) and every other
+  -- section's balls.
+  -- The career reads (career, career_by_season, dismissal_breakdown,
+  -- innings_by_season, recognition, milestones) read the free-hit answer
+  -- only through these views. Labels:
+  --   (ball)   each reader's balls: ball_event_career_free_hit is
+  --            ball_event_career row for row plus after_no_ball; for every
+  --            ball, match_free_hits_apply() AND after_no_ball is
+  --            ball_on_free_hit(), and ball_wicket_stands_after() is
+  --            ball_wicket_stands()
+  --   (same)   each reader's rows of each of the thirteen views from db/186
+  --            are the rows before it, exactly
+  --   (cover)  not vacuous: the log holds wickets the free hit saved and one
+  --            that stood on a free hit; readers who read career figures
+  --            include a director of sport, a coach, a pupil (his own) and a
+  --            parent (his child); a spectator reads balls (and no figures:
+  --            his rows, none, are compared too)
+  --   (body)   the views still invoker; the new view and function the
+  --            application's alone; no view asks ball_wicket_stands()
+  -- Hand-break (4 Dec 2026, on a seed with §20's over and these helpers,
+  -- each put back): after_no_ball read as `false`, and
+  -- ball_wicket_stands_after() without its free-hit branch, each turn (ball)
+  -- red at the first reader of §20's match. A view whose text differs from
+  -- the one db/186 replaced by more than the two substitutions fails the
+  -- setup above (and db/186's own check) before this runs.
+  DECLARE
+    j  jsonb;
+    lc jsonb;
+    v  text;
+  BEGIN
+    lc := _v186_log_cover();
+    PERFORM _assert((lc->>'after_nb')::int > 0 AND (lc->>'saved')::int >= 3 AND (lc->>'stood_on_fh')::int > 0,
+      format('§162 (cover): the log does not turn on the free hit: %s', lc));
+
+    j := _v186_compare();
+    PERFORM _assert((j->>'readers')::int = 6 AND (j->>'rows')::bigint > 0, format('§162 (cover): %s', j));
+    PERFORM _assert((j->'figured') @> '["directorofsport", "coach", "selfaccess", "guardian"]'::jsonb
+                    AND (j->'balled') @> '["spectator"]'::jsonb,
+      format('§162 (cover): career figures were read only by %s, balls by %s', j->'figured', j->'balled'));
+
+    -- (body)
+    FOREACH v IN ARRAY ARRAY['ball_event_career_free_hit', 'bowler_hat_trick', 'bowler_innings_figures', 'fielding_credit',
+                             'keeper_dismissal', 'player_batting_career', 'player_batting_by_season', 'player_bowling_career',
+                             'player_bowling_by_season', 'player_dismissals', 'player_dismissals_by_season',
+                             'player_dismissal_breakdown', 'player_wicket_breakdown', 'player_innings'] LOOP
+      PERFORM _assert((SELECT 'security_invoker=true' = ANY (coalesce(c.reloptions, '{}')) FROM pg_class c WHERE c.oid = v::regclass),
+        format('§162 (body): %s is not security_invoker', v));
+      PERFORM _assert(position('ball_wicket_stands(' IN pg_get_viewdef(v::regclass)) = 0,
+        format('§162 (body): %s still asks ball_wicket_stands()', v));
+    END LOOP;
+    PERFORM _assert(has_table_privilege('scrbrd_app', 'ball_event_career_free_hit', 'SELECT')
+                    AND NOT has_table_privilege('scrbrd_app', 'ball_event_career_free_hit', 'INSERT')
+                    AND NOT has_table_privilege('public', 'ball_event_career_free_hit', 'SELECT')
+                    AND has_function_privilege('scrbrd_app', 'ball_wicket_stands_after(uuid,text,text,text,boolean)', 'EXECUTE')
+                    AND NOT has_function_privilege('public', 'ball_wicket_stands_after(uuid,text,text,text,boolean)', 'EXECUTE')
+                    AND (SELECT NOT p.prosecdef AND p.provolatile = 's' FROM pg_proc p
+                          WHERE p.oid = 'ball_wicket_stands_after(uuid,text,text,text,boolean)'::regprocedure),
+      '§162 (body): the new view or function is not the application''s alone, or not a STABLE invoker');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/186 (section 162) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

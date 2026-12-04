@@ -1446,8 +1446,22 @@ export const READ_QUERIES = {
    */
   summary: {
     masked: true,
-    text: `select
-             (select count(*)::int from player_masked)                    as active_players,
+    // EACH RELATION ONCE (3 Dec 2026, the demo's pupil home at 7 s). The
+    // reader's own career row is read once (car) and the player count once
+    // (players), not once per figure: a career view folds every ball the
+    // reader may see, at about 18 ms a wicket for a pupil, so three reads of
+    // it and two of player_masked were most of the cost. Each figure is the
+    // same expression over the same relation as before; the CTEs are
+    // MATERIALIZED so Postgres cannot inline them back into each figure.
+    text: `with me as materialized (
+               select u.player_id from app_user u where u.id = app_user_id()),
+             players as materialized (
+               select count(*)::int as n from player_masked),
+             car as materialized (
+               select c.player_id, c.runs, c.balls_faced from player_batting_career c
+                where c.player_id = (select me.player_id from me))
+           select
+             (select p.n from players p)                                  as active_players,
              -- NULL WHEN THE MODULE IS OFF, not zero.
              --
              -- The summary read is claimed by no module on purpose — a dozen
@@ -1473,7 +1487,7 @@ export const READ_QUERIES = {
               end)                                                        as sessions_this_week,
              (select count(*)::int from match where status = 'scheduled') as upcoming_matches,
              (select count(*)::int from match)                            as scope_matches,
-             (select count(*)::int from player_masked)                    as scope_players,
+             (select p.n from players p)                                  as scope_players,
              -- Played and won come from the same scoped rows, so the rate is
              -- computed over exactly the competitions this reader may see.
              -- NULL rather than zero when there is nothing to divide by: "no
@@ -1494,27 +1508,25 @@ export const READ_QUERIES = {
              -- app_user.player_id is set for a pupil account only; a parent
              -- account resolves to NULL here and the card shows an em dash
              -- rather than somebody else's average.
-             (select c.runs from player_batting_career c
-               where c.player_id = (select u.player_id from app_user u
-                                     where u.id = app_user_id()))         as my_runs,
+             (select c.runs from car c)                                   as my_runs,
              (select case when coalesce(d.dismissals, 0) = 0 then null
                           else round(c.runs::numeric / d.dismissals, 1) end
-                from player_batting_career c
+                from car c
                 left join player_dismissals d on d.player_id = c.player_id
-               where c.player_id = (select u.player_id from app_user u
-                                     where u.id = app_user_id()))         as my_batting_average,
+                                             and d.player_id = (select me.player_id from me))
+                                                                          as my_batting_average,
              -- Over the innings whose balls were recorded (SCRBRD-120 D12): an
              -- innings imported from a scorebook that has no balls column adds
              -- its runs to my_runs but not to this rate, which would else be
              -- overstated. NULL when no ball is recorded at all.
              (select case when coalesce(c.balls_faced, 0) = 0 then null
                           else round(100.0 * (c.runs - coalesce(uf.runs_without_balls, 0)) / c.balls_faced) end
-                from player_batting_career c
+                from car c
                 left join (select f.player_id, sum(f.runs_without_balls) as runs_without_balls
-                             from player_unrecorded_figures f group by f.player_id) uf
-                       on uf.player_id = c.player_id
-               where c.player_id = (select u.player_id from app_user u
-                                     where u.id = app_user_id()))         as my_strike_rate`,
+                             from player_unrecorded_figures f
+                            where f.player_id = (select me.player_id from me)
+                            group by f.player_id) uf
+                       on uf.player_id = c.player_id)                     as my_strike_rate`,
   },
 
   /**

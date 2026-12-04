@@ -3552,6 +3552,148 @@ To paste:
 Pasted on the demo and production, 3 Dec 2026, from 7c5c392d, on Kameel's word: the switch off on production, on for Westville on the demo (`tools/demo/check-book-friday.sql`). Hash-checked: `sha256 8dd969c2…`. Merged in #437 (eea8af15).
 <!-- ── end db/183 ── -->
 
+<!-- ── db/184: a fixture's playing conditions follow the fixture to both schools ── -->
+#### A fixture's playing conditions follow the fixture to both schools (db/184)
+
+`db/184_playing_conditions_away_read.sql` (branch claude/wip-db184). A bug fix,
+found on the demo on 3 Dec 2026: the visiting school's people were refused a
+fixture's playing conditions ("Couldn't load the playing conditions"), because
+`match_playing_conditions()` (db/61) asked `fixture.read` at the host school
+alone. It now follows db/97's decided rule (both schools see the fixture):
+host OR away, as `ball_event_read` and `match_read` ask it.
+
+- **Three definers, one line each.** `match_playing_conditions()` (the
+  route `GET /api/matches/:id/playing-conditions`, the rain and par reads),
+  `match_fold_context()` (db/54: the date and format a visiting reader's log
+  is folded by; `matchFoldContext()` stops at it before asking for the
+  conditions) and `match_conditions_resolve()` (db/61, no caller today, kept
+  in step). Same signatures, attributes and grants; the visibility line
+  changes from host to host OR away.
+- **An override's reason stays with the host** (Kameel's rule of 22 Oct
+  2026, as for the bowler-change reason; from Fable's red-team of this file,
+  M1). A reader who reaches the fixture only through the away school gets the
+  same document and hash, and the same sources with every override `reason`
+  taken out (`condition_sources_without_reasons()`, new, owner-only). The
+  host's readers get exactly what they did before.
+- **Not changed.** No table, row, policy or grant. The row policies on
+  `match_conditions` and `match_condition_override` already admit the away
+  school (db/106, the satellites, lines 428–440; restated by db/129). The
+  route's `overrides` list (`playing-conditions-api.mjs`, the match read)
+  reads that table under its own policy, and a visitor reaches it once this
+  file lets him past the 403; the route, shipped with this file, gives a
+  reader who is not the host's each override with `reason: null`. A later
+  migration may narrow the table's policy.
+
+Its proof is db/99 §159; the route's filter is walked by `smoke-playing-conditions` (group F).
+
+To paste:
+
+- **After db/61** (and db/54): the guard refuses without them.
+- **As one transaction, any time:** no table lock. Run it as the schema owner;
+  it refuses any other role. Safe to paste twice. It checks its own filter on
+  a sample before it commits.
+- **With the API that filters the overrides' reasons** (the same PR):
+  `services/api/expected-migrations.json` lists 184. Paste it and deploy that
+  API together; the old API works with it, but would show a visitor the
+  reasons in its overrides list.
+
+Not pasted yet. Hash: `sha256 9bbd219c…`.
+<!-- ── end db/184 ── -->
+
+<!-- ── db/185: the list of results to confirm, folded once a match ── -->
+#### The list of results to confirm, folded once a match (db/185)
+
+`db/185_results_to_confirm_speed.sql` (branch claude/wip-read-speed-1203). A
+speed fix with no change to who reads what.
+
+- **Why.** On the demo (3 Dec 2026) `GET /api/results/to-confirm` took 10 s for
+  the director of sport, every time; on the home screen beside ~30 other reads
+  it passed the app's 25 s limit ("1 read failed"). db/182's
+  `results_to_confirm()` folded each finished match five to eight times
+  (`match_official_core`, `match_confirmable` and `result_ack_refusal`, each
+  through `match_result_compute`, the blocker and the seals), and did so for
+  official results it would never list.
+- **What.** `results_to_confirm()` re-created (CREATE OR REPLACE): the same
+  columns, the same rows in the same order for every reader. It folds each
+  match once, and skips a match the reader may not confirm that has no query
+  standing before folding it. Every helper that decides who holds what is
+  asked as before and is unchanged. Still a pinned STABLE definer, EXECUTE for
+  `scrbrd_app` alone. Nothing else changes.
+- **Measured locally** at the demo's size (49 fixtures, 20 with balls, the
+  cast's director): 7.1-7.9 s before, 1.6-2.0 s after, the same 5 rows.
+
+Its proof is db/99 §161 (two past the next free number: db/184 is on another
+branch): db/185's list against db/182's own text, row for row and in order,
+for every person holding a live assignment, in the states §157 and §158 leave
+and six more staged friendlies (to confirm, to acknowledge, blocked by an
+unsealed innings and by the reader's own hand, under review, Pending).
+
+To paste:
+
+- **After db/182** (the guard refuses without it). It does not depend on db/184; the lead sets the order.
+- **As the schema owner, in one transaction**; no lock but the function's own.
+  Safe at any time, match day included. It can be pasted again.
+- **Before or after the API**: the API calls the same function with the same
+  columns. `services/api/expected-migrations.json` lists 185.
+
+Not pasted yet. Hash: `sha256 952fc170…`.
+<!-- ── end db/185 ── -->
+
+<!-- ── db/186: career reads ask the free-hit question in the statement ── -->
+#### Career reads ask the free-hit question in the statement (db/186)
+
+`db/186_career_speed.sql` (branch claude/wip-career-speed-1204, on top of
+db/185's branch). A speed fix with no change to who reads what.
+
+- **Why.** On the demo (4 Dec 2026) `GET /api/read/career` took 10 s for the
+  director of sport, `career_by_season` 11 s and `dismissal_breakdown` 4 s; a
+  profile (Journey), the pupil's Passport and Stats fire several at once and
+  passed the app's read limit ("Couldn't load the career figures"). About 80%
+  of each was `ball_on_free_hit()` (db/121), which `ball_wicket_stands()`
+  asks for every wicket the bowler can take: each call is a separate run of
+  `ball_event_live` for that innings, which asks db/152's pin and the
+  reader's right to the match all over again, about 300 times a view.
+- **What.** A new invoker view `ball_event_career_free_hit`
+  (`ball_event_career` plus `after_no_ball`, the function's own subquery
+  word for word, run inside the statement) and a new invoker function
+  `ball_wicket_stands_after()` (`ball_wicket_stands()` reading that column).
+  Thirteen career views re-created (CREATE OR REPLACE) to use them: Postgres'
+  own deparse of each view with two substitutions and nothing else, which
+  the file checks before it commits. Same columns, still security_invoker,
+  owners and grants kept; the new view and function are the application's
+  alone. `ball_on_free_hit()`, `ball_wicket_stands()`, `ball_event_live` and
+  its pin (db/152) are unchanged.
+- **Measured locally** at the demo's size (396 players, 49 fixtures, 20 with
+  balls), as the Westville director: `career` 4.8 s → 1.2 s,
+  `career_by_season` 4.9 s → 1.2 s, `dismissal_breakdown` 1.8 s → 0.3 s,
+  `milestones` 5.0 s → 1.5 s; the same rows. One boy's reads
+  (`innings_by_season`, `recognition`, `personal_bests`) unchanged.
+
+Its proof is db/99 §162: the thirteen views against themselves as they stood
+before db/186 (rebuilt by undoing its substitutions, and refused unless each
+comes out exactly as the view it replaced), every row, for the first holder
+of every live role; and for every wicket each reader reads, the new
+free-hit answer against `ball_on_free_hit()` and `ball_wicket_stands()`. The
+API walks summary, statsmagic, bests, season, passport and dismissals, and
+the browser walks awards, dismissals, seasons, compare and passport-union,
+pass on it.
+
+To paste:
+
+- **After db/152 and db/121** (the guard refuses without them). It does not
+  depend on db/184 or db/185; the lead sets the order.
+- **As the schema owner, in one transaction**; it takes each view's lock for
+  a moment. Safe at any time, match day included. It can be pasted again.
+- **Postgres 17:** the guard compares each view's deparse (whitespace
+  normalised) with the hashes taken on 16, as db/152 does. If the demo's 17
+  deparses a view differently, the paste refuses and names the view; nothing
+  is applied.
+- **Before or after the API**: no route changes.
+  `services/api/expected-migrations.json` lists 186.
+
+Not pasted yet. Hash: `sha256 8b059cdd…`.
+<!-- ── end db/186 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
