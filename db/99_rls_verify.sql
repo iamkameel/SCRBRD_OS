@@ -43619,10 +43619,12 @@ $v49$;
     PERFORM _assert(_v112_balls((z->>'f16a')::uuid) = 18 AND _v112_balls((z->>'f16w')::uuid) = 30
                     AND _v112_balls((z->>'f16b')::uuid) = 0,
       '§89 (guardians): up''s mother does not read the balls of the matches he is on the sheet of, and only those');
-    -- db/100's, or since db/117 db/100's dated on the fixture's day (§94):
+    -- db/100's, or since db/117 db/100's dated on the fixture's day (§94),
+    -- or since db/187 the same with a boy who has left on no side (§163):
     -- db/112 itself does not touch it.
-    PERFORM _assert(_v112_fact('child_md5') IN ('78db5a4d195937ed800efc92e0489516', '69846e82142ceea5c17809122f375706'),
-      '§89 (guardians): my_child_fixtures() is not db/100''s, nor db/117''s');
+    PERFORM _assert(_v112_fact('child_md5') IN ('78db5a4d195937ed800efc92e0489516', '69846e82142ceea5c17809122f375706',
+                                                'a3742e93e4b0402c1d1180d7b584dc67'),
+      '§89 (guardians): my_child_fixtures() is not db/100''s, nor db/117''s, nor db/187''s');
     n := 0;
     BM := _v106_ball_matches();
     FOREACH u IN ARRAY _v106_guardians_only() LOOP
