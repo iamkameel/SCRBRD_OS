@@ -31,6 +31,13 @@
  *   6. The link again: 409 no_open_link. Dad's, now his only one, by the old
  *      route (POST …/guardians/revoke { guardianId }) and the new: 409
  *      last_verified_link, in the function's words; nothing moves.
+ *   7. A brother leaves and a brother stays (db/187, DEPARTED_FAMILY §4): Dad
+ *      is linked to the younger boy too; the office records the elder's
+ *      leaving. Dad's my_children reads the elder 'left' with the day and the
+ *      younger 'enrolled'; his session names the elder among leftSubjects;
+ *      he still reads the school (its grounds, its news) through the younger;
+ *      his notice is §6's second body, naming nothing else. The elder's
+ *      sheets are readable to him (child_sheets), nobody else's.
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-family-links.mjs
@@ -277,6 +284,47 @@ try {
   ok("...and by the old route, in the same words", r.body?.error === "last_verified_link", JSON.stringify(r.body));
   ok("...and Dad's link is still verified",
      (await q(`select verification_state from assignment_subject where id = $1`, [S.l_dad]))[0].verification_state === "verified");
+
+  // ── 7. A brother leaves, a brother stays (db/187) ─────────────
+  group("A brother leaves and a brother stays: the school through the one at it (db/187)");
+  await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by,
+             verified_at, consent_state, consent_version, consent_at, created_by, valid_from)
+           values ($1, $2, 'parent', 'verified', $3, now() - interval '5 days', 'granted', 'popia-2026-01',
+                   now() - interval '5 days', $3, current_date - 10)`, [S.a_dad, S.other, OFFICE_ID]);
+  const schoolBefore = {
+    grounds: ((await api("/api/read/grounds", { token: dad })).body?.rows ?? []).length,
+    news: ((await api("/api/read/news", { token: dad })).body?.rows ?? []).length,
+  };
+  ok("before: Dad reads the school's grounds", schoolBefore.grounds > 0, JSON.stringify(schoolBefore));
+  r = await api(`/api/players/${S.boy}/leave`, { method: "POST", token: office, body: { leftOn: today, kind: "moved", note: "Walk: a note for the office" } });
+  ok("the office records the elder's leaving", r.status === 200 && r.body?.ok === true, JSON.stringify(r.body));
+  const kids = (await api("/api/read/my_children", { token: dad })).body?.rows ?? [];
+  const elder = kids.find((k) => k.player_id === S.boy), younger = kids.find((k) => k.player_id === S.other);
+  ok("Dad's my_children: the elder 'left' on today, the younger 'enrolled'",
+     elder?.standing === "left" && String(elder?.left_on).slice(0, 10) === today && younger?.standing === "enrolled" && younger?.left_on == null,
+     JSON.stringify(kids));
+  ok("...and no kind, note or school he went to in either row", !/moved|note for the office|Westville/i.test(JSON.stringify(kids)));
+  const dadSession = (await api("/api/session", { token: dad })).body;
+  const dadHil = (dadSession?.assignments ?? []).find((a) => a.role === "guardian" && a.school === HILTON);
+  ok("his session names the elder among the links' leftSubjects, and the younger not",
+     dadHil?.leftSubjects?.includes(S.boy) && !dadHil?.leftSubjects?.includes(S.other) && dadHil?.liveSubjects?.includes(S.other), JSON.stringify(dadHil));
+  const schoolAfter = {
+    grounds: ((await api("/api/read/grounds", { token: dad })).body?.rows ?? []).length,
+    news: ((await api("/api/read/news", { token: dad })).body?.rows ?? []).length,
+  };
+  ok("after: Dad still reads the school through the younger", schoolAfter.grounds === schoolBefore.grounds && schoolAfter.news === schoolBefore.news,
+     JSON.stringify([schoolBefore, schoolAfter]));
+  const told = ((await api("/api/read/notifications", { token: dad })).body?.rows ?? []).filter((n) => n.title === "Recorded as having left Hilton College");
+  ok("Dad's notice is the second body: his record stays, in Family; nothing about the school's fixtures",
+     told.length === 1 && /^The school office recorded that Walk Familylinks left Hilton College on \d{1,2} \w+ \d{4}\. His record there stays yours to read, in Family\.$/.test(told[0]?.body ?? ""),
+     JSON.stringify(told));
+  ok("...and no kind, note or other child in it", !/moved|note|Otherboy/i.test(JSON.stringify(told)));
+  r = await api(`/api/read/child_sheets?playerId=${S.boy}`, { token: dad });
+  ok("child_sheets answers Dad for the elder (an array, his own rows only)",
+     r.status === 200 && Array.isArray(r.body?.rows) && r.body.rows.every((x) => x.player_id === S.boy), JSON.stringify(r.body).slice(0, 200));
+  r = await api(`/api/read/child_sheets?playerId=${S.boy}`, { token: coach });
+  ok("...and a coach of another side reads none of his sheets through it", (r.body?.rows ?? []).length === 0 || r.status === 403, JSON.stringify(r.body).slice(0, 160));
+  ok("child_sheets with no playerId is refused, not every sheet", (await api("/api/read/child_sheets", { token: dad })).status === 400);
 } catch (e) {
   fail++;
   console.log("\n  ✗ the walk threw:", e.message);

@@ -29,6 +29,7 @@ import { api, signedIn } from "../../lib/api.js";
 import { readLive } from "../../lib/live.js";
 import { useFeatures } from "../../lib/features.js";
 import { OFF, SHOWN_ROWS, fixturesToRead, recordOf, todoOf, underLead } from "../../lib/todo.js";
+import { hasLeft } from "../../lib/family.js";
 import { Action, Card, Line, OpenRow } from "./parts.jsx";
 
 /**
@@ -93,14 +94,16 @@ export function useTodo({ child, matches, matchesRead, now, self = false, day = 
   // The lift module, as the session's own switches say (unknown is "ask"); a
   // read that answers module_disabled says so too, and the source goes quiet.
   const { features, ready } = useFeatures();
-  const liftsOn = !self && !(ready && features.lift_club === false);
+  // db/187: a child who has left is owed no lift, fixture or contact row (lib/todo.js), so none is read for him.
+  const left = hasLeft(child);
+  const liftsOn = !self && !left && !(ready && features.lift_club === false);
   const lifts = usePerFixture(liftsOn ? ids : [], again, liftsOf);
   const requests = useOnce(liftsOn ? "lift_requests" : null, again, requestsOf);
   const liftsOff = !liftsOn || requests === OFF || Object.values(lifts).some((v) => v === OFF);
   const consents = useOnce("consents", again, () => readLive("consents"));
   const publicName = useOnce(self ? null : `public_name:${child.id}`, again,
     () => api(`/api/players/${child.id}/public-name`).catch((e) => (e?.status === 404 ? OFF : null)));
-  const contacts = useOnce(self ? null : `emergency_contact_count:${child.id}`, again,
+  const contacts = useOnce(self || left ? null : `emergency_contact_count:${child.id}`, again,
     () => readLive("emergency_contact_count", { playerId: child.id }));
   const t = todoOf({ child, matches: read, answers, now, self,
     lifts: liftsOff ? OFF : lifts, requests: liftsOff ? OFF : requests,

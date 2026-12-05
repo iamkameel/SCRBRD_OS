@@ -703,6 +703,12 @@ function LiftDeclarationForSchool({ school, onDeclared }) {
         {standing.mayDrive ? `You may offer lifts to your son's fixtures, in your ${d?.vehicle} (${d?.registration}), with ${d?.seats} seats for other boys. Your declaration runs to ${d?.expiresOn ? humanDay(d.expiresOn) : "next year"}.`
           : standing.words}
       </div>
+      {/* db/187 (DEPARTED_FAMILY §5): no child of hers at the school now; the declaration she made reads withdrawn. */}
+      {!d && standing.reason === "no_child_at_school" && standing.withdrawnOn && (
+        <div data-testid="lift-declaration-withdrawn" style={{ ...body(), marginBottom: "8px" }}>
+          Your driver&apos;s declaration here was withdrawn on {humanDay(standing.withdrawnOn)}.
+        </div>
+      )}
       {d && !d.policyCurrent && <div style={{ ...muted(), marginBottom: "8px" }}>The school has signed a new policy since your declaration. Read it and declare again.</div>}
       {policy && (
         <details data-testid="lift-policy-read" open={!d}>
@@ -712,7 +718,7 @@ function LiftDeclarationForSchool({ school, onDeclared }) {
           <div style={{ ...body(), whiteSpace: "pre-wrap", padding: "8px 0" }} data-testid="lift-policy-text">{policy.body}</div>
         </details>
       )}
-      {!["pupil_excluded", "consent_not_granted", "module_off", "no_policy"].includes(standing.reason) && (
+      {!["pupil_excluded", "consent_not_granted", "module_off", "no_policy", "no_child_at_school"].includes(standing.reason) && (
         <details data-testid="lift-declare-form" open={!d}>
           <summary style={{ ...body(), cursor: "pointer", minHeight: "44px", display: "flex", alignItems: "center", fontWeight: 600 }}>
             {d ? "Declare again (a new car, or a new year)" : "Make your yearly driver's declaration"}

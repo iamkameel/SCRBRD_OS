@@ -50,6 +50,7 @@ import { importApi } from "./a11y-import-mock.mjs";
 import { listingApi, MATCH as LISTING_MATCH } from "./a11y-listing-mock.mjs";
 import { selectionApi, OPEN as SEL_OPEN, SHUT as SEL_SHUT, UNION as SEL_UNION } from "./a11y-selection-mock.mjs";
 import { termsApi, CHILD as TERMS_CHILD } from "./a11y-terms-mock.mjs";
+import { departedApi, CHILD as DEPARTED_CHILD } from "./a11y-departed-mock.mjs";
 import { buildWebForWalk, WEB_TEST_ROOT } from "./web-test-build.mjs";
 import { narrowAudit, smallFieldType } from "./a11y-narrow.mjs";
 import { T as TOKENS } from "../apps/web/src/design/tokens.js";
@@ -188,7 +189,7 @@ const TYPE_FLOOR_CEILING = {
   // (the director of sport, against tools/a11y-listing-mock.mjs), at 1280 wide and, with an m, at 390: the switch
   // off, on and a reader's (disabled, with its reason), the line, the form, the form with a refusal showing.
   // Measured inside their own regions. Born at 0, and kept there.
-  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
   // GA-I13: the scorer's home, on a phone, measured inside its own region — a Resume card with a count, the
   // fixtures with their states, the lines before the toss. Born at 0, and kept there.
   scorerhome: 0,
@@ -253,7 +254,7 @@ const TAP_FLOOR_CEILING = {
   // (the director of sport, against tools/a11y-listing-mock.mjs), at 1280 wide and, with an m, at 390: the switch
   // off, on and a reader's (disabled, with its reason), the line, the form, the form with a refusal showing.
   // Measured inside their own regions. Born at 0, and kept there.
-  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
 };
 
 /**
@@ -299,7 +300,7 @@ const CONTRAST_CEILING = {
               practicestart: 0, practiceresume: 0, practicematch: 0, practiceteams: 0, practicesquad: 0, practicetoss: 0,
               practiceopeners: 0, practicebowler: 0, practicepad: 0, practiceweather: 0, practicelist: 0, practiceconfirm: 0,
               importidle: 0, importproblems: 0, importclean: 0, staffcards: 0, staffdetail: 0,
-              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
               scorerhome: 0 },
   daylight: { landing: 0, login: 0, dashboard: 0, matchcentre: 0, matchview: 0, pad: 0, padOver: 0, analytics: 0, career: 0,
               captainhome: 0, captainfixture: 0, captainfield: 0, captainbat: 0, captainafter: 0,
@@ -310,7 +311,7 @@ const CONTRAST_CEILING = {
               practicestart: 0, practiceresume: 0, practicematch: 0, practiceteams: 0, practicesquad: 0, practicetoss: 0,
               practiceopeners: 0, practicebowler: 0, practicepad: 0, practiceweather: 0, practicelist: 0, practiceconfirm: 0,
               importidle: 0, importproblems: 0, importclean: 0, staffcards: 0, staffdetail: 0,
-              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
               scorerhome: 0 },
 };
 
@@ -375,7 +376,7 @@ const EMOJI_CEILING = {
   // (the director of sport, against tools/a11y-listing-mock.mjs), at 1280 wide and, with an m, at 390: the switch
   // off, on and a reader's (disabled, with its reason), the line, the form, the form with a refusal showing.
   // Measured inside their own regions. Born at 0, and kept there.
-  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
   // GA-I13: the scorer's home.
   scorerhome: 0,
 };
@@ -1354,6 +1355,69 @@ async function termsWalk(theme, width) {
     ok("no page errors on the terms screens", errors.length === 0, errors.join(" | "));
   } catch (e) {
     ok(`the ${T_} ${width} terms walk threw: ${e.message?.slice(0, 160)}`, false);
+  } finally {
+    await ctx.close();
+  }
+}
+
+/**
+ * A CHILD WHO HAS LEFT HIS SCHOOL (db/187, DEPARTED_FAMILY §6): his mother's
+ * Family is his closed card, and her Home says no child of hers is at a
+ * school now, against tools/a11y-departed-mock.mjs — no server, no database —
+ * at 1366 wide and at 390 (screens named with an m), in both themes. Measured
+ * inside their own regions, every control named. What she may read after he
+ * has left is db/99 §163's and the walks', against the real stack.
+ */
+async function departedWalk(theme, width) {
+  const scheme = theme === "daylight" ? "light" : "dark";
+  const T_ = theme === "daylight" ? "Daylight" : "Floodlit";
+  const m = width < 500 ? "m" : "";
+  const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width, height: width < 500 ? 844 : 900 }, ...(m ? { isMobile: true, hasTouch: true } : {}) });
+  await offline(ctx);
+  const { handle } = departedApi();
+  await ctx.route((url) => url.hostname === "localhost" && url.pathname.startsWith("/api/"), (route) => {
+    const u = new URL(route.request().url());
+    const r = handle(route.request().method(), u.pathname, u.searchParams, route.request().method() === "POST" ? route.request().postDataJSON() : undefined);
+    return route.fulfill({ status: r.status, contentType: "application/json", body: JSON.stringify(r.body) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  await page.addInitScript(`window.__SCRBRD_API_BASE__ = "http://localhost:${PORT}";`);
+  const tid = (id) => page.locator(`[data-testid="${id}"]`);
+  const goTo = async (nav) => {
+    const bar = (await destLocator(page, nav));
+    if (await bar.count()) await bar.click({ timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+  };
+  const check = async (screen, region) => {
+    await page.waitForTimeout(400);
+    ok(`${T_} ${width} ${screen}: the region is on the page`, await page.locator(region).count() === 1);
+    await measure(page, theme, `${screen}${m}`, region);
+    const inRegion = await page.evaluate((region) => [...document.querySelectorAll(`${region} button, ${region} a[href], ${region} input, ${region} select`)]
+      .filter((el) => !(el.getAttribute("aria-label") || el.textContent || (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || "").trim()).length, region);
+    ok(`${T_} ${width} ${screen}: every control in it has a name`, inRegion === 0);
+    ok(`${T_} ${width} ${screen}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  };
+  try {
+    group(`${T_} ${width} — a child who has left: the closed card, and the Home with no child at a school`);
+    await page.goto(`http://localhost:${PORT}/`, { waitUntil: "networkidle" });
+    const lg = page.locator("button:not([disabled])", { hasText: /Get Started|Log In/ }).first();
+    if (await lg.count()) { await lg.click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(500); }
+    await page.locator("#login-email").fill("parent.departed@example.invalid");
+    await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="family-departed"]', { timeout: 8000 }).catch(() => {});
+    ok("Home says no child of hers is at a school now", (await tid("family-departed").innerText().catch(() => "")).trim()
+       === "No child of yours is at a school on SCRBRD now. Rohan's record is in Family.");
+    await check("departedhome", '[data-testid="family-home"]');
+    await goTo("family");
+    const card = `[data-testid="family-closed-${DEPARTED_CHILD}"]`;
+    await page.waitForSelector(card, { timeout: 6000 }).catch(() => {});
+    ok("Family is his closed card", /Rohan · left Hilton College/i.test(await page.locator(card).innerText().catch(() => "")));
+    await check("closedcard", card);
+    ok("no page errors on the departed family's screens", errors.length === 0, errors.join(" | "));
+  } catch (e) {
+    ok(`the ${T_} ${width} departed walk threw: ${e.message?.slice(0, 160)}`, false);
   } finally {
     await ctx.close();
   }
@@ -2584,6 +2648,8 @@ try {
   await selectionWalk("floodlit", 390);
   await termsWalk("floodlit", 1366);
   await termsWalk("floodlit", 390);
+  await departedWalk("floodlit", 1366);
+  await departedWalk("floodlit", 390);
   await signupWalk("floodlit");
   await practiceWalk("floodlit");
   await scorerHomeWalk("floodlit");
@@ -2597,6 +2663,8 @@ try {
   await selectionWalk("daylight", 390);
   await termsWalk("daylight", 1366);
   await termsWalk("daylight", 390);
+  await departedWalk("daylight", 1366);
+  await departedWalk("daylight", 390);
   await signupWalk("daylight");
   await practiceWalk("daylight");
   await scorerHomeWalk("daylight");
@@ -2615,6 +2683,7 @@ try {
   if (ONLY && want("selection")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await selectionWalk(th, 1280); await selectionWalk(th, 390); }
   if (ONLY && want("listing")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await listingWalk(th, 1280); await listingWalk(th, 390); }
   if (ONLY && want("terms")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await termsWalk(th, 1366); await termsWalk(th, 390); }
+  if (ONLY && want("departed")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await departedWalk(th, 1366); await departedWalk(th, 390); }
   for (const width of (process.env.A11Y_WIDTHS ?? "320,375,414").split(",").map(Number)) {
     NARROW = { width };
     for (const th of /** @type {const} */ (["floodlit", "daylight"]).filter((t) => !process.env.A11Y_THEME || t === process.env.A11Y_THEME)) {

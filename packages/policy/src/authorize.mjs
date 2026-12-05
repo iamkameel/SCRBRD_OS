@@ -18,7 +18,7 @@
  * Default deny. An empty assignment list decides nothing.
  */
 
-import { ROLE_CAPABILITIES, roleGrants } from "./roles.mjs";
+import { ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, roleGrants } from "./roles.mjs";
 
 /**
  * @typedef {object} Assignment
@@ -37,6 +37,10 @@ import { ROLE_CAPABILITIES, roleGrants } from "./roles.mjs";
  *                                        support assignment (db/22, db/23)
  * @property {boolean|null} [suspended]   the duty this assignment rests on is
  *                                        suspended by the school office (db/34, db/35)
+ * @property {string[]|null} [liveSubjects] of `children`/`person`, the links verified and
+ *                                        live today (db/119's is_family_of())
+ * @property {string[]|null} [leftSubjects] of those, the boys who have left the school:
+ *                                        an open departure (db/180, db/187)
  *
  * @typedef {object} Resource
  * @property {string|null} [school]
@@ -145,6 +149,16 @@ export function covers(a, resource = {}) {
   // A personal assignment (a player over themselves) reaches only themselves.
   if (a.person != null && resource.person !== ANY_SCOPE) {
     if (resource.person == null || resource.person !== a.person) return false;
+  }
+  // db/187 (DEPARTED_FAMILY §3), app_can()'s one line: asked about nobody in
+  // particular, a named assignment (guardian, selfaccess, enquiry; never a
+  // staff one) reaches the school only through a child still at it. When
+  // every live child it names has left, it reaches his own record (asked by
+  // his id, above) and nothing the school holds.
+  if (resource.person === ANY_SCOPE && SUBJECT_SCOPED_ROLES.includes(a.role)
+      && (a.children?.length || a.person != null) && a.leftSubjects?.length) {
+    const live = a.liveSubjects ?? a.children ?? (a.person != null ? [a.person] : []);
+    if (live.every((id) => a.leftSubjects?.includes(id))) return false;
   }
   return true;
 }

@@ -3694,6 +3694,69 @@ To paste:
 Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 8b059cdd…`. Merged in #443 (e0d54f11).
 <!-- ── end db/186 ── -->
 
+<!-- ── db/187: what a family's link reaches after the child has left ── -->
+#### What a family's link reaches after the child has left (db/187)
+
+`db/187_departed_family.sql` (branch claude/wip-departed-family-1204).
+docs/design/DEPARTED_FAMILY.md, decided 3 Dec 2026 (Q1 "No, only his
+matches", Q2 "No, show it at once") and 4 Dec 2026 (§9: a plan follows the
+sheet, "Yes, keep it"; "One wide door"; the lifts she drove, "Yes"; the
+adult leaver's mother at the wheel, "Yes, that day only").
+
+- **The rule.** A guardian's link, and the boy's own `selfaccess`, reaches a
+  school only through a child of that school (his own `player.school_id`)
+  who is at it. For a boy with an open departure (db/180) the link reaches
+  his own record and the matches he was picked for, and nothing else the
+  school holds. The link's dates, its consents and db/62's rule (to his
+  eighteenth birthday) are untouched.
+- **What.** Re-emitted, each md5-guarded against the body it replaces:
+  `app_can()` and its twins `app_can_but_player()` and `app_can_but_scorer()` (one condition in the named branch,
+  asked only about nobody in particular), `app_enrolled_at()`; the side's
+  past (`side_reach_on()`, `my_fixture_ends()`, `my_sides()`,
+  `my_own_side_fixtures()`, `my_child_fixtures()`, `news_own_old_side()`, `news_plan_reach()`: a
+  boy who has left is on no side, on any day; the sheet branches unchanged,
+  so a match he played keeps its plan); the lift tests `lift_at_school()`
+  (a named assignment with a child who has left counts only through a live,
+  verified child at the school) and `lift_family_at()`; `lift_is_driver()`
+  and `lift_my_offers()` (the driver of a lift already on the road whose own
+  boy has left keeps it and its marks; when her link ended that day by its
+  date, only a lift met that day, until the day ends; a revoked driver is
+  still refused, db/76); `player_leave()` (the guardians' notice in its
+  bodies, and her driver's declaration withdrawn when no other child of hers
+  is at the school). New: `my_child_left_on()` (scrbrd_app: the day, to her
+  own live link alone), the permissive read `notification_named_to_me` on
+  `notification` with its helper (a notice addressed to her by name, about no
+  child, at a school where her link lives, whatever its kind), and three
+  owner-only helpers. No table or column; one policy added.
+- **Once, at the paste:** a guardian of a boy who left before it, with no
+  other child at that school, has her driver's declaration there withdrawn,
+  as `player_leave()` now does.
+- **Her open offers on his side** are cancelled by db/70's deferred
+  `lift_team_changed` trigger when his membership closes (already built);
+  §163 holds it.
+
+Its proof is db/99 §163: every reader's rows of every table under row
+security the same under db/187's bodies and the ones it replaced, with no
+departure (named readers) and with one (staff, a spectator, the platform, a
+support session); and the design's fourteen cases, each comparing rows by
+identity, with a man of eighteen leaving while his mother drives.
+
+To paste:
+
+- **After db/180** (and db/70, db/76, db/116: the guard refuses without them).
+  It does not depend on db/184 to db/186.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`), so its grants land with its functions.
+  Safe at any time, match day included. It can be pasted again.
+- **Before the API and the screens of the same PR.** Every signed-in session
+  reads `my_child_left_on()` (the workspace's `leftSubjects`), which the old
+  schema does not have: an API ahead of it would fail every workspace, not
+  only a family's. The API's start-up check refuses to run ahead of it:
+  `services/api/expected-migrations.json` lists 187.
+
+Not pasted yet. Hash: `sha256 161a127c…`.
+<!-- ── end db/187 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

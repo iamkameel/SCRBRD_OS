@@ -157,6 +157,34 @@ export function ChildMatches({ child, role, self = false, head = null }) {
 }
 
 /**
+ * The matches a child who has left his school was picked for (db/187,
+ * DEPARTED_FAMILY §2, §6): his own sheet rows (`child_sheets`) among the
+ * fixtures his family reads, played ones only, each opening the match as his
+ * played row would. Nothing to come: he plays in none of the school's
+ * fixtures now. `heading` names the card; `testid` keys it per child.
+ */
+export function PastMatches({ child, role, heading = "His matches", testid = "past-matches" }) {
+  const [nonce, setNonce] = useState(0);
+  const matchesRead = useLive("matches", role, nonce);
+  const sheetsRead = useLive("child_sheets", role, nonce, { playerId: child.id });
+  const [open, setOpen] = useState(/** @type {any} */ (null));
+  const sheets = sheetsRead.rows.filter((r) => r.playerId === child.id).map((r) => r.matchId);
+  const his = { ...child, sheets };
+  const { played } = fixturesOf(matchesRead.rows, his, now());
+  const said = readState(sheetsRead.error ? sheetsRead : matchesRead, { what: "his matches" });
+  if (open) return <MatchFor match={open} child={his} role={role} matches={matchesRead.rows} onBack={() => setOpen(null)} backLabel="Family"/>;
+  return (
+    <Card label={heading} testid={testid}>
+      {played.length ? played.map((m, n) => (
+        <PlayedRow key={m.id} last={n === played.length - 1} m={m} child={his} onOpen={(x) => setOpen(x)}/>
+      )) : ["ok", "empty"].includes(said.state) && !sheetsRead.loading && !matchesRead.loading
+        ? <Line quiet testid={`${testid}-none`}>No match of his is on record.</Line>
+        : <ReadState compact read={said} onRetry={() => setNonce((x) => x + 1)} testId={`${testid}-read-state`}/>}
+    </Card>
+  );
+}
+
+/**
  * The umpires appointed to a fixture: adults, named (§2.1 P3). The umpiring
  * duties only — a scorer can be a pupil, and a pupil is not named here.
  */

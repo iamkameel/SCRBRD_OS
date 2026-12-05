@@ -420,5 +420,24 @@ group("A1's words: never a reason, a number, another child, 'done' or a percenta
   ok("the record's words pass the same tests", recWords.every((l) => !NEVER_ON_THE_COCKPIT.test(l) && !SAYS.test(l) && !NAMES.test(l)), recWords);
 }
 
+group("db/187: a child who has left his school is owed the terms and his public name, nothing else (DEPARTED_FAMILY §2)");
+{
+  const LEFT = { ...ROHAN_G, team: null, standing: "left", leftOn: "2026-10-01", until: "2029-03-14", sheets: ["played"] };
+  const owed = todoOf(quiet({ child: { ...LEFT, consent: "withdrawn" }, matches: [SAT, PLAYED],
+    answers: said([SAT, [row("p-rohan", null)]]),
+    lifts: { sat: [offer({ mySeats: [seat("p-rohan", "awaiting_guardian")] })] },
+    requests: [{ offerId: "o-1", matchId: "sat", requested: 2, meetAt: MEET_SAT, leg: "out", schoolId: HIL, team: "1XI" }],
+    consents: [{ playerId: "p-rohan", kind: "health", relation: "guardian", state: "not_answered", canSayYes: true, moduleOn: true }],
+    publicName: { mine: { state: "not_answered", actor: null, version: null, recordedAt: null } },
+    contacts: [{ playerId: "p-rohan", active: 0 }] }));
+  ok("the terms withdrawn and his public name unanswered: R8a and R8b, and no other row", rulesOf(owed) === "R8a,R8b" && owed.open === 2, rulesOf(owed));
+  ok("no fixture answer, no lift, no request, no health and no contact row, whatever the reads say",
+     !owed.rows.some((r) => ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8c", "R9"].includes(r.rule)) && owed.later.rows.length === 0);
+  ok("with both answered, nothing to do", todoOf(quiet({ child: LEFT, matches: [] })).clear);
+  ok("a child at school with the same reads still owes the rest (the narrowing is the departure's alone)",
+     rulesOf(todoOf(quiet({ child: { ...ROHAN_G, consent: "withdrawn" }, contacts: [{ playerId: "p-rohan", active: 0 }] }))).includes("R9"));
+  ok("no fixture of his is read for answers", fixturesToRead([SAT, PLAYED], LEFT, NOW).length === 0);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

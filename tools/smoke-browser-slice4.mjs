@@ -25,6 +25,13 @@
  *      section of her Home; with nothing live, the next fixture leads.
  *   7. Q10 (Kameel, 15 Nov: "eleven"). On her child's next fixture, the
  *      eleven in batting order, her child's row marked, his side only.
+ *   8. db/187 (DEPARTED_FAMILY §6). The office records that her only child
+ *      at Hilton has left: Family is his closed card, with the school's line
+ *      once; Home and Matches say no child of hers is at a school now, his
+ *      record in Family, with the DSO card still on Home; the departure
+ *      notice opens and says so. At 390 and 1366, light and dark: every
+ *      control named and at least 44 px tall, no text under 12 px, no
+ *      sideways scroll.
  *
  * Leaves the database as it found it.
  *
@@ -417,11 +424,96 @@ try {
     ok("no page error", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
   }
+
+  // ── 8. db/187: a child who has left ─────────────────────────────
+  group("8. A child who has left: the closed card, the empty Home and Matches, the notice (db/187)");
+  {
+    const leftKid = await child("Leftwalk Boy", "U13F", "2013-03-01");
+    const leftMum = await user("slice4.leftmum@example.invalid", "L Leftwalk", "guardian");
+    await link(leftMum, leftKid);
+    const c = await pool.connect();
+    let r;
+    try {
+      await c.query("BEGIN");
+      await c.query("select set_config('app.user_id', $1, true)", [REGISTRAR]);
+      r = (await c.query("select ok, reason from player_leave($1, sa_today(), 'moved', null, 'Walk: the office''s note', false, true)", [leftKid])).rows[0];
+      await c.query("COMMIT");
+    } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
+    ok("the office records the leaving", r?.ok === true, JSON.stringify(r));
+    const card = `family-closed-${leftKid}`;
+    for (const [width, scheme] of [[390, "light"], [390, "dark"], [1366, "light"], [1366, "dark"]]) {
+      const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width, height: width < 600 ? 844 : 900 },
+                                             ...(width < 600 ? { isMobile: true, hasTouch: true } : {}) });
+      await offline(ctx);
+      const page = await ctx.newPage();
+      watchReads(page);
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+      await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+      await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
+      await signIn(page, "slice4.leftmum@example.invalid");
+      const at = `${width} ${scheme}`;
+      // The floors, in a region: every control named and 44 px tall, no text under 12 px, no sideways scroll.
+      const floors = (sel) => page.evaluate((sel) => {
+        const root = document.querySelector(sel);
+        if (!root) return { missing: true };
+        const controls = [...root.querySelectorAll("button, a[href], input, select")];
+        const unnamed = controls.filter((el) => !(el.getAttribute("aria-label") || el.textContent || "").trim()).length;
+        const short = controls.filter((el) => el.getBoundingClientRect().height < 44).length;
+        const small = [...root.querySelectorAll("*")].filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+          && parseFloat(getComputedStyle(el).fontSize) < 12).length;
+        return { unnamed, short, small, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 };
+      }, sel);
+      await go(page, "family");
+      await tid(page, card).waitFor({ timeout: 12000 }).catch(() => {});
+      const said = await inner(page, card);
+      ok(`${at}: Family is his closed card, "Leftwalk Boy · left Hilton College"`, /Leftwalk Boy · left Hilton College/i.test(said), said.slice(0, 200));
+      ok(`${at}: ...the day he left, his record until his 18th birthday, nothing new added`,
+         /Left on \d{1,2} \w{3} \d{4}\. His record there stays yours to read until his 18th birthday, \d{1,2} \w{3} \d{4}\. Nothing new is added to it\./.test(said), said);
+      let doors = 0;
+      for (const d of ["matches", "passport", "consents", "ring"]) doors += await tid(page, `family-closed-open-${d}-${leftKid}`).count();
+      ok(`${at}: ...its four doors`, doors === 4, doors);
+      ok(`${at}: ...never how he left, or the office's note`, !/moved|note/i.test(said));
+      ok(`${at}: the school's line, once`, (await inner(page, `family-closed-school-${leftKid}`))
+         === "Hilton College's fixtures, news and lifts are no longer shown to you. Its public page still shows its matches.");
+      const f = await floors(`[data-testid="${card}"]`);
+      ok(`${at}: the closed card's floors (${JSON.stringify(f)})`, !f.missing && f.unnamed === 0 && f.short === 0 && f.small === 0 && !f.sideways);
+      await tid(page, `family-closed-open-matches-${leftKid}`).click({ timeout: 4000 }).catch(() => {});
+      await tid(page, `family-closed-matches-${leftKid}`).waitFor({ timeout: 8000 }).catch(() => {});
+      await page.waitForFunction((id) => !/Reading/.test(document.querySelector(`[data-testid="${id}"]`)?.textContent ?? "Reading"),
+        `family-closed-matches-${leftKid}`, { timeout: 12000 }).catch(() => {});
+      const pm = await inner(page, `family-closed-matches-${leftKid}`);
+      ok(`${at}: his matches open, and say he has none on record`, /No match of his is on record/.test(pm), pm.slice(0, 200) || await inner(page, card));
+      await go(page, "children");
+      await tid(page, "family-departed").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${at}: Home says no child of hers is at a school now, his record in Family`,
+         (await inner(page, "family-departed")) === "No child of yours is at a school on SCRBRD now. Leftwalk Boy's record is in Family.");
+      ok(`${at}: ...and the DSO card is still there`, await tid(page, "dso-card").count() === 1);
+      ok(`${at}: Home's floors`, (await floors('[data-testid="family-home"]')).short === 0);
+      await go(page, "fixtures");
+      await tid(page, "family-departed").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${at}: Matches says the same`, /No child of yours is at a school on SCRBRD now/.test(await inner(page, "family-departed")));
+      if (width === 390 && scheme === "light") {
+        await go(page, "notices");
+        const n = page.locator('[data-testid="notice"]', { hasText: "Recorded as having left Hilton College" }).first();
+        await n.waitFor({ timeout: 8000 }).catch(() => {});
+        await n.locator('[data-testid="notice-open"]').click({ timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(800);
+        const body = await n.innerText().catch(() => "");
+        ok("the departure notice opens: his record in Family, the school's fixtures no longer shown",
+           /His record there stays yours to read, in Family\. Hilton College's fixtures, news and lifts are no longer shown to you\./.test(body), body.slice(0, 300));
+      }
+      ok(`${at}: no page error`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    await q(`delete from notification where subject_id in (select id from player_departure where player_id = $1)`, [leftKid]).catch(() => {});
+  }
 } catch (e) {
   fail++;
   console.log("  ✗ the walk threw:", e.message);
 } finally {
   const m = made.matches, u = made.users, p = made.players;
+  await q(`delete from player_departure where player_id = any($1)`, [p]).catch(() => {});
   await q(`delete from match_squad where match_id = any($1)`, [m]).catch(() => {});
   await q(`delete from ball_event where match_id = any($1)`, [m]).catch(() => {});
   await q(`delete from notification where recipient_id = any($1) or (title = 'A parent claim was declined' and published_at > now() - interval '1 hour' and school_id = $2)`, [u, HIL]).catch(() => {});

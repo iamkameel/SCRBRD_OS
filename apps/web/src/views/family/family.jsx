@@ -20,7 +20,7 @@ import { useNotifications, report, reportable } from "../../lib/notifications.js
 import { signedIn } from "../../lib/api.js";
 import { useNav } from "../../lib/features.js";
 import { tenantWords } from "../../lib/words.js";
-import { chooseChild, doorTo, fixturesOf, forgetChild, linkWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, termsGated } from "../../lib/family.js";
+import { atSchool, chooseChild, doorTo, fixturesOf, forgetChild, hasLeft, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, termsGated } from "../../lib/family.js";
 import { agreedWords } from "../../lib/guardianLink.js";
 import { Action, Card, ChildSwitcher, Line, NoneOr, Page, RetryBtn, Title } from "./parts.jsx";
 import { pageName } from "../../lib/backStack.js";
@@ -28,8 +28,8 @@ import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard } from "./cards.jsx";
 import { PersonalBests } from "./bests.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
-import { ChildMatches, FixtureDetail, MatchFor } from "./matches.jsx";
-import { ChildFileCard } from "./childfile.jsx";
+import { ChildMatches, FixtureDetail, MatchFor, PastMatches } from "./matches.jsx";
+import { ChildFileCard, ClosedChildCard } from "./childfile.jsx";
 import { LiftsToday, useLiftDay } from "../lifts.jsx";
 import { TodoCard, TodoCount, useTodoList } from "./todo.jsx";
 import { leadOf } from "../../lib/homeLead.js";
@@ -56,20 +56,24 @@ function useForgetGated(kids) {
 function useChildren(role) {
   // Retry bumps this nonce: the same two reads again, same role, same params.
   const [nonce, setNonce] = useState(0);
-  const { rows: kids, loading, error } = useLive("my_children", role, nonce);
+  const { rows: all, loading, error } = useLive("my_children", role, nonce);
+  // db/187 (ACCOUNT_LIFECYCLE §3.5): a child who has left his school is on Family's closed card, never on
+  // the switcher, Home or Matches; with none at a school, they say so (`departed`).
+  const kids = atSchool(all);
+  const departed = loading || error ? null : noChildAtSchoolWords(all);
   const matchesRead = useLive("matches", role, nonce);
   const { rows: matches } = matchesRead;
   // A notice's "See the fixture" names the child it is about (lib/noticeList.js): his Matches is the one shown, for
   // this visit, without remembering him on the device.
   const [picked, setPicked] = useState(() => peekFixtureDoor()?.child ?? recallChild());
   const child = chooseChild(kids, matches, picked, Date.now());
-  useForgetGated(kids);
+  useForgetGated(all);
   // A child behind the terms is chosen for this visit only, never remembered on the device.
   const choose = (c) => { if (!termsGated(c)) rememberChild(c.id); setPicked(c.id); };
   // "No fixture is arranged" is said only of a fixtures read that answered.
   const matchesSaid = readState(matchesRead, { what: "the fixtures" });
   // matchesRead is the whole read: the To-do card takes { loading, error } from it, the next-fixture card the sentence.
-  return { kids, child, choose, loading, error, matches, matchesRead, matchesSaid, retry: () => setNonce((n) => n + 1) };
+  return { kids, all, departed, child, choose, loading, error, matches, matchesRead, matchesSaid, retry: () => setNonce((n) => n + 1) };
 }
 
 /**
@@ -93,8 +97,12 @@ function LinkLines({ lines }) {
   ));
 }
 
-/** What a family screen says when there is no child to show — and why, honestly. */
-function NoChild({ loading, error, testid, onRetry = null, onRaise = null, role = "guardian", onOpenScorer = null }) {
+/**
+ * What a family screen says when there is no child to show — and why, honestly. `departed` is the
+ * sentence for a parent whose children have all left their schools (db/187, §6); `after` what follows it
+ * (his past matches, on Matches).
+ */
+function NoChild({ loading, error, testid, onRetry = null, onRaise = null, role = "guardian", onOpenScorer = null, departed = null, after = null }) {
   // Her own requests to be linked (GA-I20 A1, §3.3): said as pending, and
   // never as approved. Her own rows only (`mine`); no child is named, because
   // the player row is not hers to read until the office verifies the link.
@@ -117,10 +125,12 @@ function NoChild({ loading, error, testid, onRetry = null, onRaise = null, role 
               </div>
             ))}
             <LinkLines lines={links.lines}/>
-            {!said && <Line>No child is linked to your account yet. The school office verifies each link; ask them if one is missing.</Line>}
+            {departed && <Line testid="family-departed">{departed}</Line>}
+            {!said && !departed && <Line>No child is linked to your account yet. The school office verifies each link; ask them if one is missing.</Line>}
             {links.failed && <Line quiet testid="family-links-failed">Couldn't load your other links just now.</Line>}
           </>}
       </Card>
+      {after}
       {/* Q15: a link still waiting for the office: the terms to read now, never to agree. */}
       {signedIn() && !loading && !error && (pending.length > 0 || links.lines.some((l) => l.kind === "pending")) && <WaitingTerms/>}
       {signedIn() && testid === "family-home" && <AppointedCard role={role} onOpenScorer={onOpenScorer}/>}
@@ -135,14 +145,14 @@ const schoolLine = (c) => [c.schoolName, c.team].filter(Boolean).join(" · ");
 // ── P1 · Home — one child ──────────────────────────────
 
 export function FamilyHome({ role, onNav, onOpenScorer }) {
-  const { kids, child, choose, loading, error, matches, matchesRead, matchesSaid, retry } = useChildren(role);
+  const { kids, departed, child, choose, loading, error, matches, matchesRead, matchesSaid, retry } = useChildren(role);
   const nav = useNav(role);
   const [open, setOpen] = useState(null);
   // The children she has just agreed the terms for, on this visit: his section
   // then opens under the record's own words ("Agreed · time · version").
   const [agreed, setAgreed] = useState(/** @type {string[]} */ ([]));
   const raise = onNav ? () => onNav("safeguarding") : null;
-  if (!child) return <NoChild loading={loading} error={error} testid="family-home" onRetry={retry} onRaise={raise} role={role} onOpenScorer={onOpenScorer}/>;
+  if (!child) return <NoChild loading={loading} error={error} testid="family-home" onRetry={retry} onRaise={raise} role={role} onOpenScorer={onOpenScorer} departed={departed}/>;
   // The terms not agreed on her own link: his section is the card alone, and the DSO card under it.
   if (termsGated(child)) {
     return (
@@ -261,8 +271,12 @@ function FamilyHomeBody({ onNav, role, kids, child, choose, matches, matchesRead
 // ── P2 · Matches — his fixtures ────────────────────────
 
 export function FamilyMatches({ role }) {
-  const { kids, child, choose, loading, error, retry } = useChildren(role);
-  if (!child) return <NoChild loading={loading} error={error} onRetry={retry} testid="family-matches"/>;
+  const { kids, all, departed, child, choose, loading, error, retry } = useChildren(role);
+  // db/187 (§6): with no child at a school, Matches lists the past matches of each who has left, his own sheets.
+  if (!child) return <NoChild loading={loading} error={error} onRetry={retry} testid="family-matches" departed={departed}
+    after={departed ? all.filter((c) => hasLeft(c) && !termsGated(c)).map((c) => (
+      <PastMatches key={c.id} child={c} role={role} heading={`${c.knownAs || c.name}'s matches`} testid={`family-past-${c.id}`}/>
+    )) : null}/>;
   // His fixtures open with his section, once the terms are agreed on her own link.
   if (termsGated(child)) {
     return (
@@ -417,6 +431,10 @@ export function FamilyFile({ role, onNav }) {
       {kids.map((c) => (termsGated(c)
         // The terms not agreed on her own link: the same card as on Home, in his place.
         ? <TermsGate key={c.id} child={c} w={tenantWords({ kind: c.schoolKind, relationship: c.relationship })} onAgreed={() => setNonce((n) => n + 1)}/>
+        // db/187 (§6): a child who has left his school: the closed card.
+        : hasLeft(c)
+        ? <ClosedChildCard key={c.id} child={c} role={role} kids={kids} w={tenantWords({ kind: c.schoolKind, relationship: c.relationship })}
+            onAgreed={() => setNonce((n) => n + 1)}/>
         : <ChildFileCard key={c.id} child={c} role={role} w={tenantWords({ kind: c.schoolKind, relationship: c.relationship })}
             todo={<TodoCount child={c} matches={matchesRead.rows} matchesRead={matchesRead} now={now} onOpen={() => openHome(c)}/>}
             onAgreed={() => setNonce((n) => n + 1)}/>

@@ -84,8 +84,15 @@ export function liftRoutes({ pool, secret }) {
     standing: handle(async (client, req) => {
       const { rows: [r] } = await client.query(`select * from my_lift_standing($1)`, [id(req.query?.schoolId)]);
       if (!r) return { moduleLive: false, mayDrive: false, reason: "not_permitted", words: null, declaration: null };
+      // db/187 (DEPARTED_FAMILY §5): with no declaration standing, the day her last one was withdrawn,
+      // read under the declaration's own policy (the declarant reads her own), so Settings → Me can say so.
+      const { rows: [w] } = r.declaration_id ? { rows: [] } : await client.query(
+        `select sa_date(withdrawn_at) as withdrawn_on from lift_driver_declaration
+          where person_id = app_user_id() and school_id = $1 and withdrawn_at is not null
+          order by withdrawn_at desc limit 1`, [id(req.query?.schoolId)]);
       return {
         moduleLive: r.module_live, mayDrive: r.may_drive, reason: r.reason, words: r.words, policyVersion: r.policy_version,
+        withdrawnOn: w?.withdrawn_on ?? null,
         declaration: r.declaration_id ? {
           id: r.declaration_id, vehicle: r.vehicle_description, registration: r.registration, seats: r.seats,
           expiresOn: r.expires_on, policyVersion: r.declared_policy_version, contactId: r.reach_contact_id,
