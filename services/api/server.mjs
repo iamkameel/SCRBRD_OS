@@ -112,6 +112,7 @@ import { plannerRoutes } from "./write/planner-api.mjs";
 import { leagueRoutes } from "./write/league-api.mjs";
 // SCRBRD-114 phase 3a (db/69): match results and the league table.
 import { resultsRoutes } from "./write/results-api.mjs";
+import { matchCardsRoutes } from "./write/match-cards.mjs";
 // SCRBRD-130 (db/73–75): the rain rule's reads — venue par, the DLS proposal.
 import { rainRoutes } from "./read/rain-api.mjs";
 import { requestRoutes } from "./write/requests-api.mjs";
@@ -626,6 +627,8 @@ const league = leagueRoutes({ pool, secret: SECRET });
 // withdrawal drops the fixture's public entry and the tables once committed
 // (afterCommit, as the amendment route's): polling, no hub.
 const results = resultsRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
+// The cards of a list in one read (demo, 4 Dec 2026): each match's result and its scorecard lines, as its reader reads them.
+const matchCards = matchCardsRoutes({ pool, secret: SECRET });
 // SCRBRD-130: the rain rule's reads.
 const rain = rainRoutes({ pool, secret: SECRET });
 // The scorebook importer (SCRBRD-120, db/63). Its photos go to the private
@@ -1198,6 +1201,10 @@ const PLAYER_ROUTES = [
   [/^\/api\/results\/disputes\/([^/]+)\/clear$/,              "POST", results.clearDispute],
   [/^\/api\/results\/confirmations\/([^/]+)\/withdraw$/,      "POST", results.withdrawConfirmation],
   [/^\/api\/results\/to-confirm$/,                              "GET",  results.toConfirm],
+  // A list's cards in one read (match-cards.mjs): GET /matches/:id/result's answer for each, and with lines=1 the
+  // scorecard's totals and lines from the same fold of the same log the events route serves. Not module-gated, like
+  // the result route it stands for.
+  [/^\/api\/match-cards$/,                                      "GET",  matchCards.cards],
   // ── SCRBRD-130 R3 (db/74): venue par, at a ground and at a match ──
   [/^\/api\/grounds\/([^/]+)\/venue-par$/,                     "GET",  rain.groundVenuePar],
   [/^\/api\/matches\/([^/]+)\/venue-par$/,                     "GET",  rain.matchVenuePar],
@@ -1642,6 +1649,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
+  // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
+  // lands under the fixture's schools as /matches/:id/result's does (review B1), every boy on a line by id.
+  [matchCards.cards,          { resource: "match_cards", each: "cards" }],
   [scorebook.list,            { resource: "scorebook_imports",   subject: "match" }],
   [scorebook.get,             { resource: "scorebook_import" }],
   [pilotMatch.header,         { resource: "pilot_match",         subject: "match" }],

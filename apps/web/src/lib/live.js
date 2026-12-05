@@ -24,7 +24,7 @@
  * rows have no database behind them — that is a demo affordance, not security.
  */
 import { useEffect, useMemo, useState } from "react";
-import { api, signedIn } from "./api.js";
+import { readShared, signedIn } from "./api.js";
 import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
@@ -1702,9 +1702,10 @@ export function liveResources() { return Object.keys(ADAPT); }
 const SLOW_READS = new Set(["career", "career_by_season", "innings_by_season", "milestones", "personal_bests", "record_boards"]);
 const timeoutFor = (/** @type {string} */ resource) => (SLOW_READS.has(resource) ? 30000 : undefined);
 
-export async function readOnce(resource, query = "") {
+export async function readOnce(resource, query = "", { fresh = false } = {}) {
   try {
-    const { rows } = await api(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource) });
+    // Shared with every part of the screen asking the same (api.js readShared); `fresh` is a Retry's.
+    const { rows } = await readShared(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource), fresh });
     return { rows: rows.map(ADAPT[resource]), live: true, loading: false, error: null, status: null };
   } catch (/** @type {any} */ e) {
     if (e.status === 403 && e.code === "module_disabled") {
@@ -1763,7 +1764,8 @@ export function useLive(resource, role, nonce = 0, params = null) {
     }
     let cancelled = false;
     setState((s) => ({ ...s, loading: true }));
-    readOnce(resource, query).then((next) => { if (!cancelled) setState(next); });
+    // A bumped nonce (a write, a Retry) asks the server again rather than take a shared answer.
+    readOnce(resource, query, { fresh: nonce > 0 }).then((next) => { if (!cancelled) setState(next); });
     return () => { cancelled = true; };
   }, [resource, role, nonce, query]);
 
@@ -1776,14 +1778,16 @@ export function useLive(resource, role, nonce = 0, params = null) {
  * cockpit, SCRBRD-136). Signed out, or on any failure, it returns null: the
  * caller then knows the read did not answer, which is not the same as the read
  * answering with nothing — a rule over a read that failed must not fire.
- * @param {string} resource  @param {Record<string, string> | null} [params]
+ * Shared with the screen's other askers (api.js readShared); `fresh` for a
+ * read made again because something moved (a live log's new balls).
+ * @param {string} resource  @param {Record<string, string> | null} [params]  @param {{fresh?: boolean}} [o]
  * @returns {Promise<any[] | null>}
  */
-export async function readLive(resource, params = null) {
+export async function readLive(resource, params = null, { fresh = false } = {}) {
   if (!signedIn() || !ADAPT[resource]) return null;
   const query = readQuery(params);
   try {
-    const { rows } = await api(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource) });
+    const { rows } = await readShared(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource), fresh });
     return (rows ?? []).map(ADAPT[resource]);
   } catch { return null; }
 }
@@ -1824,7 +1828,7 @@ export function useSummary(role, nonce = 0) {
     setState((s) => ({ ...s, loading: true }));
     (async () => {
       try {
-        const { rows } = await api("/api/read/summary");
+        const { rows } = await readShared("/api/read/summary", { fresh: nonce > 0 });
         const row = rows?.[0] ? asSummary(rows[0]) : null;
         if (!cancelled) setState({ summary: row, live: true, loading: false, error: null });
       } catch (e) {
@@ -2001,7 +2005,7 @@ export function useBoyRead(resource, role, playerId, nonce = 0, enabled = true) 
     if (!on) { setState(IDLE); return; }
     let cancelled = false;
     setState((s) => ({ ...s, loading: true }));
-    readOnce(resource, readQuery({ playerId })).then((next) => { if (!cancelled) setState({ ...next, disabled: next.disabled ?? null }); });
+    readOnce(resource, readQuery({ playerId }), { fresh: nonce > 0 }).then((next) => { if (!cancelled) setState({ ...next, disabled: next.disabled ?? null }); });
     return () => { cancelled = true; };
   }, [on, resource, role, playerId, nonce]);
   return { ...state, rows: state.rows.filter((r) => r.playerId === playerId) };
@@ -2046,7 +2050,7 @@ export function useDutyCoverage(matchIds, role, nonce = 0) {
     (async () => {
       const entries = await Promise.all(ids.map(async (id) => {
         try {
-          const { rows } = await api(`/api/read/match_duties?matchId=${encodeURIComponent(id)}`);
+          const { rows } = await readShared(`/api/read/match_duties?matchId=${encodeURIComponent(id)}`, { fresh: nonce > 0 });
           return [id, { rows: rows.map(ADAPT.match_duties), error: null }];
         } catch (e) {
           return [id, { rows: [], error: e.code || "unreachable" }];

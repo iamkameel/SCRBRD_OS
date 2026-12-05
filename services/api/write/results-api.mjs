@@ -134,6 +134,33 @@ export function officialOut(r, id) {
   };
 }
 
+/**
+ * GET /api/matches/:id/result's answer, on a connection already the caller's
+ * (runAsPrincipal): the match's result in words and each innings' total by
+ * side. A match the caller may not read is 403 not_permitted. One function
+ * for that route and for the cards' batch read (match-cards.mjs), so a card
+ * and the Match Centre can never say two results.
+ * @param {{ query: Function }} client  @param {string} id
+ */
+export async function resultBody(client, id) {
+  const { rows: m } = await client.query(
+    `select m.id, m.status, m.team_code, m.opponent, m.competition_id,
+            coalesce(fixture_side_label(m.school_id, m.team_code), m.team_code, 'Home') as home_label,
+            coalesce(fixture_side_label(m.away_school_id, m.away_team_code), m.opponent) as away_label
+       from match m where m.id = $1`, [id]);
+  if (!m.length) throw err("not_permitted", 403);
+  const { rows } = await client.query(`select * from match_result($1)`, [id]);
+  const { rows: d } = await client.query(`select match_result_decider($1) as may`, [id]);
+  const names = { home: m[0].home_label, away: m[0].away_label };
+  const row = rows[0] ? { ...rows[0], home_key: m[0].team_code ?? "Home" } : null;
+  return { matchId: id, status: m[0].status, competitionId: m[0].competition_id ?? null, home: names.home, away: names.away,
+           result: row ? resultOut(row, names) : null,
+           innings: (row?.innings ?? []).map((/** @type {any} */ i) => ({ innings: i.innings, side: i.side, runs: i.runs, wickets: i.wickets,
+             balls: i.balls, overs: i.overs, endReason: i.end_reason, complete: i.complete,
+             superOver: i.super_over ?? null })),
+           canDecide: d[0]?.may === true };
+}
+
 /** @param {RouteDeps & {onChange?: (note: {k: string, id?: string}) => void}} deps @returns {Record<string, Handler | IdHandler>} */
 export function resultsRoutes({ pool, secret, onChange }) {
   /** @param {(req: any) => Promise<unknown>} fn @returns {IdHandler} */
@@ -171,24 +198,7 @@ export function resultsRoutes({ pool, secret, onChange }) {
     //   For a reader of the fixture: match_result() runs as its caller.
     result: handle(async (req) => {
       const id = idOf(req);
-      return runAsPrincipal(pool, secret, as(req), async (client) => {
-        const { rows: m } = await client.query(
-          `select m.id, m.status, m.team_code, m.opponent, m.competition_id,
-                  coalesce(fixture_side_label(m.school_id, m.team_code), m.team_code, 'Home') as home_label,
-                  coalesce(fixture_side_label(m.away_school_id, m.away_team_code), m.opponent) as away_label
-             from match m where m.id = $1`, [id]);
-        if (!m.length) throw err("not_permitted", 403);
-        const { rows } = await client.query(`select * from match_result($1)`, [id]);
-        const { rows: d } = await client.query(`select match_result_decider($1) as may`, [id]);
-        const names = { home: m[0].home_label, away: m[0].away_label };
-        const row = rows[0] ? { ...rows[0], home_key: m[0].team_code ?? "Home" } : null;
-        return { matchId: id, status: m[0].status, competitionId: m[0].competition_id ?? null, home: names.home, away: names.away,
-                 result: row ? resultOut(row, names) : null,
-                 innings: (row?.innings ?? []).map((/** @type {any} */ i) => ({ innings: i.innings, side: i.side, runs: i.runs, wickets: i.wickets,
-                   balls: i.balls, overs: i.overs, endReason: i.end_reason, complete: i.complete,
-                   superOver: i.super_over ?? null })),
-                 canDecide: d[0]?.may === true };
-      });
+      return runAsPrincipal(pool, secret, as(req), (client) => resultBody(client, id));
     }),
 
     // POST /api/matches/:id/result-decision { kind, side, reason, overridesPlay? } → { ok, id }
