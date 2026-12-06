@@ -367,7 +367,7 @@ const SHOW = {
       ["The board", "The score is drawn one way everywhere: the pad, the Match Centre and the public page draw it with one component."],
       ["Built for speed and trust", "Nothing read under 12 pixels and nothing tapped under 44. Dot and one are the biggest keys; a wide or a no ball is two taps."],
       ["Where it went", "The area step records a point on the field, stored relative to the batter, so a left-hander and a right-hander read on the same wheel."],
-      ["Result confirmed", "At the end of a match the scorer is told their part is done. The coach confirms the result. It reads Provisional until then."],
+      ["Result confirmed", "At the end of a match the scorer is told their part is done. The director of sport finishes the match, the umpire settles the scorers' books and confirms, and the director acknowledges. It reads Provisional until then."],
     ],
     note: "A demonstration match with invented players. Nothing on this slide can be tapped, and nothing on it is saved.",
   },

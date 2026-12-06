@@ -324,7 +324,7 @@ function SyncPill({ sync, storage, onOpenHeld }) {
       ? { dot: D.sky, label: "Handed over", title: "You gave the scoring token to someone else" }
       // db/171: the scorer's end screen put the pen down, everything sent.
       : sync.reason === "released"
-      ? { dot: D.sky, label: "All sent · pen down", title: "Everything is sent. The coach can confirm the result now." }
+      ? { dot: D.sky, label: "All sent · pen down", title: "Everything is sent. The result can be confirmed now." }
       : sync.reason === "handover_pending" || sync.reason === "verifying"
       ? { dot: D.amber, label: "Handover pending", title: "Someone has armed a handover — use Take over to claim it" }
       // db/33 (SCRBRD-034): the result is declared and the database refuses

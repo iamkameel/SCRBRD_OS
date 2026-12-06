@@ -53,9 +53,9 @@ export const FINISH_WORDS = Object.freeze({
 /** The scorer's end (Flow D, step 3), and the sign-in for a coach on this phone. */
 export const FINISH_GATE_WORDS = Object.freeze({
   done: "Your part is done.",
-  coach: "The coach confirms the result.",
+  coach: "The result is confirmed next.",
   // db/171: the pad has put the pen down, so the coach's Confirm works at once.
-  released: "The coach can confirm the result now.",
+  released: "The result can be confirmed now.",
   sign_in: "Coaching this side? Sign in to confirm the result here.",
 });
 

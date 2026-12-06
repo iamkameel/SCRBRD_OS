@@ -632,7 +632,7 @@ try {
     await until(P, () => document.querySelector('[data-testid="pad-done-lead"]')?.textContent?.trim() === "Your part is done.", 12000),
     (await text(P)).slice(0, 400));
   ok(`...every ball sent, and who confirms ("${await inner(P, "pad-done-said")}")`,
-    /^All \d+ balls are sent\. The coach confirms the result\.$/.test(await inner(P, "pad-done-said")));
+    /^All \d+ balls are sent\. The result is confirmed next\.$/.test(await inner(P, "pad-done-said")));
   ok("...and no Finish for the scorer", !(await has(P, "pad-finish")));
   await beat(P, 1200);
   // The coach confirms (db/130's finish under his own role). The scorer's phone held the lease, and Finish is
