@@ -21,6 +21,7 @@
  *        [--base https://scrbrd-demo.onrender.com] [--out ./rehearsal-shots] \
  *        [--api <api origin>]   (only if the API is on another origin: local walks)
  *        [--at 16:00]           (the spare fixture's start, as the match page shows it; default 08:30)
+ *        [--phone]              (the umpire and director on phones too; each screen checked for phone layout)
  *
  * Sign-in is the email with the code left blank (the demo's dev login). Every
  * name is invented (@example.invalid). It scores ONLY the match it is given,
@@ -53,6 +54,10 @@ const MATCH = arg("match");
 const OUT = arg("out", "./rehearsal-shots");
 // The spare fixture's start as the match page shows it: a second rehearsal on one day needs another time.
 const AT = arg("at", "08:30");
+// --phone: the umpire and the director on phones too (390 x 844), and every photographed screen checked for
+// what breaks on a phone: the page scrolling sideways, text under 12px, a tap target under 44px. Reported, never a FAIL.
+const PHONE = args.includes("--phone");
+/** @type {string[]} */ const layoutNotes = [];
 if (!/^\d{2}:\d{2}$/.test(AT)) { console.error("--at is a time like 08:30"); process.exit(2); }
 const WAIT = 40000;
 if (!MATCH || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(MATCH)) {
@@ -84,6 +89,22 @@ async function step(name, who, fn) {
   for (const k of who) {
     const p = people[k]?.page;
     if (p) await p.screenshot({ path: join(OUT, `${pad2(stepNo)}-${slug(name)}-${k}${ok ? "" : "-FAIL"}.png`), fullPage: false }).catch(() => {});
+    if (p && PHONE) {
+      const l = await p.evaluate(() => {
+        const vw = document.documentElement.clientWidth;
+        const wide = document.documentElement.scrollWidth > vw + 1;
+        const shown = (/** @type {Element} */ e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+        const small = [...document.querySelectorAll("body *")].filter((e) => shown(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12)
+          .slice(0, 3).map((e) => `${e.textContent.trim().slice(0, 30)} ${getComputedStyle(e).fontSize}`);
+        const taps = [...document.querySelectorAll("button, a[href], [role=button], input, select")].filter((e) => shown(e) && !e.closest("[aria-hidden=true]"))
+          // A control inside a <label> is tapped anywhere on the label: measure that.
+          .filter((e) => { const r = (e.closest("label") ?? e).getBoundingClientRect(); return r.height < 44 || r.width < 44; })
+          .slice(0, 3).map((e) => { const r = e.getBoundingClientRect(); return `${(e.getAttribute("aria-label") || e.textContent || e.tagName).trim().slice(0, 24)} ${Math.round(r.width)}x${Math.round(r.height)}`; });
+        const over = [...document.querySelectorAll("body *")].filter((e) => shown(e) && e.getBoundingClientRect().right > vw + 1).slice(0, 2).map((e) => `${e.tagName.toLowerCase()}${e.getAttribute("data-testid") ? "#" + e.getAttribute("data-testid") : ""}`);
+        return { wide, small, taps, over };
+      }).catch(() => null);
+      if (l && (l.wide || l.small.length || l.taps.length)) layoutNotes.push(`${pad2(stepNo)} ${k}: ${l.wide ? `SCROLLS SIDEWAYS (${l.over.join(", ")}) ` : ""}${l.small.length ? `small text: ${l.small.join("; ")} ` : ""}${l.taps.length ? `small taps: ${l.taps.join("; ")}` : ""}`);
+    }
   }
   console.log(`${ok ? "OK  " : "FAIL"} ${pad2(stepNo)} ${name} — ${seen.replace(/\s+/g, " ").slice(0, 300)} (${secs}s)`);
   if (!ok) { failed = true; throw new StopRun(); }
@@ -238,8 +259,8 @@ try {
     // One at a time: the demo is slow, and a person's sign-in is not the thing being timed.
     A = await person("pen", WES_SCORER);
     B = await person("check", KEA_SCORER);
-    U = await person("umpire", UMPIRE, { width: 1280, height: 800 });
-    D = await person("dos", DOS, { width: 1280, height: 800 });
+    U = await person("umpire", UMPIRE, PHONE ? undefined : { width: 1280, height: 800 });
+    D = await person("dos", DOS, PHONE ? undefined : { width: 1280, height: 800 });
     const ins = await Promise.all([A, B, U, D].map((p) => until(() => tid(p.page, "os-main").count(), WAIT)));
     need(ins.every(Boolean), `signed in: ${[A, B, U, D].map((p, i) => `${p.key}=${ins[i] ? "yes" : "NO"}`).join(" ")}`);
     return "pen (scorer1.wes), check book (scorer1.kea), umpire (official.wes), director of sport (dos.wes) are in";
@@ -415,5 +436,6 @@ try {
 } finally {
   await browser.close().catch(() => {});
 }
+if (PHONE) console.log(layoutNotes.length ? `\nON A PHONE (${layoutNotes.length} screens to look at):\n${layoutNotes.join("\n")}` : "\nON A PHONE: every screen fits, nothing under 12px, no tap under 44px");
 console.log(`\n${failed ? "REHEARSAL FAILED" : "REHEARSAL PASSED"} — ${stepNo} steps, ${((Date.now() - t00) / 1000).toFixed(0)}s, screenshots in ${OUT}`);
 process.exit(failed ? 1 : 0);
