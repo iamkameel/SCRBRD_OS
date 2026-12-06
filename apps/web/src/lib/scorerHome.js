@@ -176,7 +176,7 @@ export const STATE_WORDS = Object.freeze({
   lapsed:      { label: "Live · no device is scoring now",   action: "Open the pad",
                  note: "The other phone has gone quiet. Open the pad to take over scoring." },
   live:        { label: "Live",                              action: "Open the pad",  note: null },
-  provisional: { label: "Your part is done · the coach confirms the result", action: null,
+  provisional: { label: "Your part is done · the result is confirmed next", action: null,
                  note: "The score reads provisional until then." },
   complete:    { label: "Result confirmed",                  action: null,
                  note: "Nothing more is scored. A correction is an amendment." },

@@ -376,7 +376,7 @@ try {
      await until(P, () => document.querySelector('[data-testid="pad-finish-panel"]')?.getAttribute("data-released") === "true", 20000),
      await tid(P, "pad-finish-panel").first().getAttribute("data-released").catch(() => "?"));
   const doneSaid = await inner(P, "pad-done-said");
-  ok(`...that every ball is sent, and that the coach can confirm now ("${doneSaid}")`, /^All \d+ balls are sent\. The coach can confirm the result now\.$/.test(doneSaid), doneSaid);
+  ok(`...that every ball is sent, and that the coach can confirm now ("${doneSaid}")`, /^All \d+ balls are sent\. The result can be confirmed now\.$/.test(doneSaid), doneSaid);
   const [sess] = await q(`select state, holder_user_id from scoring_session where match_id = $1`, [MATCH]);
   const [{ id: scorerId }] = await q(`select id from app_user where email = 'scorer@example.invalid'`);
   const downs = await q(`select actor_id from scoring_audit where match_id = $1 and event = 'pen_released'`, [MATCH]);
@@ -412,7 +412,7 @@ try {
      await until(P, (id) => document.querySelector(`[data-testid="fixture-${id}"]`)?.getAttribute("data-state") === "provisional", 12000, MATCH),
      await rowState.first().getAttribute("data-state").catch(() => "?"));
   const weekLine = await inner(P, `fixture-${MATCH}-state`);
-  ok(`...in words: "${weekLine}"`, weekLine === "Your part is done · the coach confirms the result", weekLine);
+  ok(`...in words: "${weekLine}"`, weekLine === "Your part is done · the result is confirmed next", weekLine);
   ok(`...its sentence says provisional ("${await inner(P, `fixture-${MATCH}-sentence`)}")`, /· provisional$/.test(await inner(P, `fixture-${MATCH}-sentence`)));
   ok("...and offers neither the pad nor a take-over", !(await has(P, `fixture-${MATCH}-open`)) && !/no device is scoring|takes the scoring/i.test(await text(P)));
   const nowCard = tid(P, `now-live-${MATCH}`);
