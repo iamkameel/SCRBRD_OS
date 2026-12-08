@@ -77,7 +77,8 @@ export function fixtureRefusal(e) {
   return "Could not reach the server. Nothing was arranged.";
 }
 
-const lbl = { display:"block",fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"5px"};
+// A function, not a constant: the tokens follow the theme, read at render.
+const lbl = () => ({ display:"block",fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"5px"});
 
 // Each level appears once the one before is chosen; it rises in, and under
 // reduced motion the global rule in design/tokens.js cuts it to nothing.
@@ -93,11 +94,11 @@ function SidePicker({ which, title, side, onPick, schools, fixed, loading }) {
   return (
     <fieldset data-testid={`fixture-${which}`}
       style={{border:`1px solid ${D.border}`,borderRadius:D.md,padding:"10px 12px 0",margin:"0 0 14px",minWidth:0}}>
-      <legend style={{...lbl,marginBottom:0,padding:"0 6px",color:D.textSecondary}}>{title}</legend>
+      <legend style={{...lbl(),marginBottom:0,padding:"0 6px",color:D.textSecondary}}>{title}</legend>
       {fixed
         ? (
           <div style={{marginBottom:"14px"}}>
-            <span style={lbl}>School</span>
+            <span style={lbl()}>School</span>
             <div data-testid={`fixture-${which}-school-fixed`}
               style={{fontFamily:D.body,fontSize:T.role.control.fontSize,fontWeight:600,color:D.textPrimary,overflowWrap:"anywhere"}}>{fixed.name}</div>
           </div>
@@ -246,9 +247,13 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
 
   // Three taps to a real Saturday, since almost every school fixture is one.
   const nextSaturday = (from) => { const d = new Date(from); const add = (6 - d.getDay() + 7) % 7 || 7; d.setDate(d.getDate() + add); return d; };
+  // "Next Saturday" is the one after this one: it was the next Saturday
+  // after today, the same day as "This Saturday" on any day but a Saturday,
+  // so both chips lit together.
+  const thisSaturday = nextSaturday(addDays(today, -1));
   const quickDates = [
-    { label: "This Saturday", d: nextSaturday(addDays(today, -1)) },
-    { label: "Next Saturday", d: nextSaturday(today) },
+    { label: "This Saturday", d: thisSaturday },
+    { label: "Next Saturday", d: addDays(thisSaturday, 7) },
     { label: "In two weeks", d: addDays(today, 14) },
   ];
 
@@ -268,7 +273,7 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
           <SidePicker which="away" title="Away side" side={away} schools={awaySchools}
             loading={schoolsLoading} onPick={(f, v)=>setAway(a=>pickSide(a, f, v))}/>
 
-          <span style={lbl}>Quick dates</span>
+          <span style={lbl()}>Quick dates</span>
           <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"12px"}}>
             {quickDates.map(q=>(
               <button key={q.label} type="button" onClick={()=>setDate(dateStr(q.d))} className="pressBtn"
