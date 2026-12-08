@@ -14,6 +14,10 @@
  * database — a side playing itself — reaches the screen as a sentence rather
  * than a bare error code.
  *
+ * Kameel, 8 Dec 2026: both sides are schools on SCRBRD, School → Age group →
+ * Team; a single-school director's home school is fixed text, the away side
+ * starts empty, and the free-text opponent is no longer offered.
+ *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-fixture-create.mjs
  *   BROWSER_FIXTURE_CREATE_DEBUG=1 node tools/smoke-browser-fixture-create.mjs
@@ -28,6 +32,7 @@ import { join, extname } from "node:path";
 import { appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
+import { pickFixtureSide } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5295);
 const API_PORT = port(8795);
@@ -152,15 +157,28 @@ try {
   ok("the arranging form opens (the same one Leagues uses)",
      await dos.page.locator('[data-testid="fixture-preview"]').count() === 1);
 
-  const OPPONENT = "Browser Create FC";
-  await dos.page.locator("select").first().selectOption("1XI");
-  ok("the home side is picked", /1XI/.test(await dos.page.locator('[data-testid="fixture-preview"]').innerText()));
-  // Left on "Not on SCRBRD" (the default) — a free-text opponent, exactly the
-  // path most schools use, distinct from browser-read.mjs's tenant-school walk.
-  await dos.page.locator('input[placeholder="e.g. Michaelhouse 1st XI"]').fill(OPPONENT);
+  // The bug (8 Dec): the home school was fixed at mount from a list not yet
+  // loaded, so a one-school director was told to choose a school and shown
+  // no picker. His one school is now fixed text, and the age group follows.
+  ok("his one school is the home school, as fixed text",
+     (await dos.page.locator('[data-testid="fixture-home-school-fixed"]').innerText().catch(() => "")).trim() === "Hilton College"
+     && await dos.page.locator('[data-testid="fixture-home-school"]').count() === 0);
+  ok("the free-text opponent is not offered",
+     await dos.page.locator("button", { hasText: /Not on SCRBRD/ }).count() === 0
+     && await dos.page.locator('input[placeholder="e.g. Michaelhouse 1st XI"]').count() === 0);
+  ok("the away side starts empty: a school to choose, nothing mirrored",
+     await dos.page.locator('[data-testid="fixture-away-school"]').inputValue().catch(() => "x") === ""
+     && await dos.page.locator('[data-testid="fixture-away-age"]').count() === 0);
+  // Westville's 4th XI: a side no seed fixture names, so it is found again by name.
+  const OPPONENT = "Westville Boys' High 4XI";
+  ok("the home side is picked: Open, 1st XI", await pickFixtureSide(dos.page, "home", { school: "Hilton College", ageGroup: "Open", team: "1XI" }));
+  ok("...and shown in the preview by its label", /1st XI/.test(await dos.page.locator('[data-testid="fixture-preview-home"]').innerText()));
+  ok("the away side is picked: Westville, Open, 4th XI",
+     await pickFixtureSide(dos.page, "away", { school: "Westville Boys' High", ageGroup: "Open", team: "4XI" }));
   ok("a quick-date chip sets the date", await click(dos.page, /Next Saturday/, 3000));
-  const preview = await dos.page.locator('[data-testid="fixture-preview"]').innerText();
-  ok("the preview names the opponent as typed", preview.includes(OPPONENT), preview);
+  const preview = await dos.page.locator('[data-testid="fixture-preview-away"]').innerText();
+  ok("the preview names the away school and its team", /Westville Boys' High/.test(preview) && /4th XI/.test(preview), preview);
+  ok("the checklist marks all three done", ((await dos.page.locator('[data-testid="fixture-checklist"]').innerText()).match(/✓/g) || []).length === 3);
 
   ok("he arranges it", await click(dos.page, /Arrange Fixture/, 4000));
   await afterReads(dos.page, 1500);
@@ -182,16 +200,16 @@ try {
   const fixtures = await (await fetch(`${API}/api/read/matches`, { headers: { authorization: `Bearer ${tok}` } })).json();
   ok("...and it is really in the database, not just rendered",
      fixtures?.rows?.some((m) => m.team_code === "1XI" && m.opponent === OPPONENT));
+  const fx = fixtures?.rows?.find((m) => m.opponent === OPPONENT);
+  ok("...naming Westville as a school on SCRBRD, with the team code as before",
+     fx?.away_school_id === "22222222-2222-2222-2222-222222222222" && fx?.away_team_code === "4XI", JSON.stringify(fx ?? null));
 
   // ── A real refusal reaches the screen as a sentence ───────────────
   group("A side that cannot play itself is refused, in plain words — not a bare code");
   ok("Schedule Match is offered again", await click(dos.page, /\+ Schedule Match/, 4000));
   await dos.page.waitForTimeout(500);
-  await dos.page.locator("select").first().selectOption("1XI");
-  ok("the away-side toggle offers naming a school on SCRBRD", await click(dos.page, /A school here/, 3000));
-  await dos.page.waitForTimeout(700);   // the school list is fetched, not instant
-  await dos.page.locator("select").nth(1).selectOption({ label: "Hilton College" });
-  await dos.page.locator('input[placeholder="1XI"]').fill("1XI");
+  await pickFixtureSide(dos.page, "home", { ageGroup: "Open", team: "1XI" });
+  ok("the away side may be his own school too", await pickFixtureSide(dos.page, "away", { school: "Hilton College", ageGroup: "Open", team: "1XI" }));
   await click(dos.page, /This Saturday|Next Saturday/, 3000);
   ok("he tries to arrange Hilton 1XI against Hilton 1XI", await click(dos.page, /Arrange Fixture/, 4000));
   await dos.page.waitForTimeout(1200);
@@ -217,8 +235,8 @@ try {
   group("A fixture on a ground already taken then is refused, and the clash is named");
   ok("Schedule Match is offered again", await click(dos.page, /\+ Schedule Match/, 4000));
   await dos.page.waitForTimeout(500);
-  await dos.page.locator("select").first().selectOption("U15A");
-  await dos.page.locator('input[placeholder="e.g. Michaelhouse 1st XI"]').fill("Kearsney Clash XI");
+  await pickFixtureSide(dos.page, "home", { ageGroup: "U15", team: "U15A" });
+  await pickFixtureSide(dos.page, "away", { school: "Westville Boys' High", ageGroup: "U15", team: "U15E" });
   const over = sast(Date.parse(m2.starts_at) + 30 * 60e3);
   await dos.page.locator('input[type="date"]').first().fill(over.date);
   await dos.page.locator('input[type="time"]').first().fill(over.time);
@@ -230,7 +248,7 @@ try {
   ok("...refused, naming the clash in the database's words",
      /^Not booked: 1XI v Michaelhouse is on Gordon Sherwood Oval (\d\d:\d\d-\d\d:\d\d on \w{3} \d{1,2} \w{3}|from \w{3} \d{1,2} \w{3} \d\d:\d\d to \w{3} \d{1,2} \w{3} \d\d:\d\d)\. Choose another time or ground\.$/.test(clashText.trim()), clashText);
   ok("...and nothing was arranged",
-     !((await (await fetch(`${API}/api/read/matches`, auth)).json())?.rows ?? []).some((m) => m.opponent === "Kearsney Clash XI"));
+     !((await (await fetch(`${API}/api/read/matches`, auth)).json())?.rows ?? []).some((m) => m.opponent === "Westville Boys' High U15E"));
   await click(dos.page, /^Cancel$/, 3000);
 
   // ── Postponed, by the office, from the fixture's own panel ──

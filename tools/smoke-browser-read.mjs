@@ -39,6 +39,7 @@ import { bookCard, writeBookInnings } from "./book-innings.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
 import { destByWord, destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { pickFixtureSide } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(4326);
 const API_PORT = port(8795);
@@ -1582,16 +1583,17 @@ try {
     const preview = c.page.locator('[data-testid="fixture-preview"]');
     ok("the preview is drawn before anything is filled in", await preview.count() === 1);
     const before = await preview.innerText();
-    ok("...and says so, rather than inventing a side", /Your side|Opponent/.test(before));
+    ok("...and says so, rather than inventing a side", /Home side/.test(before) && /Away side/.test(before));
 
-    await c.page.locator("select").first().selectOption("1XI");
-    ok("the home side appears in the preview as soon as it is picked", /1XI/.test(await preview.innerText()));
+    // Kameel, 8 Dec 2026: each side is School → Age group → Team, both
+    // schools on SCRBRD; the away side starts empty.
+    ok("the home side is picked: Open, 1st XI", await pickFixtureSide(c.page, "home", { ageGroup: "Open", team: "1XI" }));
+    ok("the home side appears in the preview as soon as it is picked", /1st XI/.test(await c.page.locator('[data-testid="fixture-preview-home"]').innerText()));
 
-    ok("the away-side toggle offers naming a school on SCRBRD", await click(c.page, /A school here/, 3000));
-    await c.page.waitForTimeout(600);   // the school list is fetched, not instant
-    await c.page.locator("select").nth(1).selectOption({ label: "Westville Boys' High" });
-    await c.page.locator('input[placeholder="1XI"]').fill("2XI");
-    ok("the away side names both the school and their team, in the preview", /Westville.*2XI|2XI/.test(await preview.innerText()));
+    ok("the away side is picked: Westville, Open, 2nd XI",
+       await pickFixtureSide(c.page, "away", { school: "Westville Boys' High", ageGroup: "Open", team: "2XI" }));
+    ok("the away side names both the school and their team, in the preview",
+       /Westville Boys' High[\s\S]*2nd XI/.test(await c.page.locator('[data-testid="fixture-preview-away"]').innerText()));
 
     ok("a quick-date chip is offered", await click(c.page, /Next Saturday/, 3000));
     const dateVal = await c.page.locator('input[type="date"]').first().inputValue();

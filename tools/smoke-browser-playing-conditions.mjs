@@ -32,6 +32,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
+import { pickFixtureSide } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5391);
 const API_PORT = port(8891);
@@ -40,7 +41,9 @@ const DB = ownerUrl();
 const DEBUG = !!process.env.BROWSER_PC_DEBUG;
 const DIST = process.env.PC_DIST || "apps/web/dist";
 const LEAGUE = "99999999-0000-0000-0000-000000000001";
-const OPPONENT = "Conditions Walk XI";
+// The away side, a school on SCRBRD that entered the league (Kameel, 8 Dec
+// 2026: the dialog names no free-text opponent), as the database stamps it.
+const OPPONENT = "Westville Boys' High 1XI";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 
 let pass = 0, fail = 0;
@@ -154,12 +157,13 @@ try {
   ok("Match Centre opens", await nav(dos.page, /Match Centre/));
   ok("Schedule Match is offered", await click(dos.page, /\+ Schedule Match/, 4000));
   await dos.page.waitForTimeout(500);
-  await dos.page.locator("select").first().selectOption("1XI");
+  await pickFixtureSide(dos.page, "home", { ageGroup: "Open", team: "1XI" });
   await dos.page.waitForTimeout(1200);   // the side's competitions are fetched
   const comp = dos.page.locator('[data-testid="fixture-competition"]');
   ok("the form offers the competitions the 1st XI entered, beside a friendly", (await comp.count()) === 1
      && /KZN Schools T20 League/.test(await comp.innerText().catch(() => "")) && /A friendly/.test(await comp.innerText().catch(() => "")));
-  await dos.page.locator('input[placeholder="e.g. Michaelhouse 1st XI"]').fill(OPPONENT);
+  ok("the away side: Westville's 1st XI, which entered the league too",
+     await pickFixtureSide(dos.page, "away", { school: "Westville Boys' High", ageGroup: "Open", team: "1XI" }));
   await dos.page.locator('input[type="date"]').first().fill(d3);
   await comp.selectOption({ label: "KZN Schools T20 League" });
   await afterReads(dos.page, 1200);   // the version in force that day is read
