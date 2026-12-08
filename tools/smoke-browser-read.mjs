@@ -1583,7 +1583,9 @@ try {
     const preview = c.page.locator('[data-testid="fixture-preview"]');
     ok("the preview is drawn before anything is filled in", await preview.count() === 1);
     const before = await preview.innerText();
-    ok("...and says so, rather than inventing a side", /Home side/.test(before) && /Away side/.test(before));
+    // Her one school is already the home school (fixed, 8 Dec); no team is
+    // chosen on either side, and the away side is a placeholder, not a mirror.
+    ok("...and says so, rather than inventing a side", /Away side/.test(before) && !/\bXI\b|\bU\d{1,2}[A-F]\b/.test(before), before);
 
     // Kameel, 8 Dec 2026: each side is School → Age group → Team, both
     // schools on SCRBRD; the away side starts empty.
