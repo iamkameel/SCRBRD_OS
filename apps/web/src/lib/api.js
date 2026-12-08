@@ -50,7 +50,9 @@ const BASE = import.meta.env?.VITE_API_BASE
 let _token = null;
 let _reachable = null;   // null = not yet asked
 
-export function setToken(t) { _token = t || null; }
+// A new sign-in, or none, starts with nothing shared (readShared below): what
+// one person read is never another's answer.
+export function setToken(t) { const next = t || null; if (next !== _token) forgetReads(); _token = next; }
 export function getToken() { return _token; }
 export function signedIn() { return _token != null; }
 
@@ -101,6 +103,21 @@ export const FINALISE_TIMEOUT_MS = 45000;
 export async function api(path, { method = "GET", body, timeoutMs, authorize } = {}) {
   // A pad's signed request (padKey.js) keeps the ten seconds it always had.
   if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
+  // A write makes every shared read stale: the screen that wrote re-reads
+  // (its nonce) and gets the server's answer, not one from before the write.
+  // Forgotten before it is sent and again once it answers, so a read that
+  // set out while the write was on its way is not kept either.
+  const writes = method !== "GET";
+  if (writes) forgetReads();
+  try {
+    return await request(path, method, body, timeoutMs, authorize);
+  } finally {
+    if (writes) forgetReads();
+  }
+}
+
+/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize */
+async function request(path, method, body, timeoutMs, authorize) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
@@ -130,6 +147,127 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize } =
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * ONE ANSWER PER QUESTION ON A SCREEN (demo, 4 Dec 2026). The director of
+ * sport's Today made 208 requests on opening, the same read asked up to four
+ * times by the parts of the screen that each wanted it (the results to
+ * confirm, the summary, a side's season, one match's result), and on a small
+ * server they queued behind each other: 33 seconds before the page settled.
+ *
+ * readShared() is a GET that the parts of a screen share: a question already
+ * on its way is joined, not asked again, and one answered while the screen is
+ * still opening is answered again from memory. It is the same request, with
+ * the same bearer and the same path, so nothing is read that the caller was
+ * not already reading, and the database still decides every answer.
+ *
+ * WHILE THE SCREEN IS OPENING, AND NO LONGER. A screen opens when the app
+ * moves to it, signs in, or has just written (forgetReads), and it has opened
+ * once no shared read has been on its way for QUIET_MS. Until then an answer
+ * is kept (never past SHARE_MS): the parts that mount as the first answers
+ * land (a list drawn once the fixtures arrive) are given what is already
+ * known. From then on nothing kept is given, only a question already on its
+ * way is joined: a sheet a person opens a moment later, or a card drawn
+ * again, reads afresh and sees what changed since.
+ *
+ *   - Keyed by the bearer and the path (query included): another sign-in,
+ *     another question, never the same answer.
+ *   - Forgotten on every write that goes through api() (before it is sent and
+ *     once it answers), on a change of sign-in (setToken, resetApi), and by
+ *     forgetReads(): the app calls it on a move to another page and on a role
+ *     switch, so a screen opened later reads afresh.
+ *   - A failure is never kept: the next ask asks again.
+ *   - `fresh`: a screen's Retry or its re-read on a clock. A kept answer is
+ *     not taken; a question already on its way is still joined.
+ *   - Each caller gets its own copy, so a screen that changes what it was
+ *     given changes nothing another screen holds.
+ *
+ * Signed out there is nothing to share (no bearer): it is api() as it was.
+ *
+ * MEMORY ONLY (review N6). What is kept is a child's data as the server gave
+ * it to this sign-in: it lives in this page's memory, per token, at most
+ * SHARE_MS and only while the screen opens, and it is never written anywhere
+ * (no localStorage, no IndexedDB, no service-worker cache). Keep it so.
+ */
+export const SHARE_MS = 15000;
+/** How long after the last shared read answered the screen counts as still opening. */
+export const QUIET_MS = 1000;
+/** @type {Map<string, {at: number | null, promise: Promise<any>}>} */
+const _shared = new Map();
+let _onTheWay = 0;
+let _quietSince = 0;
+/** Is the screen still opening: nothing has yet gone QUIET_MS without a shared read on its way since the last forget. */
+let _opening = true;
+
+/** The screen has opened: nothing kept is given again until the next forgetReads(). */
+function opened() { _opening = false; _shared.clear(); for (const f of _forgetting) f(); }
+
+/**
+ * Count a shared read on its way, so the screen is known to be opening until
+ * it answers. For the stores that keep their own (lib/matchCards.js).
+ * @template T @param {Promise<T>} p @returns {Promise<T>}
+ */
+export function onTheWay(p) {
+  _onTheWay++;
+  const done = () => {
+    _onTheWay--;
+    if (_onTheWay > 0) return;
+    _onTheWay = 0;
+    const since = _quietSince = Date.now();
+    // Still quiet QUIET_MS later: the screen has opened.
+    const t = setTimeout(() => { if (_onTheWay === 0 && _quietSince === since) opened(); }, QUIET_MS);
+    /** @type {any} */ (t)?.unref?.();
+  };
+  p.then(done, done);
+  return p;
+}
+
+/**
+ * May an answer given at `at` be given again: the screen still opening (a
+ * shared read on its way, or the last one answered under QUIET_MS ago), and
+ * the answer under SHARE_MS old.
+ * @param {number} at
+ */
+export function stillOpening(at) {
+  const now = Date.now();
+  if (_opening && _onTheWay === 0 && now - _quietSince >= QUIET_MS) opened();
+  return _opening && now - at < SHARE_MS;
+}
+
+/** @type {Set<() => void>} */
+const _forgetting = new Set();
+
+/** Forget every shared read: a write, a sign-in or out, a new page, a role switch. */
+export function forgetReads() { _opening = true; _shared.clear(); for (const f of _forgetting) f(); }
+
+/**
+ * A store of reads kept elsewhere (lib/matchCards.js) forgets with these.
+ * @param {() => void} f  @returns {() => void}  to stop
+ */
+export function onForgetReads(f) { _forgetting.add(f); return () => { _forgetting.delete(f); }; }
+
+/** @param {any} data */
+const copyOf = (data) => (data == null || typeof data !== "object" ? data
+  : typeof structuredClone === "function" ? structuredClone(data) : JSON.parse(JSON.stringify(data)));
+
+/**
+ * A GET, shared by every part of the screen that asks the same question.
+ * @param {string} path  @param {{timeoutMs?: number, fresh?: boolean}} [o]
+ * @returns {Promise<any>}
+ */
+export function readShared(path, { timeoutMs, fresh = false } = {}) {
+  if (_token == null) return api(path, { timeoutMs });
+  const key = `${_token}\n${path}`;
+  const hit = _shared.get(key);
+  if (hit && (hit.at == null || (!fresh && stillOpening(hit.at)))) return hit.promise.then(copyOf);
+  /** @type {{at: number | null, promise: Promise<any>}} */
+  const entry = { at: null, promise: /** @type {Promise<any>} */ (/** @type {unknown} */ (null)) };
+  entry.promise = onTheWay(api(path, { timeoutMs })).then(
+    (data) => { if (_shared.get(key) === entry) entry.at = Date.now(); return data; },
+    (e) => { if (_shared.get(key) === entry) _shared.delete(key); throw e; });
+  _shared.set(key, entry);
+  return entry.promise.then(copyOf);
 }
 
 /**
@@ -186,6 +324,6 @@ async function askHealth() {
 }
 
 /** For tests and for signing out on a shared device. */
-export function resetApi() { _token = null; _reachable = null; _asking = null; }
+export function resetApi() { _token = null; _reachable = null; _asking = null; forgetReads(); }
 
 export const apiBase = () => BASE;

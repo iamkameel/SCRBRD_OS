@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { api, signedIn } from "./api.js";
 import { resultSaidOf } from "./matchCard.js";
+import { useMatchCards } from "./matchCards.js";
 
 /**
  * @param {string[]} ids  the live fixtures on screen
@@ -43,24 +44,21 @@ export function useLiveFolds(ids, nonce = 0) {
 
 /**
  * Each finished fixture's result in words, by id: the server's (GET
- * /api/matches/:id/result, the Match Centre's read) and each innings' total
- * by side from the same answer. So a match the coach has confirmed reads as
- * the result ("Hilton won by 12 runs"), never "Result to confirm". Null for
- * a read that failed, absent while asking. Signed in only.
+ * /api/matches/:id/result's answer, the Match Centre's read) and each innings'
+ * total by side from the same answer. So a match the coach has confirmed reads
+ * as the result ("Hilton won by 12 runs"), never "Result to confirm". Null for
+ * a read that failed, absent while asking. Signed in only. All of them in one
+ * read with the screen's other cards (lib/matchCards.js), not one a fixture.
  * @param {string[]} ids  @param {number} [nonce]
  * @returns {Record<string, {text: string | null, innings: any[]} | null>}
  */
 export function useResultsSaid(ids, nonce = 0) {
-  const key = signedIn() ? ids.join(",") : "";
-  const [got, setGot] = useState(/** @type {Record<string, {text: string | null, innings: any[]} | null>} */ ({}));
-  useEffect(() => {
-    if (!key) return undefined;
-    let off = false;
-    Promise.all(key.split(",").map((id) => api(`/api/matches/${id}/result`)
-      .then((r) => /** @type {[string, any]} */ ([id, { text: resultSaidOf(r), innings: Array.isArray(r?.innings) ? r.innings : [] }]),
-        () => /** @type {[string, any]} */ ([id, null]))))
-      .then((pairs) => { if (!off) setGot(Object.fromEntries(pairs)); });
-    return () => { off = true; };
-  }, [key, nonce]);
+  const cards = useMatchCards(ids, { nonce });
+  /** @type {Record<string, {text: string | null, innings: any[]} | null>} */
+  const got = {};
+  for (const [id, c] of Object.entries(cards)) {
+    const r = c?.result ?? null;
+    got[id] = r ? { text: resultSaidOf(r), innings: Array.isArray(r.innings) ? r.innings : [] } : null;
+  }
   return got;
 }

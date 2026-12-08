@@ -16,7 +16,7 @@ import { THING_PAGE, teamId, thingOf, thingPath } from "./lib/things.js";
 import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, scoped } from "./rbac/index.js";
-import { api, signedIn } from "./lib/api.js";
+import { api, forgetReads, signedIn } from "./lib/api.js";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useRows } from "./lib/live.js";
 import { useNotifications } from "./lib/notifications.js";
@@ -226,7 +226,10 @@ export default function SCRBRD_OS() {
   // The page, the section a link named on it (GA-I30: "the ground schedule", not just "Logistics"), and the trail
   // of pages behind it (lib/backStack.js, slice 12b): Back names where the person came from. The section is
   // cleared by every move that does not name one, so a menu choice never opens a section a link asked for earlier.
-  const [here, moveTo] = useReducer(trailStep, "dashboard", startTrail);
+  const [here, moveStep] = useReducer(trailStep, "dashboard", startTrail);
+  // Every move (and a role switch, which forgets the trail) forgets the reads the last screen shared
+  // (lib/api.js readShared): a page opened is read afresh, as it always was.
+  const moveTo = (/** @type {any} */ step) => { forgetReads(); moveStep(step); };
   const page = here.page, pageSection = here.section;
   /** The person moves on: where he was goes on the trail. */
   const setPage = (k, section = null) => moveTo({ type: "go", key: k, section });

@@ -4,7 +4,7 @@
 // themselves are db/99 §144's; the live routes are tools/smoke-who-read.mjs's.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { uuidsIn, platformReadArgs, MAX_SEEN } from "./platform-reads.mjs";
+import { uuidsIn, platformReadArgs, platformReadCalls, MAX_SEEN } from "./platform-reads.mjs";
 
 let passes = 0, fails = 0;
 /** @param {string} label @param {unknown} cond @param {string} [detail] */
@@ -68,6 +68,34 @@ ok("...and an answer under the cap says no cut", uuidsIn({ rows: [{ playerId: KI
   ok("the sheet is asked for only with a fixture subject", squad === false);
 }
 
+// ── A list of matches (GET /api/match-cards, review B1): a row per card, under its match ──
+{
+  const M2 = "77777777-0000-0000-0000-000000000004", M3 = "77777777-0000-0000-0000-000000000002";
+  const def = /** @type {const} */ ({ resource: "match_cards", each: "cards" });
+  const cards = { cards: [
+    { matchId: MATCH, result: { matchId: MATCH, competitionId: null, result: { text: "Hilton won" } } },
+    { matchId: M2.toUpperCase(), result: null, lines: { innings: [{ runs: 120, striker: WKID, nonStriker: "Home 3", batsmen: [{ id: KID, name: "R Pillay", runs: 40 }], bowlers: [] }], correctedAt: null } },
+    { matchId: M3, result: null, lines: { innings: [], correctedAt: null } },
+    { matchId: "nope", result: null },
+  ] };
+  const calls = platformReadCalls(def, undefined, cards);
+  ok("a card with a result and one with an innings each give a row; a card with nothing, and an id that is no id, give none",
+     calls.length === 2, JSON.stringify(calls.map((c) => c[2])));
+  ok("...each under its own match as the subject (so its schools), lower-cased", calls[0][2] === MATCH && calls[1][2] === M2 && calls[0][3] === null,
+     JSON.stringify(calls.map((c) => c[2])));
+  ok("...filed as match_cards, never as one row for the whole list", calls.every((c) => c[0] === "match_cards"));
+  ok("...the boy on a card's line named on that card's row, and on no other", calls[1][1].includes(KID) && !calls[0][1].includes(KID), JSON.stringify(calls.map((c) => c[1])));
+  ok("...and each row names its own match among its ids", calls[0][1].includes(MATCH) && calls[1][1].includes(M2));
+  ok("...and the boys an innings names outside its lines (the striker), as the events route's striker_id was; a name that is no id is not taken",
+     calls[1][1].includes(WKID) && !calls[1][1].includes("Home 3") && !calls[0][1].includes(WKID), JSON.stringify(calls[1][1]));
+  ok("an answer with no cards writes nothing", platformReadCalls(def, undefined, { cards: [] }).length === 0 && platformReadCalls(def, undefined, null).length === 0);
+  ok("every other route is still one row, as before", platformReadCalls({ resource: "match_result", subject: "match" }, MATCH, { matchId: MATCH }).length === 1
+     && JSON.stringify(platformReadCalls({ resource: "match_result", subject: "match" }, MATCH, { matchId: MATCH })[0]) === JSON.stringify(platformReadArgs({ resource: "match_result", subject: "match" }, MATCH, { matchId: MATCH })));
+  const pr = readFileSync(fileURLToPath(new URL("./platform-reads.mjs", import.meta.url)), "utf8");
+  ok("the rows of one answer are written in one transaction, and a row that fails throws (503 not_logged)",
+     /runAsPrincipal\(pool, secret, bearer, async \(client\) => \{\s*for \(const args of platformReadCalls\(def, id, body\)\)\s*await client\.query\(`select log_platform_read/.test(pr));
+}
+
 // ── Every GET route the dispatcher mounts is decided ──
 // server.mjs also refuses to start on a route in neither set; this reads the
 // source so the omission is named without starting a server.
@@ -85,7 +113,8 @@ const undecided = handlers.filter((h) => !named(logged, h) && !named(notLogged, 
 ok("every GET route is in PLATFORM_LOGGED or NOT_PLATFORM_LOGGED", undecided.length === 0, undecided.join(", "));
 const both = handlers.filter((h) => named(logged, h) && named(notLogged, h));
 ok("...and none is in both", both.length === 0, both.join(", "));
-for (const h of ["publicName.read", "sheet.read", "events.list", "signIn.preview", "signIn.accountSignIns", "potm.state"])
+ok("the cards' read is logged a row per card (review B1)", /\[matchCards\.cards,\s*\{ resource: "match_cards", each: "cards" \}\]/.test(logged));
+for (const h of ["publicName.read", "sheet.read", "events.list", "signIn.preview", "signIn.accountSignIns", "potm.state", "results.result", "matchCards.cards"])
   ok(`${h} (a child's data) is logged for the platform`, named(logged, h));
 ok("the dispatcher writes the row before the answer leaves, and refuses one it cannot write",
    /logPlatformRead\([\s\S]{0,200}?\);[\s\S]{0,400}not_logged[\s\S]{0,200}out\.flush\(\)/.test(src));
