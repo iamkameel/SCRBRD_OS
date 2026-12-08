@@ -256,15 +256,17 @@ export function inningsSides(m, innings = []) {
 }
 
 /**
- * An innings' side by its names alone, never by a withSides() stamp: null
- * where they do not name one side outright ("1XI" v "1XI"). `lean`: the
- * home team's code that is only the away side's code too reads as home, as
- * sideOfTeam() reads it. For a screen that would rather say nothing than
- * guess (the coach's and the captain's "ours", lib/cockpit.js and
- * lib/captain.js), which reads its own players' ids before it leans.
+ * An innings' side by the name of its batting side alone, never by a
+ * withSides() stamp: null where it does not name one side outright ("1XI" v
+ * "1XI"). `lean`: the home team's code that is only the away side's code too
+ * reads as home, as sideOfTeam() reads it. For a screen that would rather
+ * say nothing than guess (the coach's and the captain's "ours",
+ * lib/cockpit.js and lib/captain.js), which reads its own players' ids
+ * before it leans.
  * @param {any} m  @param {any} inn  @param {boolean} [lean]  @returns {"home" | "away" | null}
  */
-export const sideOfTeamByName = (m, inn, lean = false) => inningsByName(m, inn, lean);
+export const sideOfTeamByName = (m, inn, lean = false) =>
+  endByName(m, inn?.battingTeam) ?? (lean ? leanByName(m, inn?.battingTeam) : null);
 
 /**
  * The fold's innings, each stamped with the side of the fixture that batted
