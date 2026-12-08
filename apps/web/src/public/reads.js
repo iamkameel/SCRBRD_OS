@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { deriveMatch } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
-import { resultText, teamOf } from "../lib/matchCentre.js";
+import { resultText, teamNamer, withSides } from "../lib/matchCentre.js";
 import { liveSuperOverLine, superOverCommentary } from "../lib/superOver.js";
 import { asPublicMatch, foldable, unnamedToPositions } from "./publicLog.js";
 
@@ -64,14 +64,15 @@ export function publicStory({ header, fold = {}, events = [], people = {} }) {
   const spoken = foldable(events, people, { forCommentary: true });
   const folded = deriveMatch(evs, fold ?? {});
   unnamedToPositions(folded.innings, people);
+  withSides(match, folded.innings);
   const played = folded.innings.filter(Boolean);
-  const teamName = (/** @type {unknown} */ _key, /** @type {string} */ name) => teamOf(match, name).full;
+  const teamName = teamNamer(match, folded.innings, folded.result);
   const commentary = superOverCommentary(deriveCommentary(spoken, {
     ctx: fold ?? {}, nameOf: (/** @type {string} */ ref) => people[ref] ?? null, teamName,
   }), folded.innings, { teamName });
   const liveSO = liveSuperOverLine(played, match.status);
   const server = match.result && match.result.outcome !== "in_progress" ? match.result : null;
-  const result = liveSO ?? server?.text ?? resultText(match, folded.result, { reasons: false }) ?? null;
+  const result = liveSO ?? server?.text ?? resultText(match, folded.result, { reasons: false, innings: folded.innings }) ?? null;
   // The result stands once play (or the server) has decided it: not mid super
   // over, and not a cup tie whose super over is still to come.
   const r = folded.result;

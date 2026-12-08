@@ -157,7 +157,7 @@ export function CaptainTab({ match, role, innings, result, commentary, overs, ph
   const inOvers = inn.overs ?? overs;
   const projected = decided ? null : atThisRate(inn, { overs: inOvers, chasing: chase, format: match.format });
   const props = boardFromInnings(inn, { target, overs: inOvers, projected });
-  const side = teamOf(match, inn.battingTeam);
+  const side = teamOf(match, inn);
 
   const coming = decided ? [] : bat.filter((x) => !x.inn.complete).flatMap((x) => nextIn(sheet, x.inn.batsmen));
 
@@ -229,7 +229,7 @@ export function CaptainTab({ match, role, innings, result, commentary, overs, ph
         const story = overStory(commentary, i, decided ? null : 6);
         if (!story.length) return null;
         return (
-          <Part key={`story-${i}`} label={decided ? `Over story · ${teamOf(match, innings[i].battingTeam).short}` : "Over story · last six"} testid="mc-captain-story">
+          <Part key={`story-${i}`} label={decided ? `Over story · ${teamOf(match, innings[i]).short}` : "Over story · last six"} testid="mc-captain-story">
             <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: "2px" }}>
               {story.map((o) => <li key={o.key} style={{ ...body(), fontSize: "14px" }}><span style={fig()}>{o.over}</span> {o.text}</li>)}
             </ol>

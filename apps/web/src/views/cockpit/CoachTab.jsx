@@ -325,7 +325,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
   const inOvers = inn.overs ?? overs;
   const projected = decided ? null : atThisRate(inn, { overs: inOvers, chasing: chase, format: match.format });
   const props = boardFromInnings(inn, { target, overs: inOvers, projected });
-  const side = teamOf(match, inn.battingTeam);
+  const side = teamOf(match, inn);
   const p = gate.panels;
   const [shot, setShot] = useState("all");
   const shots = (fieldInn) => [...new Set((fieldInn.ballLog ?? []).map((b) => b.shot).filter(Boolean))].sort();
@@ -373,7 +373,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
         const story = overStory(commentary, k, decided ? null : 2);
         if (!story.length) return null;
         return (
-          <Part key={`story-${k}`} label={decided ? `Over story · ${teamOf(match, innings[k].battingTeam).short}` : "Over story · last two"} testid="coach-story">
+          <Part key={`story-${k}`} label={decided ? `Over story · ${teamOf(match, innings[k]).short}` : "Over story · last two"} testid="coach-story">
             <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: "2px" }}>
               {story.map((o) => <li key={o.key} style={{ ...body(), fontSize: "14px" }}><span style={fig()}>{o.over}</span> {o.text}</li>)}
             </ol>

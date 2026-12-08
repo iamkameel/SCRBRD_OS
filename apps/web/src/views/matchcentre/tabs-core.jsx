@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { formatKind, COMMENTARY_FILTER, commentaryMatches } from "@scrbrd/scoring";
 import { T, contrast } from "../../design/tokens.js";
-import { boardInnings, commentaryByOver, inningsBreak, oversOf, targetOf, teamOf } from "../../lib/matchCentre.js";
+import { boardInnings, commentaryByOver, inningsBreak, oversOf, targetOf, teamOf, fieldingTeamOf } from "../../lib/matchCentre.js";
 import { Board, chipFill } from "../../ui/board.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { aboutWhom, boardInsights } from "../../scorer/signals.js";
@@ -52,7 +52,7 @@ function InningsBreakCard({ match, innings, overs }) {
   const b = inningsBreak(first);
   // A Two-Day's break after the first innings sets no target (chaseOf()).
   const target = twoInningsPlayed(innings) ? null : (targetOf(innings) ?? first.runs + 1);
-  const chasing = teamOf(match, first.bowlingTeam);
+  const chasing = fieldingTeamOf(match, first);
   /** @param {{label: string, children: any, testid: string}} p */
   const Fact = ({ label, children, testid }) => (
     <div data-testid={testid} style={{ display: "grid", gap: T.space.xs, padding: `${T.space.md} ${T.space.lg}`, borderTop: `1px solid ${T.line.subtle}` }}>
@@ -122,7 +122,7 @@ function ResultFacts({ match, innings }) {
           return (
             <div key={i} data-testid="mc-result-innings" data-innings={i}
               style={{ display: "grid", gap: T.space.xs, padding: `${T.space.md} ${T.space.lg}`, borderTop: `1px solid ${T.line.subtle}` }}>
-              <span style={{ ...T.role.label, color: T.content.secondary }}><SideName side={teamOf(match, inn.battingTeam)}/> innings</span>
+              <span style={{ ...T.role.label, color: T.content.secondary }}><SideName side={teamOf(match, inn)}/> innings</span>
               <div data-testid="mc-result-batting" style={{ display: "grid", gap: "2px" }}>
                 {b.topScorers.length ? b.topScorers.slice(0, 2).map((x) => <Row key={x.id} name={x.name} fig={`${x.runs}${x.status === "batting" ? "*" : ""} (${x.balls})`}/>)
                   : <span style={{ ...T.role.body, color: T.content.secondary }}>Nobody scored.</span>}
@@ -226,10 +226,10 @@ export function SummaryTab({ match, innings, result, commentary, overs, phone, s
     rained: rainTouched(innings, inn.conditions ?? null), result: settled ? result : null };
   const props = boardFromInnings(inn, { target, overs: inOvers, projected, par: pressure });
   const track = rateTrack({ inn, chasing, target, overs: inOvers, report: pressure.report, rates, rained: pressure.rained,
-    side: teamOf(match, inn.battingTeam).short });
-  const side = teamOf(match, inn.battingTeam);
+    side: teamOf(match, inn).short });
+  const side = teamOf(match, inn);
   // CRI-1.8: the win estimate off the par line, where par defines one; the sides by name, never a player.
-  const other = teamOf(match, inn.bowlingTeam);
+  const other = fieldingTeamOf(match, inn);
   const estimate = estimateLine({ inn, target, par: pressure, decided: settled,
     sides: { batting: phone ? side.short : side.full, fielding: phone ? other.short : other.full } });
   const insight = !props ? [] : aboutWhom(boardInsights(inn, { target, overs: inOvers, format: match.format }), focus);
@@ -425,7 +425,7 @@ export function CommentaryTab({ match, commentary, demo, innings, ballKey = null
           <div key={g.key} data-over-key={g.key}>
             {head && (
               <h2 style={{ ...T.role.label, color: T.content.secondary, margin: `${T.space.lg} 0 ${T.space.sm}` }}>
-                {inn ? <>{inn.superOver != null && `${superOverTitle(inn.superOver)} · `}<SideName side={teamOf(match, inn.battingTeam)}/> innings</> : `Innings ${g.innings + 1}`}
+                {inn ? <>{inn.superOver != null && `${superOverTitle(inn.superOver)} · `}<SideName side={teamOf(match, inn)}/> innings</> : `Innings ${g.innings + 1}`}
               </h2>
             )}
             <Panel testid="mc-over" style={{ marginBottom: T.space.md }}>

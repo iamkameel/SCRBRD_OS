@@ -111,7 +111,7 @@ export function Highlights({ match, innings, commentary }) {
         <div key={n}>
           {byInnings.length > 1 && innings[n] && (
             <h3 style={{ ...T.role.label, color: T.content.secondary, margin: 0, padding: `${T.space.sm} ${T.space.md}`, background: T.surface.base }}>
-              {innings[n].superOver != null && `${superOverTitle(innings[n].superOver)} · `}<SideName side={teamOf(match, innings[n].battingTeam)}/> innings
+              {innings[n].superOver != null && `${superOverTitle(innings[n].superOver)} · `}<SideName side={teamOf(match, innings[n])}/> innings
             </h3>
           )}
           <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -151,7 +151,7 @@ export function ResultBoard({ match, innings, result, testid = "mc-result-view" 
                 padding: `${T.space.xs} 0`, borderBottom: `1px solid ${B.rule}` }}>
               <span style={{ ...T.role.body, color: B.figure, minWidth: 0, overflowWrap: "anywhere" }}>
                 {inn.superOver != null && <span style={{ color: B.dim }}>{superOverTitle(inn.superOver)} · </span>}
-                <SideName side={teamOf(match, inn.battingTeam)}/>
+                <SideName side={teamOf(match, inn)}/>
               </span>
               <span style={{ fontFamily: T.type.mono, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                 <span data-testid="mc-result-total" style={{ ...T.role.figure.md, color: B.figure }}>{inn.runs}/{inn.wickets}</span>

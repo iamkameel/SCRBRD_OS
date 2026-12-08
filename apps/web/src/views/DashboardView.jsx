@@ -23,7 +23,7 @@ import { weatherWords } from "../lib/cockpit.js";
 import { observedStamp } from "../lib/weatherStamp.js";
 import { saClock } from "../lib/saTime.js";
 import { MatchCard, UpdatedAgo } from "../ui/matchCard.jsx";
-import { sideOfTeam } from "../lib/matchCentre.js";
+import { inningsSides } from "../lib/matchCentre.js";
 import { decidedOn, openWords, paceWords, resultSaidOf } from "../lib/matchCard.js";
 import { liveRefreshMs } from "./matchcentre/live.js";
 import { cockpitGate, isMatchDay } from "../lib/cockpit.js";
@@ -670,7 +670,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   const liveGate = liveMatch && signedIn() ? cockpitGate(assignments, liveMatch) : null;
   const atCrease = liveInnings?.length ? liveInnings[liveInnings.length - 1] : null;
   const ourEnd = liveGate?.end ?? liveMatch?.mySide ?? null;
-  const batEnd = atCrease && !atCrease.complete && liveMatch ? sideOfTeam(liveMatch, atCrease.battingTeam) : null;
+  // The side in, by the innings' own side (inningsSides()): "1XI" v "1XI" names both ends alike.
+  const batEnd = atCrease && !atCrease.complete && liveMatch ? inningsSides(liveMatch, liveInnings)[liveInnings.length - 1] : null;
   const nowLine = ourEnd && batEnd ? (batEnd === ourEnd ? "We're batting" : "We're bowling") : null;
   // Slice 10 (question 7): his side's coach is led to the Coach tab whether or not he may score; "Open scorer" sits
   // beside it, quieter, only where he is the one scoring this fixture (lib/enterScoring.js scoresItHere: the

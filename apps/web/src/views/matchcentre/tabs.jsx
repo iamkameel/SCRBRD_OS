@@ -4,7 +4,7 @@ import { T } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { humanDateTime } from "../../lib/format.js";
 import { WeatherChip } from "../shared.jsx";
-import { boundaryCount, teamOf } from "../../lib/matchCentre.js";
+import { boundaryCount, sidesOf, teamOf } from "../../lib/matchCentre.js";
 import { BatsmanChart, BowlerChart, ManhattanChart, ShotHeatMap, ShotSpider, ShotWheel, WormChart } from "../../scorer/charts.jsx";
 import { projectMatch } from "../../scorer/chartData.js";
 import { overParts } from "../../scorer/overParts.js";
@@ -117,7 +117,7 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
   const proj = projectMatch(innings, { events, overs });
   // CRI-2.2: what each chart stands on. The innings by its side, the balls by the fold's count; a chart
   // that draws shots says how many of the balls carried one.
-  const sideName = teamOf(match, inn.battingTeam).full;
+  const sideName = teamOf(match, inn).full;
   const scope = `${sideName} innings`;
   const both = innings.filter(Boolean).reduce((n, x) => n + (x.balls ?? 0), 0);
   const placed = (balls) => balls.filter((b) => b.theta != null || b.seg != null).length;
@@ -225,7 +225,7 @@ export function DetailsTab({ match, result, weather, competition }) {
     })();
     return () => { cancelled = true; };
   }, [match.id]);
-  const home = teamOf(match, match.homeTeam), away = teamOf(match, match.awayTeam);
+  const { home, away } = sidesOf(match);
   const toss = match.tossWonBy && match.tossDecision
     ? `${(match.tossWonBy === "home" ? home : away).full} won the toss and chose to ${match.tossDecision === "bowl" ? "bowl" : "bat"}`
     : null;
