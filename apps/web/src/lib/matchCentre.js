@@ -102,46 +102,73 @@ export function withOpponents(rows, matches, nameOf = otherSideOf) {
 
 /**
  * Which ends of the fixture a name names: the home side's when it is the home
- * team's code or label, the away side's when it is the away side's text,
- * label or code. BOTH when the two sides share it: a 1XI v 1XI between two
- * schools writes "1XI" for each, and the name alone says nothing then.
- * @param {any} m  @param {unknown} name  @returns {{home: boolean, away: boolean}}
+ * team's code or label; the away side's when it is the away side's text or
+ * label, or (`code`) only its team code. A 1XI v 1XI between two schools can
+ * write "1XI" for each side, and the name alone cannot say which then.
+ * @param {any} m  @param {unknown} name  @returns {{home: boolean, away: boolean, code: boolean}}
  */
 function namedEnds(m, name) {
-  if (name == null) return { home: false, away: false };
+  if (name == null) return { home: false, away: false, code: false };
   const n = String(name).trim().toLowerCase();
   const eq = (/** @type {unknown} */ x) => x != null && String(x).trim().toLowerCase() === n;
-  return { home: eq(m?.homeTeam) || eq(m?.homeLabel), away: eq(m?.awayTeam) || eq(m?.awayLabel) || eq(m?.awayTeamCode) };
+  return { home: eq(m?.homeTeam) || eq(m?.homeLabel), away: eq(m?.awayTeam) || eq(m?.awayLabel), code: eq(m?.awayTeamCode) };
 }
 
 /** @param {unknown} s @returns {"home" | "away" | null} */
 const otherEnd = (s) => (s === "home" ? "away" : s === "away" ? "home" : null);
 
 /**
- * The end a name names, where it names exactly one: null for a name that
- * names neither end, or both.
+ * The end a name names outright: exactly one end by any of its names. Null
+ * for a name that names neither end, or both ("1XI" as the home team's code
+ * and as the away side's).
  * @param {any} m  @param {unknown} name  @returns {"home" | "away" | null}
  */
 function endByName(m, name) {
   const e = namedEnds(m, name);
-  return e.home && !e.away ? "home" : e.away && !e.home ? "away" : null;
+  const away = e.away || e.code;
+  return e.home && !away ? "home" : away && !e.home ? "away" : null;
+}
+
+/**
+ * The end a name leans to where endByName() cannot say: the home side, for
+ * the home team's code that is also the away side's code but not its name.
+ * The pad writes the home side's team code and the opponent's name (team1,
+ * team2), so that is the home side's innings as the pad writes it; a log
+ * that wrote the away side's code instead cannot be told from it by name.
+ * @param {any} m  @param {unknown} name  @returns {"home" | null}
+ */
+function leanByName(m, name) {
+  const e = namedEnds(m, name);
+  return e.home && e.code && !e.away ? "home" : null;
+}
+
+/**
+ * An innings' side by its names: its batting side's name or key, else the
+ * other end from its fielding side's. `lean` (leanByName()) where none names
+ * one end outright.
+ * @param {any} m  @param {any} inn  @param {boolean} lean
+ * @returns {"home" | "away" | null}
+ */
+function inningsByName(m, inn, lean) {
+  const by = (/** @type {(m: any, n: unknown) => "home" | "away" | null} */ f) =>
+    f(m, inn?.battingTeam) ?? f(m, inn?.teamKey) ?? otherEnd(f(m, inn?.bowlingTeam) ?? f(m, inn?.bowlingTeamKey));
+  return by(endByName) ?? (lean ? by(leanByName) : null);
 }
 
 /**
  * Which side of the fixture an innings' batting side is, or a name's. An
  * innings stamped by withSides() says it outright (`fixtureSide`); otherwise
- * the name is compared with the fixture's own names. The pad writes the
- * fixture's names into innings_start (team1 is the home side's team code,
- * team2 the opponent), so they are compared as written. A name both sides
- * share ("1XI" v "1XI") is neither: null, never the home side by default.
+ * its names are compared with the fixture's own names, as written. A name
+ * both sides share outright ("1XI" as both sides' names) is neither: null,
+ * never the home side by default.
  * @param {any} m  @param {any} x  an innings, or a name  @returns {"home" | "away" | null}
  */
 export function sideOfTeam(m, x) {
   if (x != null && typeof x === "object") {
     if (x.fixtureSide === "home" || x.fixtureSide === "away") return x.fixtureSide;
-    return endByName(m, x.battingTeam) ?? endByName(m, x.teamKey) ?? otherEnd(endByName(m, x.bowlingTeam) ?? endByName(m, x.bowlingTeamKey));
+    return inningsByName(m, x, true);
   }
-  return endByName(m, x);
+  return endByName(m, x) ?? leanByName(m, x);
 }
 
 /**
@@ -154,7 +181,7 @@ export function battedFirstByToss(m) {
   return m.tossDecision === "bat" ? won : otherEnd(won);
 }
 
-/** The squad ids an innings' side carries, batting and bowling. @param {any[] | undefined} sq */
+/** The squad ids an innings' side carries. @param {any[] | undefined} sq */
 const idsOf = (sq) => new Set((sq ?? []).map((p) => (p && typeof p === "object" ? p.id : p)).filter((id) => typeof id === "string" && id));
 
 /**
@@ -174,24 +201,25 @@ function sameSide(a, b) {
 
 /**
  * Which side of the fixture batted each innings, aligned with `innings`
- * (null for a missing innings). By name where the name names one side;
- * where it does not (a 1XI v 1XI writes "1XI" for both), by the innings' own
- * side: the boys its squads carry, against the first innings', then the
- * order of play from the side that batted first — named, else the toss on
- * the fixture, else the home side. A super over is opened by the side that
- * batted last (the playing conditions' usual order) where nothing else says.
+ * (null for a missing innings). By name where the name names one side
+ * outright; where it does not (a 1XI v 1XI can write "1XI" for both), by the
+ * innings' own side: the boys its squads carry against the first innings'
+ * (or two different names), and the order of play from the side that
+ * batted first — named outright, else the toss on the fixture, else the
+ * name's lean (leanByName()), else the home side. A super over is opened by
+ * the side that batted last before it where nothing else says.
  * @param {any} m  @param {any[]} innings  the fold's, by number or compacted
  * @returns {("home" | "away" | null)[]}
  */
 export function inningsSides(m, innings = []) {
   const list = innings ?? [];
   /** @type {("home" | "away" | null)[]} */
-  const out = list.map((inn) => (inn ? sideOfTeamByName(m, inn) : null));
+  const out = list.map((inn) => (inn ? inningsByName(m, inn, false) : null));
   const main = list.map((inn, k) => ({ inn, k })).filter(({ inn }) => inn && inn.superOver == null);
   if (!main.length) return out;
   const f = main[0];
   if (out[f.k] == null) {
-    // Anchored on another innings named outright, when the two say how they stand.
+    // Anchored on another innings named outright, where the two say how they stand.
     for (const { inn, k } of main) {
       if (out[k] == null || k === f.k) continue;
       const same = sameSide(inn, f.inn);
@@ -200,7 +228,7 @@ export function inningsSides(m, innings = []) {
   }
   if (out[f.k] == null) {
     const named = main.findIndex(({ k }) => out[k] != null);
-    out[f.k] = battedFirstByToss(m)
+    out[f.k] = battedFirstByToss(m) ?? inningsByName(m, f.inn, true)
       ?? (named >= 0 ? (named % 2 === 0 ? out[main[named].k] : otherEnd(out[main[named].k])) : "home");
   }
   const first = /** @type {"home" | "away"} */ (out[f.k]);
@@ -228,15 +256,15 @@ export function inningsSides(m, innings = []) {
 }
 
 /**
- * sideOfTeam() for an innings by its names alone, never by a withSides()
- * stamp: null where the names do not name exactly one side ("1XI" v "1XI").
- * For a screen that would rather say nothing than guess (the coach's and the
- * captain's "ours", lib/cockpit.js and lib/captain.js, which then read their
- * own players' ids).
- * @param {any} m  @param {any} inn  @returns {"home" | "away" | null}
+ * An innings' side by its names alone, never by a withSides() stamp: null
+ * where they do not name one side outright ("1XI" v "1XI"). `lean`: the
+ * home team's code that is only the away side's code too reads as home, as
+ * sideOfTeam() reads it. For a screen that would rather say nothing than
+ * guess (the coach's and the captain's "ours", lib/cockpit.js and
+ * lib/captain.js), which reads its own players' ids before it leans.
+ * @param {any} m  @param {any} inn  @param {boolean} [lean]  @returns {"home" | "away" | null}
  */
-export const sideOfTeamByName = (m, inn) =>
-  endByName(m, inn.battingTeam) ?? endByName(m, inn.teamKey) ?? otherEnd(endByName(m, inn.bowlingTeam) ?? endByName(m, inn.bowlingTeamKey));
+export const sideOfTeamByName = (m, inn, lean = false) => inningsByName(m, inn, lean);
 
 /**
  * The fold's innings, each stamped with the side of the fixture that batted
@@ -419,6 +447,69 @@ export function nameBook(innings = [], players = []) {
   }
   const roster = new Map(players.filter((p) => p?.id && p?.name).map((p) => [p.id, /** @type {string} */ (p.name)]));
   return (ref) => names.get(ref) ?? roster.get(ref) ?? (UUID.test(ref) ? null : ref);
+}
+
+/**
+ * Whether a name is no name: missing, or an id where the name should be (the
+ * fold names a boy by his id when the squads it was given carry no name for
+ * him). A name the scorer typed is a name, even where it is also his reference.
+ * @param {unknown} name
+ */
+export const isUnnamed = (name) => name == null || String(name).trim() === "" || UUID.test(String(name).trim());
+
+/**
+ * A name fit to print where a name goes: the name, or `word` where it is no
+ * name (isUnnamed()). The last guard on a card; namedInnings() has already
+ * named everyone it can by then.
+ * @param {unknown} name  @param {string} word
+ */
+export const shownName = (name, word) => (isUnnamed(name) ? word : String(name));
+
+/**
+ * The fold's innings with every boy named as the scorecard names him for this
+ * reader: a batter, bowler or keeper the fold could only name by his id is
+ * given the name nameBook() has for him — the names the log's squads carry in
+ * any innings, the players this reader's own roster read returned, a name the
+ * scorer typed — else his place ("Batter 4", "Bowler 2", "Keeper"), as the
+ * public page names a boy it may not name (publicLog.js unnamedToPositions()).
+ * Never an id. The names in the partnerships, the fall of wickets and the
+ * dismissals follow. Nothing is read that the reader does not already read.
+ * Renamed in place, as the fold's own objects (MatchView folds afresh when
+ * the roster arrives), and returned.
+ * @template T  @param {T[]} innings  the fold's  @param {{id: string, name?: string | null}[]} [players]  the reader's roster read
+ * @returns {T[]}
+ */
+export function namedInnings(innings, players = []) {
+  if (!Array.isArray(innings)) return innings;
+  const book = nameBook(innings, players);
+  /** @type {Map<string, string>} id → the name printed for him, across the match */
+  const said = new Map();
+  /** @param {any} x  @param {string} word */
+  const name = (x, word) => {
+    if (!x || !isUnnamed(x.name)) return;
+    const known = typeof x.id === "string" ? book(x.id) : null;
+    x.name = known && !isUnnamed(known) ? known : word;
+    if (typeof x.id === "string") said.set(x.id, x.name);
+  };
+  for (const inn of /** @type {any[]} */ (innings)) {
+    if (!inn) continue;
+    (inn.batsmen ?? []).forEach((/** @type {any} */ b, /** @type {number} */ k) => name(b, `Batter ${k + 1}`));
+    (inn.bowlers ?? []).forEach((/** @type {any} */ b, /** @type {number} */ k) => name(b, `Bowler ${k + 1}`));
+    for (const k of inn.keepers ?? []) name(k, "Keeper");
+  }
+  /** @param {unknown} text  @param {string} word */
+  const fix = (text, word) => (typeof text !== "string" ? text : text.trim() === "" ? text
+    : said.get(text) ?? (UUID.test(text.trim()) ? shownName(book(text.trim()), word) : text));
+  const ANY_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+  for (const inn of /** @type {any[]} */ (innings)) {
+    if (!inn) continue;
+    for (const p of inn.partnerships ?? []) { p.bat1 = fix(p.bat1, "Batter"); p.bat2 = fix(p.bat2, "Batter"); }
+    for (const f of inn.fow ?? []) f.batsman = fix(f.batsman, "Batter");
+    for (const b of inn.batsmen ?? []) {
+      if (typeof b.dismissal === "string") b.dismissal = b.dismissal.replace(ANY_UUID, (id) => said.get(id) ?? shownName(book(id), "a fielder"));
+    }
+  }
+  return innings;
 }
 
 // ── The scorecard ──

@@ -12,7 +12,9 @@ import {
   nameCode, sideName, sidesOf, sideOfTeam, teamOf, inningsPhase, ageGroupOf, matchLine, nameBook, fowLines,
   didNotBat, extrasOf, runCounts, dismissalKey, inningsBreak, commentaryByOver, oversOf, boardInnings,
   resultText, revisionNotice, upcomingAndRecent, nextFixtureOf, deliveryOptions, keepersOfSide,
+  inningsSides, withSides, fieldingTeamOf, winnerSideOf, teamNamer, statusSentence, namedInnings, shownName, isUnnamed,
 } from "../src/lib/matchCentre.js";
+import { scoresOf } from "../src/lib/matchCard.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -161,6 +163,115 @@ group("SCRBRD-126: the wicket-keeper's mark");
   ok("the side batting in the first innings kept with a1 and a2 when it fielded", [...keepersOfSide(kinns, 0)].join() === "a1,a2");
   ok("the side batting second kept with b2", [...keepersOfSide(kinns, 1)].join() === "b2");
   ok("no keeper recorded: nobody marked", keepersOfSide(deriveMatch(evs).innings, 0).size === 0 && keepersOfSide([], 0).size === 0);
+}
+
+
+// ── 1XI v 1XI (Kameel's screenshot, 8 Dec): both innings were "Hilton College 1XI innings" ──
+group("1XI v 1XI: each innings is named by the side that batted it, not by a code both sides share");
+{
+  const TS = Date.parse("2026-12-05T08:00:00Z");
+  // Both schools' first XIs: the pad wrote "1XI" for each side, and the away side's text is "1XI" too.
+  const same = { homeTeam: "1XI", homeLabel: "Hilton College 1XI", homeCode: "HIL", awayTeam: "1XI", awayLabel: "Westville Boys' High 1XI",
+    awayCode: "WBH", awayTeamCode: "1XI", status: "complete" };
+  const H = Array.from({ length: 11 }, (_, i) => ({ id: `h${i}`, name: `H Boy ${i + 1}` }));
+  const W = Array.from({ length: 11 }, (_, i) => ({ id: `w${i}`, name: `W Boy ${i + 1}` }));
+  /** One over of runs, each innings its own log. */
+  const innLog = (n, bat, bowl, runs, extra = {}) => [
+    inningsStart({ innings: n, battingTeam: "1XI", bowlingTeam: "1XI", teamKey: "1XI", bowlingTeamKey: "1XI", squad: bat, bowlingSquad: bowl, overs: 1, clientTs: TS, ...extra }),
+    batters({ innings: n, striker: bat[0].id, nonStriker: bat[1].id, clientTs: TS }),
+    bowler({ innings: n, bowler: bowl[10].id, clientTs: TS }),
+    ...runs.map((v) => ball({ innings: n, type: BALL_TYPE.RUN, value: v, clientTs: TS })),
+  ];
+  // Hilton bat first and make 9; Westville chase and reach 10 off five balls.
+  const evs = [...innLog(0, H, W, [1, 2, 0, 4, 0, 2]), ...innLog(1, W, H, [4, 4, 1, 1, 0], { target: 10 })];
+  const m = deriveMatch(evs);
+  ok("the name alone says neither side now, never the home side by default", sideOfTeam(same, "1XI") === null);
+  ok("by the squads and the order of play: Hilton first, Westville second", inningsSides(same, m.innings).join() === "home,away", inningsSides(same, m.innings));
+  ok("...the toss on the fixture says who batted first when nothing else does",
+     inningsSides({ ...same, tossWonBy: "away", tossDecision: "bat" }, [{ battingTeam: "1XI" }, { battingTeam: "1XI" }]).join() === "away,home");
+  ok("...and the side that put the other in", inningsSides({ ...same, tossWonBy: "away", tossDecision: "bowl" }, [{ battingTeam: "1XI" }, { battingTeam: "1XI" }]).join() === "home,away");
+  ok("...nothing at all to go on: home first, then alternate", inningsSides(same, [{ battingTeam: "1XI" }, { battingTeam: "1XI" }]).join() === "home,away");
+  // Two innings a side with the follow-on: Westville bat twice in a row. The squads say so, not the order.
+  const fo = [{ battingTeam: "1XI", squad: W, bowlingSquad: H }, { battingTeam: "1XI", squad: H, bowlingSquad: W },
+              { battingTeam: "1XI", squad: H, bowlingSquad: W }, { battingTeam: "1XI", squad: W, bowlingSquad: H }];
+  ok("the follow-on: the squads say who batted, not the order (toss: Westville chose to bat)",
+     inningsSides({ ...same, tossWonBy: "away", tossDecision: "bat" }, fo).join() === "away,home,home,away", inningsSides({ ...same, tossWonBy: "away", tossDecision: "bat" }, fo));
+  withSides(same, m.innings);
+  ok("the scorecard's and the card's headers: Hilton, then Westville",
+     teamOf(same, m.innings[0]).full === "Hilton College 1XI" && teamOf(same, m.innings[1]).full === "Westville Boys' High 1XI",
+     m.innings.map((x) => teamOf(same, x).full));
+  ok("the fielding side of each, for the innings break's \"need N to win\"",
+     fieldingTeamOf(same, m.innings[0]).full === "Westville Boys' High 1XI" && fieldingTeamOf(same, m.innings[1]).short === "HIL 1XI");
+  ok("the fold's own winner is a name both share", m.result?.winner === "1XI" && m.result?.winnerSide == null, m.result);
+  ok("...so the winner is the side that won, by the engine's own rule over the innings' sides", winnerSideOf(same, m.innings, m.result) === "away");
+  ok("the result in words names Westville, not Hilton",
+     resultText(same, m.result, { innings: m.innings }) === "Westville Boys' High 1XI won by 10 wickets", resultText(same, m.result, { innings: m.innings }));
+  ok("the status sentence says the same", statusSentence(same, { innings: m.innings, result: m.result }).text === "Westville Boys' High 1XI won by 10 wickets",
+     statusSentence(same, { innings: m.innings, result: m.result }));
+  ok("the innings break, mid-match: Westville need 10", statusSentence({ ...same, status: "live" }, { innings: [m.innings[0]], result: null }).text.startsWith("Innings break: Westville Boys' High 1XI need 10"),
+     statusSentence({ ...same, status: "live" }, { innings: [m.innings[0]], result: null }));
+  const card = scoresOf({ ...same, status: "live" }, m.innings);
+  ok("the match card's two scores, one a side", card.home === "9/0 · 1 over" && card.away === "10/0 · 0.5 overs", card);
+  const name = teamNamer(same, m.innings, m.result);
+  const words = deriveCommentary(evs, { teamName: name }).map((c) => c.text).join(" | ");
+  ok("the commentary: Westville need 10, and Westville win", words.includes("Westville Boys' High 1XI need 10 to win") && words.includes("Westville Boys' High 1XI win by 10 wickets"), words.slice(-400));
+  ok("...and never says Hilton chased", !words.includes("Hilton College 1XI reach the target"));
+  // A fixture whose names do tell the sides apart is read by name, as before.
+  const named = { ...same, awayTeam: "Westville Boys' High 1XI" };
+  const dn = [{ battingTeam: "1XI" }, { battingTeam: "Westville Boys' High 1XI" }];
+  ok("names that differ: by name, as before (the home code that is also the away code leans home)",
+     inningsSides(named, dn).join() === "home,away" && sideOfTeam(named, "1XI") === "home" && sideOfTeam(named, "Westville Boys' High 1XI") === "away");
+  ok("...and the away side first by name", inningsSides(named, [...dn].reverse()).join() === "away,home");
+  // The keepers follow the side, not the shared code.
+  const kinns = deriveMatch([
+    inningsStart({ innings: 0, battingTeam: "1XI", bowlingTeam: "1XI", squad: H, bowlingSquad: W, overs: 2, clientTs: TS }), keeper({ innings: 0, keeper: "w3", clientTs: TS }),
+    inningsStart({ innings: 1, battingTeam: "1XI", bowlingTeam: "1XI", squad: W, bowlingSquad: H, overs: 2, clientTs: TS }), keeper({ innings: 1, keeper: "h4", clientTs: TS }),
+  ]).innings;
+  withSides(same, kinns);
+  ok("each side's keeper is its own", [...keepersOfSide(kinns, 0)].join() === "h4" && [...keepersOfSide(kinns, 1)].join() === "w3");
+}
+
+// ── Names, never ids (Kameel's screenshot, 8 Dec: de300000-…-000000000168 on the card) ──
+group("Every boy is named as the scorecard names him for this reader, never by his id");
+{
+  const TS = Date.parse("2026-12-05T08:00:00Z");
+  const uid = (n) => `de300000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const ours = Array.from({ length: 11 }, (_, i) => ({ id: uid(100 + i), name: `Our Boy ${i + 1}` }));
+  // The other school's boys: their ids on the log, no name this reader holds, one of them typed by the scorer.
+  const theirs = Array.from({ length: 11 }, (_, i) => ({ id: uid(160 + i) }));
+  const evs = [
+    inningsStart({ innings: 0, battingTeam: "1XI", bowlingTeam: "1XI", squad: theirs, bowlingSquad: ours, overs: 2, clientTs: TS }),
+    batters({ innings: 0, striker: uid(160), nonStriker: uid(161), clientTs: TS }),
+    bowler({ innings: 0, bowler: uid(110), clientTs: TS }),
+    ball({ innings: 0, type: BALL_TYPE.RUN, value: 4, clientTs: TS }),
+    ball({ innings: 0, type: BALL_TYPE.WICKET, value: 0, dismissal: "caught", fielder: uid(105), clientTs: TS }),
+    batters({ innings: 0, striker: uid(168), clientTs: TS }),
+    ball({ innings: 0, type: BALL_TYPE.RUN, value: 6, clientTs: TS }),
+    ball({ innings: 0, type: BALL_TYPE.RUN, value: 1, clientTs: TS }),
+    inningsStart({ innings: 1, battingTeam: "1XI", bowlingTeam: "1XI", squad: ours, bowlingSquad: theirs, overs: 2, clientTs: TS }),
+    batters({ innings: 1, striker: uid(100), nonStriker: uid(101), clientTs: TS }),
+    bowler({ innings: 1, bowler: uid(168), clientTs: TS }),
+    ball({ innings: 1, type: BALL_TYPE.RUN, value: 2, clientTs: TS }),
+    bowler({ innings: 1, bowler: "K Typedname", clientTs: TS }),
+    ball({ innings: 1, type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled", clientTs: TS }),
+  ];
+  const UUID_ANY = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const raw = deriveMatch(evs).innings;
+  ok("the fold names a boy it has no name for by his id (the screenshot's cause)", raw[0].batsmen.some((b) => b.name === uid(168)));
+  // This reader's roster read names one of the other school's boys (he may read him); the rest he may not.
+  const inns = namedInnings(deriveMatch(evs).innings, [{ id: uid(161), name: "Read Boy" }]);
+  const names = inns.flatMap((x) => [...x.batsmen, ...x.bowlers].map((b) => b.name));
+  ok("no name is an id", names.every((n) => !UUID_ANY.test(n)), names);
+  ok("a boy the reader's own roster names is named", inns[0].batsmen.find((b) => b.id === uid(161))?.name === "Read Boy");
+  ok("a boy nobody names here is his place in the order", inns[0].batsmen.find((b) => b.id === uid(168))?.name === "Batter 3", inns[0].batsmen.map((b) => b.name));
+  ok("...and as a bowler, his place in the attack", inns[1].bowlers.find((b) => b.id === uid(168))?.name === "Bowler 1", inns[1].bowlers.map((b) => b.name));
+  ok("a name the scorer typed stands", inns[1].bowlers.some((b) => b.name === "K Typedname"));
+  ok("the squads' names stand", inns[0].bowlers[0].name === "Our Boy 11" && inns[1].batsmen[0].name === "Our Boy 1");
+  ok("the fall of wickets, the partnerships and the dismissals carry no id either",
+     !UUID_ANY.test(JSON.stringify(inns.map((x) => [x.fow, x.partnerships, x.batsmen.map((b) => b.dismissal)]))),
+     inns.map((x) => [x.fow, x.partnerships, x.batsmen.map((b) => b.dismissal)]));
+  ok("the last guard: an id is never shown where a name goes", shownName(uid(1), "Batter") === "Batter" && shownName("D Erasmus", "Batter") === "D Erasmus"
+     && isUnnamed(null) && isUnnamed("  ") && !isUnnamed("K Typedname"));
 }
 
 console.log(`\n${"─".repeat(52)}\nMATCH CENTRE SUITE: ${pass} passed, ${fail} failed`);

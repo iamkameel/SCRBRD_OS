@@ -5,7 +5,7 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { api, apiStatus, signedIn } from "../../lib/api.js";
 import { useRows, useWeather } from "../../lib/live.js";
-import { boardInnings, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
+import { boardInnings, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
 import { can, filterRecord } from "../../rbac/index.js";
@@ -193,15 +193,19 @@ function useMatchLog(match, players) {
   }, [match, players]);
 
   // Each innings stamped with the side that batted it (withSides()): two sides
-  // that share a name ("1XI" v "1XI") are still two sides on every tab.
+  // that share a name ("1XI" v "1XI") are still two sides on every tab. And
+  // every boy named as the scorecard names him for this reader, never by his
+  // id (namedInnings(): the log's squads, this reader's roster read, a typed
+  // name, else his place), so every tab reads the same names.
   const folded = useMemo(() => {
     if (!state.events) return null;
     const f = deriveMatch(state.events, state.fold ?? {});
     withSides(match, f.innings);
+    namedInnings(f.innings, players ?? []);
     return f;
     // The sides are read off the fixture's names and toss, which move with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.events, state.fold, match.homeTeam, match.awayTeam, match.homeLabel, match.awayLabel, match.awayTeamCode, match.tossWonBy, match.tossDecision]);
+  }, [state.events, state.fold, players, match.homeTeam, match.awayTeam, match.homeLabel, match.awayLabel, match.awayTeamCode, match.tossWonBy, match.tossDecision]);
   if (demo?.innings) withSides(match, demo.innings);
   return {
     loading: state.loading, error: state.error, events: state.events, fold: state.fold ?? {}, demo: !!demo,

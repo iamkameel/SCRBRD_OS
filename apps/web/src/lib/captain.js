@@ -112,10 +112,12 @@ export function inningsOf(match, me, innings, ours) {
   const has = (/** @type {any[]} */ xs) => ids(xs).some((id) => ours.has(id));
   return (innings ?? []).map((inn, i) => {
     if (!inn || inn.superOver != null) return { inn, i, side: null };
-    // By name only where it names one side; "1XI" v "1XI" names both, and his players' ids say instead.
+    // By a name that names one side outright; else his players' ids ("1XI" v "1XI" names both); else the name's lean.
     const s = sideOfTeamByName(match, inn);
+    const lean = sideOfTeamByName(match, inn, true);
     const side = s ? (s === end ? "batting" : "bowling")
-      : has(inn.batsmen) ? "batting" : has(inn.bowlers) ? "bowling" : null;
+      : has(inn.batsmen) ? "batting" : has(inn.bowlers) ? "bowling"
+      : lean ? (lean === end ? "batting" : "bowling") : null;
     return { inn, i, side };
   });
 }
