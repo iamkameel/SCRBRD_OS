@@ -143,6 +143,17 @@ function leanByName(m, name) {
 }
 
 /**
+ * Whether a name is one of the fixture's own, for either side. A log whose
+ * names are none of the fixture's (an old demonstration, a hand-built log)
+ * keeps its own words: nothing here renames it.
+ * @param {any} m  @param {unknown} name
+ */
+function namesFixture(m, name) {
+  const e = namedEnds(m, name);
+  return e.home || e.away || e.code;
+}
+
+/**
  * An innings' side by its names: its batting side's name or key, else the
  * other end from its fielding side's. `lean` (leanByName()) where none names
  * one end outright.
@@ -279,7 +290,14 @@ export const sideOfTeamByName = (m, inn, lean = false) =>
 export function withSides(m, innings) {
   if (!Array.isArray(innings)) return innings;
   const sides = inningsSides(m, innings);
-  innings.forEach((inn, k) => { if (inn && typeof inn === "object") /** @type {any} */ (inn).fixtureSide = sides[k]; });
+  innings.forEach((inn, k) => {
+    if (!inn || typeof inn !== "object") return;
+    const x = /** @type {any} */ (inn);
+    // Only an innings that names the fixture's own sides: one whose names are
+    // none of them keeps its own words (teamOf() names it as written).
+    const ours = [x.battingTeam, x.teamKey, x.bowlingTeam, x.bowlingTeamKey].some((n) => namesFixture(m, n));
+    x.fixtureSide = ours ? sides[k] : undefined;
+  });
   return innings;
 }
 
@@ -327,7 +345,8 @@ export function teamNamer(match, innings, result = null) {
   return (key, name, at) => {
     const named = endByName(match, name) ?? endByName(match, key);
     if (named) return sides[named].full;
-    if (at && Number.isInteger(at.innings)) {
+    // Only a name the fixture's two sides share is told apart by where it stands; any other is said as written.
+    if (at && Number.isInteger(at.innings) && (namesFixture(match, name) || namesFixture(match, key))) {
       const s = at.role === "winner" ? winnerSideOf(match, list, result)
         : at.role === "fielding" ? otherEnd(by[at.innings]) : by[at.innings] ?? null;
       if (s) return sides[s].full;
@@ -656,7 +675,7 @@ export function resultText(match, result, { reasons = true, innings = null } = {
   /** @param {unknown} key */
   const named = (key) => {
     const s = endByName(match, key)
-      ?? (key != null && (key === result.winner || key === result.winnerKey) ? winnerSideOf(match, innings, result) : null);
+      ?? (namesFixture(match, key) && (key === result.winner || key === result.winnerKey) ? winnerSideOf(match, innings, result) : null);
     return s ? sides[s].full : teamOf(match, key).full;
   };
   if (result.outcome) {
