@@ -169,6 +169,9 @@ const SUITES = [
   // The Match Centre's own derivations (redesign step 3c): sides named in
   // full and by code, the match line, the scorecard's parts, the break.
   ["match-centre",      "apps/web/test/match-centre.test.mjs"],
+  // Kameel's screenshot, 8 Dec: a 1XI v 1XI's tabs, drawn, name each innings by
+  // the side that batted it and never print an id where a name goes.
+  ["mc-names",          "apps/web/test/mc-names.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // CRI-1.2: where a fixture stands, in one sentence per state — the list's
   // card and the match's header ask the one function (statusSentence).
   ["status-sentence",   "apps/web/test/status-sentence.test.mjs"],
