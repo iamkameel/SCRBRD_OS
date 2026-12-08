@@ -447,6 +447,10 @@ const SUITES = [
   // GA-I07: Squad and Analytics open on the person's own side, and a gate
   // answers from the roles held, as the menu does.
   ["team-context", "apps/web/test/team-context.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Arrange a Fixture's two sides (Kameel, 8 Dec 2026): School → Age group →
+  // Team on both, the full list, the away side empty, no free-text opponent,
+  // and the home school following the list as it loads.
+  ["fixture-sides", "apps/web/test/fixture-sides.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // REACH R-B (db/115): the consent cards list and word what the reader is
   // shown — his family's, his office's, his own side's — and no team-mate's.
   ["consent-readers", "apps/web/test/consent-readers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

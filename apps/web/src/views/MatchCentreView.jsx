@@ -22,7 +22,7 @@ import { DrsPanel } from "./drs.jsx";
 import { isOff, useFeatures } from "../lib/features.js";
 import { PublishPanel } from "./publication.jsx";
 import { ReportIncident } from "./discipline.jsx";
-import { AddFixtureModal, ProModeControl, RescheduleFixture, SCHOOL_TEAMS } from "./fixtures.jsx";
+import { AddFixtureModal, ProModeControl, RescheduleFixture } from "./fixtures.jsx";
 import { useRows, useWeather } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { Icon } from "../ui/icons.jsx";
@@ -286,7 +286,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
         matches={MATCHES} onOpenFixture={(m)=>{setReportM(null);openFixture(m);}} onTeamResults={(l)=>{setReportM(null);teamResults(l);}}/>}
       {dossierM&&<OppositionDossier match={dossierM} role={role} onClose={()=>setDossierM(null)}/>}
       {scheduleOpen&&(
-        <AddFixtureModal fixtureSchools={fixtureSchools} teamOptions={SCHOOL_TEAMS} grounds={GROUNDS} matches={MATCHES}
+        <AddFixtureModal fixtureSchools={fixtureSchools} grounds={GROUNDS} matches={MATCHES}
           onClose={()=>setScheduleOpen(false)}
           onCreated={()=>{setScheduleOpen(false);setMatchesNonce(n=>n+1);}}/>
       )}

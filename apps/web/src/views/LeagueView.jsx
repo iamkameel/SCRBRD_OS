@@ -568,7 +568,6 @@ function LeagueView({ role, homeBar = null }) {
       {addFixture&&(
         <AddFixtureModal
           fixtureSchools={fixtureSchools}
-          teamOptions={[...new Set(PLAYERS.map(p=>p.team).filter(Boolean))]}
           grounds={GROUNDS}
           matches={MATCHES}
           onClose={()=>setAddFixture(false)}

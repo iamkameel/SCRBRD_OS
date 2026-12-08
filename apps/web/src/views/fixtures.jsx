@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { D, T, textOn } from "../design/tokens.js";
+import { D, T, px, textOn } from "../design/tokens.js";
 import { Avatar, Btn, Card, Input, Modal, Select } from "../ui/primitives.jsx";
 import { addDays, dateStr, today } from "../lib/format.js";
 import { api } from "../lib/api.js";
-import { mode } from "../lib/session.js";
-import { teamsForLevel, teamLabel, compareTeams } from "@scrbrd/policy/teams";
+import { mode, reachesEverySchool } from "../lib/session.js";
+import { teamLabel } from "@scrbrd/policy/teams";
+import { AGE_GROUP_CHOICES, EMPTY_SIDE, awaySchoolChoices, homeSchoolIdFor, pickSide, sideComplete, teamsIn } from "../lib/fixtureSides.js";
 import { Icon } from "../ui/icons.jsx";
 
 /**
@@ -25,8 +26,8 @@ import { Icon } from "../ui/icons.jsx";
  * general sentence stands in for those instead.
  */
 const FIXTURE_REFUSAL = {
-  school_required: "Choose the school this fixture is for.",
-  team_required: "Choose which of your teams is playing.",
+  school_required: "Choose the home school.",
+  team_required: "Choose the home side's age group and team.",
   starts_at_required: "Say when the fixture starts.",
   starts_at_invalid: "That date and time could not be read.",
   status_invalid: "That is not a status a fixture can hold.",
@@ -34,8 +35,10 @@ const FIXTURE_REFUSAL = {
   overs_are_a_cricket_unit: "Overs are a cricket unit and do not apply to this sport.",
   overs_invalid: "Overs must be a whole number from 1 to 120.",
   name_the_away_side_once: "Name the away side one way — a school on SCRBRD, or typed by name — not both.",
-  away_team_required: "Say which team the away school is fielding.",
-  opponent_required: "Say who the fixture is against.",
+  away_team_required: "Choose the away side's age group and team.",
+  // The dialog names the away side as a school on SCRBRD and nothing else
+  // (Kameel, 8 Dec 2026), so an away side the API did not get is a school.
+  opponent_required: "Choose the away school.",
   no_such_school_ground_or_sport: "That school, ground or sport could not be found.",
   nothing_to_change: "Nothing was changed.",
   not_permitted: "You do not hold the authority to arrange or amend a fixture for that school and team.",
@@ -74,27 +77,76 @@ export function fixtureRefusal(e) {
   return "Could not reach the server. Nothing was arranged.";
 }
 
-/** Every code a school's own vocabulary allows, in reading order — see
- *  packages/policy/src/teams.mjs. Used for BOTH sides: SCRBRD hosts schools,
- *  not clubs or provinces, so a tenant's away side draws the same list. */
-const SCHOOL_TEAMS = [...teamsForLevel("school")].sort(compareTeams);
+const lbl = { display:"block",fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"5px"};
+
+// Each level appears once the one before is chosen; it rises in, and under
+// reduced motion the global rule in design/tokens.js cuts it to nothing.
+const appear = { animation:"fadeUp .2s ease" };
+
+/**
+ * One side of the fixture: School → Age group → Team (Kameel, 8 Dec 2026).
+ * `fixed` is a home school that is the only one this person arranges for:
+ * shown as text, since there is nothing to choose.
+ */
+function SidePicker({ which, title, side, onPick, schools, fixed, loading }) {
+  const schoolPrompt = loading && schools.length === 0 ? "Loading…" : schools.length ? "Which school?" : "No school to choose";
+  return (
+    <fieldset data-testid={`fixture-${which}`}
+      style={{border:`1px solid ${D.border}`,borderRadius:D.md,padding:"10px 12px 0",margin:"0 0 14px",minWidth:0}}>
+      <legend style={{...lbl,marginBottom:0,padding:"0 6px",color:D.textSecondary}}>{title}</legend>
+      {fixed
+        ? (
+          <div style={{marginBottom:"14px"}}>
+            <span style={lbl}>School</span>
+            <div data-testid={`fixture-${which}-school-fixed`}
+              style={{fontFamily:D.body,fontSize:T.role.control.fontSize,fontWeight:600,color:D.textPrimary,overflowWrap:"anywhere"}}>{fixed.name}</div>
+          </div>
+        )
+        : <Select label="School" value={side.schoolId} onChange={(v)=>onPick("schoolId", v)} data-testid={`fixture-${which}-school`}
+            options={[{value:"",label:schoolPrompt}, ...schools.map(s=>({value:s.id,label:s.name}))]}/>}
+      {side.schoolId&&(
+        <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:"10px",...appear}}>
+          <Select label="Age group" value={side.ageGroup} onChange={(v)=>onPick("ageGroup", v)} data-testid={`fixture-${which}-age`}
+            options={[{value:"",label:"Which?"}, ...AGE_GROUP_CHOICES]}/>
+          {side.ageGroup&&(
+            <div style={appear}>
+              <Select label="Team" value={side.teamCode} onChange={(v)=>onPick("teamCode", v)} data-testid={`fixture-${which}-team`}
+                options={[{value:"",label:"Which?"}, ...teamsIn(side.ageGroup)]}/>
+            </div>
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** One side as the preview card draws it: the school, then the team. */
+function PreviewSide({ which, name, teamCode, placeholder, color }) {
+  return (
+    <div data-testid={`fixture-preview-${which}`} style={{flex:"1 1 0",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",textAlign:"center"}}>
+      <Avatar name={name||"?"} size={44} color={color}/>
+      <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:name?D.textPrimary:D.textMuted,marginTop:"6px",overflowWrap:"anywhere"}}>{name||placeholder}</div>
+      {teamCode&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,marginTop:"2px"}}>{teamLabel(teamCode)}</div>}
+    </div>
+  );
+}
 
 // A boy's game arranged for real: two sides, a place, a time. The right
 // column is a live preview of exactly the fixture the left column is
 // building — nothing in it is invented, only assembled from what has
-// already been typed, so it can never say more than the form actually knows.
-function AddFixtureModal({ fixtureSchools, teamOptions, grounds, matches, onClose, onCreated }) {
-  const [schoolId, setSchoolId] = useState(fixtureSchools[0]?.id ?? "");
-  const [teamCode, setTeamCode] = useState("");
-  // The API's own two answers to "who is the away side" (see
-  // services/api/write/fixture-api.mjs): a tenant school, named and read by
-  // both sides, or free text for a visitor SCRBRD does not host. The toggle
-  // makes that choice visible instead of leaving one text box to mean both.
-  const [awayMode, setAwayMode] = useState("free");   // "free" | "school"
-  const [opponent, setOpponent] = useState("");
-  const [awaySchoolId, setAwaySchoolId] = useState("");
-  const [awayTeamCode, setAwayTeamCode] = useState("");
+// already been chosen, so it can never say more than the form actually knows.
+//
+// Kameel, 8 Dec 2026: both sides are schools on SCRBRD, each School → Age
+// group → Team (lib/fixtureSides.js); every school offers the full list;
+// the away side starts empty and never mirrors the home side; the free-text
+// "Not on SCRBRD" opponent is no longer offered here. The API keeps its
+// free-text path for its other callers, and fixtures stored with one still
+// read and work.
+function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated }) {
+  const [home, setHome] = useState(EMPTY_SIDE);
+  const [away, setAway] = useState(EMPTY_SIDE);
   const [liveSchools, setLiveSchools] = useState([]);
+  const [schoolsLoading, setSchoolsLoading] = useState(true);
   const [groundId, setGroundId] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("14:00");
@@ -111,12 +163,37 @@ function AddFixtureModal({ fixtureSchools, teamOptions, grounds, matches, onClos
   const [competitionId, setCompetitionId] = useState("");
   const [prefilled, setPrefilled] = useState(null);
 
+  // Every school on SCRBRD, the same public list onboarding offers a
+  // stranger: an id and a name, nothing more.
+  useEffect(() => { let off = false; (async () => {
+    if (await mode() !== "live") { if (!off) setSchoolsLoading(false); return; }
+    const r = await api("/api/schools").catch(() => null);
+    if (off) return;
+    if (r?.rows) setLiveSchools(r.rows);
+    setSchoolsLoading(false);
+  })(); return () => { off = true; }; }, []);
+
+  // The schools this person may arrange FOR. They arrive with the profile,
+  // possibly after this dialog opened, so the home school is derived from the
+  // list as it stands rather than fixed at mount (the bug: a single-school
+  // sportsmaster was told to choose a school and shown no picker). A
+  // tenant-less account (the platform's) reaches every school, so it is
+  // offered every school and asked which — session.js reachesEverySchool().
+  const homeSchools = fixtureSchools.length ? fixtureSchools
+    : reachesEverySchool("fixture.create") ? liveSchools : [];
+  const homeSide = { ...home, schoolId: homeSchoolIdFor(home.schoolId, homeSchools) };
+  const homeFixed = homeSchools.length === 1 ? homeSchools[0] : null;
+  const awaySchools = awaySchoolChoices(liveSchools, fixtureSchools);
+  const homeName = homeSchools.find(s=>s.id===homeSide.schoolId)?.name;
+  const awayName = awaySchools.find(s=>s.id===away.schoolId)?.name;
+
+  const homeSchoolId = homeSide.schoolId, homeTeam = homeSide.teamCode;
   useEffect(() => { let off = false; (async () => {
     setCompetitions([]); setCompetitionId("");
-    if (!schoolId || !teamCode || await mode() !== "live") return;
-    const r = await api(`/api/competitions/entered?schoolId=${encodeURIComponent(schoolId)}&teamCode=${encodeURIComponent(teamCode)}`).catch(() => null);
+    if (!homeSchoolId || !homeTeam || await mode() !== "live") return;
+    const r = await api(`/api/competitions/entered?schoolId=${encodeURIComponent(homeSchoolId)}&teamCode=${encodeURIComponent(homeTeam)}`).catch(() => null);
     if (!off && r?.rows) setCompetitions(r.rows);
-  })(); return () => { off = true; }; }, [schoolId, teamCode]);
+  })(); return () => { off = true; }; }, [homeSchoolId, homeTeam]);
 
   useEffect(() => { let off = false; (async () => {
     setPrefilled(null);
@@ -134,14 +211,6 @@ function AddFixtureModal({ fixtureSchools, teamOptions, grounds, matches, onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [competitionId, date]);
 
-  // The away-school list is the same one onboarding offers a stranger — a
-  // public fact, nothing more — fetched once, only if this mode is ever used.
-  useEffect(() => { let off = false; (async () => {
-    if (await mode() !== "live") return;
-    const r = await api("/api/schools").catch(() => null);
-    if (!off && r?.rows) setLiveSchools(r.rows);
-  })(); return () => { off = true; }; }, []);
-
   // The formats a fixture states (MATCH_FORMAT in packages/scoring
   // format.mjs), each with the overs an innings starts at. A limited-overs
   // format gives a free hit after a no-ball; a declaration or timed one — one
@@ -150,11 +219,8 @@ function AddFixtureModal({ fixtureSchools, teamOptions, grounds, matches, onClos
   const setFmt = (f) => { setFormat(f); setOvers(String(FORMATS[f] ?? 20)); };
 
   const ground = grounds.find(g=>g.id===groundId);
-  const awaySchool = liveSchools.find(s=>s.id===awaySchoolId);
-  const awayLabel = awayMode==="school"
-    ? (awaySchool ? `${awaySchool.name}${awayTeamCode?` ${awayTeamCode}`:""}` : "")
-    : opponent;
-  const ready = teamCode && (awayMode==="school" ? (awaySchoolId && awayTeamCode.trim()) : opponent.trim()) && date;
+  const homeDone = sideComplete(homeSide), awayDone = sideComplete(away);
+  const ready = homeDone && awayDone && date;
 
   // A hint only: the rule is the database's (db/133; Kameel, 4 Nov 2026 —
   // two fixtures on one ground at overlapping times are refused, no
@@ -166,8 +232,8 @@ function AddFixtureModal({ fixtureSchools, teamOptions, grounds, matches, onClos
     setSaid(""); setBusy(true);
     try {
       await api("/api/fixtures", { method: "POST", body: {
-        schoolId, teamCode,
-        ...(awayMode==="school" ? { awaySchoolId, awayTeamCode: awayTeamCode.trim() } : { opponent: opponent.trim() }),
+        schoolId: homeSide.schoolId, teamCode: homeSide.teamCode,
+        awaySchoolId: away.schoolId, awayTeamCode: away.teamCode,
         groundId: groundId || null,
         startsAt: new Date(`${date}T${time}`).toISOString(),
         format, overs: Number(overs),
@@ -187,58 +253,34 @@ function AddFixtureModal({ fixtureSchools, teamOptions, grounds, matches, onClos
   ];
 
   const checklist = [
-    { label: "Home side", done: !!teamCode },
-    { label: "Away side", done: awayMode==="school" ? !!(awaySchoolId && awayTeamCode.trim()) : !!opponent.trim() },
+    { label: "Home side", done: homeDone },
+    { label: "Away side", done: awayDone },
     { label: "Date", done: !!date },
   ];
-
-  const lbl = { display:"block",fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"5px"};
 
   return (
     <Modal title="Arrange a Fixture" onClose={onClose} width="800px">
       <div style={{display:"flex",gap:"20px",flexWrap:"wrap"}}>
         {/* ── The form ── */}
-        <div style={{flex:"1 1 380px",minWidth:"320px"}}>
-          {fixtureSchools.length>1&&<Select label="School" value={schoolId} onChange={setSchoolId}
-            options={fixtureSchools.map(s=>({value:s.id,label:s.name}))}/>}
+        <div style={{flex:"1 1 360px",minWidth:"min(100%,300px)"}}>
+          <SidePicker which="home" title="Home side" side={homeSide} schools={homeSchools} fixed={homeFixed}
+            loading={schoolsLoading} onPick={(f, v)=>setHome(h=>pickSide({ ...h, schoolId: homeSide.schoolId }, f, v))}/>
+          <SidePicker which="away" title="Away side" side={away} schools={awaySchools}
+            loading={schoolsLoading} onPick={(f, v)=>setAway(a=>pickSide(a, f, v))}/>
 
-          <Select label="Home side" value={teamCode} onChange={setTeamCode}
-            options={[{value:"",label:"Which of your teams?"}, ...teamOptions.map(t=>({value:t,label:teamLabel(t)}))]}/>
-
-          <div style={{marginBottom:"5px"}}>
-            <label style={lbl}>Away side</label>
-            <div style={{display:"flex",background:D.surf2,borderRadius:D.pill,padding:"3px",border:`1px solid ${D.border}`,marginBottom:"8px"}}>
-              {[["free","Not on SCRBRD"],["school","A school here"]].map(([m,l])=>(
-                <button key={m} onClick={()=>setAwayMode(m)} className="pressBtn" style={{
-                  flex:1,padding:"6px 10px",borderRadius:D.pill,border:"none",cursor:"pointer",
-                  background:awayMode===m?D.gradLive:"transparent",color:awayMode===m?T.light.ink:D.textMuted,
-                  fontFamily:D.head,fontSize:"12px",fontWeight:700,
-                }}>{l}</button>
-              ))}
-            </div>
-          </div>
-          {awayMode==="free"
-            ? <Input label="Opponent" value={opponent} onChange={setOpponent} placeholder="e.g. Michaelhouse 1st XI"/>
-            : (
-              <div style={{display:"grid",gridTemplateColumns:"2fr 1fr",gap:"10px"}}>
-                <Select label="School" value={awaySchoolId} onChange={setAwaySchoolId}
-                  options={[{value:"",label:liveSchools.length?"Which school?":"Loading…"}, ...liveSchools.map(s=>({value:s.id,label:s.name}))]}/>
-                <Input label="Their team" value={awayTeamCode} onChange={(v)=>setAwayTeamCode(v.toUpperCase())} placeholder="1XI"/>
-              </div>
-            )}
-
-          <label style={lbl}>Quick dates</label>
+          <span style={lbl}>Quick dates</span>
           <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"12px"}}>
             {quickDates.map(q=>(
-              <button key={q.label} onClick={()=>setDate(dateStr(q.d))} className="pressBtn" style={{
-                padding:"5px 12px",borderRadius:D.pill,cursor:"pointer",
+              <button key={q.label} type="button" onClick={()=>setDate(dateStr(q.d))} className="pressBtn"
+                aria-pressed={date===dateStr(q.d)} style={{
+                minHeight:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,cursor:"pointer",
                 border:`1px solid ${date===dateStr(q.d)?D.violet+"55":D.border}`,
                 background:date===dateStr(q.d)?D.violet+"14":"transparent",
                 fontFamily:D.body,fontSize:"12px",color:date===dateStr(q.d)?D.violet:D.textMuted,
               }}>{q.label}</button>
             ))}
           </div>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:"10px"}}>
             <Input label="Date" value={date} onChange={setDate} type="date"/>
             <Input label="Time" value={time} onChange={setTime} type="time"/>
           </div>
@@ -259,39 +301,33 @@ function AddFixtureModal({ fixtureSchools, teamOptions, grounds, matches, onClos
                 : "No playing conditions are published for that day yet: the platform's defaults apply."}
             </div>
           )}
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:"10px"}}>
             <Select label="Format" value={format} onChange={setFmt} options={Object.keys(FORMATS)} data-testid="fixture-format"/>
             <Input label="Overs" value={overs} onChange={setOvers} type="number"/>
           </div>
         </div>
 
         {/* ── The live preview: exactly what the left column has assembled ── */}
-        <div style={{flex:"1 1 300px",minWidth:"280px"}}>
+        <div style={{flex:"1 1 280px",minWidth:"min(100%,260px)"}}>
           <div style={{position:"sticky",top:0}}>
             <Card sx={{padding:"18px",background:`linear-gradient(160deg,${D.violet}0d,${D.surf1})`}} data-testid="fixture-preview">
               <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:"14px",textAlign:"center"}}>Matchday</div>
-              <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:"14px",marginBottom:"16px"}}>
-                <div style={{textAlign:"center"}}>
-                  <Avatar name={teamCode||"?"} size={44} color={D.emerald}/>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginTop:"6px"}}>{teamCode||"Your side"}</div>
-                </div>
-                <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,fontWeight:700}}>VS</div>
-                <div style={{textAlign:"center"}}>
-                  <Avatar name={awayLabel||"?"} size={44} color={D.rose}/>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginTop:"6px",maxWidth:"110px"}}>{awayLabel||"Opponent"}</div>
-                </div>
+              <div style={{display:"flex",alignItems:"flex-start",justifyContent:"center",gap:"10px",marginBottom:"16px"}}>
+                <PreviewSide which="home" name={homeName} teamCode={homeSide.teamCode} placeholder="Home side" color={D.emerald}/>
+                <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,fontWeight:700,alignSelf:"center",paddingBottom:"14px"}}>VS</div>
+                <PreviewSide which="away" name={awayName} teamCode={away.teamCode} placeholder="Away side" color={D.rose}/>
               </div>
               <div style={{display:"flex",flexDirection:"column",gap:"8px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,borderTop:`1px solid ${D.border}`,paddingTop:"12px"}}>
-                <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:D.textMuted}}>When</span>
+                <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>When</span>
                   <span>{date ? new Date(`${date}T${time}`).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "—"}</span></div>
-                <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:D.textMuted}}>Venue</span><span>{ground?.name ?? "Not recorded"}</span></div>
-                <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:D.textMuted}}>Format</span><span>{format} · {overs} overs</span></div>
+                <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Venue</span><span style={{textAlign:"right"}}>{ground?.name ?? "Not recorded"}</span></div>
+                <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Format</span><span>{format} · {overs} overs</span></div>
               </div>
             </Card>
             <div data-testid="fixture-checklist" style={{marginTop:"14px",display:"flex",flexDirection:"column",gap:"6px"}}>
               {checklist.map(c=>(
                 <div key={c.label} style={{display:"flex",alignItems:"center",gap:"8px",fontFamily:D.body,fontSize:"12px",color:c.done?D.emerald:D.textMuted}}>
-                  <span>{c.done?"✓":"○"}</span>{c.label}
+                  <span aria-hidden="true">{c.done?"✓":"○"}</span>{c.label}<span className="sr-only">{c.done?" chosen":" still to choose"}</span>
                 </div>
               ))}
             </div>
@@ -524,4 +560,4 @@ function ProModeControl({ match, onChanged }) {
   );
 }
 
-export { AddFixtureModal, ProModeControl, RescheduleFixture, SCHOOL_TEAMS };
+export { AddFixtureModal, ProModeControl, RescheduleFixture };
