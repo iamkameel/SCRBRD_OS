@@ -195,7 +195,7 @@ function NewsView({ role }) {
     <div>
       <SectionHeader title="Newsfeed"
         sub="Notices for your side, your school and the leagues you play in"
-        actions={canPublish && <Btn size="sm" data-testid="news-compose" onClick={()=>{setError(null);setComposing(true);}}>＋ Post a notice</Btn>}/>
+        actions={canPublish && <Btn size="sm" data-testid="news-compose" onClick={()=>{setError(null);setComposing(true);}}>Post a notice</Btn>}/>
 
       {waiting.length>0 && (
         <Card data-testid="news-approvals" sx={{padding:"14px",marginBottom:"12px"}}>
@@ -268,7 +268,7 @@ function NewsView({ role }) {
                   ? "Notices you post appear here as stories, and reach exactly the people the audience names."
                   : "When your side, your school or your league posts a notice, it appears here."}
               </p>
-              {canPublish && <Btn size="sm" data-testid="news-empty-compose" onClick={()=>{setError(null);setComposing(true);}}>Post the first notice</Btn>}
+              {canPublish && <Btn size="sm" variant="secondary" data-testid="news-empty-compose" onClick={()=>{setError(null);setComposing(true);}}>Post the first notice</Btn>}
             </div>
           </Card>
         ))}

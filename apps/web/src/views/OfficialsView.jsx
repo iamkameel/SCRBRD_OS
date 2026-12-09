@@ -366,7 +366,7 @@ function OfficialsView({ role }) {
                       <Input label="Valid until (blank = does not lapse)" type="date" value={accredit.validUntil} onChange={(v) => setAccredit((a) => ({ ...a, validUntil: v }))}/>
                       {manageError && <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: D.roseText, marginBottom: "8px" }}>{manageError}</div>}
                       <div style={{ display: "flex", gap: "8px" }}>
-                        <Btn size="sm" data-testid="official-accredit" onClick={() => submitAccreditation(selected.id)}>Record accreditation</Btn>
+                        <Btn size="sm" variant="secondary" data-testid="official-accredit" onClick={() => submitAccreditation(selected.id)}>Record accreditation</Btn>
                         <Btn size="sm" variant="ghost" data-testid="official-retire" onClick={() => retireOfficial(selected.id)}>Retire from the register</Btn>
                       </div>
                     </div>

@@ -715,7 +715,7 @@ function SkillsView({ role }) {
                   radar with no points, never a zero. */}
               <ReadState testId="skills-read-state" onRetry={retry} icon="target" read={detailRead}/>
               {canEdit&&detailRead.state==="unassessed"&&(
-                <div style={{marginTop:"14px"}}><Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn></div>
+                <div style={{marginTop:"14px"}}><Btn size="sm" variant="secondary" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn></div>
               )}
             </Card>
           )}

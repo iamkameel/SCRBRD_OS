@@ -118,7 +118,7 @@ function SponsorsView({ role }) {
               })}
             </div>
             {isLive && schools.length > 0 && (
-              <Btn onClick={() => setSigning(true)} size="sm">＋ Sign a sponsor</Btn>
+              <Btn onClick={() => setSigning(true)} size="sm">Sign a sponsor</Btn>
             )}
           </div>
 
@@ -220,7 +220,7 @@ function SponsorsView({ role }) {
                     </span>
                     {isLive && schools.length > 0 && selected.active
                       && selected.categoryPermitted !== false && (
-                      <Btn onClick={() => setPlacing(selected)} size="sm" variant="ghost">＋ Place</Btn>
+                      <Btn onClick={() => setPlacing(selected)} size="sm" variant="ghost">Place a sponsor</Btn>
                     )}
                   </div>
 

@@ -911,11 +911,11 @@ function DriverDay({ e, reload, nonce }) {
                 </div>
                 <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                   {e.state !== "done" && !s.boardedAt && !done && (
-                    <Btn data-testid={`lift-board-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "boarded" })}>In the car</Btn>
+                    <Btn variant="secondary" data-testid={`lift-board-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "boarded" })}>In the car</Btn>
                   )}
                   {e.departedAt && s.boardedAt && !s.handedOverAt && !done && (
                     <>
-                      <Btn data-testid={`lift-handover-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "handed_over" })}>Handed over</Btn>
+                      <Btn variant="secondary" data-testid={`lift-handover-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "handed_over" })}>Handed over</Btn>
                       <Btn variant="danger" data-testid={`lift-notcollected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "not_collected" })}>Not collected</Btn>
                     </>
                   )}
@@ -981,7 +981,7 @@ function FamilyDay({ e, reload, nonce }) {
             <div style={muted()} data-testid={`lift-day-marks-${s.seatId}`}>{marksWords(s) || (SEAT_WORDS[s.status] ?? s.status)}</div>
           </div>
           {s.mayReceive && e.leg === "back" && (e.departedAt || s.handedOverAt) && (
-            <Btn data-testid={`lift-collected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/receive`)}>
+            <Btn variant="secondary" data-testid={`lift-collected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/receive`)}>
               {s.self ? "I am home" : "Confirm collected"}
             </Btn>
           )}
@@ -1023,7 +1023,7 @@ export function LiftExpected({ match }) {
               {r.notLeft && <div style={{ ...muted(), color: textOn(D.rose) }} data-testid={`lift-notleft-${r.seatId}`}>Not left: the lift is late and not marked as leaving.</div>}
             </div>
             {!r.acknowledgedAt && !r.resolvedAt && (
-              <Btn data-testid={`lift-with-us-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>With us</Btn>
+              <Btn variant="secondary" data-testid={`lift-with-us-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>With us</Btn>
             )}
             {said.at === r.seatId && said.text && <div role="alert" style={alert()}>{said.text}</div>}
           </div>
@@ -1167,7 +1167,7 @@ export function MyLiftLine() {
           <div style={body()} data-testid={`my-lift-${r.seatId}`}>
             Lift {r.leg === "out" ? "there" : "home"} with {r.driverName} · {saDay(r.meetAt) === saDay(new Date()) ? "today" : saDay(r.meetAt)} {saClock(r.meetAt)} · {r.meetPlace}{r.vehicle ? ` · ${r.vehicle}` : ""}
           </div>
-          {r.mayReceive && <Btn data-testid={`my-lift-home-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>I am home</Btn>}
+          {r.mayReceive && <Btn variant="secondary" data-testid={`my-lift-home-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>I am home</Btn>}
           {said.at === r.seatId && said.text && <div role="alert" style={alert()}>{said.text}</div>}
         </div>
       ))}

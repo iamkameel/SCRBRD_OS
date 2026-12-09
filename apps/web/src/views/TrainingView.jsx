@@ -322,7 +322,7 @@ function AddDrill({ schools, onAdded }) {
   };
   if (!open) return (
     <div style={{marginBottom:"12px"}}>
-      <Btn size="sm" onClick={()=>setOpen(true)}>Add a drill</Btn>
+      <Btn size="sm" variant="secondary" onClick={()=>setOpen(true)}>Add a drill</Btn>
     </div>
   );
   return (
