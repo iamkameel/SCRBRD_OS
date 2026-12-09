@@ -227,14 +227,15 @@ function useMatchLog(match, players) {
  * @param {any} match  @param {unknown} seen  what the log has grown to
  */
 function useServerResult(match, seen) {
-  const [read, setRead] = useState(/** @type {{result: any, innings: any[] | null}} */ ({ result: null, innings: null }));
+  // `seen`: what the log had grown to when this answer was asked for, so the stamp compares it only with that log.
+  const [read, setRead] = useState(/** @type {{result: any, innings: any[] | null, seen: unknown}} */ ({ result: null, innings: null, seen: null }));
   useEffect(() => {
-    if (!signedIn() || !match.live) { setRead({ result: null, innings: null }); return undefined; }
+    if (!signedIn() || !match.live) { setRead({ result: null, innings: null, seen: null }); return undefined; }
     let cancelled = false;
     api(`/api/matches/${match.id}/result`)
       // The same answer carries each innings' total as the server folds the log (db/73): the stamp's check.
-      .then((d) => { if (!cancelled) setRead({ result: d?.result ?? null, innings: Array.isArray(d?.innings) ? d.innings : null }); })
-      .catch(() => { if (!cancelled) setRead({ result: null, innings: null }); });
+      .then((d) => { if (!cancelled) setRead({ result: d?.result ?? null, innings: Array.isArray(d?.innings) ? d.innings : null, seen }); })
+      .catch(() => { if (!cancelled) setRead({ result: null, innings: null, seen }); });
     return () => { cancelled = true; };
   }, [match.id, match.live, match.status, seen]);
   return read;
@@ -532,7 +533,13 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // the log entry the figures were replayed up to, "verified" where the server's own fold of the log agrees.
   // The band gives way on a live Summary, whose Board says the same rates under it (SCRBRD-133 §3.3: said once).
   const band = log.demo ? [] : figureBand(match, { innings: played, result: log.result, conditions: log.fold?.conditions }, { result });
-  const stamp = log.demo || !log.events ? null : logStamp({ head: log.head, innings: played, server: serverRead.innings });
+  // An answer asked for at an earlier log keeps the last verified stamp until this log's answer arrives (logStamp()).
+  const lastStamp = useRef(/** @type {{match: string, stamp: any} | null} */ (null));
+  const stamp = log.demo || !log.events ? null : logStamp({ head: log.head, innings: played, server: serverRead.innings,
+    at: log.events.length, seenAt: serverRead.seen, last: lastStamp.current?.match === match.id ? lastStamp.current.stamp : null });
+  if (stamp?.verified) lastStamp.current = { match: match.id, stamp };
+  // A family's screen (Q10's `focus`): the strip keeps to its child's own school, his roster row's; unknown, none.
+  const focusSchool = focus?.length ? (PLAYERS.find((x) => x.id === focus[0])?.school ?? null) : undefined;
   // One quiet `correction` line each, team-level, never a moment card.
   const told = useMemo(() => withCorrectionLines(commentary, log.events ?? [], fixes, over), [commentary, log.events, fixes, over]);
   const corrected = useMemo(() => inningsWords(log.events ?? [], fixes, log.innings), [log.events, fixes, log.innings]);
@@ -744,7 +751,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
       {/* Stitch batch 1 (Adopt 1): the other games on now, above the header. The parent's and the spectator's
           reading only; the coach's day sheet has its own. */}
-      {!staff && !log.demo && <GamesNow matches={matches} match={match} onOpen={onOpenFixture ?? null}/>}
+      {!staff && !log.demo && <GamesNow matches={matches} match={match} onOpen={onOpenFixture ?? null} school={focusSchool}/>}
 
       <header style={{ display: "grid", gap: T.space.sm }}>
         <div style={{ display: "flex", alignItems: "center", gap: T.space.sm, flexWrap: "wrap" }}>

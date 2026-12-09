@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
-import { useLiveFolds } from "../../lib/liveFolds.js";
-import { cardModel } from "../../lib/matchCard.js";
+import { useMatchCards } from "../../lib/matchCards.js";
+import { cardModel, resultSaidOf } from "../../lib/matchCard.js";
 import { otherLiveGames } from "../../lib/matchCentre.js";
 
 /** How often the strip asks for the other games' scores: a glance, not this match's own board. */
@@ -14,19 +14,25 @@ const EVERY_MS = 60_000;
  * ground, and opening that match where the page can open one.
  *
  * NOTHING NEW IS READ. The fixtures are the reader's own list read (the
- * `matches` the page already holds) and each score is that fixture's own log,
- * folded, through lib/liveFolds.js: the read and the rights the Match Centre's
- * list already uses. Asked once, then once a minute while the page is in view.
+ * `matches` the page already holds) and the scores are the list's match cards
+ * (lib/matchCards.js): GET /api/match-cards, every chip in one request, each
+ * the result route's answer (its innings' totals by side, and whether the log
+ * has decided it), under the reader's own rights. Asked once, then once a
+ * minute while the page is in view. `school` (a family's screen): its child's
+ * own school, which the strip keeps to (lib/matchCentre.js otherLiveGames()).
  * Team-level only: a chip names sides, never a boy (PUBLIC_DATA L2). What it
  * says is the match card's (lib/matchCard.js cardModel()), so a game reads the
  * same here as in the list: "Provisional" where its log has decided it.
  *
  * Signed in only (the folds are); nothing for a demonstration.
  *
- * @param {{matches: any[] | null | undefined, match: any, onOpen?: ((m: any) => void) | null}} p
+ * Where the page can open no match (a family's screen), the chips are not
+ * buttons, and the strip itself takes the focus so a keyboard can scroll it.
+ *
+ * @param {{matches: any[] | null | undefined, match: any, onOpen?: ((m: any) => void) | null, school?: string | null}} p
  */
-export function GamesNow({ matches, match, onOpen = null }) {
-  const games = otherLiveGames(matches, match);
+export function GamesNow({ matches, match, onOpen = null, school = undefined }) {
+  const games = otherLiveGames(matches, match, { school });
   const [nonce, setNonce] = useState(0);
   const any = games.length > 0;
   useEffect(() => {
@@ -34,23 +40,27 @@ export function GamesNow({ matches, match, onOpen = null }) {
     const t = setInterval(() => { if (!document.hidden) setNonce((n) => n + 1); }, EVERY_MS);
     return () => clearInterval(t);
   }, [any]);
-  const folds = useLiveFolds(games.map((m) => m.id), nonce);
+  const cards = useMatchCards(games.map((m) => m.id), { nonce });
   if (!any) return null;
   return (
     <section data-testid="mc-games-now" aria-labelledby="mc-games-now-title" style={{ display: "grid", gap: T.space.xs, marginBottom: T.space.md, minWidth: 0 }}>
       <h2 id="mc-games-now-title" style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Also live</h2>
       {/* A strip of its own: it scrolls sideways inside itself where the games do not fit, and the page never does. */}
-      <ul style={{ listStyle: "none", margin: 0, padding: `0 0 ${T.space.xs}`, display: "flex", gap: T.space.sm, overflowX: "auto",
+      <ul role="list" {...(onOpen ? {} : { tabIndex: 0, "aria-labelledby": "mc-games-now-title" })}
+        style={{ listStyle: "none", margin: 0, padding: `0 0 ${T.space.xs}`, display: "flex", gap: T.space.sm, overflowX: "auto",
         scrollSnapType: "x proximity", overscrollBehaviorX: "contain", minWidth: 0 }}>
-        {games.map((m) => <GameChip key={m.id} match={m} fold={folds[m.id] ?? null} onOpen={onOpen}/>)}
+        {games.map((m) => <GameChip key={m.id} match={m} card={cards[m.id] ?? null} onOpen={onOpen}/>)}
       </ul>
     </section>
   );
 }
 
 /** One game: its state, each side and its score, and the ground. A button where the page can open it. */
-function GameChip({ match, fold, onOpen }) {
-  const c = cardModel({ match, fold: fold?.innings?.length ? fold : null });
+function GameChip({ match, card, onOpen }) {
+  // The result route's answer: each innings' total by side, and its words once the log has decided the match.
+  const r = card?.result ?? null;
+  const decided = r?.result?.outcome && r.result.outcome !== "in_progress";
+  const c = cardModel({ match, innings: Array.isArray(r?.innings) ? r.innings : null, resultSaid: decided ? resultSaidOf(r) : null });
   const said = `${c.state.words}: ${c.sides.map((s) => `${s.name.full}${s.score ? ` ${s.score}` : ""}`).join(", v ")}${match.venue ? `, at ${match.venue}` : ""}`;
   const body = (
     <>

@@ -1001,6 +1001,10 @@ const BAND_STATES = new Set(["first_innings", "chase", "innings_break", "stopped
  *   innings break   Target · Overs · Required rate
  *   chase           Target · Run rate · Required rate · Partnership
  *
+ * A target the umpires revised (a rain-shortened chase, `inn.revised.target`)
+ * is labelled "Revised target". Nothing in a first innings until a ball or an
+ * extra is on the board.
+ *
  * In a chase's last two overs the required rate gives way to the balls left:
  * "Need 11 off 7" says it (SCRBRD-133 §3.3). A match with no over limit has no
  * overs left and no required rate. Nothing at all before the first innings,
@@ -1034,9 +1038,10 @@ export function figureBand(match, fold = null, { result = null } = {}) {
     add("partnership", "Partnership", `${cp.runs} (${cp.balls})`, `${count(cp.runs, "run", "runs")} off ${count(cp.balls, "ball", "balls")}`);
   };
   const target = targetOf(played) ?? first.runs + 1;
+  const targetLabel = played[1]?.revised?.target != null ? "Revised target" : "Target";
   if (inningsPhase(played, fold?.result ?? null) === "Innings break") {
     const overs = timed ? null : played[1]?.overs ?? first.overs ?? match?.overs;
-    add("target", "Target", target);
+    add("target", targetLabel, target);
     if (overs) {
       add("overs", "Overs", overs);
       add("rrr", "Required rate", rateText(target, overs * 6));
@@ -1044,7 +1049,7 @@ export function figureBand(match, fold = null, { result = null } = {}) {
     return out;
   }
   if (played.length === 2) {
-    add("target", "Target", target);
+    add("target", targetLabel, target);
     add("crr", "Run rate", rate(inn));
     if (!timed) {
       const left = Math.max(0, limit * 6 - inn.balls);
@@ -1055,9 +1060,10 @@ export function figureBand(match, fold = null, { result = null } = {}) {
     stand();
     return out;
   }
+  const extras = extrasOf(inn).total;
+  if (!(inn.balls > 0) && !extras) return [];
   add("crr", "Run rate", rate(inn));
   stand();
-  const extras = extrasOf(inn).total;
   add("extras", "Extras", extras);
   if (!timed) {
     const left = Math.max(0, limit * 6 - inn.balls);
@@ -1086,28 +1092,45 @@ export function replayAgrees(innings, server) {
 /**
  * The stamp under the scores (Stitch Adopt 11): "Ball log #312 · replay
  * verified". `head` is the log's head (ball_event.seq, numbered per match),
- * the entry the figures on screen were replayed up to. "Replay verified" is
- * said only where replayAgrees(); else the stamp says the log entry alone. Null
- * with no log (a demonstration, or nothing yet written).
- * @param {{head?: number | null, innings?: any[] | null, server?: any[] | null}} p
+ * the entry the figures on screen were replayed up to.
+ *
+ * "Replay verified" is claimed only for an answer read at this very log:
+ * `seenAt`, the log's length when the server's answer was asked for, equal to
+ * `at`, its length now, and replayAgrees() on the two. An answer read at an
+ * earlier length is behind the figures on screen (a ball arrived and the
+ * server is being asked again): it proves nothing about them, so it is never
+ * compared, and the stamp keeps `last`, the last verified stamp, until the
+ * answer for this log arrives. So a live board does not lose its stamp on
+ * every ball, and no "verified" is ever said across two heads. An answer for
+ * this log that disagrees, or none, gives the log entry alone. Null with no
+ * log (a demonstration, or nothing yet written).
+ * @param {{head?: number | null, innings?: any[] | null, server?: any[] | null, at?: number | null, seenAt?: number | null,
+ *          last?: {head: number, verified: boolean, text: string} | null}} p
  * @returns {{head: number, verified: boolean, text: string} | null}
  */
-export function logStamp({ head = null, innings = null, server = null } = {}) {
+export function logStamp({ head = null, innings = null, server = null, at = null, seenAt = null, last = null } = {}) {
   if (!Number.isInteger(head) || /** @type {number} */ (head) <= 0) return null;
-  const verified = replayAgrees(innings, server);
-  return { head: /** @type {number} */ (head), verified, text: `Ball log #${head}${verified ? " · replay verified" : ""}` };
+  const h = /** @type {number} */ (head);
+  const current = seenAt === at;
+  if (!current && last?.verified) return last;
+  const verified = current && replayAgrees(innings, server);
+  return { head: h, verified, text: `Ball log #${h}${verified ? " · replay verified" : ""}` };
 }
 
 /**
  * The other games on now (Stitch Adopt 1), for the strip above the header:
  * the reader's own fixtures read (never a second read) narrowed to the live
- * fixtures other than this one that share a school with it. So a parent
- * whose two children are at two schools sees each school's games beside its
- * own match, never the other's (GA-I20). In the read's order, at most `limit`.
- * @param {any[] | null | undefined} matches  @param {any} match  @param {{limit?: number}} [o]
+ * fixtures other than this one that share a school with it. A family's screen
+ * passes `school`, its child's own school (his roster row's), and the strip
+ * keeps to that school alone: a fixture against another school a sibling
+ * attends shares a school with this one, and so would otherwise bring that
+ * school's other games in beside this child's match (GA-I20: two children at
+ * two schools kept apart). With `school` given but not known (null), nothing.
+ * In the read's order, at most `limit`.
+ * @param {any[] | null | undefined} matches  @param {any} match  @param {{limit?: number, school?: string | null}} [o]
  */
-export function otherLiveGames(matches, match, { limit = 6 } = {}) {
-  const ours = new Set([match?.schoolId, match?.awaySchoolId].filter(Boolean));
+export function otherLiveGames(matches, match, { limit = 6, school = undefined } = {}) {
+  const ours = new Set((school !== undefined ? [school] : [match?.schoolId, match?.awaySchoolId]).filter(Boolean));
   if (!ours.size) return [];
   return (matches ?? []).filter((m) => m && m.id !== match?.id && m.status === "live"
     && (ours.has(m.schoolId) || (m.awaySchoolId != null && ours.has(m.awaySchoolId)))).slice(0, limit);

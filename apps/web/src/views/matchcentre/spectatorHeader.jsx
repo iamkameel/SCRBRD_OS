@@ -13,25 +13,33 @@ import { Icon } from "../../ui/iconCore.jsx";
  * Up to four short labels, each with its figure under it, on the board's own
  * black (`board.face`, which stays black in both themes: DESIGN_DIRECTION §1).
  * Two to a row on a phone, all in one row where there is room. A description
- * list: a screen reader hears each label, then its figure in words.
+ * list in a named group: a screen reader hears "The match in figures", then
+ * each label and its figure in words.
+ *
+ * The rules between the figures are each cell's own top and left edges, and
+ * the list sits a pixel up and to the left inside its frame, which clips the
+ * rules on the outer edge: a row a figure short stays black, never ruled.
  * @param {{items: {key: string, label: string, value: string, say: string}[], testid?: string}} p
  */
 export function FigureBand({ items, testid = "mc-figure-band" }) {
   if (!items?.length) return null;
+  const rule = `1px solid ${T.board.rule}`;
   return (
-    <dl data-testid={testid} aria-label="The match in figures"
-      style={{ margin: 0, maxWidth: "720px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: "1px",
-        background: T.board.rule, border: `1px solid ${T.board.face}`, borderRadius: T.radius.lg, overflow: "hidden" }}>
-      {items.map((x) => (
-        <div key={x.key} data-testid={`mc-band-${x.key}`}
-          style={{ background: T.board.face, padding: `${T.space.sm} ${T.space.md}`, display: "grid", gap: "2px", alignContent: "start", minWidth: 0 }}>
-          <dt style={{ fontFamily: T.type.body, fontSize: "12px", lineHeight: 1.3, fontWeight: 600, color: T.board.dim }}>{x.label}</dt>
-          <dd style={{ ...T.role.figure.md, color: T.board.figure, margin: 0, whiteSpace: "nowrap" }}>
-            <span aria-hidden="true">{x.value}</span><span className="sr-only">{x.say}</span>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <section data-testid={testid} aria-label="The match in figures"
+      style={{ maxWidth: "720px", background: T.board.face, border: `1px solid ${T.board.face}`, borderRadius: T.radius.lg, overflow: "hidden" }}>
+      <dl style={{ margin: "-1px 0 0 -1px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))" }}>
+        {items.map((x) => (
+          <div key={x.key} data-testid={`mc-band-${x.key}`}
+            style={{ background: T.board.face, borderTop: rule, borderLeft: rule, padding: `${T.space.sm} ${T.space.md}`,
+              display: "grid", gap: "2px", alignContent: "start", minWidth: 0 }}>
+            <dt style={{ fontFamily: T.type.body, fontSize: "12px", lineHeight: 1.3, fontWeight: 600, color: T.board.dim }}>{x.label}</dt>
+            <dd style={{ ...T.role.figure.md, color: T.board.figure, margin: 0, whiteSpace: "nowrap" }}>
+              <span aria-hidden="true">{x.value}</span><span className="sr-only">{x.say}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
