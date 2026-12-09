@@ -182,7 +182,7 @@ group("B. engine.jsx: nothing that builds an event is handed a name");
   ok("the title bar has both forms, and the narrow phone's rule picks one",
      engine.includes('<span className="pad-sides-full">{nameSide(match?.team1)} v {nameSide(match?.team2)}</span>')
      && engine.includes('<span className="pad-sides-short">{codeSide(match?.team1)} v {codeSide(match?.team2)}</span>')
-     && read("apps/web/src/scorer/ui.jsx").includes("@media(max-width:380px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}"));
+     && read("apps/web/src/scorer/ui.jsx").includes("@media(max-width:480px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}"));
   ok("...and the labels beside them", app.includes("...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),") && app.includes("...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),"));
 }
 

@@ -27,7 +27,7 @@ const asIs = (x) => x;
  * codes App.jsx passes beside team1 / team2. Null for a side with no name.
  * @param {any} match  the pad's config
  * `form` "short" is the Match Centre's code form ("HIL 1XI"), for where a
- * full name has no room: the title bar on a narrow phone.
+ * full name has no room: the title bar on a phone, up to 480px.
  * @param {"full" | "short"} [form]
  * @returns {{home: string | null, away: string | null}}
  */

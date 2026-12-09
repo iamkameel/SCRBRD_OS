@@ -855,7 +855,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // teamKey and battingTeam), so the log, the fold and the server's side
   // matching never see these names.
   const nameSide=useMemo(()=>sideNamer(match),[match]);
-  // The title bar on a narrow phone names each side by its code ("HIL 1XI"),
+  // The title bar on a phone (up to 480px, Kameel 9 Dec 2026) names each side by its code ("HIL 1XI"),
   // as the Match Centre does where there is no room: five lines of school
   // names there push the pad's keys under the pinned board (`pad-sides-*`, ui.jsx).
   const codeSide=useMemo(()=>sideNamer(match,"short"),[match]);
