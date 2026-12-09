@@ -74,7 +74,6 @@ import { deriveMatch, deriveInnings, deriveCommentary, runsOffBat, ball, batters
   scenarioOf, voidEvent, boundaryHit, batHandOf, BALL_TYPE } from "@scrbrd/scoring";
 import { buildMatchCentreFixture, buildLongFixture, writeEvents, HIL, WES } from "./fixture-matchcentre.mjs";
 import { correctionsOf, withCorrectionLines } from "../apps/web/src/lib/corrections.js";
-import { figureBand } from "../apps/web/src/lib/matchCentre.js";
 import { projectMatch } from "../apps/web/src/scorer/chartData.js";
 import { overParts } from "../apps/web/src/scorer/overParts.js";
 import { wagonAnalysis } from "../apps/web/src/scorer/wagonAnalysis.mjs";
@@ -1251,11 +1250,17 @@ try {
   // ── Stitch batch 1: the spectator's header (the parent's and the spectator's reading of the Match Centre) ──
   const SPEC_SHOTS = process.env.MC_SPECTATOR_SHOTS || null;
   /** A spectator (no coach's grant) reads fx.live at 390 and 1366, in both themes. `phase`: "live" or "finished". */
-  const spectatorHeader = async (/** @type {"live" | "finished"} */ phase, /** @type {any[]} */ log) => {
-    const head = Number((await q(`select max(seq) as h from ball_event where match_id = $1`, [fx.live]))[0]?.h ?? 0);
-    const f = deriveMatch(log);
-    const want = figureBand({ status: phase === "live" ? "live" : "complete", format: "T10", overs: 10, homeTeam: "1XI", awayTeam: "Westville Boys' High 1XI" },
-      { innings: f.innings, result: f.result });
+  const headOf = async (/** @type {string} */ id) => Number((await q(`select max(seq) as h from ball_event where match_id = $1`, [id]))[0]?.h ?? 0);
+  /** The band as it is read: each label and its figure. */
+  const bandOf = (/** @type {any} */ P) => P.locator('[data-testid="mc-figure-band"] dl > div').evaluateAll((els) => els.map((e) => ({
+    label: e.querySelector("dt")?.textContent ?? "", value: e.querySelector('dd [aria-hidden="true"]')?.textContent ?? "" })));
+  /** Hand-written for the seed (fixture-matchcentre.mjs), at the point the walk has reached: Hilton 116/4 in ten overs;
+   *  Westville 48/2 off five, 69 needed off 30; the stand at 19 off 14. Not the band's own function's output. */
+  const SEED_BAND = [{ label: "Target", value: "117" }, { label: "Run rate", value: "9.60" }, { label: "Required rate", value: "13.80" },
+    { label: "Partnership", value: "19 (14)" }];
+  const spectatorHeader = async (/** @type {"live" | "finished"} */ phase) => {
+    const head = await headOf(fx.live);
+    const want = phase === "live" ? SEED_BAND : [];
     for (const [vp, scheme] of [[PHONE, "dark"], [PHONE, "light"], [DESK, "dark"], [DESK, "light"]]) {
       const tag = `${phase} at ${vp.width}, ${scheme === "dark" ? "Floodlit" : "Daylight"}`;
       const s = await open({ viewport: vp, scheme });
@@ -1282,12 +1287,11 @@ try {
       if (SPEC_SHOTS) { await mkdir(SPEC_SHOTS, { recursive: true }); await P.screenshot({ path: join(SPEC_SHOTS, `${phase}-summary-${vp.width}-${scheme === "dark" ? "floodlit" : "daylight"}.png`), fullPage: vp === PHONE }).catch(() => {}); }
       await pickTab(P, "scorecard");
       await tid(P, "mc-scorecard").waitFor({ timeout: 6000 }).catch(() => {});
-      const band = await P.locator('[data-testid="mc-figure-band"] > div').evaluateAll((els) => els.map((e) => ({
-        label: e.querySelector("dt")?.textContent ?? "", value: e.querySelector('dd [aria-hidden="true"]')?.textContent ?? "" })));
+      const band = await bandOf(P);
       if (phase === "live") {
-        ok(`the band on the Scorecard: ${want.map((x) => `${x.label} ${x.value}`).join(" · ")} (${tag})`,
-           want.length > 0 && JSON.stringify(band) === JSON.stringify(want.map((x) => ({ label: x.label, value: x.value }))), JSON.stringify(band));
-        ok(`...on the board's black, whatever the theme (${tag})`, await tid(P, "mc-figure-band").evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor) === "rgb(11, 14, 11)");
+        ok(`the band on the Scorecard: ${want.map((x) => `${x.label} ${x.value}`).join(" · ")} (${tag})`, JSON.stringify(band) === JSON.stringify(want), JSON.stringify(band));
+        ok(`...on the board's black, whatever the theme, in a group named for a screen reader (${tag})`,
+           await tid(P, "mc-figure-band").evaluate((e) => getComputedStyle(e).backgroundColor === "rgb(11, 14, 11)" && e.getAttribute("aria-label") === "The match in figures"));
       } else ok(`after full time: no band on the Scorecard either (${tag})`, band.length === 0, JSON.stringify(band));
       const floors = await P.evaluate(() => {
         const sel = '[data-testid="mc-figure-band"] *, [data-testid="mc-log-stamp"], [data-testid="mc-games-now"] *';
@@ -1308,7 +1312,34 @@ try {
     }
   };
   group("Stitch batch 1: the spectator's header, live — the games on now, the band (said once), the ball-log stamp");
-  await spectatorHeader("live", [...evs, ...late]);
+  await spectatorHeader("live");
+
+  group("Stitch batch 1: a correction lands while the spectator reads — the stamp's N and the band follow it");
+  {
+    // The U16A at its break: Hilton U16A 57/2 in five overs, so 58 to win from 5 overs at 11.60. Its last ball, a 1, is voided.
+    const s = await open({ viewport: PHONE, liveMs: 1000 });
+    const P = s.page;
+    ok("the spectator signs in", await signIn(P, /watcher@example\.invalid|Spectator/));
+    ok("...and opens the U16A at its break", await openMatch(P, fx.brk));
+    await pickTab(P, "scorecard");
+    const h0 = await headOf(fx.brk);
+    await until(P, (w) => document.querySelector('[data-testid="mc-log-stamp"]')?.textContent === w, 8000, `Ball log #${h0} · replay verified`);
+    ok(`before: "Ball log #${h0} · replay verified"`, (await tid(P, "mc-log-stamp").innerText().catch(() => "")).trim() === `Ball log #${h0} · replay verified`);
+    const before = [{ label: "Target", value: "58" }, { label: "Overs", value: "5" }, { label: "Required rate", value: "11.60" }];
+    ok("...the band: Target 58 · Overs 5 · Required rate 11.60", JSON.stringify(await bandOf(P)) === JSON.stringify(before), JSON.stringify(await bandOf(P)));
+    const lastOne = fx.events[fx.brk].filter((e) => e.kind === "ball").at(-1);
+    ok("the U16A's last ball is a single", lastOne?.value === 1, JSON.stringify(lastOne));
+    await writeEvents(q, fx.brk, [{ ...voidEvent({ target: lastOne.id, reason: "scorer_undo" }), innings: 0, id: "mc-spectator-void", clientTs: Date.now() }], h0);
+    const after = `Ball log #${h0 + 1} · replay verified`;
+    ok(`after the void: "${after}", the server's fold agreeing with the replay`,
+       await until(P, (w) => document.querySelector('[data-testid="mc-log-stamp"]')?.textContent === w, 15000, after),
+       await tid(P, "mc-log-stamp").innerText().catch(() => ""));
+    const corrected = [{ label: "Target", value: "57" }, { label: "Overs", value: "5" }, { label: "Required rate", value: "11.40" }];
+    ok("...and the band with it: Target 57 · Overs 5 · Required rate 11.40", JSON.stringify(await bandOf(P)) === JSON.stringify(corrected), JSON.stringify(await bandOf(P)));
+    ok("...the scores' line says it was corrected", await tid(P, "mc-corrected").count() === 1);
+    ok("no console errors (the correction)", s.errors.length === 0, s.errors.join(" | "));
+    await s.ctx.close();
+  }
 
   group("SCRBRD-100: the result, decided live, in one clear moment — never replayed, never hiding the score long");
   // Finish the chase, live, with exactly the runs the fold says are needed —
@@ -1353,7 +1384,7 @@ try {
   await q(`update match set status = 'complete' where id = $1`, [fx.live]);
 
   group("Stitch batch 1: the spectator's header after full time — the stamp, no band, the games still on");
-  await spectatorHeader("finished", [...evs, ...late, ...closing]);
+  await spectatorHeader("finished");
 
   group("SCRBRD-100: the full-time screen links onward");
   const fin = await open();
