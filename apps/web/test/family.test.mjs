@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inningsStart, batters, bowler, ball, deriveInnings, BALL_TYPE } from "@scrbrd/scoring";
+import { inningsStart, batters, bowler, ball, retire, deriveInnings, BALL_TYPE } from "@scrbrd/scoring";
 import {
   howOutWord, fixturesOf, isTheirs, opponentOf, chooseChild, noticesFor, linkEndWords, longDate,
   pendingWords, linkWords, doorTo, takeDoor, termsGated, forgetChild, recallChild, rememberChild,
@@ -50,7 +50,9 @@ const ANIKA = { id: "p-anika", name: "D Mkhize", team: "1XI", school: WES };
 group("How he was out: a method, never a name (§3.1)");
 for (const [line, want] of [["c Bekker b Naidoo", "caught"], ["c & b Naidoo", "caught and bowled"], ["b Naidoo", "bowled"],
   ["lbw b Naidoo", "lbw"], ["st Whitfield b Naidoo", "stumped"], ["run out (Bekker)", "run out"], ["hit wicket b Naidoo", "hit wicket"],
-  ["retired hurt", "retired hurt"], ["", "out"], [null, "out"]]) {
+  ["retired hurt", "retired hurt"], ["retired out", "retired out"], ["timed out", "timed out"],
+  // A reason masked for the reader (db/118) is a retirement, never a dismissal.
+  ["retired not out", "retired"], ["retired", "retired"], ["", "out"], [null, "out"]]) {
   const got = howOutWord(line);
   ok(`"${line}" → "${want}"`, got === want, got);
 }
@@ -77,6 +79,20 @@ const lineFor = (innings, id) => matchLine(innings, id, { voice: "family" });
   ok("a bowler: wickets for runs in overs", lineFor([bowled], "p-rohan") === "He took 2 for 18 in 4 overs", lineFor([bowled], "p-rohan"));
   const notOut = { batsmen: [{ id: "p-rohan", name: "R Pillay", runs: 63, balls: 58, status: "not_out" }], bowlers: [] };
   ok("not out says so", lineFor([notOut], "p-rohan") === "He made 63 off 58, not out", lineFor([notOut], "p-rohan"));
+  // Retired hurt, read by a reader the reason is masked for: the fold writes
+  // "retired not out", and his line says "retired", never "retired out".
+  const masked = deriveInnings([
+    inningsStart({ battingTeam: "1XI", bowlingTeam: "Opp", squad, bowlingSquad: opp, overs: 2 }),
+    batters({ striker: "p-rohan", nonStriker: "p-two" }), bowler({ bowler: "o-1" }),
+    ball({ value: 4 }), retire({ batter: "p-rohan", reason: "not out" }),
+  ].map((e, i) => ({ ...e, id: `r${i}` })));
+  ok("a masked retirement reads \"retired\"", lineFor([masked], "p-rohan") === "He made 4 off 1, retired", lineFor([masked], "p-rohan"));
+  const hurt = deriveInnings([
+    inningsStart({ battingTeam: "1XI", bowlingTeam: "Opp", squad, bowlingSquad: opp, overs: 2 }),
+    batters({ striker: "p-rohan", nonStriker: "p-two" }), bowler({ bowler: "o-1" }),
+    ball({ value: 4 }), retire({ batter: "p-rohan", reason: "hurt" }),
+  ].map((e, i) => ({ ...e, id: `h${i}` })));
+  ok("...and with the reason, \"retired hurt\"", lineFor([hurt], "p-rohan") === "He made 4 off 1, retired hurt", lineFor([hurt], "p-rohan"));
 }
 
 group("His side's fixtures, at either end of a shared one");

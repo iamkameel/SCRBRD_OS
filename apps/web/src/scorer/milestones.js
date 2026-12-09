@@ -76,6 +76,7 @@ function wordsOf(m, nameOf) {
  * @param {object} [a.ctx]        the fold's context, as the pad folds with it
  * @param {object | null} [a.before]  the pad's innings before `evs`; folded here if not given
  * @param {object | null} [a.after]   ...and after them
+ * @param {(name: any) => any} [a.namer]  names a side for a person (sideNames.js); as it is by default
  * @returns {{type: string, label: string, sub: string, badge?: string, tentative?: boolean}[]}
  */
 export function ballMilestones(a) {
@@ -93,7 +94,7 @@ export function ballMilestones(a) {
 }
 let warned = false;
 
-function milestonesOf({ events, curIn, evs, ctx = {}, before, after }) {
+function milestonesOf({ events, curIn, evs, ctx = {}, before, after, namer = (/** @type {any} */ x) => x }) {
   if (!evs?.length) return [];
   const log = withAppended(events, curIn, evs);
   const pre = before !== undefined ? before : (foldPad(events, ctx)[curIn] ?? null);
@@ -116,10 +117,10 @@ function milestonesOf({ events, curIn, evs, ctx = {}, before, after }) {
   }
   if (pre && post) {
     if (post.endReason === INNINGS_END_REASON.ALL_OUT && pre.endReason !== INNINGS_END_REASON.ALL_OUT) {
-      out.push({ type: "allout", label: "ALL OUT!", sub: `${post.battingTeam ?? ""} all out` });
+      out.push({ type: "allout", label: "ALL OUT!", sub: `${namer(post.battingTeam) ?? ""} all out` });
     }
     for (const n of TEAM_MARKS) {
-      if (pre.runs < n && post.runs >= n) out.push({ type: `team${n}`, label: `${n}!`, sub: `${post.battingTeam} reach ${n}` });
+      if (pre.runs < n && post.runs >= n) out.push({ type: `team${n}`, label: `${n}!`, sub: `${namer(post.battingTeam)} reach ${n}` });
     }
   }
   return out;

@@ -178,5 +178,6 @@
   "185_results_to_confirm_speed.sql",
   "186_career_speed.sql",
   "187_departed_family.sql",
+  "189_umpire_standing_family_reason.sql",
   "191_away_side_availability.sql"
 ]
