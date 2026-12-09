@@ -14,7 +14,8 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ROLE_IDENTITY, ROLES, navForRoles } from "../src/design/roles.js";
 import { collapseHomes } from "../src/design/homes.js";
-import { DOCK_MAX, dockActive, dockKeys, dockSlots, hasDock } from "../src/lib/dock.js";
+import { DOCK_MAX, dockActive, dockKeys, dockLeftOut, dockSlots } from "../src/lib/dock.js";
+import { T } from "../src/design/tokens.js";
 import { Dock } from "../src/shell/Dock.jsx";
 import { GLOBAL_CSS } from "../src/design/tokens.js";
 
@@ -96,14 +97,23 @@ ok("on Fields, under Logistics, Logistics", dockActive("fields", coach) === "log
 ok("on the header's pages, none", dockActive("settings", coach) === null && dockActive("notifications", coach) === null);
 ok("a SuperAdmin on Team: none, rather than a slot that is not where he is", dockActive("squad", dockKeys(navForRoles(["superadmin"]))) === null);
 
+group("What the dock leaves out is under the person's name on a phone (nothing the More drawer offered is lost)");
+const out = (/** @type {string[]} */ roles) => dockLeftOut(navForRoles(roles)).join(" · ");
+ok("a staff parent (Sarah): Logistics and Family", out(["directorofsport", "guardian"]) === "logistics · family", out(["directorofsport", "guardian"]));
+ok("a coach who is a parent: Family", out(["coach", "guardian"]) === "family");
+ok("SuperAdmin: Team and Logistics", out(["superadmin"]) === "squad · logistics");
+ok("a driver, finance, a union selector, the platform's admin: the Rulebook", ["driver", "finance", "unionselector", "platformadmin"].every((r) => out(held(r)) === "rulebook"));
+ok("a coach, a parent, a pupil, a director: nothing", ["coach", "guardian", "player", "directorofsport"].every((r) => out(held(r)) === ""));
+ok("for every role and pair, the dock and the name's list together are the whole menu, once each",
+   pairs.every((set) => { const m = collapseHomes(navForRoles(set)); const both = [...dockKeys(navForRoles(set)), ...dockLeftOut(navForRoles(set))];
+     return m.length === 0 || (both.length === m.length && m.every((k) => both.includes(k))) || dockKeys(navForRoles(set)).length === 0; }));
+const sheetSrc = readFileSync(new URL("../src/shell/AppHeader.jsx", import.meta.url), "utf8");
+ok("the header lists them on a phone only, each as nav-<key>, named in the name's button", /const extra = wide \? \[\] : leftOut\.map/.test(sheetSrc)
+   && /data-testid=\{`nav-\$\{e\.key\}`\}/.test(sheetSrc) && /extra\.map\(\(e\) => `\$\{e\.word\}, `\)/.test(sheetSrc));
+
 group("Who gets a dock");
-ok("the signed-out spectator gets none (§3.3)", hasDock({ signedIn: false, role: "spectator" }) === false);
-ok("nor a shell with no role", hasDock({ signedIn: false, role: null }) === false);
-ok("the signed-in spectator does", hasDock({ signedIn: true, role: "spectator" }) === true);
-ok("the demonstration's coach and parent do", hasDock({ signedIn: false, role: "coach" }) && hasDock({ signedIn: false, role: "guardian" }));
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-ok("App asks hasDock with the session and the role", /hasDock\(\{ signedIn: signedIn\(\), role \}\)/.test(app));
-ok("...and draws the dock only on a phone", /const dock = isMobile && hasDock/.test(app));
+ok("everyone in the shell on a phone, the demonstration's spectator too (no role test)", /const dock = isMobile;/.test(app));
 ok("the pad returns its own full screen before the shell is drawn, so it never has a dock",
    app.indexOf("return padView({ asRole: role })") > 0 && app.indexOf("return padView({ asRole: role })") < app.indexOf("<Dock "));
 ok("the shell marks itself when there is a dock, which pads the page", /data-dock=\{dock \? "true" : undefined\}/.test(app));
@@ -116,7 +126,8 @@ ok("the coach: one nav named Main, test id mnav", /<nav aria-label="Main" class=
 ok("...four slots, Today · Matches · Team · Logistics", ids(c).join() === "dashboard,matches,squad,logistics", ids(c).join());
 ok("...each a button named by its word", ["Today", "Matches", "Team", "Logistics"].every((w) => c.includes(`aria-label="${w}"`) && c.includes(`>${w}</span>`)));
 ok("...Today lit, with aria-current and its bar", /data-testid="mnav-dashboard" aria-current="page"/.test(c) && (c.match(/aria-current="page"/g) ?? []).length === 1
-   && /<span class="os-dock-mark" aria-hidden="true" style="background:/.test(c));
+   && c.includes(`<span class="os-dock-mark" aria-hidden="true" style="background:${T.content.primary}"></span>`));
+ok("...its icon in the primary ink, never the role's colour (which fails contrast in Daylight)", c.includes(`class="os-dock-icon" aria-hidden="true" style="color:${T.content.primary}"`));
 ok("...and no More", !c.includes("mnav-more") && !c.includes("drawer"));
 ok("the director: five slots", ids(draw("directorofsport")).join() === "dashboard,matches,squad,logistics,staff");
 ok("the parent: her four", ids(draw("guardian", "children")).join() === "children,fixtures,notices,family");

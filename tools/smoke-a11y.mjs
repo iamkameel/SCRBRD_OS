@@ -1194,12 +1194,8 @@ async function listingWalk(theme, width) {
   const tid = (id) => page.locator(`[data-testid="${id}"]`);
   const goTo = async (nav) => {
     const bar = (await destLocator(page, nav));
-    if (await bar.count()) await bar.click({ timeout: 5000 }).catch(() => {});
-    else {
-      await page.locator('[data-testid="mnav-more"]').click({ timeout: 5000 }).catch(() => {});
-      await page.waitForTimeout(500);
-      await page.locator(`[data-testid="drawer-${nav}"]`).click({ timeout: 5000 }).catch(() => {});
-    }
+    // The rail, the dock, or under the name on a phone (tools/walk-nav.mjs); the More drawer went with slice 31.
+    await bar.click({ timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(1200);
   };
   const check = async (screen, region) => {
@@ -1289,12 +1285,8 @@ async function selectionWalk(theme, width) {
   const tid = (id) => page.locator(`[data-testid="${id}"]`);
   const goTo = async (nav) => {
     const bar = (await destLocator(page, nav));
-    if (await bar.count()) await bar.click({ timeout: 5000 }).catch(() => {});
-    else {
-      await page.locator('[data-testid="mnav-more"]').click({ timeout: 5000 }).catch(() => {});
-      await page.waitForTimeout(500);
-      await page.locator(`[data-testid="drawer-${nav}"]`).click({ timeout: 5000 }).catch(() => {});
-    }
+    // The rail, the dock, or under the name on a phone (tools/walk-nav.mjs); the More drawer went with slice 31.
+    await bar.click({ timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(1200);
   };
   const check = async (screen, region) => {

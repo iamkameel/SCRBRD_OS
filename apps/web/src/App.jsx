@@ -23,7 +23,6 @@ import { useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
 import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
-import { hasDock } from "./lib/dock.js";
 import { Sidebar } from "./shell/Sidebar.jsx";
 import { AppHeader } from "./shell/AppHeader.jsx";
 import { navOff, personaOf, useFeatures, useNav } from "./lib/features.js";
@@ -871,8 +870,9 @@ export default function SCRBRD_OS() {
   // Nothing on a direct link or a fresh load: each screen's Back then names its fixed parent (lib/backStack.js).
   const last = here.trail[here.trail.length - 1] ?? null;
   const came = { from: last && VIEW_MAP[last.key] && last.key !== shown ? last : null, back: () => moveTo({ type: "back" }) };
-  // The phone's dock (slice 31; lib/dock.js): for everyone in the shell but the signed-out spectator.
-  const dock = isMobile && hasDock({ signedIn: signedIn(), role });
+  // The phone's dock (slice 31; lib/dock.js): for everyone in the shell, the demonstration's spectator too. The
+  // signed-out spectator never reaches the shell: his are the public pages, which draw none.
+  const dock = isMobile;
 
   return (
     <>
@@ -921,7 +921,7 @@ export default function SCRBRD_OS() {
           </main>
         </div>
         {/* The dock (slice 31): the phone's homes, in one floating bar that never changes with the page. Not on the
-            pad, which returned above as its own full screen, and not for the signed-out spectator (lib/dock.js). */}
+            pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
         {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
       </div>
     </>

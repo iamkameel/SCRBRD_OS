@@ -1,4 +1,3 @@
-import { ROLES } from "../design/roles.js";
 import { D, T, inkOn } from "../design/tokens.js";
 import { useDock } from "../lib/homeNav.js";
 import { invitationsWords } from "../lib/invitationCount.js";
@@ -12,10 +11,10 @@ import { Icon } from "../ui/icons.jsx";
  * - Each slot is an icon over a 12px word, at least 44px each way. The current home is marked by more than colour:
  *   a bar above its icon, a filled ground and a heavier word, and aria-current="page".
  * - The bell, "Raise a concern" and the person's name are in the header on every screen (shell/AppHeader.jsx),
- *   never here.
+ *   never here. What the dock leaves out is listed under the name on a phone.
  * - Not drawn on the pad, which is a full-screen takeover with its own key strip at the bottom (App.jsx padView,
  *   scorer/pad.jsx), as the phone's bar before it was not; nor on the ground display or a public page, which do not
- *   draw the shell; nor for the signed-out spectator (lib/dock.js hasDock, asked by App.jsx).
+ *   draw the shell (the signed-out spectator's are those).
  * - The page is padded by its height (design/tokens.js, `.os-shell[data-dock]`), so it never hides content. Its
  *   only motion is the lit slot's ground settling, which reduced motion makes a cut.
  *
@@ -26,7 +25,8 @@ import { Icon } from "../ui/icons.jsx";
 function Dock({ role, active, onNav, invites = 0 }) {
   const { slots, active: lit, invitesOn, ready } = useDock(role, active);
   if (!slots.length) return null;
-  const tone = ROLES[role]?.color ?? T.brand.accentText;
+  // The lit icon and its bar in the primary ink: a role's colour fails contrast in Daylight (a sports admin's, 1.4:1).
+  const tone = T.content.primary;
   return (
     <nav aria-label="Main" className="os-dock" data-testid="mnav" data-menu-ready={ready ? "true" : "false"} data-slots={slots.length}>
       {slots.map(({ key, word, icon }) => {

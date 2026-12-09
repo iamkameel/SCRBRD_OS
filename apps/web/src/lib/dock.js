@@ -6,13 +6,14 @@
  * collapseHomes), drawn as a bar. It decides nothing about who may see what:
  * every slot is a key the menu already holds, so the dock can only ever be the
  * menu or narrower, never wider. What it leaves out is still reached, from the
- * place named beside each rule below. No list of roles is consulted here; the
- * one rule that names a role is `hasDock`'s, for the signed-out spectator.
+ * place named beside each rule below, and every key the dock leaves out is listed
+ * under the person's name on a phone (dockLeftOut; shell/AppHeader.jsx), so
+ * nothing the old bar's More drawer offered is lost. No list of roles is
+ * consulted here.
  *
  * The rules, in order (§3.2, §3.3):
  *   1. The Rulebook is reference, not a home: never a slot. It is on the Matches
- *      bar, and under the person's name for a reader with no Matches (§1.5 #34;
- *      shell/AppHeader.jsx).
+ *      bar, and under the person's name for a reader with no Matches (§1.5 #34).
  *   2. A reader who reaches the Platform home (SuperAdmin, a "recovery key, not a
  *      daily job") has no Team or Logistics slot on a phone: both are reached from
  *      a match (§1.4) and from the desk's sidebar. This is §3.3's one change to
@@ -84,9 +85,12 @@ export function dockSlots(reach) {
 export const dockActive = (page, keys) => (page ? entryFor(page, keys) : null);
 
 /**
- * Whether the shell draws a dock at all. The signed-out spectator gets none (§3.3: Privacy is a footer link), and
- * neither does the pad, the ground display or a public page, none of which draws the shell. Everyone else in the
- * shell, signed in or in the demonstration, gets theirs.
- * @param {{ signedIn: boolean, role: string | null | undefined }} who
+ * The menu's keys the dock leaves out, in the menu's order: what the person's name lists on a phone (the Rulebook of
+ * a reader with no Matches, SuperAdmin's Team and Logistics, a staff parent's Family and Logistics).
+ * @param {string[]} reach
+ * @returns {string[]}
  */
-export const hasDock = ({ signedIn, role }) => signedIn || (!!role && role !== "spectator");
+export function dockLeftOut(reach) {
+  const on = dockKeys(reach);
+  return collapseHomes(reach).filter((k) => !on.includes(k));
+}
