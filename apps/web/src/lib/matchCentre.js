@@ -68,6 +68,17 @@ export function sidesOf(m) {
 }
 
 /**
+ * "Westville 1XI v Hilton 1XI": a fixture's two sides in one line, each in its full form (sidesOf), joined
+ * with "v" and nothing else. "Home" and "Away" stand in only for a side with no name at all (slice 16b).
+ * @param {any} m @param {"full" | "short"} [form]
+ */
+export function sidesLine(m, form = "full") {
+  const s = sidesOf(m);
+  const side = (/** @type {{full: string, short: string}} */ x, /** @type {string} */ none) => (x[form] && x[form] !== "—" ? x[form] : none);
+  return `${side(s.home, "Home")} v ${side(s.away, "Away")}`;
+}
+
+/**
  * The other side of a fixture, named in full, from the reader's own end
  * (`mySide`, the matches read's my_side); null where the read does not say
  * which end is his. A fixture the other school hosts carries the host's

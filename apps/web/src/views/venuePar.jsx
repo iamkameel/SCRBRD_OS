@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import { api } from "../lib/api.js";
@@ -90,7 +91,7 @@ export function VenueParCard({ groundId, defaultBand = "open", defaultOvers = 20
                 <ul data-testid="venue-par-innings" style={{ listStyle: "none", padding: 0, margin: `${T.space.xs} 0 0`, display: "grid", gap: "4px" }}>
                   {v.innings.map((/** @type {any} */ i) => (
                     <li key={i.matchId} style={{ ...small(), color: T.content.primary }}>
-                      {i.date} · {i.home} v {i.away} · {i.runs}{i.fromBook ? " (scorebook)" : ""}
+                      {humanDay(i.date)} · {i.home} v {i.away} · {i.runs}{i.fromBook ? " (scorebook)" : ""}
                     </li>
                   ))}
                 </ul>

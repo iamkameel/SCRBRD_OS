@@ -1,7 +1,7 @@
 import { Suspense, lazy, useState, useEffect } from "react";
 import { ROLES } from "../design/roles.js";
 import { D, T, inkOn, px, textOn, themed } from "../design/tokens.js";
-import { atLeast, bookNote, fitnessColor, humanDate, humanDob, stat } from "../lib/format.js";
+import { atLeast, bookNote, fitnessColor, humanDate, humanDob, stat, humanDay } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { can, filterRecord, holdsCapability } from "../rbac/index.js";
 import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
@@ -160,7 +160,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
             <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
               {p.born&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
                 <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Born</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginTop:"2px"}}>{p.live?humanDob(p.born):p.born}</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginTop:"2px"}}>{humanDob(p.born)}</div>
               </div>}
               {p.height&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
                 <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Height</div>
@@ -415,7 +415,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                       {p.seasonForm.map((s,i)=>(
                         <tr key={i} style={{borderTop:`1px solid ${D.border}`}}>
                           <td style={{padding:"9px 12px",fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{s.opp}</td>
-                          <td style={{padding:"9px 12px",fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{s.date}</td>
+                          <td style={{padding:"9px 12px",fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{humanDay(s.date)}</td>
                           <td style={{padding:"9px 12px",textAlign:"center"}}>
                             {s.runs!=null?<span style={{fontFamily:D.mono,fontSize:"13px",fontWeight:700,color:D.textPrimary}}>{s.runs}</span>:<span style={{color:D.textMuted,fontSize:"12px"}}>—</span>}
                           </td>

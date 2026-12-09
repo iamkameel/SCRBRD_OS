@@ -34,7 +34,7 @@ import { SRC_ENTERED, SRC_RECORD, SRC_RESULTS, WINDOW_ALL, ballsFacedBasis, seas
 import { basisWords } from "../lib/standings.js";
 import { signedIn } from "../lib/api.js";
 import { cardOf } from "../lib/matchCards.js";
-import { sidesOf } from "../lib/matchCentre.js";
+import { sidesOf, sidesLine } from "../lib/matchCentre.js";
 import { humanDateTime } from "../lib/format.js";
 import { MIN_BALLS_FACED } from "@scrbrd/scoring";
 
@@ -122,7 +122,7 @@ function LeagueView({ role, homeBar = null }) {
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doneKey]);
-  const sideNames = (m) => live ? `${sidesOf(m).home.full} vs ${sidesOf(m).away.full}` : `${m.homeTeam} vs ${m.awayTeam}`;
+  const sideNames = (m) => sidesLine(m);
   const resultOf = (m) => (live ? resultsSaid[m.id] ?? null : m.result ?? null);
 
   // Top performers from squad: the demonstration's own school; in a live
@@ -178,7 +178,7 @@ function LeagueView({ role, homeBar = null }) {
   return (
     <div className="os-page">
       <SectionHeader title="League Management" sub={ranks ? "Standings · Fixtures · Results · Top Performers" : "Standings · Fixtures · Results"} color={D.amber}
-        actions={fixtureSchools.length>0&&<Btn size="sm" onClick={()=>setAddFixture(true)}>+ Add Fixture</Btn>}/>
+        actions={fixtureSchools.length>0&&<Btn size="sm" onClick={()=>setAddFixture(true)}>Add a fixture</Btn>}/>
       {homeBar}
 
       {/* Competition selector */}
@@ -332,7 +332,7 @@ function LeagueView({ role, homeBar = null }) {
                   <Card key={m.id} sx={{padding:"14px 16px"}}>
                     <div style={{display:"flex",gap:"16px",alignItems:"center",flexWrap:"wrap"}}>
                       <div style={{flex:1}}>
-                        <div style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary,marginBottom:"3px"}}>{live ? sidesOf(m).home.full : m.homeTeam} <span style={{color:D.textMuted,fontSize:"12px",fontWeight:400}}>vs</span> {live ? sidesOf(m).away.full : m.awayTeam}</div>
+                        <div style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary,marginBottom:"3px"}}>{live ? sidesOf(m).home.full : m.homeTeam} <span style={{color:D.textMuted,fontSize:"12px",fontWeight:400}}>v</span> {live ? sidesOf(m).away.full : m.awayTeam}</div>
                         <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}><Icon name="calendar"/> {live ? humanDateTime(m.date, m.time) : m.date}{m.venue ? <> · <Icon name="map-pin"/> {m.venue}</> : null}</div>
                       </div>
                       {w&&<WeatherChip w={w} status={m.status} compact/>}
@@ -363,7 +363,7 @@ function LeagueView({ role, homeBar = null }) {
                     {m.scorecard&&(
                       <div style={{display:"flex",gap:"8px",fontFamily:D.mono,fontSize:"12px"}}>
                         <span style={{color:D.emerald}}>{m.scorecard.home.score} ({m.scorecard.home.overs})</span>
-                        <span style={{color:D.textMuted}}>vs</span>
+                        <span style={{color:D.textMuted}}>v</span>
                         {m.scorecard.away&&<span style={{color:D.textSecondary}}>{m.scorecard.away.score} ({m.scorecard.away.overs})</span>}
                       </div>
                     )}

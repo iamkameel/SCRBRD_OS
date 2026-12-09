@@ -12,6 +12,8 @@ import { GroundOffers } from "./groundoffers.jsx";
 import { VenueParCard } from "./venuePar.jsx";   // SCRBRD-130 R3
 import { AddGroundButton, AddGroundForm } from "./addground.jsx";
 import { HomeBar } from "../shell/HomeBar.jsx";   // GA-I30
+import { sidesOf } from "../lib/matchCentre.js";
+import { humanDay } from "../lib/format.js";
 
 // The cracks on a strip's drawing are decoration, fixed by the strip's number:
 // the same strip draws the same cracks every time. They used to be
@@ -152,7 +154,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
   return (
     <div className="os-page">
       <SectionHeader title="Fields & Pitch Profiles" sub="Ground management, pitch preparation and surface data" color={D.teal}
-        actions={<>{addControl}{canEdit&&<Btn size="sm" data-testid="open-pitch-report" onClick={()=>setReportOpen(true)}>+ Pitch Report</Btn>}</>}/>
+        actions={<>{addControl}{canEdit&&<Btn size="sm" data-testid="open-pitch-report" onClick={()=>setReportOpen(true)}>Report the pitch</Btn>}</>}/>
       <HomeBar home="fields" role={role} onNav={onNav}/>
       {addressRefused&&(
         <Card sx={{padding:"14px 16px",marginBottom:"16px"}} data-testid="address-refused">
@@ -482,7 +484,7 @@ function PitchReportModal({ ground, fixtures, role, onClose, said = null, onRetr
       ) : (
         <div style={{display:"flex",flexDirection:"column",gap:"2px"}}>
           <Select label="Fixture" value={matchId} onChange={setMatchId} data-testid="pitch-report-fixture"
-            options={fixtures.map((m) => ({ value: m.id, label: `${m.awayTeam ?? "TBC"} — ${m.date ?? "no date"}` }))}/>
+            options={fixtures.map((m) => ({ value: m.id, label: `${m.awayTeam || m.awayLabel ? sidesOf(m).away.full : "TBC"} — ${m.date ? humanDay(m.date) : "no date"}` }))}/>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 12px"}}>
             {Object.entries(PITCH_FIELDS).map(([k, { label, values }]) => (
               <Select key={k} label={label} value={form[k] ?? ""} onChange={set(k)} data-testid={`pitch-report-${k}`}

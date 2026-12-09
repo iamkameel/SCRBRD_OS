@@ -25,7 +25,7 @@ export function Schools({ email }) {
       <div style={{ maxWidth: "640px" }}>
         <p style={p}>{PILOT}</p>
         <p style={{ ...p, margin: `${T.space.md} 0 ${T.space.xl}` }}>{PROMISE}</p>
-        {href && <LinkButton solid href={href} testId="home-schools-mail">Write to us</LinkButton>}
+        {href && <LinkButton href={href} testId="home-schools-mail">Write to us</LinkButton>}
       </div>
     </Section>
   );

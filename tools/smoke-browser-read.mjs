@@ -934,7 +934,7 @@ try {
   group("A coach records an assessment from the screen");
   {
     const p = coach.page;
-    await p.locator("button", { hasText: /Run Assessment/ }).first().click();
+    await p.locator("button", { hasText: /Run an assessment/ }).first().click();
     await p.waitForTimeout(600);
     const form = await text(p);
     ok("the assessment form opens", /Assessment —/.test(form));
@@ -969,7 +969,7 @@ try {
   group("A coach writes a development note from the screen");
   {
     const p = coach.page;
-    await p.locator("button", { hasText: /^\+ Note$/ }).first().click();
+    await p.locator("button", { hasText: /^Add a note$/ }).first().click();
     await p.waitForTimeout(600);
     ok("the note composer opens", /Development note —/.test(await text(p)));
     ok("...and says who will be able to read it",
@@ -1346,7 +1346,7 @@ try {
     await (await destLocator(c.page, "training")).click({ timeout: 6000 }); await afterReads(c.page, 1500);
     ok("the drills tab opens", await click(c.page, /^drills$/i, 4000));
     await afterReads(c.page, 1200);
-    ok("the coach is offered a drill of his own", await click(c.page, /\+ Drill/, 4000));
+    ok("the coach is offered a drill of his own", await click(c.page, /Add a drill/, 4000));
     await c.page.waitForTimeout(600);
     const form = c.page.locator('[data-testid="add-drill"]');
     ok("...and the form is drawn", await form.count() === 1);
@@ -1578,7 +1578,7 @@ try {
     await signIn(c.page, /Director of Sport/);
     await (await destLocator(c.page, "competitions")).click({ timeout: 6000 }); await c.page.waitForTimeout(800);
     await c.page.locator('[data-testid="home-competitions-section-leagues"]').click({ timeout: 6000 }); await afterReads(c.page, 1500);
-    ok("the form opens", await click(c.page, /\+ Add Fixture/, 4000));
+    ok("the form opens", await click(c.page, /Add a fixture/, 4000));
     await c.page.waitForTimeout(500);
     const preview = c.page.locator('[data-testid="fixture-preview"]');
     ok("the preview is drawn before anything is filled in", await preview.count() === 1);
@@ -1933,8 +1933,8 @@ try {
     const tid = (id) => c.page.locator(`[data-testid="${id}"]`);
     await tid("nav-squad").click({ timeout: 6000 }); await afterReads(c.page, 1000);
     ok("she is offered the button — she holds player.profile.manage",
-       await c.page.locator("button", { hasText: "+ Add Player" }).count() === 1);
-    await c.page.locator("button", { hasText: "+ Add Player" }).click({ timeout: 4000 });
+       await c.page.locator("button", { hasText: "Add a player" }).count() === 1);
+    await c.page.locator("button", { hasText: "Add a player" }).click({ timeout: 4000 });
     await c.page.waitForTimeout(400);
     const modal = c.page.locator('[data-testid="modal-backdrop"]');
     ok("the modal opens", await modal.isVisible());
@@ -1967,7 +1967,7 @@ try {
     await c.page.waitForTimeout(300);
     ok("too old for the selected band is named, not silently accepted",
        await tid("age-eligibility-note").isVisible());
-    const addBtn = c.page.locator("button", { hasText: /^Add Player$/ }).last();
+    const addBtn = c.page.locator("button", { hasText: /^Add a player$/ }).last();
     ok("...but the form is not blocked by it — the office may still enter him", await addBtn.isEnabled());
 
     // Squad No 2 is T Bekker's, on the 1XI seed carries.
@@ -2630,14 +2630,14 @@ try {
     await signIn(d.page, /Director of Sport/);
     await d.page.locator('[data-testid="nav-matches"]').first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(d.page, 1200);
-    ok("the director of sport is offered Schedule Match", (await d.page.locator("button", { hasText: /Schedule Match/ }).count()) === 1);
+    ok("the director of sport is offered Arrange a fixture", (await d.page.locator("button", { hasText: /Arrange a fixture/ }).count()) === 1);
     ok("no console errors (director)", d.errors.length === 0, d.errors.join(" | "));
     await d.ctx.close();
     const c = await open();
     await signIn(c.page, /Head Coach/);
     await c.page.locator('[data-testid="nav-matches"]').first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(c.page, 1200);
-    ok("a coach, who holds no fixture.create, is not", (await c.page.locator("button", { hasText: /Schedule Match/ }).count()) === 0);
+    ok("a coach, who holds no fixture.create, is not", (await c.page.locator("button", { hasText: /Arrange a fixture/ }).count()) === 0);
 
     // ── SCRBRD-037. The duty roster, and the empty case especially ──
     //

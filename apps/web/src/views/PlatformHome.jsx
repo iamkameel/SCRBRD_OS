@@ -55,7 +55,7 @@ function Go({ children, onClick, testid }) {
       style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "6px 16px", minHeight: "44px", boxSizing: "border-box",
         borderRadius: D.pill, border: `1px solid ${D.border}`, background: "transparent", cursor: "pointer",
         fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.indigoText }}>
-      {children} <span aria-hidden="true">→</span>
+      {children}
     </button>
   );
 }

@@ -21,6 +21,7 @@
  * the visitor cannot book a bus to a fixture another school hosts; it is
  * refused as not_permitted. Such a fixture is named, plainly, and not offered.
  */
+import { humanWhen } from "./format.js";
 
 /** @type {readonly { value: string, label: string }[]} */
 export const VEHICLE_KINDS = Object.freeze([
@@ -117,7 +118,7 @@ export function tripBody(f) {
 export function fixtureLine(m) {
   const home = m.homeLabel || m.homeTeam || "Home";
   const away = m.awayLabel || m.awayTeam || "an opponent to be named";
-  return `${home} v ${away}${m.date ? ` · ${m.date}${m.time ? ` ${m.time}` : ""}` : ""}`;
+  return `${home} v ${away}${m.date ? ` · ${humanWhen(m.date, m.time)}` : ""}`;
 }
 
 /**

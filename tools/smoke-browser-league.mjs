@@ -6,7 +6,7 @@
  * this walks the screens a league administrator, two schools and a ground
  * owner use.
  *
- *   A  THE LEAGUE ADMINISTRATOR'S WIZARD. Competitions → "+ New Competition":
+ *   A  THE LEAGUE ADMINISTRATOR'S WIZARD. Competitions → "Start a competition":
  *      step 1 makes the league; step 2 invites four teams (two each at Hilton
  *      and Westville) and says, in words, that the organiser cannot accept for
  *      a school; step 3 starts the conditions from the Laws and the platform's
@@ -19,7 +19,7 @@
  *      "Invitations to leagues"; Westville's administrator accepts one and
  *      declines the other (after an in-page question). The organiser's wizard
  *      then reads 3 accepted, 1 declined. A director of sport is offered no
- *      "+ New Competition".
+ *      "Start a competition".
  *   C  GROUND OWNERS. Hilton's director of sport offers three slots at the
  *      Oval (Fields → Fixture slots), closes it for a spell, and names its
  *      ends; Westville's offer is made by the API (the same routes).
@@ -235,7 +235,7 @@ try {
   const org = await open();
   ok("the league administrator signs in", await signIn(org.page, "league@example.invalid"));
   ok("Competitions opens", await nav(org.page, /^Competitions\d*$/));
-  ok("\"+ New Competition\" is offered to a holder of competition.manage", await has(org.page, "new-competition"));
+  ok("\"Start a competition\" is offered to a holder of competition.manage", await has(org.page, "new-competition"));
   await tap(org.page, "new-competition");
   ok("the wizard opens at step 1 of 4", await has(org.page, "lw-root") && /Step 1 of 4: The league/.test(await said(org.page, "lw-root")), await said(org.page, "lw-heading"));
   const steps = await org.page.locator('[data-testid="lw-steps"] li').count();
@@ -283,7 +283,7 @@ try {
   const hil = await open();
   ok("Hilton's director of sport signs in", await signIn(hil.page, "sarah@example.invalid"));
   ok("Competitions opens", await nav(hil.page, /^Competitions\d*$/));
-  ok("...without \"+ New Competition\" (no competition.manage)", !(await has(hil.page, "new-competition")));
+  ok("...without \"Start a competition\" (no competition.manage)", !(await has(hil.page, "new-competition")));
   ok("\"Invitations to leagues\" shows the two Hilton sides, and only those",
      (await tid(hil.page, "invitation").count()) === 2 && (await hil.page.locator('[data-testid="invitation"]', { hasText: /Westville/ }).count()) === 0, await said(hil.page, "invitations"));
   ok("...each naming the league", /Walk Schools League/.test(await said(hil.page, "invitation")));
@@ -692,7 +692,7 @@ try {
   await ph.page.setViewportSize({ width: 390, height: 844 });
   await afterReads(ph.page, 1200);
   const hasNew = await has(ph.page, "new-competition");
-  ok("\"+ New Competition\" is reachable at 390 wide", hasNew);
+  ok("\"Start a competition\" is reachable at 390 wide", hasNew);
   if (hasNew) {
     await tap(ph.page, "new-competition");
     const f1 = await floors(ph.page, "lw-root");
