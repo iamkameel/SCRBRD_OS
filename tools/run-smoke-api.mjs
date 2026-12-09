@@ -704,6 +704,14 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // everywhere (Settings → Me). The rows each writes, the refusal and the
   // failure in words with the form kept, who is not offered it, 12px and 44px.
   "browser-solo",
+  // Re-dating, slice 3 (db/190; REDATING.md §5): the office's correction sheet
+  // says what the save will do before it is saved, worked out by the database,
+  // and the save does it; "His limits follow the corrected date"; his own
+  // guardian at the office reads that another person corrects it; his mother's
+  // card and his Me read the day of the correction, never the dates; a boy
+  // whose sign-in it closed reads that it waits for a parent's yes; 12px,
+  // 44px, 1366 and 390, both themes.
+  "browser-redating",
   // GA-I09–I11 slice A1: the match-day queue on the "To resolve" screen —
   // the director's grouped counts with owner, clock and door, the office
   // list, the lifts on a tap, a coach of two sides, a failed read said as a
