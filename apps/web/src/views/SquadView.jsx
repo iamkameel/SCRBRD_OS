@@ -19,7 +19,7 @@ import { sideSchool } from "../lib/sideSeason.js";
 import { holdsCapability } from "../rbac/index.js";
 import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
-import { rowExtras, seesStatusTier } from "../lib/squadAnswers.js";
+import { roleWords, rowExtras, seesStatusTier } from "../lib/squadAnswers.js";
 import { heldTeams, holdsAsHeld } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
@@ -461,10 +461,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
       </div>
       {addModal&&(
         <Modal title="Add a player" width="600px" onClose={()=>{setAddModal(false);setNpSaid("");}}>
-          {/* A live preview, in the exact card the roster grid draws — not a
-              mock-up of one. The same Avatar/Badge/mono-line markup as the
-              grid above, fed straight from the form state, so what a coach
-              sees while typing is what he will see the moment he saves. */}
+          {/* A live preview of his row: his name, his side and age band, and
+              his role in the words his row will use (slice 20), fed straight
+              from the form state, so what the office sees while typing is
+              what the list will say the moment it saves. */}
           <div data-testid="add-player-preview" style={{display:"flex",alignItems:"center",gap:"12px",padding:"12px",marginBottom:"18px",
             background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
             <Avatar name={np.fullName||"?"} size={44} color={roleColor(np.playingRole)}/>
@@ -472,14 +472,14 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
               <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
                 {np.fullName.trim()||"His name, as it will appear"}
               </div>
-              <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>
+              <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginTop:"2px"}}>
                 {teamLabel(npTeam)}
                 {npAge!=null&&` · ${npAge}y (${npBand})`}
-                {np.battingStyle&&` · ${np.battingStyle}HB`}
-                {showBowling&&np.bowlingArm&&np.bowlingStyle&&` · ${np.bowlingArm==="L"?"LA":"RA"}${np.bowlingStyle}`}
+                {/* His role in words, as his row will say it (slice 20). */}
+                {` · ${roleWords({ role: np.playingRole, batHand: np.battingStyle,
+                  bowlArm: showBowling ? np.bowlingArm : null, bowlStyle: showBowling ? np.bowlingStyle : null }) ?? np.playingRole}`}
               </div>
             </div>
-            <Badge color={D.textMuted}>{np.playingRole}</Badge>
           </div>
 
           {addSchools.length>1&&<Select label="School" value={np.schoolId||""} onChange={(v)=>setNp(n=>({...n,schoolId:v}))}

@@ -262,7 +262,7 @@ try {
   await tid(dir.page, "squad-team-1XI").click();
   await dir.page.waitForTimeout(400);
   const pick = async (page, id) => {
-    const c = tid(page, `squad-card-${id}`);
+    const c = tid(page, `squad-open-${id}`);
     try { await c.click({ timeout: 5000 }); } catch { return false; }
     await page.waitForTimeout(600);
     return true;
@@ -327,7 +327,7 @@ try {
     await tid(dir.page, "squad-team-1XI").click();
     await dir.page.waitForTimeout(600);
     const opened = await pick(dir.page, boy.id);
-    ok("the office opens his panel", opened, opened ? "" : await where(dir.page, `squad-card-${boy.id}`));
+    ok("the office opens his panel", opened, opened ? "" : await where(dir.page, `squad-row-${boy.id}`));
     await tid(dir.page, "player-edit-profile").click();
     await dir.page.waitForTimeout(800);
     await tid(dir.page, "edit-leave-open").click();
@@ -371,7 +371,7 @@ try {
   const sq = await go(coach.page, "squad");
   ok("Squad opens (coach)", sq, sq ? "" : await where(coach.page, "nav-squad"));
   const pk = sq && await pick(coach.page, PILLAY);
-  ok("he opens a player's panel", pk, pk ? "" : await where(coach.page, `squad-card-${PILLAY}`));
+  ok("he opens a player's panel", pk, pk ? "" : await where(coach.page, `squad-row-${PILLAY}`));
   ok("the coach is offered Set Availability and not Edit Profile",
      await tid(coach.page, "player-set-availability").count() === 1 && await tid(coach.page, "player-edit-profile").count() === 0);
   ok("...and no Log Injury", !/Log Injury/.test(await main(coach.page)));
@@ -381,7 +381,7 @@ try {
   const demo = await openDemo("directorofsport"); all.push(demo);
   ok("the demonstration says it is one", await tid(demo.page, "demo-banner").count() === 1);
   ok("Squad opens (demo)", await go(demo.page, "squad"));
-  const firstCard = demo.page.locator('[data-testid^="squad-card-"]').first();
+  const firstCard = demo.page.locator('[data-testid^="squad-open-"]').first();
   await firstCard.click({ timeout: 5000 }).catch(() => {});
   await demo.page.waitForTimeout(600);
   ok("a player's panel opens", /SEASON STATS/.test(await main(demo.page)));

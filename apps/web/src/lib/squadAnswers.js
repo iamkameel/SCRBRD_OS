@@ -218,13 +218,14 @@ export const seesStatusTier = (role) => !SUBJECT_SCOPED_ROLES.includes(role) && 
  * What a boy's row carries about his health and his load, for this reader: the
  * injured line only where `statusTier` (seesStatusTier), the load mark only
  * where `loadOn` (lib/loadChip.js mayReadLoad); otherwise neither, whatever
- * the maps hold. One injured line stands in place of the mark (one status
- * line, never two). The figure, by figureOf().
+ * the maps hold. The injured line stands in place of the answer keys (§5);
+ * the mark, a pace bowler's chip or slice 19's restricted line, stays in the
+ * chip's place. The figure, by figureOf().
  * @param {{id: string} & Record<string, any>} p
  * @param {{statusTier: boolean, loadOn: boolean, mark?: any, injured?: Map<string, string> | null, careerFailed?: boolean}} o
  *   mark: his mark already looked up (slice 19's sideLoadMarks, worded)
  */
 export function rowExtras(p, { statusTier, loadOn, mark = null, injured = null, careerFailed = false }) {
   const line = statusTier ? injured?.get(p.id) ?? null : null;
-  return { injured: line, mark: loadOn && !line ? mark ?? null : null, figure: figureOf(p, { careerFailed }) };
+  return { injured: line, mark: loadOn ? mark ?? null : null, figure: figureOf(p, { careerFailed }) };
 }

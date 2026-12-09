@@ -129,8 +129,8 @@ function Lead({ match, upcoming, onPickFixture, fx, team, mayPick, onPickSide })
 /**
  * One boy's row: his name with (c) or (vc), his role in words, one figure,
  * his answer for the fixture and the keys to give it; for a pace bowler his
- * load chip (slice 19). An injured boy's status line stands in place of the
- * keys and the chip, never the injury (slice 9, call 3). The name opens his
+ * load chip (slice 19), or the restricted line in its place. An injured boy's
+ * status line stands in place of the keys, never the injury (slice 9, call 3). The name opens his
  * panel, below the row.
  */
 function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, said, onAnswer, open, onOpen, panel }) {
@@ -153,9 +153,7 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
         {st && <span data-testid={`availability-state-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, flex: "0 1 auto", textAlign: "right" }}>{st.label}</span>}
         <Icon name="chevron-down" style={{ transform: open ? "none" : "rotate(-90deg)", color: T.content.tertiary, flexShrink: 0, marginTop: "4px" }}/>
       </button>
-      {injured
-        ? <p data-testid={`squad-injured-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, margin: 0 }}>{injured}</p>
-        : mark && <div>{mark.restricted
+      {mark && <div>{mark.restricted
           ? <span data-testid={`squad-load-status-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary }}>{mark.text}</span>
           : <LoadChip chip={mark.chip} testid={`squad-load-${id}`}/>}</div>}
       {answer?.needsReconfirming && answer.wasLine && (
@@ -164,7 +162,9 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
       {answer?.status && !answer.needsReconfirming && answer.declaredByName && (
         <p style={quiet()}>{answer.selfDeclared ? "Said by him" : `Said by ${answer.declaredByName}`}</p>
       )}
-      {fixture && keys && !injured && <AnswerKeys id={id} answer={answer} onAnswer={onAnswer} disabled={keys === "off"}/>}
+      {injured
+        ? <p data-testid={`squad-injured-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, margin: 0 }}>{injured}</p>
+        : fixture && keys && <AnswerKeys id={id} answer={answer} onAnswer={onAnswer} disabled={keys === "off"}/>}
       {said && (
         <p role={said.ok ? "status" : "alert"} data-testid={`availability-saved-${id}`}
           style={{ ...quiet(), color: said.ok ? T.content.secondary : T.semantic.criticalText }}>{said.text}</p>

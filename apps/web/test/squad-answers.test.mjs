@@ -172,7 +172,7 @@ group("A pupil's and a parent's Squad, rendered: no fitness, no load, no injury 
     const statusTier = seesStatusTier(role);
     const loadOn = mayReadLoad(assignments, HIL, "U15A");
     const rowProps = (p, answer, g) => ({ player: p, answer, group: g, open: false, onOpen: () => {}, panel: null,
-      ...rowExtras(p, { statusTier, loadOn, mark: { restricted: false, chip }, injured }) });
+      ...rowExtras(p, { statusTier, loadOn, mark: p.id === "p-bekker" ? { restricted: false, chip } : null, injured }) });
     return renderToStaticMarkup(h(SideWithoutFixture, { players: boys, rowProps, addButton: null }));
   };
   const views = {
@@ -186,7 +186,7 @@ group("A pupil's and a parent's Squad, rendered: no fitness, no load, no injury 
     ok(`${who}: no injury line, and no fitness`, !/squad-injured-|Injured/.test(html) && !/>(fit|injured|modified)</i.test(html));
   }
   const coach = render("coach", [{ role: "coach", school: HIL, team: "U15A" }]);
-  ok("the side's coach, the control: the chip on the bowler, the injured line on the injured boy in place of a chip",
+  ok("the side's coach, the control: the chip on the bowler, the injured line on the injured boy",
     /data-testid="squad-load-p-bekker"/.test(coach) && /data-testid="squad-injured-p-cele"/.test(coach) && !/squad-load-p-cele/.test(coach) && /Injured · back Fri 4 Dec/.test(coach));
   ok("no keys with no fixture, and no figure invented: 'No innings yet this season'", !/availability-set-/.test(coach) && /No innings yet this season/.test(coach));
   ok("with no fixture: 'No fixture arranged yet'", /No fixture arranged yet/.test(coach));

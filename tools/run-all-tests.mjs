@@ -38,7 +38,7 @@ const SUITES = [
   // Figures in the reader's voice (redesign slice 18): lib/figureWords.js.
   ["figure-words","apps/web/test/figureWords.test.mjs"],
   // Squad: answers first (redesign slice 20): the groups, the lead's counts, the chase held to the queue's S7.
-  ["squad-answers","apps/web/test/squad-answers.test.mjs"],
+  ["squad-answers","apps/web/test/squad-answers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
   ["dob",      "packages/policy/test/date-of-birth.test.mjs"],
