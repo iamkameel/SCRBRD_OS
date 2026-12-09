@@ -308,12 +308,12 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
             <Icon name="triangle-alert" style={{ color: T.semantic.criticalText }}/> Needs you first
           </h2>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, ...stack() }}>
-            {p0.map((x) => (
+            {p0.map((x, i) => (
               <li key={x.key} data-testid={`p0-${x.kind}-${x.matchId}`} data-kind={x.kind} style={stack(T.space.xs)}>
                 <p style={{ ...T.role.body, color: T.content.primary, fontWeight: 700, margin: 0, overflowWrap: "anywhere" }}>{x.label}</p>
                 <p style={{ ...line(), color: T.content.primary, overflowWrap: "anywhere" }}>{x.title}</p>
                 <p style={line()}>{x.note}</p>
-                <Act testId={`p0-${x.kind}-${x.matchId}-open`} label={`${x.kind === "queue" ? "Resume scoring" : "Open the pad"}: ${x.title}`}
+                <Act tone={i === 0 ? "primary" : "secondary"} testId={`p0-${x.kind}-${x.matchId}-open`} label={`${x.kind === "queue" ? "Resume scoring" : "Open the pad"}: ${x.title}`}
                   onClick={() => openItem(x.item)}>{x.kind === "queue" ? "Resume scoring" : "Open the pad"}</Act>
               </li>
             ))}
@@ -345,7 +345,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                     <div key={`live-${m.id}`} data-testid={`now-live-${m.id}`} data-state={state}>
                       <MatchCard size="card" match={m} fold={foldOf(m)} now={now} statusTestid={`now-live-${m.id}-sentence`}
                         line={held ?? (w?.label ? `${w.label}${w.note ? `. ${w.note}` : ""}` : null)} lineTestid={`now-live-${m.id}-state`}
-                        action={act}/>
+                        action={act} actionPrimary={false}/>
                     </div>
                   );
                 })}
@@ -376,7 +376,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                         // A fixture of his side's (slice 1): the match card at its board size, the board under both sides,
                         // the sentence, what is still to send, and one button.
                         <MatchCard size="board" match={it.match} fold={foldOf(it.match)} now={now} board={shown} line={pending} lineTestid={`resume-${it.matchId}-pending`}
-                          action={it.openable ? resumeAct : null}>{!it.openable && closed}</MatchCard>
+                          action={it.openable ? resumeAct : null} actionPrimary={false}>{!it.openable && closed}</MatchCard>
                       ) : (
                         // A Pilot or Practice Match is this phone's own sandbox, not a fixture: it has no status to say
                         // "Live" from (db/165), so it keeps its title and its label over the board.
@@ -387,7 +387,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                           </div>
                           {shown}
                           <p style={line()} data-testid={`resume-${it.matchId}-pending`}>{pending}</p>
-                          {it.openable ? <Act testId={resumeAct.testid} label={resumeAct.aria} onClick={resumeAct.onClick}>Resume scoring</Act> : closed}
+                          {it.openable ? <Act tone="secondary" testId={resumeAct.testid} label={resumeAct.aria} onClick={resumeAct.onClick}>Resume scoring</Act> : closed}
                         </>
                       )}
                     </div>
@@ -401,7 +401,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
         <BentoCard level="b" title="Start a match" data-testid="scorer-start" data-state={start.state}>
           <div style={stack()}>
             <p style={line()} data-testid="scorer-start-note">{start.note}</p>
-            <Act testId="scorer-start-pilot" label={start.action} onClick={() => onOpenPad && onOpenPad({ start: "pilot" })}>{start.action}</Act>
+            <Act tone="secondary" testId="scorer-start-pilot" label={start.action} onClick={() => onOpenPad && onOpenPad({ start: "pilot" })}>{start.action}</Act>
             <Act tone="secondary" testId="resume-practice-open" label="Open the pad's start screen" onClick={() => open(null)}>Open the pad</Act>
           </div>
         </BentoCard>
@@ -475,7 +475,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                             </span>
                           ) : <span style={{ ...T.role.label, color: T.content.tertiary }}>Your side's fixture</span>}
                           line={<span style={{ color: T.content.primary, fontWeight: 600 }}>{held ? `Live · ${held}` : w.label}</span>} lineTestid={`fixture-${m.id}-state`}
-                          action={act}>
+                          action={act} actionPrimary={false}>
                           {a?.paused && (
                             <p data-testid={`fixture-${m.id}-paused`} style={{ ...line(), color: T.semantic.warningText }}>
                               The school office has paused your appointment to this match. They can tell you more.

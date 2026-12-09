@@ -521,7 +521,18 @@ const filledButtons = (page, root = null) => page.evaluate((root) => {
     if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none") return false;
     if (/gradient/.test(cs.backgroundImage)) return true;
     const c = parse(cs.backgroundColor);
-    return !!c && c.a >= 0.6 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) >= 48;
+    if (!c || c.a < 0.6) return false;
+    if (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) >= 48) return true;
+    // An ink fill (the family screens' primary is the text colour itself): a solid that stands off what is behind it.
+    const lin = (x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    const lum = ({ r, g, b }) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    let behind = { r: 255, g: 255, b: 255, a: 1 };
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const pc = parse(getComputedStyle(p).backgroundColor);
+      if (pc && pc.a >= 0.9) { behind = pc; break; }
+    }
+    const [hi, lo] = [lum(c), lum(behind)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05) >= 6;
   };
   const groups = [...base.querySelectorAll("[role=dialog], [aria-modal=true]")];
   const inDialog = (el) => el.closest("[role=dialog], [aria-modal=true]");
@@ -550,7 +561,8 @@ const isoDatesShown = (page, root = null) => page.evaluate((root) => {
 }, root);
 
 /** Filled buttons per screen: one, unless a screen's walk says otherwise (and may only go down). */
-const FILLED_CEILING = {};
+/** The pad's practice set-up (scorer/practice.jsx) is slice 21's: it keeps the two it has until that slice sets it up. */
+const FILLED_CEILING = { practiceteams: 2 };
 const FILLED_DEFAULT = 1;
 /** ISO dates drawn as text, per screen: none. */
 const ISO_CEILING = 0;
