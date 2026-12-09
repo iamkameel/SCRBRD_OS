@@ -23610,8 +23610,9 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- Every notice written to a person by name with no subject child, scanned:
 -- how many, the titles seen (digits folded to #, so a count or a date is
--- one title), and every word in one that names a boy, with the notice's
--- kind and title. The owner's: it reads every notice.
+-- one title), and every word in one that names a boy the seed or a walk
+-- wrote, with the notice's kind and title and how many notices. The
+-- owner's: it reads every notice.
 CREATE OR REPLACE FUNCTION _v189_named_scan() RETURNS jsonb AS $$
 BEGIN
   RETURN jsonb_build_object(
@@ -23623,14 +23624,12 @@ BEGIN
                   FROM notification n CROSS JOIN LATERAL _v189_notice_hits(n.id) h
                   JOIN player p ON p.id = h.player_id
                  WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL
-                   -- A boy this file made carries a digit in his name
-                   -- (Rohan Pillay V187school); the pieces the scan splits
-                   -- from that word (school) are its tag, not a name. His
-                   -- full name, known-as and surname still count.
-                   AND (lower(h.word) IN (lower(btrim(p.full_name)), lower(btrim(coalesce(p.known_as, ''))),
-                                          lower(btrim(coalesce(p.surname, ''))))
-                        OR NOT EXISTS (SELECT 1 FROM regexp_split_to_table(p.full_name, '\s+') x
-                                        WHERE x ~ '[0-9]' AND position(lower(h.word) IN lower(x)) > 0))
+                   -- The boys the seed (and any walk run on this
+                   -- database) wrote: real-shaped names. The boys this file
+                   -- makes, inside its one transaction, are named for their
+                   -- sections from ordinary words (Verify, Match, Scorer,
+                   -- Westville), which every fixed sentence would "name".
+                   AND p.created_at < now()
                  GROUP BY n.kind, n.title, h.word) y));
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -59767,7 +59766,9 @@ $m130$;
   -- subject_person_id, which puts it behind the terms gate and the reach.
   -- Every notice of that shape the seed and the sections above wrote is put
   -- through the public news scan's own name test (news_public_hits(),
-  -- db/118, made into _v189_notice_hits() from its definition). Labels:
+  -- db/118, made into _v189_notice_hits() from its definition), against the
+  -- boys the seed (and any walk run on this database) wrote: the boys this
+  -- file makes are named for their sections from ordinary words. Labels:
   --   (scan)   no word in any of them names a boy
   --   (cover)  not vacuous: the writers of that shape the sections above
   --            reach each wrote one (the titles below)
