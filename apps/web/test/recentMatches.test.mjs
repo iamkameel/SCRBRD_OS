@@ -113,6 +113,16 @@ group("Never an id where a name goes: a boy the log's squad did not name is his 
   ok("...and a named boy keeps his name", named.boys.every((b) => !/^(Batter|Bowler) \d+$/.test(b.name)), named.boys.map((b) => b.name));
 }
 
+group("A retirement on the coach's card: its reason as the scorecard recorded it, else 'retired' (Kameel, 9 Dec)");
+{
+  const line = { id: "m", date: null, opponent: "X", result: "Won", resultRead: true, ours: "100/2", theirs: "90/9", carded: true, correctedAt: null };
+  const boy = (o) => ({ id: "b", name: "A Batter", runs: 12, balls: 15, innings: 1, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0, status: "retired", ...o });
+  const hurt = lastMatchWords({ line, boys: [boy({ dismissal: "retired hurt" })] }, true).top;
+  ok("'retired hurt' is shown on the coach's card", hurt === "Top score: A Batter 12 off 15, retired hurt", hurt);
+  const bare = lastMatchWords({ line, boys: [boy({ dismissal: null })] }, true).top;
+  ok("...and with no reason recorded it says 'retired', never a guessed reason", bare === "Top score: A Batter 12 off 15, retired", bare);
+}
+
 group("Our boys only (D8): batting from our innings, bowling from theirs");
 {
   const s = matchSummary({ match: M, end: "home", theirName: "Westville 1XI", route: route(), innings: fold() });

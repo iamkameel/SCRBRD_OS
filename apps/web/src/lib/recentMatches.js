@@ -27,8 +27,12 @@
  * is comes from the result read (the server's `side`), and only where it has
  * no answer from the fold's own reading of the innings (ourInnings).
  *
- * Nothing here reads an injury, a wellness flag, a load or a reason (D4, D5):
- * runs, balls, wickets and the result, and no other field.
+ * Nothing here reads an injury, a wellness flag, a load or a reason for an
+ * absence (D4, D5): runs, balls, wickets, how a boy's one innings ended, and the
+ * result, and no other field. A retirement's reason IS shown on this card, as
+ * the scorecard records it ("retired hurt"): Kameel, 9 Dec 2026 (slice 18's
+ * audit: "Yes"). It is the scorecard's own word, never an injury record, and
+ * with no reason recorded the line says "retired", never a guessed reason.
  *
  * PROVISIONAL, LATER (Kameel, 9 Dec 2026, slice 18: "Later, in the list read"). A figure from a result not yet
  * official is not marked "provisional" here yet: the match-cards read does not carry the official state. A later

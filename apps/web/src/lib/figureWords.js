@@ -109,7 +109,8 @@ export function battingLine(b, voice, name = null) {
   if (b.status === "dnb") return `${who} did not bat`;
   const figure = battingFigure(b.runs, b.balls);
   const how = b.status === "out" ? howOutWord(b.dismissal)
-    : b.status === "retired" ? howOutWord(b.dismissal ?? "retired hurt")
+    // A retirement says its reason only where the scorecard recorded one; with none it is "retired", never a guess.
+    : b.status === "retired" ? (String(b.dismissal ?? "").trim() ? howOutWord(b.dismissal) : "retired")
     : "not out";
   return voice === "coach" ? `${who} ${figure}, ${how}` : `${who} made ${figure}, ${how}`;
 }
