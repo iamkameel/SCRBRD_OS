@@ -16182,12 +16182,16 @@ CREATE OR REPLACE FUNCTION _v169_own_rows(p_account uuid) RETURNS text AS $$
     SELECT (SELECT count(*) FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
              WHERE a.person_id = p_account) AS subj,
            (SELECT count(*) FROM notification x WHERE x.kind = 'system' AND x.recipient_id = p_account) AS notes,
+           -- ...as my_notifications shows the same rows (not retracted, not run out).
+           (SELECT count(*) FROM notification x WHERE x.kind = 'system' AND x.recipient_id = p_account
+               AND x.retracted_at IS NULL AND (x.expires_at IS NULL OR x.expires_at > now())) AS mine,
            (SELECT count(*) FROM role_assignment a WHERE a.person_id = p_account) AS ra,
            (SELECT count(*) FROM role_request r WHERE r.person_id = p_account) AS rq,
            (SELECT count(*) FROM school s WHERE EXISTS (SELECT 1 FROM role_assignment a
               WHERE a.person_id = p_account AND a.active AND (a.school_id IS NULL OR a.school_id = s.id))) AS sc)
-  SELECT (subj + notes + ra + rq + sc) || '|'
+  SELECT (subj + mine + notes + ra + rq + sc) || '|'
          || CASE WHEN subj > 0 THEN 'assignment_subject ' || subj || '; ' ELSE '' END
+         || CASE WHEN mine > 0 THEN 'my_notifications ' || mine || '; ' ELSE '' END
          || CASE WHEN notes > 0 THEN 'notification ' || notes || '; ' ELSE '' END
          || CASE WHEN ra > 0 THEN 'role_assignment ' || ra || '; ' ELSE '' END
          || CASE WHEN rq > 0 THEN 'role_request ' || rq || '; ' ELSE '' END
