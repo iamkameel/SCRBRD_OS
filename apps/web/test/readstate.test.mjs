@@ -417,9 +417,11 @@ group("The roster read as one statement, and the screens that were still claimin
   const logi = src("../src/views/LogisticsView.jsx");
   ok("Logistics: the fleet figures are '—' over a read that did not answer, and it says which read", /const fig = \(v\) => \(!signedIn\(\) \|\| fleetAnswered \? v : "—"\)/.test(logi) && /transport-read-state/.test(logi));
   ok("Logistics: a kit register that failed is not 'Sign in to see the kit register'", /kit-read-state/.test(logi) && /signedIn\(\)\|\|live \? "No kit is on the register yet\."/.test(logi));
-  const av = src("../src/views/availability.jsx"), fm = src("../src/views/family/matches.jsx");
-  ok("Availability (coach): 'No one to show for this fixture' is said only of a read that answered, and a failed one has a Retry on the same matchId",
-    /availability-read-state/.test(av) && /readState\(read, \{ what: "the availability answers" \}\)/.test(av) && /useLive\("availability", role, nonce, \{ matchId: match\.id \}\)/.test(av));
+  const av = src("../src/views/availability.jsx"), sp = src("../src/views/squadParts.jsx"), fm = src("../src/views/family/matches.jsx");
+  // Slice 20: the coach's answers are the Squad's lead and rows (views/squadParts.jsx); the read is availability.jsx's.
+  ok("Availability (coach): the lead counts only a read that answered, and a failed one has a Retry on the same matchId",
+    /availability-read-state/.test(sp) && /readState\(fx\.read, \{ what: "the availability answers" \}\)/.test(sp) && /onRetry=\{fx\.retry\}/.test(sp)
+    && /useLive\("availability", role, nonce, \{ matchId \}\)/.test(av) && /retry: \(\) => setNonce/.test(av));
   ok("Matches (parent): the fixture row's chip says 'No answer' only of an availability read that answered", /const answered = \["ok", "empty"\]\.includes\(said\.state\)/.test(fm) && /the answer/.test(fm));
   const fields = src("../src/views/FieldsView.jsx");
   ok("Fields: 'No fixtures are recorded at this ground' is said only of a fixtures read that answered", /pitch-report-read-state/.test(fields) && /useLive\("matches", role, groundsNonce\)/.test(fields));
