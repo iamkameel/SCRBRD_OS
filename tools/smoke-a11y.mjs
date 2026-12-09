@@ -513,7 +513,7 @@ const filledButtons = (page, root = null) => page.evaluate((root) => {
   const base = root ? document.querySelector(root) : document.body;
   if (!base) return { n: 0, names: [] };
   const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
-  const BTN = "button, [role=button], a[role=button]";
+  const BTN = "button, [role=button], a[href], input[type=submit], input[type=button]";
   const STATE = "[aria-pressed], [aria-checked], [aria-selected], [aria-current], [role=tab], [role=radio], [role=switch], [role=checkbox], [role=menuitem], [role=menuitemradio], [role=option]";
   const filled = (el) => {
     if (el.closest("[aria-hidden=true]") || el.matches(STATE) || el.disabled || el.getAttribute("aria-disabled") === "true") return false;
@@ -539,7 +539,7 @@ const filledButtons = (page, root = null) => page.evaluate((root) => {
   const all = [...base.querySelectorAll(BTN)].filter(filled);
   const counts = [all.filter((el) => !inDialog(el)), ...groups.map((d) => all.filter((el) => inDialog(el) === d))];
   const worst = counts.reduce((a, b) => (b.length > a.length ? b : a), []);
-  return { n: worst.length, names: worst.map((el) => (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30)) };
+  return { n: worst.length, names: worst.map((el) => (el.getAttribute("aria-label") || el.value || el.textContent || "").trim().slice(0, 30)) };
 }, root);
 
 /** A date as the machine writes it, in text a person reads: 2026-12-05 or 2026-12-05T09:30. */
@@ -556,6 +556,12 @@ const isoDatesShown = (page, root = null) => page.evaluate((root) => {
     if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none") continue;
     const m = ISO.exec(n.nodeValue);
     if (m) hits.push(m[0]);
+  }
+  // A select's options are drawn by the browser and have no box of their own: their labels are read here, for a visible select.
+  for (const sel of base.querySelectorAll("select")) {
+    const r = sel.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || sel.closest("[aria-hidden=true]") || getComputedStyle(sel).visibility === "hidden") continue;
+    for (const o of sel.options) { const m = ISO.exec(o.textContent); if (m) hits.push(`option ${m[0]}`); }
   }
   return hits;
 }, root);

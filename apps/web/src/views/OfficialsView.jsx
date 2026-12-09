@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { D, T, px, themed } from "../design/tokens.js";
 import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader, Select } from "../ui/primitives.jsx";
 import { useLive, useRows } from "../lib/live.js";
@@ -420,7 +421,7 @@ function OfficialsView({ role }) {
                                 {fx ? sidesLine(fx) : "A fixture"}
                               </div>
                               <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
-                                {fx?.date ?? when(a.appointedAt)}{fx?.venue ? ` · ${fx.venue}` : ""}
+                                {fx?.date ? humanDay(fx.date) : when(a.appointedAt)}{fx?.venue ? ` · ${fx.venue}` : ""}
                               </div>
                             </div>
                             <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>

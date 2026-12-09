@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { D } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
@@ -115,7 +116,7 @@ function PostMatchReport({ match, role, onClose, onNavProfile, matches, onOpenFi
             {sidesLine(match)}
           </div>
           <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "2px" }}>
-            {match.date}{match.venue ? ` · ${match.venue}` : ""}
+            {humanDay(match.date)}{match.venue ? ` · ${match.venue}` : ""}
           </div>
           <div style={{ marginTop: "8px" }}>
             {resultLine

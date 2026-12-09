@@ -11,7 +11,7 @@ import { readState } from "../lib/readState.js";
 import { navOff, useFeatures } from "../lib/features.js";
 import { profile } from "../lib/session.js";
 import { Card, EmptyState, ReadState, SectionHeader } from "../ui/primitives.jsx";
-import { humanDate } from "../lib/format.js";
+import { humanDate, humanDay } from "../lib/format.js";
 import { useQueue } from "./cockpit/useQueue.js";
 import { SLOTS } from "./duties.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
@@ -199,7 +199,7 @@ function CorrectionsWaiting({ role, matches, onOpen }) {
                     style={{ display: "block", width: "100%", minHeight: "44px", padding: "14px 16px", margin: 0, border: 0, background: "transparent",
                              textAlign: "left", cursor: "pointer", color: "inherit", font: "inherit" }}>
               <span style={{ display: "block", fontFamily: D.head, fontSize: "13px", fontWeight: 700, color: D.textPrimary }}>
-                {m ? sidesLine(m) : "A fixture"}{m?.date ? ` · ${m.date}` : ""}
+                {m ? sidesLine(m) : "A fixture"}{m?.date ? ` · ${humanDay(m.date)}` : ""}
               </span>
               <span style={{ display: "block", fontFamily: D.body, fontSize: "12px", color: D.textSecondary, marginTop: "6px" }}>
                 {what} · asked {agoWords(r.oldest)}

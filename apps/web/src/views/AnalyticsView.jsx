@@ -16,7 +16,7 @@ import { heldTeams } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { Compare } from "./compare.jsx";
 import { heldOutLine, rankable, rowRate } from "../lib/compare.js";
-import { sidesLine, sidesOf } from "../lib/matchCentre.js";
+import { sidesLine, sidesOf, otherSideOf } from "../lib/matchCentre.js";
 
 /** The floor's line under a ranking (Q12), when it left anybody out. */
 const HeldOut = ({ rows, kind, testid }) => {
@@ -530,7 +530,7 @@ function Phases({ role }) {
             style={{padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",
                     border:`1px solid ${chosen===m.id?D.sky:D.border}`,background:"transparent",
                     fontFamily:D.mono,fontSize:"12px",color:chosen===m.id?D.textPrimary:D.textMuted}}>
-            {sidesOf(m).away.full} · {humanDay(m.date)}
+            {otherSideOf(m) ?? sidesOf(m).away.full} · {humanDay(m.date)}
           </button>
         ))}
       </div>
@@ -551,7 +551,7 @@ function Phases({ role }) {
       {error&&<EmptyState error={error} what="the phases" onRetry={()=>setNonce(n=>n+1)}/>}
 
       {!loading&&!error&&!disabled&&rows.length===0&&(
-        <EmptyState icon="scorebook" message={`${match ? sidesOf(match).away.full : "This fixture"} has no deliveries on record — it has not been scored, which is not the same as nobody scoring.`}/>
+        <EmptyState icon="scorebook" message={`${match ? (otherSideOf(match) ?? sidesOf(match).away.full) : "This fixture"} has no deliveries on record — it has not been scored, which is not the same as nobody scoring.`}/>
       )}
 
       {rows.map((inn) => (

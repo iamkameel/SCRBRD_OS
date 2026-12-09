@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { T } from "../design/tokens.js";
 import { useLive } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
@@ -84,7 +85,7 @@ export function TeamPage({ role, id, onNav }) {
                     <button type="button" className="os-state" onClick={() => { requestResult(p.matchId); onNav("matches"); }}
                       style={{ display: "grid", gap: "2px", width: "100%", minHeight: "44px", padding: `${T.space.sm} ${T.space.md}`, textAlign: "left", cursor: "pointer",
                         background: "transparent", color: "inherit", font: "inherit", border: `1px solid ${T.line.subtle}`, borderRadius: T.radius.md }}>
-                      <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>v {p.opponent ?? "the opposition"}{p.date ? ` · ${p.date}` : ""}</span>
+                      <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>v {p.opponent ?? "the opposition"}{p.date ? ` · ${humanDay(p.date)}` : ""}</span>
                       <span style={line}>{p.resultLine ?? "No result recorded"}{inningsText(p.forRuns, p.forWickets, p.forBalls) ? ` · ${inningsText(p.forRuns, p.forWickets, p.forBalls)}` : ""}</span>
                     </button>
                   </li>

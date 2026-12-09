@@ -46,7 +46,7 @@ import { humanDay, humanWhen } from "../lib/format.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { isTheirs } from "../lib/family.js";
 import { EXCEPTION_WORDS } from "../lib/liftWords.js";
-import { sidesOf } from "../lib/matchCentre.js";
+import { sidesOf, otherSideOf } from "../lib/matchCentre.js";
 
 const TZ = "Africa/Johannesburg";
 
@@ -301,7 +301,7 @@ function SelfLifts({ upcoming }) {
       </p>
       {shown.map((m) => (
         <div key={m.id} style={{ marginTop: "12px" }}>
-          <div style={{ ...body(), fontWeight: 600 }}>v {sidesOf(m).away.full} · {humanWhen(m.date, m.time)}</div>
+          <div style={{ ...body(), fontWeight: 600 }}>v {otherSideOf(m) ?? sidesOf(m).away.full} · {humanWhen(m.date, m.time)}</div>
           <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
             {byMatch[m.id].map((o) => <OfferRow key={o.id} o={o} act={act} said={said}/>)}
           </div>
@@ -341,14 +341,14 @@ function LiftsForFixture({ match, upcoming, onPick, familySchool, office }) {
         <div>
           <div style={label()}>Lifts</div>
           <div data-testid="lifts-fixture" style={{ ...body(), marginTop: "4px" }}>
-            v {sidesOf(match).away.full} · {humanWhen(match.date, match.time)}
+            v {otherSideOf(match) ?? sidesOf(match).away.full} · {humanWhen(match.date, match.time)}
           </div>
         </div>
       </div>
       {upcoming.length > 1 && (
         <div style={{ marginTop: "10px", maxWidth: "360px" }}>
           <Select label="Fixture" value={match.id} onChange={onPick}
-            options={upcoming.map((m) => ({ value: m.id, label: `v ${sidesOf(m).away.full} · ${humanWhen(m.date, m.time)}` }))}/>
+            options={upcoming.map((m) => ({ value: m.id, label: `v ${otherSideOf(m) ?? sidesOf(m).away.full} · ${humanWhen(m.date, m.time)}` }))}/>
         </div>
       )}
       <p style={{ ...muted(), margin: "8px 0 0" }} data-testid="lifts-facilitates">
@@ -1009,7 +1009,7 @@ export function LiftExpected({ match }) {
   if (!rows.length) return null;
   return (
     <Card sx={{ padding: "14px 16px", marginBottom: "16px" }} data-testid={`lift-expected-${match.id}`}>
-      <div style={label()}>Arriving by lift · v {sidesOf(match).away.full}</div>
+      <div style={label()}>Arriving by lift · v {otherSideOf(match) ?? sidesOf(match).away.full}</div>
       <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
         {rows.map((r) => (
           <div key={r.seatId} data-testid={`lift-expected-row-${r.seatId}`} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>

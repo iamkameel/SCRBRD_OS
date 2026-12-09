@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, inkOn } from "../design/tokens.js";
 import { Avatar, Badge, Card, SectionHeader, StatusDot } from "../ui/primitives.jsx";
@@ -197,7 +198,7 @@ function CompetitionsView({ role, homeBar = null }) {
                 <Card key={m.id} sx={{padding:"12px 16px"}}>
                   <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
                     <StatusDot status={m.status}/>
-                    <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,flexShrink:0}}>{m.date}</span>
+                    <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,flexShrink:0}}>{humanDay(m.date)}</span>
                     <span style={{flex:1,fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{sidesLine(m)}</span>
                     {m.result&&<span style={{fontFamily:D.body,fontSize:"12px",color:m.result.includes("Hilton")?D.emerald:D.rose}}>{m.result}</span>}
                     {m.status==="upcoming"&&<Badge color={D.sky}>upcoming</Badge>}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { D, inkOn, themed } from "../design/tokens.js";
 import { Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader } from "../ui/primitives.jsx";
@@ -253,7 +254,7 @@ function SponsorsView({ role }) {
                             </div>
                             <div style={{ display: "flex", gap: "16px", flexWrap: "wrap",
                               fontFamily: D.mono, fontSize: "12px", color: D.textSecondary }}>
-                              <span>{d.startsOn} → {d.endsOn}</span>
+                              <span>{humanDay(d.startsOn)} to {humanDay(d.endsOn)}</span>
                               {/* Confidential vs Not recorded — see
                                   entitledToTerms above for why the two must
                                   not both render as a dash. */}
