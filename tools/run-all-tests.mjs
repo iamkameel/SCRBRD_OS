@@ -159,6 +159,8 @@ const SUITES = [
   ["post-match-report", "apps/web/test/post-match-report.test.mjs"],
   // SCRBRD-114 phase 3a: the league table's words and choices (lib/standings.js).
   ["standings", "apps/web/test/standings.test.mjs"],
+  // Wide tables on a phone (redesign slice 24b): what stays in the row, what opens under it.
+  ["wide-table", "apps/web/test/wide-table.test.mjs"],
   // SCRBRD-114 phase 3b, the screens: the pad's Super over offer and the
   // engine's words for why not, the pair's two innings_starts, the board's
   // block, the eligibility words, the commentary's words.

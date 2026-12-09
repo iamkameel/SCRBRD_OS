@@ -10,6 +10,7 @@
  *   a parent whose terms are not agreed on her own link: the card on Home, Matches and Family, and the terms opened from it
  *   the pupil      Home, Matches, Passport, Me
  *   the coach      Dashboard, the Match Centre list, a live fixture's six tabs, and the Coach tab
+ *   wide tables    (slice 24b) at 390: the scorecard and Squad never scroll the page sideways; the name holds
  *   the scorer     his home, with the Resume card and the fixtures
  *
  * at 320, 375 and 414 in Daylight, at 320 under lights, and at 200% zoom (a 375 phone with the page zoomed, which is
@@ -39,6 +40,7 @@ import { narrowAudit, smallFieldType, tabPath } from "./a11y-narrow.mjs";
 import { T } from "../apps/web/src/design/tokens.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { moreMenuKeys, pickTab } from "./walk-tabs.mjs";
+import { destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(5420);
 const API_PORT = port(8920);
@@ -307,6 +309,62 @@ try {
       ok("360 coach: no page errors", errors.length === 0, errors.slice(0, 2).join(" | "));
     } catch (e) {
       ok("360: the walk threw", false, /** @type {any} */ (e).message);
+    } finally {
+      await ctx.close();
+    }
+  }
+  // ── Redesign slice 24b: wide tables at 390 ──
+  // The page never scrolls sideways; the name column holds, inside the screen; the scorecard keeps R and B beside
+  // the name and opens 4s, 6s and SR in the row; every short head has its full name for a screen reader. Squad's
+  // rows are a list, held to the same page rule. The standings are held in smoke-browser-results (its league).
+  group("Wide tables at 390 (redesign slice 24b)");
+  {
+    const { ctx, page, errors } = await open({ width: 390, scheme: "light" });
+    /** The page's sideways overflow, and any name cell outside the screen. */
+    const pageFits = (/** @type {string} */ names) => page.evaluate((sel) => {
+      const W = document.documentElement.clientWidth;
+      const over = document.scrollingElement.scrollWidth - W;
+      const out = [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < -0.5 || r.right > W + 0.5); })
+        .map((e) => e.textContent.trim().slice(0, 30));
+      return { over, out, n: document.querySelectorAll(sel).length };
+    }, names);
+    try {
+      await signIn(page, "coach@example.invalid");
+      await mnav(page, "matches");
+      await page.locator(`[data-testid="mc-open-${fx.live}"]`).click({ timeout: 6000 }).catch(() => {});
+      await afterReads(page, 1800);
+      await pickTab(page, "scorecard").catch(() => {});
+      await page.locator('[data-testid="mc-scorecard"]').waitFor({ timeout: 6000 }).catch(() => {});
+      await afterReads(page, 400);
+      const sc = await pageFits('[data-testid="mc-bat-row"] [role="rowheader"], [data-testid="mc-bowl-row"] [role="rowheader"]');
+      ok("390 scorecard: no sideways page scroll", sc.over <= 0, `${sc.over}px`);
+      ok("390 scorecard: every name holds inside the screen", sc.n > 0 && sc.out.length === 0, `${sc.n} names; out: ${sc.out.join(" · ")}`);
+      const heads = await page.$$eval('[data-testid="mc-scorecard"] [role="columnheader"][aria-label]', (els) => els.map((e) => `${e.textContent.trim()}=${e.getAttribute("aria-label")}`));
+      ok("390 scorecard: R and B beside the name, each head with its full name", heads.includes("R=Runs") && heads.includes("B=Balls faced") && !heads.some((h) => /^(4s|6s|SR)=/.test(h)), heads.join(" "));
+      ok("390 scorecard: the bowling keeps O, R and W", heads.includes("O=Overs") && heads.includes("W=Wickets") && !heads.some((h) => /^(M|Econ)=/.test(h)), heads.join(" "));
+      await page.locator('[data-testid="mc-bat-open"]').first().click({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const folded = await page.locator('[data-testid="mc-bat-folded"]').first().innerText().catch(() => "");
+      ok("390 scorecard: his row opens to Fours, Sixes and Strike rate", /Fours/.test(folded) && /Sixes/.test(folded) && /Strike rate/.test(folded), folded);
+      await page.locator('[data-testid="mc-bowl-open"]').first().click({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const bowled = await page.locator('[data-testid="mc-bowl-folded"]').first().innerText().catch(() => "");
+      ok("390 scorecard: a bowler's row opens to Maidens and Economy rate", /Maidens/.test(bowled) && /Economy rate/.test(bowled), bowled);
+      const after = await pageFits('[data-testid="mc-bat-row"] [role="rowheader"]');
+      ok("390 scorecard: rows open, still no sideways page scroll", after.over <= 0, `${after.over}px`);
+      await check(page, "Daylight @390 coach", "scorecard-folded");
+      await page.locator('[data-testid="mc-back"]').click({ timeout: 4000 }).catch(() => {});
+      await page.locator('[data-testid="match-view"]').waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+      // Squad's rows, on the coach's side.
+      const sq = await destLocator(page, "squad");
+      if (await sq.count()) { await sq.click({ timeout: 6000 }).catch(() => {}); await afterReads(page, 1500); }
+      await page.locator('[data-testid="squad-rows"]').waitFor({ timeout: 8000 }).catch(() => {});
+      const sr = await pageFits('[data-testid^="squad-open-"]');
+      ok("390 Squad: no sideways page scroll", sr.over <= 0, `${sr.over}px`);
+      ok("390 Squad: every boy's name holds inside the screen", sr.n > 0 && sr.out.length === 0, `${sr.n} rows; out: ${sr.out.join(" · ")}`);
+      ok("390 coach (slice 24b): no page errors", errors.length === 0, errors.slice(0, 2).join(" | "));
+    } catch (e) {
+      ok("390 (slice 24b): the walk threw", false, /** @type {any} */ (e).message);
     } finally {
       await ctx.close();
     }

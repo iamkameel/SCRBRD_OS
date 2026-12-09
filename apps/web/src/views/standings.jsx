@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { formatWhen } from "../lib/playingConditions.js";
@@ -7,6 +7,9 @@ import {
 } from "../lib/standings.js";
 import { Alert, Field, styles } from "./playingconditions.jsx";
 import { Said, Standing, selectStyle } from "./leagueui.jsx";
+import { KEEP, PHONE_TABLE_QUERY, STANDINGS_COLUMNS, foldColumns } from "../lib/wideTable.js";
+import { useMedia } from "../ui/useMedia.js";
+import { useHeadOnScreen } from "../ui/headOnScreen.js";
 
 /**
  * A league's table, its results, and what the organiser decides about them
@@ -67,9 +70,6 @@ export function Standings({ competition }) {
     g.rows.push(r);
   }
   const anyDrawn = (d?.rows ?? []).some((/** @type {any} */ r) => r.drawn > 0);
-  const head = ["#", "Side", "P", "W", "L", "T", ...(anyDrawn ? ["D"] : []), "NR", "Pts", "NRR"];
-  const th = { padding: "8px 10px", fontFamily: T.type.body, fontSize: "12px", fontWeight: 600, color: T.content.secondary, textAlign: /** @type {const} */ ("center"), whiteSpace: /** @type {const} */ ("nowrap") };
-  const td = { padding: "10px", fontFamily: T.type.mono, fontSize: "14px", color: T.content.primary, textAlign: /** @type {const} */ ("center") };
 
   return (
     <section data-testid="standings" aria-label={`The table: ${competition.name}`} style={{ ...S.card, marginBottom: T.space.lg }}>
@@ -91,29 +91,7 @@ export function Standings({ competition }) {
       {groups.map((g) => (
         <div key={g.key} data-testid={`standings-division-${g.key}`}>
           {groups.length > 1 && <h4 style={{ ...S.h4, margin: `${T.space.sm} 0` }}>{g.label || "Not yet placed"}</h4>}
-          <div style={{ overflowX: "auto", maxWidth: "100%" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "460px" }}>
-              <thead><tr>{head.map((h) => <th key={h} scope="col" style={{ ...th, textAlign: h === "Side" ? "left" : "center" }}>{h}</th>)}</tr></thead>
-              <tbody>
-                {g.rows.map((r) => (
-                  <tr key={r.entrantId} data-testid="standings-row" data-side={r.side} data-points={r.points ?? ""} data-rank={r.rank ?? ""}
-                    style={{ borderTop: `1px solid ${T.line.normal}` }}>
-                    <td style={{ ...td, color: r.rank === 1 ? T.brand.accentText : T.content.secondary, fontWeight: 600 }}>{r.rank ?? "—"}</td>
-                    <td style={{ ...td, fontFamily: T.type.body, textAlign: "left" }}>
-                      {r.side}
-                      {r.conditionsAdjusted > 0 && <span style={{ marginLeft: T.space.sm }}><Standing tone="info" testid="standings-adjusted">conditions adjusted</Standing></span>}
-                      {r.adjustmentPoints ? <span data-testid="standings-adjustment" style={{ ...S.meta, display: "block" }}>{r.adjustmentPoints > 0 ? "+" : "−"}{pointsText(Math.abs(r.adjustmentPoints))} adjusted</span> : null}
-                    </td>
-                    <td style={td}>{r.played}</td><td style={td}>{r.won}</td><td style={td}>{r.lost}</td><td style={td}>{r.tied}</td>
-                    {anyDrawn && <td style={td}>{r.drawn}</td>}
-                    <td style={td}>{r.noResult}</td>
-                    <td style={{ ...td, fontWeight: 700 }}>{pointsText(r.points)}</td>
-                    <td style={{ ...td, color: T.content.secondary }}>{nrrText(r.nrr)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TableOf rows={g.rows} anyDrawn={anyDrawn} label={groups.length > 1 ? `The table: ${g.label || "Not yet placed"}` : "The table"}/>
         </div>
       ))}
 
@@ -165,6 +143,88 @@ export function Standings({ competition }) {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * One division's table. Wide, every column in the row. On a phone (slice 24b)
+ * the page never scrolls sideways: the rank and the side stay put with P, Pts
+ * and NRR beside them, and the side's name opens its row to W, L, T, D and NR.
+ * The head stays in view, the figures are right-aligned and tabular, and each
+ * short head carries its full name for a screen reader.
+ * @param {{ rows: any[], anyDrawn: boolean, label: string }} props
+ */
+function TableOf({ rows, anyDrawn, label }) {
+  const narrow = useMedia(PHONE_TABLE_QUERY);
+  const [openId, setOpenId] = useState(/** @type {string | null} */ (null));
+  const ref = useRef(/** @type {HTMLTableElement | null} */ (null));
+  useHeadOnScreen(ref, ":scope > thead");
+  const cols = STANDINGS_COLUMNS.filter((c) => c.key !== "D" || anyDrawn);
+  const { shown, folded } = foldColumns(cols, KEEP.standings, narrow);
+  const th = { padding: "8px 10px", fontFamily: T.type.body, fontSize: "12px", fontWeight: 600, color: T.content.secondary, textAlign: /** @type {const} */ ("right"), whiteSpace: /** @type {const} */ ("nowrap"), background: T.surface.raised };
+  const td = { padding: "10px", fontFamily: T.type.mono, fontSize: "14px", color: T.content.primary, textAlign: /** @type {const} */ ("right"), fontVariantNumeric: "tabular-nums" };
+  /** @param {any} r */
+  const valueOf = (r) => ({ P: r.played, W: r.won, L: r.lost, T: r.tied, D: r.drawn, NR: r.noResult, Pts: pointsText(r.points), NRR: nrrText(r.nrr) });
+  /** @param {any} r */
+  const sideCell = (r) => (
+    <>
+      {r.side}
+      {r.conditionsAdjusted > 0 && <span style={{ marginLeft: T.space.sm }}><Standing tone="info" testid="standings-adjusted">conditions adjusted</Standing></span>}
+      {r.adjustmentPoints ? <span data-testid="standings-adjustment" style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary, display: "block" }}>{r.adjustmentPoints > 0 ? "+" : "−"}{pointsText(Math.abs(r.adjustmentPoints))} adjusted</span> : null}
+    </>
+  );
+  return (
+    <div style={{ overflowX: narrow ? "visible" : "auto", maxWidth: "100%" }}>
+      <table ref={ref} aria-label={label} data-testid="standings-table" data-folded={folded.length ? "true" : undefined}
+        style={{ width: "100%", borderCollapse: "collapse", minWidth: narrow ? 0 : "460px" }}>
+        <thead>
+          <tr>
+            <th scope="col" aria-label="Rank" style={{ ...th, textAlign: "center" }}>#</th>
+            <th scope="col" style={{ ...th, textAlign: "left" }}>Side</th>
+            {shown.map((c) => <th key={c.key} scope="col" aria-label={c.full} title={c.full} style={th}>{c.short}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const v = valueOf(r);
+            const open = openId === r.entrantId;
+            return [
+              <tr key={r.entrantId} data-testid="standings-row" data-side={r.side} data-points={r.points ?? ""} data-rank={r.rank ?? ""}
+                style={{ borderTop: `1px solid ${T.line.normal}` }}>
+                <td style={{ ...td, textAlign: "center", color: r.rank === 1 ? T.brand.accentText : T.content.secondary, fontWeight: 600 }}>{r.rank ?? "—"}</td>
+                <th scope="row" style={{ ...td, fontFamily: T.type.body, fontWeight: 400, textAlign: "left", padding: folded.length ? "0 4px" : td.padding }}>
+                  {folded.length ? (
+                    <button type="button" data-testid="standings-open" aria-expanded={open} onClick={() => setOpenId(open ? null : r.entrantId)} className="os-state"
+                      style={{ width: "100%", minHeight: "44px", display: "block", padding: "6px", textAlign: "left", background: "transparent", border: 0,
+                        borderRadius: T.radius.sm, cursor: "pointer", color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", overflowWrap: "anywhere" }}>
+                      {sideCell(r)}
+                    </button>
+                  ) : sideCell(r)}
+                </th>
+                {shown.map((c) => (
+                  <td key={c.key} style={{ ...td, ...(c.key === "Pts" ? { fontWeight: 700 } : {}), ...(c.key === "NRR" ? { color: T.content.secondary } : {}) }}>{v[c.key]}</td>
+                ))}
+              </tr>,
+              open && folded.length > 0 && (
+                <tr key={`${r.entrantId}:more`} data-testid="standings-detail">
+                  <td colSpan={2 + shown.length} style={{ padding: `0 10px 10px` }}>
+                    <dl style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm, margin: 0 }}>
+                      {folded.map((c) => (
+                        <div key={c.key} data-testid={`standings-detail-${c.key}`} style={{ display: "grid", justifyItems: "center", minWidth: "64px",
+                          padding: `${T.space.xs} ${T.space.sm}`, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md }}>
+                          <dt style={{ fontFamily: T.type.body, fontSize: "12px", fontWeight: 600, color: T.content.secondary, order: 2 }}>{c.full}</dt>
+                          <dd style={{ fontFamily: T.type.mono, fontSize: "16px", color: T.content.primary, margin: 0, order: 1, fontVariantNumeric: "tabular-nums" }}>{v[c.key]}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </td>
+                </tr>
+              ),
+            ];
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

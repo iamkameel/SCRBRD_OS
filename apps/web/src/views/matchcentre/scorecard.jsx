@@ -5,7 +5,9 @@ import { Icon } from "../../ui/iconCore.jsx";
 import { SideName, Quiet } from "./bits.jsx";
 import { isSuperOver, superOverTitle, superOversOf } from "../../lib/superOver.js";
 import { scrollerOf } from "../../lib/toBall.js";
-import { NARROW_PX } from "../../lib/matchTabs.js";
+import { useHeadOnScreen } from "../../ui/headOnScreen.js";
+import { BAT_COLUMNS, BOWL_COLUMNS, KEEP, PHONE_TABLE_QUERY, foldColumns, gridOf } from "../../lib/wideTable.js";
+import { useMedia } from "../../ui/useMedia.js";
 
 /**
  * THE SCORECARD (DESIGN_DIRECTION §10 item 7, the prototype's p7–p9): an
@@ -55,11 +57,11 @@ export function InningsToggle({ match, innings, inningsSel, setInningsSel }) {
   );
 }
 
-const COLS = "minmax(0,1fr) 36px 32px 30px 28px 62px";
-const BOWL_COLS = "minmax(0,1fr) 36px 28px 36px 28px 62px";
+// Each figure column's width; the name takes the rest.
+const BAT_W = { R: "36px", B: "32px", "4s": "30px", "6s": "28px", SR: "62px" };
+const BOWL_W = { O: "36px", M: "28px", R: "36px", W: "28px", Econ: "62px" };
 // Where a figure is a button to its balls (Q9, signed in), its column is 44px, the tap floor.
-const COLS_TAP = "minmax(0,1fr) 44px 32px 30px 28px 62px";
-const BOWL_COLS_TAP = "minmax(0,1fr) 36px 28px 44px 28px 62px";
+const TAP_W = "44px";
 
 /**
  * A header row: the label, and the figures' heads right-aligned. On a phone it
@@ -69,13 +71,14 @@ const BOWL_COLS_TAP = "minmax(0,1fr) 36px 28px 44px 28px 62px";
  * cells keep role=columnheader wherever it sits.
  */
 function HeadRow({ cols, heads, label, icon }) {
+  // Slice 24b: each short head carries its full name for a screen reader ("R" is "Runs").
   return (
     <div role="row" className="mc-head" data-testid="mc-head" style={{ display: "grid", gridTemplateColumns: cols, gap: T.space.xs, alignItems: "center",
       padding: `${T.space.sm} ${T.space.md}`, borderBottom: `1px solid ${T.line.normal}`, background: T.surface.base }}>
       <span role="columnheader" style={{ ...T.role.label, color: T.content.secondary, display: "inline-flex", gap: T.space.xs, alignItems: "center" }}>
         {icon && <Icon name={icon}/>}{label}
       </span>
-      {heads.map((h) => <span key={h} role="columnheader" style={{ ...T.role.label, color: T.content.secondary, textAlign: "right" }}>{h}</span>)}
+      {heads.map((h) => <span key={h.key} role="columnheader" aria-label={h.full} title={h.full} style={{ ...T.role.label, color: T.content.secondary, textAlign: "right" }}>{h.short}</span>)}
     </div>
   );
 }
@@ -101,6 +104,26 @@ function Figs({ values, strong = 0, tap = null }) {
 }
 
 /**
+ * Slice 24b: on a phone the figures that do not stay beside the name open
+ * here, under the row, each with its full name: "4 Fours", "1 Sixes",
+ * "124.24 Strike rate". The same figures the wide card draws in its row.
+ */
+function FoldedFigs({ folded, values, testid }) {
+  if (!folded.length) return null;
+  return (
+    <dl data-testid={testid} style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", margin: 0 }}>
+      {folded.map((c) => (
+        <div key={c.key} data-testid={`${testid}-${c.key}`} style={{ display: "grid", justifyItems: "center", minWidth: "64px", padding: `${T.space.xs} ${T.space.sm}`,
+          border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, background: T.surface.raised }}>
+          <dt style={{ ...T.role.label, color: T.content.secondary, textTransform: "none", order: 2 }}>{c.full}</dt>
+          <dd style={{ ...T.role.figure.md, color: T.content.primary, margin: 0, order: 1 }}>{values[c.at] ?? "–"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
  * Does this box hold more than it shows, to its right? Measured, not guessed:
  * a scorecard fits a phone, and scrolls sideways only where the screen is
  * narrower than its six columns (`.mc-table` under 300px: a phone at 200%
@@ -120,60 +143,6 @@ function useMoreToTheRight(ref) {
     return () => { ro?.disconnect(); el.removeEventListener("scroll", check); };
   }, [ref]);
   return more;
-}
-
-/**
- * CRI-1.6: on a phone, the table's header row held at the top of the screen
- * while the table's rows pass under it, and let go with the table's end.
- *
- * Not `position: sticky`: the shell's column and its <main> are boxes that
- * clip (overflow hidden, overflow-y auto) and never scroll — the document
- * does — so a sticky row holds to a box that never moves and never sticks.
- * Changing the shell would change every screen. So the row is moved, by a
- * transform, to the top of the screen — under the top bar where the bar
- * stays on screen — on every scroll, at most once a frame. Nothing animates:
- * it is a position, so reduced motion has nothing to stop. Wider than a phone,
- * and in a table that scrolls sideways in its own box (under 300px), the row
- * stays where it is.
- * @param {{current: HTMLElement | null}} ref  the table
- */
-function useHeadOnScreen(ref) {
-  useEffect(() => {
-    const table = ref.current;
-    if (!table || typeof window === "undefined" || !window.matchMedia) return undefined;
-    const phone = window.matchMedia(`(max-width: ${NARROW_PX}px)`);
-    let frame = 0;
-    const place = () => {
-      frame = 0;
-      const head = /** @type {HTMLElement | null} */ (table.querySelector(":scope > .mc-head"));
-      if (!head) return;
-      const own = /(auto|scroll)/.test(getComputedStyle(table).overflowX) && table.scrollWidth > table.clientWidth;
-      let shift = 0;
-      if (phone.matches && !own) {
-        const bar = document.querySelector('[data-testid="topbar"], [data-testid="persona-bar"]')?.getBoundingClientRect();
-        const top = bar && bar.top <= 0.5 && bar.bottom > 0 ? bar.bottom : 0;
-        const t = table.getBoundingClientRect();
-        // Down to the top of the screen, and no further than the table's own last row: it leaves with the table.
-        shift = Math.max(0, Math.min(top - t.top, t.height - head.offsetHeight));
-      }
-      head.style.transform = shift > 0 ? `translateY(${shift}px)` : "";
-      // While held it is a bar on the screen, as a sticky one is, and says so to the page (the narrow and a11y
-      // walks treat a sticky bar as drawn over what scrolls under it); at rest it is a row of the table.
-      head.style.position = shift > 0 ? "sticky" : "";
-      if (shift > 0) head.setAttribute("data-stuck", "true"); else head.removeAttribute("data-stuck");
-    };
-    const ask = () => { if (!frame) frame = requestAnimationFrame(place); };
-    place();
-    window.addEventListener("scroll", ask, { passive: true, capture: true });
-    window.addEventListener("resize", ask);
-    phone.addEventListener?.("change", ask);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", ask, { capture: true });
-      window.removeEventListener("resize", ask);
-      phone.removeEventListener?.("change", ask);
-    };
-  }, [ref]);
 }
 
 /**
@@ -236,10 +205,14 @@ const focusEdge = (lit) => (lit ? { borderLeft: `4px solid ${T.brand.accentText}
  * the link to his passport, drawn by MatchView's passportOf (lib/passportLink.js)
  * where the passport read would admit this reader; the public page passes none.
  */
-function BatterRow({ b, inn, open, onToggle, commentaryLine, onBall = null, onFigs = null, cols = COLS, profile, passport = null, Wheel, kept = false, lit = false, litLabel = null }) {
+function BatterRow({ b, inn, open, onToggle, full = true, commentaryLine, onBall = null, onFigs = null, cols, fold, profile, passport = null, Wheel, kept = false, lit = false, litLabel = null }) {
   const notOut = b.status !== "out";
-  const counts = open ? runCounts(inn, b.id) : null;
+  // `full`: the row opens to his run counts, wheel and line (signed in). Otherwise it opens, on a phone, to his folded figures alone.
+  const counts = open && full ? runCounts(inn, b.id) : null;
   const opens = !!onToggle;
+  const all = [b.runs, b.balls, b.fours, b.sixes, sr(b.runs, b.balls)];
+  const values = fold.shown.map((c) => all[c.at]);
+  const runsAt = fold.shown.findIndex((c) => c.key === "R");
   const nameCell = (
     <span style={{ minWidth: 0, width: "100%", display: "grid", gap: "2px", textAlign: "left" }}>
       <span style={{ ...T.role.body, fontSize: "15px", fontWeight: 600, color: T.content.primary, display: "flex", alignItems: "center", gap: T.space.xs, flexWrap: "wrap", overflowWrap: "anywhere", minWidth: 0 }}>
@@ -262,12 +235,13 @@ function BatterRow({ b, inn, open, onToggle, commentaryLine, onBall = null, onFi
             {nameCell}
           </button>
         ) : <span role="rowheader">{nameCell}</span>}
-        <Figs values={[b.runs, b.balls, b.fours, b.sixes, sr(b.runs, b.balls)]}
-          tap={onFigs && { at: 0, on: onFigs, id: "mc-bat-balls", label: `Balls faced by ${b.name}, ${b.runs} off ${b.balls}, in the commentary` }}/>
+        <Figs values={values}
+          tap={onFigs && runsAt >= 0 && { at: runsAt, on: onFigs, id: "mc-bat-balls", label: `Balls faced by ${b.name}, ${b.runs} off ${b.balls}, in the commentary` }}/>
       </div>
       {open && (
         <div data-testid="mc-player-row" style={{ padding: `0 ${T.space.md} ${T.space.md}`, display: "grid", gap: T.space.md }}>
-          <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }} data-testid="mc-run-counts">
+          <FoldedFigs folded={fold.folded} values={all} testid="mc-bat-folded"/>
+          {full && <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }} data-testid="mc-run-counts">
             {["1", "2", "3", "4", "6"].map((k) => (
               <span key={k} style={{ display: "grid", justifyItems: "center", minWidth: "48px", padding: `${T.space.xs} ${T.space.sm}`,
                 border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, background: T.surface.raised }}>
@@ -275,10 +249,10 @@ function BatterRow({ b, inn, open, onToggle, commentaryLine, onBall = null, onFi
                 <span style={{ ...T.role.label, color: T.content.secondary, textTransform: "none" }}>{k}s</span>
               </span>
             ))}
-          </div>
-          {Wheel && <Wheel inn={inn} playerId={b.id} title={`${b.name}: wagon wheel`}/>}
+          </div>}
+          {full && Wheel && <Wheel inn={inn} playerId={b.id} title={`${b.name}: wagon wheel`}/>}
           {/* CRI-1.5: the dismissal's line opens the Commentary at that very ball, where the page has one to open. */}
-          {commentaryLine && (onBall ? (
+          {full && commentaryLine && (onBall ? (
             <button type="button" onClick={onBall} data-testid="mc-dismissal-link" className="pressBtn os-state"
               style={{ justifySelf: "stretch", minHeight: "44px", display: "flex", alignItems: "center", gap: T.space.sm, cursor: "pointer",
                 textAlign: "left", background: "transparent", border: "none", borderLeft: `3px solid ${T.line.strong}`, borderRadius: 0,
@@ -321,6 +295,12 @@ function BatterRow({ b, inn, open, onToggle, commentaryLine, onBall = null, onFi
 function InningsBody({ match, innings, idx, commentary, events, opens, profileOf, passportOf, Wheel, focus, focusLabel, toBall = null, restore = null, figureTap = null }) {
   // CRI-1.5: back from the Commentary, the row the reader had open is open again.
   const [openId, setOpenId] = useState(() => (restore?.innings === idx ? restore.openId ?? null : null));
+  // Slice 24b: a bowler's row open on a phone (his maidens and economy), one at a time.
+  const [openBowl, setOpenBowl] = useState(/** @type {string | null} */ (null));
+  // Slice 24b: on a phone the name and the figures that matter stay in the row; the rest open in it, for every reader.
+  const narrow = useMedia(PHONE_TABLE_QUERY);
+  const batFold = foldColumns(BAT_COLUMNS, KEEP.bat, narrow);
+  const bowlFold = foldColumns(BOWL_COLUMNS, KEEP.bowl, narrow);
   const inningsSel = idx;
   const inn = innings[idx];
   const side = teamOf(match, inn);
@@ -335,7 +315,9 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
   // Q9: the figures' columns widen to the tap floor only where some figure here is a button.
   const tapsBat = !!figureTap && inn.batsmen.some((b) => figureTap("bat", b, idx));
   const tapsBowl = !!figureTap && inn.bowlers.some((bw) => figureTap("bowl", bw, idx));
-  const cols = tapsBat ? COLS_TAP : COLS, bowlCols = tapsBowl ? BOWL_COLS_TAP : BOWL_COLS;
+  const cols = gridOf(batFold.shown, tapsBat ? { ...BAT_W, R: TAP_W } : BAT_W);
+  const bowlCols = gridOf(bowlFold.shown, tapsBowl ? { ...BOWL_W, R: TAP_W } : BOWL_W);
+  const rowOpens = opens || batFold.folded.length > 0;
   return (
     <div>
       <div data-testid="mc-innings-head" data-from-scorebook={inn.summarised ? "true" : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: T.space.md,
@@ -365,18 +347,18 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
       </div>
 
       <CardTable label="Batting" style={{ border: `1px solid ${T.line.normal}`, borderTop: "none" }}>
-        <HeadRow cols={cols} label="Batting" icon="bat" heads={["R", "B", "4s", "6s", "SR"]}/>
+        <HeadRow cols={cols} label="Batting" icon="bat" heads={batFold.shown}/>
         {inn.batsmen.map((b) => {
           const key = b.status === "out" ? dismissalKey(inn, b.id, innEvents) : null;
           const line = key ? byKey.get(key)?.text ?? null : null;
           const figs = figureTap?.("bat", b, idx);
           return (
             <BatterRow key={b.id} b={b} inn={inn} open={openId === b.id}
-              onToggle={opens ? () => setOpenId(openId === b.id ? null : b.id) : null}
+              onToggle={rowOpens ? () => setOpenId(openId === b.id ? null : b.id) : null} full={opens}
               commentaryLine={line}
               onBall={line && toBall ? (e) => toBall({ key, innings: idx, openId: b.id, from: e.currentTarget }) : null}
               onFigs={figs ? (e) => figs(e, openId) : null}
-              cols={cols} profile={profileOf(b.id)} passport={passportOf(b.id, b.name)} Wheel={Wheel} kept={kept.has(b.id)} lit={!!focus?.has(b.id)} litLabel={focusLabel}/>
+              cols={cols} fold={batFold} profile={profileOf(b.id)} passport={passportOf(b.id, b.name)} Wheel={Wheel} kept={kept.has(b.id)} lit={!!focus?.has(b.id)} litLabel={focusLabel}/>
           );
         })}
         {dnb.map((p) => (
@@ -386,7 +368,7 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
               <span style={{ ...T.role.body, fontSize: "15px", fontWeight: 600, color: T.content.primary }}>{p.name}{kept.has(p.id) && <KeeperMark/>}</span>
               <span style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary }}>Did not bat</span>
             </span>
-            <Figs values={["–", "–", "–", "–", "–"]} strong={-1}/>
+            <Figs values={batFold.shown.map(() => "–")} strong={-1}/>
           </div>
         ))}
         <div data-testid="mc-extras" style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: T.space.sm,
@@ -409,22 +391,53 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
       {inn.bowlers.length > 0 && (
         <CardTable label="Bowling" testid="mc-bowling" outer={{ marginTop: T.space.lg }}
           style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, overflow: "hidden" }}>
-          <HeadRow cols={bowlCols} label="Bowling" icon="ball" heads={["O", "M", "R", "W", "Econ"]}/>
+          <HeadRow cols={bowlCols} label="Bowling" icon="ball" heads={bowlFold.shown}/>
           {inn.bowlers.map((bw) => {
             const nm = <>{bw.name}{focus?.has(bw.id) && focusLabel && <FocusTag label={focusLabel}/>}</>;
             const figs = figureTap?.("bowl", bw, idx);
-            return (
-            <div key={bw.id} role="row" data-testid="mc-bowl-row" data-focus={focus?.has(bw.id) ? "true" : undefined}
-              style={{ display: "grid", gridTemplateColumns: bowlCols, gap: T.space.xs, alignItems: "center",
-              padding: `${T.space.sm} ${T.space.md}`, minHeight: "44px", borderBottom: `1px solid ${T.line.subtle}`,
-              ...(focus?.has(bw.id) ? { background: T.surface.interactive, ...focusEdge(true) } : {}) }}>
-              <span role="rowheader" style={{ ...T.role.body, fontSize: "15px", fontWeight: 600, color: T.content.primary, minWidth: 0,
-                display: "flex", alignItems: "center", gap: T.space.xs, flexWrap: "wrap" }}>
+            const all = [oversOf(bw.balls), bw.maidens, bw.runs, bw.wickets, econ(bw.runs, bw.balls)];
+            const at = (k) => bowlFold.shown.findIndex((c) => c.key === k);
+            const lit = focus?.has(bw.id);
+            const rowStyle = { display: "grid", gridTemplateColumns: bowlCols, gap: T.space.xs, alignItems: "center",
+              padding: `${T.space.sm} ${T.space.md}`, minHeight: "44px" };
+            const figures = <Figs values={bowlFold.shown.map((c) => all[c.at])} strong={at("W")}
+              tap={figs && at("R") >= 0 && { at: at("R"), on: (e) => figs(e, openId), id: "mc-bowl-balls", label: `Balls bowled by ${bw.name}, ${bw.wickets} for ${bw.runs}, in the commentary` }}/>;
+            const nameStyle = { ...T.role.body, fontSize: "15px", fontWeight: 600, color: T.content.primary, minWidth: 0,
+              display: "flex", alignItems: "center", gap: T.space.xs, flexWrap: "wrap" };
+            if (!bowlFold.folded.length) return (
+            <div key={bw.id} role="row" data-testid="mc-bowl-row" data-focus={lit ? "true" : undefined}
+              style={{ ...rowStyle, borderBottom: `1px solid ${T.line.subtle}`,
+              ...(lit ? { background: T.surface.interactive, ...focusEdge(true) } : {}) }}>
+              <span role="rowheader" style={nameStyle}>
                 {/* CRI-3.2: his passport in one tap, where this reader may read it. */}
                 {passportOf(bw.id, bw.name, nm) ?? nm}
               </span>
-              <Figs values={[oversOf(bw.balls), bw.maidens, bw.runs, bw.wickets, econ(bw.runs, bw.balls)]} strong={3}
-                tap={figs && { at: 2, on: (e) => figs(e, openId), id: "mc-bowl-balls", label: `Balls bowled by ${bw.name}, ${bw.wickets} for ${bw.runs}, in the commentary` }}/>
+              {figures}
+            </div>
+            );
+            // Slice 24b, on a phone: his name opens the row to his maidens and economy, and his passport where this reader may read it.
+            const open = openBowl === bw.id;
+            const passport = passportOf(bw.id, bw.name);
+            return (
+            <div key={bw.id} role="rowgroup" data-testid="mc-bowl-row" data-focus={lit ? "true" : undefined}
+              style={{ borderBottom: `1px solid ${T.line.subtle}`, ...(lit ? { background: T.surface.interactive, ...focusEdge(true) } : {}) }}>
+              <div role="row" style={rowStyle}>
+                <button type="button" onClick={() => setOpenBowl(open ? null : bw.id)} aria-expanded={open} data-testid="mc-bowl-open" className="os-state"
+                  style={{ cursor: "pointer", minWidth: 0, minHeight: "44px", width: "100%", display: "flex", alignItems: "center", padding: 0,
+                    background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
+                  <span role="rowheader" style={{ ...nameStyle, width: "100%" }}>
+                    {nm}
+                    <Icon name="chevron-down" style={{ marginLeft: "auto", color: T.content.tertiary, transform: open ? "rotate(180deg)" : "none" }}/>
+                  </span>
+                </button>
+                {figures}
+              </div>
+              {open && (
+                <div data-testid="mc-bowl-detail" style={{ padding: `0 ${T.space.md} ${T.space.md}`, display: "grid", gap: T.space.md }}>
+                  <FoldedFigs folded={bowlFold.folded} values={all} testid="mc-bowl-folded"/>
+                  {passport && <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>{passport}</div>}
+                </div>
+              )}
             </div>
             );
           })}
