@@ -57,7 +57,11 @@ export function howOutWord(dismissal) {
   const d = String(dismissal ?? "").trim().toLowerCase();
   if (!d) return "out";
   if (d.startsWith("retired hurt")) return "retired hurt";
-  if (d.startsWith("retired")) return "retired out";
+  // Retired out is a dismissal; any other retirement says no more than
+  // "retired". A reader outside the boy's school reads the reason masked
+  // ("retired not out", db/118), and that is never a dismissal.
+  if (/^retired\s+out\b/.test(d)) return "retired out";
+  if (d.startsWith("retired")) return "retired";
   if (d.startsWith("run out")) return "run out";
   if (/^c(\s*&\s*|\s+and\s+)b\b/.test(d)) return "caught and bowled";
   if (d.startsWith("c ") || d.startsWith("caught")) return "caught";

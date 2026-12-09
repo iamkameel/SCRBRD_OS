@@ -23048,6 +23048,10 @@ BEGIN
     -- (12) others, (13) words. Rohan, 13, leaves; his mother has no other
     -- child at Hilton. Every comparison is of rows by identity.
     z := _v187_stage('school', 13); b := (z->>'b')::uuid; g := (z->>'g')::uuid; u := (z->>'u')::uuid;
+    -- db/189: in the match he played, he retired hurt, and so did his
+    -- team-mate; a bowler change for him, injured. §166 reads them again.
+    PERFORM _v189_retirements('school', (z->>'fp')::uuid, b, (z->>'b2')::uuid, (z->>'coach')::uuid);
+    PERFORM set_config('scrbrd_verify.v189', z::text, true);
     PERFORM _v187_confirm((z->>'fp')::uuid, (z->>'coach')::uuid);
     PERFORM _v187_confirm((z->>'fx')::uuid, (z->>'coach')::uuid);
     m0 := _v187_school_rows(HIL, b, g);
@@ -23068,6 +23072,9 @@ BEGIN
       format('§163 (school): before, his record reads %s / %s, his figures %s', h0, hu0, c0));
     PERFORM _assert(_v187_fixtures(z, g) = 'ff,fp,fs,ft,fx', format('§163 (school): before, his mother reads fixtures %s', _v187_fixtures(z, g)));
     PERFORM _assert(_v187_balls(z, g) = 'fp,fx', format('§163 (school): before, his mother reads the balls of %s', _v187_balls(z, g)));
+    PERFORM _assert(_v189_reason('verify:189:school:retire-him', g) = 'hurt' AND _v189_reason('verify:189:school:retire-mate', g) = 'hurt',
+      format('§163 (reason): before, his mother reads his retirement as %s and his team-mate''s as %s, not hurt',
+             _v189_reason('verify:189:school:retire-him', g), _v189_reason('verify:189:school:retire-mate', g)));
     PERFORM _as((z->>'office')::uuid);
     SELECT * INTO r FROM player_leave(b, D, 'moved', NULL, 'V187: family relocating to Durban', false);
     PERFORM _assert(r.ok, format('§163 (school): the leaving answers %s %s', r.reason, r.detail));
@@ -23108,6 +23115,18 @@ BEGIN
     -- one he was not picked for, not the two to come, not today's.
     PERFORM _assert(_v187_fixtures(z, g) = 'fp', format('§163 (school, 4): after, his mother reads fixtures %s', _v187_fixtures(z, g)));
     PERFORM _assert(_v187_balls(z, g) = 'fp', format('§163 (school, 4): after, his mother reads the balls of %s', _v187_balls(z, g)));
+    -- (reason, db/189) The match he played reads as it did (§2: unchanged):
+    -- he retired hurt, and his mother still reads "retired hurt", not the
+    -- masked "retired not out" (Kameel, 9 Dec 2026, "Yes, his own match").
+    -- He reads no ball of it today (above); the reason, handed to the mask
+    -- the API reads the log through, is his.
+    PERFORM _assert(_v189_reason('verify:189:school:retire-him', g) = 'hurt',
+      format('§163 (reason): after he left, his mother reads his retirement as %s, not "retired hurt"',
+             _v189_reason('verify:189:school:retire-him', g)));
+    PERFORM _as(u);
+    got := ball_event_payload_seen((z->>'fp')::uuid, 'retire', NULL, NULL, jsonb_build_object('batter', b, 'reason', 'hurt'))->>'reason';
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(got = 'hurt', format('§163 (reason): after he left, he reads his own retirement as %s, not hurt', got));
     -- Of the match he played, every row she read before, its plan among them
     -- (a plan follows the sheet: Kameel, 4 Dec 2026); of the one he was not
     -- picked for, only what anybody enrolled reads, and the lift she drove
@@ -23489,6 +23508,197 @@ BEGIN
   END IF;
   PERFORM set_config('app.user_id', '', true);
 END $$ LANGUAGE plpgsql;
+
+-- ┌── db/189 (sections 164, 165, 166): a fixed umpire acts only while he may;
+-- │   the by-name notices name no boy; a boy's family keeps his reason ──
+-- Helpers, as the owner (staging past row security, reading facts back).
+-- Every name is invented.
+
+-- §164's stage: a Hilton–Westville 1XI friendly that finished today with
+-- the away scorer's check book kept through it, one umpire appointed at the
+-- finish (so the list fixed is his alone), a second appointed after it (so
+-- the platform may reassign to him), and three check balls held. Both
+-- umpires' duties are linked to their own one-fixture official assignment.
+CREATE OR REPLACE FUNCTION _v189_umpire_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  v_t0 timestamptz := (sa_today()::timestamp + time '09:00') AT TIME ZONE 'Africa/Johannesburg';
+  ids jsonb; m uuid; u uuid; a uuid;
+BEGIN
+  ids := _v71_people('v189', ARRAY[
+    ARRAY['pen',  'scorer',          HIL::text, '',    ''],
+    ARRAY['away', 'scorer',          WES::text, '1XI', ''],
+    ARRAY['ds',   'directorofsport', HIL::text, '',    '']]);
+  INSERT INTO app_user (school_id, email, name, role) VALUES (NULL, 'v189.plat@example.invalid', 'V189 Plat', 'platformadmin')
+  RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (u, 'platformadmin', NULL);
+  ids := ids || jsonb_build_object('plat', u);
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('check_book', HIL, true, 'db/99 §164: the check book, on for the proof')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '1XI', WES, '1XI', 'x', v_t0, 'cricket', 'T20', 1, 'live') RETURNING id INTO m;
+  ids := ids || jsonb_build_object('M', m);
+  -- The umpire, appointed and linked before the finish.
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v189.ump@example.invalid', 'V189 Ump', 'official') RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id, fixture_id) VALUES (u, 'official', HIL, m) RETURNING id INTO a;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, assignment_id) VALUES (m, HIL, 'umpire', 'V189 Ump', u, a);
+  ids := ids || jsonb_build_object('ump', u, 'ump_a', a, 'ump_duty', (SELECT o.id FROM match_official o WHERE o.match_id = m AND o.person_id = u));
+  PERFORM _v114_innings(m, 0::smallint, 'HIL', 'WES', ARRAY[1, 0, 0, 0, 0, 0], NULL, (ids->>'pen')::uuid, true);
+  PERFORM _v114_innings(m, 1::smallint, 'WES', 'HIL', ARRAY[0, 0, 0, 0, 0, 0], 2, (ids->>'pen')::uuid, true);
+  INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (m, HIL, (ids->>'away')::uuid, 'away', 'v189-away');
+  UPDATE match SET status = 'complete' WHERE id = m;
+  -- The second umpire, appointed after the finish: not on the fixed list.
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v189.ump2@example.invalid', 'V189 Ump2', 'official') RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id, fixture_id) VALUES (u, 'official', HIL, m) RETURNING id INTO a;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, assignment_id) VALUES (m, HIL, 'umpire', 'V189 Ump2', u, a);
+  ids := ids || jsonb_build_object('ump2', u);
+  INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id,
+                                     idempotency_key, body, fingerprint, kind)
+  SELECT m, HIL, 0, NULL, (ids->>'away')::uuid, 'v189-away', 'check:v189-away:q-' || g,
+         '{"payload":{"kind":"ball","type":"run","value":0},"innings":0}', md5('v189-q-' || g), 'check'
+    FROM generate_series(1, 3) g;
+  -- A second friendly, finished the same way, whose one umpire's duty is
+  -- not linked: his authority is a school-wide official assignment.
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '1XI', WES, '1XI', 'x', v_t0, 'cricket', 'T20', 1, 'live') RETURNING id INTO m;
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v189.ump3@example.invalid', 'V189 Ump3', 'official') RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (u, 'official', HIL) RETURNING id INTO a;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (m, HIL, 'umpire', 'V189 Ump3', u);
+  PERFORM _v114_innings(m, 0::smallint, 'HIL', 'WES', ARRAY[1, 0, 0, 0, 0, 0], NULL, (ids->>'pen')::uuid, true);
+  PERFORM _v114_innings(m, 1::smallint, 'WES', 'HIL', ARRAY[0, 0, 0, 0, 0, 0], 2, (ids->>'pen')::uuid, true);
+  INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (m, HIL, (ids->>'away')::uuid, 'away', 'v189-away');
+  UPDATE match SET status = 'complete' WHERE id = m;
+  RETURN ids || jsonb_build_object('M2', m, 'ump3', u, 'ump3_a', a);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The fixed list and the umpire's official assignment, as the owner reads them.
+CREATE OR REPLACE FUNCTION _v189_fixed(p_match uuid) RETURNS text AS $$
+  SELECT array_to_string(f.umpires, ',') || '/' || f.via FROM check_book_umpire f WHERE f.match_id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His one-fixture official assignment revoked while his duty stands (a
+-- linked assignment keeps its dates: revoking is how it ends, db/34).
+CREATE OR REPLACE FUNCTION _v189_assignment_ends(p_assignment uuid) RETURNS void AS $$
+  UPDATE role_assignment SET active = false WHERE id = p_assignment AND active
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A school-wide (unlinked) assignment's last day: valid_until today.
+CREATE OR REPLACE FUNCTION _v189_valid_until_today(p_assignment uuid) RETURNS void AS $$
+  UPDATE role_assignment SET valid_until = sa_today() WHERE id = p_assignment
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Withdrawn by the school (K2).
+CREATE OR REPLACE FUNCTION _v189_withdraw(p_duty uuid) RETURNS void AS $$
+  UPDATE match_official SET withdrawn = true WHERE id = p_duty
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v189_active(p_assignment uuid) RETURNS boolean AS $$
+  SELECT a.active FROM role_assignment a WHERE a.id = p_assignment
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v189_q(p_key text) RETURNS bigint AS $$
+  SELECT q.id FROM ball_event_quarantine q WHERE q.idempotency_key = p_key
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the caller reads through the doors the decider opens: the check rows
+-- of the match he reads (decided or not), whether he decides, and the
+-- decisions he reads.
+-- An invoker: run as the application.
+CREATE OR REPLACE FUNCTION _v189_umpire_reads(p_match uuid) RETURNS text AS $$
+  SELECT concat_ws('/', check_book_decider(p_match, 'check'),
+                   (SELECT count(*) FROM ball_event_quarantine q WHERE q.match_id = p_match AND q.kind = 'check'),
+                   (SELECT count(*) FROM check_book_decisions(p_match)))
+$$ LANGUAGE sql STABLE;
+
+-- §165: the public news scan's name test (db/118's news_public_hits()),
+-- asked of a notice's title and body instead of a post's. Made here from
+-- the scan's own definition with two of its lines changed, each refused
+-- unless it is there exactly once, so the guard follows the scan's test
+-- wherever it goes: its source (news_post to notification), and its boys.
+-- The scan reads the boys of the post's school and of every school it
+-- played in the last twelve months; here, every boy the seed (and any walk
+-- run on this database) wrote, at any school. The boys this file makes,
+-- inside its one transaction, are named for their sections from ordinary
+-- words (Verify, Match, Scorer, Westville), which every fixed sentence
+-- would "name"; the seed's are real-shaped.
+CREATE OR REPLACE FUNCTION _v189_notice_hits_install() RETURNS void AS $$
+DECLARE
+  d text;
+  was1 text := E'FROM news_post n WHERE n.id = p_post';
+  was2 text := E'FROM player p\n      JOIN schools sc ON sc.school_id = p.school_id';
+BEGIN
+  d := pg_get_functiondef('news_public_hits(uuid)'::regprocedure);
+  IF (length(d) - length(replace(d, was1, ''))) / length(was1) <> 1
+     OR (length(d) - length(replace(d, was2, ''))) / length(was2) <> 1
+     OR position('CREATE OR REPLACE FUNCTION public.news_public_hits(p_post uuid)' IN d) <> 1 THEN
+    RAISE EXCEPTION '§165: news_public_hits() is no longer the scan this guard was written against';
+  END IF;
+  d := replace(replace(replace(d, was1, 'FROM notification n WHERE n.id = p_post'),
+               was2, 'FROM (SELECT * FROM player x WHERE x.created_at < now()) p'),
+               'FUNCTION public.news_public_hits(', 'FUNCTION public._v189_notice_hits(');
+  EXECUTE d;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Every notice written to a person by name with no subject child, scanned:
+-- how many, the titles seen (digits folded to #, so a count or a date is
+-- one title), and every word in one that names a boy the seed or a walk
+-- wrote, with the notice's kind and title and how many notices. The
+-- owner's: it reads every notice.
+CREATE OR REPLACE FUNCTION _v189_named_scan() RETURNS jsonb AS $$
+BEGIN
+  RETURN jsonb_build_object(
+    'scanned', (SELECT count(*) FROM notification n WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL),
+    'titles',  (SELECT coalesce(jsonb_agg(DISTINCT regexp_replace(n.title, '[0-9]+', '#', 'g')), '[]')
+                  FROM notification n WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL),
+    'hits',    (SELECT coalesce(jsonb_agg(x ORDER BY x::text), '[]') FROM (
+                SELECT jsonb_build_object('kind', n.kind, 'title', n.title, 'word', h.word, 'notices', sum(n.notices)) AS x
+                  -- One scan for each school's same words: the test reads
+                  -- only the school, the title and the body.
+                  FROM (SELECT (array_agg(z.id ORDER BY z.id))[1] AS id, z.kind, z.title, count(*) AS notices
+                          FROM notification z
+                         WHERE z.recipient_id IS NOT NULL AND z.subject_person_id IS NULL
+                         GROUP BY z.school_id, z.kind, z.title, z.body) n
+                  CROSS JOIN LATERAL _v189_notice_hits(n.id) h
+                 GROUP BY n.kind, n.title, h.word) y));
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A notice by name, about no child, whose body names a seed boy: the
+-- guard's teeth (written inside a block §165 rolls back).
+CREATE OR REPLACE FUNCTION _v189_named_with_a_boy() RETURNS jsonb AS $$
+DECLARE v jsonb;
+BEGIN
+  INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public, recipient_id)
+  SELECT p.school_id, 'school', 'system', 'medium', 'V189 a notice by name',
+         'V189: ' || p.full_name || ' was mentioned here.', 'news.read', false, '88888888-0000-0000-0000-000000000005'
+    FROM player p WHERE p.id = 'aaaaaaaa-0000-0000-0000-000000000001';
+  v := _v189_named_scan();
+  RAISE EXCEPTION USING ERRCODE = 'XV189', MESSAGE = v::text;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- §166 (and §163's departed case): a retirement's reason as the reader
+-- reads it, through the mask the API reads the log with (EVENT_COLUMNS_SEEN,
+-- services/api). NULL when the reader does not read the row. An invoker.
+CREATE OR REPLACE FUNCTION _v189_reason(p_key text, p_reader uuid) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(p_reader);
+  SELECT ball_event_payload_seen(e.match_id, e.kind, e.ball_type, e.bowler_id, e.payload)->>'reason' INTO v
+    FROM ball_event e WHERE e.idempotency_key = p_key;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+-- Two retirements in the match he played (fp of §163's stage), after its
+-- first ball: his, hurt, and his team-mate's, hurt; and a bowler change
+-- mid-over that brings him on (the event names the boy coming on; the
+-- reason, injured, is the bowler's he replaced). The owner's.
+CREATE OR REPLACE FUNCTION _v189_retirements(p_tag text, p_match uuid, p_boy uuid, p_mate uuid, p_by uuid) RETURNS void AS $$
+  SELECT _insert_past_the_door(jsonb_build_array(
+    jsonb_build_object('match_id', p_match, 'seq', 2, 'epoch', 1, 'innings', 0, 'scorer_user_id', p_by, 'device_id', 'verify-189',
+                       'idempotency_key', 'verify:189:' || p_tag || ':retire-him', 'client_seq', 2, 'kind', 'retire',
+                       'payload', jsonb_build_object('batter', p_boy, 'reason', 'hurt')),
+    jsonb_build_object('match_id', p_match, 'seq', 3, 'epoch', 1, 'innings', 0, 'scorer_user_id', p_by, 'device_id', 'verify-189',
+                       'idempotency_key', 'verify:189:' || p_tag || ':retire-mate', 'client_seq', 3, 'kind', 'retire',
+                       'payload', jsonb_build_object('batter', p_mate, 'reason', 'hurt')),
+    jsonb_build_object('match_id', p_match, 'seq', 4, 'epoch', 1, 'innings', 0, 'scorer_user_id', p_by, 'device_id', 'verify-189',
+                       'idempotency_key', 'verify:189:' || p_tag || ':bowler-him', 'client_seq', 4, 'kind', 'bowler',
+                       'bowler_id', p_boy, 'payload', jsonb_build_object('bowler', p_boy, 'reason', 'injury'))));
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/189 (sections 164, 165, 166) helpers ──────────────────────────
 
 
 
@@ -59464,6 +59674,12 @@ $m130$;
   --   the condition asked of every person, not zeros   → (school, 3) red
   --   the child's own school not asked (pl.school_id)  → (two schools, 6) red
   -- And db/187 itself refuses to be pasted over any of these bodies (its guard names the function).
+  -- (reason) db/189 (Kameel, 9 Dec 2026, "Yes, his own match"): in the
+  -- departed case he retired hurt in the match he played; after he left his
+  -- mother still reads the reason ("retired hurt"), and so does he. Broken
+  -- by hand (9 Dec 2026): db/189's link test taken out of
+  -- ball_event_payload_seen() → (reason) red, she reads "not out". §166
+  -- holds what the link does not reach.
   PERFORM _v187_case('before');
   PERFORM _v187_case('school');
   PERFORM _v187_case('sibling');
@@ -59476,6 +59692,261 @@ $m130$;
   PERFORM _v187_case('eighteen');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/187 (section 163) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§164 A fixed umpire decides a finished match''s check book only while he may (db/189)');
+  -- ┌── db/189 (section 164) ─────────────────────────────────────────
+  -- ── 164. Who settles a finished match's check book, while he may (db/189, Kameel 9 Dec 2026, "Yes, stop him") ──
+  -- _v189_umpire_stage(): a friendly finished today with the away scorer's
+  -- check book, one umpire fixed at the finish (K2), a second appointed
+  -- after it, three check balls held. Labels:
+  --   (fixed)     the finish fixed him alone; he decides, reads the three
+  --               held rows, and decides the first
+  --   (withdrawn) K2 stands: the school withdrawing him (which revokes his
+  --               linked assignment, db/34) moves nothing, he still decides
+  --               and its approver does not
+  --   (suspended) his duty suspended through the real door: he decides
+  --               nothing, reads no held row and no decision, and his
+  --               release and amendment are refused; its approver still may
+  --               not (the match waits for the platform); lifted, he
+  --               decides again
+  --   (ended)     his official assignment revoked, his duty standing: he
+  --               decides nothing
+  --   (revoked, then withdrawn) the duty withdrawn after that: today he
+  --               decides again (db/189's header: known and left)
+  --   (school-wide) an unlinked duty on a school-wide assignment: he
+  --               decides in its dates, not past its last day
+  --   (reassign)  the platform's door (K2) hands it to the second umpire,
+  --               who decides the rest
+  -- Hand-break (9 Dec 2026, db/183's body put back): (suspended) red, he
+  -- still decides through the fixed list.
+  DECLARE
+    y jsonb; M uuid; UMP uuid; r record; t text;
+  BEGIN
+    y := _v189_umpire_stage(); M := (y->>'M')::uuid; UMP := (y->>'ump')::uuid;
+    -- (fixed)
+    PERFORM _assert(_v189_fixed(M) = UMP::text || '/finish', format('§164 (fixed): the finish fixed %s', _v189_fixed(M)));
+    PERFORM _as(UMP); PERFORM set_config('app.device_id', 'v189-ump', true);
+    t := _v189_umpire_reads(M);
+    PERFORM _assert(t = 't/3/0', format('§164 (fixed): the fixed umpire reads %s (decides/held rows/decisions)', t));
+    SELECT * INTO r FROM quarantine_resolve(_v189_q('check:v189-away:q-1'), false, NULL, 'the umpire: the pen stands', NULL);
+    PERFORM _assert(r.ok, format('§164 (fixed): the fixed umpire could not decide: %s', r.reason));
+    -- (withdrawn) K2. A withdrawn linked duty is never reinstated, so
+    -- inside a block that is rolled back.
+    BEGIN
+      PERFORM set_config('app.user_id', '', true);
+      PERFORM _v189_withdraw((y->>'ump_duty')::uuid);
+      PERFORM _as(UMP);
+      t := _v189_umpire_reads(M);
+      PERFORM _as((y->>'ds')::uuid); PERFORM set_config('app.device_id', 'v189-ds', true);
+      SELECT * INTO r FROM quarantine_resolve(_v189_q('check:v189-away:q-2'), false, NULL, 'the school decides it now', NULL);
+      RAISE EXCEPTION USING ERRCODE = 'XV189', MESSAGE = concat_ws('|', t, r.ok, r.reason, _v189_active((y->>'ump_a')::uuid));
+    EXCEPTION WHEN SQLSTATE 'XV189' THEN t := SQLERRM;
+    END;
+    -- (The withdrawal revoked his linked assignment, db/34: the last f.)
+    PERFORM _assert(t = 't/3/1|f|not_permitted|f',
+      format('§164 (withdrawn): withdrawn by the school, the umpire reads, and its approver decides: %s', t));
+    -- (suspended)
+    PERFORM _as((y->>'ds')::uuid);
+    SELECT * INTO r FROM duty_suspend((y->>'ump_duty')::uuid, 'V189: a concern is being looked into');
+    PERFORM _assert(r.ok, format('§164 (suspended): the director of sport could not suspend the duty: %s', r.reason));
+    PERFORM _as(UMP); PERFORM set_config('app.device_id', 'v189-ump', true);
+    t := _v189_umpire_reads(M);
+    PERFORM _assert(t = 'f/0/0', format('§164 (suspended): the suspended umpire reads %s (decides/held rows/decisions)', t));
+    SELECT * INTO r FROM quarantine_resolve(_v189_q('check:v189-away:q-2'), true,
+      '{"innings": 0, "kind": "ball", "ball_type": "run", "value": 0}'::jsonb, 'released by a suspended umpire', NULL);
+    PERFORM _assert(NOT r.ok, format('§164 (suspended): the suspended umpire released a held ball: %s', r.reason));
+    SELECT x.ok, x.reason INTO r FROM second_account_amend(_v189_q('check:v189-away:q-2'), _v183_live_key(M), 'amended by a suspended umpire') x;
+    PERFORM _assert(NOT r.ok, format('§164 (suspended): the suspended umpire opened an amendment: %s', r.reason));
+    PERFORM _as((y->>'ds')::uuid); PERFORM set_config('app.device_id', 'v189-ds', true);
+    SELECT * INTO r FROM quarantine_resolve(_v189_q('check:v189-away:q-2'), false, NULL, 'the school decides it now', NULL);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted',
+      format('§164 (suspended): with its only umpire suspended, the approver decided: %s %s', r.ok, r.reason));
+    SELECT * INTO r FROM duty_lift((y->>'ump_duty')::uuid, 'V189: the concern was looked into and closed');
+    PERFORM _assert(r.ok, format('§164 (suspended): the suspension could not be lifted: %s', r.reason));
+    PERFORM _as(UMP);
+    t := _v189_umpire_reads(M);
+    PERFORM _assert(t = 't/3/1', format('§164 (suspended): lifted, the umpire reads %s', t));
+    -- (ended)
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v189_assignment_ends((y->>'ump_a')::uuid);
+    PERFORM _as(UMP);
+    t := _v189_umpire_reads(M);
+    PERFORM _assert(t = 'f/0/0', format('§164 (ended): his official assignment ended, the umpire reads %s', t));
+    -- (revoked, then withdrawn) Today's answer, known and left (db/189's
+    -- header): the duty keeps no withdrawal time, so a duty withdrawn after
+    -- its assignment was revoked reads as a withdrawal (K2) and he decides
+    -- again. Rolled back.
+    BEGIN
+      PERFORM set_config('app.user_id', '', true);
+      PERFORM _v189_withdraw((y->>'ump_duty')::uuid);
+      PERFORM _as(UMP);
+      RAISE EXCEPTION USING ERRCODE = 'XV189', MESSAGE = _v189_umpire_reads(M);
+    EXCEPTION WHEN SQLSTATE 'XV189' THEN t := SQLERRM;
+    END;
+    PERFORM _assert(t = 't/3/1', format('§164 (revoked, then withdrawn): today the umpire reads %s (decides again)', t));
+    -- (school-wide) An unlinked duty on a school-wide official assignment:
+    -- he decides while it is in its dates, and not past its last day.
+    PERFORM _as((y->>'ump3')::uuid);
+    t := check_book_decider((y->>'M2')::uuid, 'check')::text;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v189_valid_until_today((y->>'ump3_a')::uuid);
+    PERFORM _as((y->>'ump3')::uuid);
+    t := t || '/' || check_book_decider((y->>'M2')::uuid, 'check')::text;
+    PERFORM _assert(_v189_fixed((y->>'M2')::uuid) = (y->>'ump3') || '/finish' AND t = 'true/false',
+      format('§164 (school-wide): fixed %s; in its dates, then past its last day, he decides %s', _v189_fixed((y->>'M2')::uuid), t));
+    -- (reassign) K2's door: the platform hands it to the second umpire.
+    PERFORM _as((y->>'plat')::uuid);
+    SELECT * INTO r FROM check_book_umpire_reassign(M, 'umpire', (y->>'ump2')::uuid, 'V189: the umpire may not act; to the other umpire');
+    PERFORM _assert(r.ok, format('§164 (reassign): the platform could not reassign it: %s', r.reason));
+    PERFORM _as((y->>'ump2')::uuid); PERFORM set_config('app.device_id', 'v189-ump2', true);
+    SELECT * INTO r FROM quarantine_resolve(_v189_q('check:v189-away:q-2'), false, NULL, 'the second umpire: the pen stands', NULL);
+    PERFORM _assert(r.ok AND _v189_umpire_reads(M) = 't/3/2',
+      format('§164 (reassign): the second umpire decides %s, reads %s', r.reason, _v189_umpire_reads(M)));
+    PERFORM set_config('app.device_id', '', true);
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/189 (section 164) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§165 A notice to a person by name, about no child, names no boy (db/189)');
+  -- ┌── db/189 (section 165) ─────────────────────────────────────────
+  -- ── 165. The by-name notices name no boy (Kameel, 9 Dec 2026, "Keep wide, add guard") ──
+  -- db/187's door (notification_named_to_me) lets a person read a notice
+  -- addressed to her by name, about no child (subject_person_id NULL), at a
+  -- school where she holds any live assignment, whatever its kind. So no
+  -- such notice may name a boy: a writer whose notice is about a boy sets
+  -- subject_person_id, which puts it behind the terms gate and the reach.
+  -- Every notice of that shape the seed and the sections above wrote is put
+  -- through the public news scan's own name test (news_public_hits(),
+  -- db/118, made into _v189_notice_hits() from its definition). Its boys
+  -- are widened: not the notice's school and its last twelve months'
+  -- opponents, as the scan reads a post, but every boy the seed (and any
+  -- walk run on this database) wrote, at any school. The boys this file
+  -- makes are named for their sections from ordinary words, so they are
+  -- not among them: the guard covers the writers this file exercises,
+  -- read against the seed's names. Labels:
+  --   (scan)   no word in any of them names a boy
+  --   (cover)  not vacuous: the writers of that shape the sections above
+  --            reach each wrote one (the titles below). Not among them:
+  --            notification_retract(), whose withdrawal of a notice of this
+  --            shape keeps its recipient and its subject and quotes only its
+  --            title, so it names a boy only where its notice already did
+  --   (teeth)  a notice of that shape naming a seed boy is caught
+  -- Writers of that shape (9 Dec 2026), all with fixed words, school, team
+  -- or fixture labels and dates: account_set_active, guardian_link_revoke,
+  -- player_leave and role_assignment_end (a role ended), the DSO's
+  -- safeguarding_concern_raise and safeguarding_share,
+  -- school_answered_notice_write, late_ball_notice, second_account_notice,
+  -- match_decided_notice, result_ack_reminders_at,
+  -- result_query_cleared_notice, result_umpire_lapse_notices,
+  -- result_official_notices (the league's), lift_notify with no boy (the
+  -- driver's notices), and notification_retract (copying its notice's
+  -- subject). Each of the lift and recognition notices about a boy sets
+  -- subject_person_id.
+  -- Hand-break (9 Dec 2026): player_leave()'s "A role of yours has ended"
+  -- body given the boy's full name → (scan) red, naming that notice.
+  DECLARE
+    j jsonb; t text;
+  BEGIN
+    PERFORM _v189_notice_hits_install();
+    j := _v189_named_scan();
+    PERFORM _assert(j->'hits' = '[]'::jsonb, format('§165 (scan): a notice by name about no child names a boy: %s', j->'hits'));
+    SELECT string_agg(w, ' | ') INTO t
+      FROM unnest(ARRAY['A role of yours has ended', 'A link to a child has ended', 'Your account was re-enabled',
+                        'A safeguarding concern has been raised', 'The DSO has shared something with you',
+                        'The school has answered your request', 'Results to confirm%', '% is decided. Confirm the result.',
+                        'Late ball set aside%', 'Second account set aside%', 'Query cleared%', 'Umpire''s confirmation lapsed%',
+                        'A seat was withdrawn']) w
+     WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(j->'titles') x WHERE x LIKE w);
+    PERFORM _assert(t IS NULL, format('§165 (cover): no notice titled like %s was scanned; the titles were %s', t, j->'titles'));
+    PERFORM _assert((j->>'scanned')::int >= 50, format('§165 (cover): only %s notices scanned', j->>'scanned'));
+    -- (teeth)
+    BEGIN
+      PERFORM _v189_named_with_a_boy();
+    EXCEPTION WHEN SQLSTATE 'XV189' THEN j := SQLERRM::jsonb;
+    END;
+    PERFORM _assert(EXISTS (SELECT 1 FROM jsonb_array_elements(j->'hits') h WHERE h->>'title' = 'V189 a notice by name'),
+      format('§165 (teeth): a notice by name naming a seed boy was not caught: %s', j->'hits'));
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/189 (section 165) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§166 A retirement''s reason: his own family keeps it, and nobody else gains it (db/189)');
+  -- ┌── db/189 (section 166) ─────────────────────────────────────────
+  -- ── 166. A boy's own family reads why he retired (db/189, Kameel 9 Dec 2026, "Yes, his own match") ──
+  -- §163 (reason) proves his mother still reads "retired hurt" after he
+  -- left. On the same rows (§163's departed case, kept in
+  -- scrbrd_verify.v189), what the link does not reach. Labels:
+  --   (mate)     his team-mate retired hurt in the same match: his mother,
+  --              who has no link to that boy and is no longer at the
+  --              school, reads "not out"
+  --   (bowler)   he came on mid-over for a team-mate who went off injured
+  --              (the event's player is the boy coming on): his mother reads
+  --              no reason
+  --   (pending)  a guardian whose link to him is pending reads "not out"
+  --   (ended)    her link to him ended: she reads "not out" again
+  --   (others)   another school's office and a platform-wide reader read
+  --              "not out"; a retirement that is a dismissal keeps its word
+  --   (body)     both functions are db/189's bodies
+  -- Hand-break (9 Dec 2026): the link test widened to any signed-in reader
+  -- → (mate) red; taken out → §163 (reason) red; asked of a bowler change
+  -- too (OR reader_linked_to(p.id), its first draft) → (bowler) red.
+  DECLARE
+    WES uuid := '22222222-2222-2222-2222-222222222222';
+    z jsonb; b uuid; g uuid; fp uuid; pay jsonb; t text; v uuid;
+  BEGIN
+    z := current_setting('scrbrd_verify.v189', true)::jsonb;
+    PERFORM _assert(z IS NOT NULL, '§166: §163''s departed case left no stage');
+    b := (z->>'b')::uuid; g := (z->>'g')::uuid; fp := (z->>'fp')::uuid;
+    pay := jsonb_build_object('batter', b, 'reason', 'hurt');
+    -- (mate)
+    t := _v189_reason('verify:189:school:retire-mate', g);
+    PERFORM _assert(t = 'not out', format('§166 (mate): his mother reads his team-mate''s retirement as %s', t));
+    -- (bowler) He came on to finish an over a team-mate could not: the
+    -- event's player is the boy coming on, the reason is the other's.
+    PERFORM _as(g);
+    SELECT CASE WHEN ball_event_payload_seen(e.match_id, e.kind, e.ball_type, e.bowler_id, e.payload) ? 'reason'
+                THEN 'read: ' || (ball_event_payload_seen(e.match_id, e.kind, e.ball_type, e.bowler_id, e.payload)->>'reason')
+                ELSE 'none' END INTO t
+      FROM ball_event e WHERE e.idempotency_key = 'verify:189:school:bowler-him';
+    PERFORM _assert(t = 'none', format('§166 (bowler): his mother reads why the bowler he replaced went off (%s)', t));
+    -- (pending) A guardian whose link to him is not yet verified reads nothing.
+    PERFORM set_config('app.user_id', '', true);
+    v := _v180_person('v189.pending', 'spectator', WES, NULL);
+    PERFORM _v175_link(v, b, 'unverified');
+    PERFORM _as(v);
+    t := ball_event_payload_seen(fp, 'retire', NULL, NULL, pay)->>'reason';
+    PERFORM _assert(t = 'not out', format('§166 (pending): a guardian whose link is pending reads %s', t));
+    -- (others)
+    PERFORM _as((z->>'wes')::uuid);
+    t := ball_event_payload_seen(fp, 'retire', NULL, NULL, pay)->>'reason';
+    PERFORM _assert(t = 'not out', format('§166 (others): another school''s office reads %s', t));
+    PERFORM set_config('app.user_id', '', true);
+    v := _v180_person('v189.plat', 'superadmin', NULL, NULL);
+    PERFORM _as(v);
+    t := ball_event_payload_seen(fp, 'retire', NULL, NULL, pay)->>'reason';
+    PERFORM _assert(t = 'not out', format('§166 (others): a platform-wide reader reads %s', t));
+    PERFORM _as((z->>'wes')::uuid);
+    t := ball_event_payload_seen(fp, 'retire', 'W', NULL, jsonb_build_object('batter', b, 'reason', 'out'))->>'reason';
+    PERFORM _assert(t = 'out', format('§166 (others): a retired-out reads %s', t));
+    -- (ended), rolled back
+    PERFORM set_config('app.user_id', '', true);
+    BEGIN
+      PERFORM _v187_link_ends((z->>'g_link')::uuid, sa_today());
+      PERFORM _as(g);
+      t := ball_event_payload_seen(fp, 'retire', NULL, NULL, pay)->>'reason';
+      RAISE EXCEPTION USING ERRCODE = 'XV189', MESSAGE = coalesce(t, 'null');
+    EXCEPTION WHEN SQLSTATE 'XV189' THEN t := SQLERRM;
+    END;
+    PERFORM _assert(t = 'not out', format('§166 (ended): her link ended, she reads %s', t));
+    -- (body)
+    PERFORM _assert((SELECT string_agg(md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')), ',' ORDER BY p.proname)
+                       FROM pg_proc p WHERE p.oid IN ('ball_event_payload_seen(uuid,text,text,uuid,jsonb)'::regprocedure,
+                                                      'check_book_umpire_is(uuid,uuid)'::regprocedure))
+                    = '8ed1415fd136b314c175ca6c69d5f799,0d93ff9a5f2bfe09d9d620b038a6f731',
+      '§166 (body): ball_event_payload_seen() or check_book_umpire_is() is not db/189''s');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/189 (section 166) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

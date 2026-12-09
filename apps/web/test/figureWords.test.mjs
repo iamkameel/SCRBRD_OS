@@ -37,6 +37,13 @@ const CASES = [
     "You made 12 off 15, retired hurt", "He made 12 off 15, retired hurt", "T Bekker 12 off 15, retired hurt"],
   ["retired with no reason recorded: 'retired', never a guessed reason", { runs: 12, balls: 15, status: "retired", dismissal: null },
     "You made 12 off 15, retired", "He made 12 off 15, retired", "T Bekker 12 off 15, retired"],
+  // db/118 masks the reason for a reader outside his school: the fold writes "retired not out".
+  ["retired, the reason masked for the reader: 'retired', never 'retired out'", { runs: 12, balls: 15, status: "retired", dismissal: "retired not out" },
+    "You made 12 off 15, retired", "He made 12 off 15, retired", "T Bekker 12 off 15, retired"],
+  ["retired out, a dismissal", { runs: 12, balls: 15, status: "out", dismissal: "retired out" },
+    "You made 12 off 15, retired out", "He made 12 off 15, retired out", "T Bekker 12 off 15, retired out"],
+  ["timed out, a dismissal", { runs: 0, balls: 0, status: "out", dismissal: "timed out" },
+    "You made 0 off 0, timed out", "He made 0 off 0, timed out", "T Bekker 0 off 0, timed out"],
   ["did not bat", { status: "dnb" }, "You did not bat", "He did not bat", "T Bekker did not bat"],
   ["a scorebook innings: balls not recorded, never 0", { runs: 40, balls: null, status: "out", dismissal: "c X b Y" },
     "You made 40 (balls not recorded), caught", "He made 40 (balls not recorded), caught", "T Bekker 40 (balls not recorded), caught"],
