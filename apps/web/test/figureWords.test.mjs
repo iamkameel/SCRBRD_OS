@@ -1,7 +1,7 @@
 // Figures in the reader's voice (redesign slice 18; docs/redesign/DESIGN_DIRECTION_SLICES.md §3): lib/figureWords.js.
 // As a table: 0, 1, 29 and 30 balls; not out; did not bat; a scorebook innings; each voice. And a line about another
 // boy dropped for a family's screen, kept for staff.
-import { battingFigure, battingLine, bowlingFigure, bowlingLine, figureStates, forReader, howOutWord, matchLine, oversWords, rateWords } from "../src/lib/figureWords.js";
+import { seasonLine, battingFigure, battingLine, bowlingFigure, bowlingLine, figureStates, forReader, howOutWord, matchLine, oversWords, rateWords } from "../src/lib/figureWords.js";
 
 let bad = 0, good = 0;
 const ok = (name, cond, extra) => { if (!cond) { bad++; console.error(`FAIL ${name}`, extra === undefined ? "" : JSON.stringify(extra)); } else { good++; console.log(`ok   ${name}`); } };
@@ -121,6 +121,21 @@ ok("a scorebook strike rate has no denominator: 'balls not recorded', held", rat
   ok("...a line naming him AND another boy goes too", !fam.some((t) => /Bekker/.test(t)));
   ok("staff keep every line", forReader(lines, { staff: true }).length === 4);
   ok("a line naming an unknown boy (null) is not his", forReader([{ text: "?", about: [null] }], { staff: false, ids: ["p-r"] }).length === 0);
+}
+
+// ── His season, voiced (Kameel, 9 Dec: "Yes, voice it") ──
+{
+  const s30 = { innings: 2, runs: 46, ballsFaced: 40, dismissals: 2, avg: 23, inningsWithoutBalls: 0, wkts: 2, ballsBowled: 30, econ: 4.2 };
+  const fam = seasonLine(s30, "family"), me = seasonLine(s30, "self");
+  ok("to his parent: 'He has made 46 runs in 2 innings · average 23.00', the count behind it",
+    fam.bat === "He has made 46 runs in 2 innings · average 23.00 · from 2 innings, 40 balls" && fam.bowl === "He has taken 2 wickets", fam);
+  ok("to him: 'You have made …', 'You have taken …', and the economy with its balls", me.bat?.startsWith("You have made 46 runs in 2 innings · average 23.00")
+    && me.bowl === "You have taken 2 wickets" && me.econ === "economy 4.20 · from 30 balls", me);
+  const under = seasonLine({ ...s30, ballsFaced: 8, ballsBowled: 0, wkts: 0 }, "family");
+  ok("under thirty balls: the count and the floor's words, no average; no bowling, no bowling part",
+    under.bat === "He has made 46 runs in 2 innings · average (8 balls: a guide, not a figure)" && under.bowl === null && under.econ === null, under);
+  ok("one wicket is one wicket; no innings, no batting part", seasonLine({ innings: 0, ballsBowled: 6, wkts: 1, econ: 3 }, "self").bowl === "You have taken 1 wicket"
+    && seasonLine({ innings: 0, ballsBowled: 6, wkts: 1 }, "self").bat === null);
 }
 
 // ── The states ──

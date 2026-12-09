@@ -30,9 +30,14 @@
  * Nothing here reads an injury, a wellness flag, a load or a reason (D4, D5):
  * runs, balls, wickets and the result, and no other field.
  *
+ * PROVISIONAL, LATER (Kameel, 9 Dec 2026, slice 18: "Later, in the list read"). A figure from a result not yet
+ * official is not marked "provisional" here yet: the match-cards read does not carry the official state. A later
+ * change adds it to the matches / match-cards read; these lines then say it, as lib/figureWords.js matchLine does.
+ *
  * Pure: proved under plain node (apps/web/test/recentMatches.test.mjs).
  */
 import { cockpitGate, ourInnings, oversOf, startMs } from "./cockpit.js";
+import { shownName } from "./matchCentre.js";
 import { COMPARE_FLOOR, childRate, floorRate } from "./compare.js";
 import { battingFigure, battingLine, bowlingFigure } from "./figureWords.js";
 
@@ -139,16 +144,18 @@ export function matchSummary({ match, end, theirName, route, innings, correctedA
   const other = end === "home" ? "away" : "home";
   /** @type {Map<string, Boy>} */
   const boys = new Map();
-  const boy = (/** @type {any} */ p) => {
+  // Never an id where a name goes (as the Match Centre's shownName() since #456): a boy the log's squad did not
+  // name (a scorebook written without one, a Pilot Match by position) is his place, "Batter 4" or "Bowler 2".
+  const boy = (/** @type {any} */ p, /** @type {string} */ place) => {
     let b = boys.get(p.id);
-    if (!b) { b = { id: p.id, name: p.name, runs: 0, balls: 0, innings: 0, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 }; boys.set(p.id, b); }
+    if (!b) { b = { id: p.id, name: shownName(p.name, place), runs: 0, balls: 0, innings: 0, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 }; boys.set(p.id, b); }
     return b;
   };
   for (const { inn, side } of innings ? placedInnings(match, end, innings, route) : []) {
     if (side === "batting") {
-      for (const p of inn.batsmen ?? []) {
+      for (const [k, p] of (inn.batsmen ?? []).entries()) {
         if (!p?.id) continue;
-        const b = boy(p);
+        const b = boy(p, `Batter ${k + 1}`);
         b.runs += p.runs ?? 0;
         // A scorebook innings may not have recorded balls (SUMMARY_NULLS): then the sum is unknown, never a smaller number.
         b.balls = b.balls == null || p.balls == null ? null : b.balls + p.balls;
@@ -158,9 +165,9 @@ export function matchSummary({ match, end, theirName, route, innings, correctedA
         b.dismissal = b.innings === 1 ? (p.dismissal ?? null) : null;
       }
     } else {
-      for (const p of inn.bowlers ?? []) {
+      for (const [k, p] of (inn.bowlers ?? []).entries()) {
         if (!p?.id || !((p.balls ?? 0) > 0 || (p.wickets ?? 0) > 0)) continue;
-        const b = boy(p);
+        const b = boy(p, `Bowler ${k + 1}`);
         b.wickets += p.wickets ?? 0;
         b.conceded += p.runs ?? 0;
         b.ballsBowled = b.ballsBowled == null || p.balls == null ? null : b.ballsBowled + p.balls;

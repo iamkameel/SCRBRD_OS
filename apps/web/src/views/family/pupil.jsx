@@ -41,7 +41,7 @@ import { PersonalBests } from "./bests.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { RecordBoards } from "../records.jsx";
 import { basisWords, childRate } from "../../lib/compare.js";
-import { figureStates, rateWords } from "../../lib/figureWords.js";
+import { figureStates, rateWords, seasonLine } from "../../lib/figureWords.js";
 import { AppointedCard, AppointedOnMatch } from "./scoring.jsx";
 import { DsoCard } from "./dso.jsx";
 import { EighteenCard, HealthConsentSection } from "../healthconsent.jsx";
@@ -336,14 +336,15 @@ function SeasonTab({ me, role, career }) {
     <>
       {seasons.length ? seasons.map((s) => (
         <Card key={s.season ?? "?"} label={`Season ${s.season ?? ""}${s.currentSeason ? " · this season" : ""}`} testid="passport-season">
-          {/* Slice 18: names spelled, each rate to two places with what it rests on, the floor's words under 30 balls. */}
+          {/* Slice 18 (Kameel, 9 Dec: "Yes, voice it"): "You have made …", each rate to two places with what it rests
+              on, the floor's words under 30 balls. */}
           {s.innings > 0 && (
             <p data-testid="passport-season-bat" style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>
-              {s.runs} runs in {s.innings} innings · {rateWords("avg", s).words}
+              {seasonLine(s, "self").bat}
             </p>
           )}
           {!(s.innings > 0) && !(s.ballsBowled > 0) && s.currentSeason && <Line quiet testid="passport-season-empty">{figureStates("self").none}</Line>}
-          {s.ballsBowled > 0 && <p data-testid="passport-season-bowl" style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>{s.wkts} wicket{s.wkts === 1 ? "" : "s"} · {rateWords("econ", s).words}</p>}
+          {s.ballsBowled > 0 && <p data-testid="passport-season-bowl" style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>{seasonLine(s, "self").bowl} · {seasonLine(s, "self").econ}</p>}
         </Card>
       )) : <NoneOr read={seasonsRead} what="your seasons" none="No seasons yet. Play a match and it shows here." onRetry={() => setNonce((n) => n + 1)} testid="passport-season-none"/>}
       {/* GA-I23 slice 2 (B2, B5): his own season, innings by innings, read

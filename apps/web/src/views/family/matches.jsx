@@ -99,7 +99,11 @@ function LiveRow({ m, child, onOpen, self, last = false }) {
     line={line} lineTestid={`live-line-${m.id}`}/>;
 }
 
-/** A played row: the result and HIS line, folded from that match's log. */
+/**
+ * A played row: the result and HIS line, folded from that match's log.
+ * No "provisional" on the line yet (Kameel, 9 Dec: "Later, in the list read"): a later change adds the result's
+ * official state to the matches / match-cards read, and the row then passes it to matchLine({ provisional }).
+ */
 function PlayedRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
   const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });

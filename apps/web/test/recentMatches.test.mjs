@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { deriveMatch, inningsStart, batters, bowler, ball, voidEvent, BALL_TYPE } from "@scrbrd/scoring";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT, OTHER_SIDE_IDS } from "../src/lib/cockpitNever.js";
 import { COMPARE_FLOOR } from "../src/lib/compare.js";
-import { battingWords, bowlingWords, insights, leaders, matchSummary, placedInnings, recentSides, totalWords, RECENT_LIMIT } from "../src/lib/recentMatches.js";
+import { battingWords, bowlingWords, insights, lastMatchWords, leaders, matchSummary, placedInnings, recentSides, totalWords, RECENT_LIMIT } from "../src/lib/recentMatches.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -93,6 +93,25 @@ const route = (hilBats = true, hilRuns = 30, wesRuns = 8) => ({
     { innings: 1, side: hilBats ? "away" : "home", runs: hilBats ? wesRuns : hilRuns, wickets: hilBats ? 1 : 0, balls: hilBats ? 6 : 12, superOver: null }],
 });
 const M = fx("m4", "2026-10-22");
+
+group("Never an id where a name goes: a boy the log's squad did not name is his place (as #456's shownName())");
+{
+  // A scorebook written without a squad, a Pilot Match by position: the fold names such a boy by his id.
+  const ID = (n) => `aaaaaaaa-0000-0000-0000-00000000000${n}`;
+  const inns = fold();
+  let n = 0;
+  for (const inn of inns) for (const x of [...(inn.batsmen ?? []), ...(inn.bowlers ?? [])]) x.name = ID(++n % 10);
+  const s = matchSummary({ match: M, end: "home", theirName: "Westville 1XI", route: route(), innings: inns });
+  const top = leaders([s.boys]);
+  const said = [...s.boys.map((b) => b.name), ...top.batting.map(battingWords), ...top.bowling.map(bowlingWords),
+    ...insights(top, 1).flatMap((x) => [x.text, x.rate]), ...Object.values(lastMatchWords(s, true))].join(" | ");
+  ok("no id printed anywhere on the card", !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(said), said);
+  ok("...each boy is his place: batters by the order, the bowler by the attack",
+     s.boys.filter((b) => b.innings > 0).every((b) => /^Batter \d+$/.test(b.name)) && s.boys.filter((b) => b.bowled > 0).every((b) => /^Bowler \d+$/.test(b.name)),
+     s.boys.map((b) => b.name));
+  const named = matchSummary({ match: M, end: "home", theirName: "Westville 1XI", route: route(), innings: fold() });
+  ok("...and a named boy keeps his name", named.boys.every((b) => !/^(Batter|Bowler) \d+$/.test(b.name)), named.boys.map((b) => b.name));
+}
 
 group("Our boys only (D8): batting from our innings, bowling from theirs");
 {

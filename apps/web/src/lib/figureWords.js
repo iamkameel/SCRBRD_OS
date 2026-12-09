@@ -217,6 +217,31 @@ export function rateWords(kind, row) {
   return { label, text: twoPlaces(r.text), why: null, from, held: false, words: `${label} ${twoPlaces(r.text)} · ${from}` };
 }
 
+/** A rate's words inside a sentence: "average 23.00 · …" (Kameel, 9 Dec, as he wrote the season line). @param {string} w */
+const inSentence = (w) => w.charAt(0).toLowerCase() + w.slice(1);
+
+/**
+ * His season in the reader's voice (Kameel, 9 Dec 2026: "Yes, voice it"), the count behind the rate and the
+ * floor kept:
+ *   family  bat "He has made 46 runs in 2 innings · average 23.00 · from 2 innings, 40 balls"
+ *           bowl "He has taken 2 wickets"
+ *   self    "You have made …", "You have taken …"
+ * Under thirty balls the average is the count and the floor's words: "· average (8 balls: a guide, not a figure)".
+ * Null for a part he has nothing in. The coach's cards keep their own form (§3's coach column).
+ * @param {Record<string, any> | null | undefined} row  a season row (lib/live.js asCareer)  @param {"self" | "family"} voice
+ * @returns {{bat: string | null, bowl: string | null, econ: string | null}}  econ: the economy's words, for a screen that draws it
+ */
+export function seasonLine(row, voice) {
+  const have = voice === "self" ? "You have" : "He has";
+  const innings = Number(row?.innings ?? 0), wkts = Number(row?.wkts ?? 0);
+  const bat = innings > 0
+    ? `${have} made ${Number(row?.runs ?? 0)} runs in ${innings} innings · ${inSentence(rateWords("avg", /** @type {any} */ (row)).words)}` : null;
+  const bowled = Number(row?.ballsBowled ?? 0) > 0;
+  const bowl = bowled ? `${have} taken ${wkts} wicket${wkts === 1 ? "" : "s"}` : null;
+  const econ = bowled ? inSentence(rateWords("econ", /** @type {any} */ (row)).words) : null;
+  return { bat, bowl, econ };
+}
+
 /**
  * The states of a card of his figures (§3): no innings yet, a read that
  * failed. (Offline's "As of Sat 5 Dec, 14:32" needs the last read kept on the

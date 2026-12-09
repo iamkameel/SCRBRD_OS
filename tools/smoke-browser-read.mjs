@@ -3902,15 +3902,15 @@ try {
       const floorHeld = (label, text, balls) => (balls < 30
         ? text === `${label} ${balls} ball${balls === 1 ? "" : "s"}: a guide, not a figure` || (balls === 0 && text === `${label} 0 balls`)
         : new RegExp(`^${label} \\d+\\.\\d{2}( \\(|$)`).test(text));
-      const SEASON = /^\d+ runs in \d+ innings · Average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ innings, \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
+      const SEASON = /^He has made \d+ runs in \d+ innings · average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ innings, \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
 
       const G = await open();
       ok("the guardian signs in", await signIn(G.page, /parent@example\.invalid/));
       await afterReads(G.page, 1500);
       const last = await said(G.page, "last-match-line");
-      ok("her Home: his last match in her voice, 'He made 12 off 15, bowled', and no other name", /^He made 12 off 15, bowled( · provisional)?$/.test(last), last);
+      ok("her Home: his last match in her voice, 'He made 12 off 15, bowled', no other name, and provisional said once, by the card, not the line", last === "He made 12 off 15, bowled", last);
       const season = await said(G.page, "season-line");
-      ok("...his season, 'Average' spelled, with what it rests on or the floor's words", SEASON.test(season), season);
+      ok("...his season in her voice, 'He has made … · average', with what it rests on or the floor's words", SEASON.test(season), season);
       ok("her Matches open", await nav(G.page, /^Matches$/));
       ok("...the played row in her voice", (await said(G.page, `played-line-${M}`)) === "He made 12 off 15, bowled", await said(G.page, `played-line-${M}`));
       ok("no scoping refusals or console errors for the guardian", G.refusals.length === 0 && G.errors.length === 0, [...G.refusals, ...G.errors].join(" | "));
@@ -3920,7 +3920,7 @@ try {
       ok("the pupil signs in", await signIn(P.page, /pillay@example\.invalid/));
       await afterReads(P.page, 1500);
       const mine = await said(P.page, "last-match-line");
-      ok("his Home: his last match in his own voice, 'You made 12 off 15, bowled'", /^You made 12 off 15, bowled( · provisional)?$/.test(mine), mine);
+      ok("his Home: his last match in his own voice, 'You made 12 off 15, bowled'", mine === "You made 12 off 15, bowled", mine);
       ok("his Matches open", await nav(P.page, /^Matches$/));
       ok("...the played row in his voice", (await said(P.page, `played-line-${M}`)) === "You made 12 off 15, bowled", await said(P.page, `played-line-${M}`));
       ok("his Passport opens", await nav(P.page, /^Passport$/));

@@ -253,8 +253,8 @@ try {
     await signIn(s.page, "slice4.threemum@example.invalid");
     await tid(s.page, "season-line").first().waitFor({ timeout: 12000 }).catch(() => {});
     const line = await inner(s.page, "season-line");
-    // Slice 18: the name spelled ("Average"), and under thirty balls the count and the floor's words, no figure.
-    ok("his season card says his runs and \"Average (3 balls: a guide, not a figure)\"", /3 runs in 1 innings/.test(line) && /Average \(3 balls: a guide, not a figure\)/.test(line), line);
+    // Slice 18 (Kameel, 9 Dec: "Yes, voice it"): his season in her voice, and under thirty balls the count and the floor's words, no figure.
+    ok("his season card, voiced: \"He has made 3 runs in 1 innings · average (3 balls: a guide, not a figure)\"", /3 runs in 1 innings/.test(line) && /^He has made 3 runs in 1 innings · average \(3 balls: a guide, not a figure\)/.test(line), line);
     ok("...and no average figure", !/average \d/.test(line) && !/\b3\.0\b/.test(line), line);
     const avg = await s.page.locator('[data-testid="family-trend"] dd[data-figure="Average"]').first().innerText({ timeout: 6000 }).catch(() => "");
     ok("the innings-by-innings panel draws the same in place of the average", /3 balls: a guide, not a figure/.test(avg), avg);

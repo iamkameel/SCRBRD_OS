@@ -185,7 +185,7 @@ group("Q12: the floor on every child's rate, the count always (EXPERIENCE_PASS, 
   ok("the floor is Compare's own, not a copy", /childRate\(value, balls\)[\s\S]*n < COMPARE_FLOOR/.test(read("../src/lib/compare.js")));
   const fam = ["views/family/pupil.jsx", "views/family/cards.jsx", "views/family/captain.jsx", "views/seasontrend.jsx", "lib/seasonTrend.js"];
   // Slice 18: or through lib/figureWords.js rateWords(), the reader's-voice sentences, which stand on the same two.
-  ok("every family screen that draws a child's rate draws it through childRate, its average or rateWords", fam.every((f) => /childRate\(|childAverage\(|careerAverage\(|rateWords\(/.test(read(`../src/${f}`))), fam.join());
+  ok("every family screen that draws a child's rate draws it through childRate, its average, rateWords or seasonLine", fam.every((f) => /childRate\(|childAverage\(|careerAverage\(|rateWords\(|seasonLine\(/.test(read(`../src/${f}`))), fam.join());
   ok("...and rateWords is the floor's, not a copy", /careerAverage\(row\)[\s\S]*childRate\(row\?\.\[kind\]/.test(read("../src/lib/figureWords.js")));
   // The staff player page (Q12 everywhere): a live row through the floor, on the balls each rate rests on.
   const live = { live: true, avg: 64, sr: 120, econ: 5.5, bowlAvg: 22, ballsFaced: 8, ballsBowled: 60 };

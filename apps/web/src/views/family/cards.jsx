@@ -20,11 +20,10 @@ import { fixturesOf, noticesFor, opponentOf, endOf } from "../../lib/family.js";
 import { MatchCard } from "../../ui/matchCard.jsx";
 import { openWords } from "../../lib/matchCard.js";
 import { Action, AvailabilityBlock, BusLine, Card, Line, OpenRow, TeamSheetLine, WeatherLine } from "./parts.jsx";
-import { figureStates, matchLine, rateWords } from "../../lib/figureWords.js";
+import { figureStates, matchLine, seasonLine } from "../../lib/figureWords.js";
 import { clockWords } from "../../lib/corrections.js";
 import { readState } from "../../lib/readState.js";
 import { useFold } from "./useFold.js";
-import { useOfficialState } from "./useOfficialState.js";
 import { SealMark } from "../../ui/sealMark.jsx";
 import { familyMilestoneLine, familyName, honourWords, isFirst, isSealed, isWithdrawn, provenanceOf } from "../../lib/recognitionWords.js";
 
@@ -114,11 +113,10 @@ export function LiveCard({ child, matches, onFollow, now, self = false, under = 
 export function LastMatchCard({ child, matches, onOpen, now, self = false, weight = "quiet" }) {
   const last = fixturesOf(matches, child, now).played[0] ?? null;
   const fold = useFold(last);
-  // Q2 (slice 18): a figure from a result not yet official says "provisional" beside it. The server's answer.
-  const official = useOfficialState(last);
   if (!last) return null;
-  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt,
-    provisional: official === "provisional", clock: clockWords });
+  // Provisional is said once on this card (Kameel, 9 Dec: "drop the double"): the card's own state, "Result to
+  // confirm", says it; the line does not repeat it.
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
   const result = resultText(last, fold.result, { innings: fold.innings });
   const end = endOf(last, child);
   return (
@@ -171,13 +169,11 @@ export function SeasonCard({ child, role, self = false }) {
       </Card>
     );
   }
-  // Slice 18: names spelled, the rate to two places with what it rests on, and under thirty balls faced no average,
-  // only the count and "a guide, not a figure" (Q12; lib/figureWords.js rateWords).
-  const bits = s ? [
-    s.innings ? `${s.runs} runs in ${s.innings} innings` : null,
-    s.innings ? rateWords("avg", s).words : null,
-    s.ballsBowled ? `${s.wkts} wicket${s.wkts === 1 ? "" : "s"}` : null,
-  ].filter(Boolean) : [];
+  // Slice 18 (Kameel, 9 Dec: "Yes, voice it"): "He has made 46 runs in 2 innings · average …", the rate to two
+  // places with what it rests on, and under thirty balls faced no average, only the count and "a guide, not a
+  // figure" (Q12; lib/figureWords.js seasonLine).
+  const voiced = s ? seasonLine(s, self ? "self" : "family") : null;
+  const bits = voiced ? [voiced.bat, voiced.bowl].filter(Boolean) : [];
   const famLine = m && !self ? familyMilestoneLine(m, familyName(child), isFirst(miles, m)) : null;
   const notes = m && self ? provenanceOf(m) : [];
   return (
