@@ -15,6 +15,7 @@ import {
 } from "../lib/superOver.js";
 import { SuperOverOffer, SuperOverSheet } from "./superOverSheet.jsx";
 import { resumeAt } from "./superOverFlow.js";
+import { SideNameContext, nameInnings, sideNamer } from "./sideNames.js";
 // SCRBRD-130 R1: rain — play stopped and resumed, the innings cut short.
 import { playStopped as playStoppedEvent, playResumed as playResumedEvent, INNINGS_END_REASON } from "@scrbrd/scoring";
 import { StopSheet, RainBanner, ResumeSheet, RainEndSheet } from "./rainSheet.jsx";
@@ -847,6 +848,22 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // The conditions arrive with ctxVersion; the fold with the log.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [innings,events,ctxVersion],
+  );
+  // A side as a person reads it: its full name ("Westville Boys' High 1XI"),
+  // by the Match Centre's rule (sideNames.js). Words only: every event the
+  // pad writes keeps the key it always wrote (team1 / team2, the innings'
+  // teamKey and battingTeam), so the log, the fold and the server's side
+  // matching never see these names.
+  const nameSide=useMemo(()=>sideNamer(match),[match]);
+  // The title bar on a phone (up to 480px, Kameel 9 Dec 2026) names each side by its code ("HIL 1XI"),
+  // as the Match Centre does where there is no room: five lines of school
+  // names there push the pad's keys under the pinned board (`pad-sides-*`, ui.jsx).
+  const codeSide=useMemo(()=>sideNamer(match,"short"),[match]);
+  const shownInnings=useMemo(()=>nameInnings(innings,nameSide),[innings,nameSide]);
+  const offerShown=useMemo(
+    ()=>shownInnings===innings?offer:superOverOffer({innings:shownInnings,events,conditions:matchConditions}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [offer,shownInnings],
   );
   const soNotes=useMemo(
     ()=>isSuperOver(inn)
@@ -2150,7 +2167,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // brought up, as the facts read it (Recognition R2, milestones.js), from
     // the log the events were just appended to. None in a super over
     // (SCRBRD-114 phase 3b, §4).
-    const miles=ballMilestones({events,curIn,evs,ctx:scoringCtxRef.current,before,after});
+    const miles=ballMilestones({events,curIn,evs,ctx:scoringCtxRef.current,before,after,namer:nameSide});
     // The four or six first, then each milestone. If a modal is about to open
     // (end of over/innings), overlays are non-blocking so the blur never
     // covers the sheet underneath (momentQueue).
@@ -2250,7 +2267,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       // one ball are two), queued behind the wicket, as the facts read it
       // from the log the event was just appended to: a wicket the free hit
       // saved is none of them, because the fold says so.
-      const miles=ballMilestones({events,curIn,evs:[ev],ctx:scoringCtxRef.current,before,after});
+      const miles=ballMilestones({events,curIn,evs:[ev],ctx:scoringCtxRef.current,before,after,namer:nameSide});
       playBall(momentQueue({wicket:wicketMomentCfg(stood),miles,modalPending:true}));
     }
     setFreeHit(after.freeHit);
@@ -2537,7 +2554,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
 
     if(modal==="toss")return (
       <TossSheet
-        home={match?.team1} away={match?.team2}
+        home={nameSide(match?.team1)} away={nameSide(match?.team2)}
         onConfirm={answerToss}
         onClose={()=>setModal(null)}/>
     );
@@ -2779,8 +2796,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     }
 
     if(modal==="superOver"&&offer.state==="available")return (
-      <SuperOverSheet offer={offer} onStart={startSuperOver} onClose={()=>setModal(null)}
-        notes={offer.n>1?[`${offer.standard.team} and ${offer.other.team} have played ${offer.n-1} ${offer.n-1===1?"super over":"super overs"} already.`]:[]}/>
+      <SuperOverSheet offer={offerShown} onStart={startSuperOver} onClose={()=>setModal(null)}
+        notes={offer.n>1?[`${offerShown.standard.team} and ${offerShown.other.team} have played ${offer.n-1} ${offer.n-1===1?"super over":"super overs"} already.`]:[]}/>
     );
 
     if(modal==="superOverChase"){
@@ -2789,9 +2806,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       return (
         <Innings2Sheet
           title={superOverTitle(first.superOver)}
-          lead={`${first.battingTeam} made ${first.runs} for ${first.wickets}.`}
+          lead={`${nameSide(first.battingTeam)} made ${first.runs} for ${first.wickets}.`}
           target={first.runs+1}
-          teamName={first.bowlingTeam}
+          teamName={nameSide(first.bowlingTeam)}
           overs={first.overs??1}
           declared={first.declaredProfile??null}
           startLabel="Start the chase →"
@@ -2813,7 +2830,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     );
 
     if(modal==="declare"&&inn)return (
-      <DeclareSheet runs={inn.runs} wickets={inn.wickets} team={inn.battingTeam}
+      <DeclareSheet runs={inn.runs} wickets={inn.wickets} team={nameSide(inn.battingTeam)}
         onDeclare={declareInnings} onClose={()=>setModal(null)}/>
     );
 
@@ -2823,8 +2840,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(modal==="nextInnings"&&twoInn&&(curIn===1||curIn===2)){
       const lead=firstInningsLead(innings);
       return (
-        <NextInningsSheet inningsNo={curIn+1} innings={innings} followOnOffered={curIn===2&&lead>0} lead={lead}
-          plan={(followOn)=>nextInningsPlan(innings,curIn,{followOn})}
+        <NextInningsSheet inningsNo={curIn+1} innings={shownInnings} followOnOffered={curIn===2&&lead>0} lead={lead}
+          plan={(followOn)=>{const p=nextInningsPlan(innings,curIn,{followOn});return p&&{...p,battingTeam:nameSide(p.battingTeam)};}}
           declared={innings[curIn]?.declaredProfile??innings[0]?.declaredProfile??null}
           onClose={()=>setModal(null)}
           onStart={(captureProfile,followOn)=>{
@@ -2844,7 +2861,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(modal==="innings2"&&twoInn&&curIn===3){
       const p=nextInningsPlan(innings,3);
       if(p)return (
-        <Innings2Sheet target={p.target} teamName={p.battingTeam} overs={innings[2]?.overs||match?.overs||20}
+        <Innings2Sheet target={p.target} teamName={nameSide(p.battingTeam)} overs={innings[2]?.overs||match?.overs||20}
           declared={innings[3]?.declaredProfile??innings[0]?.declaredProfile??null}
           title="Fourth innings" startLabel="Start the 4th innings →"
           onClose={()=>setModal(null)}
@@ -2861,12 +2878,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(modal==="innings2")return (
       <Innings2Sheet
         target={(innings[0]?.runs||0)+1}
-        teamName={innings[1]?.battingTeam||innings[0]?.bowlingTeam||match?.team2||""}
+        teamName={nameSide(innings[1]?.battingTeam||innings[0]?.bowlingTeam||match?.team2)||""}
         overs={match?.overs||20}
         declared={innings[1]?.declaredProfile??innings[0]?.declaredProfile??null}
         note={innings[1]?.penaltyCarried>0
-          ?`${innings[1].battingTeam} start their innings on ${innings[1].penaltyCarried} (penalty runs).`
-          :pendingCredits(innings).map(p=>`${p.words} (penalty runs).`).join(" ")||null}
+          ?`${nameSide(innings[1].battingTeam)} start their innings on ${innings[1].penaltyCarried} (penalty runs).`
+          :pendingCredits(shownInnings).map(p=>`${p.words} (penalty runs).`).join(" ")||null}
         // SCRBRD-130 R1: after a rain-affected first innings the umpires' figures open at once.
         rain={(innings[0]?.interruptions?.length??0)>0||innings[0]?.revised!=null}
         propose={proposeDls} why={dlsWhy??"offline"}
@@ -2939,8 +2956,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // win by runs or wickets, a tie, and — SCRBRD-114 phase 3b — a tie
     // settled by a super over, with the pair's lines under the match's own.
     // The hand-made version below is for a pad with nothing to fold.
-    const res=describeResult(innings,{conditions:matchConditions});
-    const i1=innings[0],i2=innings[1];
+    const res=describeResult(shownInnings,{conditions:matchConditions});
+    const i1=shownInnings[0],i2=shownInnings[1];
     const win1=i1&&i2&&i1.runs>i2.runs,tie=i1&&i2&&i1.runs===i2.runs;
     const winner=tie?"Match Tied":win1?i1.battingTeam:i2?.battingTeam;
     const margin=win1?`by ${i1.runs-(i2?.runs||0)} runs`:i2?`by ${10-i2.wickets} wickets`:"";
@@ -2958,7 +2975,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // The balls that stand on this pad's log (a ball taken back by undo is voided, not counted).
     const voided=new Set(events.flat().filter(e=>e?.kind==="void").map(e=>e.target));
     const ballsHere=events.flat().filter(e=>e?.kind==="ball"&&!voided.has(e.id)).length;
-    return (
+    return (<SideNameContext.Provider value={nameSide}>
       <div style={{minHeight:"100vh",background:D.base,padding:"24px",display:"flex",flexDirection:"column",alignItems:"center"}}>
         <GS/>
         <ExitKey onExit={onExit} to={backTo}/>
@@ -2986,7 +3003,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                released={!!padStatus?.released}/>)}
           {/* A tied match: the button where a super over may start, the
               engine's words where it may not (the tie stands). */}
-          {offer.state!=="none"&&<div style={{marginBottom:"28px"}}><SuperOverOffer offer={offer} onStart={()=>setModal("superOver")}/></div>}
+          {offer.state!=="none"&&<div style={{marginBottom:"28px"}}><SuperOverOffer offer={offerShown} onStart={()=>setModal("superOver")}/></div>}
           {suspensions.length>0&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
           {/* One column at a phone's width (the scorer review: the result screen scrolled sideways at 390). */}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:"20px",marginBottom:"28px",minWidth:0}}>
@@ -3042,7 +3059,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           </div>
         </div>
       </div>
-    );
+    </SideNameContext.Provider>);
   }
 
   if(screen==="practice")return (<><GS/><PracticeSetup onStart={startPractice} onCancel={homeOnly?()=>onExit?.():()=>setScreen("setup")} pilot={pilotNow}/></>);
@@ -3057,7 +3074,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // Slice 13 (Flow E): one screen, before any toss sheet. The toss sheet the
   // opening set waits behind it; only the handover sheet is drawn over it.
   if(otherPhone)return (
-    <>
+    <SideNameContext.Provider value={nameSide}>
       <GS/>
       {modal==="handover"&&renderModal()}
       <OtherPhoneScreen match={match} holder={holder} reason={padStatus?.reason??null} onExit={onExit} backTo={backTo}
@@ -3069,13 +3086,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onTakeOver={padStatus?.reason==="held_elsewhere"?()=>syncRef.current?.attach("takeover"):null}
         // SECOND_SCORER C2: another phone holds the pen, and this scorer may keep the check book.
         onKeepCheckBook={checkMay&&onKeepCheckBook?keepCheckBook:null} keepError={keepError}/>
-    </>
+    </SideNameContext.Provider>
   );
 
   /* ── MATCH SCREEN ── */
   const NAV=[{id:"score",icon:"bat",label:"Score"},{id:"cards",icon:"scorebook",label:"Cards"},{id:"analysis",icon:"chart-column",label:"Analysis"},{id:"history",icon:"scroll-text",label:"History"}];
   const target2=chaseOf(innings,curIn)?.target??null;
-  const pendingPenalty=pendingCredits(innings);
+  const pendingPenalty=pendingCredits(shownInnings);
   // Handover: offered to whoever holds the token, and to whoever's own claim
   // was refused because one is already pending (to take it) — anyone else
   // has nothing to do here.
@@ -3101,7 +3118,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const handleCardDrop=()=>{cardDragRef.current=null;};
 
   return (
-    <>
+    <SideNameContext.Provider value={nameSide}>
       <GS/>
       {freeHit&&<FreeHitBanner onDismiss={()=>setFreeHit(false)}/>}
       {inn?.complete&&!inningsClosed&&!modal&&<InningsOverBanner onReview={()=>setModal("inningsReview")}/>}
@@ -3119,7 +3136,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {/* The two sides' names wrap on a narrow phone rather than end in an ellipsis: which match this is matters more than one line (I32). */}
             <h1 style={{margin:0,fontFamily:T.type.body,fontSize:"16px",fontWeight:600,lineHeight:1.25,color:T.content.primary,
               overflowWrap:"anywhere"}}>
-              {match?.team1} v {match?.team2}
+              <span className="pad-sides-full">{nameSide(match?.team1)} v {nameSide(match?.team2)}</span>
+              <span className="pad-sides-short">{codeSide(match?.team1)} v {codeSide(match?.team2)}</span>
             </h1>
             <div style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.3,color:T.content.secondary,
               whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
@@ -3264,7 +3282,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 button where the conditions provide one, the engine's words
                 where they do not. Here as well as on the result screen, so a
                 pad reloaded after the seal still finds it. */}
-            {!modal&&offer.state!=="none"&&<SuperOverOffer offer={offer} onStart={()=>setModal("superOver")}/>}
+            {!modal&&offer.state!=="none"&&<SuperOverOffer offer={offerShown} onStart={()=>setModal("superOver")}/>}
             {/* Five penalty runs awarded to a side that has not batted, whose
                 innings is not in the log yet: it opens on them (SCRBRD-094). */}
             {pendingPenalty.map(p=>(
@@ -3499,7 +3517,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           })}
         </nav>
       </div>
-    </>
+    </SideNameContext.Provider>
   );
 }
 

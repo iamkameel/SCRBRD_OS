@@ -65,7 +65,9 @@ export function TossSheet({ home, away, onConfirm, onClose }) {
           </div>
         </div>
         <Btn variant="primary" size="lg" full disabled={!batsFirst} data-testid="toss-confirm"
-          onClick={() => onConfirm({ wonBy, decision, batsFirst })} sx={{ borderRadius: D.md }}>
+          onClick={() => onConfirm({ wonBy, decision, batsFirst })}
+          // A side's full name can run past one line at 390: the read-back wraps, never clips.
+          sx={{ borderRadius: D.md, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.3 }}>
           {batsFirst ? `Open the innings — ${name(batsFirst)} to bat` : "Choose the winner and their choice"}
         </Btn>
       </div>
