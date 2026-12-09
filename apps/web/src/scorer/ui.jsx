@@ -59,6 +59,9 @@ const GS = () => (
        (pad.jsx usePinnedBoard). Beside the pad at a desktop the head is its
        own sticky column again, and the board sits in it. */
     .pad-head{display:contents}
+    /* The sides in the title bar: in full, and by code on a narrow phone (engine.jsx codeSide). */
+    .pad-sides-short{display:none}
+    @media(max-width:380px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}
     .pad-pin{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
       box-shadow:0 0 0 ${T.space.sm} ${T.surface.canvas};border-radius:${T.radius.lg}}
     /* The pad moves the page itself (pad.jsx useClearOfStrip): the browser's

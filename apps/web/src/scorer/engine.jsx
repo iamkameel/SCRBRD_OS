@@ -855,6 +855,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // teamKey and battingTeam), so the log, the fold and the server's side
   // matching never see these names.
   const nameSide=useMemo(()=>sideNamer(match),[match]);
+  // The title bar on a narrow phone names each side by its code ("HIL 1XI"),
+  // as the Match Centre does where there is no room: five lines of school
+  // names there push the pad's keys under the pinned board (`pad-sides-*`, ui.jsx).
+  const codeSide=useMemo(()=>sideNamer(match,"short"),[match]);
   const shownInnings=useMemo(()=>nameInnings(innings,nameSide),[innings,nameSide]);
   const offerShown=useMemo(
     ()=>shownInnings===innings?offer:superOverOffer({innings:shownInnings,events,conditions:matchConditions}),
@@ -3132,7 +3136,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {/* The two sides' names wrap on a narrow phone rather than end in an ellipsis: which match this is matters more than one line (I32). */}
             <h1 style={{margin:0,fontFamily:T.type.body,fontSize:"16px",fontWeight:600,lineHeight:1.25,color:T.content.primary,
               overflowWrap:"anywhere"}}>
-              {nameSide(match?.team1)} v {nameSide(match?.team2)}
+              <span className="pad-sides-full">{nameSide(match?.team1)} v {nameSide(match?.team2)}</span>
+              <span className="pad-sides-short">{codeSide(match?.team1)} v {codeSide(match?.team2)}</span>
             </h1>
             <div style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.3,color:T.content.secondary,
               whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>

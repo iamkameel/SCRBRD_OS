@@ -26,17 +26,20 @@ const asIs = (x) => x;
  * The fixture's two sides in full, from the pad's config: the labels and
  * codes App.jsx passes beside team1 / team2. Null for a side with no name.
  * @param {any} match  the pad's config
+ * `form` "short" is the Match Centre's code form ("HIL 1XI"), for where a
+ * full name has no room: the title bar on a narrow phone.
+ * @param {"full" | "short"} [form]
  * @returns {{home: string | null, away: string | null}}
  */
-export function padSides(match) {
+export function padSides(match, form = "full") {
   const s = sidesOf({
     homeTeam: match?.team1, awayTeam: match?.team2,
     homeLabel: match?.homeLabel ?? null, awayLabel: match?.awayLabel ?? null,
     homeCode: match?.homeCode ?? null, awayCode: match?.awayCode ?? null,
     awayTeamCode: match?.awayTeamCode ?? null,
   });
-  const full = (/** @type {string} */ x) => (x && x !== "—" ? x : null);
-  return { home: full(s.home.full), away: full(s.away.full) };
+  const named = (/** @type {string} */ x) => (x && x !== "—" ? x : null);
+  return { home: named(s.home[form]), away: named(s.away[form]) };
 }
 
 /**
@@ -44,12 +47,13 @@ export function padSides(match) {
  * for it: a key, or an innings' battingTeam / bowlingTeam. A name that is
  * neither side's key, or that both sides share, is handed back as it is.
  * @param {any} match  the pad's config
+ * @param {"full" | "short"} [form]
  * @returns {SideNamer}
  */
-export function sideNamer(match) {
+export function sideNamer(match, form = "full") {
   if (!match || (!match.homeLabel && !match.awayLabel)) return asIs;
   const t1 = match.team1, t2 = match.team2;
-  const { home, away } = padSides(match);
+  const { home, away } = padSides(match, form);
   return (x) => {
     if (x == null || x === "" || t1 === t2) return x;
     if (x === t1) return home ?? x;

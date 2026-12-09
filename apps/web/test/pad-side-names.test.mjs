@@ -57,6 +57,9 @@ const cfgOf = (m) => ({
   ...(m.format ? { format: m.format } : {}),
   ...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),
   ...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),
+  ...(m.homeCode ? { homeCode: m.homeCode } : {}),
+  ...(m.awayCode ? { awayCode: m.awayCode } : {}),
+  ...(m.awayTeamCode ? { awayTeamCode: m.awayTeamCode } : {}),
 });
 const CFG = cfgOf(FIXTURE);
 const BARE = cfgOf({ ...FIXTURE, homeLabel: null, awayLabel: null });
@@ -174,6 +177,12 @@ group("B. engine.jsx: nothing that builds an event is handed a name");
      app.includes("homeLabel: r.home_label ?? null, awayLabel: r.away_label ?? null,")
      && app.includes("homeLabel: c.homeLabel ?? null, awayLabel: c.awayLabel ?? null,")
      && app.includes("...(c.homeLabel ? { homeLabel: c.homeLabel } : {}), ...(c.awayLabel ? { awayLabel: c.awayLabel } : {}),"));
+  ok("...and the codes beside them, for the short form", app.includes("...(m.homeCode ? { homeCode: m.homeCode } : {}),")
+     && app.includes("homeCode: r.home_code ?? null, awayCode: r.away_code ?? null, awayTeamCode: r.away_team_code ?? null,"));
+  ok("the title bar has both forms, and the narrow phone's rule picks one",
+     engine.includes('<span className="pad-sides-full">{nameSide(match?.team1)} v {nameSide(match?.team2)}</span>')
+     && engine.includes('<span className="pad-sides-short">{codeSide(match?.team1)} v {codeSide(match?.team2)}</span>')
+     && read("apps/web/src/scorer/ui.jsx").includes("@media(max-width:380px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}"));
   ok("...and the labels beside them", app.includes("...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),") && app.includes("...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),"));
 }
 
@@ -183,6 +192,10 @@ group("C. The namer");
   const mc = sidesOf(FIXTURE);
   ok("the home side by the Match Centre's full name", n(HOME_KEY) === HOME_FULL && n(HOME_KEY) === mc.home.full, n(HOME_KEY));
   ok("the away side by the Match Centre's full name", n(AWAY_KEY) === AWAY_FULL && n(AWAY_KEY) === mc.away.full, n(AWAY_KEY));
+  const short = sideNamer(CFG, "short");
+  ok("the short form is the Match Centre's code form, for the title bar on a narrow phone",
+     short(HOME_KEY) === "WBH 1XI" && short(HOME_KEY) === mc.home.short && short(AWAY_KEY) === "RSC 1XI" && short(AWAY_KEY) === mc.away.short,
+     [short(HOME_KEY), short(AWAY_KEY), mc.home.short, mc.away.short]);
   ok("padSides says both", JSON.stringify(padSides(CFG)) === JSON.stringify({ home: HOME_FULL, away: AWAY_FULL }));
   const noAway = sideNamer(cfgOf({ ...FIXTURE, awayLabel: null }));
   ok("an opponent not on SCRBRD keeps its own text", noAway(AWAY_KEY) === AWAY_KEY && noAway(HOME_KEY) === HOME_FULL);

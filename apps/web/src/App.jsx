@@ -418,6 +418,10 @@ export default function SCRBRD_OS() {
         // Each side named in full ("Hilton College 1XI"), where the read gives it: the other-phone screen's title (slice 13).
         ...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),
         ...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),
+        // ...and each side's code, for where a full name has no room (the pad's title bar on a narrow phone).
+        ...(m.homeCode ? { homeCode: m.homeCode } : {}),
+        ...(m.awayCode ? { awayCode: m.awayCode } : {}),
+        ...(m.awayTeamCode ? { awayTeamCode: m.awayTeamCode } : {}),
         ...(restored ? { restored: true } : {}),
         // SECOND_SCORER (db/183): this pad keeps the check book, not the pen.
         ...(m.checkBook ? { checkBook: true } : {}),
@@ -531,6 +535,7 @@ export default function SCRBRD_OS() {
                          overs: r.overs, live: true, status: r.status, startsAt: r.starts_at ?? null, format: r.format ?? null,
                          // Each side's full name, as the first open had it: the pad names sides by it, never by its key.
                          homeLabel: r.home_label ?? null, awayLabel: r.away_label ?? null,
+                         homeCode: r.home_code ?? null, awayCode: r.away_code ?? null, awayTeamCode: r.away_team_code ?? null,
                          ...(s.scorerCfg?.checkBook && s.scorerCfg.matchId === r.id ? { checkBook: true } : {}) };
           } catch { /* offline: fall through to what this device has */ }
         }
@@ -547,6 +552,7 @@ export default function SCRBRD_OS() {
           const c = s.scorerCfg;
           m = { id: c.matchId, homeTeam: c.team1, awayTeam: c.team2, overs: c.overs, live: true, schoolId: c.schoolId ?? null,
                 startsAt: c.startsAt ?? null, format: c.format ?? null, homeLabel: c.homeLabel ?? null, awayLabel: c.awayLabel ?? null,
+                homeCode: c.homeCode ?? null, awayCode: c.awayCode ?? null, awayTeamCode: c.awayTeamCode ?? null,
                 ...(c.checkBook ? { checkBook: true } : {}) };
         }
         // The demo: no session and no live fixture, so the client-side scoping.
@@ -571,6 +577,8 @@ export default function SCRBRD_OS() {
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
                        ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
                        ...(c.homeLabel ? { homeLabel: c.homeLabel } : {}), ...(c.awayLabel ? { awayLabel: c.awayLabel } : {}),
+                       ...(c.homeCode ? { homeCode: c.homeCode } : {}), ...(c.awayCode ? { awayCode: c.awayCode } : {}),
+                       ...(c.awayTeamCode ? { awayTeamCode: c.awayTeamCode } : {}),
                        ...(c.checkBook ? { checkBook: true } : {}) } : null });
   }, [appState, role, userName, page, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad]);
 
