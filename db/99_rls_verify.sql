@@ -24703,6 +24703,105 @@ BEGIN
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- └── db/181 (section 156) ─────────────────────────────────────────────
 
+-- ┌── db/191 (section 167): a visiting school declares and reads its own boys' availability ──
+-- Everything below is invented for the proof: a third school (neither side),
+-- one boy on each of the three schools' 16XI, the away boy's own account and
+-- his mother, the third boy's mother, the coaches the rule is about (each
+-- school's 16XI, and Westville's 15XI, whose scope does not reach the away
+-- side), a Hilton 16XI fixture at home to Westville's 16XI in five days, and
+-- one Hilton 16XI fixture with no away school. Written as the owner.
+CREATE OR REPLACE FUNCTION _v191_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  THIRD uuid; ids jsonb; hb uuid; ab uuid; tb uuid; pu uuid; v uuid; fx uuid; fn uuid;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  INSERT INTO school (code, name, kind, province) VALUES ('V191', 'Verify OneNinetyOne College', 'school', 'KwaZulu-Natal')
+  RETURNING id INTO THIRD;
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES (HIL, '16XI', 'Verify OneNinetyOne Home', 'Home', 191, 'batter', (sa_today() - interval '15 years')::date) RETURNING id INTO hb;
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES (WES, '16XI', 'Verify OneNinetyOne Away', 'Away', 191, 'bowler', (sa_today() - interval '15 years')::date) RETURNING id INTO ab;
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES (THIRD, '16XI', 'Verify OneNinetyOne Third', 'Third', 191, 'batter', (sa_today() - interval '15 years')::date) RETURNING id INTO tb;
+  ids := _v71_people('v191', ARRAY[
+    ARRAY['hilcoach', 'coach', HIL::text, '16XI', ''],
+    ARRAY['wescoach', 'coach', WES::text, '16XI', ''],
+    ARRAY['wes15',    'coach', WES::text, '15XI', '']]);
+  -- The away boy's own account: his record (selfaccess, a self link), and his
+  -- own sign-in in force (db/169), by the school's yes on enrolment.
+  INSERT INTO app_user (school_id, email, name, role, player_id)
+  VALUES (WES, 'v191.pupil@example.invalid', 'V191 Pupil', 'player', ab) RETURNING id INTO pu;
+  INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (pu, 'selfaccess', WES, sa_today() - 30)
+  RETURNING id INTO v;
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                  consent_state, consent_version, consent_at, created_by, valid_from)
+  VALUES (v, ab, 'self', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'granted', 'popia-2026-01', now(),
+          '88888888-0000-0000-0000-00000000000c', sa_today() - 30);
+  INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (ab, 'yes', 'enrolled', 'db/99 fixture', WES);
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneNinetyOne Westville',
+          ((sa_today() + 5)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fx;
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', 'Verify OneNinetyOne Elsewhere',
+          ((sa_today() + 6)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fn;
+  RETURN ids || jsonb_build_object('third', THIRD, 'hb', hb, 'ab', ab, 'tb', tb, 'pupil', pu, 'fx', fx, 'fn', fn,
+    'mother',  _v175_guardian(ab, 'v191a', 'granted'),
+    'hmother', _v175_guardian(hb, 'v191h', 'granted'),
+    'tmother', _v175_guardian(tb, 'v191t', 'granted'));
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The route's statement (services/api/write/events-api.mjs, availabilityRoutes),
+-- as the caller: the school it writes, the upsert, the row it returns. 'ok',
+-- or the word the route answers: 'wrong_school' (23514), 'not_permitted'
+-- (42501, or no row back). An invoker: row security is the caller's.
+CREATE OR REPLACE FUNCTION _v191_declare(p_match uuid, p_player uuid, p_status text) RETURNS text AS $$
+DECLARE got uuid;
+BEGIN
+  INSERT INTO match_availability (match_id, player_id, school_id, status, reason_kind, note, declared_by, declared_at)
+  VALUES (p_match, p_player, availability_side_school(p_match, p_player), p_status, 'family', 'Verify OneNinetyOne note', app_user_id(), now())
+  ON CONFLICT (match_id, player_id) DO UPDATE
+    SET status = excluded.status, reason_kind = excluded.reason_kind, note = excluded.note,
+        declared_by = excluded.declared_by, declared_at = now()
+  RETURNING player_id INTO got;
+  RETURN CASE WHEN got IS NULL THEN 'not_permitted' ELSE 'ok' END;
+EXCEPTION
+  WHEN check_violation THEN RETURN 'wrong_school';
+  WHEN insufficient_privilege THEN RETURN 'not_permitted';
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+
+-- The same insert with the school stated rather than derived: what a caller
+-- who bypassed the route could try. As the caller.
+CREATE OR REPLACE FUNCTION _v191_write(p_match uuid, p_player uuid, p_school uuid) RETURNS text AS $$
+BEGIN
+  INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by)
+  VALUES (p_match, p_player, p_school, 'available', app_user_id());
+  RETURN 'ok';
+EXCEPTION
+  WHEN check_violation THEN RETURN 'wrong_school';
+  WHEN insufficient_privilege THEN RETURN 'not_permitted';
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+
+-- What this reader reads of one boy's answer to one fixture: the live row
+-- and the answers it replaced, as 'live/history'. As the caller.
+CREATE OR REPLACE FUNCTION _v191_reads(p_match uuid, p_player uuid) RETURNS text AS $$
+  SELECT (SELECT count(*) FROM match_availability a WHERE a.match_id = p_match AND a.player_id = p_player)
+         || '/' ||
+         (SELECT count(*) FROM match_availability_history h WHERE h.match_id = p_match AND h.player_id = p_player)
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+-- The stored row's school and how many answers it replaced, past row
+-- security: a fact about the table, not about a reader. The owner's.
+CREATE OR REPLACE FUNCTION _v191_stored(p_match uuid, p_player uuid) RETURNS text AS $$
+  SELECT coalesce((SELECT a.school_id::text FROM match_availability a WHERE a.match_id = p_match AND a.player_id = p_player), 'none')
+         || '/' ||
+         (SELECT count(*) FROM match_availability_history h WHERE h.match_id = p_match AND h.player_id = p_player)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/191 (section 167) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -59476,6 +59575,154 @@ $m130$;
   PERFORM _v187_case('eighteen');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/187 (section 163) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§167 A visiting school declares and reads its own boys'' availability (db/191)');
+  -- ┌── db/191 (section 167) ─────────────────────────────────────────
+  -- ── 167. Each school declares and reads availability for its own boys ──
+  -- db/191: a row's school is the boy's own, one of the fixture's two, and
+  -- its policies anchor at that side. Rows are _v191_stage()'s, invented;
+  -- every write goes through the route's own statement (_v191_declare)
+  -- unless it says otherwise. What each label holds:
+  --   (away boy)  the away boy declares for Hilton v Westville and reads his
+  --               own answer; he answers again and reads the answer it
+  --               replaced; the row is stored at Westville; he reads
+  --               nothing of the home boy's
+  --   (mother)    his mother answers for him and reads it and its history;
+  --               she reads nothing of the home boy's, and the home boy's
+  --               mother nothing of his
+  --   (home)      Hilton's 16XI coach answers for his own boy and reads it;
+  --               he reads nothing of the away boy's, live or replaced, and
+  --               may not answer for him
+  --   (away)      Westville's 16XI coach reads the away boy's answer and its
+  --               history, and answers for him; he reads nothing of the home
+  --               boy's and may not answer for him
+  --   (scope)     Westville's 15XI coach, whose scope does not reach the
+  --               away side, reads none
+  --   (third)     a third school's boy is refused `wrong_school`: by the
+  --               route for his mother, and for Hilton's coach and
+  --               Westville's, by the route and with the school stated as
+  --               his own or as theirs
+  --   (no away)   a fixture with no away school: the Westville boy's mother
+  --               and coach are refused `wrong_school`; the home boy's
+  --               answer is taken as ever
+  --   (body)      the three new functions are pinned definers closed to
+  --               PUBLIC; the trigger function is a pinned definer
+  --
+  -- Falsified twice, each on a fresh database with this section alone:
+  --   availability_side_school() answering the host alone (the route's old
+  --     match_school())                          → red at (away boy), 'wrong_school'
+  --   db/39's and db/65's host anchors put back on the six policies
+  --                                              → red at (away boy) and (home)
+  DECLARE
+    z    jsonb := _v191_stage();
+    FX   uuid := (z->>'fx')::uuid;
+    FN   uuid := (z->>'fn')::uuid;
+    HB   uuid := (z->>'hb')::uuid;
+    AB   uuid := (z->>'ab')::uuid;
+    TB   uuid := (z->>'tb')::uuid;
+    k    text;
+    f    text;
+    got  text;
+  BEGIN
+    -- (away boy)
+    PERFORM _as((z->>'pupil')::uuid);
+    got := _v191_declare(FX, AB, 'available');
+    PERFORM _assert(got = 'ok', format('§167 (away boy): he could not answer for his own side''s away fixture (%s)', got));
+    PERFORM _assert(_v191_reads(FX, AB) = '1/0', format('§167 (away boy): he reads %s of his own answer', _v191_reads(FX, AB)));
+    got := _v191_declare(FX, AB, 'doubtful');
+    PERFORM _assert(got = 'ok', format('§167 (away boy): he could not answer again (%s)', got));
+    PERFORM _assert(_v191_reads(FX, AB) = '1/1', format('§167 (away boy): after answering again he reads %s', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_stored(FX, AB) = '22222222-2222-2222-2222-222222222222/1',
+      format('§167 (away boy): his answer is stored as %s, not at Westville with one replaced', _v191_stored(FX, AB)));
+
+    -- (home), before the home boy's answer is read by anybody else
+    PERFORM _as((z->>'hilcoach')::uuid);
+    got := _v191_declare(FX, HB, 'available');
+    PERFORM _assert(got = 'ok', format('§167 (home): Hilton''s coach could not answer for his own boy (%s)', got));
+    PERFORM _assert(_v191_reads(FX, HB) = '1/0', format('§167 (home): Hilton''s coach reads %s of his own boy', _v191_reads(FX, HB)));
+    PERFORM _assert(_v191_stored(FX, HB) = '11111111-1111-1111-1111-111111111111/0',
+      format('§167 (home): the home boy''s answer is stored as %s', _v191_stored(FX, HB)));
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (home): Hilton''s coach reads %s of the away boy''s answers', _v191_reads(FX, AB)));
+    got := _v191_declare(FX, AB, 'unavailable');
+    PERFORM _assert(got = 'not_permitted', format('§167 (home): Hilton''s coach answered for the away boy (%s)', got));
+    PERFORM _assert(_v191_stored(FX, AB) = '22222222-2222-2222-2222-222222222222/1', '§167 (home): the away boy''s answer moved');
+
+    -- (away boy), the other side
+    PERFORM _as((z->>'pupil')::uuid);
+    PERFORM _assert(_v191_reads(FX, HB) = '0/0', format('§167 (away boy): he reads %s of the home boy''s answer', _v191_reads(FX, HB)));
+
+    -- (mother)
+    PERFORM _as((z->>'mother')::uuid);
+    got := _v191_declare(FX, AB, 'unavailable');
+    PERFORM _assert(got = 'ok', format('§167 (mother): the away boy''s mother could not answer for him (%s)', got));
+    PERFORM _assert(_v191_reads(FX, AB) = '1/2', format('§167 (mother): she reads %s of her son''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_reads(FX, HB) = '0/0', format('§167 (mother): she reads %s of the home boy''s answer', _v191_reads(FX, HB)));
+    PERFORM _assert(_v191_declare(FX, HB, 'unavailable') = 'not_permitted', '§167 (mother): she answered for the home boy');
+    PERFORM _as((z->>'hmother')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (mother): the home boy''s mother reads %s of the away boy''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_declare(FX, AB, 'unavailable') = 'not_permitted', '§167 (mother): the home boy''s mother answered for the away boy');
+
+    -- (away)
+    PERFORM _as((z->>'wescoach')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '1/2', format('§167 (away): Westville''s coach reads %s of his own boy''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert((SELECT a.status FROM match_availability a WHERE a.match_id = FX AND a.player_id = AB) = 'unavailable',
+      '§167 (away): Westville''s coach reads another answer than the boy''s mother gave');
+    got := _v191_declare(FX, AB, 'available');
+    PERFORM _assert(got = 'ok', format('§167 (away): Westville''s coach could not answer for his own boy (%s)', got));
+    PERFORM _assert(_v191_reads(FX, HB) = '0/0', format('§167 (away): Westville''s coach reads %s of the home boy''s answer', _v191_reads(FX, HB)));
+    got := _v191_declare(FX, HB, 'unavailable');
+    PERFORM _assert(got = 'not_permitted', format('§167 (away): Westville''s coach answered for the home boy (%s)', got));
+    PERFORM _assert(_v191_stored(FX, HB) = '11111111-1111-1111-1111-111111111111/0', '§167 (away): the home boy''s answer moved');
+
+    -- (home), again: the away boy's answers, three of them replaced now, still none of his
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (home): Hilton''s coach reads %s of the away boy''s answers', _v191_reads(FX, AB)));
+
+    -- (scope)
+    PERFORM _as((z->>'wes15')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (scope): Westville''s 15XI coach reads %s of the 16XI''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_declare(FX, AB, 'doubtful') = 'not_permitted', '§167 (scope): Westville''s 15XI coach answered for a 16XI boy');
+
+    -- (third)
+    PERFORM _as((z->>'tmother')::uuid);
+    got := _v191_declare(FX, TB, 'available');
+    PERFORM _assert(got = 'wrong_school', format('§167 (third): the third school''s boy''s mother answered %s for Hilton v Westville', got));
+    FOREACH k IN ARRAY ARRAY['hilcoach', 'wescoach'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      got := _v191_declare(FX, TB, 'available');
+      PERFORM _assert(got = 'wrong_school', format('§167 (third): %s answered %s for the third school''s boy', k, got));
+      FOREACH f IN ARRAY ARRAY[z->>'third', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'] LOOP
+        got := _v191_write(FX, TB, f::uuid);
+        PERFORM _assert(got = 'wrong_school', format('§167 (third): %s wrote the third school''s boy at %s: %s', k, f, got));
+      END LOOP;
+    END LOOP;
+    PERFORM _assert(_v191_stored(FX, TB) = 'none/0', format('§167 (third): the third school''s boy has an answer: %s', _v191_stored(FX, TB)));
+
+    -- (no away)
+    FOREACH k IN ARRAY ARRAY['mother', 'wescoach'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      got := _v191_declare(FN, AB, 'available');
+      PERFORM _assert(got = 'wrong_school', format('§167 (no away): %s answered %s for a fixture with no away school', k, got));
+      got := _v191_write(FN, AB, '22222222-2222-2222-2222-222222222222');
+      PERFORM _assert(got = 'wrong_school', format('§167 (no away): %s wrote %s at Westville for a fixture with no away school', k, got));
+    END LOOP;
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v191_declare(FN, HB, 'available') = 'ok', '§167 (no away): Hilton''s coach could not answer for his own boy');
+    PERFORM _assert(_v191_stored(FN, AB) = 'none/0', '§167 (no away): the Westville boy has an answer');
+
+    -- (body)
+    FOREACH f IN ARRAY ARRAY['match_side_school(uuid,uuid)', 'match_side_team(uuid,uuid)', 'availability_side_school(uuid,uuid)'] LOOP
+      PERFORM _assert((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                         AND NOT has_function_privilege('public', p.oid, 'EXECUTE')
+                         AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = f::regprocedure),
+        format('§167 (body): %s is not a pinned definer the application alone may call', f));
+    END LOOP;
+    PERFORM _assert((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                       FROM pg_proc p WHERE p.oid = 'availability_player_belongs()'::regprocedure),
+      '§167 (body): availability_player_belongs() is not a pinned definer');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/191 (section 167) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
