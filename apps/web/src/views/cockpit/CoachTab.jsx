@@ -395,7 +395,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
                   {b.words && <span data-testid={`coach-cap-${b.id}`} style={{ ...body(), fontWeight: 600, flexBasis: "100%" }}>{b.words}</span>}
                   {chips.length > 0 && (
                     <span style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap", flexBasis: "100%" }}>
-                      {chips.map((c) => <LoadChip key={c.kind} chip={c} testid={`coach-${c.kind}-${b.id}`}/>)}
+                      {chips.map((c) => <LoadChip key={c.kind} chip={c} testid={`coach-${c.kind === "day" ? "daylimit" : "spell"}-${b.id}`}/>)}
                     </span>
                   )}
                 </div>

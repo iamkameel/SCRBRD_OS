@@ -69,7 +69,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
-import { capWords } from "@scrbrd/scoring";
+import { bowler as bowlerEvent, capWords } from "@scrbrd/scoring";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { ATTACK, PLAY, captainLogs, fixConditions } from "./fixture-captain.mjs";
 import { writeEvents } from "./fixture-matchcentre.mjs";
@@ -84,6 +84,8 @@ const API_PORT = port(8980);
 const API = `http://127.0.0.1:${API_PORT}`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 const PHONE = { width: 390, height: 844 }, DESK = { width: 1366, height: 900 };
+// Where a run saves its slice-19 screenshots, when asked to (COCKPIT_SHOTS=<dir>); none otherwise.
+const SHOTS = process.env.COCKPIT_SHOTS || null;
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(d).slice(0, 260)}`); } };
@@ -163,8 +165,10 @@ async function open({ viewport = DESK, scheme = "light", reduced = false } = {})
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
-  const errors = [], refusals = [], scripts = [];
+  const errors = [], refusals = [], scripts = [], asked = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  // Which reads the page asked for, by name (slice 19: a reader without the load read asks no `workload`).
+  page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/read/")) asked.push(u.pathname.slice("/api/read/".length) + u.search); });
   // Which scripts the page fetched, seen from outside it. Not the page's own
   // performance.getEntriesByType("resource"): a late run installs the fake
   // clock above, and its performance object answers every getEntries* call
@@ -177,7 +181,7 @@ async function open({ viewport = DESK, scheme = "light", reduced = false } = {})
   });
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
-  return { ctx, page, errors, refusals, scripts };
+  return { ctx, page, errors, refusals, scripts, asked };
 }
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
 const text = (page) => page.$eval("body", (el) => el.innerText);
@@ -509,8 +513,56 @@ try {
   ok("...the foot counts them", /10 named · 5 to chase · 1 unavailable · 2 restricted/.test(await inner(c.page, "coach-side-foot")), await inner(c.page, "coach-side-foot"));
 
   const wk = await inner(c.page, "coach-week");
-  const weekRows = await c.page.$$eval('[data-testid^="coach-week-"]:not([data-testid="coach-week-sentence"])', (els) => els.map((e) => e.innerText));
-  ok("OUR BOWLERS THIS WEEK: the word, with the fixed sentence beneath", weekRows.length >= 3 && /spike|rising|steady|light|rested|too little to say|no load/.test(weekRows.join(" ")) && wk.includes(LOAD_SENTENCE), wk);
+  const weekRows = await c.page.$$eval('li[data-testid^="coach-week-"]', (els) => els.map((e) => e.innerText));
+  ok("OUR BOWLERS THIS WEEK: the word, with the fixed sentence beneath", weekRows.length >= 3 && /spike|rising|steady|light|rested|too little to say|no load/i.test(weekRows.join(" ")) && wk.includes(LOAD_SENTENCE), wk);
+  // SLICE 19 (DESIGN_DIRECTION_SLICES §4): each pace bowler's week is one chip, its words written again
+  // here from the coach's own raw read; a restricted boy's status line stands in its place.
+  /** @type {{want: {id: string, text: string, warn: boolean}[], restricted: string[]}} */
+  const s19 = { want: [], restricted: [] };
+  {
+    const raw = (await rows(coach, "workload?teamCode=1XI")).filter((w) => w.pace === true && SHEET.includes(w.player_id));
+    const backDay = Object.fromEntries((await q(`select player_id::text as id, to_char(rtw_date, 'Dy FMDD Mon') || case when extract(year from rtw_date) <> extract(year from (now() at time zone 'Africa/Johannesburg')) then ' ' || extract(year from rtw_date)::int else '' end as d
+                                                  from injury where player_id = any($1::uuid[]) and restricted`, [[BEKKER, PILLAY]])).map((r) => [r.id, r.d]));
+    const chips = await c.page.$$eval('[data-testid^="coach-week-chip-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("coach-week-chip-", ""),
+      text: e.innerText.trim(), tone: e.getAttribute("data-tone"), mark: !!e.querySelector("svg"), tag: e.tagName, color: getComputedStyle(e).color })));
+    const statuses = await c.page.$$eval('[data-testid^="coach-week-status-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("coach-week-status-", ""), text: e.innerText.trim() })));
+    const label = (w) => w[0].toUpperCase() + w.slice(1);
+    const want = raw.filter((w) => !backDay[w.player_id] && ["no load", "rested", "too little to say", "light", "steady", "rising", "spike"].includes(w.load_word))
+      .map((w) => ({ id: w.player_id, text: `${label(w.load_word)}${w.estimated_7d ? " (estimate)" : ""} · ${w.overs_7d ?? 0} over${(w.overs_7d ?? 0) === 1 ? "" : "s"} this week`, warn: ["rising", "spike"].includes(w.load_word) }));
+    dbg("WEEK", JSON.stringify({ raw: raw.map((w) => [w.full_name, w.load_word, w.overs_7d]), chips, statuses }));
+    ok(`SLICE 19: one chip per pace bowler who is not restricted (${want.length}), and no other`, want.length >= 2 && chips.length === want.length && want.every((x) => chips.some((y) => y.id === x.id)), JSON.stringify(chips));
+    ok("...each chip's words are the read's word and count: 'Spike · 4 overs this week'", want.every((x) => chips.find((y) => y.id === x.id)?.text === x.text), JSON.stringify({ want, chips }));
+    ok("...rising and spike in the warning tone with the mark, the rest neutral and unmarked", want.every((x) => { const y = chips.find((z) => z.id === x.id); return y && y.tone === (x.warn ? "warning" : "neutral") && y.mark === x.warn; }), JSON.stringify(chips));
+    ok("...a chip is a label, not a button", chips.every((y) => y.tag === "SPAN") && await c.page.$$eval('[data-testid^="coach-week-chip-"] button, button[data-testid^="coach-week-chip-"]', (e) => e.length) === 0);
+    const restrictedPace = raw.filter((w) => backDay[w.player_id]);
+    ok(`...a restricted boy (${restrictedPace.length}) shows "Restricted · back <day>" in place of his chip, and no chip`, restrictedPace.length >= 1
+       && restrictedPace.every((w) => statuses.find((s) => s.id === w.player_id)?.text === `Restricted · back ${backDay[w.player_id]}` && !chips.some((y) => y.id === w.player_id)), JSON.stringify({ statuses, backDay }));
+    ok("...the decided sentence once under the list", wk.split(LOAD_SENTENCE).length === 2, wk);
+    ok("...no ratio behind any word", !/\d\.\d|ratio|acwr/i.test(SAFE_WORDS(wk)), wk);
+    s19.want = want; s19.restricted = restrictedPace.map((w) => w.player_id);
+
+    // The team sheet's picker: the same chip beside each of those boys, the same words, the sentence once.
+    await tid(c.page, "pick-side-open").click({ timeout: 4000 }).catch(() => {});
+    await tid(c.page, "pick-side").waitFor({ timeout: 8000 }).catch(() => {});
+    await c.page.waitForFunction(() => !document.querySelector('[data-testid="pick-side-loading"]'), null, { timeout: 8000 }).catch(() => {});
+    await c.page.waitForTimeout(400);
+    const pc = await c.page.$$eval('[data-testid^="pick-load-"][data-word]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("pick-load-", ""), text: e.innerText.trim(), tone: e.getAttribute("data-tone") })));
+    // The picker lists the whole team, so every pace boy the read returned for it, not only the sheet's.
+    const pickRestricted = new Set(await c.page.$$eval('[data-testid^="pick-state-"]', (els) => els.filter((e) => /^restricted/.test(e.innerText.trim())).map((e) => e.getAttribute("data-testid").replace("pick-state-", ""))));
+    const wantPick = (await rows(coach, "workload?teamCode=1XI")).filter((w) => w.pace === true && !pickRestricted.has(w.player_id) && ["no load", "rested", "too little to say", "light", "steady", "rising", "spike"].includes(w.load_word))
+      .map((w) => ({ id: w.player_id, text: `${label(w.load_word)}${w.estimated_7d ? " (estimate)" : ""} · ${w.overs_7d ?? 0} over${(w.overs_7d ?? 0) === 1 ? "" : "s"} this week` }));
+    ok(`SLICE 19, the picker: a chip for each of the team's ${wantPick.length} pace bowlers who is not restricted, the same words as the tab's`,
+       wantPick.length >= want.length && pc.length === wantPick.length && wantPick.every((x) => pc.find((y) => y.id === x.id)?.text === x.text)
+       && want.every((x) => pc.find((y) => y.id === x.id)?.text === x.text), JSON.stringify({ pc, wantPick }));
+    ok("...a restricted boy keeps his status line and has no chip", pickRestricted.size >= 1 && [...pickRestricted, ...s19.restricted].every((id) => !pc.some((y) => y.id === id)) && /restricted/.test(await inner(c.page, `pick-state-${BEKKER}`)));
+    ok("...the decided sentence once", await tid(c.page, "pick-load-sentence").count() === 1 && (await text(c.page)).split(LOAD_SENTENCE).length === 3, "(once in the picker, once on the tab behind it)");
+    const fp = await floors(c.page, '[data-testid="pick-side"]');
+    ok(`...at 390: nothing under 12px (${fp.small.length}), nothing tapped under 44px (${fp.tiny.length})`, fp.small.length === 0 && fp.tiny.length === 0, [...fp.small, ...fp.tiny].slice(0, 4).join(" · "));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/picker-390.png` });
+    await tid(c.page, "pick-side-close").click({ timeout: 4000 }).catch(() => {});
+    await c.page.waitForTimeout(300);
+    if (SHOTS) await tid(c.page, "coach-week").first().screenshot({ path: `${SHOTS}/coach-week-390.png` }).catch(() => {});
+  }
   ok("...a limit beside each, with its clause", /\d a spell, \d+ a day/.test(wk), wk);
 
   const full = await text(c.page);
@@ -703,7 +755,9 @@ try {
   const tmRules = [...new Set(tmCards.map((x) => x.rule))].sort();
   ok(`the team manager's drawer has S1, S3, S6–S10 (and S12, S7) and no S11 (${tmRules.join()})`,
      ["S1", "S3", "S6", "S7", "S8", "S9", "S10"].every((r) => tmRules.includes(r)) && !tmRules.includes("S11"), tmRules.join());
-  ok("...no load anywhere on his tab", (await tid(tm.page, "coach-week").count()) === 0 && !/spike|rising|A guide to a conversation/.test(await inner(tm.page, "signals")));
+  ok("...no load anywhere on his tab", (await tid(tm.page, "coach-week").count()) === 0 && !/spike|rising|A guide to a conversation/i.test(await inner(tm.page, "signals")));
+  ok("SLICE 19: ...no load chip, and his screen never asked for the week's load", await tm.page.$$eval('[data-testid^="coach-week-chip-"], [data-testid^="coach-daylimit-"], [data-testid^="pick-load-"]', (e) => e.length) === 0
+     && !tm.asked.some((r) => /^(workload|bowler_day|bowling_spells)\b/.test(r)), tm.asked.filter((r) => /^(workload|bowler_day|bowling_spells)\b/.test(r)).join());
   const bad3 = leaks(await inner(tm.page, "signals"));
   ok("...and none of the never-words in his drawer", bad3.length === 0, bad3.join());
   const tmOpen = await openTrails(tm.page);
@@ -725,6 +779,43 @@ try {
     await signIn(c2.page, "coach@example.invalid"); await openMatch(c2.page, DAY); await coachTab(c2.page); await openDrawer(c2.page);
     ok("one person's Seen is not another's: the coach's S7 is unseen", byRule(await cards(c2.page), "S7")[0]?.seen === "no");
     await c2.ctx.close();
+  }
+
+  // ══ 5b · Slice 19: the load chip on Squad, and nobody else's ═════════════
+  group("Slice 19 · Squad: the coach's pace bowlers wear the same chip; a team manager, a pupil and a parent see none and ask for none");
+  {
+    const fit = Object.fromEntries((await q(`select id::text, fitness from player where id = any($1::uuid[])`, [[...SHEET]])).map((r) => [r.id, r.fitness]));
+    for (const viewport of [PHONE, DESK]) {
+      const sq = await open({ viewport });
+      await signIn(sq.page, "coach@example.invalid");
+      ok(`${viewport.width}: the coach opens Squad`, await go(sq.page, "squad"));
+      await tid(sq.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
+      await sq.page.waitForFunction(() => document.querySelector('[data-testid^="squad-load-"]'), null, { timeout: 8000 }).catch(() => {});
+      const got = await sq.page.$$eval('[data-testid^="squad-load-"][data-word]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("squad-load-", ""), text: e.innerText.trim(), tone: e.getAttribute("data-tone") })));
+      // A boy whose fitness the coach sees as anything but fit keeps that badge in place of his chip.
+      const want = s19.want.filter((x) => !fit[x.id] || fit[x.id] === "fit");
+      ok(`...the same chip, the same words, on ${want.length} cards`, want.length >= 1 && want.every((x) => got.find((y) => y.id === x.id)?.text === x.text), JSON.stringify({ want, got }));
+      ok("...no chip beside a boy whose badge says he is not fit", got.every((y) => !fit[y.id] || fit[y.id] === "fit"), JSON.stringify(got));
+      ok("...the decided sentence once under the cards", await tid(sq.page, "squad-load-sentence").count() === 1);
+      ok("...the read asked for the side on show, and only it", sq.asked.filter((r) => r.startsWith("workload")).length >= 1 && sq.asked.filter((r) => r.startsWith("workload")).every((r) => /teamCode=1XI/.test(r)), sq.asked.filter((r) => r.startsWith("workload")).join());
+      const fs = await floors(sq.page, '[data-testid="os-main"]');
+      ok(`...nothing under 12px (${fs.small.length}), nothing tapped under 44px (${fs.tiny.length})`, fs.small.length === 0 && fs.tiny.length === 0, [...fs.small, ...fs.tiny].slice(0, 4).join(" · "));
+      ok("...no horizontal scroll", await sq.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+      ok("...no page errors", sq.errors.length === 0, sq.errors.join(" | "));
+      if (SHOTS) await sq.page.screenshot({ path: `${SHOTS}/squad-${viewport.width}.png`, fullPage: viewport.width > 500 });
+      await sq.ctx.close();
+    }
+    for (const [who, email] of [["the team manager", "manager.cockpit@example.invalid"], ["a pupil", "pillay@example.invalid"], ["a parent", "parent@example.invalid"]]) {
+      const s = await open({ viewport: PHONE });
+      await signIn(s.page, email);
+      const opened = await go(s.page, "squad");
+      if (opened) await tid(s.page, "squad-team-1XI").click({ timeout: 3000 }).catch(() => {});
+      await afterReads(s.page, 1500);
+      ok(`${who}: ${opened ? "Squad opens with" : "no Squad, so"} no load chip and no sentence`, await s.page.$$eval('[data-testid^="squad-load-"]', (e) => e.length) === 0
+         && !(await text(s.page)).includes(LOAD_SENTENCE));
+      ok(`...and his screens never asked for the week's load`, !s.asked.some((r) => /^(workload|bowler_day)\b/.test(r)), s.asked.filter((r) => /^(workload|bowler_day)\b/.test(r)).join());
+      await s.ctx.close();
+    }
   }
 
   // ══ 6 · The Dashboard card ══════════════════════════════════════════════
@@ -1107,6 +1198,70 @@ try {
   ok("the team manager's live tab has the same cap sentences", (await tid(lm.page, `coach-cap-${NAIDOO}`).first().innerText({ timeout: 1500 }).catch(() => "")).trim() === "Has bowled his 4 overs");
   ok("...and no spell line against the directive", await lm.page.$$eval('[data-testid^="coach-spell-"]', (e) => e.length) === 0);
   await lm.ctx.close();
+  // SLICE 19: the limit as a second chip, in the match, at each state. The U15 directive's day is set, for
+  // this block only, to Whitfield's overs today, so one render holds all three: Whitfield at his limit,
+  // Bekker (more overs) past it, and Seven (Open: the competition's day) under it. Restored after.
+  {
+    const coachTok = await login("coach@example.invalid");
+    const date = (await q(`select (starts_at at time zone 'Africa/Johannesburg')::date::text d from match where id = $1`, [FIELD]))[0].d;
+    const dayOf = async () => Object.fromEntries((await rows(coachTok, `bowler_day?date=${date}&teamCode=1XI`)).map((r) => [r.player_id, r]));
+    // Whitfield comes on to bowl the fifteenth over (a bowler event, no ball): the spell chip has its bowler on.
+    const seqNow = (await q(`select max(seq)::int s from ball_event where match_id = $1`, [FIELD]))[0].s;
+    await writeEvents(q, FIELD, [{ ...bowlerEvent({ bowler: WHITFIELD }), innings: 0, id: "cap-0-s19-on", clientTs: Date.now() }], seqNow);
+    const d0 = await dayOf();
+    const wf = d0[WHITFIELD]?.overs_today ?? 0, bk = d0[BEKKER]?.overs_today ?? 0, sv = d0[SEVEN]?.overs_today ?? 0;
+    ok(`the stage: Whitfield ${wf}, Bekker ${bk} and Seven ${sv} overs today, Bekker the most`, wf >= 1 && bk > wf && sv >= 1, JSON.stringify({ wf, bk, sv }));
+    const u15 = (await q(`select max_overs_per_day from bowling_directive where age_band = 'U15'`))[0].max_overs_per_day;
+    await q(`update bowling_directive set max_overs_per_day = $1 where age_band = 'U15'`, [wf]);
+    try {
+      const d1 = await dayOf();
+      // The day's limit written again: the directive's (a pace bowler's) against the competition's for his band, the lower.
+      const docDay = (band) => PLAY["bowling.limit"]?.[band]?.day ?? null;
+      const want = (id) => {
+        const r = d1[id]; if (!r) return null;
+        const dir = r.pace === true && r.max_overs_per_day != null ? r.max_overs_per_day : null, doc = r.age_band ? docDay(r.age_band) : null;
+        const max = dir == null ? doc : doc == null ? dir : Math.min(dir, doc);
+        if (max == null) return null;
+        const left = max - r.overs_today;
+        return left > 0 ? `${left} over${left === 1 ? "" : "s"} left today` : left === 0 ? "At his limit for today" : `Past his limit · ${r.overs_today} of ${max}`;
+      };
+      const lc = await open({ viewport: DESK });
+      await signIn(lc.page, "coach@example.invalid"); await openMatch(lc.page, FIELD); await coachTab(lc.page);
+      await lc.page.waitForFunction(() => document.querySelector('[data-testid^="coach-daylimit-"]'), null, { timeout: 8000 }).catch(() => {});
+      const dayChip = async (id) => (await tid(lc.page, `coach-daylimit-${id}`).first().innerText({ timeout: 1500 }).catch(() => null))?.trim() ?? null;
+      const [w1, b1, s1] = [await dayChip(WHITFIELD), await dayChip(BEKKER), await dayChip(SEVEN)];
+      ok(`at the limit: Whitfield reads "${w1}"`, w1 === "At his limit for today" && w1 === want(WHITFIELD), `${w1} v ${want(WHITFIELD)}`);
+      ok(`past it: Bekker reads "${b1}"`, b1 === `Past his limit · ${bk} of ${wf}` && b1 === want(BEKKER), `${b1} v ${want(BEKKER)}`);
+      ok(`under it: Seven reads "${s1}" (the competition's Open day)`, s1 != null && /^\d+ overs? left today$/.test(s1) && s1 === want(SEVEN), `${s1} v ${want(SEVEN)}`);
+      // The spell: the bowler on now, his open spell against the directive's spell, as the read says it.
+      const open1 = (await rows(coachTok, `bowling_spells?matchId=${FIELD}`)).filter((r) => r.bowler_id === WHITFIELD && r.innings === 0).sort((a, b) => b.spell_no - a.spell_no)[0];
+      const sp = (await tid(lc.page, `coach-spell-${WHITFIELD}`).first().innerText({ timeout: 1500 }).catch(() => null))?.trim() ?? null;
+      ok(`the spell chip for the bowler on, Whitfield: "${sp}", his open spell against the directive's`,
+         !!open1 && open1.pace === true && open1.max_overs_per_spell != null && sp === `Spell ${open1.overs} of ${open1.max_overs_per_spell}`, `${sp} v ${JSON.stringify(open1)}`);
+      ok("...and none for a bowler who is not on", await lc.page.$$eval('[data-testid^="coach-spell-"]', (e) => e.length) === 1);
+      const limitChipsAll = await lc.page.$$eval('[data-testid^="coach-daylimit-"], [data-testid^="coach-spell-"]', (els) => els.map((e) => ({ tag: e.tagName, tone: e.getAttribute("data-tone"), text: e.innerText })));
+      ok("...each a label, never a button, never red, no reason and no guideline", limitChipsAll.length >= 3 && limitChipsAll.every((x) => x.tag === "SPAN" && x.tone === "neutral" && !/because|guideline|injur|risk|stop/i.test(x.text)), JSON.stringify(limitChipsAll));
+      if (SHOTS) {
+        await tid(lc.page, "coach-bowlers").first().screenshot({ path: `${SHOTS}/coach-bowlers-1366.png` }).catch(() => {});
+        await lc.page.screenshot({ path: `${SHOTS}/coach-live-1366.png` });
+        await lc.page.setViewportSize(PHONE); await lc.page.waitForTimeout(500);
+        await tid(lc.page, "coach-bowlers").first().screenshot({ path: `${SHOTS}/coach-bowlers-390.png` }).catch(() => {});
+      }
+      const fl = await floors(lc.page, '[data-testid="coach-bowlers"]');
+      ok(`...nothing under 12px (${fl.small.length}), nothing tapped under 44px (${fl.tiny.length})`, fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].slice(0, 4).join(" · "));
+      ok("...no page errors", lc.errors.length === 0, lc.errors.join(" | "));
+      await lc.ctx.close();
+      // The team manager on the same live match: no limit chip, and no bowler_day asked.
+      const lm2 = await open({ viewport: DESK });
+      await signIn(lm2.page, "manager.cockpit@example.invalid"); await openMatch(lm2.page, FIELD); await coachTab(lm2.page);
+      await lm2.page.waitForTimeout(1200);
+      ok("the team manager: no limit chip on the live tab, and no load read asked", await lm2.page.$$eval('[data-testid^="coach-daylimit-"], [data-testid^="coach-spell-"]', (e) => e.length) === 0
+         && !lm2.asked.some((r) => /^(workload|bowler_day|bowling_spells)\b/.test(r)), lm2.asked.filter((r) => /^(workload|bowler_day|bowling_spells)\b/.test(r)).join());
+      await lm2.ctx.close();
+    } finally {
+      await q(`update bowling_directive set max_overs_per_day = $1 where age_band = 'U15'`, [u15]);
+    }
+  }
   // After the match: the spells as recorded, and the cap's past-the-cap sentence.
   await q(`update match set status = 'complete' where id = $1`, [FIELD]);
   await backTo(lv.page, "coach@example.invalid", FIELD, false);
