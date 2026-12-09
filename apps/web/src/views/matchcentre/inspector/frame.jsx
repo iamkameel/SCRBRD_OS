@@ -28,11 +28,13 @@ export function Said({ children, quiet = false, testid }) {
  */
 export function Lines({ lines, testid }) {
   if (!lines.length) return null;
+  // Pairs, as many to a row as the column holds (.os-inspector-lines, design/tokens.js): a report of seven
+  // facts is two short rows beside the list, not seven long ones.
   return (
-    <dl data-testid={testid} style={{ display: "grid", gridTemplateColumns: "minmax(6.5em, auto) minmax(0, 1fr)", gap: `${T.space.xs} ${T.space.md}`, margin: 0 }}>
+    <dl data-testid={testid} className="os-inspector-lines">
       {lines.map(([k, v]) => (
-        <div key={k} style={{ display: "contents" }}>
-          <dt style={{ ...T.role.body, color: T.content.secondary }}>{k}</dt>
+        <div key={k} style={{ minWidth: 0 }}>
+          <dt style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary }}>{k}</dt>
           <dd style={{ ...T.role.body, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{v}</dd>
         </div>
       ))}

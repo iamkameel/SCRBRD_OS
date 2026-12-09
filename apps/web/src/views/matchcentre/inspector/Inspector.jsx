@@ -56,7 +56,9 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
   const when = [match.date ? humanDate(match.date) : null, match.time || null].filter(Boolean).join(" · ");
   return (
     <Card id="match-details" data-testid="match-details" data-match={match.id} data-blocks={blocks.join(" ")}
-      sx={{ padding: T.space.lg, position: "sticky", top: T.space.lg, maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
+      className="os-inspector" sx={{ padding: T.space.lg }}>
+      {/* The inspector's own part (the header, the button, the blocks); the fixture's tools follow it. */}
+      <div data-testid="mi-body">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: T.space.sm }}>
         <div style={{ minWidth: 0 }}>
           <h2 style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Match details</h2>
@@ -65,7 +67,7 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
         </div>
         {/* 44 square, named for what it does (interface review, 11 Nov 2026). */}
         <button type="button" onClick={onClose} aria-label="Close match details" data-testid="match-details-close" className="pressBtn"
-          style={{ minWidth: "44px", minHeight: "44px", margin: "-10px -10px 0 0", display: "inline-flex", alignItems: "center", justifyContent: "center",
+          style={{ minWidth: "44px", minHeight: "44px", margin: "-10px 0 0 0", display: "inline-flex", alignItems: "center", justifyContent: "center",
             background: "none", border: "none", borderRadius: T.radius.md, cursor: "pointer", color: T.content.secondary, fontSize: "16px", flex: "none" }}>
           <span aria-hidden="true">✕</span>
         </button>
@@ -76,6 +78,7 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
         {also && <Btn variant="ghost" onClick={run(also.kind)} data-testid="mi-also" data-kind={also.kind}>{also.label}</Btn>}
       </div>
       {blocks.map((k) => <ErrorBoundary key={k} name={`the ${k} block`}>{DRAW[k]?.() ?? null}</ErrorBoundary>)}
+      </div>
       {children}
     </Card>
   );

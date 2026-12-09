@@ -66,7 +66,7 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
   const blocksOf = async (page) => (await tid(page, "match-details").getAttribute("data-blocks").catch(() => "") ?? "").split(" ").filter(Boolean);
   const said = async (page) => (await tid(page, "match-details").innerText().catch(() => "")).replace(/\s+/g, " ");
   const floors = async (page, who) => {
-    const a = await narrowAudit(page, { root: '[data-testid="match-details"]' });
+    const a = await narrowAudit(page, { root: '[data-testid="mi-body"]' });
     ok(`${who}: the inspector is on the floors — nothing read under 12px, nothing tapped under 44px, every word legible`,
        a.found && a.tiny.length === 0 && a.small.length === 0 && a.weak.length === 0, [...a.tiny, ...a.small, ...a.weak].slice(0, 4).join(" | "));
     ok(`${who}: nothing in it wider than its column`, a.sideways.length === 0 && a.offscreen.length === 0, [...a.sideways, ...a.offscreen].slice(0, 3).join(" | "));
