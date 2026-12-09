@@ -190,7 +190,13 @@ export async function sessionProfile(pool, secret, bearer) {
                          -- db/176 (Q1): agreed, or agreed and since withdrawn.
                          and (a.role <> 'guardian' or g.consent_state = 'granted'
                               or (g.consent_state = 'withdrawn' and g.consent_at is not null)
-                              or g.relationship in ('self', 'enquiry'))), '{}') as live_subjects
+                              or g.relationship in ('self', 'enquiry'))), '{}') as live_subjects,
+              -- db/187 (DEPARTED_FAMILY §3): of those, the boys who have left
+              -- the school, by my_child_left_on() (her own live link alone).
+              -- The policy package's covers() reads it, so a route guard and
+              -- app_can() answer the zeros question alike.
+              coalesce(array_agg(g.player_id) filter (where g.player_id is not null
+                         and my_child_left_on(g.player_id) is not null), '{}') as left_subjects
          from role_assignment a
          left join school s on s.id = a.school_id
          left join assignment_subject g on g.assignment_id = a.id
@@ -219,6 +225,8 @@ export async function sessionProfile(pool, secret, bearer) {
         subjects: a.subjects,
         // The subjects whose link is verified and live today (is_family_of(), db/119).
         liveSubjects: a.live_subjects,
+        // db/187: the live subjects who have left the school (my_child_left_on()).
+        leftSubjects: a.left_subjects,
         // Kept while the demo vocabulary still says children. Both name the
         // same rows; subjects is the one to read.
         children: a.subjects,

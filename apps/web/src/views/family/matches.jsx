@@ -16,7 +16,9 @@ import { useLive } from "../../lib/live.js";
 import { ReadState } from "../../ui/primitives.jsx";
 import { readState } from "../../lib/readState.js";
 import { resultText } from "../../lib/matchCentre.js";
-import { fixturesOf, lineFor, opponentOf, endOf, takeFixtureDoor } from "../../lib/family.js";
+import { fixturesOf, opponentOf, endOf, takeFixtureDoor } from "../../lib/family.js";
+import { matchLine } from "../../lib/figureWords.js";
+import { clockWords } from "../../lib/corrections.js";
 import { MatchView } from "../matchcentre/MatchView.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { MatchCard } from "../../ui/matchCard.jsx";
@@ -91,17 +93,22 @@ function AnsweredRow({ m, child, role, onOpen, last = false }) {
  */
 function LiveRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
-  const line = lineFor(fold.innings, child.id);
+  // His line in the reader's voice (redesign slice 18, lib/figureWords.js): "You made …" to him, "He made …" to his parent.
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
   return <Row m={m} child={child} last={last} testid={`live-row-${m.id}`} onOpen={onOpen} fold={fold}
-    line={line ? (self ? `You: ${line}` : line) : null} lineTestid={`live-line-${m.id}`}/>;
+    line={line} lineTestid={`live-line-${m.id}`}/>;
 }
 
-/** A played row: the result and HIS line, folded from that match's log. */
+/**
+ * A played row: the result and HIS line, folded from that match's log.
+ * No "provisional" on the line yet (Kameel, 9 Dec: "Later, in the list read"): a later change adds the result's
+ * official state to the matches / match-cards read, and the row then passes it to matchLine({ provisional }).
+ */
 function PlayedRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
-  const line = lineFor(fold.innings, child.id);
-  return <Row m={m} child={child} last={last} testid={`played-row-${m.id}`} onOpen={onOpen} fold={fold} resultSaid={resultText(m, fold.result)}
-    line={line ? (self ? `You: ${line}` : line) : null} lineTestid={`played-line-${m.id}`}/>;
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
+  return <Row m={m} child={child} last={last} testid={`played-row-${m.id}`} onOpen={onOpen} fold={fold} resultSaid={resultText(m, fold.result, { innings: fold.innings })}
+    line={line} lineTestid={`played-line-${m.id}`}/>;
 }
 
 /**
@@ -153,6 +160,34 @@ export function ChildMatches({ child, role, self = false, head = null }) {
         </Card>
       )}
     </>
+  );
+}
+
+/**
+ * The matches a child who has left his school was picked for (db/187,
+ * DEPARTED_FAMILY §2, §6): his own sheet rows (`child_sheets`) among the
+ * fixtures his family reads, played ones only, each opening the match as his
+ * played row would. Nothing to come: he plays in none of the school's
+ * fixtures now. `heading` names the card; `testid` keys it per child.
+ */
+export function PastMatches({ child, role, heading = "His matches", testid = "past-matches" }) {
+  const [nonce, setNonce] = useState(0);
+  const matchesRead = useLive("matches", role, nonce);
+  const sheetsRead = useLive("child_sheets", role, nonce, { playerId: child.id });
+  const [open, setOpen] = useState(/** @type {any} */ (null));
+  const sheets = sheetsRead.rows.filter((r) => r.playerId === child.id).map((r) => r.matchId);
+  const his = { ...child, sheets };
+  const { played } = fixturesOf(matchesRead.rows, his, now());
+  const said = readState(sheetsRead.error ? sheetsRead : matchesRead, { what: "his matches" });
+  if (open) return <MatchFor match={open} child={his} role={role} matches={matchesRead.rows} onBack={() => setOpen(null)} backLabel="Family"/>;
+  return (
+    <Card label={heading} testid={testid}>
+      {played.length ? played.map((m, n) => (
+        <PlayedRow key={m.id} last={n === played.length - 1} m={m} child={his} onOpen={(x) => setOpen(x)}/>
+      )) : ["ok", "empty"].includes(said.state) && !sheetsRead.loading && !matchesRead.loading
+        ? <Line quiet testid={`${testid}-none`}>No match of his is on record.</Line>
+        : <ReadState compact read={said} onRetry={() => setNonce((x) => x + 1)} testId={`${testid}-read-state`}/>}
+    </Card>
   );
 }
 

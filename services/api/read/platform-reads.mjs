@@ -30,6 +30,9 @@ export const MAX_SEEN = 20000;
  * @property {string} resource   the name the row is filed under
  * @property {"match" | "account"} [subject]  what the route's :id is
  * @property {boolean} [squad]   the answer names the fixture's boys by name, not id
+ * @property {"cards"} [each]    the answer is a list of matches (GET /api/match-cards: `{ cards: [...] }`):
+ *   a row for each card that carries anything of its match (a result, or an innings), with that match as the
+ *   subject, so each lands under the fixture's schools as GET /matches/:id/result's row does
  */
 
 /**
@@ -85,6 +88,44 @@ export function platformReadArgs(def, id, body) {
           cut];
 }
 
+/**
+ * The log_platform_read() calls one answer makes: one, as platformReadArgs()
+ * says it; or, for a list of matches (`each: "cards"`), one per card that
+ * carries a result or an innings, the card's match its subject and the card
+ * its answer. A card that carries nothing (a match the reader may not read)
+ * names nothing and writes nothing, as its own refused route wrote nothing.
+ * @param {PlatformRead} def @param {string | undefined} id @param {unknown} body
+ * @returns {ReturnType<typeof platformReadArgs>[]}
+ */
+export function platformReadCalls(def, id, body) {
+  if (def.each !== "cards") return [platformReadArgs(def, id, body)];
+  const cards = Array.isArray(/** @type {any} */ (body)?.cards) ? /** @type {any[]} */ (/** @type {any} */ (body).cards) : [];
+  const per = { resource: def.resource, subject: /** @type {const} */ ("match") };
+  return cards.filter((c) => c && typeof c.matchId === "string" && UUID.test(c.matchId)
+      && (c.result != null || (c.lines?.innings?.length ?? 0) > 0))
+    .map((c) => platformReadArgs(per, c.matchId, { ...c, cardPlayers: { playerId: playersOnCard(c) } }));
+}
+
+/**
+ * The players a card's innings name outside its lines, by the fold's own
+ * words (striker, nonStriker, bowler, keeper, twelfthMan: not id-shaped
+ * names, so uuidsIn() would not take them): logged as the boys the answer
+ * carries, as the events route's striker_id and bowler_id were (review B1).
+ * @param {any} card
+ * @returns {string[]}
+ */
+function playersOnCard(card) {
+  /** @type {string[]} */
+  const out = [];
+  for (const inn of card?.lines?.innings ?? []) {
+    for (const k of ["striker", "nonStriker", "bowler", "keeper", "twelfthMan"]) {
+      const v = inn?.[k];
+      if (typeof v === "string" && UUID.test(v)) out.push(v);
+    }
+  }
+  return out;
+}
+
 /** How long one session's answer to "is this the platform?" is kept. */
 export const PLATFORM_TTL_MS = 30_000;
 const MAX_KEPT = 10_000;
@@ -118,14 +159,15 @@ export async function isPlatformReader(pool, secret, bearer, now = Date.now) {
 export function forgetPlatformReaders() { kept.clear(); }
 
 /**
- * Put one answer on the record, as the caller. Throws when the row cannot be
- * written (db/167's writer has no exception handler).
+ * Put one answer on the record, as the caller: every row platformReadCalls()
+ * names, in one transaction. Throws when a row cannot be written (db/167's
+ * writer has no exception handler), and then none is kept.
  * @param {Pool} pool @param {string} secret @param {string} bearer
  * @param {PlatformRead} def @param {string | undefined} id @param {unknown} body
  */
 export async function logPlatformRead(pool, secret, bearer, def, id, body) {
   await runAsPrincipal(pool, secret, bearer, async (client) => {
-    await client.query(`select log_platform_read($1, $2::uuid[], $3::uuid, $4::uuid, $5, $6)`,
-      platformReadArgs(def, id, body));
+    for (const args of platformReadCalls(def, id, body))
+      await client.query(`select log_platform_read($1, $2::uuid[], $3::uuid, $4::uuid, $5, $6)`, args);
   });
 }

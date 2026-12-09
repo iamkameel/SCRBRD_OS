@@ -13,7 +13,11 @@
  * office and a bad name are each refused in plain words. And a boy leaving
  * the school and coming back (POST /api/players/:id/leave and /return,
  * db/180): the office's alone, his side cleared and given back, his
- * departure on the office's list and nobody else's.
+ * departure on the office's list and nobody else's. And his mother's leg
+ * (db/187, DEPARTED_FAMILY §6): after the leaving, her my_children reads him
+ * 'left' with the day, her notice is §6's first body, her session names him
+ * among leftSubjects, the school's grounds and news are no longer hers; after
+ * his return, he is 'enrolled' and the school hers again.
  *
  * The assertions that matter are the negative ones. A roster is a list of
  * children, and the whole argument for it is that it stays a list of children
@@ -213,6 +217,17 @@ try {
     const back = (token, body, id = boy.id) => api(`/api/players/${id}/return`, { method: "POST", token, body });
     const sideNow = async () => (await q(`select team_code from player where id = $1`, [boy.id]))[0].team_code;
     const body = { leftOn: today, kind: "moved", note: "Walk: the family moves to Durban" };
+    // His mother (db/187's leg): invented, verified, the terms agreed.
+    const [mum] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'walkroster.mum@example.invalid', 'Walkroster Mum', 'parent') returning id`, [hilton]);
+    const [mumA] = await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [mum.id, hilton]);
+    await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+               consent_state, consent_version, consent_at, created_by, valid_from)
+             values ($1, $2, 'parent', 'verified', '88888888-0000-0000-0000-00000000000c', now() - interval '20 days', 'granted',
+                     'popia-2026-01', now() - interval '20 days', '88888888-0000-0000-0000-00000000000c', current_date - 30)`, [mumA.id, boy.id]);
+    const mother = await login("walkroster.mum@example.invalid");
+    const rows = async (r) => (await api(`/api/read/${r}`, { token: mother })).body?.rows ?? [];
+    const mineBefore = { grounds: (await rows("grounds")).length, news: (await rows("news")).length };
+    ok("his mother is signed in, and reads the school's grounds", !!mother && mineBefore.grounds > 0, JSON.stringify(mineBefore));
 
     for (const [who, token] of [["a spectator", watcher], ["his coach", first], ["another school's office", wesHead], ["nobody signed in", null]]) {
       const r = await leave(token, body);
@@ -235,6 +250,22 @@ try {
     ok("...the answer names the departure and nothing about him",
        JSON.stringify(Object.keys(done.body ?? {}).sort()) === JSON.stringify(["departureId", "leftOn", "ok", "playerId"]));
     ok("...he has no side", await sideNow() === null);
+
+    // His mother's leg (db/187, DEPARTED_FAMILY §6).
+    const kid = (await rows("my_children")).find((c) => c.player_id === boy.id);
+    ok("his mother's my_children reads him 'left', on today, his link to his eighteenth birthday",
+       kid?.standing === "left" && String(kid?.left_on).slice(0, 10) === today && kid?.valid_until != null, JSON.stringify(kid));
+    ok("...and nothing of the kind, the note or where he went", !/moved|Durban/.test(JSON.stringify(kid)));
+    const told = (await rows("notifications")).filter((n) => n.title === "Recorded as having left Hilton College");
+    ok("her notice is §6's first body: his record in Family, the school's fixtures, news and lifts no longer shown",
+       told.length === 1 && /^The school office recorded that Walkroster Leaver left Hilton College on \d{1,2} \w+ \d{4}\. His record there stays yours to read, in Family\. Hilton College's fixtures, news and lifts are no longer shown to you\.$/.test(told[0]?.body ?? ""),
+       JSON.stringify(told));
+    const mumSession = (await api("/api/session", { token: mother })).body;
+    ok("her session names him among leftSubjects", (mumSession?.assignments ?? []).some((a) => a.school === hilton && a.leftSubjects?.includes(boy.id)),
+       JSON.stringify(mumSession?.assignments));
+    ok("the school's grounds and news are no longer hers", (await rows("grounds")).length === 0 && (await rows("news")).length === 0);
+    ok("...nor its fixtures: he was on no sheet", (await rows("matches")).filter((m) => m.school_id === hilton || m.away_school_id === hilton).length === 0);
+    ok("...and her own link still reads his record", (await rows("my_children")).length === 1);
     const again = await leave(office, body);
     ok("a second leaving is refused: he has already left", again.status === 409 && again.body?.error === "already_left");
 
@@ -253,6 +284,9 @@ try {
     ok("the office records that he has come back, on the 1st XI", returned.status === 200 && await sideNow() === "1XI");
     ok("...and he is off the list of those who left",
        (await read("departures", office)).every((d) => d.player_id !== boy.id));
+    const back2 = (await rows("my_children")).find((c) => c.player_id === boy.id);
+    ok("his mother's my_children reads him 'enrolled' again, and the school is hers",
+       back2?.standing === "enrolled" && back2?.left_on == null && (await rows("grounds")).length === mineBefore.grounds, JSON.stringify(back2));
     const twice = await back(office, { joinedOn: today, teamCode: "1XI" });
     ok("a second return is refused: he has not left", twice.status === 409 && twice.body?.error === "not_departed");
   }

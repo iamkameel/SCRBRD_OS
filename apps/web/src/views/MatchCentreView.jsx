@@ -22,12 +22,13 @@ import { DrsPanel } from "./drs.jsx";
 import { isOff, useFeatures } from "../lib/features.js";
 import { PublishPanel } from "./publication.jsx";
 import { ReportIncident } from "./discipline.jsx";
-import { AddFixtureModal, ProModeControl, RescheduleFixture, SCHOOL_TEAMS } from "./fixtures.jsx";
+import { AddFixtureModal, ProModeControl, RescheduleFixture } from "./fixtures.jsx";
 import { useRows, useWeather } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
-import { api, signedIn } from "../lib/api.js";
+import { signedIn } from "../lib/api.js";
+import { cardOf } from "../lib/matchCards.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { ScorebookImportView, ScorebookPanel } from "./scorebook.jsx";
 import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
@@ -202,8 +203,9 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     const want = doneIds.filter((id) => !(id in results));
     if (!want.length) return undefined;
     let off = false;
-    Promise.all(want.map((id) => api(`/api/matches/${id}/result`)
-      .then((r) => [id, { text: resultSaidOf(r), innings: Array.isArray(r?.innings) ? r.innings : [] }], () => [id, null])))
+    // Every card's result in one read (lib/matchCards.js: the result route's answer for each), not one request a row.
+    Promise.all(want.map((id) => cardOf(id).then((c) => c.result)
+      .then((r) => [id, r ? { text: resultSaidOf(r), innings: Array.isArray(r?.innings) ? r.innings : [] } : null], () => [id, null])))
       .then((pairs) => { if (!off) setResults((w) => ({ ...w, ...Object.fromEntries(pairs) })); });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,7 +254,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
         color={D.emerald}
         actions={
           <>
-            {holdsCapability(role,"fixture.create")&&<Btn onClick={()=>setScheduleOpen(true)}>+ Schedule Match</Btn>}
+            {holdsCapability(role,"fixture.create")&&<Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>}
             {canScore(role)&&<button onClick={()=>onOpenScorer(null)} className="pressBtn" style={{minHeight:"44px",padding:"5px 12px",borderRadius:D.pill,background:D.emerald+"18",border:`1px solid ${D.emerald}30`,color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.05em",cursor:"pointer",display:"flex",alignItems:"center",gap:"5px"}}>
               <div className="live-dot"/>Open SCRBRD Scorer <Icon name="arrow-up-right"/>
             </button>}
@@ -284,7 +286,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
         matches={MATCHES} onOpenFixture={(m)=>{setReportM(null);openFixture(m);}} onTeamResults={(l)=>{setReportM(null);teamResults(l);}}/>}
       {dossierM&&<OppositionDossier match={dossierM} role={role} onClose={()=>setDossierM(null)}/>}
       {scheduleOpen&&(
-        <AddFixtureModal fixtureSchools={fixtureSchools} teamOptions={SCHOOL_TEAMS} grounds={GROUNDS} matches={MATCHES}
+        <AddFixtureModal fixtureSchools={fixtureSchools} grounds={GROUNDS} matches={MATCHES}
           onClose={()=>setScheduleOpen(false)}
           onCreated={()=>{setScheduleOpen(false);setMatchesNonce(n=>n+1);}}/>
       )}

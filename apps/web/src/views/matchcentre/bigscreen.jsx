@@ -4,7 +4,7 @@ import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { DisplayView, useWakeLock } from "../../display/DisplayView.jsx";
 import { answerFor, answeredThrough, forGround, groundAnswerOf, groundInnings, groundNameOf, namedOnGround } from "../../display/groundNames.js";
 import { api } from "../../lib/api.js";
-import { teamOf } from "../../lib/matchCentre.js";
+import { teamNamer, withSides } from "../../lib/matchCentre.js";
 import { superOverCommentary } from "../../lib/superOver.js";
 
 /**
@@ -72,9 +72,10 @@ export function BigScreen({ match, events, head = null, fold, result, settled, o
     const { events: evs, spoken, hidden } = forGround(log, named);
     const folded = deriveMatch(evs, fold ?? {});
     groundInnings(folded.innings, named, hidden);
+    withSides(match, folded.innings);
     const played = folded.innings.filter(Boolean);
     const nameOf = groundNameOf(named, hidden);
-    const teamName = (/** @type {unknown} */ _key, /** @type {string} */ name) => teamOf(match, name).full;
+    const teamName = teamNamer(match, folded.innings, folded.result);
     // The Match Centre's generator and wording (MatchView), over the same
     // log; only whom it may name differs.
     const commentary = superOverCommentary(deriveCommentary(spoken, { ctx: fold ?? {}, nameOf, teamName }), folded.innings, { teamName });

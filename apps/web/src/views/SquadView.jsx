@@ -1,20 +1,29 @@
-import { useMemo, useState } from "react";
-import { D, textOn } from "../design/tokens.js";
-import { fitnessColor, stat } from "../lib/format.js";
+import { useEffect, useMemo, useState } from "react";
+import { D, T, textOn } from "../design/tokens.js";
+import { fitnessColor, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { SegmentedControl } from "../ui/data.jsx";
-import { usePlayersWithCareerState, useSkills } from "../lib/live.js";
+import { readLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
+import { SQUAD_LOAD_ELSEWHERE, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../lib/loadChip.js";
+import { cockpitGate } from "../lib/cockpit.js";
+import { clockWords } from "../lib/corrections.js";
+import { useOnline } from "../lib/useOnline.js";
+import { LoadSentence } from "../ui/loadChip.jsx";
 import { readStateFor } from "../lib/readState.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
 import { sideSchool } from "../lib/sideSeason.js";
 import { holdsCapability } from "../rbac/index.js";
+import { injuredLine } from "../lib/injury.js";
+import { requestCoach } from "../lib/cockpitNav.js";
+import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
 import { heldTeams, holdsAsHeld } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
-import { AvailabilityPanel, PlayerAvailability } from "./availability.jsx";
+import { PlayerAvailability, useUpcoming } from "./availability.jsx";
+import { SideSwitch, SideWithFixture, SideWithoutFixture } from "./squadParts.jsx";
 import { EditProfile, mayEditProfile } from "./playeredit.jsx";
 import { LeftTheSchool } from "./playerleave.jsx";
 // SCRBRD-124 (db/70): lifts on the side's fixture.
@@ -41,11 +50,91 @@ function schoolBand(age) {
   return "open";
 }
 
+/**
+ * THE SIDE'S LOAD (redesign slice 19): the `workload` read, narrowed to the
+ * side on show, asked only when one of the person's assignments lets a screen
+ * ask for that side's load (lib/loadChip.js mayReadLoad: school- or
+ * team-scoped, never a guardian's or a pupil's own, granting
+ * player.workload.read). Anyone else makes no request and draws no chip; the
+ * server answers per boy under the same capability either way.
+ * @param {string | null} school  @param {string | null} team  @param {boolean} on
+ * @returns {{rows: any[] | null, at: number | null, failed: boolean, retry: () => void}}
+ */
+function useSideLoad(school, team, on) {
+  const [nonce, setNonce] = useState(0);
+  const [got, setGot] = useState(/** @type {{key: string | null, rows: any[] | null, at: number | null, failed: boolean}} */ ({ key: null, rows: null, at: null, failed: false }));
+  const key = on && school && team ? `${school}|${team}` : null;
+  useEffect(() => {
+    if (!key) return undefined;
+    let cancelled = false;
+    readLive("workload", { teamCode: team }, { fresh: nonce > 0 }).then((rows) => {
+      if (cancelled) return;
+      // A failed read keeps the last answer for this side, with its time (offline: the last read).
+      setGot((g) => (rows ? { key, rows: rows.filter((w) => w.school === school && w.team === team), at: Date.now(), failed: false }
+        : g.key === key ? { ...g, failed: true } : { key, rows: null, at: null, failed: true }));
+    });
+    return () => { cancelled = true; };
+  }, [key, school, team, nonce]);
+  const mine = got.key === key && key != null;
+  return { rows: mine ? got.rows : null, at: mine ? got.at : null, failed: mine && got.failed, retry: () => setNonce((n) => n + 1) };
+}
+
+/**
+ * THE SIDE'S STATUS, for its load chips (slice 19, Kameel 9 Dec): the
+ * `readiness` read of the side's next fixture, the one the Coach tab already
+ * makes, asked only where the cockpit's own gate for that fixture grants the
+ * side panel (team.read and availability.read on one assignment) and the side
+ * is the fixture's home end (the read answers for the host's team). The
+ * server fills the restricted column only for a reader with the status tier.
+ * @param {string | null} matchId  @param {boolean} on
+ * @returns {{rows: any[] | null, done: boolean}}  done: the read answered or failed
+ */
+function useSideReadiness(matchId, on) {
+  const [got, setGot] = useState(/** @type {{id: string | null, rows: any[] | null}} */ ({ id: null, rows: null }));
+  useEffect(() => {
+    if (!on || !matchId) return undefined;
+    let cancelled = false;
+    readLive("readiness", { matchId }).then((rows) => { if (!cancelled) setGot({ id: matchId, rows }); });
+    return () => { cancelled = true; };
+  }, [matchId, on]);
+  const mine = on && got.id === matchId;
+  return { rows: mine ? got.rows : null, done: mine };
+}
+
+/**
+ * WHO IS INJURED, AS A STATUS LINE (redesign slice 20; slice 9, call 3): the
+ * `injury_status` read (whose, open, the return date, nothing clinical, under
+ * medical.status.read), asked only for staff who hold the status tier; a
+ * pupil, a parent or anybody without the tier makes no request and draws no
+ * line. Each boy's line is lib/injury.js injuredLine(): "Injured · back Fri
+ * 4 Dec", or "Injured", never the injury.
+ * @param {boolean} on
+ * @returns {Map<string, string> | null}  null until the read has answered, or when it failed
+ */
+function useInjured(on) {
+  const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
+  useEffect(() => {
+    if (!on) return undefined;
+    let cancelled = false;
+    readLive("injury_status").then((r) => { if (!cancelled) setRows(r); });
+    return () => { cancelled = true; };
+  }, [on]);
+  return useMemo(() => {
+    if (!on || !rows) return null;
+    const out = new Map();
+    for (const id of new Set(rows.map((r) => r.player))) {
+      const line = injuredLine(rows, { id }, (d) => humanDay(d));
+      if (line) out.set(id, line);
+    }
+    return out;
+  }, [on, rows]);
+}
+
 // ══════════════════════════════════════════════════════
 //  SQUAD VIEW
 // ══════════════════════════════════════════════════════
 /** `onOpenTeam(school, code)`: the side's own page, by its address (EXPERIENCE_PASS Q11, review S4). */
-function SquadView({ role, onOpenTeam = null }) {
+function SquadView({ role, onOpenTeam = null, onNav = null }) {
   const [rosterNonce, setRosterNonce] = useState(0);
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
@@ -56,9 +145,10 @@ function SquadView({ role, onOpenTeam = null }) {
   const rosterRead = CAREER.read;
   const retryRoster = () => setRosterNonce(n => n + 1);
   // A team-mate's fitness is his health (K3, db/55; CSA p52: not in general
-  // view to other children). Drawn only for a role that reads the injury
-  // status tier itself — staff who pick the side, not a pupil beside him.
-  const seesFitness = holdsCapability(role, "medical.status.read");
+  // view to other children). Drawn only for staff who read the injury status
+  // tier themselves, never a guardian or a pupil's own access (slice 20).
+  const seesFitness = seesStatusTier(role);
+  const injured = useInjured(signedIn() && seesFitness);
   // The same nonce as the roster: Retry re-runs both reads with the same role.
   const skillsRead = useSkills(role, rosterNonce);
   const SKILLS_MATRIX = skillsRead.skills;
@@ -74,7 +164,9 @@ function SquadView({ role, onOpenTeam = null }) {
   // move to another side, can never leave a boy of the old one on show.
   const selected = PLAYERS.find(p=>p.id===selectedId && p.team===team) ?? null;
   const setSelected = (p) => setSelectedId(p ? p.id : null);
-  const chooseTeam = (t) => { setChosenTeam(t); setSelectedId(null); setAct(null); };
+  const chooseTeam = (t) => { setChosenTeam(t); setSelectedId(null); setAct(null); setPickedFixture(""); };
+  // The fixture the lead is about: the side's next, unless he picked another of its coming ones.
+  const [pickedFixture, setPickedFixture] = useState("");
   // Which of the player panel's two actions is open: "edit" | "availability".
   const [act, setAct]             = useState(null);
   const [addModal, setAddModal]   = useState(false);
@@ -83,6 +175,27 @@ function SquadView({ role, onOpenTeam = null }) {
   const [npSaid, setNpSaid] = useState("");
   const addSchools = schoolsWhere("player.profile.manage");
   const players = PLAYERS.filter(p=>p.team===team);
+  // Slice 19: each pace bowler's week as one load chip, for a reader whose
+  // assignment covers this side and grants the load read; nobody else asks.
+  const loadSchool = team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
+  const loadOn = signedIn() && mayReadLoad(profile()?.assignments, loadSchool, team);
+  const online = useOnline();
+  // A restricted boy's status line in place of his chip, from the side's next
+  // fixture's readiness, read under the cockpit's own gate for that fixture.
+  const upcoming = useUpcoming(role, team);
+  const nextFixture = loadOn ? upcoming.find((m)=>cockpitGate(profile()?.assignments, m)?.school===loadSchool) ?? null : null;
+  const nextGate = nextFixture ? cockpitGate(profile()?.assignments, nextFixture) : null;
+  // Chips are possible only at a home fixture whose readiness this reader's grant reaches: only then are
+  // the readiness and the week's load asked for (review, 9 Dec: an away week asks for neither).
+  const chipsPossible = loadOn && !!nextGate?.panels.side && nextGate.end==="home";
+  const sideReady = useSideReadiness(nextFixture?.id ?? null, chipsPossible);
+  const sideLoad = useSideLoad(loadSchool, team, chipsPossible);
+  // Kameel, 9 Dec ("Hide the chips"): no chip until the readiness has answered; an away week, or a read
+  // this reader's grant does not reach or that failed, draws none, and one quiet line instead.
+  const loadView = loadOn ? squadLoadView({ nextEnd: nextGate?.end ?? null, mayAsk: !!nextGate?.panels.side, readiness: sideReady.rows, done: sideReady.done }) : "none";
+  const marks = loadView==="chips" ? sideLoadMarks(sideLoad.rows, sideReady.rows, { status: nextGate?.panels.status===true }) : new Map();
+  const markFor = (p) => (p.school===loadSchool ? marks.get(p.id) ?? null : null);
+  const anyChip = players.some((p)=>markFor(p));
   // A new boy goes to the side on show unless the form says otherwise.
   const npTeam = np.teamCode || team || "1XI";
   // The same capability the insert policy on `player` actually checks —
@@ -137,105 +250,9 @@ function SquadView({ role, onOpenTeam = null }) {
     (p) => p.team === npTeam && String(p.squadNo ?? "") === String(np.squadNo) && p.squadNo != null);
 
   const showBowling = np.playingRole === "bowler" || np.playingRole === "allrounder";
-  return (
-    <div className="os-page">
-      <SectionHeader title="Squad Management" sub="Player rosters, profiles and availability" color={D.sky}
-        actions={canEdit&&<Btn size="sm" onClick={()=>{setNp(n=>({...n,teamCode:""}));setAddModal(true);}}>+ Add Player</Btn>}/>
-      <div style={{display:"flex",gap:"8px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
-      <div role="group" aria-label="Team" data-testid="squad-teams" style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
-        {teams.map(t=>(
-          <button key={t} onClick={()=>chooseTeam(t)} className="pressBtn" aria-pressed={team===t} data-testid={`squad-team-${t}`} style={{
-            minHeight:"44px",padding:"7px 18px",borderRadius:D.pill,border:`1px solid ${team===t?D.sky+"55":D.border}`,
-            background:team===t?D.sky+"14":"transparent",cursor:"pointer",
-            fontFamily:D.head,fontSize:"12px",fontWeight:700,color:team===t?D.sky:D.textMuted,
-          }}>{t}</button>
-        ))}
-      </div>
-        {/* Beside the side switch, not in it: the switch is the sides alone. The side's name leads to its page (§3.5: "one page, from any side's name"): results and season. */}
-        {onOpenTeam && team && sideSchool(PLAYERS, team, profile()?.assignments ?? []) && (
-          <button type="button" onClick={()=>onOpenTeam(sideSchool(PLAYERS, team, profile()?.assignments ?? []), team)} className="pressBtn os-state" data-testid="squad-team-page"
-            style={{minHeight:"44px",padding:"7px 18px",borderRadius:D.pill,border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",
-              fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary,marginLeft:"auto"}}>
-            {team} team page <span aria-hidden="true">›</span>
-          </button>
-        )}
-      </div>
-      {/* The side's next fixture: who has answered, who has not, and who is
-          asked again because the fixture moved (SCRBRD-122). A guardian's
-          rows are his own child's, by the read's own policy. */}
-      {/* Keyed by the side: changing side drops the old side's panels' own
-          state (an open row, a half-typed answer) rather than carrying it
-          across. Nothing is drawn until there is a side to name. The three
-          panels below carry DIFFERENT keys: siblings that share one key are
-          unsupported by React, and with the read-state card above them coming
-          and going it drew the availability panel twice. */}
-      {/* Nothing is said about the squad until the roster read has answered,
-          and a failure, a refusal or an empty answer each says what it is. A
-          career read that failed beside a roster that arrived says so above the
-          cards, whose figures then read "—" for that reason and no other. */}
-      {rosterRead.state!=="ok"&&(PLAYERS.length===0||rosterRead.state==="partial")&&(
-        <Card sx={{marginBottom:"16px"}}>
-          <ReadState testId="squad-read-state" read={rosterRead} onRetry={retryRoster} icon="users"/>
-        </Card>
-      )}
-      {team&&<AvailabilityPanel key={`avail-${team}`} role={role} team={team}/>}
-      {/* Lifts to the same fixture (SCRBRD-124): the offers on the side, a
-          seat asked for, the driver's own card, the office's counts. Nothing
-          where the module is not live. */}
-      {team&&<LiftsPanel key={`lifts-${team}`} role={role} team={team}/>}
-      {/* The day (SCRBRD-124 phase 2, db/76): the office's lift exceptions,
-          by name, to resolve; the coach's expected list with "with us". */}
-      {team&&<LiftDayStaff key={`day-${team}`} role={role} team={team}/>}
-      <div style={{display:"grid",gridTemplateColumns:selected?"1fr 320px":"1fr",gap:"16px"}}>
-        <div>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",gap:"12px"}}>
-            {players.map(p=>(
-              <Card key={p.id} data-testid={`squad-card-${p.id}`} onClick={()=>{setSelected(p);setAct(null);}}
-                label={`Player details: ${p.name}`} expanded={selected?.id===p.id} sx={{
-                padding:"14px",cursor:"pointer",
-                border:`1px solid ${selected?.id===p.id?D.sky+"55":seesFitness&&p.fitness==="injured"?D.rose+"22":D.border}`,
-                background:selected?.id===p.id?D.sky+"08":seesFitness&&p.fitness==="injured"?D.rose+"05":D.surf1,
-              }}>
-                <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"10px"}}>
-                  <div style={{position:"relative"}}>
-                    <Avatar name={p.name} size={40} color={roleColor(p.role)}/>
-                    {seesFitness&&<div style={{position:"absolute",bottom:-2,right:-2,width:"11px",height:"11px",borderRadius:"50%",background:fitnessColor(p.fitness),border:`1.5px solid ${D.surf1}`}}/>}
-                  </div>
-                  <div>
-                    <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary,lineHeight:1.2}}>
-                      {p.name} {p.cap==="c"?"(c)":p.cap==="vc"?"(vc)":""}
-                    </div>
-                    <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>{[hasAge(p.age)?`${p.age}y`:null,`${p.batHand}HB`,`${p.bowlArm==="L"?"LA":"RA"}${p.bowlStyle??""}`].filter(Boolean).join(" · ")}</div>
-                  </div>
-                </div>
-                <div style={{display:"flex",gap:"5px",flexWrap:"wrap",marginBottom:"8px"}}>
-                  <Badge color={roleColor(p.role)}>{p.role}</Badge>
-                  {seesFitness&&<Badge color={fitnessColor(p.fitness)}>{p.fitness}</Badge>}
-                </div>
-                <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"4px"}}>
-                  <div style={{textAlign:"center",padding:"5px",background:D.surf2,borderRadius:D.sm}}>
-                    <div style={{fontFamily:D.mono,fontSize:rowRate(p,"avg").held?"12px":"13px",fontWeight:500,color:rowRate(p,"avg").held?D.textMuted:D.sky}}>{rowRate(p,"avg").text}</div>
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>avg</div>
-                  </div>
-                  {p.wkts>0?(
-                    <div style={{textAlign:"center",padding:"5px",background:D.surf2,borderRadius:D.sm}}>
-                      <div style={{fontFamily:D.mono,fontSize:"13px",fontWeight:500,color:D.violetText}}>{stat(p.wkts)}</div>
-                      <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>wkts</div>
-                    </div>
-                  ):(
-                    <div style={{textAlign:"center",padding:"5px",background:D.surf2,borderRadius:D.sm}}>
-                      <div style={{fontFamily:D.mono,fontSize:rowRate(p,"sr").held?"12px":"13px",fontWeight:500,color:rowRate(p,"sr").held?D.textMuted:D.amber}}>{rowRate(p,"sr").text}</div>
-                      <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>SR</div>
-                    </div>
-                  )}
-                </div>
-              </Card>
-            ))}
-          </div>
-        </div>
-        {/* Player detail */}
-        {selected&&(
-          <Card sx={{padding:"16px",position:"sticky",top:"16px"}}>
+  // The boy's panel, opened from his row and drawn under it (until slice 24 gives him a page).
+  const panel = selected ? (
+          <Card sx={{padding:"16px"}} data-testid="squad-panel">
             <div style={{display:"flex",justifyContent:"space-between",marginBottom:"14px"}}>
               <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
                 <Avatar name={selected.name} size={48} color={roleColor(selected.role)}/>
@@ -244,7 +261,7 @@ function SquadView({ role, onOpenTeam = null }) {
                   <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{selected.team}{hasAge(selected.age)?` · Age ${selected.age}`:""}</div>
                 </div>
               </div>
-              <button onClick={()=>setSelected(null)} style={{background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"16px"}}>✕</button>
+              <button type="button" onClick={()=>setSelected(null)} aria-label={`Close ${selected.name}'s panel`} data-testid="squad-panel-close" className="pressBtn" style={{background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"16px",minWidth:"44px",minHeight:"44px",margin:"-10px -10px 0 0"}}>✕</button>
             </div>
             <div style={{display:"flex",gap:"5px",flexWrap:"wrap",marginBottom:"14px"}}>
               <Badge color={roleColor(selected.role)}>{selected.role}</Badge>
@@ -307,7 +324,7 @@ function SquadView({ role, onOpenTeam = null }) {
                   onClick={()=>setAct(a=>a===id?null:id)} style={{
                     minHeight:"44px",padding:"8px 14px",borderRadius:D.pill,cursor:"pointer",
                     border:`1px solid ${act===id?D.sky+"77":D.border}`,background:act===id?D.sky+"14":"transparent",
-                    color:D.textPrimary,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>{text}</button>
+                    color:D.textPrimary,...T.role.control,fontWeight:700}}>{text}</button>
               );
               return (
                 <div style={{marginTop:"14px"}}>
@@ -324,27 +341,135 @@ function SquadView({ role, onOpenTeam = null }) {
               );
             })()}
           </Card>
+  ) : null;
+
+  // ── Slice 20: the side first, then its next fixture's answers, then the boys ──
+  // The sides he holds lead the switch; the others are under "Other sides" (Q16).
+  const mine = heldTeams().filter((t) => teams.includes(t));
+  const sideEmpty = rosterRead.state === "empty" || (rosterRead.state === "ok" && players.length === 0);
+  const match = upcoming.find((m) => m.id === pickedFixture) ?? upcoming[0] ?? null;
+  // The answers are drawn only for a reader who reads them (availability.read): a pupil, a scorer or the
+  // principal gets the boys without a lead, without keys, and without the read being asked.
+  // At a fixture the other school hosts, the read answers for the host's side, not ours: no lead there either.
+  const board = squadBoard(role, match, { signedIn: signedIn(), mayDo: holdsCapability });
+  const leadOn = board.lead;
+  const mayAnswer = board.keys;
+  // "Pick the side" opens the fixture's Coach tab, where the sheet is picked, for a reader whose gate for that
+  // fixture holds the selection; the same route the Dashboard's match-day card takes.
+  const mayPick = !!onNav && !!match && signedIn() && cockpitGate(profile()?.assignments, match)?.panels.select === true;
+  const pickSide = (m) => { requestCoach(m.id, false); onNav?.("matches"); };
+  const careerFailed = rosterRead.state === "partial";
+  // His mark on the row: the load chip, or the restricted line in its place (slice 19).
+  const rowMark = (p) => {
+    const m = markFor(p);
+    if (!m) return null;
+    return m.restricted ? { restricted: true, text: restrictedWords(m.back, (d) => humanDay(d)) } : { restricted: false, chip: m.chip };
+  };
+  const rowProps = (p, answer, group) => ({
+    player: p, answer, group, ...rowExtras(p, { statusTier: seesFitness, loadOn, mark: rowMark(p), injured, careerFailed }),
+    open: selected?.id === p.id,
+    onOpen: () => { setSelected(selected?.id === p.id ? null : p); setAct(null); }, panel: selected?.id === p.id ? panel : null,
+  });
+  const openAdd = () => { setNp(n=>({...n,teamCode:""})); setAddModal(true); };
+  // Quiet at the head of the list; the filled button only when the side is empty.
+  const addButton = canEdit ? (
+    <div><button type="button" className="pressBtn os-state" data-testid="squad-add" onClick={openAdd} style={{
+      minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,cursor:"pointer",...T.role.control,
+      background:sideEmpty?T.content.primary:"transparent",color:sideEmpty?T.surface.canvas:T.content.primary,
+      border:`1px solid ${sideEmpty?T.content.primary:T.line.strong}`,fontWeight:sideEmpty?700:500}}>Add a player</button></div>
+  ) : null;
+  const side = onOpenTeam && team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
+
+  return (
+    <div className="os-page">
+      <SectionHeader title="Squad" color={D.sky}
+        actions={side&&(
+          // The side's name leads to its page (§3.5: "one page, from any side's name"): results and season.
+          <button type="button" onClick={()=>onOpenTeam(side, team)} className="pressBtn os-state" data-testid="squad-team-page"
+            style={{minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,border:`1px solid ${T.line.strong}`,background:"transparent",cursor:"pointer",
+              ...T.role.control,fontWeight:600,color:T.content.primary}}>
+            {team} team page <span aria-hidden="true">›</span>
+          </button>
+        )}/>
+      <div style={{display:"grid",gap:T.space.lg}}>
+        <SideSwitch teams={teams} mine={mine} team={team} onChoose={chooseTeam}/>
+        {/* Nothing is said about the squad until the roster read has answered,
+            and a failure, a refusal or an empty answer each says what it is. A
+            career read that failed beside a roster that arrived says so once
+            above the rows, whose figures then read "—" for that reason and no
+            other. An empty side is said in its own words below. */}
+        {rosterRead.state!=="ok"&&rosterRead.state!=="empty"&&(PLAYERS.length===0||rosterRead.state==="partial")&&(
+          <Card sx={{}}>
+            <ReadState testId="squad-read-state" read={rosterRead} onRetry={retryRoster} icon="users"/>
+          </Card>
         )}
+        {sideEmpty&&(
+          <div data-testid="squad-empty" style={{display:"grid",gap:T.space.md}}>
+            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>No players in this side yet</p>
+            {addButton}
+          </div>
+        )}
+        <div className="os-squad">
+          <div style={{display:"grid",gap:T.space.lg,minWidth:0}}>
+            {/* Keyed by the side and the fixture: changing either drops the old
+                one's state (an open row, its groups, a half-typed answer). The
+                rows are the read's under the caller's own policy: a guardian's
+                are his own child's. */}
+            {team&&!sideEmpty&&(leadOn
+              ? <SideWithFixture key={`${team}:${match.id}`} role={role} match={match} upcoming={upcoming} onPickFixture={setPickedFixture}
+                  team={team} players={players} mayPick={mayPick} onPickSide={pickSide} mayAnswer={mayAnswer} offline={!online}
+                  rowProps={rowProps} addButton={addButton}/>
+              : <SideWithoutFixture key={team} players={players} rowProps={rowProps} addButton={addButton} noFixture={!match}/>)}
+            {loadOn&&sideLoad.failed&&!sideLoad.rows&&(
+              <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
+                <p data-testid="squad-load-failed" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The week's load did not load.</p>
+                <button type="button" data-testid="squad-load-retry" className="pressBtn os-state" onClick={sideLoad.retry} style={{minHeight:"44px",padding:"0 18px",borderRadius:D.pill,
+                  border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",...T.role.control,fontWeight:600,color:D.textPrimary}}>Try again</button>
+              </div>
+            )}
+            {loadView==="coach-tab"&&<p data-testid="squad-load-elsewhere" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>{SQUAD_LOAD_ELSEWHERE}</p>}
+            {anyChip&&<div style={{display:"grid",gap:"4px"}}>
+              <LoadSentence testid="squad-load-sentence"/>
+              {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}
+            </div>}
+          </div>
+          <div style={{display:"grid",gap:T.space.xl,alignContent:"start",minWidth:0}}>
+            {/* Lifts to the same fixture (SCRBRD-124), under their own heading:
+                the offers on the side, a seat asked for, the driver's own card,
+                the office's counts; and the day (db/76): the office's lift
+                exceptions by name, the coach's expected list with "with us".
+                Nothing where the module is not live, and then no heading. */}
+            {team&&(
+              <section className="os-sec" aria-labelledby="squad-lifts-h" data-testid="squad-lifts" style={{display:"grid",gap:T.space.sm}}>
+                <h2 id="squad-lifts-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Lifts</h2>
+                <div className="os-sec-body" style={{display:"grid",gap:T.space.md}}>
+                  <LiftsPanel key={`lifts-${team}`} role={role} team={team}/>
+                  <LiftDayStaff key={`day-${team}`} role={role} team={team}/>
+                </div>
+              </section>
+            )}
+            {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,
+                on his side's page; Management is not his (it is user.role.assign's),
+                and the deciders decide there. */}
+            {holdsAsHeld(role,"recognition.colours.nominate")&&(
+              <section aria-labelledby="squad-colours-h" data-testid="squad-colours" style={{display:"flex",flexDirection:"column",gap:T.space.sm}}>
+                <h2 id="squad-colours-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Colours</h2>
+                <ColoursPanel role={role} players={PLAYERS}/>
+              </section>
+            )}
+            {/* The pupils who have left the school (db/180): the office's list,
+                with "He has come back". Nothing for anyone else, nothing when none. */}
+            {canEdit&&signedIn()&&<LeftTheSchool role={role} teams={teams} nonce={rosterNonce}
+              onReturned={()=>setRosterNonce(x=>x+1)}/>}
+          </div>
+        </div>
       </div>
-      {/* The pupils who have left the school (db/180): the office's list,
-          with "He has come back". Nothing for anyone else, nothing when none. */}
-      {canEdit&&signedIn()&&<LeftTheSchool role={role} teams={teams} nonce={rosterNonce}
-        onReturned={()=>setRosterNonce(x=>x+1)}/>}
-      {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,
-          on his side's page; Management is not his (it is user.role.assign's),
-          and the deciders decide there. */}
-      {holdsAsHeld(role,"recognition.colours.nominate")&&(
-        <section aria-labelledby="squad-colours-h" data-testid="squad-colours" style={{marginTop:"24px",display:"flex",flexDirection:"column",gap:"10px"}}>
-          <h2 id="squad-colours-h" style={{margin:0,fontFamily:D.head,fontSize:"16px",fontWeight:800,color:D.textPrimary}}>Colours</h2>
-          <ColoursPanel role={role} players={PLAYERS}/>
-        </section>
-      )}
       {addModal&&(
-        <Modal title="Add Player" width="600px" onClose={()=>{setAddModal(false);setNpSaid("");}}>
-          {/* A live preview, in the exact card the roster grid draws — not a
-              mock-up of one. The same Avatar/Badge/mono-line markup as the
-              grid above, fed straight from the form state, so what a coach
-              sees while typing is what he will see the moment he saves. */}
+        <Modal title="Add a player" width="600px" onClose={()=>{setAddModal(false);setNpSaid("");}}>
+          {/* A live preview of his row: his name, his side and age band, and
+              his role in the words his row will use (slice 20), fed straight
+              from the form state, so what the office sees while typing is
+              what the list will say the moment it saves. */}
           <div data-testid="add-player-preview" style={{display:"flex",alignItems:"center",gap:"12px",padding:"12px",marginBottom:"18px",
             background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
             <Avatar name={np.fullName||"?"} size={44} color={roleColor(np.playingRole)}/>
@@ -352,14 +477,14 @@ function SquadView({ role, onOpenTeam = null }) {
               <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
                 {np.fullName.trim()||"His name, as it will appear"}
               </div>
-              <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>
+              <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginTop:"2px"}}>
                 {teamLabel(npTeam)}
                 {npAge!=null&&` · ${npAge}y (${npBand})`}
-                {np.battingStyle&&` · ${np.battingStyle}HB`}
-                {showBowling&&np.bowlingArm&&np.bowlingStyle&&` · ${np.bowlingArm==="L"?"LA":"RA"}${np.bowlingStyle}`}
+                {/* His role in words, as his row will say it (slice 20). */}
+                {` · ${roleWords({ role: np.playingRole, batHand: np.battingStyle,
+                  bowlArm: showBowling ? np.bowlingArm : null, bowlStyle: showBowling ? np.bowlingStyle : null }) ?? np.playingRole}`}
               </div>
             </div>
-            <Badge color={D.textMuted}>{np.playingRole}</Badge>
           </div>
 
           {addSchools.length>1&&<Select label="School" value={np.schoolId||""} onChange={(v)=>setNp(n=>({...n,schoolId:v}))}
@@ -397,7 +522,7 @@ function SquadView({ role, onOpenTeam = null }) {
               {npDob&&npDob.ok&&npDob.source==="id_number"&&(
                 <div data-testid="add-player-dob-note" style={{fontFamily:D.body,fontSize:"12px",
                   color:D.textMuted,marginTop:"-8px",marginBottom:"12px"}}>
-                  Born <b style={{color:D.textSecondary}}>{npDob.born}</b>, read from the ID number.
+                  Born <b style={{color:D.textSecondary}}>{humanDob(npDob.born)}</b>, read from the ID number.
                 </div>
               )}
               {npDob&&npDob.ok&&npDob.warning&&(
@@ -473,7 +598,7 @@ function SquadView({ role, onOpenTeam = null }) {
                   bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
                 setRosterNonce(x=>x+1);
               } catch (e) { setNpSaid(e.message || "Refused."); }
-            }} disabled={np.fullName.trim().length<2 || !npDob?.ok}>Add Player</Btn>
+            }} disabled={np.fullName.trim().length<2 || !npDob?.ok}>Add a player</Btn>
           </div>
         </Modal>
       )}

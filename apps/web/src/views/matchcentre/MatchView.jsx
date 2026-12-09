@@ -5,7 +5,7 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { api, apiStatus, signedIn } from "../../lib/api.js";
 import { useRows, useWeather } from "../../lib/live.js";
-import { boardInnings, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, statusSentence, teamOf } from "../../lib/matchCentre.js";
+import { boardInnings, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
 import { can, filterRecord } from "../../rbac/index.js";
@@ -43,6 +43,8 @@ import { useDutyScorerHere, useLogOnThisPhone } from "../../lib/scoringHere.js";
 import { scrollerOf } from "../../lib/toBall.js";
 import { ballsOf, mayListBalls } from "../../lib/ballsOf.js";
 import { PageTools } from "./pageTools.jsx";
+import { FigureBand, LogStamp } from "./spectatorHeader.jsx";
+import { GamesNow } from "./gamesNow.jsx";
 import { opensPassportOf } from "../../lib/passportLink.js";
 
 // CRI-3.2: a boy's passport over the scorecard, its own chunk, fetched on the first tap.
@@ -192,7 +194,21 @@ function useMatchLog(match, players) {
     });
   }, [match, players]);
 
-  const folded = useMemo(() => (state.events ? deriveMatch(state.events, state.fold ?? {}) : null), [state.events, state.fold]);
+  // Each innings stamped with the side that batted it (withSides()): two sides
+  // that share a name ("1XI" v "1XI") are still two sides on every tab. And
+  // every boy named as the scorecard names him for this reader, never by his
+  // id (namedInnings(): the log's squads, this reader's roster read, a typed
+  // name, else his place), so every tab reads the same names.
+  const folded = useMemo(() => {
+    if (!state.events) return null;
+    const f = deriveMatch(state.events, state.fold ?? {});
+    withSides(match, f.innings);
+    namedInnings(f.innings, players ?? []);
+    return f;
+    // The sides are read off the fixture's names and toss, which move with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.events, state.fold, players, match.homeTeam, match.awayTeam, match.homeLabel, match.awayLabel, match.awayTeamCode, match.tossWonBy, match.tossDecision]);
+  if (demo?.innings) withSides(match, demo.innings);
   return {
     loading: state.loading, error: state.error, events: state.events, fold: state.fold ?? {}, demo: !!demo,
     recovered: state.recovered, head: state.head, okAt: state.okAt, stale: state.stale, refreshing: state.refreshing, failed: state.failed, refresh,
@@ -211,16 +227,18 @@ function useMatchLog(match, players) {
  * @param {any} match  @param {unknown} seen  what the log has grown to
  */
 function useServerResult(match, seen) {
-  const [result, setResult] = useState(/** @type {any} */ (null));
+  // `seen`: what the log had grown to when this answer was asked for, so the stamp compares it only with that log.
+  const [read, setRead] = useState(/** @type {{result: any, innings: any[] | null, seen: unknown}} */ ({ result: null, innings: null, seen: null }));
   useEffect(() => {
-    if (!signedIn() || !match.live) { setResult(null); return undefined; }
+    if (!signedIn() || !match.live) { setRead({ result: null, innings: null, seen: null }); return undefined; }
     let cancelled = false;
     api(`/api/matches/${match.id}/result`)
-      .then((d) => { if (!cancelled) setResult(d?.result ?? null); })
-      .catch(() => { if (!cancelled) setResult(null); });
+      // The same answer carries each innings' total as the server folds the log (db/73): the stamp's check.
+      .then((d) => { if (!cancelled) setRead({ result: d?.result ?? null, innings: Array.isArray(d?.innings) ? d.innings : null, seen }); })
+      .catch(() => { if (!cancelled) setRead({ result: null, innings: null, seen }); });
     return () => { cancelled = true; };
   }, [match.id, match.live, match.status, seen]);
-  return result;
+  return read;
 }
 
 // ── SCRBRD-130 R3: venue par on the board (db/74) ──
@@ -474,7 +492,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const commentary = useMemo(() => {
     if (!log.events) return [];
     const nameOf = nameBook(played, PLAYERS);
-    const teamName = (_key, name) => teamOf(match, name).full;
+    const teamName = teamNamer(match, log.innings, log.result);
     // A super over's lines are worded by lib/superOver.js (SCRBRD-114 phase 3b).
     return superOverCommentary(deriveCommentary(log.events, {
       ctx: log.fold,
@@ -483,7 +501,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     }), log.innings, { teamName });
     // `played` is derived from log.events; PLAYERS is the roster read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [log.events, PLAYERS, match.id]);
+  }, [log.events, PLAYERS, match.id, log.innings, log.result]);
   // GA-I36: the corrections the log carries (voids that undid something, and
   // released balls), the latest one's time for the chip, and the innings each
   // moved. Read off the log on screen: nothing stored, nothing fetched.
@@ -491,7 +509,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
   // The server's words where it has a result (SCRBRD-114 phase 3a: a no
   // result, a draw, a decision beside play); the fold's while it has none.
-  const server = useServerResult(match, log.events?.length ?? 0);
+  const serverRead = useServerResult(match, log.events?.length ?? 0);
+  const server = serverRead.result;
   // While a super over is being played the engine's "the super over was not
   // completed" is not yet true: the line says it is in progress.
   const liveSO = liveSuperOverLine(played, match.status);
@@ -499,7 +518,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const rainLine = useRainLine(match, played, log.events?.length ?? 0);   // SCRBRD-130 R2
   const par = useParReport(match, !!log.demo, log.events?.length ?? 0);   // SCRBRD-133 G2
   const result = liveSO ?? (server && server.outcome !== "in_progress" ? server.text : null)
-    ?? resultText(match, log.result) ?? (match.status === "complete" ? match.result : null);
+    ?? resultText(match, log.result, { innings: log.innings }) ?? (match.status === "complete" ? match.result : null);
   // The result stands once play has decided it: not mid super over, and not
   // a cup tie nobody has yet settled.
   const settled = !!log.result && !liveSO
@@ -510,6 +529,17 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // §3.3: a live Summary says it under its board, so the header does not; its boundary keeps it if the panel fails.
   const summarySays = tab === "summary" && !log.loading && !log.error && !summaryIsResult({ match, innings: played, result, settled });
   const status = statusSentence(match, log.demo ? null : { innings: played, result: log.result, conditions: log.fold?.conditions }, { result });
+  // Stitch batch 1 (Adopt 3 and 11), the parent's and the spectator's reading: the band of labelled figures, and
+  // the log entry the figures were replayed up to, "verified" where the server's own fold of the log agrees.
+  // The band gives way on a live Summary, whose Board says the same rates under it (SCRBRD-133 §3.3: said once).
+  const band = log.demo ? [] : figureBand(match, { innings: played, result: log.result, conditions: log.fold?.conditions }, { result });
+  // An answer asked for at an earlier log keeps the last verified stamp until this log's answer arrives (logStamp()).
+  const lastStamp = useRef(/** @type {{match: string, stamp: any} | null} */ (null));
+  const stamp = log.demo || !log.events ? null : logStamp({ head: log.head, innings: played, server: serverRead.innings,
+    at: log.events.length, seenAt: serverRead.seen, last: lastStamp.current?.match === match.id ? lastStamp.current.stamp : null });
+  if (stamp?.verified) lastStamp.current = { match: match.id, stamp };
+  // A family's screen (Q10's `focus`): the strip keeps to its child's own school, his roster row's; unknown, none.
+  const focusSchool = focus?.length ? (PLAYERS.find((x) => x.id === focus[0])?.school ?? null) : undefined;
   // One quiet `correction` line each, team-level, never a moment card.
   const told = useMemo(() => withCorrectionLines(commentary, log.events ?? [], fixes, over), [commentary, log.events, fixes, over]);
   const corrected = useMemo(() => inningsWords(log.events ?? [], fixes, log.innings), [log.events, fixes, log.innings]);
@@ -518,7 +548,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const correctionLines = () => {
     if (!staffScreen) return [correctionText(over)];
     const nameOf = nameBook(played, PLAYERS);
-    const teamName = (_key, name) => teamOf(match, name).full;
+    const teamName = teamNamer(match, log.innings, log.result);
     return [...fixes].reverse().slice(0, 5).map((c) => {
       const when = clockWords(c.at);
       if (c.kind === "recovered") return `${when} · a held ball was released and written at the end of the log`;
@@ -542,7 +572,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // reload replays nothing. And the board's run count, ticking up to a new
   // total rather than jumping to it.
   // Q10 (the lead's call, 14 Nov): on a family's or a pupil's screen a card about another boy drops the line naming him.
-  const { moment, overSummary } = useMoments(momentsFeed, !log.loading && !!log.events, played, (inn) => teamOf(match, inn.battingTeam).full,
+  const { moment, overSummary } = useMoments(momentsFeed, !log.loading && !!log.events, played, (inn) => teamOf(match, inn).full,
     focus?.length ? focus : null);
   const bi = boardInnings(played, log.result);
   const boardInn = played[bi.index] ?? null;
@@ -647,7 +677,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const bigOffered = !log.demo && played.length > 0 && groundSides?.rows.length > 0;
   // The coach's line (§2.2, line 4): which way round his side is, while an innings is in play.
   const atCrease = played.length ? played[played.length - 1] : null;
-  const batEnd = staff && isLive && !provisional && atCrease && !atCrease.complete ? sideOfTeam(match, atCrease.battingTeam) : null;
+  const batEnd = staff && isLive && !provisional && atCrease && !atCrease.complete ? sideOfTeam(match, atCrease) : null;
   const ourLine = batEnd ? (batEnd === staff.end ? "We're batting" : "We're bowling") : null;
 
   const ctx = { match, role, innings: played, result, commentary: told, events: log.events, demo: log.demo, overs: log.overs,
@@ -719,6 +749,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
       {big && <BigScreen key={match.id} match={match} events={log.events} head={log.head ?? null} fold={log.fold} result={result} settled={settled}
         par={par} onClose={() => setBig(false)}/>}
 
+      {/* Stitch batch 1 (Adopt 1): the other games on now, above the header. The parent's and the spectator's
+          reading only; the coach's day sheet has its own. */}
+      {!staff && !log.demo && <GamesNow matches={matches} match={match} onOpen={onOpenFixture ?? null} school={focusSchool}/>}
+
       <header style={{ display: "grid", gap: T.space.sm }}>
         <div style={{ display: "flex", alignItems: "center", gap: T.space.sm, flexWrap: "wrap" }}>
           {/* The log decides the match before anyone finalises it (match.status
@@ -740,6 +774,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         {/* CRI-1.2: where the match stands, in the sentence its card in the list says too — here on every
             tab but a live Summary, which says it under its board (EXPERIENCE_PASS §3.3), so it is said once. */}
         {!summarySays && <StatusLine st={status} except={["upcoming"]}/>}
+        {!staff && !summarySays && <FigureBand items={band}/>}
+        {!staff && <LogStamp stamp={stamp}/>}
         {ourLine && <p data-testid="mc-our-line" style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{ourLine}</p>}
         {/* After his confirm the match is finished, here at once and before the fixture's re-read: the official
             result's line says who it waits on (Kameel, 25 Nov), never "Provisional" beside "Confirmed". */}

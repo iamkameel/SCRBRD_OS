@@ -59,12 +59,74 @@ export function keepsConsentInSettings(assignments, persona) {
 /** Is this fixture one of this child's side's — at either end of a shared fixture? */
 export function isTheirs(m, child) {
   if (!m || !child) return false;
+  // db/187: a child who has left has no side; his are the fixtures whose sheet named him.
+  if (hasLeft(child)) return Array.isArray(child.sheets) && child.sheets.includes(m.id);
   return (m.schoolId === child.school && m.homeTeam === child.team)
       || (m.awaySchoolId != null && m.awaySchoolId === child.school && m.awayTeamCode === child.team);
 }
 
-/** Which end of the fixture the child's side is at. */
-export const endOf = (m, child) => (m.schoolId === child.school && m.homeTeam === child.team ? "home" : "away");
+/** Which end of the fixture the child's side is at (a child who has left: the end of his school). */
+export const endOf = (m, child) => (m.schoolId === child.school && (hasLeft(child) || m.homeTeam === child.team) ? "home" : "away");
+
+// ── A child who has left his school (db/187, docs/design/DEPARTED_FAMILY.md §6) ──
+
+/** Has this child left his school? The server's word on her own link (my_children's `standing`), never a guess. */
+export function hasLeft(child) {
+  return child?.standing === "left";
+}
+
+/** The children still at a school: the ones the switcher, Home and Matches are about (ACCOUNT_LIFECYCLE §3.5). */
+export function atSchool(children) {
+  return (children ?? []).filter((c) => !hasLeft(c));
+}
+
+const SHORT_MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "30 Nov 2026", the closed card's day. */
+export function shortDate(iso) {
+  if (!iso) return null;
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getUTCDate()} ${SHORT_MONTH[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/**
+ * The closed card on Family for a child who has left (§6), in its words:
+ * the heading, the line under it, and, once, the school's line when no other
+ * child of hers is at that school. Never the kind of leaving, the office's
+ * note, the school he went to, who recorded it, or any other child: the read
+ * carries none of them, and nothing here would say them.
+ * @param {any} child  a my_children row (lib/live.js asChild) whose standing is 'left'
+ * @param {any[]} children  all her my_children rows, to know whether another is at the same school
+ */
+export function closedCardWords(child, children) {
+  const name = child.knownAs || child.name;
+  const school = child.schoolName || "the school";
+  const left = shortDate(child.leftOn);
+  const until = shortDate(child.until);
+  const line = `${left ? `Left on ${left}. ` : ""}His record there stays yours to read`
+    + `${until ? ` until his 18th birthday, ${until}` : ""}. Nothing new is added to it.`;
+  const another = (children ?? []).some((c) => c.id !== child.id && !hasLeft(c) && c.school === child.school);
+  return {
+    title: `${name} · left ${school}`,
+    line,
+    schoolLine: another ? null : `${school}'s fixtures, news and lifts are no longer shown to you. Its public page still shows its matches.`,
+  };
+}
+
+/**
+ * Home and Matches for a parent with no child at any school on SCRBRD now
+ * (§6): one sentence, naming the children whose records are in Family.
+ * Null when a child of hers is at a school (the screens draw him instead).
+ * @param {any[]} children  her my_children rows
+ */
+export function noChildAtSchoolWords(children) {
+  const kids = children ?? [];
+  if (!kids.length || atSchool(kids).length) return null;
+  const names = kids.map((c) => `${c.knownAs || c.name || "Your child"}'s`);
+  const said = names.length === 1 ? `${names[0]} record is`
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} records are`;
+  return `No child of yours is at a school on SCRBRD now. ${said} in Family.`;
+}
 
 /** The other side, named: the opponent as the child's family says it. */
 export function opponentOf(m, child) {
@@ -97,55 +159,10 @@ export function fixturesOf(matches, child, now) {
   };
 }
 
-/**
- * How a batter was out, as one word or two and NO NAME. The fold's dismissal
- * line ("c Bekker b Naidoo") names two other children, and a line on a
- * family's Home names none (§3.1): the method is the family's, the names are
- * the scorecard's (P4).
- */
-export function howOutWord(dismissal) {
-  const d = String(dismissal ?? "").trim().toLowerCase();
-  if (!d) return "out";
-  if (d.startsWith("retired hurt")) return "retired hurt";
-  if (d.startsWith("retired")) return "retired out";
-  if (d.startsWith("run out")) return "run out";
-  if (/^c(\s*&\s*|\s+and\s+)b\b/.test(d)) return "caught and bowled";
-  if (d.startsWith("c ") || d.startsWith("caught")) return "caught";
-  if (d.startsWith("lbw")) return "lbw";
-  if (d.startsWith("st ") || d.startsWith("stumped")) return "stumped";
-  if (d.startsWith("hit wicket")) return "hit wicket";
-  if (d.startsWith("b ") || d.startsWith("bowled")) return "bowled";
-  if (d.startsWith("obstruct")) return "obstructing the field";
-  if (d.startsWith("hit the ball twice") || d.startsWith("hit twice")) return "hit the ball twice";
-  if (d.startsWith("timed out")) return "timed out";
-  return "out";
-}
-
-const oversOf = (balls) => (balls % 6 === 0 ? String(balls / 6) : `${Math.floor(balls / 6)}.${balls % 6}`);
-
-/**
- * One player's line in one match, from the fold: "17 off 12, run out ·
- * 2 for 18 off 4". Null when he neither batted nor bowled. Words about him
- * only — no other name appears in it.
- */
-export function lineFor(innings, playerId) {
-  if (!playerId) return null;
-  const parts = [];
-  for (const inn of innings ?? []) {
-    const b = inn?.batsmen?.find((x) => x.id === playerId);
-    if (b && (b.balls > 0 || b.runs > 0 || b.status === "out" || b.status === "retired")) {
-      const off = b.balls != null ? ` off ${b.balls}` : "";
-      parts.push(b.status === "out" ? `${b.runs}${off}, ${howOutWord(b.dismissal)}`
-        : b.status === "retired" ? `${b.runs}${off}, ${howOutWord(b.dismissal ?? "retired hurt")}`
-        : `${b.runs} not out${off ? ` (${b.balls})` : ""}`);
-    }
-  }
-  for (const inn of innings ?? []) {
-    const w = inn?.bowlers?.find((x) => x.id === playerId);
-    if (w && w.balls > 0) parts.push(`${w.wickets} for ${w.runs} off ${oversOf(w.balls)}`);
-  }
-  return parts.length ? parts.join(" · ") : null;
-}
+// How a batter was out, and his line in a match, are the reader's-voice module's (redesign slice 18,
+// lib/figureWords.js matchLine); the method word is re-exported here for the screens that took it from here.
+import { howOutWord } from "./figureWords.js";
+export { howOutWord };
 
 /** The child the family app opens on: the one remembered on this device, else the nearest fixture's, else the first. */
 export function chooseChild(children, matches, remembered, now) {

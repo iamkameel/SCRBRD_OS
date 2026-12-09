@@ -50,6 +50,7 @@ import { importApi } from "./a11y-import-mock.mjs";
 import { listingApi, MATCH as LISTING_MATCH } from "./a11y-listing-mock.mjs";
 import { selectionApi, OPEN as SEL_OPEN, SHUT as SEL_SHUT, UNION as SEL_UNION } from "./a11y-selection-mock.mjs";
 import { termsApi, CHILD as TERMS_CHILD } from "./a11y-terms-mock.mjs";
+import { departedApi, CHILD as DEPARTED_CHILD } from "./a11y-departed-mock.mjs";
 import { buildWebForWalk, WEB_TEST_ROOT } from "./web-test-build.mjs";
 import { narrowAudit, smallFieldType } from "./a11y-narrow.mjs";
 import { T as TOKENS } from "../apps/web/src/design/tokens.js";
@@ -188,7 +189,7 @@ const TYPE_FLOOR_CEILING = {
   // (the director of sport, against tools/a11y-listing-mock.mjs), at 1280 wide and, with an m, at 390: the switch
   // off, on and a reader's (disabled, with its reason), the line, the form, the form with a refusal showing.
   // Measured inside their own regions. Born at 0, and kept there.
-  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
   // GA-I13: the scorer's home, on a phone, measured inside its own region — a Resume card with a count, the
   // fixtures with their states, the lines before the toss. Born at 0, and kept there.
   scorerhome: 0,
@@ -253,7 +254,7 @@ const TAP_FLOOR_CEILING = {
   // (the director of sport, against tools/a11y-listing-mock.mjs), at 1280 wide and, with an m, at 390: the switch
   // off, on and a reader's (disabled, with its reason), the line, the form, the form with a refusal showing.
   // Measured inside their own regions. Born at 0, and kept there.
-  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
 };
 
 /**
@@ -299,7 +300,7 @@ const CONTRAST_CEILING = {
               practicestart: 0, practiceresume: 0, practicematch: 0, practiceteams: 0, practicesquad: 0, practicetoss: 0,
               practiceopeners: 0, practicebowler: 0, practicepad: 0, practiceweather: 0, practicelist: 0, practiceconfirm: 0,
               importidle: 0, importproblems: 0, importclean: 0, staffcards: 0, staffdetail: 0,
-              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
               scorerhome: 0 },
   daylight: { landing: 0, login: 0, dashboard: 0, matchcentre: 0, matchview: 0, pad: 0, padOver: 0, analytics: 0, career: 0,
               captainhome: 0, captainfixture: 0, captainfield: 0, captainbat: 0, captainafter: 0,
@@ -310,7 +311,7 @@ const CONTRAST_CEILING = {
               practicestart: 0, practiceresume: 0, practicematch: 0, practiceteams: 0, practicesquad: 0, practicetoss: 0,
               practiceopeners: 0, practicebowler: 0, practicepad: 0, practiceweather: 0, practicelist: 0, practiceconfirm: 0,
               importidle: 0, importproblems: 0, importclean: 0, staffcards: 0, staffdetail: 0,
-              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+              listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
               scorerhome: 0 },
 };
 
@@ -375,7 +376,7 @@ const EMOJI_CEILING = {
   // (the director of sport, against tools/a11y-listing-mock.mjs), at 1280 wide and, with an m, at 390: the switch
   // off, on and a reader's (disabled, with its reason), the line, the form, the form with a refusal showing.
   // Measured inside their own regions. Born at 0, and kept there.
-  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0,
+  listing: 0, listingon: 0, listingro: 0, listingline: 0, addground: 0, addgrounderr: 0, listingm: 0, listingonm: 0, listingrom: 0, listinglinem: 0, addgroundm: 0, addgrounderrm: 0, selection: 0, selectionrows: 0, selectionempty: 0, selectionpassport: 0, selectionclosed: 0, selectionm: 0, selectionrowsm: 0, selectionemptym: 0, selectionpassportm: 0, selectionclosedm: 0, trend: 0, termsgate: 0, termsfamily: 0, termssheet: 0, termsagreed: 0, termsgatem: 0, termsfamilym: 0, termssheetm: 0, termsagreedm: 0, closedcard: 0, departedhome: 0, closedcardm: 0, departedhomem: 0,
   // GA-I13: the scorer's home.
   scorerhome: 0,
 };
@@ -497,7 +498,83 @@ const signupServer = createServer(async (req, res) => {
 await new Promise((r) => signupServer.listen(SIGNUP_PORT, r));
 
 const browser = await chromium.launch({ ...launchOptions() });
-const measured = { floodlit: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {} }, daylight: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {} } };
+const measured = { floodlit: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {}, filled: {}, iso: {} }, daylight: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {}, filled: {}, iso: {} } };
+
+
+/**
+ * SLICE 16b: A SCREEN HAS ONE FILLED BUTTON. The filled buttons on a screen,
+ * and in each open dialog, counted: a button, or a thing with a button's role,
+ * whose own background is a solid colour with chroma or a gradient. The state of
+ * a control (a tab, a chip, a switch, a radio, anything aria-pressed, -checked,
+ * -selected or -current) is not a button's fill. A dialog is counted by itself,
+ * and the screen behind it by itself; the number kept is the greatest of them.
+ */
+const filledButtons = (page, root = null) => page.evaluate((root) => {
+  const base = root ? document.querySelector(root) : document.body;
+  if (!base) return { n: 0, names: [] };
+  const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
+  const BTN = "button, [role=button], a[href], input[type=submit], input[type=button]";
+  const STATE = "[aria-pressed], [aria-checked], [aria-selected], [aria-current], [role=tab], [role=radio], [role=switch], [role=checkbox], [role=menuitem], [role=menuitemradio], [role=option]";
+  const filled = (el) => {
+    if (el.closest("[aria-hidden=true]") || el.matches(".skip-link") || el.matches(STATE) || el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none") return false;
+    if (/gradient/.test(cs.backgroundImage)) return true;
+    const c = parse(cs.backgroundColor);
+    if (!c || c.a < 0.6) return false;
+    if (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) >= 48) return true;
+    if (c.a < 0.9) return false;   // a tint over a picture is not an ink fill
+    // An ink fill (the family screens' primary is the text colour itself): a solid that stands off what is behind it.
+    const lin = (x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    const lum = ({ r, g, b }) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    let behind = { r: 255, g: 255, b: 255, a: 1 };
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const pc = parse(getComputedStyle(p).backgroundColor);
+      if (pc && pc.a >= 0.9) { behind = pc; break; }
+    }
+    const [hi, lo] = [lum(c), lum(behind)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05) >= 6;
+  };
+  const groups = [...base.querySelectorAll("[role=dialog], [aria-modal=true]")];
+  const inDialog = (el) => el.closest("[role=dialog], [aria-modal=true]");
+  const all = [...base.querySelectorAll(BTN)].filter(filled);
+  const counts = [all.filter((el) => !inDialog(el)), ...groups.map((d) => all.filter((el) => inDialog(el) === d))];
+  const worst = counts.reduce((a, b) => (b.length > a.length ? b : a), []);
+  return { n: worst.length, names: worst.map((el) => (el.getAttribute("aria-label") || el.value || el.textContent || "").trim().slice(0, 30)) };
+}, root);
+
+/** A date as the machine writes it, in text a person reads: 2026-12-05 or 2026-12-05T09:30. */
+const isoDatesShown = (page, root = null) => page.evaluate((root) => {
+  const base = root ? document.querySelector(root) : document.body;
+  if (!base) return [];
+  const ISO = /\b(19|20)\d{2}-\d{2}-\d{2}(T\d{2}:\d{2}\S*)?\b/;
+  const hits = [];
+  const walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || el.closest("script, style, noscript, input, textarea, select, [aria-hidden=true]")) continue;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none") continue;
+    const m = ISO.exec(n.nodeValue);
+    if (m) hits.push(m[0]);
+  }
+  // A select's options are drawn by the browser and have no box of their own: their labels are read here, for a visible select.
+  for (const sel of base.querySelectorAll("select")) {
+    const r = sel.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || sel.closest("[aria-hidden=true]") || getComputedStyle(sel).visibility === "hidden") continue;
+    for (const o of sel.options) { const m = ISO.exec(o.textContent); if (m) hits.push(`option ${m[0]}`); }
+  }
+  return hits;
+}, root);
+
+/** Filled buttons per screen: one, unless a screen's walk says otherwise (and may only go down). */
+/** The pad's practice set-up (scorer/practice.jsx) is slice 21's: it keeps the two it has until that slice sets it up. */
+const FILLED_CEILING = { practiceteams: 2 };
+const FILLED_DEFAULT = 1;
+/** ISO dates drawn as text, per screen: none. */
+const ISO_CEILING = 0;
+/** The importer's own error says the format a file must use ("a date like 2011-04-07"): an example, not a date shown. */
+const ISO_EXEMPT = { importproblems: 1 };
 
 /** Every visible piece of text on the page: its element, size, and whether it reads. */
 const survey = (page, root = null) => page.evaluate((root) => {
@@ -647,6 +724,11 @@ const measure = async (page, theme, screen, root = null) => {
   measured[theme].type[screen] = small.length;
   measured[theme].contrast[screen] = weak.length;
   measured[theme].emoji[screen] = emoji.length;
+  const fill = await filledButtons(page, root);
+  const iso = await isoDatesShown(page, root);
+  measured[theme].filled[screen] = fill.n;
+  measured[theme].iso[screen] = iso.length;
+  if (process.env.A11Y_DEBUG && (fill.n > FILLED_DEFAULT || iso.length)) console.log(`[debug] ${theme}/${screen}: filled ${fill.n} [${fill.names.join(" | ")}] iso ${iso.slice(0, 3).join(",")}`);
   if (screen in TAP_FLOOR_CEILING) measured[theme].tap[screen] = tiny.length;
   if (process.env.A11Y_DEBUG) {
     console.log(`[debug] ${theme}/${screen}: ${items.length} texts, ${small.length} under 12px, ${weak.length} below AA, ${emoji.length} emoji in controls${screen in TAP_FLOOR_CEILING ? `, ${tiny.length} targets under 44px` : ""}`);
@@ -992,7 +1074,7 @@ async function cockpitWalk(theme) {
     await page.keyboard.press("Enter");
     await page.waitForSelector('[data-testid="signal-S2c"]', { timeout: 4000 }).catch(() => {});
     ok("the live tab's drawer carries S2c: the bowler's day across two matches, the figure and its source",
-       /11 of 12 today, two matches \(U15 directive\)/.test(await tid("signal-S2c").first().innerText().catch(() => "")));
+       /1 over left today, two matches \(U15 directive\)/.test(await tid("signal-S2c").first().innerText().catch(() => "")));
     await check("cockpitlivedrawer", '[data-testid="signals"]');
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
@@ -1354,6 +1436,69 @@ async function termsWalk(theme, width) {
     ok("no page errors on the terms screens", errors.length === 0, errors.join(" | "));
   } catch (e) {
     ok(`the ${T_} ${width} terms walk threw: ${e.message?.slice(0, 160)}`, false);
+  } finally {
+    await ctx.close();
+  }
+}
+
+/**
+ * A CHILD WHO HAS LEFT HIS SCHOOL (db/187, DEPARTED_FAMILY §6): his mother's
+ * Family is his closed card, and her Home says no child of hers is at a
+ * school now, against tools/a11y-departed-mock.mjs — no server, no database —
+ * at 1366 wide and at 390 (screens named with an m), in both themes. Measured
+ * inside their own regions, every control named. What she may read after he
+ * has left is db/99 §163's and the walks', against the real stack.
+ */
+async function departedWalk(theme, width) {
+  const scheme = theme === "daylight" ? "light" : "dark";
+  const T_ = theme === "daylight" ? "Daylight" : "Floodlit";
+  const m = width < 500 ? "m" : "";
+  const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width, height: width < 500 ? 844 : 900 }, ...(m ? { isMobile: true, hasTouch: true } : {}) });
+  await offline(ctx);
+  const { handle } = departedApi();
+  await ctx.route((url) => url.hostname === "localhost" && url.pathname.startsWith("/api/"), (route) => {
+    const u = new URL(route.request().url());
+    const r = handle(route.request().method(), u.pathname, u.searchParams, route.request().method() === "POST" ? route.request().postDataJSON() : undefined);
+    return route.fulfill({ status: r.status, contentType: "application/json", body: JSON.stringify(r.body) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  await page.addInitScript(`window.__SCRBRD_API_BASE__ = "http://localhost:${PORT}";`);
+  const tid = (id) => page.locator(`[data-testid="${id}"]`);
+  const goTo = async (nav) => {
+    const bar = (await destLocator(page, nav));
+    if (await bar.count()) await bar.click({ timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+  };
+  const check = async (screen, region) => {
+    await page.waitForTimeout(400);
+    ok(`${T_} ${width} ${screen}: the region is on the page`, await page.locator(region).count() === 1);
+    await measure(page, theme, `${screen}${m}`, region);
+    const inRegion = await page.evaluate((region) => [...document.querySelectorAll(`${region} button, ${region} a[href], ${region} input, ${region} select`)]
+      .filter((el) => !(el.getAttribute("aria-label") || el.textContent || (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || "").trim()).length, region);
+    ok(`${T_} ${width} ${screen}: every control in it has a name`, inRegion === 0);
+    ok(`${T_} ${width} ${screen}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  };
+  try {
+    group(`${T_} ${width} — a child who has left: the closed card, and the Home with no child at a school`);
+    await page.goto(`http://localhost:${PORT}/`, { waitUntil: "networkidle" });
+    const lg = page.locator("button:not([disabled])", { hasText: /Get Started|Log In/ }).first();
+    if (await lg.count()) { await lg.click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(500); }
+    await page.locator("#login-email").fill("parent.departed@example.invalid");
+    await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="family-departed"]', { timeout: 8000 }).catch(() => {});
+    ok("Home says no child of hers is at a school now", (await tid("family-departed").innerText().catch(() => "")).trim()
+       === "No child of yours is at a school on SCRBRD now. Rohan's record is in Family.");
+    await check("departedhome", '[data-testid="family-home"]');
+    await goTo("family");
+    const card = `[data-testid="family-closed-${DEPARTED_CHILD}"]`;
+    await page.waitForSelector(card, { timeout: 6000 }).catch(() => {});
+    ok("Family is his closed card", /Rohan · left Hilton College/i.test(await page.locator(card).innerText().catch(() => "")));
+    await check("closedcard", card);
+    ok("no page errors on the departed family's screens", errors.length === 0, errors.join(" | "));
+  } catch (e) {
+    ok(`the ${T_} ${width} departed walk threw: ${e.message?.slice(0, 160)}`, false);
   } finally {
     await ctx.close();
   }
@@ -2584,6 +2729,8 @@ try {
   await selectionWalk("floodlit", 390);
   await termsWalk("floodlit", 1366);
   await termsWalk("floodlit", 390);
+  await departedWalk("floodlit", 1366);
+  await departedWalk("floodlit", 390);
   await signupWalk("floodlit");
   await practiceWalk("floodlit");
   await scorerHomeWalk("floodlit");
@@ -2597,6 +2744,8 @@ try {
   await selectionWalk("daylight", 390);
   await termsWalk("daylight", 1366);
   await termsWalk("daylight", 390);
+  await departedWalk("daylight", 1366);
+  await departedWalk("daylight", 390);
   await signupWalk("daylight");
   await practiceWalk("daylight");
   await scorerHomeWalk("daylight");
@@ -2615,6 +2764,7 @@ try {
   if (ONLY && want("selection")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await selectionWalk(th, 1280); await selectionWalk(th, 390); }
   if (ONLY && want("listing")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await listingWalk(th, 1280); await listingWalk(th, 390); }
   if (ONLY && want("terms")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await termsWalk(th, 1366); await termsWalk(th, 390); }
+  if (ONLY && want("departed")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await departedWalk(th, 1366); await departedWalk(th, 390); }
   for (const width of (process.env.A11Y_WIDTHS ?? "320,375,414").split(",").map(Number)) {
     NARROW = { width };
     for (const th of /** @type {const} */ (["floodlit", "daylight"]).filter((t) => !process.env.A11Y_THEME || t === process.env.A11Y_THEME)) {
@@ -2653,6 +2803,21 @@ try {
   for (const th of ["floodlit", "daylight"]) {
     for (const [screen, n] of Object.entries(measured[th].field)) {
       ok(`${th} ${screen}: ${n} fields under ${TOKENS.floor.control}px (ceiling ${CONTROL_TYPE_CEILING})`, n <= CONTROL_TYPE_CEILING);
+    }
+  }
+
+  group("One filled button per screen and per dialog (slice 16b) — a ratchet");
+  for (const th of ["floodlit", "daylight"]) {
+    for (const [screen, n] of Object.entries(measured[th].filled)) {
+      const ceiling = FILLED_CEILING[screen] ?? FILLED_DEFAULT;
+      ok(`${th} ${screen}: ${n} filled buttons (ceiling ${ceiling})`, n <= ceiling);
+    }
+  }
+
+  group("No date in its machine form (slice 16b) — per screen, none allowed");
+  for (const th of ["floodlit", "daylight"]) {
+    for (const [screen, n] of Object.entries(measured[th].iso)) {
+      ok(`${th} ${screen}: ${n} ISO dates drawn (ceiling ${ISO_EXEMPT[screen] ?? ISO_CEILING})`, n <= (ISO_EXEMPT[screen] ?? ISO_CEILING));
     }
   }
 

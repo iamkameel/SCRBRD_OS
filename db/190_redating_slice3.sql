@@ -122,7 +122,7 @@
 -- Every function: search_path pinned, REVOKE ALL FROM PUBLIC; the doors
 -- GRANT EXECUTE to scrbrd_app by name; nothing to anon, authenticated or
 -- service_role (db/157). No BEGIN or COMMIT: paste as one transaction. Its
--- proof is db/99 §166.
+-- proof is db/99 §168.
 
 
 -- ── 0a · Ten seconds for a lock, or nothing (db/168's pattern) ──────

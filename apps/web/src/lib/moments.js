@@ -173,7 +173,9 @@ export function momentsFrom(arrivals, before, after, { side = (inn) => String(in
         const m = c.moment;
         if (!m || !inn) break;
         // The side, never the boy (083 Q4): to the batting side, or to the fielding one.
-        const to = m.toBatting ? side(inn) : side({ ...inn, battingTeam: inn.bowlingTeam, teamKey: inn.bowlingTeamKey });
+        // The fielding side as an innings of its own: its names, and the other end of the fixture (withSides()).
+        const flip = inn.fixtureSide === "home" ? "away" : inn.fixtureSide === "away" ? "home" : inn.fixtureSide;
+        const to = m.toBatting ? side(inn) : side({ ...inn, battingTeam: inn.bowlingTeam, teamKey: inn.bowlingTeamKey, fixtureSide: flip });
         card(c, "penalty", SIZE.BIG, SHOW_MS.short, `${m.runs} penalty ${m.runs === 1 ? "run" : "runs"}`, to ? `to ${to}` : null);
         break;
       }

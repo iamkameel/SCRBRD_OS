@@ -26,6 +26,7 @@
 import { roleGrants } from "@scrbrd/policy/roles";
 import { couldNotRead } from "./readState.js";
 import { holderOf } from "./otherPhone.js";
+import { sidesLine } from "./matchCentre.js";
 
 const HOUR = 3600e3;
 
@@ -176,7 +177,7 @@ export const STATE_WORDS = Object.freeze({
   lapsed:      { label: "Live · no device is scoring now",   action: "Open the pad",
                  note: "The other phone has gone quiet. Open the pad to take over scoring." },
   live:        { label: "Live",                              action: "Open the pad",  note: null },
-  provisional: { label: "Your part is done · the coach confirms the result", action: null,
+  provisional: { label: "Your part is done · the result is confirmed next", action: null,
                  note: "The score reads provisional until then." },
   complete:    { label: "Result confirmed",                  action: null,
                  note: "Nothing more is scored. A correction is an amendment." },
@@ -262,7 +263,7 @@ export function resumeItems({ saved, pending, serverMatches }) {
     const m = server ?? { id: s.matchId, homeTeam: cfg.team1, awayTeam: cfg.team2, overs: cfg.overs, live: true,
                           ...(cfg.schoolId ? { schoolId: cfg.schoolId } : {}),
                           startsAt: cfg.startsAt ?? null, format: cfg.format ?? null };
-    out.push({ matchId: s.matchId, title: `${m.homeTeam ?? cfg.team1 ?? "Home"} v ${m.awayTeam ?? cfg.team2 ?? "Away"}`,
+    out.push({ matchId: s.matchId, title: sidesLine({ ...m, homeTeam: m.homeTeam ?? cfg.team1, awayTeam: m.awayTeam ?? cfg.team2 }),
                pending: n, savedAt: s.savedAt ?? null, finished, openable, match: openable ? { ...m, live: true } : null,
                // The log itself, for the home's board (lib/scorerDay.js boardOfLog): what this device scored.
                events: s.events, curIn: s.curIn ?? null, overs: cfg.overs ?? null });

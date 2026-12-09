@@ -273,12 +273,13 @@ export const UMPIRES_DECIDE_WORDS = "The umpires decide who may play. The pad re
  * items and the fold.
  * @param {{innings: number, over: number, ball: number, kind: string, text: string, key: string}[]} items
  * @param {any[]} innings  the fold's innings, by number
- * @param {{teamName?: (key: string | null, name: string | null) => string | null | undefined}} [o]
+ * @param {{teamName?: (key: string | null, name: string | null, at?: {innings: number, role: "batting" | "fielding" | "winner"}) => string | null | undefined}} [o]
+ *   `at` as deriveCommentary() gives it: which innings' batting side is meant
  */
 export function superOverCommentary(items, innings, { teamName } = {}) {
-  const said = (inn) => {
+  const said = (inn, at) => {
     const key = inn.teamKey ?? null;
-    const n = teamName ? teamName(key, inn.battingTeam) : null;
+    const n = teamName ? teamName(key, inn.battingTeam, { innings: at, role: "batting" }) : null;
     return n != null && String(n).trim() !== "" ? String(n) : inn.battingTeam;
   };
   const out = [];
@@ -288,8 +289,8 @@ export function superOverCommentary(items, innings, { teamName } = {}) {
     if (item.kind === "milestone") continue;
     if (item.kind === "innings_start") {
       const text = pairPlace(innings, item.innings) === "second" && inn.target != null
-        ? `Super over ${inn.superOver}. ${said(inn)} need ${inn.target} to win from one over; two wickets end it.`
-        : `Super over ${inn.superOver}. ${said(inn)} to bat first: one over, and two wickets end it.`;
+        ? `Super over ${inn.superOver}. ${said(inn, item.innings)} need ${inn.target} to win from one over; two wickets end it.`
+        : `Super over ${inn.superOver}. ${said(inn, item.innings)} to bat first: one over, and two wickets end it.`;
       out.push({ ...item, text });
       continue;
     }

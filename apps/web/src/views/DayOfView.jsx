@@ -45,6 +45,7 @@ import { useLive } from "../lib/live.js";
 import { saClock, saDate } from "../lib/saTime.js";
 import { Badge, Btn, Card, EmptyState, Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // HH:MM and the day of an instant on the SA clock (lib/saTime.js), or an em
 // dash: the same clock asMatch's own `time` field uses, so a fixture's
@@ -84,7 +85,7 @@ function TripCard({ trip, fixture, onMarked }) {
       <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginBottom: "14px" }}>
         {fixture && (
           <div data-testid="driver-trip-fixture" style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>
-            <Icon name="stumps"/> <strong>{fixture.homeTeam} vs {fixture.awayTeam}</strong>
+            <Icon name="stumps"/> <strong>{sidesLine(fixture)}</strong>
             {fixture.time ? ` · starts ${fixture.time}` : ""}{fixture.format ? ` · ${fixture.format}` : ""}
             <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>
               {fixture.venue || "Venue: check with your coordinator"}
@@ -182,7 +183,7 @@ function DriverDayView({ role }) {
                     {humanWhen(t.departAt)}
                   </div>
                   <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
-                    {fixtureOf(t) ? `${fixtureOf(t).homeTeam} vs ${fixtureOf(t).awayTeam} · ` : ""}{t.pickup || "Pickup not recorded"}
+                    {fixtureOf(t) ? `${sidesLine(fixtureOf(t))} · ` : ""}{t.pickup || "Pickup not recorded"}
                   </div>
                 </div>
                 {t.reg && <Badge color={D.teal}>{t.reg}</Badge>}
@@ -301,7 +302,7 @@ function GroundskeeperDayView({ role }) {
             <div>
               <div style={{ fontFamily: D.mono, fontSize: "20px", fontWeight: 700, color: D.textPrimary }}>{m.time ?? "—"}</div>
               <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textPrimary, marginTop: "2px" }}>
-                {m.homeTeam} vs {m.awayTeam}
+                {sidesLine(m)}
               </div>
             </div>
             {m.format && <Badge color={D.indigo}>{m.format}</Badge>}

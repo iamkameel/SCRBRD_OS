@@ -141,7 +141,7 @@ Do them in this order on a test day: 1 to 4 before the toss, 5 to 7 during the m
 Sign in as `registrar.wes`.
 
 1. Tap **School**, then **People**. You see Westville's accounts, and the boys with no account.
-2. Tap **+ Enrol a person**. Enrol an invented parent for a Westville boy: **Full name** "Test Parent", **Email** `test.parent@example.invalid`, **Role** Parent / Guardian, **Which child** any boy. Tap **Enrol**.
+2. Tap **Enrol a person**. Enrol an invented parent for a Westville boy: **Full name** "Test Parent", **Email** `test.parent@example.invalid`, **Role** Parent / Guardian, **Which child** any boy. Tap **Enrol**.
 3. Sign out. Sign in as `test.parent`. Tap **Family**. You see that boy, and the line saying his terms are not agreed yet.
 4. Back as `registrar.wes`: **Team**, a side, that boy, **Edit Profile**. Under **Public match pages**, tap **Record a yes from a signed form** and record it.
 5. On the same **Edit Profile**, under **Guardian links**, choose "Test Parent" under **Parent or guardian**. Tap **Record the agreement**. The page asks, naming the boy, "Test Parent" and the terms version `popia-2026-01`. Tap **Yes, record it**. The page says "Recorded." Sign in as `test.parent` again: the line saying his terms are not agreed is gone.
@@ -165,7 +165,7 @@ Sign in as `coach.wes.1xi` on phone 2.
 1. On **Today**, the **Match day** card names today's fixture against Kearsney College 1XI, the time and the bus.
 2. Tap **Open the Coach tab**. Read **The side** and **Our bowlers this week**. Tap **Signals**. Tap **Seen** on one card.
 3. Tap **Matches**, then today's fixture's card. Under **Match Details**, tap **Pick the side**. Choose eleven boys. Tap **Save the side**.
-4. Tap **Team**, the 1XI. In **Availability**, tap **Available** or **Doubtful** for two boys.
+4. Tap **Team**, the 1XI. On two boys' rows, tap **Available** or **Doubtful**.
 5. Tap **To resolve**. Today's fixture is listed under today, with what is still open (each row with its own button) and how many of its eight duties are on record.
 
 You should see: only the 1XI's fixtures (today and 17 October). The side saved. Today's fixture counting the scorer and the umpire among its duties on record.
@@ -180,7 +180,7 @@ Sign in as `manager.wes.u14a`.
 
 1. **Matches**: only the U14A fixture on 15 October.
 2. Open it. The **Coach** tab shows **The side** and the bus, and no bowling load.
-3. **Team**, U14A: answer **Availability** for a boy.
+3. **Team**, U14A: answer for a boy on his row.
 
 A failure: the bowling load shown to him; another side's fixture.
 

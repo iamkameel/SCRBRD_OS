@@ -31,7 +31,7 @@
  * memory, nothing sent anywhere.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { api, getToken, signedIn } from "./api.js";
+import { api, forgetReads, getToken, readShared, signedIn } from "./api.js";
 import { scoped } from "../rbac/index.js";
 
 /** D16's one sentence, the server's own words for "not available". */
@@ -141,9 +141,12 @@ const countUnread = (/** @type {any[]} */ rows) => rows.filter((n) => !n.read).l
 /**
  * Read the list and the count for this role's session. A changed session
  * starts again from nothing; the same session re-reads only when `force`.
- * @param {string} role @param {{ force?: boolean }} [o]
+ * `again` (a Retry; `force` unless said) takes no answer the screen's other
+ * readers were given (api.js readShared); without it a forced read on
+ * opening shares one given in the last moments, which is the same answer.
+ * @param {string} role @param {{ force?: boolean, again?: boolean }} [o]
  */
-export async function refresh(role, { force = false } = {}) {
+export async function refresh(role, { force = false, again = force } = {}) {
   const key = sessionKey(role);
   // Asked already in this session (answered, or on its way): the screens
   // that mount together share one read.
@@ -157,11 +160,13 @@ export async function refresh(role, { force = false } = {}) {
   const mine = ++generation;
   set({ key, list: { ...state.list, loading: true } });
   const [list, count] = await Promise.all([
-    api("/api/read/notifications").then(
+    // Shared with the screen's other readers of the same (api.js readShared): a Retry takes no kept answer,
+    // but joins one already on its way, so a badge and the day sheet mounting together ask once.
+    readShared("/api/read/notifications", { fresh: again }).then(
       (b) => ({ rows: (b?.rows ?? []).map(asNotification), live: true, loading: false, error: null, status: null }),
       (/** @type {any} */ e) => ({ rows: [], live: false, loading: false, error: e?.code || "unreachable", status: e?.status ?? null })),
     // The count is the server's, over the same view: never this list's length.
-    api("/api/read/summary").then((b) => b?.rows?.[0]?.unread_alerts ?? null, () => null),
+    readShared("/api/read/summary", { fresh: again }).then((b) => b?.rows?.[0]?.unread_alerts ?? null, () => null),
   ]);
   if (mine !== generation || state.key !== key) return;
   set({ list, unread: typeof count === "number" ? count : null });
@@ -284,7 +289,7 @@ export async function report(id) {
 /** The store's state now. Tests and non-React callers. */
 export function snapshot() { return state; }
 /** Forget everything: a sign-out, or a test between cases. */
-export function resetNotifications() { generation++; state = blank(null); for (const l of listeners) l(); }
+export function resetNotifications() { generation++; forgetReads(); state = blank(null); for (const l of listeners) l(); }
 
 function subscribe(/** @type {() => void} */ l) { listeners.add(l); return () => { listeners.delete(l); }; }
 
@@ -303,7 +308,7 @@ export function useNotifications(role, nonce = 0, { fresh = false } = {}) {
   const key = sessionKey(role);
   // A badge shares the session's read; a screen that lists notices (`fresh`)
   // reads again when it opens, and every badge moves with it.
-  useEffect(() => { void refresh(role, { force: fresh || nonce > 0 }); }, [key, nonce]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void refresh(role, { force: fresh || nonce > 0, again: nonce > 0 }); }, [key, nonce]);   // eslint-disable-line react-hooks/exhaustive-deps
   const mine = s.key === key;
   return {
     list: mine ? s.list : LOADING,

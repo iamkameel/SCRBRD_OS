@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, signedIn } from "../../lib/api.js";
+import { api, readShared, signedIn } from "../../lib/api.js";
 import { conditionsState, isMatchDay, withSwitches } from "../../lib/cockpit.js";
 import { useFeatures } from "../../lib/features.js";
 import { readOnce, readQuery } from "../../lib/live.js";
@@ -29,9 +29,9 @@ import { roleGrants } from "@scrbrd/policy/roles";
  * switched off, is not a failure and says nothing.
  */
 
-/** @param {string} resource @param {Record<string, string> | null} [params] @returns {Promise<{rows: any[] | null, error: string | null}>} */
-async function ask(resource, params = null) {
-  const r = await readOnce(resource, readQuery(params));
+/** @param {string} resource @param {Record<string, string> | null} [params] @param {boolean} [fresh]  a Retry: not a shared answer @returns {Promise<{rows: any[] | null, error: string | null}>} */
+async function ask(resource, params = null, fresh = false) {
+  const r = await readOnce(resource, readQuery(params), { fresh });
   if (isModuleOff(r) || (r.error && isForbidden(r))) return { rows: [], error: null };
   if (r.error) return { rows: null, error: String(r.error) };
   return { rows: r.rows, error: null };
@@ -43,19 +43,23 @@ const NOT_ASKED = Promise.resolve({ rows: /** @type {any[] | null} */ (null), er
  * One fixture's reads.
  * @param {any} match  @param {NonNullable<ReturnType<typeof import("../../lib/queue.js").queueGate>>} gate
  * @param {boolean} lifts  @param {Promise<{rows: any[] | null, error: string | null}>} weather
+ * @param {boolean} [fresh]  the fixture's Retry: asked of the server, not shared
  */
-async function readFixture(match, gate, lifts, weather) {
+async function readFixture(match, gate, lifts, weather, fresh = false) {
   const p = gate.panels;
   const q = { matchId: match.id };
+  /** @param {string} r @param {Record<string, string>} [o] */
+  const askQ = (r, o = q) => ask(r, o, fresh);
   const off = match.calledOff === true;                  // called off: only what is still on record against it
   const [squad, readiness, trips, duties, weatherRead, conditions, liftRows] = await Promise.all([
-    !off && (p.team || p.select) ? ask("match_squad", q) : NOT_ASKED,
-    !off && p.side ? ask("readiness", q) : NOT_ASKED,
-    p.bus ? ask("trips", q) : NOT_ASKED,
-    p.day ? ask("match_duties", q) : NOT_ASKED,
+    !off && (p.team || p.select) ? askQ("match_squad") : NOT_ASKED,
+    !off && p.side ? askQ("readiness") : NOT_ASKED,
+    p.bus ? askQ("trips") : NOT_ASKED,
+    p.day ? askQ("match_duties") : NOT_ASKED,
     !off && p.day ? weather : NOT_ASKED,
+    // The card's own read of the same (useCockpit) is the same question: asked once (api.js readShared).
     !off && p.day
-      ? api(`/api/matches/${match.id}/playing-conditions`).then((r) => ({ state: conditionsState(r), error: /** @type {string | null} */ (null) }))
+      ? readShared(`/api/matches/${match.id}/playing-conditions`, { fresh }).then((r) => ({ state: conditionsState(r), error: /** @type {string | null} */ (null) }))
           .catch((e) => ({ state: conditionsState(null), error: String(e?.code || "unreachable") }))
       : null,
     !off && lifts && p.lifts
@@ -114,13 +118,14 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
     if (!todo.length) return;
     for (const p of todo) started.current.set(p.match.id, String(again[p.match.id] ?? 0));
     // One weather read for all of them: it is the school's, not the fixture's.
-    if (!weatherRead.current && todo.some((p) => p.gate.panels.day)) weatherRead.current = ask("weather");
+    if (!weatherRead.current && todo.some((p) => p.gate.panels.day)) weatherRead.current = ask("weather", null, todo.some((p) => (again[p.match.id] ?? 0) > 0));
     const weather = weatherRead.current ?? NOT_ASKED;
     let i = 0;
     const worker = async () => {
       while (i < todo.length) {
         const p = todo[i++];
-        const out = await readFixture(p.match, p.gate, isMatchDay(p.match, now), weather);
+        // A fixture's Retry asks the server again; its first read shares the screen's answers.
+        const out = await readFixture(p.match, p.gate, isMatchDay(p.match, now), weather, (again[p.match.id] ?? 0) > 0);
         if (alive.current) setById((s) => ({ ...s, [p.match.id]: out }));
       }
     };
@@ -144,11 +149,11 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
       const regSchools = offices.filter((o) => o.may.register).map((o) => o.school);
       const pupilSchools = offices.filter((o) => o.may.pupils).map((o) => o.school);
       const [requests, claims, ...more] = await Promise.all([
-        needRequests ? ask("role_requests") : NOT_ASKED,
-        needClaims ? ask("sign_in_claims") : NOT_ASKED,
-        ...regSchools.map((s) => ask("clearance_register", { schoolId: s })),
+        needRequests ? ask("role_requests", null, officeAgain > 0) : NOT_ASKED,
+        needClaims ? ask("sign_in_claims", null, officeAgain > 0) : NOT_ASKED,
+        ...regSchools.map((s) => ask("clearance_register", { schoolId: s }, officeAgain > 0)),
         // db/176: a count per school, no name (pupil_accounts_waiting()).
-        ...pupilSchools.map((s) => ask("pupil_accounts_waiting", { schoolId: s })),
+        ...pupilSchools.map((s) => ask("pupil_accounts_waiting", { schoolId: s }, officeAgain > 0)),
       ]);
       if (cancelled) return;
       const registers = more.slice(0, regSchools.length), waits = more.slice(regSchools.length);
@@ -169,7 +174,8 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
   useEffect(() => {
     if (!signedIn() || !wantsResults) return undefined;
     let cancelled = false;
-    api("/api/results/to-confirm")
+    // Shared (api.js readShared): Today's Needs you and any other part of the screen asking it ask once.
+    readShared("/api/results/to-confirm", { fresh: resultsAgain > 0 })
       .then((d) => { if (!cancelled) setResultsRead({ loaded: true, rows: d?.rows ?? [], error: null }); })
       .catch((e) => { if (!cancelled) setResultsRead({ loaded: true, rows: null, error: String(e?.code || "unreachable") }); });
     return () => { cancelled = true; };
@@ -193,7 +199,7 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
     if (!signedIn() || !wantsPotm) return undefined;
     let cancelled = false;
     /** @param {string} path @returns {Promise<PotmList>} */
-    const list = (path) => api(path).then((d) => ({ rows: d?.rows ?? [], error: null }))
+    const list = (path) => readShared(path, { fresh: potmAgain > 0 }).then((d) => ({ rows: d?.rows ?? [], error: null }))
       .catch((e) => ({ rows: null, error: String(e?.code || "unreachable") }));
     Promise.all([list("/api/player-of-match/to-decide"), list("/api/player-of-match/to-review")])
       .then(([decide, review]) => { if (!cancelled) setPotmRead({ loaded: true, decide, review }); });

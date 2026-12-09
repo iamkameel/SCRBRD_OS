@@ -367,7 +367,7 @@ const SHOW = {
       ["The board", "The score is drawn one way everywhere: the pad, the Match Centre and the public page draw it with one component."],
       ["Built for speed and trust", "Nothing read under 12 pixels and nothing tapped under 44. Dot and one are the biggest keys; a wide or a no ball is two taps."],
       ["Where it went", "The area step records a point on the field, stored relative to the batter, so a left-hander and a right-hander read on the same wheel."],
-      ["Result confirmed", "At the end of a match the scorer is told their part is done. The coach confirms the result. It reads Provisional until then."],
+      ["Result confirmed", "At the end of a match the scorer is told their part is done. The director of sport finishes the match, the umpire settles the scorers' books and confirms, and the director acknowledges. It reads Provisional until then."],
     ],
     note: "A demonstration match with invented players. Nothing on this slide can be tapped, and nothing on it is saved.",
   },
@@ -737,13 +737,13 @@ function PitchDeckView({ role, onNav }) {
         <div className="deck-scrim" data-side={s.id === "wheel" ? "right" : "full"} aria-hidden="true"/>
 
         <div className="deck-bar">
-          <button type="button" className="deck-btn" onClick={() => go((c) => c - 1)} disabled={i === 0} data-testid="deck-prev" aria-label="Previous slide">← Prev</button>
+          <button type="button" className="deck-btn" onClick={() => go((c) => c - 1)} disabled={i === 0} data-testid="deck-prev" aria-label="Previous slide">Previous slide</button>
           <div className="deck-nav" role="tablist" aria-label="Slides">
             {SLIDES.map((sl, k) => (
               <button key={sl.id} type="button" role="tab" className="deck-dot" aria-current={k === i ? "true" : undefined} aria-selected={k === i} aria-label={`${k + 1}. ${sl.label}`} title={sl.label} onClick={() => go(k)} data-testid={`deck-dot-${sl.id}`}/>
             ))}
           </div>
-          <button type="button" className="deck-btn" onClick={() => go((c) => c + 1)} disabled={i === n - 1} data-testid="deck-next" aria-label="Next slide">Next →</button>
+          <button type="button" className="deck-btn" onClick={() => go((c) => c + 1)} disabled={i === n - 1} data-testid="deck-next" aria-label="Next slide">Next slide</button>
           <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }}>{i + 1}/{n} · {s.label}</span>
           <span style={{ flex: 1 }}/>
           <button type="button" className="deck-btn" aria-pressed={auto} onClick={() => setAuto((a) => !a)} data-testid="deck-auto">{auto ? "■ Stop" : <><Icon name="play"/> Auto</>}</button>

@@ -53,6 +53,7 @@
  *   POST /api/schools/:id/listing/hold         the platform holds a school off it (db/179)
  *   GET/POST /api/platform/public-pages        the public pages, switched in the app (db/179)
  *   GET  /api/platform/listing-holds           every school's listing and hold, for the platform
+ *   GET  /api/platform/control-log?limit=&before=  the control log, newest first, as the caller's RLS reads it (§6)
  *   POST /api/news/:id/public/{request,approve,withdraw}  a notice on the public home page (db/83)
  *   POST /api/news/:id/edit · /delete             change an unsent plan; throw away one never sent (db/110)
  *   GET/POST /api/players/:id/public-name      a child's public-name consent (and …/never-public, the mark)
@@ -111,6 +112,7 @@ import { plannerRoutes } from "./write/planner-api.mjs";
 import { leagueRoutes } from "./write/league-api.mjs";
 // SCRBRD-114 phase 3a (db/69): match results and the league table.
 import { resultsRoutes } from "./write/results-api.mjs";
+import { matchCardsRoutes } from "./write/match-cards.mjs";
 // SCRBRD-130 (db/73–75): the rain rule's reads — venue par, the DLS proposal.
 import { rainRoutes } from "./read/rain-api.mjs";
 import { requestRoutes } from "./write/requests-api.mjs";
@@ -132,6 +134,7 @@ import { logPlatformRead, isPlatformReader } from "./read/platform-reads.mjs";
 import { groundNamesRoutes } from "./read/ground-names-api.mjs";
 import { listingRoutes } from "./write/listing-api.mjs";
 import { platformPublicRoutes } from "./write/platform-public-api.mjs";
+import { controlLogRoutes } from "./read/control-log-api.mjs";
 import { publicNameRoutes } from "./write/public-name-api.mjs";
 import { scorebookRoutes, scorebookFileRoutes } from "./write/scorebook-api.mjs";
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
@@ -612,6 +615,8 @@ const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterC
 const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,
   onSwitch: () => afterCommit(() => publicSite.switchChanged()),
   onChange: (note) => afterCommit(() => publicSite.changed(note)) });
+// The control log (PLATFORM_CONTROLS §6): read as the caller, the policy deciding every row.
+const controlLog = controlLogRoutes({ pool, secret: SECRET });
 const publicName = publicNameRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const playing = playingConditionsRoutes({ pool, secret: SECRET });
 // The fixture planner, phase 2 (SCRBRD-123, db/67).
@@ -622,6 +627,8 @@ const league = leagueRoutes({ pool, secret: SECRET });
 // withdrawal drops the fixture's public entry and the tables once committed
 // (afterCommit, as the amendment route's): polling, no hub.
 const results = resultsRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
+// The cards of a list in one read (demo, 4 Dec 2026): each match's result and its scorecard lines, as its reader reads them.
+const matchCards = matchCardsRoutes({ pool, secret: SECRET });
 // SCRBRD-130: the rain rule's reads.
 const rain = rainRoutes({ pool, secret: SECRET });
 // The scorebook importer (SCRBRD-120, db/63). Its photos go to the private
@@ -892,6 +899,7 @@ const MATCH_ROUTES = [
   [/^\/api\/platform\/public-pages$/,                 "GET",  platformPublic.read],
   [/^\/api\/platform\/public-pages$/,                 "POST", platformPublic.set],
   [/^\/api\/platform\/listing-holds$/,                "GET",  platformPublic.holds],
+  [/^\/api\/platform\/control-log$/,                  "GET",  controlLog.list],
   // A child's name on the public pages (SCRBRD-083 C1-C5, db/47): the
   // family's consent, the never-public mark, a school's names-off switch per
   // age group. Each door checks its own authority (public-name-api.mjs). Not
@@ -1203,6 +1211,10 @@ const PLAYER_ROUTES = [
   [/^\/api\/results\/disputes\/([^/]+)\/clear$/,              "POST", results.clearDispute],
   [/^\/api\/results\/confirmations\/([^/]+)\/withdraw$/,      "POST", results.withdrawConfirmation],
   [/^\/api\/results\/to-confirm$/,                              "GET",  results.toConfirm],
+  // A list's cards in one read (match-cards.mjs): GET /matches/:id/result's answer for each, and with lines=1 the
+  // scorecard's totals and lines from the same fold of the same log the events route serves. Not module-gated, like
+  // the result route it stands for.
+  [/^\/api\/match-cards$/,                                      "GET",  matchCards.cards],
   // ── SCRBRD-130 R3 (db/74): venue par, at a ground and at a match ──
   [/^\/api\/grounds\/([^/]+)\/venue-par$/,                     "GET",  rain.groundVenuePar],
   [/^\/api\/matches\/([^/]+)\/venue-par$/,                     "GET",  rain.matchVenuePar],
@@ -1649,6 +1661,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
+  // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
+  // lands under the fixture's schools as /matches/:id/result's does (review B1), every boy on a line by id.
+  [matchCards.cards,          { resource: "match_cards", each: "cards" }],
   [scorebook.list,            { resource: "scorebook_imports",   subject: "match" }],
   [scorebook.get,             { resource: "scorebook_import" }],
   [pilotMatch.header,         { resource: "pilot_match",         subject: "match" }],
@@ -1669,6 +1684,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,
+  // The control log (§6): the platform's own acts, a school's name, a role; never a child.
+  controlLog.list,
   staffRegister.list, staffRegister.redactDue,
   playing.catalogue, playing.entered, playing.list, playing.preview, playing.match,
   planner.inputs, planner.list, planner.get, planner.blackouts, planner.windows, planner.closures,

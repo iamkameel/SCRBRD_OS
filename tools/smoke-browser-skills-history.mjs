@@ -428,8 +428,8 @@ try {
     ok("his list holds himself alone", bNamed.length === 1 && !/Whitfield|Naidoo|Erasmus/.test(btext), `${JSON.stringify(bNamed)} ${btext.match(/Whitfield|Naidoo|Erasmus/)?.[0] ?? ""}`);
     const bad2 = (await said(b.page)).match(NEVER)?.[0];
     ok("none of the never-words on his screen either", !bad2, bad2);
-    ok("no Run Assessment, no every-player table, no Make a coaching point",
-       await b.page.locator("button", { hasText: /Run Assessment/ }).count() === 0
+    ok("no Run an assessment, no every-player table, no Make a coaching point",
+       await b.page.locator("button", { hasText: /Run an assessment/ }).count() === 0
        && await tid(b.page, "skills-overall-all").count() === 0
        && await b.page.locator('[data-testid^="make-point"]').count() === 0);
     await tid(b.page, "skills-back").click({ timeout: 8000 }).catch(() => {});

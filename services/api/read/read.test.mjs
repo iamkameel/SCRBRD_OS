@@ -313,8 +313,15 @@ group("A. my_children (step 4 G1): the caller's own live guardian links, and the
   ok("db/176: the player join reads her agreed (or agreed and withdrawn) links only",
      /and \(s\.consent_state = 'granted' or \(s\.consent_state = 'withdrawn' and s\.consent_at is not null\)\)/.test(t)
      && !/consent_state <> 'pending'/.test(t));
-  ok("...and a waiting link's row is my_terms_due()'s, said 'verified' and 'pending', nothing else of his",
-     /union all\s+select t\.player_id, t\.full_name, null, null,\s+t\.school_id, t\.school_name, null,\s+null, 'verified', 'pending',\s+null, null,\s+null, null\s+from my_terms_due\(\) t/.test(t));
+  ok("...and a waiting link's row is my_terms_due()'s, said 'verified' and 'pending', nothing else of his but whether he has left (db/187)",
+     /union all\s+select t\.player_id, t\.full_name, null, null,\s+t\.school_id, t\.school_name, null,\s+null, 'verified', 'pending',\s+null, null,\s+null, null,\s+case when my_child_left_on\(t\.player_id\) is null then 'enrolled' else 'left' end, my_child_left_on\(t\.player_id\)\s+from my_terms_due\(\) t/.test(t));
+  // db/187 (DEPARTED_FAMILY §6): her own link's child who has left reads
+  // 'left' and the day, from a definer that answers her live link alone;
+  // never the kind, the note, the school he went to or who recorded it.
+  ok("db/187: standing and left_on from my_child_left_on(), and nothing else of the departure",
+     /left join lateral \(select my_child_left_on\(s\.player_id\) as left_on\) d on true/.test(t)
+     && /case when d\.left_on is null then 'enrolled' else 'left' end as standing, d\.left_on/.test(t)
+     && !/player_departure|to_school|d\.(kind|note|recorded)/.test(t.replace(/--[^\n]*/g, "")));
   ok("my_terms_due is its own read, the definer's five columns and no parameter",
      READ_QUERIES.my_terms_due?.text === "select link_id, player_id, full_name, school_id, school_name from my_terms_due()"
      && !READ_QUERIES.my_terms_due.params);

@@ -3597,7 +3597,7 @@ To paste:
   API together; the old API works with it, but would show a visitor the
   reasons in its overrides list.
 
-Not pasted yet. Hash: `sha256 9bbd219c…`.
+Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 9bbd219c…`. Merged in #443 (e0d54f11).
 <!-- ── end db/184 ── -->
 
 <!-- ── db/185: the list of results to confirm, folded once a match ── -->
@@ -3636,7 +3636,7 @@ To paste:
 - **Before or after the API**: the API calls the same function with the same
   columns. `services/api/expected-migrations.json` lists 185.
 
-Not pasted yet. Hash: `sha256 952fc170…`.
+Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 952fc170…`. Merged in #443 (e0d54f11).
 <!-- ── end db/185 ── -->
 
 <!-- ── db/186: career reads ask the free-hit question in the statement ── -->
@@ -3691,7 +3691,7 @@ To paste:
 - **Before or after the API**: no route changes.
   `services/api/expected-migrations.json` lists 186.
 
-Not pasted yet. Hash: `sha256 8b059cdd…`.
+Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 8b059cdd…`. Merged in #443 (e0d54f11).
 <!-- ── end db/186 ── -->
 <!-- ── db/188: re-dating a boy, slice 2 ── -->
 #### What follows a corrected date of birth: the tick, the links, the office's tap (db/188)
@@ -3732,8 +3732,8 @@ file does not depend on it.
   answers `followups`; `GET /api/schools/:id/date-of-birth/followups`;
   `POST /api/date-of-birth/followups/:item/reopen` and `…/settle`.
 
-Its proof is db/99 §164 (two past the next free number: §163 is left for
-db/187's branch). The walks are `smoke-dob-gaps` and `smoke-browser-import`.
+Its proof is db/99 §167 (after main's §163 to §166, db/187's and db/189's).
+The walks are `smoke-dob-gaps` and `smoke-browser-import`.
 
 Read-only counts to run first (nothing moves at the paste; these say how
 much a first correction could touch):
@@ -3767,7 +3767,7 @@ To paste:
   (db/173's, db/176's, db/169's, or this file's), `IF NOT EXISTS` and
   `CREATE OR REPLACE` throughout, nothing shipped dropped.
 
-Not pasted yet. Hash: `sha256 d6de7e35…`.
+Not pasted yet. Hash: `sha256 18fc5632…`.
 <!-- ── end db/188 ── -->
 
 <!-- ── db/190: re-dating a boy, slice 3 ── -->
@@ -3835,8 +3835,8 @@ does not depend on it.
   `GET /api/date-of-birth/corrected[?player=]`, `GET /api/matches/:id/taken-off`;
   the officials read gains `signin_closed`.
 
-Its proof is db/99 §166 (two past the next free number: §165 is left for
-db/189's branch). The walks are `smoke-dob-gaps` and `smoke-browser-redating`.
+Its proof is db/99 §168 (after main's §163 to §166, db/187's and db/189's).
+The walks are `smoke-dob-gaps` and `smoke-browser-redating`.
 
 Read-only counts to run first (nothing is written at the paste):
 
@@ -3866,8 +3866,128 @@ To paste:
   md5 (db/188's and db/08's, or this file's), `IF NOT EXISTS` and
   `CREATE OR REPLACE` throughout, nothing shipped dropped.
 
-Not pasted yet. Hash: `sha256 a80f1f3a…`.
+Not pasted yet. Hash: `sha256 408f5e8b…`.
 <!-- ── end db/190 ── -->
+
+<!-- ── db/187: what a family's link reaches after the child has left ── -->
+#### What a family's link reaches after the child has left (db/187)
+
+`db/187_departed_family.sql` (branch claude/wip-departed-family-1204).
+docs/design/DEPARTED_FAMILY.md, decided 3 Dec 2026 (Q1 "No, only his
+matches", Q2 "No, show it at once") and 4 Dec 2026 (§9: a plan follows the
+sheet, "Yes, keep it"; "One wide door"; the lifts she drove, "Yes"; the
+adult leaver's mother at the wheel, "Yes, that day only").
+
+- **The rule.** A guardian's link, and the boy's own `selfaccess`, reaches a
+  school only through a child of that school (his own `player.school_id`)
+  who is at it. For a boy with an open departure (db/180) the link reaches
+  his own record and the matches he was picked for, and nothing else the
+  school holds. The link's dates, its consents and db/62's rule (to his
+  eighteenth birthday) are untouched.
+- **What.** Re-emitted, each md5-guarded against the body it replaces:
+  `app_can()` and its twins `app_can_but_player()` and `app_can_but_scorer()` (one condition in the named branch,
+  asked only about nobody in particular), `app_enrolled_at()`; the side's
+  past (`side_reach_on()`, `my_fixture_ends()`, `my_sides()`,
+  `my_own_side_fixtures()`, `my_child_fixtures()`, `news_own_old_side()`, `news_plan_reach()`: a
+  boy who has left is on no side, on any day; the sheet branches unchanged,
+  so a match he played keeps its plan); the lift tests `lift_at_school()`
+  (a named assignment with a child who has left counts only through a live,
+  verified child at the school) and `lift_family_at()`; `lift_is_driver()`
+  and `lift_my_offers()` (the driver of a lift already on the road whose own
+  boy has left keeps it and its marks; when her link ended that day by its
+  date, only a lift met that day, until the day ends; a revoked driver is
+  still refused, db/76); `player_leave()` (the guardians' notice in its
+  bodies, and her driver's declaration withdrawn when no other child of hers
+  is at the school). New: `my_child_left_on()` (scrbrd_app: the day, to her
+  own live link alone), the permissive read `notification_named_to_me` on
+  `notification` with its helper (a notice addressed to her by name, about no
+  child, at a school where her link lives, whatever its kind), and three
+  owner-only helpers. No table or column; one policy added.
+- **Once, at the paste:** a guardian of a boy who left before it, with no
+  other child at that school, has her driver's declaration there withdrawn,
+  as `player_leave()` now does.
+- **Her open offers on his side** are cancelled by db/70's deferred
+  `lift_team_changed` trigger when his membership closes (already built);
+  §163 holds it.
+
+Its proof is db/99 §163: every reader's rows of every table under row
+security the same under db/187's bodies and the ones it replaced, with no
+departure (named readers) and with one (staff, a spectator, the platform, a
+support session); and the design's fourteen cases, each comparing rows by
+identity, with a man of eighteen leaving while his mother drives.
+
+To paste:
+
+- **After db/180** (and db/70, db/76, db/116: the guard refuses without them).
+  It does not depend on db/184 to db/186.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`), so its grants land with its functions.
+  Safe at any time, match day included. It can be pasted again.
+- **Before the API and the screens of the same PR.** Every signed-in session
+  reads `my_child_left_on()` (the workspace's `leftSubjects`), which the old
+  schema does not have: an API ahead of it would fail every workspace, not
+  only a family's. The API's start-up check refuses to run ahead of it:
+  `services/api/expected-migrations.json` lists 187.
+
+Not pasted yet. Hash: `sha256 161a127c…`.
+<!-- ── end db/187 ── -->
+
+<!-- ── db/189: a fixed umpire acts only while he may; a boy's family keeps his reason ── -->
+#### A fixed umpire acts only while he may; a boy's family keeps his reason (db/189)
+
+`db/189_umpire_standing_family_reason.sql` (branch claude/wip-umpire-standing-1209). Kameel's
+decisions of 9 Dec 2026. db/188 is the re-dating branch's, and nothing in
+189 depends on it. If 189 lands first, production applies 187 then 189,
+and 188 is pasted after it. Whichever of the two merges second renumbers
+its db/99 sections (188's branch renumbered its own to §167 and §168).
+
+- **Who settles a finished match's check book** ("Yes, stop him").
+  `check_book_umpire_is()` (db/183) re-emitted, md5-guarded: the list fixed
+  at the finish (K2) still says *who*, and a withdrawal still moves nothing;
+  a person on it now decides only while his `official` assignment reaching
+  the fixture is live and not suspended, and no umpire duty of his at the
+  match is suspended (db/182's tests, bar "not withdrawn"; the linked
+  assignment a withdrawal revokes still counts, as K2 decided). A match
+  whose only fixed umpire may not act waits for the platform's
+  reassignment (`check_book_umpire_reassign()`); its approver does not
+  take it over.
+- **A retirement's reason** ("Yes, his own match").
+  `ball_event_payload_seen()` (db/118) re-emitted, md5-guarded: for a
+  retirement or a Law 41 suspension, a reader with a live guardian or self
+  link to the boy the reason is about (`reader_linked_to()`, db/116) keeps
+  it, as a reader at his school does. Not for a bowler change mid-over,
+  whose event names the boy coming on, not the one the reason is about.
+  After he leaves, his family still reads "retired hurt" in the matches he
+  played. Nobody else gains it; a platform-wide caller still reads none.
+- **The words** (no schema): a masked retirement reads "retired" on a
+  family's line, never "retired out" (`howOutWord()`).
+- No table, column, policy or grant changes.
+
+Its proof is db/99 §164 (the umpire: fixed, withdrawn, suspended through
+`duty_suspend()` and lifted, assignment revoked, revoked then withdrawn
+(today he decides again: known and left, see the file's header), a
+school-wide assignment past its last day, reassigned), §165 (every
+notice to a person by name about no child, put through the public news
+scan's name test against every seed boy: none names a boy) and §166 with
+§163 (reason) (his mother and he keep the reason after he left; his
+team-mate's, a bowler change that brought him on, another school's office,
+a platform-wide reader, an ended link and a pending one do not).
+
+To paste:
+
+- **After db/183 and db/118** (the guard refuses without them). The paste
+  kit (`bundle-sql.mjs --apply 189`) asks for the file before it in `db/`
+  when it is generated, which is 187 while 188 is unmerged.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). Safe at any time, match day included.
+  It can be pasted again.
+- **Before the API of the same PR.** No route changes, but
+  `services/api/expected-migrations.json` lists 189, so the API's start-up
+  check refuses to run ahead of it. The words change ships with the web
+  client.
+
+Not pasted yet.
+<!-- ── end db/189 ── -->
 
 ### 5 · Cloud Run, the first time
 

@@ -4,7 +4,9 @@
  * server and Postgres: the walk a founder's demo is recorded from.
  *
  *   1. THE OFFICE (B Naicker, the school administrator) schedules a fixture
- *      from Match Centre: Hilton 1XI at home to a typed opponent, two hours on, two
+ *      from Match Centre: Hilton 1XI at home to Westville's 3rd XI, both
+ *      schools on SCRBRD (Kameel, 8 Dec 2026: the dialog names no free-text
+ *      opponent any more; a side with no squad here), two hours on, two
  *      overs a side. The parent of the 1XI's opener says he is available, and
  *      the office then moves the start: the change the parent sees in 6.
  *   2. THE SCORER, on a 390 × 844 phone, calls the toss on the pad and scores
@@ -58,6 +60,7 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { pickTab } from "./walk-tabs.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { pickFixtureSide } from "./walk-fixture.mjs";
 
 const PORT = port(8903);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -68,7 +71,9 @@ const DESKTOP = { width: 1280, height: 800 };
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const WHITFIELD = "aaaaaaaa-0000-0000-0000-000000000001";   // the 1XI's opener; H Whitfield is his parent (db/98)
-const OPPONENT = "Kearsney College 1st XI";
+// The away side as the database stamps it from the school and team code.
+const OPPONENT = "Westville Boys' High 3XI";
+const AWAY = /Westville/;
 const OVERS = 2;
 const WIDE_REASON = "No wide was signalled at square leg; the book has none.";
 
@@ -238,7 +243,7 @@ async function tapField(page, fx, fy) {
   return said;
 }
 
-/** Bowlers are typed (the opponent is not on SCRBRD): the walk names them. */
+/** Bowlers are typed (the away side has no squad on SCRBRD): the walk names them. */
 const nameBowler = async (page, name) => {
   const field = page.locator("input[aria-label='Bowler name']").first();
   await field.fill(name);
@@ -290,21 +295,18 @@ try {
   ok("the school office signs in", await signIn(office.page, "registrar@example.invalid"));
   ok("Match Centre opens", await go(office.page, "matches"));
   await beat(office.page);
-  ok("Schedule Match is offered to the office", await click(office.page, /\+ Schedule Match/, 5000));
+  ok("Arrange a fixture is offered to the office", await click(office.page, /Arrange a fixture/, 5000));
   await office.page.waitForTimeout(400);
   const form = office.page.locator('[role="dialog"]').last();
   ok("the arranging form opens", await has(office.page, "fixture-preview"));
-  await form.locator("select").first().selectOption("1XI").catch(async () => {
-    // a school administrator may see a School select first
-    await form.locator("select").nth(1).selectOption("1XI");
-  });
-  await form.locator('input[placeholder="e.g. Michaelhouse 1st XI"]').fill(OPPONENT);
+  ok("the home side: Hilton, Open, 1st XI", await pickFixtureSide(form, "home", { school: "Hilton College", ageGroup: "Open", team: "1XI" }));
+  ok("the away side: Westville, Open, 3rd XI", await pickFixtureSide(form, "away", { school: "Westville Boys' High", ageGroup: "Open", team: "3XI" }));
   await form.locator('input[type="date"]').fill(ymd(START));
   await form.locator('input[type="time"]').fill(hm(START));
   await form.locator('input[type="number"]').fill(String(OVERS));
   await beat(office.page, 1200);
   const preview = await inner(office.page, "fixture-preview");
-  ok("the preview names both sides as chosen", /1XI|1st XI/i.test(preview) && preview.includes(OPPONENT), preview);
+  ok("the preview names both sides as chosen", /1st XI/.test(preview) && /Westville Boys' High/.test(preview) && /3rd XI/.test(preview), preview);
   ok("he arranges it", await click(office.page, /Arrange Fixture/, 4000));
   await afterReads(office.page, 1200);
   ok("the form closes on success", !(await has(office.page, "fixture-preview")), await inner(office.page, "fixture-refused"));
@@ -564,7 +566,7 @@ try {
 
   group("4. The reply, on Basic Scoring (one key a ball, no wagon wheel), until the match is decided");
   let typed = 0;
-  /** The reply's prompts: Kearsney's batters typed, Hilton's bowlers picked from the roster. */
+  /** The reply's prompts: Westville's batters typed, Hilton's bowlers picked from the roster. */
   const ready2 = async () => {
     for (let i = 0; i < 14; i++) {
       if (await has(P, "innings-review")) return true;
@@ -602,7 +604,7 @@ try {
   await tap(P, "review-confirm");
   await afterReads(P, 1000);
   const result = await text(P);
-  ok("the result screen names the winner", /Match Complete/i.test(result) && /Kearsney/i.test(result) && /wicket/i.test(result), result.slice(0, 400));
+  ok("the result screen names the winner", /Match Complete/i.test(result) && AWAY.test(result) && /wicket/i.test(result), result.slice(0, 400));
   await beat(P, 2000);
   const endsOf = () => q(`select payload->>'reason' as reason from ball_event where match_id = $1 and kind = 'innings_end' order by seq`, [MATCH]);
   for (let i = 0; i < 50 && (await endsOf()).length < 2; i++) await P.waitForTimeout(200);
@@ -632,7 +634,7 @@ try {
     await until(P, () => document.querySelector('[data-testid="pad-done-lead"]')?.textContent?.trim() === "Your part is done.", 12000),
     (await text(P)).slice(0, 400));
   ok(`...every ball sent, and who confirms ("${await inner(P, "pad-done-said")}")`,
-    /^All \d+ balls are sent\. The coach confirms the result\.$/.test(await inner(P, "pad-done-said")));
+    /^All \d+ balls are sent\. The result is confirmed next\.$/.test(await inner(P, "pad-done-said")));
   ok("...and no Finish for the scorer", !(await has(P, "pad-finish")));
   await beat(P, 1200);
   // The coach confirms (db/130's finish under his own role). The scorer's phone held the lease, and Finish is
@@ -745,7 +747,7 @@ try {
   const pu = await open("public-page", { path: `/live/${MATCH}` });
   await afterReads(pu.page, 1500);
   const before = await text(pu.page);
-  ok("nothing of the match is shown while it is unpublished", !(await has(pu.page, "public-match")) && !/Whitfield|Kearsney/.test(before), before.slice(0, 300));
+  ok("nothing of the match is shown while it is unpublished", !(await has(pu.page, "public-match")) && !/Whitfield/.test(before) && !AWAY.test(before), before.slice(0, 300));
   note(`what it says instead: "${before.replace(/\s+/g, " ").slice(0, 160)}"`);
   await beat(pu.page, 1500);
 
@@ -810,7 +812,7 @@ try {
   await played.first().waitFor({ timeout: 8000 }).catch(() => {});
   const playedRow = await played.first().innerText().catch(() => "");
   ok(`the match is under Played, with the result and his son's line ("${playedRow.replace(/\s+/g, " ")}")`,
-    /Kearsney/.test(playedRow) && /\d/.test(playedRow), (await text(pa.page)).slice(0, 500));
+    AWAY.test(playedRow) && /\d/.test(playedRow), (await text(pa.page)).slice(0, 500));
   await beat(pa.page, 1200);
   await played.first().click({ timeout: 4000 }).catch(() => {});
   await afterReads(pa.page, 1500);

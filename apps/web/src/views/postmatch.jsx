@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { D } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { deriveMatch, fmtOvers, fromRow, PHASE_LABELS, PHASE_NAMES } from "@scrbrd/scoring";
 import { keyMoments, matchBestBatting, matchBestBowling } from "../lib/postMatchReport.js";
-import { sidesOf } from "../lib/matchCentre.js";
+import { resultText, sidesLine, sidesOf, teamOf, withSides } from "../lib/matchCentre.js";
 import { OnwardLinks } from "./matchcentre/fulltime.jsx";
 import { Badge, Modal } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
@@ -35,6 +36,8 @@ import { clockWords, correctedAt, correctionsOf } from "../lib/corrections.js";
  */
 function PostMatchReport({ match, role, onClose, onNavProfile, matches, onOpenFixture, onTeamResults }) {
   const [replay, setReplay] = useState({ loading: true, error: null, innings: null, result: null });
+  // Each innings by the side that batted it, even "1XI" v "1XI" (withSides(): stamped in place, idempotent).
+  if (replay.innings) withSides(match, replay.innings);
 
   useEffect(() => {
     if (!signedIn()) { setReplay({ loading: false, error: null, innings: [], result: null }); return; }
@@ -95,7 +98,8 @@ function PostMatchReport({ match, role, onClose, onNavProfile, matches, onOpenFi
     </Modal>
   );
 
-  const resultLine = describeResult(replay.result);
+  // The result named by the side that won, even where both share a name ("1XI" v "1XI"); the fold's own words else.
+  const resultLine = resultText(match, replay.result, { innings: replay.innings }) ?? describeResult(replay.result);
 
   return (
     <Modal title="Post-Match Report" onClose={onClose} width="880px">
@@ -109,10 +113,10 @@ function PostMatchReport({ match, role, onClose, onNavProfile, matches, onOpenFi
       <div className="os-print-area" data-testid="post-match-report">
         <div style={{ textAlign: "center", marginBottom: "16px" }}>
           <div style={{ fontFamily: D.head, fontSize: "17px", fontWeight: 800, color: D.textPrimary }}>
-            {match.homeTeam} <span style={{ color: D.textMuted, fontSize: "12px" }}>vs</span> {match.awayTeam}
+            {sidesLine(match)}
           </div>
           <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "2px" }}>
-            {match.date}{match.venue ? ` · ${match.venue}` : ""}
+            {humanDay(match.date)}{match.venue ? ` · ${match.venue}` : ""}
           </div>
           <div style={{ marginTop: "8px" }}>
             {resultLine
@@ -165,7 +169,7 @@ function PostMatchReport({ match, role, onClose, onNavProfile, matches, onOpenFi
         )}
 
         {innings.map((inn, i) => (
-          <InningsCard key={i} inn={inn} index={i} onNavProfile={onNavProfile} />
+          <InningsCard key={i} match={match} inn={inn} index={i} onNavProfile={onNavProfile} />
         ))}
 
         {phasesState.rows.map((p) => (
@@ -216,10 +220,10 @@ function FigureCard({ label, value, sub, color, onClick }) {
   );
 }
 
-function InningsCard({ inn, index, onNavProfile }) {
+function InningsCard({ match, inn, index, onNavProfile }) {
   const extrasSum = Object.values(inn.extras ?? {}).reduce((a, b) => a + b, 0);
   return (
-    <Section title={`Innings ${index + 1}${inn.battingTeam ? ` — ${inn.battingTeam}` : ""}`}>
+    <Section title={`Innings ${index + 1}${inn.battingTeam || inn.fixtureSide ? ` — ${teamOf(match, inn).full}` : ""}`}>
       <div style={{ fontFamily: D.mono, fontSize: "15px", fontWeight: 700, color: D.textPrimary, marginBottom: "10px" }}>
         {inn.runs}/{inn.wickets} <span style={{ fontSize: "12px", color: D.textMuted, fontWeight: 400 }}>({fmtOvers(inn.balls)} ov{inn.complete ? "" : ", in progress"})</span>
       </div>

@@ -539,6 +539,46 @@ try {
     await o.ctx.close();
   }
 
+  // Demo, 4 Dec 2026: the director of sport's Today made 208 requests and settled in 33 s, the same read asked up to four
+  // times and two reads a finished match (its result, its whole ball log) for every row of a list. Now a question is
+  // asked once (lib/api.js readShared) and a list's cards in one read (lib/matchCards.js, GET /api/match-cards).
+  group("Today's reads: each question once, and no ball log a row (demo, 4 Dec)");
+  {
+    const SIDES = ["2XI", "3XI", "U16A", "U15A", "U14A", "U13A"];
+    for (const [i, side] of SIDES.entries()) {
+      const [m] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+        values ($1, $2, $3, now() - make_interval(days => $4::int), 'cricket', 'T20', 20, 'complete') returning id`, [HIL, side, `Homes Walk Played ${i + 1}`, 1 + (i % 4)]);
+      made.matches.push(m.id);
+    }
+    // The sports admin's reads are logged against him (access_log), so his account outlives the walk: made once, reused.
+    const [sa] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'homes.sports@example.invalid', 'Homes Walk Sports', 'sportsadmin')
+      on conflict (email) do update set name = excluded.name returning id`, [HIL]);
+    const [saa] = await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'sportsadmin', $2) returning id`, [sa.id, HIL]);
+    made.assignments.push(saa.id);
+    const [{ live }] = await q(`select count(*)::int as live from match where status = 'live' and (school_id = $1 or away_school_id = $1)`, [HIL]);
+    for (const [who, email] of [["the director of sport", "sarah@example.invalid"], ["the sports admin", "homes.sports@example.invalid"]]) {
+      const s = await open();
+      /** @type {string[]} */
+      const gets = [];
+      s.page.on("request", (r) => { if (r.method() === "GET" && r.url().startsWith(API) && !/\/api\/(health|auth)\b/.test(r.url())) gets.push(r.url().slice(API.length)); });
+      await signIn(s.page, email);
+      await tid(s.page, "needs-you").first().waitFor({ timeout: 15000 }).catch(() => {});
+      await afterReads(s.page, 4000);
+      const events = gets.filter((u) => /^\/api\/matches\/[^/]+\/events/.test(u));
+      const results = gets.filter((u) => /^\/api\/matches\/[^/]+\/result$/.test(u));
+      const cards = gets.filter((u) => u.startsWith("/api/match-cards"));
+      console.log(`    ${who}'s Today: ${gets.length} API reads, ${events.length} /events, ${results.length} /result, ${cards.length} /match-cards`);
+      ok(`${who}'s Today opened`, await pageNow(s.page) === "dashboard", await pageNow(s.page));
+      ok(`...asks no match's ball log for a list: /events only for a live match's own board (${events.length}, ${live} live)`, events.length <= live, events.join(" | "));
+      ok(`...and no match's result a row: one read of the list's cards instead (${results.length} /result, ${cards.length} /match-cards)`,
+         results.length === 0 && cards.length >= 1 && cards.length <= 2, [...results, ...cards].join(" | "));
+      const twice = Object.entries(gets.reduce((/** @type {Record<string, number>} */ a, u) => ((a[u] = (a[u] ?? 0) + 1), a), {})).filter(([, n]) => n > 1);
+      ok("...and no question asked twice (the results to confirm, the summary, a side's season, the notices)", twice.length === 0, JSON.stringify(twice));
+      ok(`...and no page error (${who})`, s.errors.length === 0, s.errors.join(" | "));
+      await s.ctx.close();
+    }
+  }
+
   group("Review S3: the DSO card last on every Today");
   {
     const [gk] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'homes.ground@example.invalid', 'Homes Walk Groundsman', 'facilities') returning id`, [HIL]);

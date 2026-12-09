@@ -11,12 +11,14 @@
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inningsStart, batters, bowler, ball, deriveInnings, BALL_TYPE } from "@scrbrd/scoring";
+import { inningsStart, batters, bowler, ball, retire, deriveInnings, BALL_TYPE } from "@scrbrd/scoring";
 import {
-  howOutWord, lineFor, fixturesOf, isTheirs, opponentOf, chooseChild, noticesFor, linkEndWords, longDate,
+  howOutWord, fixturesOf, isTheirs, opponentOf, chooseChild, noticesFor, linkEndWords, longDate,
   pendingWords, linkWords, doorTo, takeDoor, termsGated, forgetChild, recallChild, rememberChild,
+  hasLeft, atSchool, closedCardWords, noChildAtSchoolWords, shortDate, endOf,
 } from "../src/lib/family.js";
 import { healthPromptKey } from "../src/lib/childKeys.js";
+import { matchLine } from "../src/lib/figureWords.js";
 import { TermsGate } from "../src/views/family/terms.jsx";
 import { asLink } from "../src/lib/live.js";
 import { todoOf, countWords } from "../src/lib/todo.js";
@@ -48,14 +50,17 @@ const ANIKA = { id: "p-anika", name: "D Mkhize", team: "1XI", school: WES };
 group("How he was out: a method, never a name (§3.1)");
 for (const [line, want] of [["c Bekker b Naidoo", "caught"], ["c & b Naidoo", "caught and bowled"], ["b Naidoo", "bowled"],
   ["lbw b Naidoo", "lbw"], ["st Whitfield b Naidoo", "stumped"], ["run out (Bekker)", "run out"], ["hit wicket b Naidoo", "hit wicket"],
-  ["retired hurt", "retired hurt"], ["", "out"], [null, "out"]]) {
+  ["retired hurt", "retired hurt"], ["retired out", "retired out"], ["timed out", "timed out"],
+  // A reason masked for the reader (db/118) is a retirement, never a dismissal.
+  ["retired not out", "retired"], ["retired", "retired"], ["", "out"], [null, "out"]]) {
   const got = howOutWord(line);
   ok(`"${line}" → "${want}"`, got === want, got);
 }
 ok("...and no dismissal line's names survive", !/Bekker|Naidoo|Whitfield/.test(
   ["c Bekker b Naidoo", "st Whitfield b Naidoo", "run out (Bekker)"].map(howOutWord).join(" ")));
 
-group("His line in a match, from the fold: his figures and nobody else's name");
+group("His line in a match, from the fold: his figures and nobody else's name (in his parent's voice, slice 18)");
+const lineFor = (innings, id) => matchLine(innings, id, { voice: "family" });
 {
   const squad = [{ id: "p-rohan", name: "R Pillay" }, { id: "p-two", name: "T Bekker" }, { id: "p-three", name: "S Naidoo" }];
   const opp = [{ id: "o-1", name: "Opp Bowler" }];
@@ -66,14 +71,28 @@ group("His line in a match, from the fold: his figures and nobody else's name");
     ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }),
   ].map((e, i) => ({ ...e, id: `e${i}` })));
   const line = lineFor([inn], "p-two");
-  ok("a batter who was out: runs off balls, and how", line === "8 off 4, bowled", line);
+  ok("a batter who was out: runs off balls, and how", line === "He made 8 off 4, bowled", line);
   ok("...and it names nobody", !/Pillay|Naidoo|Opp/.test(line ?? ""));
   ok("a player who neither batted nor bowled has no line", lineFor([inn], "p-three") === null);
   ok("no player, no line", lineFor([inn], null) === null);
   const bowled = { batsmen: [], bowlers: [{ id: "p-rohan", name: "R Pillay", runs: 18, balls: 24, wickets: 2 }] };
-  ok("a bowler: wickets for runs off overs", lineFor([bowled], "p-rohan") === "2 for 18 off 4");
+  ok("a bowler: wickets for runs in overs", lineFor([bowled], "p-rohan") === "He took 2 for 18 in 4 overs", lineFor([bowled], "p-rohan"));
   const notOut = { batsmen: [{ id: "p-rohan", name: "R Pillay", runs: 63, balls: 58, status: "not_out" }], bowlers: [] };
-  ok("not out says so", lineFor([notOut], "p-rohan") === "63 not out (58)", lineFor([notOut], "p-rohan"));
+  ok("not out says so", lineFor([notOut], "p-rohan") === "He made 63 off 58, not out", lineFor([notOut], "p-rohan"));
+  // Retired hurt, read by a reader the reason is masked for: the fold writes
+  // "retired not out", and his line says "retired", never "retired out".
+  const masked = deriveInnings([
+    inningsStart({ battingTeam: "1XI", bowlingTeam: "Opp", squad, bowlingSquad: opp, overs: 2 }),
+    batters({ striker: "p-rohan", nonStriker: "p-two" }), bowler({ bowler: "o-1" }),
+    ball({ value: 4 }), retire({ batter: "p-rohan", reason: "not out" }),
+  ].map((e, i) => ({ ...e, id: `r${i}` })));
+  ok("a masked retirement reads \"retired\"", lineFor([masked], "p-rohan") === "He made 4 off 1, retired", lineFor([masked], "p-rohan"));
+  const hurt = deriveInnings([
+    inningsStart({ battingTeam: "1XI", bowlingTeam: "Opp", squad, bowlingSquad: opp, overs: 2 }),
+    batters({ striker: "p-rohan", nonStriker: "p-two" }), bowler({ bowler: "o-1" }),
+    ball({ value: 4 }), retire({ batter: "p-rohan", reason: "hurt" }),
+  ].map((e, i) => ({ ...e, id: `h${i}` })));
+  ok("...and with the reason, \"retired hurt\"", lineFor([hurt], "p-rohan") === "He made 4 off 1, retired hurt", lineFor([hurt], "p-rohan"));
 }
 
 group("His side's fixtures, at either end of a shared one");
@@ -573,6 +592,39 @@ group("Q12: the passport board's source line (§3.4)");
   ok("a scorebook innings is said, with what it lacks", basisWords({ innings: 14, ballsFaced: 212, ballsBowled: 96, bookInnings: 2, inningsWithoutBalls: 2 })
      === "Worked out from 14 innings: 212 balls faced, 96 balls bowled. 2 of 14 innings came from a scorebook; for 2 of them the balls were not recorded.");
   ok("no career row: no line", basisWords(null) === null);
+}
+
+group("db/187: a child who has left his school (DEPARTED_FAMILY §6)");
+{
+  const ROHAN = { id: "p-rohan", name: "Rohan Pillay", knownAs: "Rohan", school: "hil", schoolName: "Hilton College", team: null,
+                  standing: "left", leftOn: "2026-11-30", until: "2029-03-14" };
+  const ASHA = { id: "p-asha", name: "Asha Pillay", knownAs: "Asha", school: "hil", schoolName: "Hilton College", team: "U13A", standing: "enrolled" };
+  const AWAY = { ...ASHA, id: "p-kiran", knownAs: "Kiran", school: "wes", schoolName: "Westville BHS" };
+  ok("the server's word decides: 'left' has left, anything else has not", hasLeft(ROHAN) && !hasLeft(ASHA) && !hasLeft({ standing: null }) && !hasLeft(null));
+  ok("the switcher's children are the ones at a school", atSchool([ROHAN, ASHA]).map((c) => c.id).join() === "p-asha" && atSchool(null).length === 0);
+  ok("the day in the card's words", shortDate("2026-11-30") === "30 Nov 2026" && shortDate(null) === null);
+  const c = closedCardWords(ROHAN, [ROHAN]);
+  ok("the closed card's heading and line, §6's words",
+     c.title === "Rohan · left Hilton College"
+     && c.line === "Left on 30 Nov 2026. His record there stays yours to read until his 18th birthday, 14 Mar 2029. Nothing new is added to it.", c);
+  ok("no other child of hers at the school: the school's line, once",
+     c.schoolLine === "Hilton College's fixtures, news and lifts are no longer shown to you. Its public page still shows its matches.");
+  ok("a sibling still at Hilton: no school line", closedCardWords(ROHAN, [ROHAN, ASHA]).schoolLine === null);
+  ok("a child at another school does not keep Hilton's line away", closedCardWords(ROHAN, [ROHAN, AWAY]).schoolLine !== null);
+  ok("the card never says how he left, where he went, or who recorded it",
+     !/moved|withdrawn|transferred|finished|Westville|office|recorded/i.test(Object.values(c).join(" ")));
+  ok("Home and Matches with no child at a school: §6's sentence",
+     noChildAtSchoolWords([ROHAN]) === "No child of yours is at a school on SCRBRD now. Rohan's record is in Family.");
+  ok("...two who have left are both named", noChildAtSchoolWords([ROHAN, { ...ROHAN, id: "x", knownAs: "Dev" }])
+     === "No child of yours is at a school on SCRBRD now. Rohan's and Dev's records are in Family.");
+  ok("...and nothing is said while a child of hers is at a school, or with no children", noChildAtSchoolWords([ROHAN, ASHA]) === null && noChildAtSchoolWords([]) === null);
+  const M = (id, o) => ({ id, schoolId: "hil", homeTeam: "U15A", awaySchoolId: null, awayTeamCode: null, status: "complete",
+                          startsAt: "2026-10-01T10:00:00Z", ...o });
+  const his = { ...ROHAN, sheets: ["m-picked"] };
+  const f = fixturesOf([M("m-picked"), M("m-not"), M("m-next", { status: "upcoming", startsAt: "2027-02-01T10:00:00Z" })], his, Date.parse("2026-12-04T10:00:00Z"));
+  ok("his matches are the sheets that named him, not his old side's", f.played.map((m) => m.id).join() === "m-picked" && f.upcoming.length === 0);
+  ok("...and none without the sheets read", !isTheirs(M("m-picked"), ROHAN));
+  ok("...his end is his school's", endOf(M("m-picked"), his) === "home" && endOf(M("m-away", { schoolId: "kes", awaySchoolId: "hil" }), his) === "away");
 }
 
 console.log(`\n${"─".repeat(52)}\nFAMILY APPS: ${pass} passed, ${fail} failed`);

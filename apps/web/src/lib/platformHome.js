@@ -5,8 +5,9 @@
    (`from`, the same nav keys and capability map the menu uses), and every
    read behind it is the server's, refused or narrowed there as it always was.
 
-   NOT BUILT YET. §7's Frozen now, Clocks running and Control log have no data
-   until slices 2–4 and the control log land (db/178 onwards). §7's own rule is
+   NOT BUILT YET. §7's Frozen now and Clocks running have no data until
+   slices 2–4 land. (The control log has, since db/178: its words are
+   lib/controlLog.js, its read GET /api/platform/control-log.) §7's own rule is
    that an empty section collapses to one grey line, so each is kept in its
    place as that one line, and the line says plainly that the instrument comes
    later rather than that nothing is wrong: a platform admin who looks for the
@@ -36,8 +37,7 @@ export const PLATFORM_SECTIONS = Object.freeze([
   { key: "support",  title: "Support sessions live", from: "support"  },
   { key: "schools",  title: "Schools",               from: "platform" },
   { key: "features", title: "Features",              from: "platform" },
-  { key: "log",      title: "Control log",           from: "platform",
-    later: "Every switch will be written here, newest first. The control log comes with a later release." },
+  { key: "log",      title: "Control log",           from: "platform" },
   { key: "requests", title: "School requests",       from: "requests" },
   { key: "dls",      title: "DLS table",             from: "dls"      },
   { key: "roadmap",  title: "What's built",          from: "roadmap"  },

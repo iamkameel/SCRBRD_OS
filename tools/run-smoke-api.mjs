@@ -44,6 +44,8 @@ const WALKS = [
   "assess", "access", "eligibility", "roster", "audit", "guardian",
   // Pilot item 7: "who read my child's record", the office's five-minute answer.
   "who-read",
+  // A list's match cards in one read (demo, 4 Dec 2026): the key's read on each fixture school's record (review B1).
+  "match-cards",
   "rating", "notes", "amend", "login",
   // GA-I26a (db/104, db/105): a score keeps its assessor and is withdrawn, the
   // coaching point on the note tier, the target, the side's plan and register
@@ -416,6 +418,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // declaration, a round trip offered, a seat asked for and accepted, the
   // office's counts, and no lifts block where the module is not live.
   "browser-lifts",
+  // Redesign slice 20: Squad, answers first, at 390 and 1366: the lead in the
+  // first screen, "Chase n" the queue's number, the boys grouped, an injured
+  // boy's status line, offline, "Pick the side", and the floors.
+  "browser-squad-lead",
   // Wave A of the prototype clean-up (1 October 2026): the kit register
   // alone on Logistics, no dead injury controls, the Skills axis, school
   // search from the platform's list, Profiles' school name from the read,

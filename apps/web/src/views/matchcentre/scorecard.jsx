@@ -47,7 +47,7 @@ export function InningsToggle({ match, innings, inningsSel, setInningsSel }) {
               background: on ? T.content.primary : "transparent", color: on ? T.surface.canvas : T.content.secondary,
               // The side's whole name, wrapped: a school's name is the one thing here that cannot be cut short (I32).
               fontFamily: T.type.body, fontSize: "14px", fontWeight: 600, lineHeight: 1.25, overflowWrap: "anywhere" }}>
-            <SideName side={teamOf(match, inn.battingTeam)}/> innings
+            <SideName side={teamOf(match, inn)}/> innings
           </button>
         );
       })}
@@ -323,7 +323,7 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
   const [openId, setOpenId] = useState(() => (restore?.innings === idx ? restore.openId ?? null : null));
   const inningsSel = idx;
   const inn = innings[idx];
-  const side = teamOf(match, inn.battingTeam);
+  const side = teamOf(match, inn);
   const ex = extrasOf(inn);
   const fow = fowLines(inn);
   const dnb = didNotBat(inn);
@@ -467,7 +467,7 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
 
 /** How a super over stands, in words: who won it, that it was level, or that it is not finished. */
 function pairWords(match, p) {
-  if (p.state === "won") return `${teamOf(match, p.winner.battingTeam).full} won`;
+  if (p.state === "won") return `${teamOf(match, p.winner).full} won`;
   if (p.state === "tied") return "Level";
   return p.innings.some((x) => x.endReason === "abandoned") ? "Not completed" : "In progress";
 }
@@ -500,7 +500,7 @@ function SuperOverBlock({ pair, ...rest }) {
                 padding: `${T.space.xs} ${T.space.md}`, cursor: "pointer", borderRadius: T.radius.md, textAlign: "left",
                 border: `${on ? 2 : 1}px solid ${on ? T.content.primary : T.line.normal}`, background: on ? T.surface.raised : "transparent",
                 color: T.content.primary, fontFamily: T.type.body, fontSize: "15px", fontWeight: on ? 600 : 500 }}>
-              <span style={{ minWidth: 0 }}><SideName side={teamOf(match, x.battingTeam)}/> · {k === 0 ? "bat first" : "chase"}</span>
+              <span style={{ minWidth: 0 }}><SideName side={teamOf(match, x)}/> · {k === 0 ? "bat first" : "chase"}</span>
               <span style={{ ...T.role.figure.sm, whiteSpace: "nowrap" }}>{x.runs}/{x.wickets} <span style={{ color: T.content.secondary }}>({oversOf(x.balls)})</span></span>
             </button>
           );

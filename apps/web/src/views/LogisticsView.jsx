@@ -2,7 +2,7 @@
 import { Suspense, lazy, useState } from "react";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 import { D } from "../design/tokens.js";
-import { dateStr, today } from "../lib/format.js";
+import { dateStr, today, humanDay } from "../lib/format.js";
 import { Avatar, Badge, Btn, Card, KPICard, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { WeatherChip } from "./shared.jsx";
 import { useLive, useRows, useWeather } from "../lib/live.js";
@@ -13,6 +13,7 @@ import { holdsCapability } from "../rbac/index.js";
 import { BookBus } from "./transportbook.jsx";
 import { textOn } from "../design/tokens.js";
 import { Icon } from "../ui/icons.jsx";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // The lift records due for purge (SCRBRD-124 phase 2, db/76), for whoever oversees lifts (transport.lift.oversee):
 // on Transport since review SF4 of Slice 6, where the transport coordinator's menu already reaches, as well as on the
@@ -136,9 +137,9 @@ function LogisticsView({ role, section = null, onNav }) {
                           {w&&<WeatherChip w={w} status={m.status} compact/>}
                         </div>
                         <div style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,marginBottom:"3px"}}>
-                          {m.homeTeam} <span style={{color:D.textMuted,fontSize:"12px",fontWeight:400}}>vs</span> {m.awayTeam}
+                          {sidesLine(m)}
                         </div>
-                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"2px"}}><Icon name="calendar"/> {m.date} · <Icon name="map-pin"/> {m.venue}</div>
+                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"2px"}}><Icon name="calendar"/> {humanDay(m.date)} · <Icon name="map-pin"/> {m.venue}</div>
                       </div>
                       {/* Timing block */}
                       <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
@@ -287,8 +288,8 @@ function LogisticsView({ role, section = null, onNav }) {
                     ))}
                   </div>
                 )}
-                {todayMatches.length>0&&<div style={{marginBottom:"8px",padding:"6px 10px",background:D.emerald+"10",borderRadius:D.sm,border:`1px solid ${D.emerald}22`}}><span style={{fontFamily:D.body,fontSize:"12px",color:D.emerald}}><Icon name="stumps"/> Match today: {todayMatches[0].homeTeam} vs {todayMatches[0].awayTeam}</span></div>}
-                {upcomingMatchesG.length>0&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>Next match: {upcomingMatchesG[0].date}</div>}
+                {todayMatches.length>0&&<div style={{marginBottom:"8px",padding:"6px 10px",background:D.emerald+"10",borderRadius:D.sm,border:`1px solid ${D.emerald}22`}}><span style={{fontFamily:D.body,fontSize:"12px",color:D.emerald}}><Icon name="stumps"/> Match today: {sidesLine(todayMatches[0])}</span></div>}
+                {upcomingMatchesG.length>0&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>Next match: {humanDay(upcomingMatchesG[0].date)}</div>}
                 {gk&&(
                   <div style={{display:"flex",alignItems:"center",gap:"7px",marginTop:"8px",paddingTop:"8px",borderTop:`1px solid ${D.border}`}}>
                     <Avatar name={gk.name} size={24} color={D.teal}/>

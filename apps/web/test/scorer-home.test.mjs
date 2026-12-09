@@ -102,7 +102,7 @@ group("The state a scorer acts on, per fixture");
   ok("complete, whatever the session", fixtureState({ ...up, status: "complete" }, { state: "active", held: "this_device" }) === "complete");
   ok("slice 4: live and decided is provisional, whoever holds it, and never a take-over",
      fixtureState(live, { state: "active", held: "lapsed" }, true) === "provisional" && fixtureState(live, null, true) === "provisional"
-     && STATE_WORDS.provisional.action === null && /coach confirms the result/.test(STATE_WORDS.provisional.label)
+     && STATE_WORDS.provisional.action === null && /the result is confirmed next/.test(STATE_WORDS.provisional.label)
      && !/Live|take/i.test(STATE_WORDS.provisional.label + STATE_WORDS.provisional.note));
   ok("...but not a scheduled match, nor a finished one", fixtureState(up, null, true) === "not_started" && fixtureState({ ...up, status: "complete" }, null, true) === "complete");
   ok("every state has its words", ["not_started", "held_here", "held_you", "held_other", "handover", "lapsed", "live", "provisional", "complete"].every((s) => STATE_WORDS[s]?.label));

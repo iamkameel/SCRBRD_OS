@@ -35,6 +35,10 @@ const SUITES = [
   ["analytics","apps/web/test/analytics.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
   ["human-dates","apps/web/test/human-dates.test.mjs"],
+  // Figures in the reader's voice (redesign slice 18): lib/figureWords.js.
+  ["figure-words","apps/web/test/figureWords.test.mjs"],
+  // Squad: answers first (redesign slice 20): the groups, the lead's counts, the chase held to the queue's S7.
+  ["squad-answers","apps/web/test/squad-answers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
   ["dob",      "packages/policy/test/date-of-birth.test.mjs"],
@@ -169,6 +173,9 @@ const SUITES = [
   // The Match Centre's own derivations (redesign step 3c): sides named in
   // full and by code, the match line, the scorecard's parts, the break.
   ["match-centre",      "apps/web/test/match-centre.test.mjs"],
+  // Kameel's screenshot, 8 Dec: a 1XI v 1XI's tabs, drawn, name each innings by
+  // the side that batted it and never print an id where a name goes.
+  ["mc-names",          "apps/web/test/mc-names.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // CRI-1.2: where a fixture stands, in one sentence per state — the list's
   // card and the match's header ask the one function (statusSentence).
   ["status-sentence",   "apps/web/test/status-sentence.test.mjs"],
@@ -313,6 +320,9 @@ const SUITES = [
   // lifts (cockpit); each feed rule at its threshold and one short of it, its
   // gate, its words, and what a dismissal holds (signals).
   ["cockpit", "apps/web/test/cockpit.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 19 (DESIGN_DIRECTION_SLICES §4): the bowlers' load chip:
+  // the seven words, the limit chips at each state, who a screen asks for it.
+  ["load-chip", "apps/web/test/load-chip.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["signals", "apps/web/test/signals.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The coach's recent matches (pilot item 5): the cockpit's gate, our boys
   // only (D8), the sums and ties, the thirty-ball floor, a correction moving
@@ -416,6 +426,8 @@ const SUITES = [
   // event the pad always sent, byte for byte; the likely bowler and the next
   // batter first; undo in words; dot and 1 the biggest keys; the haptic tick.
   ["pad-feel", "apps/web/test/pad-feel.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // A side's full name on the pad, its key in the log byte for byte (scorer/sideNames.js).
+  ["pad-side-names", "apps/web/test/pad-side-names.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["pro-extras-parity", "apps/web/test/pro-extras-parity.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Renders the Board — always black, figures that flip (DESIGN_DIRECTION §1).
   ["board",    "apps/web/test/board.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -447,6 +459,10 @@ const SUITES = [
   // GA-I07: Squad and Analytics open on the person's own side, and a gate
   // answers from the roles held, as the menu does.
   ["team-context", "apps/web/test/team-context.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Arrange a Fixture's two sides (Kameel, 8 Dec 2026): School → Age group →
+  // Team on both, the full list, the away side empty, no free-text opponent,
+  // and the home school following the list as it loads.
+  ["fixture-sides", "apps/web/test/fixture-sides.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // REACH R-B (db/115): the consent cards list and word what the reader is
   // shown — his family's, his office's, his own side's — and no team-mate's.
   ["consent-readers", "apps/web/test/consent-readers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -468,6 +484,7 @@ const SUITES = [
   // PLATFORM_CONTROLS §7, slice 5: the platform's home. §7's order, each section under its destination's capability,
   // the not-yet sections as one honest grey line, the landing rule, /app/platform, the deck lazy and last, the floors.
   ["platform-home", "apps/web/test/platform-home.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["live-adapt", "apps/web/test/live-adapt.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["icons",    "apps/web/test/icons.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The public home page's sections (SCRBRD-142 phase 1): signed out, the
   // strip and news hidden on a 404, the analytics toggle writes the pref and
@@ -550,6 +567,10 @@ const SUITES = [
   // `players` read held to the API's.
   ["player-columns", "services/api/player-columns.test.mjs"],
   ["notif-store", "apps/web/test/notifications-store.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // One answer per question on a screen (demo, 4 Dec 2026): shared reads, and a list's match cards in one read.
+  ["shared-reads", "apps/web/test/shared-reads.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // ...and the cards' route: the figures the homes draw, the same as the per-match reads gave them.
+  ["match-cards", "apps/web/test/match-cards.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 17: Notices in day groups by Johannesburg's day, the subject's link per reader, the school rule.
   ["notice-list", "apps/web/test/notice-list.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The pilot load's checker (docs/pilot/PILOT_LOAD.md): duplicates, a bad

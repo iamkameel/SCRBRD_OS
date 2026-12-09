@@ -13,7 +13,8 @@
  * (apps/web/test/cockpit.test.mjs): no DOM, no database, no clock.
  */
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { oversOf, sideOfTeam } from "./matchCentre.js";
+import { oversOf, sideOfTeamByName } from "./matchCentre.js";
+import { LOAD_SENTENCE, LOAD_WORDS } from "./loadChip.js";
 
 // ── Who gets it (§1) ───────────────────────────────────
 
@@ -128,7 +129,13 @@ export function endCovered(a, match) {
  *
  * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
  * @param {any} match  the Match Centre's fixture row
- * @returns {{end: "home" | "away", role: string, school: string, team: string | null, teamCode: string | null, panels: Panels} | null}
+ * `sideCoach` says whether ANY of the person's assignments is on this side's
+ * own team and grants the load read (sideCoachOf below): the S2c card's
+ * readers, the side's coaches, whichever assignment won the panels (review,
+ * 9 Dec: a coach who also holds a school-scoped superadmin assignment is
+ * still his side's coach).
+ *
+ * @returns {{end: "home" | "away", role: string, school: string, team: string | null, teamCode: string | null, panels: Panels, sideCoach: boolean} | null}
  */
 export function cockpitGate(assignments, match) {
   if (!match?.id) return null;
@@ -145,11 +152,28 @@ export function cockpitGate(assignments, match) {
     const n = Object.values(panels).filter(Boolean).length;
     if (n > bestN) {
       bestN = n;
-      best = { end, role: a.role, school: a.school, team: a.team ?? null,
-               teamCode: (end === "home" ? match.homeTeam : match.awayTeamCode) ?? null, panels };
+      const teamCode = (end === "home" ? match.homeTeam : match.awayTeamCode) ?? null;
+      const school = end === "home" ? match.schoolId : match.awaySchoolId;
+      best = { end, role: a.role, school: a.school, team: a.team ?? null, teamCode, panels,
+               sideCoach: sideCoachOf(assignments, school, teamCode) };
     }
   }
   return best;
+}
+
+/**
+ * Is one of the person's assignments a coach's of this side: on its own team
+ * (never school-wide), naming nobody, not a single fixture's, and granting
+ * player.workload.read? By scope and capability, never by title (ADR 0001):
+ * over roles.mjs, the coach and the assistant coach. One assignment answers,
+ * never a union of two.
+ * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
+ * @param {string | null | undefined} school  @param {string | null | undefined} teamCode
+ */
+export function sideCoachOf(assignments, school, teamCode) {
+  if (!school || !teamCode) return false;
+  return (assignments ?? []).some((a) => !!a?.role && !SUBJECT_SCOPED_ROLES.includes(a.role) && !((a.subjects?.length ?? 0) > 0) && !a.fixture
+    && a.school === school && a.team != null && a.team === teamCode && roleGrants(a.role, "player.workload.read"));
 }
 
 // ── The fixture's clock ────────────────────────────────
@@ -283,11 +307,9 @@ export const onSheetAs = (readiness, end, may, state) => (readiness ?? [])
 
 // ── Load, as a word and one sentence (D7) ──────────────
 
-/** SCRBRD-110 §2.2's fixed sentence: every screen that shows a word shows this beneath it. */
-export const LOAD_SENTENCE = "A guide to a conversation, not a diagnosis.";
-
-/** The seven words (db/60 load_word()). Anything else is not drawn. */
-export const LOAD_WORDS = Object.freeze(["no load", "rested", "too little to say", "light", "steady", "rising", "spike"]);
+// SCRBRD-110 §2.2's fixed sentence and the seven words (db/60 load_word()):
+// one source with the load chip (redesign slice 19, lib/loadChip.js).
+export { LOAD_SENTENCE, LOAD_WORDS };
 
 /**
  * Our bowlers this week (P3): pace bowlers only, the most overs first. The
@@ -404,8 +426,11 @@ export function ourInnings(match, end, innings, ours) {
   const has = (/** @type {any[]} */ xs) => ids(xs).some((id) => ours.has(id));
   return (innings ?? []).map((inn, i) => {
     if (!inn || inn.superOver != null) return { inn, i, side: null };
-    const s = sideOfTeam(match, inn.battingTeam);
-    const side = s ? (s === end ? "batting" : "bowling") : has(inn.batsmen) ? "batting" : has(inn.bowlers) ? "bowling" : null;
+    // By a name that names one side outright; else our players' ids ("1XI" v "1XI" names both); else the name's lean.
+    const s = sideOfTeamByName(match, inn);
+    const lean = sideOfTeamByName(match, inn, true);
+    const side = s ? (s === end ? "batting" : "bowling") : has(inn.batsmen) ? "batting" : has(inn.bowlers) ? "bowling"
+      : lean ? (lean === end ? "batting" : "bowling") : null;
     return { inn, i, side };
   });
 }

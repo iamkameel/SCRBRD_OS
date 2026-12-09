@@ -23,7 +23,7 @@
  *     function there is.
  */
 import { humanDate } from "./format.js";
-import { sideOfTeam, sidesOf, statusSentence } from "./matchCentre.js";
+import { inningsSides, sideOfTeam, sidesOf, statusSentence } from "./matchCentre.js";
 
 /** "1 over", "7 overs", "7.2 overs" from balls bowled. @param {number} balls */
 export function oversWords(balls) {
@@ -70,7 +70,8 @@ export function scoreWords(inns) {
  */
 function endOfInnings(match, inn) {
   if (inn?.side === "home" || inn?.side === "away") return inn.side;
-  return sideOfTeam(match, inn?.battingTeam ?? inn?.team ?? null);
+  // A fold's innings by itself: its stamp (withSides()), else its names.
+  return inn?.battingTeam != null || inn?.fixtureSide ? sideOfTeam(match, inn) : sideOfTeam(match, inn?.team ?? null);
 }
 
 /**
@@ -83,11 +84,16 @@ function endOfInnings(match, inn) {
  */
 export function scoresOf(match, innings) {
   const played = (innings ?? []).filter((i) => i && i.superOver == null);
+  // A fold's innings by the side that batted each (inningsSides()): two sides
+  // that share a name ("1XI" v "1XI") are not one side. The result route's
+  // innings say their own `side`.
+  const folded = played.map((i) => (i.side === "home" || i.side === "away" || i.battingTeam != null ? i : { ...i, battingTeam: i.team ?? null }));
+  const sides = inningsSides(match, folded);
   /** @type {{home: any[], away: any[]}} */
   const by = { home: [], away: [] };
   let unplaced = 0;
-  for (const inn of played) {
-    let end = endOfInnings(match, inn);
+  for (const [k, inn] of played.entries()) {
+    let end = inn.side === "home" || inn.side === "away" ? inn.side : inn.battingTeam != null || inn.fixtureSide ? sides[k] : endOfInnings(match, inn);
     // An innings whose side cannot be named: the first is the home side's
     // unless the other is known, the second the other side's.
     if (!end) end = unplaced++ === 0 && !by.home.length ? "home" : "away";
@@ -98,7 +104,7 @@ export function scoresOf(match, innings) {
   return {
     home: scoreWords(by.home),
     away: scoreWords(by.away),
-    batting: open ? (endOfInnings(match, last) ?? (by.home.includes(last) ? "home" : "away")) : null,
+    batting: open ? (by.home.includes(last) ? "home" : "away") : null,
   };
 }
 

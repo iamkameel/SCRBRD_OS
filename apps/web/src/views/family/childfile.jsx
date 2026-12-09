@@ -13,10 +13,10 @@ import { useEffect, useRef, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T } from "../../design/tokens.js";
 import { PERSONA_NAV, ROLE_IDENTITY } from "../../design/roles.js";
-import { api } from "../../lib/api.js";
+import { api, signedIn } from "../../lib/api.js";
 import { useLive } from "../../lib/live.js";
 import { humanDay, humanDob } from "../../lib/format.js";
-import { holds, linkEndWords, longDate, takeDoor } from "../../lib/family.js";
+import { closedCardWords, holds, linkEndWords, longDate, takeDoor } from "../../lib/family.js";
 import { phaseWord, severityWord } from "../../lib/injury.js";
 import { PassportTab } from "../SettingsView.jsx";
 import { InjuryHistory } from "../injuryreview.jsx";
@@ -25,6 +25,9 @@ import { GUARDIAN_TERMS_VERSION, agreedWords } from "../../lib/guardianLink.js";
 import { AgreeTerms } from "./terms.jsx";
 import { HealthConsentPrompt, HealthConsentSection } from "../healthconsent.jsx";
 import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
+import { PastMatches } from "./matches.jsx";
+import { useTodo } from "./todo.jsx";
+import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 
@@ -127,6 +130,73 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
         {panel === "signin" && <OwnSignIn child={child} name={name} w={w}/>}
       </div>
     </Card>
+  );
+}
+
+/**
+ * The closed card (db/187, docs/design/DEPARTED_FAMILY.md §6): a child of
+ * hers who has left his school. His record stays hers to read until her link
+ * ends (db/62: his eighteenth birthday), and nothing new is added to it. Four
+ * doors, each the same panel his open card opens, and the To-do's two rows
+ * when one is unanswered (R8a, R8b). Never the kind of leaving, the office's
+ * note, the school he went to, who recorded it, or any other child: none of
+ * them is in what the card is drawn from (my_children's standing and day).
+ * The school's line is said once, under the card, and only when no other
+ * child of hers is at that school (`schoolLine`).
+ */
+export function ClosedChildCard({ child, role, w, kids, onAgreed }) {
+  const [panel, setPanel] = useState(() => takeDoor(child.id));
+  const toggle = (p) => setPanel((x) => (x === p ? null : p));
+  const [consentNonce, setConsentNonce] = useState(0);
+  const said = closedCardWords(child, kids);
+  const name = child.knownAs || child.name;
+  // GA-I20 for a boy who has left: the terms and his public name, nothing else (lib/todo.js).
+  const { t } = useTodo({ child, matches: [], matchesRead: { loading: false, error: null }, now: Date.now(), again: consentNonce });
+  const first = t.rows.find((r) => r.state === "open");
+  return (
+    <>
+      <Card label={said.title} testid={`family-closed-${child.id}`}>
+        <Line testid={`family-closed-line-${child.id}`}>{said.line}</Line>
+        <div style={{ display: "grid", gap: T.space.xs }}>
+          {t.open > 0 && first && (
+            <OpenRow onClick={() => toggle(first.door?.kind === "terms" ? "terms" : "consents")} testid={`family-closed-todo-${child.id}`}>
+              <span style={{ ...T.role.body, fontWeight: 600 }}>{t.open} to answer</span>
+              <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{first.fact}</span>
+            </OpenRow>
+          )}
+          {panel === "terms" && <AgreeTerms child={child} w={w} onAgreed={onAgreed} onClose={() => setPanel(null)}/>}
+          <OpenRow onClick={() => toggle("matches")} testid={`family-closed-open-matches-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>His matches and figures</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>The matches {name} was picked for</span>
+          </OpenRow>
+          {panel === "matches" && (
+            <>
+              <PastMatches child={child} role={role} heading={`${name}'s matches`} testid={`family-closed-matches-${child.id}`}/>
+              {signedIn() && (
+                <SeasonTrend role={role} playerId={child.id} who={name} bare quietWhenNone
+                  frame={(p) => <Card label="Innings by innings" testid={`family-closed-trend-${child.id}`} weight="quiet">{p}</Card>}/>
+              )}
+            </>
+          )}
+          <OpenRow onClick={() => toggle("passport")} testid={`family-closed-open-passport-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Passport</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{name}&apos;s record, made to outlive a school</span>
+          </OpenRow>
+          {panel === "passport" && <PassportTab role={role} only={[child]}/>}
+          <OpenRow onClick={() => toggle("consents")} testid={`family-closed-open-consents-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Consents</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>His name on public match pages, and where his {w.record} may travel</span>
+          </OpenRow>
+          {panel === "consents" && <Consents child={child} role={role} nonce={consentNonce} onChanged={() => setConsentNonce((n) => n + 1)}/>}
+          <OpenRow onClick={() => toggle("ring")} testid={`family-closed-open-ring-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Who to ring</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>The numbers on {name}&apos;s record</span>
+          </OpenRow>
+          {panel === "ring" && <WhoToRing child={child} role={role}/>}
+        </div>
+      </Card>
+      {said.schoolLine && <Line quiet testid={`family-closed-school-${child.id}`}>{said.schoolLine}</Line>}
+    </>
   );
 }
 

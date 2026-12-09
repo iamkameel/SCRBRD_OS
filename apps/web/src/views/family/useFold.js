@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { api, getToken, signedIn } from "../../lib/api.js";
 import { liveRefreshMs } from "../matchcentre/live.js";
+import { correctedInnings, correctionsOf } from "../../lib/corrections.js";
 
 /** matchId → { innings, result } for a match already finished. Signed-out has none. */
 const done = new Map();
@@ -55,15 +56,22 @@ export async function loadFold(id, status, read = api) {
     throw e;
   }
   if (getToken() !== who) return null;
-  const m = deriveMatch((body?.events || []).map(fromRow), body?.fold ?? {});
-  const out = { innings: (m.innings ?? []).filter(Boolean), result: m.result ?? null };
+  const rows = body?.events || [];
+  const events = rows.map(fromRow);
+  const m = deriveMatch(events, body?.fold ?? {});
+  const innings = (m.innings ?? []).filter(Boolean);
+  // Redesign slice 18 (experience C14): when a correction last moved each innings, read off the log as the
+  // Match Centre reads it (lib/corrections.js), so his line from that innings says "corrected", once.
+  const recovered = new Map(rows.filter((/** @type {any} */ r) => r?.recovered).map((/** @type {any} */ r) => [r.seq, Date.parse(r.server_ts)]));
+  const byInnings = correctedInnings(events, correctionsOf(events, recovered), m.innings ?? []);
+  const out = { innings, result: m.result ?? null, movedAt: innings.map((inn) => byInnings.get(inn) ?? null) };
   if (status === "complete") foldCache().set(id, out);
   return out;
 }
 
 /**
  * @param {{ id: string, status: string } | null} match
- * @returns {{ loading: boolean, error: string | null, innings: any[], result: any }}
+ * @returns {{ loading: boolean, error: string | null, innings: any[], result: any, movedAt?: (number | null)[] }}
  */
 export function useFold(match) {
   const id = match?.id ?? null;

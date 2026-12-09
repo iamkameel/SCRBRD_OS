@@ -505,7 +505,7 @@ try {
   const boy = await login("fake.preview.boy@example.invalid");
   ok("he reads his own", (await noticesOf(boy)).some((n) => n.body === correctedWords(today, null)));
   ok("...and the day, on his own record", (await dayOf(boy)).body?.on === today);
-  // A side's notice is tiered (player.roster.read): its words are db/99 §166's to prove; here, who has it.
+  // A side's notice is tiered (player.roster.read): its words are db/99 §168's to prove; here, who has it.
   const sideOf = async (token) => (await noticesOf(token)).filter((n) => n.title === "Taken off a team sheet" && n.team_code === "U16A");
   ok("the side's staff are told to pick again", (await sideOf(director)).length === 1 && (await sideOf(registrar)).length === 1);
   for (const [who, token] of [["his mother", mum], ["he", boy], ["the 1XI coach", coach]]) {

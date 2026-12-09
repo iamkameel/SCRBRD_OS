@@ -9,6 +9,7 @@ import {
 import { DISALLOWED_REASONS, NOT_IN_OVER_REASONS, disallowedEvents, notInOverEvents, pairRefusal } from "./penalty.js";
 import { FACES_NEXT, lawsEdition } from "@scrbrd/scoring";
 import { Sheet } from "./ui.jsx";
+import { nameInnings, useSideName } from "./sideNames.js";
 
 /**
  * PENALTY RUNS — the pad's sheet (Law 41; SCRBRD-094 item 1: the screen).
@@ -167,11 +168,14 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
   const [runsStand, setRunsStand] = useState(0);
   const refusalId = useId(), hintId = useId();
 
-  const inn = innings?.[curIn] ?? null;
+  // The sides by their full names (sideNames.js), for the words only: the
+  // events this sheet sends are built from `innings` as folded.
+  const shown = nameInnings(innings, useSideName());
+  const inn = shown?.[curIn] ?? null;
   const batting = inn?.battingTeam || "The batting side";
   const fielding = inn?.bowlingTeam || "The fielding side";
   const match = { innings, events };
-  const pending = pendingCredits(innings);
+  const pending = pendingCredits(shown);
   // The Edition of the Laws the match is scored under (SCRBRD-113), as the
   // fold dated it: whether the fielding captain chooses who faces after
   // short running.
@@ -260,7 +264,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
           )}
           {who && <p data-testid="short-run-crease" style={body()}>{who}.</p>}
           {chooses && <FacesNext who="The fielding captain chooses." names={names} value={faces} onChange={setFaces}/>}
-          <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(innings, curIn, false)}</p>
+          <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(shown, curIn, false)}</p>
           <Refusal id={refusalId} words={words}/>
           <button type="button" data-testid="short-run-confirm" disabled={!ready}
             aria-describedby={code ? refusalId : !ready ? hintId : undefined}
@@ -358,7 +362,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
             </p>
           </section>
           {chooses && <FacesNext who="The batters choose." names={names} value={faces} onChange={setFaces}/>}
-          <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(innings, curIn, true)}</p>
+          <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(shown, curIn, true)}</p>
           <Refusal id={refusalId} words={words}/>
           <button type="button" data-testid="not-in-over-confirm" disabled={!ready}
             aria-describedby={code ? refusalId : hint ? hintId : undefined}
@@ -406,12 +410,13 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
                 onClick={() => pick(val)} className="pressBtn os-state"
                 style={{ ...choice(side === val), minHeight: "64px", flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: "2px" }}>
                 <span style={{ fontSize: "16px", fontWeight: 600 }}>{what}</span>
+                {/* A side's full name wraps rather than ends in an ellipsis: which side gets the five matters. */}
                 <span style={{ fontSize: "15px", fontWeight: 500, color: T.content.secondary, maxWidth: "100%",
-                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+                  overflowWrap: "anywhere", textAlign: "left" }}>{name}</span>
               </button>
             ))}
           </div>
-          {side != null && !code && <p data-testid="penalty-where" style={{ ...body(), color: T.content.primary, marginTop: T.space.sm }}>{whereTheRunsGo(innings, curIn, side)}</p>}
+          {side != null && !code && <p data-testid="penalty-where" style={{ ...body(), color: T.content.primary, marginTop: T.space.sm }}>{whereTheRunsGo(shown, curIn, side)}</p>}
         </section>
 
         <Refusal id={refusalId} words={words}/>

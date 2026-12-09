@@ -24,6 +24,11 @@
  *   R8c health monitoring is in use at his school and not answered.
  *   R9  no number is on record to ring if he is hurt (a count, N2).
  *
+ * A CHILD WHO HAS LEFT HIS SCHOOL (db/187, DEPARTED_FAMILY §2): two rows at
+ * most, the terms (R8a) and his public name (R8b), when unanswered: they still
+ * govern his record and his old scorecards. No fixture, lift, health or
+ * contact row: nothing else is owed.
+ *
  * THE PUPIL (`self`, D12): the same module. Under eighteen his answer rows
  * only (R1, R2); a consent row only where the server says the answer is his
  * to give (`canSayYes` on his own row, `ask_at_18`). He is never shown a
@@ -51,7 +56,7 @@
  * Pure, so it is proved under plain node: no React, no DOM, no database and
  * no clock (the caller passes `now`).
  */
-import { fixturesOf, isTheirs, longDate, opponentOf } from "./family.js";
+import { fixturesOf, hasLeft, isTheirs, longDate, opponentOf } from "./family.js";
 import { startMs } from "./cockpit.js";
 import { couldNotRead, readsFailed } from "./readState.js";
 
@@ -279,15 +284,17 @@ export function todoOf(o) {
   const horizon = now + WINDOW_DAYS * DAY;
   const place = (/** @type {any} */ r) => { if ((r.at ?? 0) <= horizon) dated.push(r); else later.push(r); };
 
-  const lifts = self ? { off: true } : sourceOf(o, "lifts");
-  const day = self ? { off: true } : sourceOf(o, "day");
-  const requests = self ? { off: true } : sourceOf(o, "requests");
+  // db/187: a child who has left is owed the terms and his public name, nothing else.
+  const left = hasLeft(child);
+  const lifts = self || left ? { off: true } : sourceOf(o, "lifts");
+  const day = self || left ? { off: true } : sourceOf(o, "day");
+  const requests = self || left ? { off: true } : sourceOf(o, "requests");
 
   let upcoming = /** @type {any[]} */ ([]);
   if (matches === undefined) reading = true;
   else if (matches === null) dated.push(unreadRow("matches", "the fixtures", null));
   else {
-    upcoming = fixturesOf(matches, child, now).upcoming;
+    upcoming = left ? [] : fixturesOf(matches, child, now).upcoming;
     for (const m of upcoming) {
       // R1, R2: his row in the fixture's answers.
       const read = answers?.[m.id];
@@ -380,7 +387,7 @@ export function todoOf(o) {
   if (!consents.off) {
     if (consents.value === undefined) reading = true;
     else if (consents.value === null) undated.push(unreadRow("consents", "the consents", null, true));
-    else if (mineConsent && mineConsent.moduleOn !== false && mineConsent.canSayYes === true
+    else if (!left && mineConsent && mineConsent.moduleOn !== false && mineConsent.canSayYes === true
              && (mineConsent.state === "not_answered" || (self && mineConsent.askAt18 === true))) {
       undated.push(row({ rule: "R8c", key: child.id, child,
         fact: !self ? `Health monitoring for ${first}: not answered, and ${child.schoolName || "the school"} runs it`
@@ -391,7 +398,7 @@ export function todoOf(o) {
     }
   }
   // R9: a count of live numbers, never a contact. Never for the pupil (STEP4 Q7).
-  const contacts = self ? { off: true } : sourceOf(o, "contacts");
+  const contacts = self || left ? { off: true } : sourceOf(o, "contacts");
   if (!contacts.off) {
     if (contacts.value === undefined) reading = true;
     else if (contacts.value === null) undated.push(unreadRow("emergency_contact_count", "the numbers on record", null, true));

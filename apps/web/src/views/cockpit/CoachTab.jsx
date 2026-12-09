@@ -8,11 +8,15 @@ import { boardInnings, sidesOf, teamOf } from "../../lib/matchCentre.js";
 import { matchChaseOf } from "../../lib/superOver.js";
 import { bandLine, bandOfTeam, bowlerRows, matchupTypes, matchupWords, notYetBowled, overStory, pitchWords, sheetOf } from "../../lib/captain.js";
 import {
-  LOAD_SENTENCE, busOf, limitWords, liftCounts, ourInnings, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, weatherWords, weekRows, weekWords,
+  busOf, limitWords, liftCounts, ourInnings, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, stateOf, weatherWords, weekRows,
 } from "../../lib/cockpit.js";
+import { dayLimitOf, limitChips, loadChipOf, restrictedWords, weekCount } from "../../lib/loadChip.js";
+import { clockWords } from "../../lib/corrections.js";
+import { useOnline } from "../../lib/useOnline.js";
+import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
 import { MATCHUP_FLOOR } from "../../lib/signals.js";
 import { observedStamp } from "../../lib/weatherStamp.js";
-import { humanWhen } from "../../lib/format.js";
+import { humanDay, humanWhen } from "../../lib/format.js";
 import { Board } from "../../ui/board.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { bowlerCapWords, conditionsWords } from "../../scorer/conditionsLine.jsx";
@@ -165,7 +169,7 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
             {/* Flow A (slice 10): the side first, its answers' count leading it, then the day. */}
             {panels.side && <TheSide reads={reads} gate={gate} onPick={mayPick ? () => setPicking(true) : null} opener={picker}/>}
             {panels.day && <TheDay match={match} gate={gate} reads={reads} terms={termsNow} sheet={sheet} headerWeather={!!weather}/>}
-            {panels.load && <TheWeek reads={reads} sheet={sheet}/>}
+            {panels.load && <TheWeek reads={reads} sheet={sheet} gate={gate} onRetry={cockpit.reload}/>}
             {panels.opposition && reads.opposition && (
               <Part label={`${reads.opposition.theirLabel ?? "The opposition"} · dossier`} testid="coach-opposition">
                 <p style={body()}>{reads.opposition.open
@@ -182,7 +186,7 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
         {!loading && played && (
           <DuringAndAfter match={match} gate={gate} innings={innings} overs={overs} result={result} commentary={commentary} phone={phone}
             decided={decided} fielding={fielding} sheet={sheet} oursIds={oursIds} reads={reads} capFor={capFor}
-            shownRuns={shownRuns} venueLine={venueLine}/>
+            shownRuns={shownRuns} venueLine={venueLine} bowlerDay={day.rows} docDayFor={docDayFor}/>
         )}
       </div>
 
@@ -271,24 +275,52 @@ function TheSide({ reads, gate, onPick, opener }) {
 
 // ── P3 · Our bowlers this week ─────────────────────────
 
-function TheWeek({ reads, sheet }) {
-  if (reads.workload == null) return <Part label="Our bowlers this week" testid="coach-week"><Unread what="The week's load"/></Part>;
+/**
+ * Slice 19: each pace bowler's week as one load chip (ui/loadChip.jsx), the
+ * directive's figures beneath it, and the decided sentence once under the
+ * list. A restricted boy (the status tier, where this reader's grant reaches
+ * it: D4) shows his status line in place of his chip; his own side's rows may
+ * name him (slice 11, call 3).
+ */
+function TheWeek({ reads, sheet, gate, onRetry }) {
+  const online = useOnline();
+  if (reads.workload == null) {
+    return (
+      <Part label="Our bowlers this week" testid="coach-week">
+        <p data-testid="coach-week-failed" style={quiet()}>The week's load did not load.</p>
+        {onRetry && <button type="button" data-testid="coach-week-retry" className="os-state" onClick={onRetry} style={{ ...btn(), justifySelf: "start" }}>Try again</button>}
+      </Part>
+    );
+  }
   const onSheet = sheet.length ? new Set(sheet.map((r) => r.playerId)) : null;
   const rows = weekRows(reads.workload, onSheet);
+  const may = { status: gate.panels.status === true };
+  const answers = new Map((reads.readiness ?? []).map((r) => [r.playerId, r]));
+  const at = reads.at?.workload ?? null;
   return (
     <Part label="Our bowlers this week" testid="coach-week">
       {rows.length === 0 ? <p style={quiet()}>No pace bowler to show.</p> : (
-        <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: "2px" }}>
-          {rows.map((r) => (
-            <li key={r.id} data-testid={`coach-week-${r.id}`} style={{ ...body(), display: "flex", justifyContent: "space-between", gap: T.space.sm, flexWrap: "wrap" }}>
-              <span>{r.name}</span>
-              <span style={fig()}>{weekWords(r)}</span>
-              {limitWords(r) && <span style={{ ...quiet(), flexBasis: "100%" }}>{limitWords(r)}{r.clause ? ` · ${r.clause}` : ""}</span>}
-            </li>
-          ))}
+        <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.sm }}>
+          {rows.map((r) => {
+            const a = answers.get(r.id);
+            const restricted = a && stateOf(a, may) === "restricted";
+            return (
+              <li key={r.id} data-testid={`coach-week-${r.id}`} style={{ ...body(), display: "flex", justifyContent: "space-between", alignItems: "center", gap: T.space.sm, flexWrap: "wrap" }}>
+                <span>{r.name}</span>
+                {restricted
+                  ? <span data-testid={`coach-week-status-${r.id}`} style={{ ...body(), fontSize: "14px", fontWeight: 600 }}>{restrictedWords(a.returnDate ?? null, (d) => humanDay(d))}</span>
+                  : loadChipOf(r)
+                    ? <LoadChip chip={loadChipOf(r)} testid={`coach-week-chip-${r.id}`}/>
+                    // No word the database gives: his count alone, no chip (review, 9 Dec).
+                    : <span data-testid={`coach-week-count-${r.id}`} style={fig()}>{weekCount(r.overs)}</span>}
+                {limitWords(r) && <span style={{ ...quiet(), flexBasis: "100%" }}>{limitWords(r)}{r.clause ? ` · ${r.clause}` : ""}</span>}
+              </li>
+            );
+          })}
         </ul>
       )}
-      <p data-testid="coach-week-sentence" style={quiet()}>{LOAD_SENTENCE}</p>
+      <LoadSentence testid="coach-week-sentence"/>
+      {!online && at != null && <p data-testid="coach-week-asat" style={quiet()}>Offline. The last read, at {clockWords(at)}.</p>}
     </Part>
   );
 }
@@ -316,7 +348,7 @@ function Matchups({ reads, sheet }) {
 
 // ── P5 to P9 · During the match, and after ─────────────
 
-function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone, decided, fielding, sheet, oursIds, reads, capFor, shownRuns, venueLine }) {
+function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone, decided, fielding, sheet, oursIds, reads, capFor, shownRuns, venueLine, bowlerDay = null, docDayFor = null }) {
   const { index } = boardInnings(innings, result ? {} : null);
   const inn = innings[index];
   const chaseNow = matchChaseOf(innings, index);
@@ -325,7 +357,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
   const inOvers = inn.overs ?? overs;
   const projected = decided ? null : atThisRate(inn, { overs: inOvers, chasing: chase, format: match.format });
   const props = boardFromInnings(inn, { target, overs: inOvers, projected });
-  const side = teamOf(match, inn.battingTeam);
+  const side = teamOf(match, inn);
   const p = gate.panels;
   const [shot, setShot] = useState("all");
   const shots = (fieldInn) => [...new Set((fieldInn.ballLog ?? []).map((b) => b.shot).filter(Boolean))].sort();
@@ -351,14 +383,22 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
             {rows.map((b) => {
               const open = p.load && inPlay && f.bowler === b.id
                 ? spells.filter((s) => s.bowlerId === b.id && s.innings === i).sort((x, y) => y.spellNo - x.spellNo)[0] : null;
+              // Slice 19: the limit as a second chip, in play and under the load read only:
+              // the directive's open spell for the bowler on, and the day's limit (S2c's rule).
+              const d = p.load && inPlay ? (bowlerDay ?? []).find((r) => r.playerId === b.id) ?? null : null;
+              const lim = d ? dayLimitOf(d, docDayFor) : null;
+              const chips = limitChips({
+                spell: open && open.pace === true && open.maxSpell != null ? { overs: open.overs, max: open.maxSpell } : null,
+                day: d && lim ? { overs: d.oversToday, max: lim.max } : null,
+              });
               return (
                 <div key={b.id} data-testid={`coach-bowler-${b.id}`} style={{ display: "flex", justifyContent: "space-between", gap: T.space.md, flexWrap: "wrap" }}>
                   <span style={body()}>{b.name}</span>
                   <span style={fig()}>{b.figures}</span>
                   {b.words && <span data-testid={`coach-cap-${b.id}`} style={{ ...body(), fontWeight: 600, flexBasis: "100%" }}>{b.words}</span>}
-                  {open && open.pace === true && open.maxSpell != null && (
-                    <span data-testid={`coach-spell-${b.id}`} style={{ ...quiet(), flexBasis: "100%" }}>
-                      spell {open.overs} of {open.maxSpell} ({open.ageBand ? `${open.ageBand} ` : ""}directive)
+                  {chips.length > 0 && (
+                    <span style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap", flexBasis: "100%" }}>
+                      {chips.map((c) => <LoadChip key={c.kind} chip={c} testid={`coach-${c.kind === "day" ? "daylimit" : "spell"}-${b.id}`}/>)}
                     </span>
                   )}
                 </div>
@@ -373,7 +413,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
         const story = overStory(commentary, k, decided ? null : 2);
         if (!story.length) return null;
         return (
-          <Part key={`story-${k}`} label={decided ? `Over story · ${teamOf(match, innings[k].battingTeam).short}` : "Over story · last two"} testid="coach-story">
+          <Part key={`story-${k}`} label={decided ? `Over story · ${teamOf(match, innings[k]).short}` : "Over story · last two"} testid="coach-story">
             <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: "2px" }}>
               {story.map((o) => <li key={o.key} style={{ ...body(), fontSize: "14px" }}><span style={fig()}>{o.over}</span> {o.text}</li>)}
             </ol>
