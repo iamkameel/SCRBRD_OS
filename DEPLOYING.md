@@ -3814,6 +3814,23 @@ does not depend on it.
   sheet**: `born_sheet_taken_off(match)`. **The duty screen**:
   `duty_signin_closed(duty)`, read beside each appointment by whoever links
   and suspends duties.
+- **db/188's steps, made safer** (re-emitted here behind their md5, since
+  db/188 is not pasted either): an office person who has ever held a
+  guardian link to the boy, live or ended, corrects nothing of his, previews
+  nothing, and reopens or leaves ended nothing of his (`born_own_child_ever()`;
+  Kameel, 9 Dec 2026); what was seen is asked of any older date within 60
+  days of 18 unless the office saw something for the date on record
+  (`born_seen_asked()`), so two small steps cannot pass untested; a link the
+  office left ended stays out of every later correction; at a school that
+  counts 18 only on a confirmed date, an unconfirmed date shortens no link
+  (`link_waits_confirm`) until "Confirm his date", which then ends it and
+  tells her; a link that had already ended is not "ended by" a correction;
+  the side notice for a boy of the other school goes to his own school's
+  side; the follow-through refuses a change it cannot find a record of; and
+  db/188's functions and table are closed to a managed host's API roles.
+- **Who reads the held limit** (Kameel, 9 Dec 2026): everyone who reads his
+  directive. **The taken-off names**: never a platform-wide key or a support
+  session (Kameel, 9 Dec 2026).
 - Routes: `POST /api/players/:id/date-of-birth/correction/preview`,
   `GET /api/date-of-birth/corrected[?player=]`, `GET /api/matches/:id/taken-off`;
   the officials read gains `signin_closed`.
@@ -3849,7 +3866,7 @@ To paste:
   md5 (db/188's and db/08's, or this file's), `IF NOT EXISTS` and
   `CREATE OR REPLACE` throughout, nothing shipped dropped.
 
-Not pasted yet. Hash: `sha256 98113f05…`.
+Not pasted yet. Hash: `sha256 a80f1f3a…`.
 <!-- ── end db/190 ── -->
 
 ### 5 · Cloud Run, the first time

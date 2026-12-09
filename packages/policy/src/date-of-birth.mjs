@@ -177,14 +177,16 @@ export const BORN_SEEN = Object.freeze({
 });
 
 /**
- * Does the door ask what was seen (db/188's seen_required)? When the new date
- * makes him 18 today or within 60 days of `today` and the date before it did
- * not (or there was none). Days are yyyy-mm-dd, `today` the school's day.
+ * Does the door ask what was seen (db/188's seen_required, as db/190 asks it)?
+ * When the new date makes him 18 today or within 60 days of `today` and is
+ * older than the date before it (or there was none). Days are yyyy-mm-dd, `today` the school's day.
  * @param {string | null | undefined} was @param {string} became @param {string} today
  */
 export function seenAsked(was, became, today) {
   const by = new Date(Date.parse(`${today}T00:00:00Z`) + 60 * 86400000).toISOString().slice(0, 10);
-  return isEighteenOn(became, by) && !(was && isEighteenOn(was, by));
+  // db/190: any date older than the one on record that makes him 18 within
+  // 60 days (the server also passes one the office already saw for).
+  return isEighteenOn(became, by) && (!was || became < was);
 }
 
 /**
@@ -263,7 +265,7 @@ export const BORN_LINKS_NOTE =
  *           afterOn?: string | null, fixture?: string | null, fixtureOn?: string | null, fixtureSide?: string | null }} r
  * @param {string} today  the school's day, yyyy-mm-dd
  * @param {(d: string) => string} [fmt]
- * @returns {{ line: string, act: "reopen" | "limits" | "seen" }}
+ * @returns {{ line: string, act: "reopen" | "limits" | "confirm" | "seen" }}
  */
 export function followupWords(r, today, fmt = (d) => d) {
   const her = r.guardianName ? `${r.guardianName}'s link` : "A guardian's link";
@@ -281,6 +283,11 @@ export function followupWords(r, today, fmt = (d) => d) {
     case "sheet_withdrawn":
       return { line: `${r.fullName} was taken off the sheet for ${r.fixture ?? "a fixture"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}: by the corrected date he is too old for that side. His coach was told to pick again.`,
                act: "seen" };
+    // db/190: at a school that counts 18 only on a confirmed date, an
+    // unconfirmed date ends no link; "Confirm his date" ends it.
+    case "link_waits_confirm":
+      return { line: `${her} to ${r.fullName} would end on ${day(r.afterOn)} by the corrected date, not ${day(r.beforeOn)}. It stays open until you confirm his date.`,
+               act: "confirm" };
     // db/190 (§9 Q3): looser limits wait for the office's tap.
     case "limits_held":
       return { line: `${r.fullName}'s bowling limits are still those of his old date. By the corrected date they would be looser: they change when you say.`,

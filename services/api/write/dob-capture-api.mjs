@@ -262,7 +262,7 @@ export function dobCaptureRoutes({ pool, secret }) {
         res.json(previewOf(p));
       } catch (/** @type {any} */ e) {
         const status = e.code === "42501" ? 403 : (e.status || 500);
-        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : status >= 500 ? "error" : (e.message || "error") });
       }
     },
 
@@ -280,7 +280,7 @@ export function dobCaptureRoutes({ pool, secret }) {
         res.json({ on });
       } catch (/** @type {any} */ e) {
         const status = e.code === "42501" ? 403 : (e.status || 500);
-        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : status >= 500 ? "error" : (e.message || "error") });
       }
     },
 
@@ -297,7 +297,7 @@ export function dobCaptureRoutes({ pool, secret }) {
         res.json({ rows: rows.map((r) => ({ playerId: r.player_id, fullName: r.full_name })) });
       } catch (/** @type {any} */ e) {
         const status = e.code === "42501" ? 403 : (e.status || 500);
-        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : status >= 500 ? "error" : (e.message || "error") });
       }
     },
 

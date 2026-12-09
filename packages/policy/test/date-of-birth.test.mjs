@@ -154,10 +154,11 @@ group("What the office saw, and the list after a correction (db/188)");
   const { seenAsked, BORN_SEEN, followupWords, FOLLOWUP_MESSAGE, BIRTH_DATE_MESSAGE } = await import("../src/date-of-birth.mjs");
   const today = "2026-12-04";
   ok("16 to 18 asks what was seen", seenAsked("2010-06-01", "2008-06-01", today));
+  ok("an adult re-dated older within 60 days of 18 is asked too (db/190)", seenAsked("2008-06-01", "2008-01-01", today));
+  ok("...and re-dated younger is not", !seenAsked("2008-01-01", "2008-06-01", today));
   ok("...and 18 within 60 days", seenAsked("2010-06-01", "2009-01-20", today) && seenAsked(null, "2009-02-02", today));
   ok("...not 18 in 61 days", !seenAsked("2010-06-01", "2009-02-03", today));
   ok("14 to 15 asks nothing", !seenAsked("2012-06-01", "2011-06-01", today));
-  ok("a boy already 18 by the date before it is not asked", !seenAsked("2008-06-01", "2008-01-01", today));
   ok("29 February 2008 is 18 on 28 February 2026", seenAsked("2009-03-01", "2008-02-29", "2026-02-28") && seenAsked("2009-03-01", "2008-02-29", "2026-03-01"));
   ok("the three things seen", Object.keys(BORN_SEEN).join(",") === "id_document,birth_certificate,passport");
   ok("the door's two refusals have words", !!BIRTH_DATE_MESSAGE.seen_required && !!BIRTH_DATE_MESSAGE.seen_unknown);
@@ -173,6 +174,9 @@ group("What the office saw, and the list after a correction (db/188)");
      && /taken off the sheet for Fake XI on 2026-12-12/.test(sheet.line) && /His coach was told to pick again\./.test(sheet.line)
      && !/born|reason/.test(sheet.line), sheet.line);
   const held = followupWords({ fullName: "Fake Pillay", what: "limits_held", beforeOn: "2012-06-01", afterOn: "2008-06-01" }, today);
+  const waits = followupWords({ ...base, what: "link_waits_confirm", beforeOn: "2027-06-01", afterOn: "2026-11-01" }, today);
+  ok("a shortening on an unconfirmed date waits for Confirm his date", waits.act === "confirm"
+     && /would end on 2026-11-01 by the corrected date, not 2027-06-01\. It stays open until you confirm his date\./.test(waits.line), waits.line);
   ok("held limits wait for the office's own act, and name no date", held.act === "limits" && !/20\d\d/.test(held.line), held.line);
   const played = followupWords({ fullName: "Fake Pillay", what: "played_over_age", fixture: "Fake XI", fixtureOn: "2026-11-14", fixtureSide: "U14A" }, today);
   ok("a match played stands as scored", played.act === "seen" && /for U14A; by the corrected date he was over that side's age\. The match stands as scored\./.test(played.line), played.line);

@@ -160,8 +160,13 @@ $$ LANGUAGE sql STABLE;
 DROP TABLE IF EXISTS pg_temp._v190_bodies;
 CREATE TEMP TABLE _v190_bodies (fn text PRIMARY KEY, was text, mine text, file text);
 INSERT INTO _v190_bodies VALUES
-  ('born_item_superseded(uuid)',  'e5a11d28e9d16f2f9b3e294383bae359', '1e8cdf079526324da0f9074f3121241a', 'db/188'),
-  ('bowling_directive_for(uuid)', '1733b44aeb1222525225ca2c83957b1e', 'f4c64d3f5f3ae452a251735798fca1f7',  'db/08');
+  ('born_item_superseded(uuid)',  'e5a11d28e9d16f2f9b3e294383bae359', 'c7ee824e97458e2faae40ff9c40fc502', 'db/188'),
+  ('bowling_directive_for(uuid)', '1733b44aeb1222525225ca2c83957b1e', 'f4c64d3f5f3ae452a251735798fca1f7',  'db/08'),
+  ('born_after_change(uuid)',                    'ce52286fe07550f51b26f930c225fb74', '7198617459f857f62cc736e28abf0154',     'db/188'),
+  ('player_born_correct(uuid,date,text,text)',   '42d2c17fd7f7b493845b68790a9bd7bc', 'e416cb225f364a6caf40a61a75ee92b6',      'db/188'),
+  ('born_item_settle(uuid,text,text)',           '70a7109dfcdb93d18960a1f3dd0c703c', 'a5ea98090231bb76c033e10cb8de52a7',    'db/188'),
+  ('born_followups(uuid,uuid)',                  '694e5a6b532ccc5d80eac93f57e3fa43', '0ad5f07c8eaf56eec44a6d9bc832aa41', 'db/188'),
+  ('born_link_reopen(uuid)',                     'efd4f87a9c4523eb6e7c775531a0c737', '83d9bd61f8380d955150baa714fe4a7d',    'db/188');
 DO $bodies$
 DECLARE r record; v text;
 BEGIN
@@ -242,25 +247,15 @@ CREATE OR REPLACE FUNCTION born_limits_held(p_player uuid) RETURNS date AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION born_limits_held(uuid) FROM PUBLIC;
 
--- The held band, for bowling_directive_for(), which runs as its caller. Only
--- where the directive is read for a reason: a reader of his load (the
--- coach's bowling reads), a trigger (db/113's breach watch, under a scorer's
--- session), or the owner. Anyone else is answered NULL and reads the band
--- his date gives, which is what he could read before.
+-- The held band, for bowling_directive_for(), which runs as its caller over
+-- player: so it answers only about a boy the caller already reads, and what
+-- it adds is one band. Every reader of his directive reads the held one (the
+-- office, the pad, his load's readers, the breach watch) until the office's
+-- tap (Kameel, 9 Dec 2026).
 CREATE OR REPLACE FUNCTION born_limits_band(p_player uuid) RETURNS text AS $$
-DECLARE v_held date; v_school uuid; v_team text;
-BEGIN
-  v_held := born_limits_held(p_player);
-  IF v_held IS NULL THEN RETURN NULL; END IF;
-  IF app_user_id() IS NOT NULL AND pg_trigger_depth() = 0 THEN
-    SELECT p.school_id, p.team_code INTO v_school, v_team FROM player p WHERE p.id = p_player;
-    IF NOT coalesce(app_can('player.workload.read', v_school, v_team, p_player,
-                            '00000000-0000-0000-0000-000000000000'::uuid), false) THEN
-      RETURN NULL;
-    END IF;
-  END IF;
-  RETURN age_band(v_held);
-END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+  -- age_band() of nothing is 'unknown', a band: none held answers NULL.
+  SELECT CASE WHEN h IS NOT NULL THEN age_band(h) END FROM born_limits_held(p_player) h
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION born_limits_band(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION born_limits_band(uuid) TO scrbrd_app;
 
@@ -293,7 +288,7 @@ CREATE OR REPLACE FUNCTION born_item_superseded(p_item uuid) RETURNS boolean AS 
     SELECT 1 FROM player_born_change_item i
       JOIN player_born_change c ON c.id = i.change_id
       JOIN player_born_change w ON w.player_id = i.player_id AND w.how <> 'confirmed' AND w.at > c.at
-     WHERE i.id = p_item AND i.what IN ('link_moved', 'link_to_reopen', 'link_ends_later', 'limits_held'))
+     WHERE i.id = p_item AND i.what IN ('link_moved', 'link_to_reopen', 'link_ends_later', 'link_waits_confirm', 'limits_held'))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION born_item_superseded(uuid) FROM PUBLIC;
 
@@ -340,6 +335,8 @@ BEGIN
       JOIN role_assignment a ON a.id = s.assignment_id
       LEFT JOIN player_born_change_item i
         ON i.change_id = c.id AND i.thing_id = s.id AND i.what = 'link_moved' AND i.after_on <= sa_today()
+       -- ...and was live until it: a link that had already ended is nobody's to tell.
+       AND i.before_on > sa_today()
      WHERE s.player_id = c.player_id AND a.role = 'guardian' AND a.active
        AND (a.valid_until IS NULL OR a.valid_until > sa_today())
        AND s.relationship IS DISTINCT FROM 'self' AND s.relationship IS DISTINCT FROM 'enquiry'
@@ -380,12 +377,18 @@ BEGIN
   -- The side of each coming fixture whose sheet lost him (§9 Q5): its
   -- coaching staff, behind player.roster.read (no pupil, no parent holds
   -- it), as db/180 tells a side. Never that a date was corrected.
+  -- A boy of the other school on the sheet: his own school's staff, by his
+  -- own side, as born_sheet_taken_off() reads it; never the host's.
   FOR m IN
-    SELECT x.id, x.school_id, x.team_code, coalesce(nullif(btrim(x.opponent), ''), 'a fixture') AS opponent, x.starts_at
+    SELECT x.id,
+           CASE WHEN p.school_id = x.school_id THEN x.school_id ELSE p.school_id END AS school_id,
+           CASE WHEN p.school_id = x.school_id THEN x.team_code ELSE (SELECT b.team_code FROM player b WHERE b.id = c.player_id) END AS team_code,
+           coalesce(nullif(btrim(x.opponent), ''), 'a fixture') AS opponent, x.starts_at
       FROM player_born_change_item i JOIN match x ON x.id = i.thing_id
-     WHERE i.change_id = c.id AND i.what = 'sheet_withdrawn' AND x.team_code IS NOT NULL
+     WHERE i.change_id = c.id AND i.what = 'sheet_withdrawn'
      ORDER BY x.starts_at, x.id
   LOOP
+    CONTINUE WHEN m.team_code IS NULL;
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id)
     VALUES (m.school_id, m.team_code, 'team', 'system', 'medium', 'Taken off a team sheet',
@@ -411,9 +414,12 @@ BEGIN
   SELECT c.id INTO v FROM player_born_change c
    WHERE c.player_id = NEW.id AND c.how <> 'confirmed'
    ORDER BY c.at DESC, c.id LIMIT 1;
-  IF v IS NOT NULL AND EXISTS (SELECT 1 FROM player_born_change c WHERE c.id = v AND c.was = OLD.born AND c.became = NEW.born) THEN
-    PERFORM born_change_followthrough(v);
+  IF v IS NULL OR NOT EXISTS (SELECT 1 FROM player_born_change c WHERE c.id = v AND c.was = OLD.born AND c.became = NEW.born) THEN
+    -- Nobody told and nothing held is worse than no change: refuse it.
+    RAISE EXCEPTION 'born_change_not_recorded' USING ERRCODE = 'internal_error',
+      HINT = 'A change of a recorded date of birth found no record of itself to follow through.';
   END IF;
+  PERFORM born_change_followthrough(v);
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION player_born_changes_followed() FROM PUBLIC;
@@ -421,6 +427,383 @@ DROP TRIGGER IF EXISTS player_born_changes_followed ON player;
 CREATE TRIGGER player_born_changes_followed
   AFTER UPDATE OF born ON player
   FOR EACH ROW EXECUTE FUNCTION player_born_changes_followed();
+
+
+-- ── 6a · After the red-team: db/188's steps, made safer (re-emitted) ─
+-- Each body below is db/188's, guarded by its folded md5, with one change
+-- each, said above it. db/188 is not pasted yet; the two go together.
+
+-- A shortening that waits for "Confirm his date": a new kind of item.
+ALTER TABLE player_born_change_item DROP CONSTRAINT IF EXISTS player_born_change_item_what;
+ALTER TABLE player_born_change_item ADD CONSTRAINT player_born_change_item_what
+  CHECK (what IN ('link_moved', 'link_to_reopen', 'link_ends_later', 'link_waits_confirm', 'sheet_withdrawn', 'played_over_age',
+                  'own_stamp_pending', 'seat_waits', 'consent_fell', 'limits_held'));
+
+-- His own guardian at the office, now or ever (Kameel, 9 Dec 2026): anyone
+-- who has held a guardian link to him, live or ended, corrects nothing of his
+-- and reopens nothing of his; another office person does. db/173's live test,
+-- or any link of the caller's to him that was ever verified.
+CREATE OR REPLACE FUNCTION born_own_child_ever(p_player uuid) RETURNS boolean AS $$
+  SELECT player_born_own_child(p_player) OR (app_user_id() IS NOT NULL AND EXISTS (
+    SELECT 1 FROM role_assignment a JOIN assignment_subject s ON s.assignment_id = a.id
+     WHERE a.person_id = app_user_id() AND a.role = 'guardian' AND s.player_id = p_player
+       AND s.relationship IS DISTINCT FROM 'self'
+       AND (s.verified_at IS NOT NULL OR s.verification_state IN ('verified', 'revoked'))))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION born_own_child_ever(uuid) FROM PUBLIC;
+
+-- Whether a correction to this date needs what the office saw: it makes him
+-- 18 today or within 60 days, it is older than the date on record (or there
+-- is none), and the office saw nothing for the date on record. So two small
+-- steps toward 18 cannot each pass untested. One test, for the door and the
+-- preview.
+CREATE OR REPLACE FUNCTION born_seen_asked(p_player uuid, p_born date) RETURNS boolean AS $$
+  SELECT p_born IS NOT NULL AND majority_on(p_born) <= sa_today() + 60
+     AND (p.born IS NULL OR p_born < p.born)
+     AND NOT coalesce((SELECT c.became = p.born AND c.seen IS NOT NULL FROM player_born_change c
+                        WHERE c.player_id = p.id AND c.how <> 'confirmed' ORDER BY c.at DESC, c.id LIMIT 1), false)
+    FROM player p WHERE p.id = p_player
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION born_seen_asked(uuid, date) FROM PUBLIC;
+
+-- db/188's after-step. Changed: a link the office left ended is passed over
+-- by every later correction; at a school that counts 18 only on a confirmed
+-- date, an unconfirmed date shortens no link (link_waits_confirm instead).
+CREATE OR REPLACE FUNCTION born_after_change(p_change uuid) RETURNS integer AS $$
+DECLARE c player_born_change%ROWTYPE; l record; m record; v_old date; v_new date; n integer := 0;
+BEGIN
+  SELECT * INTO c FROM player_born_change x WHERE x.id = p_change;
+  IF NOT FOUND OR c.was IS NULL OR c.became IS NULL OR c.how = 'confirmed' OR c.was = c.became THEN RETURN 0; END IF;
+
+  -- His guardians' links (§3.2): each live link on a live guardian role
+  -- whose end db/62's rule worked out from the old date.
+  FOR l IN SELECT s.id, s.valid_until, s.valid_from
+             FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id
+            WHERE s.player_id = c.player_id AND a.role = 'guardian' AND a.active
+              AND s.relationship IS DISTINCT FROM 'self' AND s.relationship IS DISTINCT FROM 'enquiry'
+              AND s.verification_state IN ('pending', 'verified') AND s.valid_until IS NOT NULL
+            ORDER BY s.id
+              FOR UPDATE OF s LOOP
+    v_old := born_link_end(c.player_id, c.was, l.valid_from);
+    v_new := born_link_end(c.player_id, c.became, l.valid_from);
+    -- Dated by the old date: its end is the rule's for it, or the end an
+    -- earlier change left waiting for the office (not moved, not settled).
+    CONTINUE WHEN v_new IS NULL OR v_new = l.valid_until
+               OR NOT (l.valid_until = v_old
+                       OR EXISTS (SELECT 1 FROM player_born_change_item w
+                                   WHERE w.player_id = c.player_id AND w.thing_id = l.id AND w.settled_at IS NULL
+                                     AND w.what IN ('link_to_reopen', 'link_ends_later', 'link_waits_confirm') AND w.before_on = l.valid_until))
+               -- db/190: a link the office chose to leave ended stays so, whatever later correction comes.
+               OR EXISTS (SELECT 1 FROM player_born_change_item z WHERE z.thing_id = l.id AND z.settled_how = 'left_ended');
+    IF v_new < l.valid_until AND adult_on(c.player_id) IS NULL THEN
+      -- db/190: at a school that counts 18 only on a confirmed date, an
+      -- unconfirmed date ends nobody's link; it waits for "Confirm his date".
+      INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id, before_on, after_on)
+      VALUES (c.id, c.player_id, c.school_id, 'link_waits_confirm', l.id, l.valid_until, v_new);
+    ELSIF v_new < l.valid_until THEN
+      -- Earlier: at once. db/169's trigger records her yes as ended if the
+      -- new end has already come.
+      UPDATE assignment_subject SET valid_until = v_new WHERE id = l.id;
+      UPDATE guardian_link_ending SET ends_on = v_new WHERE link_id = l.id AND kind IN ('majority', 'left_school');
+      INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id, before_on, after_on)
+      VALUES (c.id, c.player_id, c.school_id, 'link_moved', l.id, l.valid_until, v_new);
+    ELSE
+      -- Later: nothing moves; the office's tap.
+      INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id, before_on, after_on)
+      VALUES (c.id, c.player_id, c.school_id,
+              CASE WHEN l.valid_until > sa_today() THEN 'link_ends_later' ELSE 'link_to_reopen' END,
+              l.id, l.valid_until, v_new);
+    END IF;
+    n := n + 1;
+  END LOOP;
+
+  -- His sheets (§3.4, §9 Q5): too old by the corrected date for the side of
+  -- a coming fixture, taken off at once (withdrawn, never deleted: taking a
+  -- boy out is always allowed, db/08); a fixture already begun or played
+  -- stands as scored, listed when the corrected date puts him over its age.
+  FOR m IN SELECT q.match_id, x.team_code, x.starts_at
+             FROM match_squad q JOIN match x ON x.id = q.match_id
+            WHERE q.player_id = c.player_id AND NOT q.withdrawn
+            ORDER BY x.starts_at, q.match_id
+              FOR UPDATE OF q LOOP
+    CONTINUE WHEN NOT born_over_age(c.became, m.team_code, m.starts_at);
+    IF m.starts_at > now() THEN
+      UPDATE match_squad SET withdrawn = true WHERE match_id = m.match_id AND player_id = c.player_id;
+      INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id)
+      VALUES (c.id, c.player_id, c.school_id, 'sheet_withdrawn', m.match_id);
+      n := n + 1;
+    ELSIF NOT born_over_age(c.was, m.team_code, m.starts_at) THEN
+      INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id)
+      VALUES (c.id, c.player_id, c.school_id, 'played_over_age', m.match_id);
+      n := n + 1;
+    END IF;
+  END LOOP;
+  RETURN n;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION born_after_change(uuid) FROM PUBLIC;
+
+-- db/188's office door. Changed: what was seen is asked by born_seen_asked().
+CREATE OR REPLACE FUNCTION player_born_correct(p_player uuid, p_born date, p_reason text, p_seen text)
+RETURNS TABLE (ok boolean, reason text, was date, born date) AS $$
+#variable_conflict use_column
+-- Trimmed of every kind of space, as the route's trim() trims it.
+DECLARE p record; v_from_id date; v_why text := regexp_replace(p_reason, '^\s+|\s+$', '', 'g');
+        v_seen text := nullif(btrim(coalesce(p_seen, '')), '');
+BEGIN
+  -- Who is asking first, and only then the lock: a caller who is not the
+  -- office holds no row of anybody's.
+  IF NOT coalesce(player_born_office((SELECT x.school_id FROM player x WHERE x.id = p_player)), false) THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text, NULL::date, NULL::date; RETURN;
+  END IF;
+  SELECT x.id, x.school_id, x.born, x.id_number INTO p FROM player x WHERE x.id = p_player FOR UPDATE;
+  IF NOT FOUND OR NOT player_born_office(p.school_id) THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text, NULL::date, NULL::date; RETURN;
+  END IF;
+  IF p_born IS NULL THEN
+    RETURN QUERY SELECT false, 'born_required'::text, p.born, NULL::date; RETURN;
+  END IF;
+  -- Q8: an office person who is, or was, his guardian does not correct his date.
+  IF born_own_child_ever(p_player) THEN
+    RETURN QUERY SELECT false, 'own_child'::text, p.born, NULL::date; RETURN;
+  END IF;
+  -- A reason is asked only of a correction; it is words.
+  IF p.born IS NULL THEN
+    v_why := NULL;
+  ELSIF v_why IS NULL OR v_why !~ '[[:alnum:]]' THEN
+    RETURN QUERY SELECT false, 'reason_required'::text, p.born, NULL::date; RETURN;
+  END IF;
+  IF char_length(v_why) > 200 THEN
+    RETURN QUERY SELECT false, 'reason_too_long'::text, p.born, NULL::date; RETURN;
+  END IF;
+  IF v_seen IS NOT NULL AND v_seen NOT IN ('id_document', 'birth_certificate', 'passport') THEN
+    RETURN QUERY SELECT false, 'seen_unknown'::text, p.born, NULL::date; RETURN;
+  END IF;
+  IF p_born > sa_today() THEN
+    RETURN QUERY SELECT false, 'born_in_future'::text, p.born, NULL::date; RETURN;
+  END IF;
+  IF p.born IS NOT DISTINCT FROM p_born THEN
+    RETURN QUERY SELECT true, 'unchanged'::text, p.born, p.born; RETURN;
+  END IF;
+  v_from_id := CASE WHEN p.id_number IS NOT NULL THEN sa_id_born(p.id_number) END;
+  IF v_from_id IS NOT NULL AND v_from_id <> p_born THEN
+    RETURN QUERY SELECT false, 'id_number_disagrees_with_date_of_birth'::text, p.born, NULL::date; RETURN;
+  END IF;
+  -- db/188 (Q5), as db/190 asks it: a date that makes him 18 today or within
+  -- 60 days needs what the office saw, unless it is no older than the date on
+  -- record or the office already saw something for that date.
+  IF v_seen IS NULL AND born_seen_asked(p_player, p_born) THEN
+    RETURN QUERY SELECT false, 'seen_required'::text, p.born, NULL::date; RETURN;
+  END IF;
+  PERFORM set_config('app.born_reason', coalesce(v_why, ''), true);
+  PERFORM set_config('app.born_seen', coalesce(v_seen, ''), true);
+  UPDATE player x SET born = p_born WHERE x.id = p_player;
+  PERFORM set_config('app.born_reason', '', true);
+  PERFORM set_config('app.born_seen', '', true);
+  RETURN QUERY SELECT true, NULL::text, p.born, p_born;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_born_correct(uuid, date, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION player_born_correct(uuid, date, text, text) TO scrbrd_app;
+
+-- db/188's "Leave it ended" or "Seen". Changed: a shortening that waits for
+-- "Confirm his date" is not just seen.
+CREATE OR REPLACE FUNCTION born_item_settle(p_item uuid, p_how text, p_reason text DEFAULT NULL)
+RETURNS TABLE (ok boolean, reason text) AS $$
+#variable_conflict use_column
+DECLARE v_me uuid := app_user_id(); v_school uuid; i player_born_change_item%ROWTYPE; v_why text := btrim(coalesce(p_reason, ''));
+        v_live boolean; r record;
+BEGIN
+  SELECT x.school_id INTO v_school
+    FROM player_born_change_item it JOIN player x ON x.id = it.player_id WHERE it.id = p_item;
+  IF v_me IS NULL OR NOT coalesce(player_born_office(v_school), false) THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
+  END IF;
+  SELECT * INTO i FROM player_born_change_item it WHERE it.id = p_item FOR UPDATE;
+  IF NOT FOUND OR i.school_id IS DISTINCT FROM v_school OR i.settled_at IS NOT NULL THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
+  END IF;
+  IF born_own_child_ever(i.player_id) THEN
+    RETURN QUERY SELECT false, 'own_child'::text; RETURN;
+  END IF;
+  IF p_how IS NULL OR p_how NOT IN ('left_ended', 'seen')
+     OR (p_how = 'left_ended' AND i.what NOT IN ('link_to_reopen', 'link_ends_later')) THEN
+    RETURN QUERY SELECT false, 'how_not_allowed'::text; RETURN;
+  END IF;
+  IF born_item_superseded(i.id) THEN
+    RETURN QUERY SELECT false, 'superseded'::text; RETURN;
+  END IF;
+  IF p_how = 'seen' THEN
+    -- A link that waits for the office is reopened or left ended, never
+    -- just seen.
+    IF i.what IN ('link_to_reopen', 'link_ends_later', 'link_waits_confirm') THEN
+      RETURN QUERY SELECT false, 'act_required'::text; RETURN;
+    END IF;
+    UPDATE player_born_change_item it SET settled_at = clock_timestamp(), settled_by = v_me, settled_how = 'seen'
+     WHERE it.id = i.id;
+    RETURN QUERY SELECT true, NULL::text; RETURN;
+  END IF;
+  IF char_length(v_why) < 10 THEN RETURN QUERY SELECT false, 'reason_required'::text; RETURN; END IF;
+  IF char_length(v_why) > 2000 THEN RETURN QUERY SELECT false, 'reason_too_long'::text; RETURN; END IF;
+  -- Still live (link_ends_later): db/109's door ends it, with its own rules,
+  -- its notice and its ending row. Ended already: nothing to end.
+  SELECT s.verification_state IN ('pending', 'verified') AND (s.valid_until IS NULL OR s.valid_until > sa_today())
+    INTO v_live FROM assignment_subject s WHERE s.id = i.thing_id AND s.player_id = i.player_id;
+  IF coalesce(v_live, false) THEN
+    SELECT * INTO r FROM guardian_link_revoke(i.thing_id, 'office', v_why) x;
+    IF NOT coalesce(r.ok, false) THEN
+      RETURN QUERY SELECT false, coalesce(r.reason, 'refused'); RETURN;
+    END IF;
+  END IF;
+  UPDATE player_born_change_item it
+     SET settled_at = clock_timestamp(), settled_by = v_me, settled_how = 'left_ended', settled_reason = v_why
+   WHERE it.id = i.id;
+  RETURN QUERY SELECT true, NULL::text;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION born_item_settle(uuid, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION born_item_settle(uuid, text, text) TO scrbrd_app;
+
+-- db/188's list. Changed: the waiting shortening is a link row, with her name.
+CREATE OR REPLACE FUNCTION born_followups(p_school uuid, p_player uuid DEFAULT NULL)
+RETURNS TABLE (item_id uuid, player_id uuid, full_name text, team_code text, what text, thing_id uuid,
+               before_on date, after_on date, guardian_name text, fixture text, fixture_on date, fixture_side text,
+               was date, became date, changed_at timestamptz) AS $$
+  SELECT i.id, p.id, p.full_name, p.team_code, i.what, i.thing_id, i.before_on, i.after_on,
+         u.name, CASE WHEN m.id IS NOT NULL THEN coalesce(nullif(btrim(m.opponent), ''), 'a fixture') END,
+         sa_date(m.starts_at), m.team_code, c.was, c.became, c.at
+    FROM player_born_change_item i
+    JOIN player_born_change c ON c.id = i.change_id
+    JOIN player p ON p.id = i.player_id
+    LEFT JOIN assignment_subject g ON g.id = i.thing_id AND i.what IN ('link_moved', 'link_to_reopen', 'link_ends_later', 'link_waits_confirm')
+    LEFT JOIN role_assignment a ON a.id = g.assignment_id
+    LEFT JOIN app_user u ON u.id = a.person_id
+    LEFT JOIN match m ON m.id = i.thing_id AND i.what IN ('sheet_withdrawn', 'played_over_age')
+   WHERE coalesce(player_born_office(p_school), false)
+     AND p.school_id = p_school AND i.school_id = p_school AND (p_player IS NULL OR p.id = p_player)
+     AND i.settled_at IS NULL AND NOT born_item_superseded(i.id)
+   ORDER BY CASE WHEN i.what = 'seat_waits' THEN 0
+                 WHEN i.what IN ('link_moved', 'link_to_reopen', 'link_ends_later', 'link_waits_confirm') THEN 1 ELSE 2 END,
+            coalesce(i.before_on, sa_date(m.starts_at)), p.full_name, i.id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION born_followups(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION born_followups(uuid, uuid) TO scrbrd_app;
+
+-- db/188's tap. Changed: refused to anyone who has held a link to him.
+CREATE OR REPLACE FUNCTION born_link_reopen(p_item uuid)
+RETURNS TABLE (ok boolean, reason text, ends_on date) AS $$
+#variable_conflict use_column
+DECLARE v_me uuid := app_user_id(); v_school uuid; i player_born_change_item%ROWTYPE; g record; v_until date;
+BEGIN
+  SELECT x.school_id INTO v_school
+    FROM player_born_change_item it JOIN player x ON x.id = it.player_id WHERE it.id = p_item;
+  IF v_me IS NULL OR NOT coalesce(player_born_office(v_school), false) THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text, NULL::date; RETURN;
+  END IF;
+  SELECT * INTO i FROM player_born_change_item it WHERE it.id = p_item FOR UPDATE;
+  IF NOT FOUND OR i.school_id IS DISTINCT FROM v_school OR i.settled_at IS NOT NULL
+     OR i.what NOT IN ('link_to_reopen', 'link_ends_later') THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text, NULL::date; RETURN;
+  END IF;
+  IF born_own_child_ever(i.player_id) THEN
+    RETURN QUERY SELECT false, 'own_child'::text, NULL::date; RETURN;
+  END IF;
+  IF born_item_superseded(i.id) THEN
+    RETURN QUERY SELECT false, 'superseded'::text, NULL::date; RETURN;
+  END IF;
+  SELECT s.id, s.assignment_id, s.player_id, s.valid_from, s.valid_until, s.verification_state,
+         s.consent_state, s.consent_version, a.role, a.active, a.valid_until AS role_until
+    INTO g
+    FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id
+   WHERE s.id = i.thing_id AND s.player_id = i.player_id
+     FOR UPDATE OF s;
+  IF NOT FOUND OR g.role <> 'guardian' OR g.verification_state NOT IN ('pending', 'verified')
+     OR NOT g.active OR (g.role_until IS NOT NULL AND g.role_until <= sa_today())
+     OR EXISTS (SELECT 1 FROM assignment_subject o
+                 WHERE o.assignment_id = g.assignment_id AND o.player_id = g.player_id AND o.id <> g.id
+                   AND o.verification_state IN ('pending', 'verified')
+                   AND (o.valid_until IS NULL OR o.valid_until > sa_today())) THEN
+    RETURN QUERY SELECT false, 'not_reopenable'::text, NULL::date; RETURN;
+  END IF;
+  v_until := born_link_end(g.player_id, (SELECT x.born FROM player x WHERE x.id = g.player_id), g.valid_from);
+  IF v_until IS NOT NULL AND v_until <= sa_today() THEN
+    RETURN QUERY SELECT false, 'nothing_to_open'::text, v_until; RETURN;
+  END IF;
+  UPDATE assignment_subject s
+     SET valid_until = v_until,
+         consent_state = CASE WHEN g.valid_until <= sa_today() AND s.consent_state = 'granted'
+                                   AND s.consent_version IS DISTINCT FROM pupil_signin_terms_version()
+                              THEN 'pending' ELSE s.consent_state END
+   WHERE s.id = g.id;
+  IF v_until IS NULL THEN
+    DELETE FROM guardian_link_ending e WHERE e.link_id = g.id AND e.kind IN ('majority', 'left_school');
+  ELSE
+    -- Re-dated, with db/109's kind for the end it now has: 'majority' when it
+    -- ends on his 18th birthday after the day he left, 'left_school' else.
+    UPDATE guardian_link_ending e
+       SET ends_on = v_until,
+           kind = CASE WHEN v_until = majority_on(x.born)
+                            AND v_until > coalesce((SELECT max(m.left_on) FROM team_membership m JOIN school ms ON ms.id = m.school_id AND ms.kind = 'school'
+                                                     WHERE m.player_id = x.id AND m.left_on IS NOT NULL), v_until - 1)
+                       THEN 'majority' ELSE 'left_school' END
+      FROM player x
+     WHERE e.link_id = g.id AND e.kind IN ('majority', 'left_school') AND x.id = g.player_id;
+  END IF;
+  UPDATE player_born_change_item it
+     SET settled_at = clock_timestamp(), settled_by = v_me, settled_how = 'reopened'
+   WHERE it.id = i.id;
+  RETURN QUERY SELECT true, NULL::text, v_until;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION born_link_reopen(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION born_link_reopen(uuid) TO scrbrd_app;
+
+-- "Confirm his date" (db/173's door writes a 'confirmed' change): each link
+-- whose shortening waited for it is shortened now, its ending row re-dated,
+-- the item settled by the person who confirmed and listed as a link_moved
+-- of the confirmation; a guardian whose link that ends is told, in the
+-- ended words of the correction it came from.
+CREATE OR REPLACE FUNCTION born_confirm_followthrough() RETURNS trigger AS $$
+DECLARE i record; v_new date; v_name text; v_school uuid; v_notice uuid; v_person uuid;
+BEGIN
+  IF NEW.how <> 'confirmed' THEN RETURN NULL; END IF;
+  SELECT p.full_name, p.school_id INTO v_name, v_school FROM player p WHERE p.id = NEW.player_id;
+  FOR i IN
+    SELECT w.id, w.thing_id, w.before_on, c.at AS corrected_at, s.valid_from, s.valid_until
+      FROM player_born_change_item w
+      JOIN player_born_change c ON c.id = w.change_id
+      JOIN assignment_subject s ON s.id = w.thing_id
+     WHERE w.player_id = NEW.player_id AND w.what = 'link_waits_confirm' AND w.settled_at IS NULL
+       AND NOT born_item_superseded(w.id)
+     ORDER BY w.at, w.id
+       FOR UPDATE OF s
+  LOOP
+    v_new := born_link_end(NEW.player_id, NEW.became, i.valid_from);
+    IF v_new IS NOT NULL AND i.valid_until = i.before_on AND v_new < i.valid_until THEN
+      UPDATE assignment_subject SET valid_until = v_new WHERE id = i.thing_id;
+      UPDATE guardian_link_ending SET ends_on = v_new WHERE link_id = i.thing_id AND kind IN ('majority', 'left_school');
+      INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id, before_on, after_on)
+      VALUES (NEW.id, NEW.player_id, NEW.school_id, 'link_moved', i.thing_id, i.valid_until, v_new);
+      IF v_new <= sa_today() AND i.valid_until > sa_today() THEN
+        SELECT a.person_id INTO v_person FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id WHERE s.id = i.thing_id;
+        INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                                  required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
+        VALUES (v_school, NULL, 'school', 'system', 'medium', 'A date of birth was corrected',
+                'The school office corrected the date of birth on ' || v_name || '''s record on ' || to_char(sa_date(i.corrected_at), 'FMDD Mon')
+                  || '. By the corrected date he is 18, and your link to him has ended. If the date is wrong, tell the office.',
+                'news.read', false, 'system', NEW.id, v_person, NEW.player_id)
+        RETURNING id INTO v_notice;
+        INSERT INTO player_born_notice (notice_id, change_id, player_id, recipient_id, reader)
+        VALUES (v_notice, NEW.id, NEW.player_id, v_person, 'guardian_ended');
+      END IF;
+    END IF;
+    IF NEW.by_id IS NOT NULL THEN
+      UPDATE player_born_change_item SET settled_at = clock_timestamp(), settled_by = NEW.by_id, settled_how = 'seen' WHERE id = i.id;
+    END IF;
+  END LOOP;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION born_confirm_followthrough() FROM PUBLIC;
+DROP TRIGGER IF EXISTS player_born_confirm_followed ON player_born_change;
+CREATE TRIGGER player_born_confirm_followed
+  AFTER INSERT ON player_born_change
+  FOR EACH ROW WHEN (NEW.how = 'confirmed') EXECUTE FUNCTION born_confirm_followthrough();
 
 
 -- ── 4 · The office's preview (§5.1) ────────────────────────────────
@@ -434,14 +817,14 @@ BEGIN
   IF NOT FOUND OR NOT coalesce(player_born_office(p.school_id), false) THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'not_permitted');
   END IF;
-  IF player_born_own_child(p_player) THEN
+  IF born_own_child_ever(p_player) THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'own_child');
   END IF;
   IF p_born IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'born_required');
   END IF;
-  -- The door's own test of seen_required (db/188).
-  v_seen := majority_on(p_born) <= sa_today() + 60 AND (p.born IS NULL OR majority_on(p.born) > sa_today() + 60);
+  -- The door's own test of seen_required.
+  v_seen := born_seen_asked(p_player, p_born);
   v_before := pupil_signin_in_force(p_player);
   BEGIN
     SELECT x.ok, x.reason INTO r
@@ -458,11 +841,12 @@ BEGIN
                        JOIN assignment_subject s ON s.id = i.thing_id
                        JOIN role_assignment a ON a.id = s.assignment_id
                        LEFT JOIN app_user u ON u.id = a.person_id
-                      WHERE i.change_id = v_change AND i.what = 'link_moved' AND i.after_on <= sa_today()),
+                      WHERE i.change_id = v_change AND i.what = 'link_moved' AND i.after_on <= sa_today()
+                        AND i.before_on > sa_today()),
         'linksSooner', (SELECT count(*) FROM player_born_change_item i
                          WHERE i.change_id = v_change AND i.what = 'link_moved' AND i.after_on > sa_today()),
         'linksWait', (SELECT count(*) FROM player_born_change_item i
-                       WHERE i.change_id = v_change AND i.what IN ('link_to_reopen', 'link_ends_later')),
+                       WHERE i.change_id = v_change AND i.what IN ('link_to_reopen', 'link_ends_later', 'link_waits_confirm')),
         'sheetsOff', (SELECT count(*) FROM player_born_change_item i WHERE i.change_id = v_change AND i.what = 'sheet_withdrawn'),
         'playedOver', (SELECT count(*) FROM player_born_change_item i WHERE i.change_id = v_change AND i.what = 'played_over_age'),
         'limitsHeld', EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.change_id = v_change AND i.what = 'limits_held'),
@@ -480,7 +864,12 @@ BEGIN
     -- A refusal the database raises on the write itself (db/172's trigger):
     -- the preview says it as the save would.
     WHEN raise_exception OR insufficient_privilege THEN
-      v := jsonb_build_object('ok', false, 'reason', SQLERRM, 'seenAsked', v_seen);
+      -- The refusal's own name where it is one of db/172's and db/173's;
+      -- never the database's other words.
+      v := jsonb_build_object('ok', false, 'seenAsked', v_seen, 'reason',
+             CASE WHEN SQLERRM IN ('id_number_disagrees_with_date_of_birth', 'born_correction_is_the_office',
+                                   'born_correction_needs_a_reason', 'born_needs_the_office', 'born_own_child')
+                  THEN SQLERRM ELSE 'refused' END);
   END;
   RETURN v;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -529,7 +918,10 @@ RETURNS TABLE (player_id uuid, full_name text) AS $$
     FROM match m
     JOIN player_born_change_item i ON i.thing_id = m.id AND i.what = 'sheet_withdrawn'
     JOIN player p ON p.id = i.player_id
-   WHERE m.id = p_match AND m.starts_at > now() AND NOT coalesce(app_pad_scoped(), false)
+   WHERE m.id = p_match AND m.starts_at > now()
+     -- Not to a platform-wide key, a support session or a pad, as the
+     -- office's own list (Kameel, 9 Dec 2026).
+     AND lift_cuts_ok(p.school_id)
      AND EXISTS (SELECT 1 FROM match_squad q WHERE q.match_id = m.id AND q.player_id = p.id AND q.withdrawn)
      AND app_can('player.roster.read', p.school_id,
                  coalesce(CASE WHEN p.school_id = m.school_id THEN m.team_code END, p.team_code, '*'),
@@ -564,10 +956,18 @@ BEGIN
                                'born_limits_band(uuid)', 'bowling_directive_for(uuid)', 'born_item_superseded(uuid)',
                                'born_change_followthrough(uuid)', 'player_born_changes_followed()',
                                'player_born_correct_preview(uuid,date)', 'born_corrected_on(uuid)',
-                               'born_sheet_taken_off(uuid)', 'duty_signin_closed(uuid)'] LOOP
+                               'born_sheet_taken_off(uuid)', 'duty_signin_closed(uuid)', 'born_seen_asked(uuid,date)',
+                               'born_confirm_followthrough()', 'born_own_child_ever(uuid)',
+                               -- db/188's, which closed only its old door to these roles.
+                               'adult_on(uuid)', 'born_link_end(uuid,date,date)', 'born_over_age(date,text,timestamptz)',
+                               'born_link_reopened_after(uuid,timestamptz)', 'born_after_change(uuid)', 'player_born_record()',
+                               'player_born_correct(uuid,date,text,text)', 'born_link_reopen(uuid)', 'born_item_settle(uuid,text,text)',
+                               'born_followups(uuid,uuid)', 'born_links_to_review(uuid,uuid)', 'pupil_signin_in_force(uuid)',
+                               'pupil_signin_yes_stands(uuid)', 'school_born_confirm_only_kept()'] LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f::regprocedure, r);
       END LOOP;
       EXECUTE format('REVOKE ALL ON player_born_notice FROM %I', r);
+      EXECUTE format('REVOKE ALL ON player_born_change_item FROM %I', r);
     END IF;
   END LOOP;
 END $api_roles$;
@@ -588,7 +988,10 @@ BEGIN
   FOREACH f IN ARRAY ARRAY['born_notice_is_mine(uuid)', 'born_limits(uuid,date)', 'born_limits_held(uuid)',
                            'born_limits_band(uuid)', 'born_item_superseded(uuid)', 'born_change_followthrough(uuid)',
                            'player_born_changes_followed()', 'player_born_correct_preview(uuid,date)',
-                           'born_corrected_on(uuid)', 'born_sheet_taken_off(uuid)', 'duty_signin_closed(uuid)'] LOOP
+                           'born_corrected_on(uuid)', 'born_sheet_taken_off(uuid)', 'duty_signin_closed(uuid)',
+                           'born_seen_asked(uuid,date)', 'born_confirm_followthrough()', 'born_after_change(uuid)',
+                           'player_born_correct(uuid,date,text,text)', 'born_item_settle(uuid,text,text)', 'born_followups(uuid,uuid)',
+                           'born_own_child_ever(uuid)', 'born_link_reopen(uuid)'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = f::regprocedure AND p.prosecdef
                       AND array_to_string(p.proconfig, ',') = 'search_path=pg_catalog, public, pg_temp') THEN
       RAISE EXCEPTION 'db/190: % is not a definer with its path pinned', f;
@@ -602,12 +1005,16 @@ BEGIN
                            'born_limits_band(uuid)', 'bowling_directive_for(uuid)', 'born_item_superseded(uuid)',
                            'born_change_followthrough(uuid)', 'player_born_changes_followed()',
                            'player_born_correct_preview(uuid,date)', 'born_corrected_on(uuid)',
-                           'born_sheet_taken_off(uuid)', 'duty_signin_closed(uuid)'] LOOP
+                           'born_sheet_taken_off(uuid)', 'duty_signin_closed(uuid)', 'born_seen_asked(uuid,date)',
+                           'born_confirm_followthrough()', 'born_after_change(uuid)', 'player_born_correct(uuid,date,text,text)',
+                           'born_item_settle(uuid,text,text)', 'born_followups(uuid,uuid)', 'born_own_child_ever(uuid)',
+                           'born_link_reopen(uuid)'] LOOP
     IF has_function_privilege('public', f, 'EXECUTE')
        OR has_function_privilege('scrbrd_app', f, 'EXECUTE')
           <> (f IN ('born_notice_is_mine(uuid)', 'born_limits_band(uuid)', 'bowling_directive_for(uuid)',
                     'player_born_correct_preview(uuid,date)', 'born_corrected_on(uuid)', 'born_sheet_taken_off(uuid)',
-                    'duty_signin_closed(uuid)')) THEN
+                    'duty_signin_closed(uuid)', 'player_born_correct(uuid,date,text,text)', 'born_item_settle(uuid,text,text)',
+                    'born_followups(uuid,uuid)', 'born_link_reopen(uuid)')) THEN
       RAISE EXCEPTION 'db/190: % is not granted as this file grants it', f;
     END IF;
   END LOOP;

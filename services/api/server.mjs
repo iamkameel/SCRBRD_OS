@@ -1601,7 +1601,9 @@ async function servePad(req, res) {
  * other; its route is closed since S2.)
  * @type {Set<unknown>}
  */
-const OWN_DEDUP = new Set([events.append, pilotMatch.append]);
+// The preview of a correction (db/190) writes nothing that outlives it, so a
+// keyed copy keeps no receipt of its answer (which names guardians).
+const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).
@@ -1647,8 +1649,6 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
-  // db/190: the boys a corrected date of birth took off a coming sheet, by name.
-  [dobCapture.takenOff,       { resource: "sheet_taken_off",     subject: "match" }],
   [scorebook.list,            { resource: "scorebook_imports",   subject: "match" }],
   [scorebook.get,             { resource: "scorebook_import" }],
   [pilotMatch.header,         { resource: "pilot_match",         subject: "match" }],
@@ -1692,6 +1692,9 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The day of his corrected date (db/190): answered to his own family and to
   // him alone; a platform-wide key is answered nothing.
   dobCapture.corrected,
+  // The boys a corrected date took off a sheet (db/190): never to a
+  // platform-wide key or a support session (Kameel, 9 Dec 2026).
+  dobCapture.takenOff,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,

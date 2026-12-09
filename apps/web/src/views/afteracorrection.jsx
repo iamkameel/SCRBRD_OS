@@ -52,7 +52,7 @@ function Act({ tone, disabled, onClick, testid, children }) {
 
 /**
  * One row: its words, and its act. "Leave it ended" opens a reason first.
- * @param {{ row: any, busy: boolean, onAct: (row: any, act: "reopen" | "left_ended" | "limits" | "seen", reason?: string) => void }} p
+ * @param {{ row: any, busy: boolean, onAct: (row: any, act: "reopen" | "left_ended" | "limits" | "confirm" | "seen", reason?: string) => void }} p
  */
 function FollowupRow({ row, busy, onAct }) {
   const [leaving, setLeaving] = useState(false);
@@ -70,6 +70,8 @@ function FollowupRow({ row, busy, onAct }) {
             <Act tone="go" disabled={busy} onClick={() => onAct(row, "reopen")} testid="after-correction-reopen">Reopen her link</Act>
             <Act tone="plain" disabled={busy} onClick={() => setLeaving((v) => !v)} testid="after-correction-leave">Leave it ended</Act>
           </>
+        ) : act === "confirm" ? (
+          <Act tone="go" disabled={busy} onClick={() => onAct(row, "confirm")} testid="after-correction-confirm">Confirm his date</Act>
         ) : act === "limits" ? (
           <Act tone="go" disabled={busy} onClick={() => onAct(row, "limits")} testid="after-correction-limits">{LIMITS_FOLLOW}</Act>
         ) : (
@@ -120,7 +122,11 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
     /** @type {{ bad: boolean, text: string }} */
     let note;
     try {
-      if (act === "reopen") {
+      if (act === "confirm") {
+        // db/190: "Confirm his date" (db/173's door); the link that waited ends with it.
+        await api(`/api/players/${encodeURIComponent(row.playerId)}/date-of-birth/confirm`, { method: "POST", body: {} });
+        note = { bad: false, text: "His date is confirmed. The link that waited for it has moved." };
+      } else if (act === "reopen") {
         const r = await api(`/api/date-of-birth/followups/${encodeURIComponent(row.itemId)}/reopen`, { method: "POST", body: {} });
         note = { bad: false, text: r?.endsOn ? `Reopened: the link now runs to ${dayOf(r.endsOn)}.` : "Reopened: the link is open while he is at school." };
       } else {
