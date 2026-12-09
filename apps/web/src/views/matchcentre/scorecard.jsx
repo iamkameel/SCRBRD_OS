@@ -229,11 +229,13 @@ function BatterRow({ b, inn, open, onToggle, full = true, commentaryLine, onBall
       <div role="row" style={{ display: "grid", gridTemplateColumns: cols, gap: T.space.xs, alignItems: "center",
         padding: `${T.space.sm} ${T.space.md}`, minHeight: "44px" }}>
         {opens ? (
-          <button type="button" onClick={onToggle} aria-expanded={open} data-testid="mc-bat-open" className="os-state"
-            style={{ cursor: "pointer", minWidth: 0, minHeight: "44px", width: "100%", display: "flex", alignItems: "center", padding: 0,
-              background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
-            {nameCell}
-          </button>
+          <span role="rowheader" style={{ minWidth: 0, display: "block" }}>
+            <button type="button" onClick={onToggle} aria-expanded={open} data-testid="mc-bat-open" className="os-state"
+              style={{ cursor: "pointer", minWidth: 0, minHeight: "44px", width: "100%", display: "flex", alignItems: "center", padding: 0,
+                background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
+              {nameCell}
+            </button>
+          </span>
         ) : <span role="rowheader">{nameCell}</span>}
         <Figs values={values}
           tap={onFigs && runsAt >= 0 && { at: runsAt, on: onFigs, id: "mc-bat-balls", label: `Balls faced by ${b.name}, ${b.runs} off ${b.balls}, in the commentary` }}/>
@@ -268,7 +270,7 @@ function BatterRow({ b, inn, open, onToggle, full = true, commentaryLine, onBall
               {commentaryLine}
             </p>
           ))}
-          {(profile || passport) && (
+          {full && (profile || passport) && (
             <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
               {profile && (
                 <button type="button" onClick={profile} className="pressBtn os-state"
@@ -422,14 +424,16 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
             <div key={bw.id} role="rowgroup" data-testid="mc-bowl-row" data-focus={lit ? "true" : undefined}
               style={{ borderBottom: `1px solid ${T.line.subtle}`, ...(lit ? { background: T.surface.interactive, ...focusEdge(true) } : {}) }}>
               <div role="row" style={rowStyle}>
-                <button type="button" onClick={() => setOpenBowl(open ? null : bw.id)} aria-expanded={open} data-testid="mc-bowl-open" className="os-state"
-                  style={{ cursor: "pointer", minWidth: 0, minHeight: "44px", width: "100%", display: "flex", alignItems: "center", padding: 0,
-                    background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
-                  <span role="rowheader" style={{ ...nameStyle, width: "100%" }}>
-                    {nm}
-                    <Icon name="chevron-down" style={{ marginLeft: "auto", color: T.content.tertiary, transform: open ? "rotate(180deg)" : "none" }}/>
-                  </span>
-                </button>
+                <span role="rowheader" style={{ minWidth: 0, display: "block" }}>
+                  <button type="button" onClick={() => setOpenBowl(open ? null : bw.id)} aria-expanded={open} data-testid="mc-bowl-open" className="os-state"
+                    style={{ cursor: "pointer", minWidth: 0, minHeight: "44px", width: "100%", display: "flex", alignItems: "center", padding: 0,
+                      background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
+                    <span style={{ ...nameStyle, width: "100%" }}>
+                      {nm}
+                      <Icon name="chevron-down" style={{ marginLeft: "auto", color: T.content.tertiary, transform: open ? "rotate(180deg)" : "none" }}/>
+                    </span>
+                  </button>
+                </span>
                 {figures}
               </div>
               {open && (

@@ -336,7 +336,7 @@ try {
       await pickTab(page, "scorecard").catch(() => {});
       await page.locator('[data-testid="mc-scorecard"]').waitFor({ timeout: 6000 }).catch(() => {});
       await afterReads(page, 400);
-      const sc = await pageFits('[data-testid="mc-bat-row"] [role="rowheader"], [data-testid="mc-bowl-row"] [role="rowheader"]');
+      const sc = await pageFits('[data-testid="mc-bat-open"], [data-testid="mc-bowl-row"] [role="rowheader"]');
       ok("390 scorecard: no sideways page scroll", sc.over <= 0, `${sc.over}px`);
       ok("390 scorecard: every name holds inside the screen", sc.n > 0 && sc.out.length === 0, `${sc.n} names; out: ${sc.out.join(" · ")}`);
       const heads = await page.$$eval('[data-testid="mc-scorecard"] [role="columnheader"][aria-label]', (els) => els.map((e) => `${e.textContent.trim()}=${e.getAttribute("aria-label")}`));
@@ -350,7 +350,7 @@ try {
       await page.waitForTimeout(300);
       const bowled = await page.locator('[data-testid="mc-bowl-folded"]').first().innerText().catch(() => "");
       ok("390 scorecard: a bowler's row opens to Maidens and Economy rate", /Maidens/.test(bowled) && /Economy rate/.test(bowled), bowled);
-      const after = await pageFits('[data-testid="mc-bat-row"] [role="rowheader"]');
+      const after = await pageFits('[data-testid="mc-bat-open"]');
       ok("390 scorecard: rows open, still no sideways page scroll", after.over <= 0, `${after.over}px`);
       await check(page, "Daylight @390 coach", "scorecard-folded");
       await page.locator('[data-testid="mc-back"]').click({ timeout: 4000 }).catch(() => {});

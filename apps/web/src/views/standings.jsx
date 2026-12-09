@@ -155,6 +155,7 @@ export function Standings({ competition }) {
  * @param {{ rows: any[], anyDrawn: boolean, label: string }} props
  */
 function TableOf({ rows, anyDrawn, label }) {
+  const S = styles();
   const narrow = useMedia(PHONE_TABLE_QUERY);
   const [openId, setOpenId] = useState(/** @type {string | null} */ (null));
   const ref = useRef(/** @type {HTMLTableElement | null} */ (null));
@@ -170,7 +171,7 @@ function TableOf({ rows, anyDrawn, label }) {
     <>
       {r.side}
       {r.conditionsAdjusted > 0 && <span style={{ marginLeft: T.space.sm }}><Standing tone="info" testid="standings-adjusted">conditions adjusted</Standing></span>}
-      {r.adjustmentPoints ? <span data-testid="standings-adjustment" style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary, display: "block" }}>{r.adjustmentPoints > 0 ? "+" : "−"}{pointsText(Math.abs(r.adjustmentPoints))} adjusted</span> : null}
+      {r.adjustmentPoints ? <span data-testid="standings-adjustment" style={{ ...S.meta, display: "block" }}>{r.adjustmentPoints > 0 ? "+" : "−"}{pointsText(Math.abs(r.adjustmentPoints))} adjusted</span> : null}
     </>
   );
   return (

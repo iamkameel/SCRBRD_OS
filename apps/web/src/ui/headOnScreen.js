@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { NARROW_PX } from "../lib/matchTabs.js";
+import { PHONE_TABLE_QUERY } from "../lib/wideTable.js";
 
 /**
  * CRI-1.6: on a phone, the table's header row held at the top of the screen
@@ -22,7 +22,8 @@ export function useHeadOnScreen(ref, headSelector = ":scope > .mc-head") {
   useEffect(() => {
     const table = ref.current;
     if (!table || typeof window === "undefined" || !window.matchMedia) return undefined;
-    const phone = window.matchMedia(`(max-width: ${NARROW_PX}px)`);
+    // One threshold with the folded tables (slice 24b): under 600px.
+    const phone = window.matchMedia(PHONE_TABLE_QUERY);
     let frame = 0;
     const place = () => {
       frame = 0;
