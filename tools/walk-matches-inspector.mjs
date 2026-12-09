@@ -71,6 +71,16 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
        a.found && a.tiny.length === 0 && a.small.length === 0 && a.weak.length === 0, [...a.tiny, ...a.small, ...a.weak].slice(0, 4).join(" | "));
     ok(`${who}: nothing in it wider than its column`, a.sideways.length === 0 && a.offscreen.length === 0, [...a.sideways, ...a.offscreen].slice(0, 3).join(" | "));
   };
+  // One filled button by reach: where the list's own row offers this reader the scorer (lib/enterScoring.js), the
+  // inspector's filled button is "Start scoring" with "Open match" beside it; otherwise it is "Open match".
+  const filled = async (page, who) => {
+    const scores = await tid(page, `mc-score-${M}`).count() === 1;
+    const label = (await tid(page, "mi-action").innerText().catch(() => "")).trim();
+    const kind = await tid(page, "mi-action").getAttribute("data-kind").catch(() => null);
+    if (scores) ok(`${who}, who may score it (the row offers it): one filled button, Start scoring, Open match beside it`,
+      label === "Start scoring" && kind === "score" && (await tid(page, "mi-also").innerText().catch(() => "")).trim() === "Open match", label);
+    else ok(`${who}: one filled button, Open match`, label === "Open match" && kind === "open" && await tid(page, "mi-also").count() === 0, label);
+  };
   const ALL = ["competition", "ground", "readiness", "pitch", "duties", "transport", "weather"].filter((k) => hasComp || k !== "competition");
 
   try {
@@ -88,8 +98,7 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok(`...every block, in order (${(await blocksOf(d.page)).join(", ")})`, JSON.stringify(await blocksOf(d.page)) === JSON.stringify(ALL));
     const dt = await said(d.page);
     ok("the sides and the day head it", /Inspector XI/.test(await tid(d.page, "mi-sides").innerText().catch(() => "")) && await tid(d.page, "mi-when").count() === 1);
-    ok("one filled button: Open match", (await tid(d.page, "mi-action").innerText().catch(() => "")).trim() === "Open match"
-       && await tid(d.page, "mi-action").getAttribute("data-kind") === "open");
+    await filled(d.page, "the director of sport");
     if (hasComp) ok("the competition, by name", await tid(d.page, "mi-competition").count() === 1);
     ok("the ground", /Gordon Sherwood Oval/.test(await tid(d.page, "mi-ground").innerText().catch(() => "")));
     ok("the readiness chips, in words: the team sheet not on record, the officials named as missing",
@@ -107,7 +116,8 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok("the fixture's tools still follow (the duties, publishing)", await tid(d.page, "duty-roster").count() === 1);
     await floors(d.page, "the director at 1366");
     ok("no stray objects in the words", !/\[object |undefined|NaN/.test(dt), dt.slice(0, 200));
-    await tid(d.page, "mi-action").click({ timeout: 4000 });
+    // "Open match" is the filled button, or the quiet one beside "Start scoring".
+    await (await tid(d.page, "mi-action").getAttribute("data-kind") === "open" ? tid(d.page, "mi-action") : tid(d.page, "mi-also")).click({ timeout: 4000 });
     await tid(d.page, "match-view").waitFor({ timeout: 10000 }).catch(() => {});
     ok("Open match opens the fixture's page", await tid(d.page, "match-view").count() === 1);
     ok("no console errors (director)", d.errors.length === 0, d.errors.join(" | "));
@@ -121,7 +131,7 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     const cb = await blocksOf(c.page);
     ok(`the coach: his side's readiness, the roster, the bus and the weather (${cb.join(", ")})`,
        ["ground", "readiness", "pitch", "duties", "transport", "weather"].every((k) => cb.includes(k)));
-    ok("...and Open match, filled", (await tid(c.page, "mi-action").innerText().catch(() => "")).trim() === "Open match");
+    await filled(c.page, "the coach");
     await floors(c.page, "the coach at 1366");
     ok("no console errors (coach)", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close();
