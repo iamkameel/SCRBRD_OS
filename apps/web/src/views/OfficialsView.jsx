@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { D, T, px, themed } from "../design/tokens.js";
 import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader, Select } from "../ui/primitives.jsx";
 import { useLive, useRows } from "../lib/live.js";
@@ -6,6 +7,7 @@ import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { resolveBirthDate, PLAUSIBLE_YEARS_OFFICIAL, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { Icon } from "../ui/icons.jsx";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
 //  OFFICIALS — who is on the panel, and who actually stood
@@ -243,7 +245,7 @@ function OfficialsView({ role }) {
         title="Officials"
         sub="Umpires · Scorers · Referees — from the appointments that were actually made"
         color={D.sky}
-        actions={canManage && live && <Btn size="sm" data-testid="add-official" onClick={() => { setFormError(null); setAdding(true); }}>+ Add to the register</Btn>}/>
+        actions={canManage && live && <Btn size="sm" data-testid="add-official" onClick={() => { setFormError(null); setAdding(true); }}>Add to the register</Btn>}/>
 
       {adding && (
         <Modal title="Add an official to the register" onClose={() => setAdding(false)}>
@@ -365,7 +367,7 @@ function OfficialsView({ role }) {
                       <Input label="Valid until (blank = does not lapse)" type="date" value={accredit.validUntil} onChange={(v) => setAccredit((a) => ({ ...a, validUntil: v }))}/>
                       {manageError && <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: D.roseText, marginBottom: "8px" }}>{manageError}</div>}
                       <div style={{ display: "flex", gap: "8px" }}>
-                        <Btn size="sm" data-testid="official-accredit" onClick={() => submitAccreditation(selected.id)}>Record accreditation</Btn>
+                        <Btn size="sm" variant="secondary" data-testid="official-accredit" onClick={() => submitAccreditation(selected.id)}>Record accreditation</Btn>
                         <Btn size="sm" variant="ghost" data-testid="official-retire" onClick={() => retireOfficial(selected.id)}>Retire from the register</Btn>
                       </div>
                     </div>
@@ -416,10 +418,10 @@ function OfficialsView({ role }) {
                                     The appointment is visible because it is
                                     theirs to see; the match behind it is a
                                     separate question with its own answer. */}
-                                {fx ? `${fx.homeTeam} vs ${fx.awayTeam}` : "A fixture"}
+                                {fx ? sidesLine(fx) : "A fixture"}
                               </div>
                               <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
-                                {fx?.date ?? when(a.appointedAt)}{fx?.venue ? ` · ${fx.venue}` : ""}
+                                {fx?.date ? humanDay(fx.date) : when(a.appointedAt)}{fx?.venue ? ` · ${fx.venue}` : ""}
                               </div>
                             </div>
                             <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>

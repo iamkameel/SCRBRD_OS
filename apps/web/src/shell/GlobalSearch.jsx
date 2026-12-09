@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { humanDay } from "../lib/format.js";
 import { askStatsMagic } from "../lib/ai.js";
 import { api, signedIn } from "../lib/api.js";
 import { SCHOOLS_REGISTRY } from "../data/institution.js";
@@ -7,6 +8,7 @@ import { D, T } from "../design/tokens.js";
 import { useRows } from "../lib/live.js";
 import { navOff, useFeatures } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
 //  TOPBAR + GLOBAL SEARCH
@@ -80,7 +82,7 @@ function GlobalSearch({ role, onNav, onClose }) {
     })),
     ...ALL_MATCHES.filter(m=>`${m.homeTeam ?? ""} ${m.awayTeam ?? ""} ${m.venue ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0,3).map(m=>({
       type:"match", icon:"stumps",
-      label:`${m.homeTeam} vs ${m.awayTeam}`, sub:[m.date, m.format, m.status].filter(Boolean).join(" · "),
+      label:sidesLine(m), sub:[m.date ? humanDay(m.date) : null, m.format, m.status].filter(Boolean).join(" · "),
       action:()=>{ onNav("matches"); onClose(); },
     })),
     ...(on("competitions") ? ALL_COMPS : []).filter(c=>c.name.toLowerCase().includes(q.toLowerCase())).slice(0,2).map(c=>({

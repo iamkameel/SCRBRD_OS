@@ -212,7 +212,7 @@ const PIN = new Map([
   ["Download the template", { in: ["views/importer.jsx"] }],
   ["CSV file", { in: ["views/importer.jsx"] }],
   ["Check", { in: ["views/importer.jsx"] }],
-  ["+ Enrol a person", { in: ["views/SettingsView.jsx"] }],
+  ["Enrol a person", { in: ["views/SettingsView.jsx"] }],
   ["Full name", { in: ["views/enrol.jsx"] }],
   ["Email", { in: ["views/enrol.jsx"] }],
   ["Role", { in: ["views/enrol.jsx"] }],

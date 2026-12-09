@@ -28,10 +28,8 @@ import { useLive } from "../../lib/live.js";
 import { personaOf } from "../../lib/features.js";
 import { humanDay, humanWhen } from "../../lib/format.js";
 import { SCORE_CAPABILITY, scorerFixtures } from "../../lib/scorerHome.js";
+import { sidesLine } from "../../lib/matchCentre.js";
 import { Action, Card, Line } from "./parts.jsx";
-
-/** "Westville 1XI v Hilton 1XI", as the scorer's home says it. @param {any} m */
-const sidesOf = (m) => `${m.homeLabel ?? m.homeTeam ?? "Home"} v ${m.awayLabel ?? m.awayTeam ?? "Away"}`;
 
 /** The fixtures the person signed in may score, today's and the next, appointed first. Null when he holds no scoring role. */
 export function useAppointed(role) {
@@ -61,11 +59,11 @@ function Appointed({ item, onOpenScorer, testid }) {
       ) : (
         <p style={{ ...T.role.label, color: T.content.tertiary, margin: 0 }} data-testid={`${testid}-words`}>Your side&apos;s fixture</p>
       )}
-      <Line strong>{sidesOf(m)}</Line>
+      <Line strong>{sidesLine(m)}</Line>
       <Line quiet>{humanWhen(m.date, m.time)}{m.venue ? ` · ${m.venue}` : ""}</Line>
       {a?.paused
         ? <Line testid={`${testid}-paused`}>The school office has paused your appointment to this match. They can tell you more.</Line>
-        : onOpenScorer && <div><Action primary testid={`${testid}-open`} label={`Open the pad: ${sidesOf(m)}`} onClick={() => onOpenScorer(m)}>Open the pad</Action></div>}
+        : onOpenScorer && <div><Action primary testid={`${testid}-open`} label={`Open the pad: ${sidesLine(m)}`} onClick={() => onOpenScorer(m)}>Open the pad</Action></div>}
     </div>
   );
 }

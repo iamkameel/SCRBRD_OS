@@ -22,7 +22,7 @@ import { Said, Standing, selectStyle } from "./leagueui.jsx";
  * its playing conditions, publish them, and open the fixture planner
  * (SCRBRD-127; docs/design/SCRBRD-123_planner.md §5.7).
  *
- * Reached from the Competitions screen's "+ New Competition", shown to holders
+ * Reached from the Competitions screen's "Start a competition", shown to holders
  * of `competition.manage`, and again from a league that is part-made
  * ("Finish setting up").
  *

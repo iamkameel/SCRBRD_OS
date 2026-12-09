@@ -14,7 +14,7 @@ Tap **Download the template**, fill it in, and save it as CSV. Under **CSV file*
 
 ## People
 
-**School**, then **People**. Under **Accounts**, tap **+ Enrol a person**. Fill in **Full name**, **Email** and **Role**. A coach or team manager also needs **Which side**. A parent's or pupil's account needs **Which child**, chosen from the roster. Tick **Issue a sign-in code now** if the person signs in this week, then tap **Enrol**.
+**School**, then **People**. Under **Accounts**, tap **Enrol a person**. Fill in **Full name**, **Email** and **Role**. A coach or team manager also needs **Which side**. A parent's or pupil's account needs **Which child**, chosen from the roster. Tick **Issue a sign-in code now** if the person signs in this week, then tap **Enrol**.
 
 The window **Sign-in code** shows the code once. Write it down and hand it over in person or by phone, never by email. For someone already on the list, tap **Sign-in code** on their row for a new one.
 

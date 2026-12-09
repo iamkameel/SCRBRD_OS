@@ -26,6 +26,7 @@
 import { roleGrants } from "@scrbrd/policy/roles";
 import { couldNotRead } from "./readState.js";
 import { holderOf } from "./otherPhone.js";
+import { sidesLine } from "./matchCentre.js";
 
 const HOUR = 3600e3;
 
@@ -262,7 +263,7 @@ export function resumeItems({ saved, pending, serverMatches }) {
     const m = server ?? { id: s.matchId, homeTeam: cfg.team1, awayTeam: cfg.team2, overs: cfg.overs, live: true,
                           ...(cfg.schoolId ? { schoolId: cfg.schoolId } : {}),
                           startsAt: cfg.startsAt ?? null, format: cfg.format ?? null };
-    out.push({ matchId: s.matchId, title: `${m.homeTeam ?? cfg.team1 ?? "Home"} v ${m.awayTeam ?? cfg.team2 ?? "Away"}`,
+    out.push({ matchId: s.matchId, title: sidesLine({ ...m, homeTeam: m.homeTeam ?? cfg.team1, awayTeam: m.awayTeam ?? cfg.team2 }),
                pending: n, savedAt: s.savedAt ?? null, finished, openable, match: openable ? { ...m, live: true } : null,
                // The log itself, for the home's board (lib/scorerDay.js boardOfLog): what this device scored.
                events: s.events, curIn: s.curIn ?? null, overs: cfg.overs ?? null });

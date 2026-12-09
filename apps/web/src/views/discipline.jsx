@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { filesConduct } from "../rbac/conduct.js";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
+import { sidesOf, otherSideOf } from "../lib/matchCentre.js";
 
 /**
  * The disciplinary record, drawn. SCRBRD-053 built the table (db/25), the read
@@ -101,7 +103,7 @@ function Matter({ m, fixture, canProgress, onChanged }) {
         <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textPrimary }}>{m.occurredOn ?? "—"}</span>
         <Badge color={tone} data-testid={`conduct-state-${m.id}`}>{m.state}</Badge>
         <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textSecondary }}>
-          {m.matchId ? (fixture ? `At the fixture v ${fixture.awayTeam} · ${fixture.date ?? ""}` : "At a fixture you cannot see")
+          {m.matchId ? (fixture ? `At the fixture v ${otherSideOf(fixture) ?? sidesOf(fixture).away.full} · ${fixture.date ? humanDay(fixture.date) : ""}` : "At a fixture you cannot see")
                      : "School matter — no fixture"}
         </span>
       </div>
@@ -385,7 +387,7 @@ function ReportIncident({ match, role }) {
                 placeholder="Your account, as you saw it."
                 style={{ ...field(), resize: "vertical" }}/>
               <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "4px" }}>
-                Filed against this fixture{match.date ? `, dated ${match.date}` : ""}. Once sent, it is readable by the school and not by you.
+                Filed against this fixture{match.date ? `, dated ${humanDay(match.date)}` : ""}. Once sent, it is readable by the school and not by you.
               </div>
               <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
                 <Btn size="sm" disabled={busy} onClick={submit} data-testid="incident-submit">Send to the school</Btn>

@@ -1,7 +1,7 @@
 
 import { useState } from "react";
 import { D, px, textOn, themed } from "../design/tokens.js";
-import { fitnessColor } from "../lib/format.js";
+import { fitnessColor, humanDay } from "../lib/format.js";
 import { Avatar, Badge, Card, EmptyState, ProgressBar, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { SeasonBars } from "./seasonbars.jsx";
@@ -16,6 +16,7 @@ import { heldTeams } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { Compare } from "./compare.jsx";
 import { heldOutLine, rankable, rowRate } from "../lib/compare.js";
+import { sidesLine, sidesOf, otherSideOf } from "../lib/matchCentre.js";
 
 /** The floor's line under a ranking (Q12), when it left anybody out. */
 const HeldOut = ({ rows, kind, testid }) => {
@@ -529,14 +530,14 @@ function Phases({ role }) {
             style={{padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",
                     border:`1px solid ${chosen===m.id?D.sky:D.border}`,background:"transparent",
                     fontFamily:D.mono,fontSize:"12px",color:chosen===m.id?D.textPrimary:D.textMuted}}>
-            {m.awayTeam} · {m.date}
+            {otherSideOf(m) ?? sidesOf(m).away.full} · {humanDay(m.date)}
           </button>
         ))}
       </div>
 
       {!loading&&!error&&!disabled&&(
         <SourceLine testid="source-line-phases" demo={!signedIn()} demoWhy="sample fixtures"
-          source={SRC_BALLS} scope={match ? `${match.homeTeam} v ${match.awayTeam}, both innings` : "One fixture"}
+          source={SRC_BALLS} scope={match ? `${sidesLine(match)}, both innings` : "One fixture"}
           window={isoDay(match?.startsAt)}
           denominator={{ n: phaseBalls(rows), unit: "ball" }}>
           Folded from the ball log through the same reducer the scorer&rsquo;s device runs, over the deliveries you may
@@ -550,7 +551,7 @@ function Phases({ role }) {
       {error&&<EmptyState error={error} what="the phases" onRetry={()=>setNonce(n=>n+1)}/>}
 
       {!loading&&!error&&!disabled&&rows.length===0&&(
-        <EmptyState icon="scorebook" message={`${match?.awayTeam ?? "This fixture"} has no deliveries on record — it has not been scored, which is not the same as nobody scoring.`}/>
+        <EmptyState icon="scorebook" message={`${match ? (otherSideOf(match) ?? sidesOf(match).away.full) : "This fixture"} has no deliveries on record — it has not been scored, which is not the same as nobody scoring.`}/>
       )}
 
       {rows.map((inn) => (

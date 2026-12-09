@@ -155,7 +155,7 @@ try {
   const dos = await open();
   ok("the director of sport signs in", await signIn(dos.page, /sarah@example\.invalid|Director/));
   ok("Match Centre opens", await nav(dos.page, /Match Centre/));
-  ok("Schedule Match is offered", await click(dos.page, /\+ Schedule Match/, 4000));
+  ok("Arrange a fixture is offered", await click(dos.page, /Arrange a fixture/, 4000));
   await dos.page.waitForTimeout(500);
   await pickFixtureSide(dos.page, "home", { ageGroup: "Open", team: "1XI" });
   await dos.page.waitForTimeout(1200);   // the side's competitions are fetched

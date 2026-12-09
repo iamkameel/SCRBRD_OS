@@ -46,6 +46,7 @@ import { humanDay, humanWhen } from "../lib/format.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { isTheirs } from "../lib/family.js";
 import { EXCEPTION_WORDS } from "../lib/liftWords.js";
+import { sidesOf, otherSideOf } from "../lib/matchCentre.js";
 
 const TZ = "Africa/Johannesburg";
 
@@ -300,7 +301,7 @@ function SelfLifts({ upcoming }) {
       </p>
       {shown.map((m) => (
         <div key={m.id} style={{ marginTop: "12px" }}>
-          <div style={{ ...body(), fontWeight: 600 }}>v {m.awayTeam} · {humanWhen(m.date, m.time)}</div>
+          <div style={{ ...body(), fontWeight: 600 }}>v {otherSideOf(m) ?? sidesOf(m).away.full} · {humanWhen(m.date, m.time)}</div>
           <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
             {byMatch[m.id].map((o) => <OfferRow key={o.id} o={o} act={act} said={said}/>)}
           </div>
@@ -340,14 +341,14 @@ function LiftsForFixture({ match, upcoming, onPick, familySchool, office }) {
         <div>
           <div style={label()}>Lifts</div>
           <div data-testid="lifts-fixture" style={{ ...body(), marginTop: "4px" }}>
-            v {match.awayTeam} · {humanWhen(match.date, match.time)}
+            v {otherSideOf(match) ?? sidesOf(match).away.full} · {humanWhen(match.date, match.time)}
           </div>
         </div>
       </div>
       {upcoming.length > 1 && (
         <div style={{ marginTop: "10px", maxWidth: "360px" }}>
           <Select label="Fixture" value={match.id} onChange={onPick}
-            options={upcoming.map((m) => ({ value: m.id, label: `v ${m.awayTeam} · ${humanWhen(m.date, m.time)}` }))}/>
+            options={upcoming.map((m) => ({ value: m.id, label: `v ${otherSideOf(m) ?? sidesOf(m).away.full} · ${humanWhen(m.date, m.time)}` }))}/>
         </div>
       )}
       <p style={{ ...muted(), margin: "8px 0 0" }} data-testid="lifts-facilitates">
@@ -910,11 +911,11 @@ function DriverDay({ e, reload, nonce }) {
                 </div>
                 <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                   {e.state !== "done" && !s.boardedAt && !done && (
-                    <Btn data-testid={`lift-board-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "boarded" })}>In the car</Btn>
+                    <Btn variant="secondary" data-testid={`lift-board-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "boarded" })}>In the car</Btn>
                   )}
                   {e.departedAt && s.boardedAt && !s.handedOverAt && !done && (
                     <>
-                      <Btn data-testid={`lift-handover-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "handed_over" })}>Handed over</Btn>
+                      <Btn variant="secondary" data-testid={`lift-handover-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "handed_over" })}>Handed over</Btn>
                       <Btn variant="danger" data-testid={`lift-notcollected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "not_collected" })}>Not collected</Btn>
                     </>
                   )}
@@ -980,7 +981,7 @@ function FamilyDay({ e, reload, nonce }) {
             <div style={muted()} data-testid={`lift-day-marks-${s.seatId}`}>{marksWords(s) || (SEAT_WORDS[s.status] ?? s.status)}</div>
           </div>
           {s.mayReceive && e.leg === "back" && (e.departedAt || s.handedOverAt) && (
-            <Btn data-testid={`lift-collected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/receive`)}>
+            <Btn variant="secondary" data-testid={`lift-collected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/receive`)}>
               {s.self ? "I am home" : "Confirm collected"}
             </Btn>
           )}
@@ -1008,7 +1009,7 @@ export function LiftExpected({ match }) {
   if (!rows.length) return null;
   return (
     <Card sx={{ padding: "14px 16px", marginBottom: "16px" }} data-testid={`lift-expected-${match.id}`}>
-      <div style={label()}>Arriving by lift · v {match.awayTeam}</div>
+      <div style={label()}>Arriving by lift · v {otherSideOf(match) ?? sidesOf(match).away.full}</div>
       <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
         {rows.map((r) => (
           <div key={r.seatId} data-testid={`lift-expected-row-${r.seatId}`} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
@@ -1022,7 +1023,7 @@ export function LiftExpected({ match }) {
               {r.notLeft && <div style={{ ...muted(), color: textOn(D.rose) }} data-testid={`lift-notleft-${r.seatId}`}>Not left: the lift is late and not marked as leaving.</div>}
             </div>
             {!r.acknowledgedAt && !r.resolvedAt && (
-              <Btn data-testid={`lift-with-us-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>With us</Btn>
+              <Btn variant="secondary" data-testid={`lift-with-us-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>With us</Btn>
             )}
             {said.at === r.seatId && said.text && <div role="alert" style={alert()}>{said.text}</div>}
           </div>
@@ -1166,7 +1167,7 @@ export function MyLiftLine() {
           <div style={body()} data-testid={`my-lift-${r.seatId}`}>
             Lift {r.leg === "out" ? "there" : "home"} with {r.driverName} · {saDay(r.meetAt) === saDay(new Date()) ? "today" : saDay(r.meetAt)} {saClock(r.meetAt)} · {r.meetPlace}{r.vehicle ? ` · ${r.vehicle}` : ""}
           </div>
-          {r.mayReceive && <Btn data-testid={`my-lift-home-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>I am home</Btn>}
+          {r.mayReceive && <Btn variant="secondary" data-testid={`my-lift-home-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>I am home</Btn>}
           {said.at === r.seatId && said.text && <div role="alert" style={alert()}>{said.text}</div>}
         </div>
       ))}
