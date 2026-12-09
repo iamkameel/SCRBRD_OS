@@ -143,7 +143,7 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
       padding: `${T.space.md} 0`, borderTop: `1px solid ${T.line.subtle}` }}>
       <button type="button" className="pressBtn os-state" data-testid={`squad-open-${id}`} aria-expanded={open}
         aria-controls={open ? `squad-panel-${id}` : undefined}
-        onClick={onOpen} style={{ width: "100%", minHeight: "44px", display: "flex", alignItems: "flex-start", gap: T.space.sm,
+        onClick={onOpen} style={{ ...T.role.control, width: "100%", minHeight: "44px", display: "flex", alignItems: "flex-start", gap: T.space.sm,
           textAlign: "left", background: "transparent", border: 0, padding: `${T.space.xs} 0`, borderRadius: T.radius.md, cursor: "pointer", color: T.content.primary }}>
         <span style={{ flex: 1, minWidth: 0, display: "grid", gap: "2px", overflowWrap: "anywhere" }}>
           <span style={{ ...T.role.body, fontSize: "16px", fontWeight: 600, color: T.content.primary }}>{player.name}{cap}</span>

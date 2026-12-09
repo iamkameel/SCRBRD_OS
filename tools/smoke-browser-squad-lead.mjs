@@ -163,14 +163,23 @@ const OURS = ['[data-testid="squad-lead"]', '[data-testid="squad-rows"]', '[data
 
 try {
   // ── The fixture, invented, and some answers ──────────────────────
+  // A walk run before this one leaves its fixture behind: postponed, it is nobody's next fixture and holds no ground.
+  await q(`update match set status = 'postponed' where school_id = $1 and opponent = $2 and status = 'scheduled'`, [HIL, OPPONENT]);
   const [m] = await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status, ground_id)
     values ($1, '1XI', $2, now() + interval '20 hours', 'T20', 20, 'scheduled', $3) returning id`, [HIL, OPPONENT, GROUND]);
   const MATCH = m.id;
+  // The seed's 1XI is five boys, two of them injured: five more, invented, so the groups have something to hold.
+  const made = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, batting_style, bowling_arm, bowling_style, born)
+    select $1, '1XI', n.name, n.no, n.role, 'R', n.arm, n.style, current_date - interval '16 years'
+      from (values ('A Walkmore', 91, 'bowler', 'R', 'F'), ('B Walkley', 92, 'batter', null, null), ('C Walkden', 93, 'allrounder', 'L', 'M'),
+                   ('D Walkers', 94, 'keeper', null, null), ('E Walkton', 95, 'bowler', 'R', 'S')) as n(name, no, role, arm, style)
+     where not exists (select 1 from player x where x.school_id = $1 and x.full_name = n.name)
+    returning id`, [HIL]);
   const boys = await q(`select p.id, p.full_name from player p where p.school_id = $1 and p.team_code = '1XI'
     and not exists (select 1 from injury i where i.player_id = p.id and coalesce(i.phase <> 'cleared', i.restricted, false))
     order by p.full_name`, [HIL]);
   const coachTok = await tokenFor("coach@example.invalid");
-  ok("the seed has a 1XI to walk with (6 or more boys not injured)", boys.length >= 6 && !!coachTok, boys.length);
+  ok("the 1XI has boys to walk with (the seed's and five invented here)", boys.length >= 6 && !!coachTok, { boys: boys.length, made: made.length });
   const said = [[0, "available"], [1, "available"], [2, "unavailable"], [3, "doubtful"]];
   const codes = [];
   for (const [i, st] of said) codes.push(await declare(coachTok, MATCH, boys[i].id, st));
@@ -192,7 +201,8 @@ try {
   ok("the title is 'Squad'", /^Squad$/m.test(await c.page.locator('[data-testid="os-main"] h2').first().innerText().catch(() => "")));
 
   group("2 · The boys as rows, grouped, roles in words, an injured boy's status line");
-  const rows = await c.page.$$eval('[data-testid="squad-rows"] [data-testid^="squad-row-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").slice(10), group: e.getAttribute("data-group") })));
+  const rows = await c.page.$$eval('[data-testid="squad-rows"] [data-testid^="squad-row-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").slice(10), group: e.getAttribute("data-group"),
+    keys: e.querySelectorAll('[data-testid^="availability-set-"]').length })));
   const seq = rows.map((r) => ORDER.indexOf(r.group));
   ok(`the rows come not answered, asked again, out, doubtful, in (${rows.length} boys)`, rows.length >= 6 && seq.every((v, i) => v >= 0 && (i === 0 || v >= seq[i - 1])), rows.map((r) => r.group).join());
   ok("...the four answered where their answers put them", rows.find((r) => r.id === boys[0].id)?.group === "in" && rows.find((r) => r.id === boys[2].id)?.group === "out" && rows.find((r) => r.id === boys[3].id)?.group === "doubtful");
@@ -223,7 +233,7 @@ try {
   await tid(c.page, "squad-lead-action").click({ timeout: 4000 });
   await c.page.waitForTimeout(600);
   ok("'Chase' puts the focus on the boys who have not answered", await c.page.evaluate(() => document.activeElement?.id) === "squad-group-none");
-  const first = rows.find((r) => r.group === "none");
+  const first = rows.find((r) => r.group === "none" && r.keys === 3);
   const before = rows.map((r) => r.id).join();
   await tid(c.page, `availability-set-${first.id}-available`).click({ timeout: 4000 });
   await afterReads(c.page, 1800);
@@ -271,7 +281,7 @@ try {
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/squad-lead-1366-${theme}.png`, fullPage: false });
     ok(`${theme}: no page errors`, d.errors.length === 0, d.errors.slice(0, 3).join(" | "));
   }
-  await q(`delete from match where id = $1`, [MATCH]).catch(() => {});
+  await q(`update match set status = 'postponed' where id = $1`, [MATCH]).catch(() => {});
 } catch (e) {
   fail++;
   console.log("  ✗ the walk stopped:", e?.stack || e);

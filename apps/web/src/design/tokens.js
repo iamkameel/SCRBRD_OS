@@ -921,8 +921,8 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 
 /* A section whose body drew nothing draws no heading either (Squad's Lifts,
    redesign slice 20): a heading over nothing would promise a block that is
-   not there. */
-.os-sec:has(> .os-sec-body:empty){display:none}
+   not there. Important, as a section sets its own display inline. */
+.os-sec:has(> .os-sec-body:empty){display:none!important}
 /* Squad (redesign slice 20): one column on a phone, the boys then Lifts and
    Colours; from 1024px the boys keep the wide column and the side's other
    business sits beside them. DOM order stays the reading order. */
