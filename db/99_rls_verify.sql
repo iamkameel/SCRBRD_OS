@@ -59771,7 +59771,10 @@ $m130$;
   -- file makes are named for their sections from ordinary words. Labels:
   --   (scan)   no word in any of them names a boy
   --   (cover)  not vacuous: the writers of that shape the sections above
-  --            reach each wrote one (the titles below)
+  --            reach each wrote one (the titles below). Not among them:
+  --            notification_retract(), whose withdrawal of a notice of this
+  --            shape keeps its recipient and its subject and quotes only its
+  --            title, so it names a boy only where its notice already did
   --   (teeth)  a notice of that shape naming a seed boy is caught
   -- Writers of that shape (9 Dec 2026), all with fixed words, school, team
   -- or fixture labels and dates: account_set_active, guardian_link_revoke,
@@ -59797,7 +59800,7 @@ $m130$;
                         'A safeguarding concern has been raised', 'The DSO has shared something with you',
                         'The school has answered your request', 'Results to confirm%', '% is decided. Confirm the result.',
                         'Late ball set aside%', 'Second account set aside%', 'Query cleared%', 'Umpire''s confirmation lapsed%',
-                        'A seat was withdrawn', 'A notice was withdrawn']) w
+                        'A seat was withdrawn']) w
      WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(j->'titles') x WHERE x LIKE w);
     PERFORM _assert(t IS NULL, format('§165 (cover): no notice titled like %s was scanned; the titles were %s', t, j->'titles'));
     PERFORM _assert((j->>'scanned')::int >= 50, format('§165 (cover): only %s notices scanned', j->>'scanned'));
