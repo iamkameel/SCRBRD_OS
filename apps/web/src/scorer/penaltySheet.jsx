@@ -410,8 +410,9 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
                 onClick={() => pick(val)} className="pressBtn os-state"
                 style={{ ...choice(side === val), minHeight: "64px", flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: "2px" }}>
                 <span style={{ fontSize: "16px", fontWeight: 600 }}>{what}</span>
+                {/* A side's full name wraps rather than ends in an ellipsis: which side gets the five matters. */}
                 <span style={{ fontSize: "15px", fontWeight: 500, color: T.content.secondary, maxWidth: "100%",
-                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+                  overflowWrap: "anywhere", textAlign: "left" }}>{name}</span>
               </button>
             ))}
           </div>
