@@ -135,7 +135,8 @@ ok("56px tall, floating clear of the edges", /height:56px/.test(dock) && /left:8
 ok("above the safe-area inset at the bottom", /bottom:calc\(8px \+ env\(safe-area-inset-bottom\)\)/.test(dock));
 ok("hidden at a desk, where the sidebar stays; shown at the phone's width", /display:none/.test(dock) && /@media\(max-width:880px\)\{[^@]*\.os-dock\{display:flex\}/.test(GLOBAL_CSS));
 const slot = rule(".os-dock-slot");
-ok("every slot at least 44px wide and tall", /min-width:44px/.test(slot) && /min-height:44px/.test(slot), slot);
+ok("every slot at least 44px wide and tall: 44px high, and never narrower than its 40px icon and 2px either side, nor its word",
+   /min-width:max-content/.test(slot) && /padding:4px 2px 3px/.test(slot) && /min-width:40px/.test(rule(".os-dock-icon")) && /min-height:44px/.test(slot), slot);
 ok("...inside a 56px dock with 4px padding: 46px of slot height", /padding:4px/.test(dock) && /box-sizing:border-box/.test(dock));
 ok("the word is 12px", /font-size:12px/.test(rule(".os-dock-word")));
 ok("the lit slot is marked by more than colour: a filled ground, a heavier word and the bar", /background:/.test(rule('.os-dock-slot[aria-current="page"]'))

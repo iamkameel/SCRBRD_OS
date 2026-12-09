@@ -152,9 +152,10 @@ try {
     await d.ctx.close();
     const dm = await open(390);
     await signIn(dm.page, "sarah@example.invalid");
-    await tap(dm.page, "mnav-more", 800);
-    const drawer = await dm.page.$$eval('[data-testid^="drawer-"]', (els) => els.map((e) => e.getAttribute("data-testid")).filter((t) => !/group/.test(t ?? ""))).catch(() => []);
-    ok("...on her phone the five homes' first four on the bar, and More holds School with the family's two", drawer.includes("drawer-staff") && drawer.includes("drawer-children") && drawer.includes("drawer-family"), drawer.join());
+    // The dock holds five (slice 31, lib/dock.js): the family's Family leaves first (her Home opens it), then Logistics
+    // (a match's Transport chip, and the sidebar at a desk). No More.
+    ok("...on her phone the dock: Today · Matches · Team · School · Home, and no More",
+       (await words(dm.page, true)).join(" · ") === "Today · Matches · Team · School · Home" && await tid(dm.page, "mnav-more").count() === 0, (await words(dm.page, true)).join(" · "));
     await dm.ctx.close();
     const p = await open();
     await signIn(p.page, "platform@example.invalid");

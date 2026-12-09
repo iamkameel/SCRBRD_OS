@@ -1895,7 +1895,6 @@ async function narrowStaffWalk(theme) {
     await measure(page, theme, "staffdash");
     // A coach's menu is his four homes, all on the bar, with no More (EXPERIENCE_PASS §1.2, Q1).
     ok(`${T_} @${W}: the coach's bar has no More`, await tid("mnav-more").count() === 0);
-    if (await tid("mnav-more").count()) await overlay("mnav-more", '[data-testid="drawer"]', "staffdrawer", "More");
     // The name's short sheet (DESIGN_DIRECTION §2.1): Settings, Sign out, and the demonstration's roles under them.
     await overlay("header-account", '[role="menu"]', "staffrolemenu", "the name's sheet");
     await overlay("topbar-search", '[role="dialog"][aria-label="Search"]', "staffsearch", "search");
@@ -1930,12 +1929,15 @@ async function narrowStaffWalk(theme) {
     await tid("role-option-directorofsport").click({ timeout: 4000 }).catch(() => {});
     await page.waitForTimeout(1200);
     ok(`${T_} @${W}: the director's bar is his five homes, and no More`, await tid("mnav-more").count() === 0 && await tid("mnav-staff").count() === 1);
-    // The superadmin's recovery key reaches six homes, so his phone keeps More: the drawer, by keyboard, measured.
+    // The superadmin's recovery key reaches six homes; his phone's dock is four (slice 31; STITCH_FULL_MAP §3.3):
+    // Team and Logistics are reached from a match and the desk's sidebar. No More, and no drawer.
     await tid("header-account").click({ timeout: 4000 }).catch(() => {});
     await tid("role-option-superadmin").click({ timeout: 4000 }).catch(() => {});
     await page.waitForTimeout(1200);
-    ok(`${T_} @${W}: the superadmin's bar keeps More for the sixth home`, await tid("mnav-more").count() === 1);
-    if (await tid("mnav-more").count()) await overlay("mnav-more", '[data-testid="drawer"]', "staffdrawer", "More");
+    const dockIds = await page.$$eval('[data-testid="mnav"] button', (els) => els.map((e) => e.getAttribute("data-testid")));
+    ok(`${T_} @${W}: the superadmin's dock is Today, Matches, School, Platform, and no More`,
+       dockIds.join() === "mnav-dashboard,mnav-matches,mnav-staff,mnav-platform" && await tid("mnav-more").count() === 0, dockIds.join());
+    await measure(page, theme, "staffdock");
     ok(`${T_} @${W}: no page errors`, errors.length === 0, errors.slice(0, 2).join(" | "));
   } catch (e) {
     ok(`the ${T_} @${W} staff shell walk threw: ${/** @type {any} */ (e).message?.slice(0, 120)}`, false);
@@ -1946,7 +1948,7 @@ async function narrowStaffWalk(theme) {
 
 /**
  * I32: prefers-reduced-motion, on the match-day screens at 320. With the device asking for less motion, nothing on the
- * staff Dashboard (the live dot, the board, the rotating line), the More drawer's slide, or the ground display's panels
+ * staff Dashboard (the live dot, the board, the rotating line), the dock, or the ground display's panels
  * may be running an animation longer than a cut (50ms). Falsified first, on the same screens without the preference:
  * the same probe must see the live dot pulsing, or it is counting nothing.
  */
@@ -1970,11 +1972,10 @@ async function motionWalk() {
       await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 }).catch(() => {});
       await page.waitForSelector('[data-testid="mnav"]', { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(1200);
-      await page.locator('[data-testid="mnav-more"]').click({ timeout: 4000 }).catch(() => {});
-      await page.waitForTimeout(150);
+      // The More drawer and its slide gave way to the dock (slice 31), whose one transition reduced motion cuts.
       const staff = await moving(page);
       if (!reduce) ok(`@${W}: the probe sees motion without the preference (${staff.length} running)`, staff.length > 0, staff.join(" · "));
-      else ok(`@${W}: with the preference, nothing on the Dashboard or the drawer runs longer than a cut`, staff.length === 0, staff.slice(0, 4).join(" · "));
+      else ok(`@${W}: with the preference, nothing on the Dashboard or the dock runs longer than a cut`, staff.length === 0, staff.slice(0, 4).join(" · "));
       await page.goto(`http://localhost:${PORT}/display/${DISPLAY_ID}`, { waitUntil: "networkidle" });
       await page.waitForSelector('[data-testid="display-panel"] section', { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(400);

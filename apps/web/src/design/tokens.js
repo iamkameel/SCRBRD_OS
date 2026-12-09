@@ -1049,18 +1049,20 @@ button{touch-action:manipulation}
 @keyframes sheetUp{from{transform:translateY(28px);opacity:.4}to{transform:none;opacity:1}}
 /* The dock (slice 31; STITCH_FULL_MAP §3.2; shell/Dock.jsx): the phone's homes in one floating bar, 56px tall, clear
    of the screen's edges and above the home indicator (the safe-area inset). Each slot an icon over a 12px word, 44px
-   at the least each way; the lit one is marked by a bar, a filled ground and a heavier word, not by colour alone. */
+   at the least each way (the icon's 40px and the slot's 2px either side); the slots share the width equally, and a
+   long word ("Competitions" at 320) takes what it needs from the others rather than being cut. The lit one is marked
+   by a bar, a filled ground and a heavier word, not by colour alone. */
 .os-dock{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:400;display:none;
   max-width:560px;margin:0 auto;height:56px;box-sizing:border-box;padding:4px;gap:2px;align-items:stretch;
   background:${T.glass.film};backdrop-filter:${T.glass.blur};-webkit-backdrop-filter:${T.glass.blur};
   border:1px solid ${T.line.strong};border-radius:${T.radius.xl};box-shadow:${T.elevation.lg}}
-.os-dock-slot{flex:1 1 0;min-width:44px;min-height:44px;position:relative;display:flex;flex-direction:column;
+.os-dock-slot{flex:1 1 0;min-width:max-content;min-height:44px;position:relative;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:2px;padding:4px 2px 3px;border:none;border-radius:${T.radius.lg};
   background:transparent;color:${T.content.secondary};cursor:pointer;-webkit-tap-highlight-color:transparent;
   transition:background-color ${T.motion.micro} ${T.motion.ease}}
 .os-dock-slot[aria-current="page"]{background:${T.surface.interactive};color:${T.content.primary}}
 .os-dock-mark{position:absolute;top:2px;left:50%;width:20px;height:3px;margin-left:-10px;border-radius:${T.radius.pill};background:transparent}
-.os-dock-icon{display:flex;font-size:18px;line-height:1}
+.os-dock-icon{display:flex;justify-content:center;min-width:40px;font-size:18px;line-height:1}
 .os-dock-word{font-family:${T.type.body};font-size:12px;font-weight:500;line-height:1.15;white-space:nowrap;letter-spacing:0}
 .os-dock-slot[aria-current="page"] .os-dock-word{font-weight:600}
 .os-exit-scorer{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:9999;
