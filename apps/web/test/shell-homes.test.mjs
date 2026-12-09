@@ -143,13 +143,16 @@ group("The day sheet (§3.10)");
   const line = { id: "m", date: null, opponent: "X", result: "Won by 23 runs", resultRead: true, ours: "142/6 (20 ov)", theirs: "119 all out", carded: true, correctedAt: null };
   const under = lastMatchWords({ line, boys: [boy({ runs: 12, balls: COMPARE_FLOOR - 1 })] }, true);
   ok("last match: the result and the totals", under.result === "Won by 23 runs" && under.totals === "142/6 (20 ov) v 119 all out");
-  ok("...the top score by name, with no strike rate under the floor", under.top === `Top score: A Batter, 12 (${COMPARE_FLOOR - 1} balls)`, under.top);
+  ok("...the top score by name, with no strike rate under the floor", under.top === `Top score: A Batter 12 off ${COMPARE_FLOOR - 1}`, under.top);
   const over = lastMatchWords({ line, boys: [boy({ runs: 45, balls: 30 })] }, true);
-  ok("...and with one from the floor up, through childRate", over.top === "Top score: A Batter, 45 (30 balls), strike rate 150.0", over.top);
+  ok("...and with one from the floor up, through childRate", over.top === "Top score: A Batter 45 off 30, strike rate 150.00", over.top);
   const book = lastMatchWords({ line, boys: [boy({ runs: 20, balls: null })] }, true);
-  ok("...a scorebook innings with no balls says so, and has no rate", book.top === "Top score: A Batter, 20 (balls not recorded)", book.top);
+  ok("...a scorebook innings with no balls says so, and has no rate", book.top === "Top score: A Batter 20, balls not recorded", book.top);
   const bowl = lastMatchWords({ line, boys: [boy({ innings: 0, wickets: 3, conceded: 21, ballsBowled: 24, bowled: 1 })] }, true);
-  ok("...the best bowling by name", bowl.best === "Best bowling: A Batter, 3 for 21 (4 ov)", bowl.best);
+  ok("...the best bowling by name", bowl.best === "Best bowling: A Batter 3 for 21 (4)", bowl.best);
+  // Slice 18: the coach's line says how his one innings ended, as "T Bekker 17 off 12, run out" does; a method, never a name.
+  const out = lastMatchWords({ line, boys: [boy({ runs: 17, balls: 12, status: "out", dismissal: "run out (Naidoo)" })] }, true);
+  ok("...the top score in the coach's voice, with how he was out and no other name", out.top === "Top score: A Batter 17 off 12, run out", out.top);
   const none = lastMatchWords({ line, boys: [boy({ runs: 45, balls: 30 })] }, false);
   ok("...and no boy is named where the gate does not let the reader count them", none.top === null && none.best === null && none.result === "Won by 23 runs");
 

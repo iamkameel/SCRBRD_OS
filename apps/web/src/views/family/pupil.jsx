@@ -40,7 +40,8 @@ import { honourWords, isSealed, isWithdrawn, provenanceOf, seasonOnce } from "..
 import { PersonalBests } from "./bests.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { RecordBoards } from "../records.jsx";
-import { basisWords, careerAverage, childRate } from "../../lib/compare.js";
+import { basisWords, childRate } from "../../lib/compare.js";
+import { figureStates, rateWords } from "../../lib/figureWords.js";
 import { AppointedCard, AppointedOnMatch } from "./scoring.jsx";
 import { DsoCard } from "./dso.jsx";
 import { EighteenCard, HealthConsentSection } from "../healthconsent.jsx";
@@ -280,11 +281,15 @@ function TabRow({ children }) {
   );
 }
 
-/** One rate on the board, or the count and the word in its place (Q12). */
-function RateFig({ k, r, testid }) {
+/**
+ * One rate on the board, or the count and the word in its place (Q12), from lib/figureWords.js rateWords (slice 18):
+ * to two places, and a "—" with its reason beside it, never a bare dash.
+ */
+function RateFig({ r, testid }) {
+  const quiet = { ...T.role.body, fontSize: "14px", color: T.board.dim };
   return (
     <span data-testid={testid} data-held={r.held ? "true" : "false"}>
-      {k} {r.held ? <span style={{ ...T.role.body, fontSize: "14px", color: T.board.dim }}>{r.text}</span> : r.text}
+      {r.label} {r.held ? <span style={quiet}>{r.text}</span> : r.text}{r.why && <span style={quiet}> ({r.why})</span>}
     </span>
   );
 }
@@ -309,9 +314,9 @@ function PassportBoard({ me, role, c, careerRead, onRetry }) {
         <div style={{ display: "flex", gap: T.space.lg, flexWrap: "wrap", ...T.role.figure.md, color: T.board.figure }}>
           {c ? (
             <>
-              <RateFig k="Average" r={careerAverage(c)} testid="passport-avg"/>
-              <RateFig k="Strike rate" r={childRate(c.sr, c.ballsFaced)} testid="passport-sr"/>
-              <RateFig k="Economy" r={childRate(c.econ, c.ballsBowled)} testid="passport-econ"/>
+              <RateFig r={rateWords("avg", c)} testid="passport-avg"/>
+              <RateFig r={rateWords("sr", c)} testid="passport-sr"/>
+              <RateFig r={rateWords("econ", c)} testid="passport-econ"/>
             </>
           ) : <><span>Average —</span><span>Strike rate —</span><span>Economy —</span></>}
         </div>
@@ -331,10 +336,14 @@ function SeasonTab({ me, role, career }) {
     <>
       {seasons.length ? seasons.map((s) => (
         <Card key={s.season ?? "?"} label={`Season ${s.season ?? ""}${s.currentSeason ? " · this season" : ""}`} testid="passport-season">
-          <p style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>
-            {s.innings} innings · {s.runs} runs · average {careerAverage(s).held ? `(${careerAverage(s).text})` : careerAverage(s).text}{careerAverage(s).held || /balls not recorded/.test(careerAverage(s).text) ? "" : ` · ${careerAverage(s).count}`}
-          </p>
-          {s.ballsBowled > 0 && <p style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>{s.wkts} wickets · economy {childRate(s.econ, s.ballsBowled).text}{childRate(s.econ, s.ballsBowled).held ? "" : ` · ${childRate(s.econ, s.ballsBowled).count}`}</p>}
+          {/* Slice 18: names spelled, each rate to two places with what it rests on, the floor's words under 30 balls. */}
+          {s.innings > 0 && (
+            <p data-testid="passport-season-bat" style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>
+              {s.runs} runs in {s.innings} innings · {rateWords("avg", s).words}
+            </p>
+          )}
+          {!(s.innings > 0) && !(s.ballsBowled > 0) && s.currentSeason && <Line quiet testid="passport-season-empty">{figureStates("self").none}</Line>}
+          {s.ballsBowled > 0 && <p data-testid="passport-season-bowl" style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>{s.wkts} wicket{s.wkts === 1 ? "" : "s"} · {rateWords("econ", s).words}</p>}
         </Card>
       )) : <NoneOr read={seasonsRead} what="your seasons" none="No seasons yet. Play a match and it shows here." onRetry={() => setNonce((n) => n + 1)} testid="passport-season-none"/>}
       {/* GA-I23 slice 2 (B2, B5): his own season, innings by innings, read
@@ -361,11 +370,12 @@ function CareerTab({ me, role, career, careerRead, onRetry }) {
         {career ? (
           <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: T.space.md }}>
             {[["Innings", career.innings], ["Runs", career.runs], ["Balls faced", childRate(null, career.ballsFaced).count],
-              ["Average", careerAverage(career)], ["Strike rate", childRate(career.sr, career.ballsFaced)],
+              ["Average", rateWords("avg", career)], ["Strike rate", rateWords("sr", career)],
               ["Wickets", career.wkts], ["Balls bowled", childRate(null, career.ballsBowled).count],
-              ["Economy", childRate(career.econ, career.ballsBowled)], ["Bowling average", childRate(career.bowlAvg, career.ballsBowled)]].map(([k, v]) => {
+              ["Economy", rateWords("econ", career)], ["Bowling average", rateWords("bowlAvg", career)]].map(([k, v]) => {
+              // Slice 18 (lib/figureWords.js rateWords): to two places, the floor's words under 30 balls, a "—" with its reason.
               const held = typeof v === "object" && v !== null && v.held;
-              const shown = typeof v === "object" && v !== null ? v.text : v;
+              const shown = typeof v === "object" && v !== null ? (v.why ? `${v.text} (${v.why})` : v.text) : v;
               return (
                 <div key={k}>
                   <dt style={{ ...T.role.label, color: T.content.secondary }}>{k}</dt>

@@ -13,11 +13,12 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { inningsStart, batters, bowler, ball, deriveInnings, BALL_TYPE } from "@scrbrd/scoring";
 import {
-  howOutWord, lineFor, fixturesOf, isTheirs, opponentOf, chooseChild, noticesFor, linkEndWords, longDate,
+  howOutWord, fixturesOf, isTheirs, opponentOf, chooseChild, noticesFor, linkEndWords, longDate,
   pendingWords, linkWords, doorTo, takeDoor, termsGated, forgetChild, recallChild, rememberChild,
   hasLeft, atSchool, closedCardWords, noChildAtSchoolWords, shortDate, endOf,
 } from "../src/lib/family.js";
 import { healthPromptKey } from "../src/lib/childKeys.js";
+import { matchLine } from "../src/lib/figureWords.js";
 import { TermsGate } from "../src/views/family/terms.jsx";
 import { asLink } from "../src/lib/live.js";
 import { todoOf, countWords } from "../src/lib/todo.js";
@@ -56,7 +57,8 @@ for (const [line, want] of [["c Bekker b Naidoo", "caught"], ["c & b Naidoo", "c
 ok("...and no dismissal line's names survive", !/Bekker|Naidoo|Whitfield/.test(
   ["c Bekker b Naidoo", "st Whitfield b Naidoo", "run out (Bekker)"].map(howOutWord).join(" ")));
 
-group("His line in a match, from the fold: his figures and nobody else's name");
+group("His line in a match, from the fold: his figures and nobody else's name (in his parent's voice, slice 18)");
+const lineFor = (innings, id) => matchLine(innings, id, { voice: "family" });
 {
   const squad = [{ id: "p-rohan", name: "R Pillay" }, { id: "p-two", name: "T Bekker" }, { id: "p-three", name: "S Naidoo" }];
   const opp = [{ id: "o-1", name: "Opp Bowler" }];
@@ -67,14 +69,14 @@ group("His line in a match, from the fold: his figures and nobody else's name");
     ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }),
   ].map((e, i) => ({ ...e, id: `e${i}` })));
   const line = lineFor([inn], "p-two");
-  ok("a batter who was out: runs off balls, and how", line === "8 off 4, bowled", line);
+  ok("a batter who was out: runs off balls, and how", line === "He made 8 off 4, bowled", line);
   ok("...and it names nobody", !/Pillay|Naidoo|Opp/.test(line ?? ""));
   ok("a player who neither batted nor bowled has no line", lineFor([inn], "p-three") === null);
   ok("no player, no line", lineFor([inn], null) === null);
   const bowled = { batsmen: [], bowlers: [{ id: "p-rohan", name: "R Pillay", runs: 18, balls: 24, wickets: 2 }] };
-  ok("a bowler: wickets for runs off overs", lineFor([bowled], "p-rohan") === "2 for 18 off 4");
+  ok("a bowler: wickets for runs in overs", lineFor([bowled], "p-rohan") === "He took 2 for 18 in 4 overs", lineFor([bowled], "p-rohan"));
   const notOut = { batsmen: [{ id: "p-rohan", name: "R Pillay", runs: 63, balls: 58, status: "not_out" }], bowlers: [] };
-  ok("not out says so", lineFor([notOut], "p-rohan") === "63 not out (58)", lineFor([notOut], "p-rohan"));
+  ok("not out says so", lineFor([notOut], "p-rohan") === "He made 63 off 58, not out", lineFor([notOut], "p-rohan"));
 }
 
 group("His side's fixtures, at either end of a shared one");

@@ -8,6 +8,7 @@
  * drawn at its weight (parts.jsx Card: lead, standard, quiet). A card a read
  * cannot fill is not drawn — there is no "—" tile.
  */
+import { useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { useNotifications } from "../../lib/notifications.js";
@@ -15,12 +16,15 @@ import { ReadState } from "../../ui/primitives.jsx";
 import { resultText, withOpponents } from "../../lib/matchCentre.js";
 import { humanDay, humanWhen } from "../../lib/format.js";
 import { injuredLine } from "../../lib/injury.js";
-import { fixturesOf, lineFor, noticesFor, opponentOf, endOf } from "../../lib/family.js";
+import { fixturesOf, noticesFor, opponentOf, endOf } from "../../lib/family.js";
 import { MatchCard } from "../../ui/matchCard.jsx";
 import { openWords } from "../../lib/matchCard.js";
 import { Action, AvailabilityBlock, BusLine, Card, Line, OpenRow, TeamSheetLine, WeatherLine } from "./parts.jsx";
-import { careerAverage } from "../../lib/compare.js";
+import { figureStates, matchLine, rateWords } from "../../lib/figureWords.js";
+import { clockWords } from "../../lib/corrections.js";
+import { readState } from "../../lib/readState.js";
 import { useFold } from "./useFold.js";
+import { useOfficialState } from "./useOfficialState.js";
 import { SealMark } from "../../ui/sealMark.jsx";
 import { familyMilestoneLine, familyName, honourWords, isFirst, isSealed, isWithdrawn, provenanceOf } from "../../lib/recognitionWords.js";
 
@@ -72,17 +76,13 @@ export function NextFixtureCard({ child, matches, role, self = false, onOpen, on
 }
 
 /**
- * His line while his side is live (§2.2): "You 34 (40)" at the crease, or what
- * he made once out; never another child's. Null with nothing of his yet.
- * @param {any[]} innings  @param {any} child  @param {boolean} self
+ * His line while his side is live (§2.2), in the reader's voice (redesign slice 18, lib/figureWords.js): "You
+ * made 34 off 40, not out" at the crease, or what he made once out; never another child's. Null with nothing of
+ * his yet.
+ * @param {{innings: any[], moved?: (number | null)[]}} fold  @param {any} child  @param {boolean} self
  */
-function liveLineOf(innings, child, self) {
-  const who = self ? "You" : (child.knownAs || child.name);
-  const inn = innings.at(-1) ?? null;
-  const him = inn?.batsmen?.find((b) => b.id === child.id && b.status !== "out" && b.status !== "retired") ?? null;
-  if (him && (him.balls > 0 || him.runs > 0 || inn?.striker === child.id || inn?.nonStriker === child.id)) return `${who} ${him.runs} (${him.balls})`;
-  const line = lineFor(innings, child.id);
-  return line ? `${who}: ${line}` : null;
+function liveLineOf(fold, child, self) {
+  return matchLine(fold.innings, child.id, { voice: self ? "self" : "family", moved: fold.moved, clock: clockWords });
 }
 
 /**
@@ -103,7 +103,7 @@ export function LiveCard({ child, matches, onFollow, now, self = false, under = 
       <MatchCard size="board" match={live} ownEnd={end} now={now} testid="family-board" statusTestid="live-card-status"
         fold={fold.innings.length ? { innings: fold.innings, result: fold.result } : null}
         loading={fold.loading && !fold.innings.length}
-        line={fold.innings.length ? liveLineOf(fold.innings, child, self) : "The match has started. The first ball is not in yet."} lineTestid="live-card-line"
+        line={fold.innings.length ? liveLineOf(fold, child, self) : "The match has started. The first ball is not in yet."} lineTestid="live-card-line"
         action={{ label: openWords(live, end), testid: "live-follow", onClick: () => onFollow(live) }}/>
       {under}
     </Card>
@@ -114,8 +114,11 @@ export function LiveCard({ child, matches, onFollow, now, self = false, under = 
 export function LastMatchCard({ child, matches, onOpen, now, self = false, weight = "quiet" }) {
   const last = fixturesOf(matches, child, now).played[0] ?? null;
   const fold = useFold(last);
+  // Q2 (slice 18): a figure from a result not yet official says "provisional" beside it. The server's answer.
+  const official = useOfficialState(last);
   if (!last) return null;
-  const line = lineFor(fold.innings, child.id);
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", moved: fold.moved,
+    provisional: official === "provisional", clock: clockWords });
   const result = resultText(last, fold.result, { innings: fold.innings });
   const end = endOf(last, child);
   return (
@@ -124,7 +127,7 @@ export function LastMatchCard({ child, matches, onOpen, now, self = false, weigh
         // The match card (slice 1): both sides with their scores, the result, and his line.
         <MatchCard size="card" match={last} ownEnd={end} now={now} statusTestid="last-match-result"
           fold={fold.innings.length ? { innings: fold.innings, result: fold.result } : null} resultSaid={result}
-          line={line ? (self ? `You: ${line}` : line) : !result && !fold.innings.length ? "No score was recorded for this match." : null}
+          line={line ? line : !result && !fold.innings.length ? "No score was recorded for this match." : null}
           lineTestid={line ? "last-match-line" : "last-match-none"} actionPrimary={weight === "lead"}
           action={{ label: openWords(last, end), testid: "last-match-open", onClick: () => onOpen(last) }}/>
       )}
@@ -144,7 +147,11 @@ export function LastMatchCard({ child, matches, onOpen, now, self = false, weigh
  * reads his own on the Passport's Honours tab.
  */
 export function SeasonCard({ child, role, self = false }) {
-  const { rows: seasons } = useLive("career_by_season", role);
+  // Try again bumps this nonce: the same read again (slice 18's "did not load" state).
+  const [nonce, setNonce] = useState(0);
+  const seasonsRead = useLive("career_by_season", role, nonce);
+  const seasons = seasonsRead.rows;
+  const said = figureStates(self ? "self" : "family");
   const { rows: read } = useLive("recognition", role, 0, { playerId: child.id });
   const { rows: matches } = useLive("matches", role);
   // The opponent from his own end of the fixture: the server's is the host's,
@@ -154,28 +161,37 @@ export function SeasonCard({ child, role, self = false }) {
   const miles = rec.filter((x) => x.family === "milestone");
   const m = miles[0] ?? null;
   const honours = self ? [] : rec.filter((x) => x.family === "honour");
-  if (!s && !m && !honours.length) return null;
-  // Q12: his average only from thirty balls faced; under that, the count and "a guide, not a figure".
-  const avg = s?.innings ? careerAverage(s) : null;
+  if (!s && !m && !honours.length) {
+    // A read that failed is not a boy with no figures (slice 18): it says so, with the way back.
+    if (readState(seasonsRead, { what: "his figures" }).state !== "failed") return null;
+    return (
+      <Card label="This season" testid="season-card" weight="quiet">
+        <Line quiet testid="season-failed">{said.failed}</Line>
+        <div><Action onClick={() => setNonce((n) => n + 1)} testid="season-again">Try again</Action></div>
+      </Card>
+    );
+  }
+  // Slice 18: names spelled, the rate to two places with what it rests on, and under thirty balls faced no average,
+  // only the count and "a guide, not a figure" (Q12; lib/figureWords.js rateWords).
   const bits = s ? [
     s.innings ? `${s.runs} runs in ${s.innings} innings` : null,
-    avg ? (avg.held ? `average (${avg.text})` : /balls not recorded/.test(avg.text) ? `average ${avg.text}` : s.avg != null ? `average ${avg.text} from ${avg.count}` : avg.count) : null,
+    s.innings ? rateWords("avg", s).words : null,
     s.ballsBowled ? `${s.wkts} wicket${s.wkts === 1 ? "" : "s"}` : null,
   ].filter(Boolean) : [];
-  const said = m && !self ? familyMilestoneLine(m, familyName(child), isFirst(miles, m)) : null;
+  const famLine = m && !self ? familyMilestoneLine(m, familyName(child), isFirst(miles, m)) : null;
   const notes = m && self ? provenanceOf(m) : [];
   return (
     <>
       {(s || m) && (
         <Card label={s?.season ? `This season · ${s.season}` : "This season"} testid="season-card" weight="quiet">
           {bits.length > 0 && <p data-testid="season-line" style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>{bits.join(" · ")}</p>}
-          {s && !bits.length && <Line quiet>{self ? "You have" : `${child.knownAs || child.name} has`} not batted or bowled this season yet. Your first match will show here.</Line>}
+          {s && !bits.length && <Line quiet testid="season-none">{said.none}</Line>}
           {m && (
             <Line testid="season-milestone">
               <SealMark sealed={isSealed(m)} testid="season-milestone-seal"/>{" "}
-              {said ? said.line : <>{m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDay(m.on)}` : ""}</>}
-              {(said?.note || notes.length > 0) && (
-                <span data-testid="season-milestone-note" style={{ color: T.content.secondary }}> · {said ? said.note : notes.join(" · ")}</span>
+              {famLine ? famLine.line : <>{m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDay(m.on)}` : ""}</>}
+              {(famLine?.note || notes.length > 0) && (
+                <span data-testid="season-milestone-note" style={{ color: T.content.secondary }}> · {famLine ? famLine.note : notes.join(" · ")}</span>
               )}
             </Line>
           )}

@@ -159,55 +159,9 @@ export function fixturesOf(matches, child, now) {
   };
 }
 
-/**
- * How a batter was out, as one word or two and NO NAME. The fold's dismissal
- * line ("c Bekker b Naidoo") names two other children, and a line on a
- * family's Home names none (§3.1): the method is the family's, the names are
- * the scorecard's (P4).
- */
-export function howOutWord(dismissal) {
-  const d = String(dismissal ?? "").trim().toLowerCase();
-  if (!d) return "out";
-  if (d.startsWith("retired hurt")) return "retired hurt";
-  if (d.startsWith("retired")) return "retired out";
-  if (d.startsWith("run out")) return "run out";
-  if (/^c(\s*&\s*|\s+and\s+)b\b/.test(d)) return "caught and bowled";
-  if (d.startsWith("c ") || d.startsWith("caught")) return "caught";
-  if (d.startsWith("lbw")) return "lbw";
-  if (d.startsWith("st ") || d.startsWith("stumped")) return "stumped";
-  if (d.startsWith("hit wicket")) return "hit wicket";
-  if (d.startsWith("b ") || d.startsWith("bowled")) return "bowled";
-  if (d.startsWith("obstruct")) return "obstructing the field";
-  if (d.startsWith("hit the ball twice") || d.startsWith("hit twice")) return "hit the ball twice";
-  if (d.startsWith("timed out")) return "timed out";
-  return "out";
-}
-
-const oversOf = (balls) => (balls % 6 === 0 ? String(balls / 6) : `${Math.floor(balls / 6)}.${balls % 6}`);
-
-/**
- * One player's line in one match, from the fold: "17 off 12, run out ·
- * 2 for 18 off 4". Null when he neither batted nor bowled. Words about him
- * only — no other name appears in it.
- */
-export function lineFor(innings, playerId) {
-  if (!playerId) return null;
-  const parts = [];
-  for (const inn of innings ?? []) {
-    const b = inn?.batsmen?.find((x) => x.id === playerId);
-    if (b && (b.balls > 0 || b.runs > 0 || b.status === "out" || b.status === "retired")) {
-      const off = b.balls != null ? ` off ${b.balls}` : "";
-      parts.push(b.status === "out" ? `${b.runs}${off}, ${howOutWord(b.dismissal)}`
-        : b.status === "retired" ? `${b.runs}${off}, ${howOutWord(b.dismissal ?? "retired hurt")}`
-        : `${b.runs} not out${off ? ` (${b.balls})` : ""}`);
-    }
-  }
-  for (const inn of innings ?? []) {
-    const w = inn?.bowlers?.find((x) => x.id === playerId);
-    if (w && w.balls > 0) parts.push(`${w.wickets} for ${w.runs} off ${oversOf(w.balls)}`);
-  }
-  return parts.length ? parts.join(" · ") : null;
-}
+// How a batter was out, and his line in a match, are the reader's-voice module's (redesign slice 18,
+// lib/figureWords.js matchLine); the method word is re-exported here for the screens that took it from here.
+export { howOutWord } from "./figureWords.js";
 
 /** The child the family app opens on: the one remembered on this device, else the nearest fixture's, else the first. */
 export function chooseChild(children, matches, remembered, now) {

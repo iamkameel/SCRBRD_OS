@@ -34,6 +34,7 @@
  */
 import { cockpitGate, ourInnings, oversOf, startMs } from "./cockpit.js";
 import { COMPARE_FLOOR, childRate, floorRate } from "./compare.js";
+import { battingFigure, battingLine, bowlingFigure } from "./figureWords.js";
 
 /** How many finished matches the card covers. */
 export const RECENT_LIMIT = 3;
@@ -121,7 +122,9 @@ export function placedInnings(match, end, innings, route) {
 
 /**
  * @typedef {{id: string, name: string, runs: number, balls: number | null, innings: number,
- *            wickets: number, ballsBowled: number | null, conceded: number, bowled: number}} Boy
+ *            wickets: number, ballsBowled: number | null, conceded: number, bowled: number,
+ *            status?: string | null, dismissal?: string | null}} Boy
+ *   status, dismissal: how his one innings ended, for the coach's line (slice 18); null once two are summed
  * @typedef {{id: string, date: string | null, opponent: string, result: string | null, resultRead: boolean,
  *            ours: string | null, theirs: string | null, carded: boolean, correctedAt: number | null}} Line
  */
@@ -150,6 +153,9 @@ export function matchSummary({ match, end, theirName, route, innings, correctedA
         // A scorebook innings may not have recorded balls (SUMMARY_NULLS): then the sum is unknown, never a smaller number.
         b.balls = b.balls == null || p.balls == null ? null : b.balls + p.balls;
         b.innings += 1;
+        // How his innings ended, said only of one innings (slice 18's coach line): two summed have no one ending.
+        b.status = b.innings === 1 ? (p.status ?? null) : null;
+        b.dismissal = b.innings === 1 ? (p.dismissal ?? null) : null;
       }
     } else {
       for (const p of inn.bowlers ?? []) {
@@ -187,7 +193,9 @@ export function leaders(perMatch) {
     for (const b of list) {
       const a = all.get(b.id);
       if (!a) { all.set(b.id, { ...b }); continue; }
-      a.runs += b.runs; a.innings += b.innings; a.wickets += b.wickets; a.conceded += b.conceded; a.bowled += b.bowled;
+      a.runs += b.runs; a.wickets += b.wickets; a.conceded += b.conceded; a.bowled += b.bowled;
+      if (b.innings > 0) { a.status = a.innings > 0 ? null : b.status; a.dismissal = a.innings > 0 ? null : b.dismissal; }
+      a.innings += b.innings;
       a.balls = a.balls == null || b.balls == null ? null : a.balls + b.balls;
       a.ballsBowled = a.ballsBowled == null || b.ballsBowled == null ? null : a.ballsBowled + b.ballsBowled;
     }
@@ -200,11 +208,11 @@ export function leaders(perMatch) {
   return { batting, bowling };
 }
 
-/** "42 (31 balls)" @param {Boy} b */
-export const battingWords = (b) => `${b.runs} (${b.balls == null ? "balls not recorded" : `${b.balls} ${b.balls === 1 ? "ball" : "balls"}`})`;
+/** "42 off 31": the coach's card's form (redesign slice 18, lib/figureWords.js). @param {Boy} b */
+export const battingWords = (b) => battingFigure(b.runs, b.balls);
 
-/** "3 for 41 (8 ov)" @param {Boy} b */
-export const bowlingWords = (b) => `${b.wickets} for ${b.conceded}${b.ballsBowled != null ? ` (${oversOf(b.ballsBowled)} ov)` : ""}`;
+/** "3 for 41 (8)": overs with no "ov" (slice 18). @param {Boy} b */
+export const bowlingWords = (b) => bowlingFigure(b.wickets, b.conceded, b.ballsBowled);
 
 /**
  * The card's insights: at most two, each a plain count over the matches the
@@ -225,9 +233,11 @@ export function insights(top, n) {
     if (level.length > 1) {
       out.push({ key: "bat", text: `Top scorers ${over}: ${level.map((b) => b.name).join(" and ")}, ${bat.runs} runs each.`, rate: "" });
     } else {
-      const balls = bat.balls == null ? "balls not recorded" : `${bat.balls} ${bat.balls === 1 ? "ball" : "balls"}`;
-      const sr = floorRate(bat.balls ? (100 * bat.runs) / bat.balls : null, bat.balls, 1);
-      out.push({ key: "bat", text: `Top scorer ${over}: ${bat.name}, ${bat.runs} runs from ${balls}.`,
+      // A scorebook's: "40 runs, balls not recorded", never "from balls not recorded" (slice 18).
+      const balls = bat.balls == null ? ", balls not recorded" : ` from ${bat.balls} ${bat.balls === 1 ? "ball" : "balls"}`;
+      // Rates to two places (slice 18).
+      const sr = floorRate(bat.balls ? (100 * bat.runs) / bat.balls : null, bat.balls, 2);
+      out.push({ key: "bat", text: `Top scorer ${over}: ${bat.name}, ${bat.runs} runs${balls}.`,
         rate: sr.held ? rateHeld(bat.balls, "strike rate") : `Strike rate ${sr.text}.` });
     }
   }
@@ -270,10 +280,12 @@ export function lastMatchWords(s, figures) {
   const bat = top.batting[0];
   let topWords = null;
   if (bat && bat.runs > 0) {
-    const sr = childRate(bat.balls ? ((100 * bat.runs) / bat.balls).toFixed(1) : null, bat.balls);
-    topWords = `Top score: ${bat.name}, ${battingWords(bat)}${sr.held ? "" : `, strike rate ${sr.text}`}`;
+    // Slice 18: the coach's line, "T Bekker 17 off 12, run out" (how he was out only of one innings), the rate to two places.
+    const sr = childRate(bat.balls ? ((100 * bat.runs) / bat.balls).toFixed(2) : null, bat.balls);
+    const line = bat.innings === 1 && bat.status ? battingLine(bat, "coach", bat.name) : `${bat.name} ${battingWords(bat)}`;
+    topWords = `Top score: ${line}${sr.held ? "" : `, strike rate ${sr.text}`}`;
   }
   const bowl = top.bowling[0];
-  const best = bowl ? `Best bowling: ${bowl.name}, ${bowlingWords(bowl)}` : null;
+  const best = bowl ? `Best bowling: ${bowl.name} ${bowlingWords(bowl)}` : null;
   return { result, totals, top: topWords, best };
 }

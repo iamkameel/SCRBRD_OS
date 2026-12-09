@@ -122,7 +122,7 @@ group("Across matches: sums, the order, ties, the thirty-ball floor");
   const top = leaders([one, one]);
   ok("summed over two matches: Whitfield 32 off 12, then Bekker 16 off 12", top.batting.map((b) => `${b.id}:${b.runs}/${b.balls}/${b.innings}`).join() === "whitfield:32/12/2,bekker:16/12/2", top.batting);
   ok("wickets: Naidoo 2 for 16", top.bowling.length === 1 && top.bowling[0].wickets === 2 && top.bowling[0].conceded === 16);
-  ok("the words: '32 (12 balls)', '2 for 16 (2 ov)'", battingWords(top.batting[0]) === "32 (12 balls)" && bowlingWords(top.bowling[0]) === "2 for 16 (2 ov)", [battingWords(top.batting[0]), bowlingWords(top.bowling[0])]);
+  ok("the words, in the coach's voice (slice 18): '32 off 12', '2 for 16 (2)'", battingWords(top.batting[0]) === "32 off 12" && bowlingWords(top.bowling[0]) === "2 for 16 (2)", [battingWords(top.batting[0]), bowlingWords(top.bowling[0])]);
   const said = insights(top, 2);
   ok("two insights at most, one each", said.length === 2 && said.map((s) => s.key).join() === "bat,bowl");
   ok("the top scorer, plainly counted", said[0].text === "Top scorer over the last 2 matches: WHITFIELD, 32 runs from 12 balls.", said[0].text);
@@ -130,13 +130,14 @@ group("Across matches: sums, the order, ties, the thirty-ball floor");
   ok("...and the economy too", /^No economy rate: 12 balls is fewer than the 30/.test(said[1].rate), said[1].rate);
   const many = leaders([[{ id: "a", name: "A", runs: 45, balls: 30, innings: 1, wickets: 3, ballsBowled: 36, conceded: 30, bowled: 1 }]]);
   const rated = insights(many, 1);
-  ok("at the floor the rate is drawn: 150.0, economy 5.00", rated[0].rate === "Strike rate 150.0." && rated[1].rate === "Economy 5.00 an over." && /last match:/.test(rated[0].text), rated);
+  ok("at the floor the rate is drawn, to two places: 150.00, economy 5.00", rated[0].rate === "Strike rate 150.00." && rated[1].rate === "Economy 5.00 an over." && /last match:/.test(rated[0].text), rated);
   const tie = leaders([[{ id: "a", name: "A", runs: 20, balls: 10, innings: 1, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 },
     { id: "b", name: "B", runs: 20, balls: 25, innings: 1, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 }]]);
   ok("a tie at the top is said as a tie, never broken for the sentence", insights(tie, 3)[0].text === "Top scorers over the last 3 matches: A and B, 20 runs each.", insights(tie, 3));
   ok("no wicket, no wicket insight; no run, no batting insight", insights(leaders([[]]), 3).length === 0);
   const unrec = leaders([[{ id: "a", name: "A", runs: 40, balls: null, innings: 1, wickets: 0, ballsBowled: null, conceded: 0, bowled: 0 }]]);
-  ok("balls not recorded (a scorebook innings): no rate, and it says so", insights(unrec, 1)[0].rate === "No strike rate: the balls were not recorded." && battingWords(unrec.batting[0]) === "40 (balls not recorded)", insights(unrec, 1));
+  ok("balls not recorded (a scorebook innings): no rate, and it says so", insights(unrec, 1)[0].rate === "No strike rate: the balls were not recorded." && battingWords(unrec.batting[0]) === "40, balls not recorded"
+     && insights(unrec, 1)[0].text === "Top scorer over the last match: A, 40 runs, balls not recorded.", insights(unrec, 1));
   ok("totals: all out reads as such", totalWords({ runs: 98, wickets: 10, balls: 100 }) === "98 all out (16.4 ov)");
 }
 
