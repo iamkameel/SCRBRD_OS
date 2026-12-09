@@ -133,7 +133,7 @@
 -- authenticated or service_role (db/157). No BEGIN or COMMIT: paste as one
 -- transaction. Needs db/180 (player_leave(), whose link dates the after-step
 -- re-dates) and db/176, db/173, db/172, db/169, db/109, db/62. Does not
--- depend on db/187. Its proof is db/99 §167.
+-- depend on db/187. Its proof is db/99 §168.
 
 
 -- ── 0a · Ten seconds for a lock, or nothing (db/168's pattern) ──────

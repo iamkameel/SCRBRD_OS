@@ -3732,7 +3732,8 @@ file does not depend on it.
   answers `followups`; `GET /api/schools/:id/date-of-birth/followups`;
   `POST /api/date-of-birth/followups/:item/reopen` and `…/settle`.
 
-Its proof is db/99 §167 (after main's §163 to §166, db/187's and db/189's).
+Its proof is db/99 §168 (after main's §163 to §166, db/187's and db/189's,
+and §167, db/191's).
 The walks are `smoke-dob-gaps` and `smoke-browser-import`.
 
 Read-only counts to run first (nothing moves at the paste; these say how
@@ -3767,7 +3768,7 @@ To paste:
   (db/173's, db/176's, db/169's, or this file's), `IF NOT EXISTS` and
   `CREATE OR REPLACE` throughout, nothing shipped dropped.
 
-Not pasted yet. Hash: `sha256 18fc5632…`.
+Not pasted yet. Hash: `sha256 4e58a8e6…`.
 <!-- ── end db/188 ── -->
 
 <!-- ── db/190: re-dating a boy, slice 3 ── -->
@@ -3835,7 +3836,8 @@ does not depend on it.
   `GET /api/date-of-birth/corrected[?player=]`, `GET /api/matches/:id/taken-off`;
   the officials read gains `signin_closed`.
 
-Its proof is db/99 §168 (after main's §163 to §166, db/187's and db/189's).
+Its proof is db/99 §169 (after main's §163 to §166, db/187's and db/189's,
+and §167, db/191's).
 The walks are `smoke-dob-gaps` and `smoke-browser-redating`.
 
 Read-only counts to run first (nothing is written at the paste):
@@ -3866,7 +3868,7 @@ To paste:
   md5 (db/188's and db/08's, or this file's), `IF NOT EXISTS` and
   `CREATE OR REPLACE` throughout, nothing shipped dropped.
 
-Not pasted yet. Hash: `sha256 408f5e8b…`.
+Not pasted yet. Hash: `sha256 f5612e7a…`.
 <!-- ── end db/190 ── -->
 
 <!-- ── db/187: what a family's link reaches after the child has left ── -->
@@ -3939,7 +3941,7 @@ Not pasted yet. Hash: `sha256 161a127c…`.
 decisions of 9 Dec 2026. db/188 is the re-dating branch's, and nothing in
 189 depends on it. If 189 lands first, production applies 187 then 189,
 and 188 is pasted after it. Whichever of the two merges second renumbers
-its db/99 sections (188's branch renumbered its own to §167 and §168).
+its db/99 sections (188's branch renumbered its own to §168 and §169; §167 is db/191's).
 
 - **Who settles a finished match's check book** ("Yes, stop him").
   `check_book_umpire_is()` (db/183) re-emitted, md5-guarded: the list fixed
