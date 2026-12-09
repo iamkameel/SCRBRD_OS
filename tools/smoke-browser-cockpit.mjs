@@ -802,7 +802,16 @@ try {
       ok(`...nothing under 12px (${fs.small.length}), nothing tapped under 44px (${fs.tiny.length})`, fs.small.length === 0 && fs.tiny.length === 0, [...fs.small, ...fs.tiny].slice(0, 4).join(" · "));
       ok("...no horizontal scroll", await sq.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       ok("...no page errors", sq.errors.length === 0, sq.errors.join(" | "));
-      if (SHOTS) await sq.page.screenshot({ path: `${SHOTS}/squad-${viewport.width}.png`, fullPage: viewport.width > 500 });
+      if (SHOTS) {
+        await tid(sq.page, `squad-card-${want[0]?.id}`).first().scrollIntoViewIfNeeded().catch(() => {});
+        await sq.page.screenshot({ path: `${SHOTS}/squad-${viewport.width}.png` });
+        // The same chips on the coach's fixture and in the picker, at this width.
+        await openMatch(sq.page, DAY); await coachTab(sq.page);
+        await tid(sq.page, "coach-week").first().screenshot({ path: `${SHOTS}/coach-week-${viewport.width}.png` }).catch(() => {});
+        await tid(sq.page, "pick-side-open").click({ timeout: 4000 }).catch(() => {});
+        await sq.page.waitForFunction(() => document.querySelector('[data-testid^="pick-load-"]'), null, { timeout: 8000 }).catch(() => {});
+        await sq.page.screenshot({ path: `${SHOTS}/picker-${viewport.width}.png` });
+      }
       await sq.ctx.close();
     }
     for (const [who, email] of [["the team manager", "manager.cockpit@example.invalid"], ["a pupil", "pillay@example.invalid"], ["a parent", "parent@example.invalid"]]) {
@@ -1279,6 +1288,7 @@ try {
     const fl = await open({ viewport: PHONE, scheme: "dark", reduced: true });
     await signIn(fl.page, "coach@example.invalid");
     await openMatch(fl.page, DAY); await coachTab(fl.page);
+    if (SHOTS) await tid(fl.page, "coach-week").first().screenshot({ path: `${SHOTS}/coach-week-390-floodlit.png` }).catch(() => {});
     const f4 = await floors(fl.page);
     ok(`floodlit, phone: nothing under 12px (${f4.small.length}), nothing tapped under 44px (${f4.tiny.length})`, f4.small.length === 0 && f4.tiny.length === 0, [...f4.small, ...f4.tiny].slice(0, 4).join(" · "));
     await openDrawer(fl.page);
