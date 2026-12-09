@@ -143,14 +143,17 @@ function SquadView({ role, onOpenTeam = null }) {
   // assignment covers this side and grants the load read; nobody else asks.
   const loadSchool = team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
   const loadOn = signedIn() && mayReadLoad(profile()?.assignments, loadSchool, team);
-  const sideLoad = useSideLoad(loadSchool, team, loadOn);
   const online = useOnline();
   // A restricted boy's status line in place of his chip, from the side's next
   // fixture's readiness, read under the cockpit's own gate for that fixture.
   const upcoming = useUpcoming(role, team);
   const nextFixture = loadOn ? upcoming.find((m)=>cockpitGate(profile()?.assignments, m)?.school===loadSchool) ?? null : null;
   const nextGate = nextFixture ? cockpitGate(profile()?.assignments, nextFixture) : null;
-  const sideReady = useSideReadiness(nextFixture?.id ?? null, !!nextGate?.panels.side && nextGate.end==="home");
+  // Chips are possible only at a home fixture whose readiness this reader's grant reaches: only then are
+  // the readiness and the week's load asked for (review, 9 Dec: an away week asks for neither).
+  const chipsPossible = loadOn && !!nextGate?.panels.side && nextGate.end==="home";
+  const sideReady = useSideReadiness(nextFixture?.id ?? null, chipsPossible);
+  const sideLoad = useSideLoad(loadSchool, team, chipsPossible);
   // Kameel, 9 Dec ("Hide the chips"): no chip until the readiness has answered; an away week, or a read
   // this reader's grant does not reach or that failed, draws none, and one quiet line instead.
   const loadView = loadOn ? squadLoadView({ nextEnd: nextGate?.end ?? null, mayAsk: !!nextGate?.panels.side, readiness: sideReady.rows, done: sideReady.done }) : "none";
@@ -316,7 +319,7 @@ function SquadView({ role, onOpenTeam = null }) {
                 border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",fontFamily:D.body,fontSize:"14px",fontWeight:600,color:D.textPrimary}}>Try again</button>
             </div>
           )}
-          {loadView==="coach-tab"&&sideLoad.rows?.some((w)=>w.pace===true)&&<p data-testid="squad-load-elsewhere" style={{margin:"12px 0 0",fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>{SQUAD_LOAD_ELSEWHERE}</p>}
+          {loadView==="coach-tab"&&<p data-testid="squad-load-elsewhere" style={{margin:"12px 0 0",fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>{SQUAD_LOAD_ELSEWHERE}</p>}
           {anyChip&&<div style={{marginTop:"12px",display:"grid",gap:"4px"}}>
             <LoadSentence testid="squad-load-sentence"/>
             {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}

@@ -129,7 +129,13 @@ export function endCovered(a, match) {
  *
  * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
  * @param {any} match  the Match Centre's fixture row
- * @returns {{end: "home" | "away", role: string, school: string, team: string | null, teamCode: string | null, panels: Panels} | null}
+ * `sideCoach` says whether ANY of the person's assignments is on this side's
+ * own team and grants the load read (sideCoachOf below): the S2c card's
+ * readers, the side's coaches, whichever assignment won the panels (review,
+ * 9 Dec: a coach who also holds a school-scoped superadmin assignment is
+ * still his side's coach).
+ *
+ * @returns {{end: "home" | "away", role: string, school: string, team: string | null, teamCode: string | null, panels: Panels, sideCoach: boolean} | null}
  */
 export function cockpitGate(assignments, match) {
   if (!match?.id) return null;
@@ -146,11 +152,28 @@ export function cockpitGate(assignments, match) {
     const n = Object.values(panels).filter(Boolean).length;
     if (n > bestN) {
       bestN = n;
-      best = { end, role: a.role, school: a.school, team: a.team ?? null,
-               teamCode: (end === "home" ? match.homeTeam : match.awayTeamCode) ?? null, panels };
+      const teamCode = (end === "home" ? match.homeTeam : match.awayTeamCode) ?? null;
+      const school = end === "home" ? match.schoolId : match.awaySchoolId;
+      best = { end, role: a.role, school: a.school, team: a.team ?? null, teamCode, panels,
+               sideCoach: sideCoachOf(assignments, school, teamCode) };
     }
   }
   return best;
+}
+
+/**
+ * Is one of the person's assignments a coach's of this side: on its own team
+ * (never school-wide), naming nobody, not a single fixture's, and granting
+ * player.workload.read? By scope and capability, never by title (ADR 0001):
+ * over roles.mjs, the coach and the assistant coach. One assignment answers,
+ * never a union of two.
+ * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
+ * @param {string | null | undefined} school  @param {string | null | undefined} teamCode
+ */
+export function sideCoachOf(assignments, school, teamCode) {
+  if (!school || !teamCode) return false;
+  return (assignments ?? []).some((a) => !!a?.role && !SUBJECT_SCOPED_ROLES.includes(a.role) && !((a.subjects?.length ?? 0) > 0) && !a.fixture
+    && a.school === school && a.team != null && a.team === teamCode && roleGrants(a.role, "player.workload.read"));
 }
 
 // ── The fixture's clock ────────────────────────────────

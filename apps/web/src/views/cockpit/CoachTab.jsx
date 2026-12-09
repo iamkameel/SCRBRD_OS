@@ -10,7 +10,7 @@ import { bandLine, bandOfTeam, bowlerRows, matchupTypes, matchupWords, notYetBow
 import {
   busOf, limitWords, liftCounts, ourInnings, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, stateOf, weatherWords, weekRows,
 } from "../../lib/cockpit.js";
-import { dayLimitOf, limitChips, loadChipOf, restrictedWords } from "../../lib/loadChip.js";
+import { dayLimitOf, limitChips, loadChipOf, restrictedWords, weekCount } from "../../lib/loadChip.js";
 import { clockWords } from "../../lib/corrections.js";
 import { useOnline } from "../../lib/useOnline.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
@@ -309,7 +309,10 @@ function TheWeek({ reads, sheet, gate, onRetry }) {
                 <span>{r.name}</span>
                 {restricted
                   ? <span data-testid={`coach-week-status-${r.id}`} style={{ ...body(), fontSize: "14px", fontWeight: 600 }}>{restrictedWords(a.returnDate ?? null, (d) => humanDay(d))}</span>
-                  : <LoadChip chip={loadChipOf(r)} testid={`coach-week-chip-${r.id}`}/>}
+                  : loadChipOf(r)
+                    ? <LoadChip chip={loadChipOf(r)} testid={`coach-week-chip-${r.id}`}/>
+                    // No word the database gives: his count alone, no chip (review, 9 Dec).
+                    : <span data-testid={`coach-week-count-${r.id}`} style={fig()}>{weekCount(r.overs)}</span>}
                 {limitWords(r) && <span style={{ ...quiet(), flexBasis: "100%" }}>{limitWords(r)}{r.clause ? ` · ${r.clause}` : ""}</span>}
               </li>
             );

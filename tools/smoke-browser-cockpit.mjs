@@ -827,6 +827,8 @@ try {
       try {
         const aw = await open({ viewport: PHONE });
         await signIn(aw.page, "coach@example.invalid");
+        await afterReads(aw.page, 1500);
+        aw.asked.length = 0;                       // the Home's own reads are not Squad's
         await go(aw.page, "squad");
         await tid(aw.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
         await tid(aw.page, "squad-load-elsewhere").waitFor({ timeout: 8000 }).catch(() => {});
@@ -836,6 +838,7 @@ try {
         const bekkerCard = await inner(aw.page, `squad-card-${BEKKER}`);
         ok("...T Bekker, restricted, is never shown with a load word", bekkerCard !== "" && !/no load|rested|too little to say|light|steady|rising|spike/i.test(bekkerCard), bekkerCard);
         ok("...and no decided sentence (there is no list of chips)", !(await text(aw.page)).includes(LOAD_SENTENCE));
+        ok("...and Squad asked for neither the week's load nor a readiness (review, 9 Dec)", !aw.asked.some((r) => /^(workload|readiness)\b/.test(r)), aw.asked.filter((r) => /^(workload|readiness)\b/.test(r)).join());
         if (SHOTS) { await tid(aw.page, "squad-load-elsewhere").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
         await aw.ctx.close();
       } finally {

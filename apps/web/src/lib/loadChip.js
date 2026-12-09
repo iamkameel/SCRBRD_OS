@@ -54,6 +54,12 @@ export const LOAD_CHIP = Object.freeze({
 const overs = (/** @type {number} */ n) => `${n} over${n === 1 ? "" : "s"}`;
 
 /**
+ * The week's count alone, "14 overs this week": a bowler whose word is not one
+ * of the seven keeps his count, without a chip. @param {number | null | undefined} n
+ */
+export const weekCount = (n) => `${overs(Number.isInteger(n) && /** @type {number} */ (n) >= 0 ? /** @type {number} */ (n) : 0)} this week`;
+
+/**
  * The load chip for one boy's week: "Steady · 14 overs this week", with
  * "(estimate)" after the word when a band from training or a scorebook is
  * inside the figure. Null for a word that is not one of the seven.

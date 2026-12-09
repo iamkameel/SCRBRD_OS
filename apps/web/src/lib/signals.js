@@ -322,14 +322,16 @@ export function ruleS2c(c) {
 }
 
 /**
- * The side's coaches, by scope and capability, never by title (ADR 0001): the
- * cockpit's one assignment is on THIS side's team (not school-wide, not the
- * other end's) and grants player.workload.read. Over roles.mjs that is the
- * coach and the assistant coach; apps/web/test/signals.test.mjs derives it.
- * @param {{team?: string | null, teamCode?: string | null, panels: {load: boolean}} | null | undefined} gate
+ * The side's coaches, by scope and capability, never by title (ADR 0001):
+ * one of the reader's assignments, not only the one that won the cockpit's
+ * panels, is on THIS side's team (not school-wide, not the other end's) and
+ * grants player.workload.read (lib/cockpit.js sideCoachOf, set on the gate as
+ * `sideCoach`). Over roles.mjs that is the coach and the assistant coach;
+ * apps/web/test/signals.test.mjs derives it.
+ * @param {{sideCoach?: boolean} | null | undefined} gate
  */
 export function sideCoaches(gate) {
-  return !!gate?.panels?.load && gate.team != null && gate.team === gate.teamCode;
+  return gate?.sideCoach === true;
 }
 
 // ── S3 · A picked boy may not be available ─────────────

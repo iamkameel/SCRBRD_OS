@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
 import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -65,6 +65,13 @@ group("The count: its boundaries, and '(estimate)' a word");
     && loadChipOf({ word: "rested", overs: -2 })?.text === "Rested · 0 overs this week" && loadChipOf({ word: "rested", overs: 2.7 })?.text === "Rested · 0 overs this week");
   ok("'(estimate)' stays a word, after the word", loadChipOf({ word: "spike", overs: 9, estimate: true })?.text === "Spike (estimate) · 9 overs this week");
   ok("...and only when the figure is an estimate", !/estimate/.test(loadChipOf({ word: "spike", overs: 9, estimate: false })?.text ?? "x"));
+}
+
+group("A bowler with no word the database gives keeps his count, without a chip (review, 9 Dec)");
+{
+  ok("'14 overs this week', '1 over this week', '0 overs this week'", weekCount(14) === "14 overs this week" && weekCount(1) === "1 over this week" && weekCount(null) === "0 overs this week" && weekCount(-1) === "0 overs this week");
+  const tab = readFileSync(new URL("../src/views/cockpit/CoachTab.jsx", import.meta.url), "utf8");
+  ok("the Coach tab draws the count where loadChipOf() gives no chip", /: loadChipOf\(r\)\s*\? <LoadChip/.test(tab) && /coach-week-count-\$\{r\.id\}`\} style=\{fig\(\)\}>\{weekCount\(r\.overs\)\}/.test(tab));
 }
 
 group("From the workload row: a pace bowler's word, never the ratio behind it");
@@ -149,7 +156,7 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
   const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   const squad = strip(readFileSync(new URL("../src/views/SquadView.jsx", import.meta.url), "utf8"));
   ok("Squad reads readiness for the side's next fixture only under the cockpit's gate for it (side panel, home end)",
-     /readLive\("readiness", \{ matchId \}\)/.test(squad) && /useSideReadiness\(nextFixture\?\.id \?\? null, !!nextGate\?\.panels\.side && nextGate\.end==="home"\)/.test(squad)
+     /readLive\("readiness", \{ matchId \}\)/.test(squad) && /const chipsPossible = loadOn && !!nextGate\?\.panels\.side && nextGate\.end==="home";/.test(squad) && /useSideReadiness\(nextFixture\?\.id \?\? null, chipsPossible\)/.test(squad)
      && /status: nextGate\?\.panels\.status===true/.test(squad));
   // Kameel, 9 Dec ("Hide the chips"): an away week, or no answer, draws no chip and one quiet line.
   const v = (o) => squadLoadView({ nextEnd: "home", mayAsk: true, readiness: null, done: false, ...o });
@@ -161,6 +168,7 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
   ok("no next fixture: nothing", v({ nextEnd: null }) === "none");
   ok("the line is short and points to the Coach tab, with no load word in it", SQUAD_LOAD_ELSEWHERE === "The week's load is on the Coach tab."
      && !LOAD_WORDS.some((w) => SQUAD_LOAD_ELSEWHERE.toLowerCase().includes(w)));
+  ok("an away week asks for neither the readiness nor the week's load (review, 9 Dec): both wait on chipsPossible", /useSideLoad\(loadSchool, team, chipsPossible\)/.test(squad));
   ok("Squad draws chips only in the 'chips' view", /const marks = loadView==="chips" \? sideLoadMarks\(/.test(squad) && /loadView==="coach-tab"&&/.test(squad));
   ok("...and the fitness-badge stopgap is gone", !/p\.fitness!=="fit"/.test(squad) && !/chipFor/.test(squad));
 }
@@ -198,7 +206,7 @@ group("Each screen asks for the load only behind its gate");
   const squad = src("../src/views/SquadView.jsx");
   ok("Squad: the workload read is in one hook, asked only with a key, and the key only when mayReadLoad",
     (squad.match(/readLive\("workload"/g) ?? []).length === 1 && /if \(!key\) return undefined;/.test(squad)
-    && /const key = on && school && team/.test(squad) && /loadOn = signedIn\(\) && mayReadLoad\(/.test(squad) && /useSideLoad\(loadSchool, team, loadOn\)/.test(squad));
+    && /const key = on && school && team/.test(squad) && /loadOn = signedIn\(\) && mayReadLoad\(/.test(squad) && /useSideLoad\(loadSchool, team, chipsPossible\)/.test(squad));
   const tab = src("../src/views/cockpit/CoachTab.jsx");
   ok("the Coach tab: the week is drawn under panels.load, the limit chips under p.load", /panels\.load && <TheWeek/.test(tab) && /p\.load && inPlay \? \(bowlerDay/.test(tab));
   ok("never drawn on the pad, the public page or the ground display: none imports the chip",

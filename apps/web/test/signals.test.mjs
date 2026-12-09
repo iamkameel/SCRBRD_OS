@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { capWords } from "@scrbrd/scoring";
 import { ROLES, TEAM_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { entersAs, panelsOf, LOAD_SENTENCE } from "../src/lib/cockpit.js";
+import { cockpitGate, entersAs, panelsOf, sideCoachOf, LOAD_SENTENCE } from "../src/lib/cockpit.js";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT, OTHER_SIDE_IDS } from "../src/lib/cockpitNever.js";
 import { EXCEPTION_WORDS } from "../src/lib/liftWords.js";
 import {
@@ -29,7 +29,9 @@ const NOW = Date.parse("2026-10-02T12:00:00Z");              // Friday noon (SA 
 const SOON = { id: "m1", schoolId: HIL, homeTeam: "1XI", status: "upcoming", startsAt: "2026-10-03T07:00:00.000Z", date: "2026-10-03" };
 const FAR = { ...SOON, startsAt: "2026-10-09T07:00:00.000Z", date: "2026-10-09" };
 const DAYOF = { ...SOON, startsAt: "2026-10-02T17:00:00.000Z" };    // 19:00 SA the same day
-const gateOf = (role, o = {}) => ({ end: "home", school: HIL, teamCode: "1XI", panels: panelsOf(role), ...o });
+// `sideCoach` as cockpitGate sets it: is the role's own assignment (on `team`, or school-wide) a coach's of the fixture's side?
+const gateOf = (role, o = {}) => { const g = { end: "home", school: HIL, teamCode: "1XI", panels: panelsOf(role), ...o };
+  return { sideCoach: sideCoachOf([{ role, school: g.school, team: g.team ?? null }], g.school, g.teamCode), ...g }; };
 // A coach's and an assistant's assignment names his side (db/01: coach, assistantcoach and teammanager carry a team); the cockpit's gate says it as `team`.
 const COACH = gateOf("coach", { team: "1XI" }), ASSIST = gateOf("assistantcoach", { team: "1XI" }), MANAGER = gateOf("teammanager", { team: "1XI" }), PHYSIO = gateOf("medical", { teamCode: null });
 const base = (o = {}) => ({ now: NOW, match: SOON, gate: COACH, squad: [], readiness: null, workload: null, spells: null, trips: null, lifts: null, liftExceptions: null,
@@ -148,6 +150,21 @@ group("S2c · A bowler one over from the directive's day, across every match (ph
   ok("the fitness coach no longer does", panelsOf("fitness").load && run([day()], [f()], FITNESS).length === 0);
   ok("the team manager never did (no load read)", run([day()], [f()], MANAGER).length === 0);
   ok("an assignment on another side's team never does", run([day()], [f()], gateOf("coach", { team: "U15A" })).length === 0);
+  // Review, 9 Dec: the side's coach who also holds a school-scoped superadmin assignment. cockpitGate takes
+  // the superadmin's (more panels), and he is still his side's coach: S2c asks every assignment, as mayReadLoad does.
+  {
+    const FX = { id: "m1", schoolId: HIL, homeTeam: "1XI", awaySchoolId: "wes", awayTeamCode: "1XI", status: "live", startsAt: "2026-10-02T07:00:00Z" };
+    const both = cockpitGate([{ role: "coach", school: HIL, team: "1XI" }, { role: "superadmin", school: HIL, team: null }], FX);
+    ok("a coach who is also a school's superadmin: the gate is the superadmin's, and he is still the side's coach",
+       both?.role === "superadmin" && both.sideCoach === true && run([day()], [f()], both).length === 1, both);
+    const sa = cockpitGate([{ role: "superadmin", school: HIL, team: null }], FX);
+    ok("...the superadmin alone is not", sa?.role === "superadmin" && sa.sideCoach === false && run([day()], [f()], sa).length === 0, sa);
+    ok("...nor a coach of another side beside a school-wide physio", cockpitGate([{ role: "coach", school: HIL, team: "U15A" }, { role: "medical", school: HIL, team: null }], FX)?.sideCoach === false);
+    ok("...nor a coach assignment for one fixture only, or one naming a person",
+       !sideCoachOf([{ role: "coach", school: HIL, team: "1XI", fixture: "m9" }], HIL, "1XI") && !sideCoachOf([{ role: "coach", school: HIL, team: "1XI", subjects: ["p1"] }], HIL, "1XI"));
+    const awayGate = cockpitGate([{ role: "coach", school: "wes", team: "1XI" }], FX);
+    ok("...the away side's coach is his own side's coach", awayGate?.end === "away" && awayGate.sideCoach === true);
+  }
   const coaches = ROLES.filter((r) => sideCoaches(gateOf(r, { team: TEAM_SCOPED_ROLES.includes(r) ? "1XI" : null })));
   ok(`derived over roles.mjs: the side's coaches are the team-scoped roles granting the load read (${coaches.join(", ")})`,
      coaches.join() === "coach,assistantcoach" && coaches.join() === ROLES.filter((r) => TEAM_SCOPED_ROLES.includes(r) && roleGrants(r, "player.workload.read")).join(), coaches);
@@ -504,7 +521,7 @@ group("Away visibility (AV3): the other side's boy, as the reads return him afte
   const THEIRS = "w9";
   const theirSpell = { bowlerId: THEIRS, name: "W Visitor", innings: 1, spellNo: 1, overs: 7, maxSpell: null, maxDay: null, ageBand: null, pace: null };
   const ourSpell = { bowlerId: "b1", name: "T Cele", innings: 0, spellNo: 1, overs: 5, maxSpell: 6, ageBand: "U15", pace: true };
-  const away = { end: "away", school: "wes", team: "1XI", teamCode: "1XI", panels: panelsOf("coach") };
+  const away = { end: "away", school: "wes", team: "1XI", teamCode: "1XI", panels: panelsOf("coach"), sideCoach: true };
   const fielding = [{ inn: { bowler: "b1", bowlers: [{ id: "b1", name: "T Cele", balls: 30 }] }, i: 0, inPlay: true }];
   const ctx = base({
     gate: away, match: { ...DAYOF, status: "live" }, squad: sheet(11, { side: "away" }), spells: [theirSpell, ourSpell], fielding,
