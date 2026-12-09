@@ -346,7 +346,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             // Focus goes back to the card that opened it, not to the top of the page.
             requestAnimationFrame(()=>document.querySelector(`[data-testid="match-card-${id}"] .os-card-action`)?.focus()); };
           return (
-            <Inspector match={fresh} role={role} competitions={COMPETITIONS} weather={WEATHER[fresh.id] ?? null} nonce={matchesNonce}
+            <Inspector match={fresh} role={role} competitions={COMPETITIONS} weather={WEATHER[selMatch.id] ?? null} nonce={matchesNonce}
               scores={scoresHere(fresh)} decided={decidedOn(fresh, fold)}
               onOpen={()=>openFixture(fresh)} onScore={()=>onOpenScorer&&onOpenScorer(fresh)} onArrange={()=>setScheduleOpen(true)}
               onClose={close}>
