@@ -21,7 +21,13 @@
 --    withdrawal and, as K2 decided, moves nothing: the linked assignment of
 --    a withdrawn duty still counts while its dates and no suspension say
 --    otherwise. Revoked while the duty stands, it has ended, and counts
---    for nothing. A match whose fixed umpires all fail decides
+--    for nothing. KNOWN AND LEFT (no schema change now): the duty records
+--    no withdrawal time, so a linked assignment revoked while the duty
+--    stood and the duty withdrawn later reads as a withdrawal, and he
+--    decides again; db/99 §164 (revoked, then withdrawn) holds today's
+--    answer so a change to it is seen. A suspension is never read this
+--    way: an open duty_suspension stops him whatever else happened.
+--    A match whose fixed umpires all fail decides
 --    nothing until the platform reassigns it (check_book_umpire_reassign(),
 --    db/183); its approver does not take it over, because the match is
 --    still one with an umpire (check_book_umpired(), unchanged).
@@ -32,13 +38,17 @@
 -- 2. A RETIREMENT'S REASON REACHES THE BOY'S OWN FAMILY, AND HIM ("Yes, his
 --    own match"). db/118 keeps a retirement's reason (and a bowler change's)
 --    for a reader who holds fixture.read at the school of the boy it is
---    about. A reader with a live guardian or self link to that boy now keeps
---    it too (db/116's reader_linked_to(), the test db/187's
+--    about. For a retirement (its batter) and a Law 41 suspension (its
+--    bowler), a reader with a live guardian or self link to that boy now
+--    keeps it too (db/116's reader_linked_to(), the test db/187's
 --    my_child_left_on() asks), whatever school the boy is at now: the
 --    matches he played read for his family as they did
---    (DEPARTED_FAMILY.md §2). Nobody else gains it: the link is to the boy
---    the reason is about, never to another boy in the match. A
---    platform-wide caller still reads none (db/118).
+--    (DEPARTED_FAMILY.md §2). Not a bowler change mid-over: its player is
+--    the boy coming on, and the reason is about the one who went off, so a
+--    link to the boy coming on would hand his family a team-mate's reason.
+--    Nobody else gains it: the link is to the boy the reason is about,
+--    never to another boy in the match. A platform-wide caller still reads
+--    none (db/118).
 --
 -- WHAT IT DOES NOT CHANGE: any table, column, policy or capability;
 -- check_book_umpired(), check_book_decider(), the finish trigger and the
@@ -65,7 +75,7 @@ DECLARE
   -- each function: the md5 of the body it replaces, and of its own
   want CONSTANT jsonb := '{
     "check_book_umpire_is(uuid,uuid)":                     ["1711319740253331a3472891f256bd8b", "0d93ff9a5f2bfe09d9d620b038a6f731"],
-    "ball_event_payload_seen(uuid,text,text,uuid,jsonb)":  ["f9912547de386ca93e02ecf69a3cb531", "11a0be3c94f6bec013279b5b898fb7f9"]
+    "ball_event_payload_seen(uuid,text,text,uuid,jsonb)":  ["f9912547de386ca93e02ecf69a3cb531", "8ed1415fd136b314c175ca6c69d5f799"]
   }';
 BEGIN
   IF to_regclass('check_book_umpire') IS NULL OR to_regprocedure('match_umpire_is(uuid,uuid)') IS NULL
@@ -137,7 +147,8 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
  * credential (db/50) answers for its own match only. `p_bowler` is the row's
  * bowler_id; a bowler the pad knows only by a typed name is in the payload.
  * db/189: a live guardian or self link to the boy the reason is about keeps
- * it too, wherever he is at school now.
+ * it too, wherever he is at school now; not for a bowler change, whose
+ * player is the boy coming on.
  */
 CREATE OR REPLACE FUNCTION ball_event_payload_seen(p_match uuid, p_kind text, p_ball_type text, p_bowler uuid, p_payload jsonb)
 RETURNS jsonb AS $$
@@ -155,7 +166,9 @@ RETURNS jsonb AS $$
                                                 ELSE coalesce(p_bowler::text, p_payload->>'bowler') END)
                     AND (app_can('fixture.read', p.school_id, '*'::text,
                                  '00000000-0000-0000-0000-000000000000'::uuid, p_match)
-                         OR reader_linked_to(p.id))) THEN p_payload   -- db/189
+                         -- db/189: not a bowler change, whose player is the
+                         -- boy coming on, not the one the reason is about.
+                         OR (p_kind <> 'bowler' AND reader_linked_to(p.id)))) THEN p_payload
     WHEN p_kind = 'retire' THEN jsonb_set(p_payload, '{reason}', to_jsonb('not out'::text))
     -- A bowler change or a suspension: that it happened (and a suspension's
     -- scope), never why.

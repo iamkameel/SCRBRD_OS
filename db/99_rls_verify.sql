@@ -23558,7 +23558,18 @@ BEGIN
   SELECT m, HIL, 0, NULL, (ids->>'away')::uuid, 'v189-away', 'check:v189-away:q-' || g,
          '{"payload":{"kind":"ball","type":"run","value":0},"innings":0}', md5('v189-q-' || g), 'check'
     FROM generate_series(1, 3) g;
-  RETURN ids;
+  -- A second friendly, finished the same way, whose one umpire's duty is
+  -- not linked: his authority is a school-wide official assignment.
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '1XI', WES, '1XI', 'x', v_t0, 'cricket', 'T20', 1, 'live') RETURNING id INTO m;
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v189.ump3@example.invalid', 'V189 Ump3', 'official') RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (u, 'official', HIL) RETURNING id INTO a;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (m, HIL, 'umpire', 'V189 Ump3', u);
+  PERFORM _v114_innings(m, 0::smallint, 'HIL', 'WES', ARRAY[1, 0, 0, 0, 0, 0], NULL, (ids->>'pen')::uuid, true);
+  PERFORM _v114_innings(m, 1::smallint, 'WES', 'HIL', ARRAY[0, 0, 0, 0, 0, 0], 2, (ids->>'pen')::uuid, true);
+  INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (m, HIL, (ids->>'away')::uuid, 'away', 'v189-away');
+  UPDATE match SET status = 'complete' WHERE id = m;
+  RETURN ids || jsonb_build_object('M2', m, 'ump3', u, 'ump3_a', a);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- The fixed list and the umpire's official assignment, as the owner reads them.
@@ -23569,6 +23580,10 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- linked assignment keeps its dates: revoking is how it ends, db/34).
 CREATE OR REPLACE FUNCTION _v189_assignment_ends(p_assignment uuid) RETURNS void AS $$
   UPDATE role_assignment SET active = false WHERE id = p_assignment AND active
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A school-wide (unlinked) assignment's last day: valid_until today.
+CREATE OR REPLACE FUNCTION _v189_valid_until_today(p_assignment uuid) RETURNS void AS $$
+  UPDATE role_assignment SET valid_until = sa_today() WHERE id = p_assignment
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Withdrawn by the school (K2).
 CREATE OR REPLACE FUNCTION _v189_withdraw(p_duty uuid) RETURNS void AS $$
@@ -23592,18 +23607,29 @@ $$ LANGUAGE sql STABLE;
 
 -- §165: the public news scan's name test (db/118's news_public_hits()),
 -- asked of a notice's title and body instead of a post's. Made here from
--- the scan's own definition, with its one source line changed (news_post to
--- notification) and refused unless that line is there exactly once, so the
--- guard follows the scan wherever it goes.
+-- the scan's own definition with two of its lines changed, each refused
+-- unless it is there exactly once, so the guard follows the scan's test
+-- wherever it goes: its source (news_post to notification), and its boys.
+-- The scan reads the boys of the post's school and of every school it
+-- played in the last twelve months; here, every boy the seed (and any walk
+-- run on this database) wrote, at any school. The boys this file makes,
+-- inside its one transaction, are named for their sections from ordinary
+-- words (Verify, Match, Scorer, Westville), which every fixed sentence
+-- would "name"; the seed's are real-shaped.
 CREATE OR REPLACE FUNCTION _v189_notice_hits_install() RETURNS void AS $$
-DECLARE d text; was text := E'FROM news_post n WHERE n.id = p_post'; n int;
+DECLARE
+  d text;
+  was1 text := E'FROM news_post n WHERE n.id = p_post';
+  was2 text := E'FROM player p\n      JOIN schools sc ON sc.school_id = p.school_id';
 BEGIN
   d := pg_get_functiondef('news_public_hits(uuid)'::regprocedure);
-  n := (length(d) - length(replace(d, was, ''))) / length(was);
-  IF n <> 1 OR position('CREATE OR REPLACE FUNCTION public.news_public_hits(p_post uuid)' IN d) <> 1 THEN
-    RAISE EXCEPTION '§165: news_public_hits() is no longer the scan this guard was written against (% source lines)', n;
+  IF (length(d) - length(replace(d, was1, ''))) / length(was1) <> 1
+     OR (length(d) - length(replace(d, was2, ''))) / length(was2) <> 1
+     OR position('CREATE OR REPLACE FUNCTION public.news_public_hits(p_post uuid)' IN d) <> 1 THEN
+    RAISE EXCEPTION '§165: news_public_hits() is no longer the scan this guard was written against';
   END IF;
-  d := replace(replace(d, was, 'FROM notification n WHERE n.id = p_post'),
+  d := replace(replace(replace(d, was1, 'FROM notification n WHERE n.id = p_post'),
+               was2, 'FROM (SELECT * FROM player x WHERE x.created_at < now()) p'),
                'FUNCTION public.news_public_hits(', 'FUNCTION public._v189_notice_hits(');
   EXECUTE d;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -23628,14 +23654,6 @@ BEGIN
                          WHERE z.recipient_id IS NOT NULL AND z.subject_person_id IS NULL
                          GROUP BY z.school_id, z.kind, z.title, z.body) n
                   CROSS JOIN LATERAL _v189_notice_hits(n.id) h
-                  JOIN player p ON p.id = h.player_id
-                 WHERE true
-                   -- The boys the seed (and any walk run on this
-                   -- database) wrote: real-shaped names. The boys this file
-                   -- makes, inside its one transaction, are named for their
-                   -- sections from ordinary words (Verify, Match, Scorer,
-                   -- Westville), which every fixed sentence would "name".
-                   AND p.created_at < now()
                  GROUP BY n.kind, n.title, h.word) y));
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -23666,7 +23684,8 @@ BEGIN
 END $$ LANGUAGE plpgsql;
 -- Two retirements in the match he played (fp of §163's stage), after its
 -- first ball: his, hurt, and his team-mate's, hurt; and a bowler change
--- for him, injured. The owner's.
+-- mid-over that brings him on (the event names the boy coming on; the
+-- reason, injured, is the bowler's he replaced). The owner's.
 CREATE OR REPLACE FUNCTION _v189_retirements(p_tag text, p_match uuid, p_boy uuid, p_mate uuid, p_by uuid) RETURNS void AS $$
   SELECT _insert_past_the_door(jsonb_build_array(
     jsonb_build_object('match_id', p_match, 'seq', 2, 'epoch', 1, 'innings', 0, 'scorer_user_id', p_by, 'device_id', 'verify-189',
@@ -59692,6 +59711,10 @@ $m130$;
   --               decides again
   --   (ended)     his official assignment revoked, his duty standing: he
   --               decides nothing
+  --   (revoked, then withdrawn) the duty withdrawn after that: today he
+  --               decides again (db/189's header: known and left)
+  --   (school-wide) an unlinked duty on a school-wide assignment: he
+  --               decides in its dates, not past its last day
   --   (reassign)  the platform's door (K2) hands it to the second umpire,
   --               who decides the rest
   -- Hand-break (9 Dec 2026, db/183's body put back): (suspended) red, he
@@ -59749,6 +59772,28 @@ $m130$;
     PERFORM _as(UMP);
     t := _v189_umpire_reads(M);
     PERFORM _assert(t = 'f/0/0', format('§164 (ended): his official assignment ended, the umpire reads %s', t));
+    -- (revoked, then withdrawn) Today's answer, known and left (db/189's
+    -- header): the duty keeps no withdrawal time, so a duty withdrawn after
+    -- its assignment was revoked reads as a withdrawal (K2) and he decides
+    -- again. Rolled back.
+    BEGIN
+      PERFORM set_config('app.user_id', '', true);
+      PERFORM _v189_withdraw((y->>'ump_duty')::uuid);
+      PERFORM _as(UMP);
+      RAISE EXCEPTION USING ERRCODE = 'XV189', MESSAGE = _v189_umpire_reads(M);
+    EXCEPTION WHEN SQLSTATE 'XV189' THEN t := SQLERRM;
+    END;
+    PERFORM _assert(t = 't/3/1', format('§164 (revoked, then withdrawn): today the umpire reads %s (decides again)', t));
+    -- (school-wide) An unlinked duty on a school-wide official assignment:
+    -- he decides while it is in its dates, and not past its last day.
+    PERFORM _as((y->>'ump3')::uuid);
+    t := check_book_decider((y->>'M2')::uuid, 'check')::text;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v189_valid_until_today((y->>'ump3_a')::uuid);
+    PERFORM _as((y->>'ump3')::uuid);
+    t := t || '/' || check_book_decider((y->>'M2')::uuid, 'check')::text;
+    PERFORM _assert(_v189_fixed((y->>'M2')::uuid) = (y->>'ump3') || '/finish' AND t = 'true/false',
+      format('§164 (school-wide): fixed %s; in its dates, then past its last day, he decides %s', _v189_fixed((y->>'M2')::uuid), t));
     -- (reassign) K2's door: the platform hands it to the second umpire.
     PERFORM _as((y->>'plat')::uuid);
     SELECT * INTO r FROM check_book_umpire_reassign(M, 'umpire', (y->>'ump2')::uuid, 'V189: the umpire may not act; to the other umpire');
@@ -59772,9 +59817,13 @@ $m130$;
   -- subject_person_id, which puts it behind the terms gate and the reach.
   -- Every notice of that shape the seed and the sections above wrote is put
   -- through the public news scan's own name test (news_public_hits(),
-  -- db/118, made into _v189_notice_hits() from its definition), against the
-  -- boys the seed (and any walk run on this database) wrote: the boys this
-  -- file makes are named for their sections from ordinary words. Labels:
+  -- db/118, made into _v189_notice_hits() from its definition). Its boys
+  -- are widened: not the notice's school and its last twelve months'
+  -- opponents, as the scan reads a post, but every boy the seed (and any
+  -- walk run on this database) wrote, at any school. The boys this file
+  -- makes are named for their sections from ordinary words, so they are
+  -- not among them: the guard covers the writers this file exercises,
+  -- read against the seed's names. Labels:
   --   (scan)   no word in any of them names a boy
   --   (cover)  not vacuous: the writers of that shape the sections above
   --            reach each wrote one (the titles below). Not among them:
@@ -59830,14 +59879,19 @@ $m130$;
   --   (mate)     his team-mate retired hurt in the same match: his mother,
   --              who has no link to that boy and is no longer at the
   --              school, reads "not out"
-  --   (bowler)   a bowler change for him, injured: his mother reads why
+  --   (bowler)   he came on mid-over for a team-mate who went off injured
+  --              (the event's player is the boy coming on): his mother reads
+  --              no reason
+  --   (pending)  a guardian whose link to him is pending reads "not out"
   --   (ended)    her link to him ended: she reads "not out" again
   --   (others)   another school's office and a platform-wide reader read
   --              "not out"; a retirement that is a dismissal keeps its word
   --   (body)     both functions are db/189's bodies
   -- Hand-break (9 Dec 2026): the link test widened to any signed-in reader
-  -- → (mate) red; taken out → §163 (reason) red.
+  -- → (mate) red; taken out → §163 (reason) red; asked of a bowler change
+  -- too (OR reader_linked_to(p.id), its first draft) → (bowler) red.
   DECLARE
+    WES uuid := '22222222-2222-2222-2222-222222222222';
     z jsonb; b uuid; g uuid; fp uuid; pay jsonb; t text; v uuid;
   BEGIN
     z := current_setting('scrbrd_verify.v189', true)::jsonb;
@@ -59847,11 +59901,21 @@ $m130$;
     -- (mate)
     t := _v189_reason('verify:189:school:retire-mate', g);
     PERFORM _assert(t = 'not out', format('§166 (mate): his mother reads his team-mate''s retirement as %s', t));
-    -- (bowler)
+    -- (bowler) He came on to finish an over a team-mate could not: the
+    -- event's player is the boy coming on, the reason is the other's.
     PERFORM _as(g);
-    SELECT ball_event_payload_seen(e.match_id, e.kind, e.ball_type, e.bowler_id, e.payload)->>'reason' INTO t
+    SELECT CASE WHEN ball_event_payload_seen(e.match_id, e.kind, e.ball_type, e.bowler_id, e.payload) ? 'reason'
+                THEN 'read: ' || (ball_event_payload_seen(e.match_id, e.kind, e.ball_type, e.bowler_id, e.payload)->>'reason')
+                ELSE 'none' END INTO t
       FROM ball_event e WHERE e.idempotency_key = 'verify:189:school:bowler-him';
-    PERFORM _assert(t = 'injury', format('§166 (bowler): his mother reads why he was taken off as %s', t));
+    PERFORM _assert(t = 'none', format('§166 (bowler): his mother reads why the bowler he replaced went off (%s)', t));
+    -- (pending) A guardian whose link to him is not yet verified reads nothing.
+    PERFORM set_config('app.user_id', '', true);
+    v := _v180_person('v189.pending', 'spectator', WES, NULL);
+    PERFORM _v175_link(v, b, 'unverified');
+    PERFORM _as(v);
+    t := ball_event_payload_seen(fp, 'retire', NULL, NULL, pay)->>'reason';
+    PERFORM _assert(t = 'not out', format('§166 (pending): a guardian whose link is pending reads %s', t));
     -- (others)
     PERFORM _as((z->>'wes')::uuid);
     t := ball_event_payload_seen(fp, 'retire', NULL, NULL, pay)->>'reason';
@@ -59878,7 +59942,7 @@ $m130$;
     PERFORM _assert((SELECT string_agg(md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')), ',' ORDER BY p.proname)
                        FROM pg_proc p WHERE p.oid IN ('ball_event_payload_seen(uuid,text,text,uuid,jsonb)'::regprocedure,
                                                       'check_book_umpire_is(uuid,uuid)'::regprocedure))
-                    = '11a0be3c94f6bec013279b5b898fb7f9,0d93ff9a5f2bfe09d9d620b038a6f731',
+                    = '8ed1415fd136b314c175ca6c69d5f799,0d93ff9a5f2bfe09d9d620b038a6f731',
       '§166 (body): ball_event_payload_seen() or check_book_umpire_is() is not db/189''s');
   END;
   PERFORM set_config('app.user_id', '', true);
