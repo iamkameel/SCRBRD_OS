@@ -1316,7 +1316,8 @@ try {
 
   group("Stitch batch 1: a correction lands while the spectator reads — the stamp's N and the band follow it");
   {
-    // The U16A at its break: Hilton U16A 57/2 in five overs, so 58 to win from 5 overs at 11.60. Its last ball, a 1, is voided.
+    // The U16A at its break: Hilton U16A 57/2 in five overs, so 58 to win from 5 overs at 11.60. An approved amendment
+    // voids its one wide (over 3): a run less, no legal ball less, so the innings stays complete and the break stands.
     const s = await open({ viewport: PHONE, liveMs: 1000 });
     const P = s.page;
     ok("the spectator signs in", await signIn(P, /watcher@example\.invalid|Spectator/));
@@ -1327,16 +1328,17 @@ try {
     ok(`before: "Ball log #${h0} · replay verified"`, (await tid(P, "mc-log-stamp").innerText().catch(() => "")).trim() === `Ball log #${h0} · replay verified`);
     const before = [{ label: "Target", value: "58" }, { label: "Overs", value: "5" }, { label: "Required rate", value: "11.60" }];
     ok("...the band: Target 58 · Overs 5 · Required rate 11.60", JSON.stringify(await bandOf(P)) === JSON.stringify(before), JSON.stringify(await bandOf(P)));
-    const lastOne = fx.events[fx.brk].filter((e) => e.kind === "ball").at(-1);
-    ok("the U16A's last ball is a single", lastOne?.value === 1, JSON.stringify(lastOne));
-    await writeEvents(q, fx.brk, [{ ...voidEvent({ target: lastOne.id, reason: "scorer_undo" }), innings: 0, id: "mc-spectator-void", clientTs: Date.now() }], h0);
+    const wide = fx.events[fx.brk].filter((e) => e.kind === "ball" && e.type === BALL_TYPE.WIDE);
+    ok("the U16A's innings has one wide", wide.length === 1, JSON.stringify(wide));
+    await writeEvents(q, fx.brk, [{ ...voidEvent({ target: wide[0].id, reason: "amendment" }), amendment: "mc-spectator-1", innings: 0,
+      id: "amendment:mc-spectator-1", clientTs: Date.now() }], h0);
     const after = `Ball log #${h0 + 1} · replay verified`;
     ok(`after the void: "${after}", the server's fold agreeing with the replay`,
        await until(P, (w) => document.querySelector('[data-testid="mc-log-stamp"]')?.textContent === w, 15000, after),
        await tid(P, "mc-log-stamp").innerText().catch(() => ""));
     const corrected = [{ label: "Target", value: "57" }, { label: "Overs", value: "5" }, { label: "Required rate", value: "11.40" }];
     ok("...and the band with it: Target 57 · Overs 5 · Required rate 11.40", JSON.stringify(await bandOf(P)) === JSON.stringify(corrected), JSON.stringify(await bandOf(P)));
-    ok("...the scores' line says it was corrected", await tid(P, "mc-corrected").count() === 1);
+    ok("...the scores' line says it was corrected", await until(P, () => !!document.querySelector('[data-testid="mc-corrected"]'), 5000));
     ok("no console errors (the correction)", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
   }
