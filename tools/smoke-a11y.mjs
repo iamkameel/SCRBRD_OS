@@ -516,13 +516,14 @@ const filledButtons = (page, root = null) => page.evaluate((root) => {
   const BTN = "button, [role=button], a[href], input[type=submit], input[type=button]";
   const STATE = "[aria-pressed], [aria-checked], [aria-selected], [aria-current], [role=tab], [role=radio], [role=switch], [role=checkbox], [role=menuitem], [role=menuitemradio], [role=option]";
   const filled = (el) => {
-    if (el.closest("[aria-hidden=true]") || el.matches(STATE) || el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+    if (el.closest("[aria-hidden=true]") || el.matches(".skip-link") || el.matches(STATE) || el.disabled || el.getAttribute("aria-disabled") === "true") return false;
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none") return false;
     if (/gradient/.test(cs.backgroundImage)) return true;
     const c = parse(cs.backgroundColor);
     if (!c || c.a < 0.6) return false;
     if (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) >= 48) return true;
+    if (c.a < 0.9) return false;   // a tint over a picture is not an ink fill
     // An ink fill (the family screens' primary is the text colour itself): a solid that stands off what is behind it.
     const lin = (x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
     const lum = ({ r, g, b }) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
