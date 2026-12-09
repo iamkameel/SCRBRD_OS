@@ -17197,7 +17197,13 @@ BEGIN
     -- is; app_user_id() is read only to stamp who settled the item and for
     -- the own-child refusal. born_followups() reads no caller of its own.
     -- §164 (tap), (settle) and (readers) prove each.
-    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
+    -- db/190 adds one, reviewed here: born_corrected_on() returns one date and
+    -- nothing about any other child; it refuses the pad and anyone without an
+    -- account; it answers only his own account, or a guardian whose link to
+    -- him has been agreed (pupil_signin_my_link(), agreed); answering him
+    -- while his page is closed is Q10 by design (REDATING.md §5.2).
+    -- §166 (family) proves it.
+    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
          || 'colours_decide(uuid,text,text),colours_nominate(uuid,text,text),colours_nominations(),'
          -- db/174 (25 Nov): the family list's three join it. Each asks the office's own question
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
