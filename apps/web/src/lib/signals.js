@@ -25,6 +25,7 @@
  * Pure, so every rule is proved under plain node
  * (apps/web/test/signals.test.mjs): no DOM, no database, no clock.
  */
+import { dayChip, dayLimitOf } from "./loadChip.js";
 import { busOf, isMatchDay, isSoon, saTime, shortDate, LOAD_SENTENCE, weatherWords } from "./cockpit.js";
 import { EXCEPTION_WORDS } from "./liftWords.js";
 import { matchupLine, matchupTypes } from "./captain.js";
@@ -275,10 +276,21 @@ const NUMBER_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven",
  * innings the record of a day passed is bowling_breach's (P9). It says the
  * figure and its source and never a reason, a guideline, the other match's
  * name or "stop".
+ *
+ * ITS WORDS ARE THE LOAD CHIP'S (redesign slice 19; Kameel, 9 Dec: "Both
+ * now"): "1 over left today", "At his limit for today", "Past his limit · 13
+ * of 12", from lib/loadChip.js dayChip, so the card and the Coach tab's chip
+ * never say a boy's day two ways.
+ *
+ * ITS READERS ARE THE SIDE'S COACHES (DESIGN_DIRECTION_SLICES §4, Q9: "to
+ * that side's coach only"): sideCoaches() below, an assignment on this very
+ * side that grants the load read. A school-wide holder of the read (the
+ * director of sport, the physio, the fitness coach) keeps the Coach tab's
+ * chip, which is the same figure, and no longer gets the card.
  * @param {Ctx} c @returns {Card[]}
  */
 export function ruleS2c(c) {
-  if (!c.gate.panels.load || !c.bowlerDay) return [];
+  if (!sideCoaches(c.gate) || !c.bowlerDay) return [];
   const out = [];
   for (const { inn, i, inPlay } of c.fielding ?? []) {
     if (!inPlay) continue;
@@ -289,23 +301,37 @@ export function ruleS2c(c) {
       // Tightest wins (Kameel, 14 Oct, #141): the directive's day (a pace
       // bowler's only) against this fixture's competition figure for his band,
       // where its frozen conditions name one (for every bowler, as bandLine
-      // says it). The lower is the limit, and the card says whose it is.
-      const dir = d.pace === true && d.maxDay != null ? d.maxDay : null;
-      const doc = d.ageBand && typeof c.docDayFor === "function" ? c.docDayFor(d.ageBand) : null;
-      const max = dir == null ? doc : doc == null ? dir : Math.min(dir, doc);
-      if (max == null || !(d.oversToday >= max - 1)) continue;
-      const whose = doc != null && (dir == null || doc < dir) ? "competition" : "directive";
+      // says it). The lower is the limit, and the card says whose it is: one
+      // rule with the load chip's day (lib/loadChip.js dayLimitOf, slice 19).
+      const lim = dayLimitOf(d, c.docDayFor);
+      if (lim == null || !(d.oversToday >= lim.max - 1)) continue;
+      const { max, whose } = lim;
+      const words = dayChip({ overs: d.oversToday, max });
+      if (!words) continue;
       const who = inn?.bowlers?.find((/** @type {any} */ b) => b.id === d.playerId)?.name ?? d.name;
       const matches = d.matchesToday > 1 ? `, ${NUMBER_WORDS[d.matchesToday] ?? d.matchesToday} matches` : "";
-      const line = d.oversToday >= max
-        ? `${who} · ${d.oversToday} of ${max} today`
-        : `${who} · ${d.oversToday} of ${max} today${matches} (${d.ageBand ? `${d.ageBand} ` : ""}${whose})`;
+      const line = words.state !== "under"
+        ? `${who} · ${words.text}`
+        : `${who} · ${words.text}${matches} (${d.ageBand ? `${d.ageBand} ` : ""}${whose})`;
       out.push(card("S2c", `S2c:${i}:${d.playerId}`, `S2c:${i}:${d.playerId}:${d.oversToday}:${max}`, [line], d.oversToday, { dismissable: false,
         figures: [fig("overs today", d.oversToday, per(d.oversToday, "over")), fig("the day's limit", max, per(max, "over")), fig("whose limit", whose),
           fig("matches today", d.matchesToday ?? 1), d.ageBand ? fig("age band", d.ageBand) : null], params: { innings: i, playerId: d.playerId } }));
     }
   }
   return out;
+}
+
+/**
+ * The side's coaches, by scope and capability, never by title (ADR 0001):
+ * one of the reader's assignments, not only the one that won the cockpit's
+ * panels, is on THIS side's team (not school-wide, not the other end's) and
+ * grants player.workload.read (lib/cockpit.js sideCoachOf, set on the gate as
+ * `sideCoach`). Over roles.mjs that is the coach and the assistant coach;
+ * apps/web/test/signals.test.mjs derives it.
+ * @param {{sideCoach?: boolean} | null | undefined} gate
+ */
+export function sideCoaches(gate) {
+  return gate?.sideCoach === true;
 }
 
 // ── S3 · A picked boy may not be available ─────────────

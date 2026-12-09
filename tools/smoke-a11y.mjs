@@ -1074,7 +1074,7 @@ async function cockpitWalk(theme) {
     await page.keyboard.press("Enter");
     await page.waitForSelector('[data-testid="signal-S2c"]', { timeout: 4000 }).catch(() => {});
     ok("the live tab's drawer carries S2c: the bowler's day across two matches, the figure and its source",
-       /11 of 12 today, two matches \(U15 directive\)/.test(await tid("signal-S2c").first().innerText().catch(() => "")));
+       /1 over left today, two matches \(U15 directive\)/.test(await tid("signal-S2c").first().innerText().catch(() => "")));
     await check("cockpitlivedrawer", '[data-testid="signals"]');
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);

@@ -12,11 +12,12 @@
  */
 import { readFileSync } from "node:fs";
 import { capWords } from "@scrbrd/scoring";
-import { panelsOf, LOAD_SENTENCE } from "../src/lib/cockpit.js";
+import { ROLES, TEAM_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
+import { cockpitGate, entersAs, panelsOf, sideCoachOf, LOAD_SENTENCE } from "../src/lib/cockpit.js";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT, OTHER_SIDE_IDS } from "../src/lib/cockpitNever.js";
 import { EXCEPTION_WORDS } from "../src/lib/liftWords.js";
 import {
-  RULES, RULE_ORDER, TRAILS, MATCHUP_FLOOR, MATCHUP_GROWTH, evaluate, trailLine, isSeen, markSeen, unseen, ruleS1, ruleS2a, ruleS2b, ruleS2c, ruleS3, ruleS4a, ruleS4b, ruleS5, ruleS6, ruleS7, ruleS8, ruleS9, ruleS10, ruleS11, ruleS12, ruleS13,
+  RULES, RULE_ORDER, TRAILS, MATCHUP_FLOOR, MATCHUP_GROWTH, evaluate, trailLine, isSeen, markSeen, unseen, ruleS1, ruleS2a, ruleS2b, ruleS2c, sideCoaches, ruleS3, ruleS4a, ruleS4b, ruleS5, ruleS6, ruleS7, ruleS8, ruleS9, ruleS10, ruleS11, ruleS12, ruleS13,
 } from "../src/lib/signals.js";
 
 let pass = 0, fail = 0;
@@ -28,8 +29,11 @@ const NOW = Date.parse("2026-10-02T12:00:00Z");              // Friday noon (SA 
 const SOON = { id: "m1", schoolId: HIL, homeTeam: "1XI", status: "upcoming", startsAt: "2026-10-03T07:00:00.000Z", date: "2026-10-03" };
 const FAR = { ...SOON, startsAt: "2026-10-09T07:00:00.000Z", date: "2026-10-09" };
 const DAYOF = { ...SOON, startsAt: "2026-10-02T17:00:00.000Z" };    // 19:00 SA the same day
-const gateOf = (role, o = {}) => ({ end: "home", school: HIL, teamCode: "1XI", panels: panelsOf(role), ...o });
-const COACH = gateOf("coach"), ASSIST = gateOf("assistantcoach"), MANAGER = gateOf("teammanager"), PHYSIO = gateOf("medical", { teamCode: null });
+// `sideCoach` as cockpitGate sets it: is the role's own assignment (on `team`, or school-wide) a coach's of the fixture's side?
+const gateOf = (role, o = {}) => { const g = { end: "home", school: HIL, teamCode: "1XI", panels: panelsOf(role), ...o };
+  return { sideCoach: sideCoachOf([{ role, school: g.school, team: g.team ?? null }], g.school, g.teamCode), ...g }; };
+// A coach's and an assistant's assignment names his side (db/01: coach, assistantcoach and teammanager carry a team); the cockpit's gate says it as `team`.
+const COACH = gateOf("coach", { team: "1XI" }), ASSIST = gateOf("assistantcoach", { team: "1XI" }), MANAGER = gateOf("teammanager", { team: "1XI" }), PHYSIO = gateOf("medical", { teamCode: null });
 const base = (o = {}) => ({ now: NOW, match: SOON, gate: COACH, squad: [], readiness: null, workload: null, spells: null, trips: null, lifts: null, liftExceptions: null,
   weather: null, duties: null, conditions: { state: "set", cap: null, freeHit: null }, notices: null, matchups: null, fielding: [], capFor: null, ...o });
 const sheet = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ playerId: `p${i + 1}`, side: "home", twelfth: false, name: `Boy ${i + 1}`, battingNo: i + 1, ...extra }));
@@ -98,12 +102,12 @@ group("S2c · A bowler one over from the directive's day, across every match (ph
   const day = (o = {}) => ({ playerId: "b1", name: "K Naidoo", team: "1XI", oversToday: 11, matchesToday: 1, ageBand: "U15", pace: true, maxSpell: 6, maxDay: 12, ...o });
   const f = (o = {}) => ({ inn: { bowler: "b1", bowlers: [{ id: "b1", name: "K Naidoo" }], ...o }, i: 0, inPlay: true });
   const run = (rows, field = [f()], g = COACH, squad = []) => ruleS2c(base({ gate: g, bowlerDay: rows, fielding: field, squad }));
-  ok("eleven of twelve: fires, with the band's directive", run([day()])[0]?.lines[0] === "K Naidoo · 11 of 12 today (U15 directive)", run([day()]));
+  ok("eleven of twelve: fires, with the band's directive", run([day()])[0]?.lines[0] === "K Naidoo · 1 over left today (U15 directive)", run([day()]));
   ok("ten of twelve: two short, silent", run([day({ oversToday: 10 })]).length === 0);
-  ok("the sum of two matches says so", run([day({ matchesToday: 2 })])[0]?.lines[0] === "K Naidoo · 11 of 12 today, two matches (U15 directive)");
-  ok("at the figure and past it: the figure, never 'stop'",
-     run([day({ oversToday: 12, matchesToday: 2 })])[0]?.lines[0] === "K Naidoo · 12 of 12 today"
-     && run([day({ oversToday: 13 })])[0]?.lines[0] === "K Naidoo · 13 of 12 today"
+  ok("the sum of two matches says so", run([day({ matchesToday: 2 })])[0]?.lines[0] === "K Naidoo · 1 over left today, two matches (U15 directive)");
+  ok("at the figure and past it: the load chip's words (slice 19, Kameel 9 Dec), never 'stop'",
+     run([day({ oversToday: 12, matchesToday: 2 })])[0]?.lines[0] === "K Naidoo · At his limit for today"
+     && run([day({ oversToday: 13 })])[0]?.lines[0] === "K Naidoo · Past his limit · 13 of 12"
      && !/stop|take him off|do not bowl/i.test(JSON.stringify(run([day({ oversToday: 13 })]))));
   ok("a spinner never fires (no day limit, and not pace)", run([day({ pace: false, maxDay: null })]).length === 0 && run([day({ pace: false })]).length === 0
      && run([day({ maxDay: null })]).length === 0);
@@ -115,20 +119,61 @@ group("S2c · A bowler one over from the directive's day, across every match (ph
   ok("never without player.workload.read: the team manager has none", run([day()], [f()], MANAGER).length === 0);
   ok("never on the Dashboard's card, which has no fold", run([day()], []).length === 0);
   ok("a boy who has not bowled in this innings but is on our sheet still counts (the morning's overs are his)",
-     run([day({ playerId: "p2", name: "Boy 2" })], [f()], COACH, sheet(3))[0]?.lines[0] === "Boy 2 · 11 of 12 today (U15 directive)");
+     run([day({ playerId: "p2", name: "Boy 2" })], [f()], COACH, sheet(3))[0]?.lines[0] === "Boy 2 · 1 over left today (U15 directive)");
   ok("...and a boy neither on the sheet nor bowling here is not ours to warn about", run([day({ playerId: "zz" })], [f()], COACH, sheet(3)).length === 0);
   ok("the bowler's name is the fold's where it has one", run([day({ name: "Kabelo Naidoo" })])[0]?.lines[0].startsWith("K Naidoo · "));
-  ok("the band is said only when the read has one", run([day({ ageBand: null })])[0]?.lines[0] === "K Naidoo · 11 of 12 today (directive)");
+  ok("the band is said only when the read has one", run([day({ ageBand: null })])[0]?.lines[0] === "K Naidoo · 1 over left today (directive)");
   // Tightest wins (Kameel, 14 Oct, #141): the competition's figure for the band, where the frozen conditions name one.
   const runDoc = (rows, docDay) => ruleS2c(base({ gate: COACH, bowlerDay: rows, fielding: [f()], squad: [], docDayFor: (band) => (band === "U15" ? docDay : null) }));
   ok("a tighter competition figure is the limit, and the card says it is the competition's",
-     runDoc([day({ oversToday: 9 })], 10)[0]?.lines[0] === "K Naidoo · 9 of 10 today (U15 competition)", runDoc([day({ oversToday: 9 })], 10));
+     runDoc([day({ oversToday: 9 })], 10)[0]?.lines[0] === "K Naidoo · 1 over left today (U15 competition)", runDoc([day({ oversToday: 9 })], 10));
   ok("...so it fires where the directive alone would stay silent", run([day({ oversToday: 9 })]).length === 0 && runDoc([day({ oversToday: 9 })], 10).length === 1);
-  ok("a looser competition figure leaves the directive's in charge", runDoc([day()], 14)[0]?.lines[0] === "K Naidoo · 11 of 12 today (U15 directive)");
+  ok("a looser competition figure leaves the directive's in charge", runDoc([day()], 14)[0]?.lines[0] === "K Naidoo · 1 over left today (U15 directive)");
   ok("a spinner has no directive day, but the competition's figure is for every bowler",
-     runDoc([day({ pace: false, maxDay: null, oversToday: 7 })], 8)[0]?.lines[0] === "K Naidoo · 7 of 8 today (U15 competition)");
-  ok("no band, no competition figure: the directive alone", runDoc([day({ ageBand: null })], 8)[0]?.lines[0] === "K Naidoo · 11 of 12 today (directive)");
+     runDoc([day({ pace: false, maxDay: null, oversToday: 7 })], 8)[0]?.lines[0] === "K Naidoo · 1 over left today (U15 competition)");
+  ok("no band, no competition figure: the directive alone", runDoc([day({ ageBand: null })], 8)[0]?.lines[0] === "K Naidoo · 1 over left today (directive)");
   ok("the key carries the limit in force, so a changed limit is a new card", runDoc([day({ oversToday: 9 })], 10)[0].key.endsWith(":9:10"));
+  {
+    // The words are the load chip's own (lib/loadChip.js dayChip), never a second spelling.
+    const src = readFileSync(new URL("../src/lib/signals.js", import.meta.url), "utf8");
+    const body = src.slice(src.indexOf("export function ruleS2c"), src.indexOf("export function sideCoaches"));
+    ok("S2c's words come from dayChip(), and it spells no 'of N today' of its own", /dayChip\(\{ overs: d\.oversToday, max \}\)/.test(body) && !/of \$\{max\} today/.test(body));
+  }
+  // WHO RECEIVES IT (Kameel, 9 Dec: "Both now"; §4: "to that side's coach only").
+  const PHYSIO_SIDE = gateOf("medical", { team: null });                  // school-wide: team null, teamCode the fixture's
+  const DIRECTOR = gateOf("directorofsport", { team: null }), FITNESS = gateOf("fitness", { team: null });
+  ok("the side's coach receives it", run([day()], [f()], COACH).length === 1);
+  ok("...and the side's assistant coach", run([day()], [f()], ASSIST).length === 1);
+  ok("an away coach of his own side receives it (his team is the fixture's away code)", run([day()], [f()], gateOf("coach", { end: "away", team: "2XI", teamCode: "2XI" })).length === 1);
+  ok("the physio no longer does (school-wide: the Coach tab's chip is hers, the card is not)", panelsOf("medical").load && run([day()], [f()], PHYSIO_SIDE).length === 0 && run([day()], [f()], PHYSIO).length === 0);
+  ok("the director of sport no longer does", panelsOf("directorofsport").load && run([day()], [f()], DIRECTOR).length === 0);
+  ok("the fitness coach no longer does", panelsOf("fitness").load && run([day()], [f()], FITNESS).length === 0);
+  ok("the team manager never did (no load read)", run([day()], [f()], MANAGER).length === 0);
+  ok("an assignment on another side's team never does", run([day()], [f()], gateOf("coach", { team: "U15A" })).length === 0);
+  // Review, 9 Dec: the side's coach who also holds a school-scoped superadmin assignment. cockpitGate takes
+  // the superadmin's (more panels), and he is still his side's coach: S2c asks every assignment, as mayReadLoad does.
+  {
+    const FX = { id: "m1", schoolId: HIL, homeTeam: "1XI", awaySchoolId: "wes", awayTeamCode: "1XI", status: "live", startsAt: "2026-10-02T07:00:00Z" };
+    const both = cockpitGate([{ role: "coach", school: HIL, team: "1XI" }, { role: "superadmin", school: HIL, team: null }], FX);
+    ok("a coach who is also a school's superadmin: the gate is the superadmin's, and he is still the side's coach",
+       both?.role === "superadmin" && both.sideCoach === true && run([day()], [f()], both).length === 1, both);
+    const sa = cockpitGate([{ role: "superadmin", school: HIL, team: null }], FX);
+    ok("...the superadmin alone is not", sa?.role === "superadmin" && sa.sideCoach === false && run([day()], [f()], sa).length === 0, sa);
+    ok("...nor a coach of another side beside a school-wide physio", cockpitGate([{ role: "coach", school: HIL, team: "U15A" }, { role: "medical", school: HIL, team: null }], FX)?.sideCoach === false);
+    ok("...nor a coach assignment for one fixture only, or one naming a person",
+       !sideCoachOf([{ role: "coach", school: HIL, team: "1XI", fixture: "m9" }], HIL, "1XI") && !sideCoachOf([{ role: "coach", school: HIL, team: "1XI", subjects: ["p1"] }], HIL, "1XI"));
+    const awayGate = cockpitGate([{ role: "coach", school: "wes", team: "1XI" }], FX);
+    ok("...the away side's coach is his own side's coach", awayGate?.end === "away" && awayGate.sideCoach === true);
+  }
+  const coaches = ROLES.filter((r) => sideCoaches(gateOf(r, { team: TEAM_SCOPED_ROLES.includes(r) ? "1XI" : null })));
+  ok(`derived over roles.mjs: the side's coaches are the team-scoped roles granting the load read (${coaches.join(", ")})`,
+     coaches.join() === "coach,assistantcoach" && coaches.join() === ROLES.filter((r) => TEAM_SCOPED_ROLES.includes(r) && roleGrants(r, "player.workload.read")).join(), coaches);
+  // Before 9 Dec: every role the cockpit lets in with the load panel. After: the coach and the assistant.
+  const before = ROLES.filter((r) => entersAs(r) && panelsOf(r).load);
+  const lost = before.filter((r) => !TEAM_SCOPED_ROLES.includes(r));
+  ok(`before: ${before.join(", ")}; now only the coach and the assistant; no longer: ${lost.join(", ")}`,
+     before.join() === "superadmin,directorofsport,coach,assistantcoach,medical,fitness" && lost.join() === "superadmin,directorofsport,medical,fitness"
+     && lost.every((r) => run([day()], [f()], gateOf(r, { team: null })).length === 0), { before, lost });
   const blob = JSON.stringify(run([day({ loadWord: "spike", monitored: true, openFlag: true, opponent: "Kearsney", matchId: "m-other" })]));
   ok("nothing but the figure reaches the card: no word, no flag, no other match", !/spike|monitored|openFlag|Kearsney|m-other/.test(blob), blob);
 }
@@ -476,7 +521,7 @@ group("Away visibility (AV3): the other side's boy, as the reads return him afte
   const THEIRS = "w9";
   const theirSpell = { bowlerId: THEIRS, name: "W Visitor", innings: 1, spellNo: 1, overs: 7, maxSpell: null, maxDay: null, ageBand: null, pace: null };
   const ourSpell = { bowlerId: "b1", name: "T Cele", innings: 0, spellNo: 1, overs: 5, maxSpell: 6, ageBand: "U15", pace: true };
-  const away = { end: "away", school: "wes", teamCode: "1XI", panels: panelsOf("coach") };
+  const away = { end: "away", school: "wes", team: "1XI", teamCode: "1XI", panels: panelsOf("coach"), sideCoach: true };
   const fielding = [{ inn: { bowler: "b1", bowlers: [{ id: "b1", name: "T Cele", balls: 30 }] }, i: 0, inPlay: true }];
   const ctx = base({
     gate: away, match: { ...DAYOF, status: "live" }, squad: sheet(11, { side: "away" }), spells: [theirSpell, ourSpell], fielding,
