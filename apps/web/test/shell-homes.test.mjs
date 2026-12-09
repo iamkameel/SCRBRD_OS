@@ -147,7 +147,7 @@ group("The day sheet (§3.10)");
   const over = lastMatchWords({ line, boys: [boy({ runs: 45, balls: 30 })] }, true);
   ok("...and with one from the floor up, through childRate", over.top === "Top score: A Batter 45 off 30, strike rate 150.00", over.top);
   const book = lastMatchWords({ line, boys: [boy({ runs: 20, balls: null })] }, true);
-  ok("...a scorebook innings with no balls says so, and has no rate", book.top === "Top score: A Batter 20, balls not recorded", book.top);
+  ok("...a scorebook innings with no balls says so, and has no rate", book.top === "Top score: A Batter 20 (balls not recorded)", book.top);
   const bowl = lastMatchWords({ line, boys: [boy({ innings: 0, wickets: 3, conceded: 21, ballsBowled: 24, bowled: 1 })] }, true);
   ok("...the best bowling by name", bowl.best === "Best bowling: A Batter 3 for 21 (4)", bowl.best);
   // Slice 18: the coach's line says how his one innings ended, as "T Bekker 17 off 12, run out" does; a method, never a name.

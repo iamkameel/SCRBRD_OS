@@ -41,7 +41,7 @@
  * Pure: proved under plain node (apps/web/test/recentMatches.test.mjs).
  */
 import { cockpitGate, ourInnings, oversOf, startMs } from "./cockpit.js";
-import { shownName } from "./matchCentre.js";
+import { isUnnamed, shownName } from "./matchCentre.js";
 import { COMPARE_FLOOR, childRate, floorRate } from "./compare.js";
 import { battingFigure, battingLine, bowlingFigure } from "./figureWords.js";
 
@@ -132,7 +132,8 @@ export function placedInnings(match, end, innings, route) {
 /**
  * @typedef {{id: string, name: string, runs: number, balls: number | null, innings: number,
  *            wickets: number, ballsBowled: number | null, conceded: number, bowled: number,
- *            status?: string | null, dismissal?: string | null}} Boy
+ *            status?: string | null, dismissal?: string | null, placed?: boolean}} Boy
+ *   placed: his name is his place ("Batter 4"), the log having no name for him; a real name on the card wins
  *   status, dismissal: how his one innings ended, for the coach's line (slice 18); null once two are summed
  * @typedef {{id: string, date: string | null, opponent: string, result: string | null, resultRead: boolean,
  *            ours: string | null, theirs: string | null, carded: boolean, correctedAt: number | null}} Line
@@ -152,7 +153,9 @@ export function matchSummary({ match, end, theirName, route, innings, correctedA
   // name (a scorebook written without one, a Pilot Match by position) is his place, "Batter 4" or "Bowler 2".
   const boy = (/** @type {any} */ p, /** @type {string} */ place) => {
     let b = boys.get(p.id);
-    if (!b) { b = { id: p.id, name: shownName(p.name, place), runs: 0, balls: 0, innings: 0, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 }; boys.set(p.id, b); }
+    // `placed`: his name is a position word, which a real name from another line or match replaces.
+    if (b && b.placed && !isUnnamed(p.name)) { b.name = String(p.name); b.placed = false; }
+    if (!b) { b = { id: p.id, name: shownName(p.name, place), placed: isUnnamed(p.name), runs: 0, balls: 0, innings: 0, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 }; boys.set(p.id, b); }
     return b;
   };
   for (const { inn, side } of innings ? placedInnings(match, end, innings, route) : []) {
@@ -204,6 +207,8 @@ export function leaders(perMatch) {
     for (const b of list) {
       const a = all.get(b.id);
       if (!a) { all.set(b.id, { ...b }); continue; }
+      // A real name from any match on the card wins over a position word from another (never an id either way).
+      if (a.placed && !b.placed) { a.name = b.name; a.placed = false; }
       a.runs += b.runs; a.wickets += b.wickets; a.conceded += b.conceded; a.bowled += b.bowled;
       if (b.innings > 0) { a.status = a.innings > 0 ? null : b.status; a.dismissal = a.innings > 0 ? null : b.dismissal; }
       a.innings += b.innings;
@@ -242,13 +247,13 @@ export function insights(top, n) {
   if (bat && bat.runs > 0) {
     const level = top.batting.filter((b) => b.runs === bat.runs);
     if (level.length > 1) {
-      out.push({ key: "bat", text: `Top scorers ${over}: ${level.map((b) => b.name).join(" and ")}, ${bat.runs} runs each.`, rate: "" });
+      out.push({ key: "bat", text: `Top scorers ${over}: ${level.map((b) => b.name).join(" and ")}, ${bat.runs} ${bat.runs === 1 ? "run" : "runs"} each.`, rate: "" });
     } else {
-      // A scorebook's: "40 runs, balls not recorded", never "from balls not recorded" (slice 18).
-      const balls = bat.balls == null ? ", balls not recorded" : ` from ${bat.balls} ${bat.balls === 1 ? "ball" : "balls"}`;
+      // A scorebook's: "40 runs (balls not recorded)", never "from balls not recorded" (slice 18).
+      const balls = bat.balls == null ? " (balls not recorded)" : ` from ${bat.balls} ${bat.balls === 1 ? "ball" : "balls"}`;
       // Rates to two places (slice 18).
       const sr = floorRate(bat.balls ? (100 * bat.runs) / bat.balls : null, bat.balls, 2);
-      out.push({ key: "bat", text: `Top scorer ${over}: ${bat.name}, ${bat.runs} runs${balls}.`,
+      out.push({ key: "bat", text: `Top scorer ${over}: ${bat.name}, ${bat.runs} ${bat.runs === 1 ? "run" : "runs"}${balls}.`,
         rate: sr.held ? rateHeld(bat.balls, "strike rate") : `Strike rate ${sr.text}.` });
     }
   }

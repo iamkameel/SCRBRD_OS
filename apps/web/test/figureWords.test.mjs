@@ -39,7 +39,7 @@ const CASES = [
     "You made 12 off 15, retired", "He made 12 off 15, retired", "T Bekker 12 off 15, retired"],
   ["did not bat", { status: "dnb" }, "You did not bat", "He did not bat", "T Bekker did not bat"],
   ["a scorebook innings: balls not recorded, never 0", { runs: 40, balls: null, status: "out", dismissal: "c X b Y" },
-    "You made 40, balls not recorded, caught", "He made 40, balls not recorded, caught", "T Bekker 40, balls not recorded, caught"],
+    "You made 40 (balls not recorded), caught", "He made 40 (balls not recorded), caught", "T Bekker 40 (balls not recorded), caught"],
 ];
 for (const [what, b, self, family, coach] of CASES) {
   const got = [battingLine(b, "self"), battingLine(b, "family"), battingLine(b, "coach", "T Bekker")];
@@ -51,15 +51,15 @@ ok("no dismissal line's names survive in any voice",
 const BOWL = [
   ["1 over", { wickets: 0, runs: 8, balls: 6 }, "You took 0 for 8 in 1 over", "He took 0 for 8 in 1 over", "T Bekker 0 for 8 (1)"],
   ["a part over, as 14.2 is written", { wickets: 1, runs: 30, balls: 26 }, "You took 1 for 30 in 4.2 overs", "He took 1 for 30 in 4.2 overs", "T Bekker 1 for 30 (4.2)"],
-  ["a scorebook spell", { wickets: 3, runs: 41, balls: null }, "You took 3 for 41, balls not recorded", "He took 3 for 41, balls not recorded", "T Bekker 3 for 41, balls not recorded"],
+  ["a scorebook spell", { wickets: 3, runs: 41, balls: null }, "You took 3 for 41 (balls not recorded)", "He took 3 for 41 (balls not recorded)", "T Bekker 3 for 41 (balls not recorded)"],
 ];
 for (const [what, w, self, family, coach] of BOWL) {
   const got = [bowlingLine(w, "self"), bowlingLine(w, "family"), bowlingLine(w, "coach", "T Bekker")];
   ok(`bowling, ${what}: each voice`, got[0] === self && got[1] === family && got[2] === coach, got);
 }
 ok("overs are 14.2, never '14.2 ov'", oversWords(86) === "14.2" && oversWords(24) === "4" && !/ov/.test(bowlingFigure(2, 21, 24)), bowlingFigure(2, 21, 24));
-ok("the coach's card's figures beside a name", battingFigure(42, 31) === "42 off 31" && battingFigure(40, null) === "40, balls not recorded"
-  && bowlingFigure(3, 41, 48) === "3 for 41 (8)" && bowlingFigure(3, 41, null) === "3 for 41, balls not recorded");
+ok("the coach's card's figures beside a name", battingFigure(42, 31) === "42 off 31" && battingFigure(40, null) === "40 (balls not recorded)"
+  && bowlingFigure(3, 41, 48) === "3 for 41 (8)" && bowlingFigure(3, 41, null) === "3 for 41 (balls not recorded)");
 ok("how out stays a method, never a name", howOutWord("c & b Naidoo") === "caught and bowled" && howOutWord("st Whitfield b Naidoo") === "stumped");
 
 // ── The floor and the denominator: 0, 1, 29 and 30 balls ──
@@ -95,14 +95,18 @@ ok("a scorebook strike rate has no denominator: 'balls not recorded', held", rat
   const inn1 = { complete: true, batsmen: [{ id: "p-r", name: "R Pillay", runs: 17, balls: 12, status: "out", dismissal: "run out (Bekker)" },
     { id: "p-t", name: "T Bekker", runs: 0, balls: 1, status: "out", dismissal: "b X" }], bowlers: [] };
   const inn2 = { complete: true, batsmen: [], bowlers: [{ id: "p-r", name: "R Pillay", wickets: 2, runs: 21, balls: 24 }] };
-  ok("his match, to his parent: batting then bowling, in her voice", matchLine([inn1, inn2], "p-r", { voice: "family" }) === "He made 17 off 12, run out · He took 2 for 21 in 4 overs",
+  ok("his match, to his parent: batting then bowling, in her voice", matchLine([inn1, inn2], "p-r", { voice: "family" }) === "He made 17 off 12, run out, and took 2 for 21 in 4 overs",
     matchLine([inn1, inn2], "p-r", { voice: "family" }));
-  ok("...to him", matchLine([inn1, inn2], "p-r", { voice: "self" }) === "You made 17 off 12, run out · You took 2 for 21 in 4 overs");
+  ok("...to him", matchLine([inn1, inn2], "p-r", { voice: "self" }) === "You made 17 off 12, run out, and took 2 for 21 in 4 overs");
+  ok("...one sentence, its subject said once: no second 'He' mid-line", (matchLine([inn1, inn2], "p-r", { voice: "family" }) ?? "").split(/\bHe\b/).length === 2);
+  const three = matchLine([inn1, { ...inn1 }, inn2], "p-r", { voice: "family" });
+  ok("...and three parts read as one list", three === "He made 17 off 12, run out, made 17 off 12, run out, and took 2 for 21 in 4 overs", three);
+  ok("...the coach's form names him once", matchLine([inn1, inn2], "p-r", { voice: "coach", name: "R Pillay" }) === "R Pillay 17 off 12, run out, and 2 for 21 (4)");
   ok("...and names nobody else", !/Bekker|Pillay|X/.test(matchLine([inn1, inn2], "p-r", { voice: "family" }) ?? ""));
   ok("a boy who neither batted nor bowled has no line; no boy, no line",
     matchLine([inn1, inn2], "p-z", { voice: "family" }) === null && matchLine([inn1], null, { voice: "family" }) === null);
   const fixedLine = matchLine([inn1, inn2], "p-r", { voice: "family", movedAt: [null, 1000], clock: () => "18:42" });
-  ok("corrected is said once, beside the innings line that moved (C14)", fixedLine === "He made 17 off 12, run out · He took 2 for 21 in 4 overs (corrected 18:42)", fixedLine);
+  ok("corrected is said once, beside the innings line that moved (C14)", fixedLine === "He made 17 off 12, run out, and took 2 for 21 in 4 overs (corrected 18:42)", fixedLine);
   const prov = matchLine([inn1], "p-r", { voice: "self", provisional: true });
   ok("provisional is said beside the figure from a result not yet official (Q2)", prov === "You made 17 off 12, run out · provisional", prov);
   const live = { complete: false, striker: "p-r", batsmen: [{ id: "p-r", runs: 0, balls: 0, status: "batting" }], bowlers: [] };
@@ -127,16 +131,24 @@ ok("a scorebook strike rate has no denominator: 'balls not recorded', held", rat
 
 // ── His season, voiced (Kameel, 9 Dec: "Yes, voice it") ──
 {
-  const s30 = { innings: 2, runs: 46, ballsFaced: 40, dismissals: 2, avg: 23, inningsWithoutBalls: 0, wkts: 2, ballsBowled: 30, econ: 4.2 };
+  const s30 = { currentSeason: true, innings: 2, runs: 46, ballsFaced: 40, dismissals: 2, avg: 23, inningsWithoutBalls: 0, wkts: 2, ballsBowled: 30, econ: 4.2 };
   const fam = seasonLine(s30, "family"), me = seasonLine(s30, "self");
   ok("to his parent: 'He has made 46 runs in 2 innings · average 23.00', the count behind it",
-    fam.bat === "He has made 46 runs in 2 innings · average 23.00 · from 2 innings, 40 balls" && fam.bowl === "He has taken 2 wickets", fam);
+    fam.bat === "He has made 46 runs in 2 innings · average 23.00 · from 40 balls" && fam.bowl === "He has taken 2 wickets", fam);
+  ok("...the innings said once in the line", (fam.bat ?? "").match(/innings/g)?.length === 1, fam.bat);
+  const past = { ...s30, currentSeason: false };
+  ok("a finished season in the past tense: 'He made …', 'You made …', 'You took …'",
+    seasonLine(past, "family").bat?.startsWith("He made 46 runs in 2 innings") && seasonLine(past, "family").bowl === "He took 2 wickets"
+    && seasonLine(past, "self").bat?.startsWith("You made 46 runs") && seasonLine(past, "self").bowl === "You took 2 wickets", seasonLine(past, "self"));
+  const one = seasonLine({ currentSeason: true, innings: 1, runs: 1, ballsFaced: 3, dismissals: 1, avg: 1, wkts: 1, ballsBowled: 6, econ: 3 }, "family");
+  ok("one run is '1 run', one wicket '1 wicket', one ball '1 ball'", one.bat === "He has made 1 run in 1 innings · average (3 balls: a guide, not a figure)"
+    && one.bowl === "He has taken 1 wicket" && seasonLine({ currentSeason: true, innings: 1, runs: 0, ballsFaced: 1, dismissals: 1, avg: 0 }, "self").bat === "You have made 0 runs in 1 innings · average (1 ball: a guide, not a figure)", one);
   ok("to him: 'You have made …', 'You have taken …', and the economy with its balls", me.bat?.startsWith("You have made 46 runs in 2 innings · average 23.00")
     && me.bowl === "You have taken 2 wickets" && me.econ === "economy 4.20 · from 30 balls", me);
   const under = seasonLine({ ...s30, ballsFaced: 8, ballsBowled: 0, wkts: 0 }, "family");
   ok("under thirty balls: the count and the floor's words, no average; no bowling, no bowling part",
     under.bat === "He has made 46 runs in 2 innings · average (8 balls: a guide, not a figure)" && under.bowl === null && under.econ === null, under);
-  ok("one wicket is one wicket; no innings, no batting part", seasonLine({ innings: 0, ballsBowled: 6, wkts: 1, econ: 3 }, "self").bowl === "You have taken 1 wicket"
+  ok("one wicket is one wicket; no innings, no batting part", seasonLine({ currentSeason: true, innings: 0, ballsBowled: 6, wkts: 1, econ: 3 }, "self").bowl === "You have taken 1 wicket"
     && seasonLine({ innings: 0, ballsBowled: 6, wkts: 1 }, "self").bat === null);
 }
 

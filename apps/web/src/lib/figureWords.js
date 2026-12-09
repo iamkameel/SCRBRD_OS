@@ -73,20 +73,20 @@ export function howOutWord(dismissal) {
 
 /**
  * The batting figure a coach's card draws beside a name: "17 off 12", or
- * "17, balls not recorded" for a scorebook innings (never 0 balls).
+ * "17 (balls not recorded)" for a scorebook innings (never 0 balls).
  * @param {number | null | undefined} runs  @param {number | null | undefined} balls
  */
-export const battingFigure = (runs, balls) => (balls == null ? `${Number(runs ?? 0)}, balls not recorded` : `${Number(runs ?? 0)} off ${balls}`);
+export const battingFigure = (runs, balls) => (balls == null ? `${Number(runs ?? 0)} (balls not recorded)` : `${Number(runs ?? 0)} off ${balls}`);
 
 /**
  * The bowling figure a coach's card draws beside a name: "2 for 21 (4)", the
- * overs in brackets with no "ov" (§3: overs are 14.2), or "2 for 21, balls not
- * recorded".
+ * overs in brackets with no "ov" (§3: overs are 14.2), or "2 for 21 (balls not
+ * recorded)".
  * @param {number | null | undefined} wickets  @param {number | null | undefined} runs  @param {number | null | undefined} balls
  */
 export const bowlingFigure = (wickets, runs, balls) => {
   const fig = `${Number(wickets ?? 0)} for ${Number(runs ?? 0)}`;
-  return balls == null ? `${fig}, balls not recorded` : `${fig} (${oversWords(Number(balls))})`;
+  return balls == null ? `${fig} (balls not recorded)` : `${fig} (${oversWords(Number(balls))})`;
 };
 
 /** Who the sentence is about, as the reader says it. @param {Voice} voice @param {string | null} [name] */
@@ -105,14 +105,18 @@ const subject = (voice, name) => (voice === "self" ? "You" : voice === "family" 
  * @param {Voice} voice  @param {string | null} [name]  the coach's form names the boy
  */
 export function battingLine(b, voice, name = null) {
-  const who = subject(voice, name);
-  if (b.status === "dnb") return `${who} did not bat`;
+  return `${subject(voice, name)} ${battingRest(b, voice)}`;
+}
+
+/** The batting line after its subject: "made 17 off 12, run out" (the coach's: "17 off 12, run out"). */
+function battingRest(/** @type {any} */ b, /** @type {Voice} */ voice) {
+  if (b.status === "dnb") return "did not bat";
   const figure = battingFigure(b.runs, b.balls);
   const how = b.status === "out" ? howOutWord(b.dismissal)
     // A retirement says its reason only where the scorecard recorded one; with none it is "retired", never a guess.
     : b.status === "retired" ? (String(b.dismissal ?? "").trim() ? howOutWord(b.dismissal) : "retired")
     : "not out";
-  return voice === "coach" ? `${who} ${figure}, ${how}` : `${who} made ${figure}, ${how}`;
+  return voice === "coach" ? `${figure}, ${how}` : `made ${figure}, ${how}`;
 }
 
 /**
@@ -125,12 +129,16 @@ export function battingLine(b, voice, name = null) {
  * @param {Voice} voice  @param {string | null} [name]
  */
 export function bowlingLine(w, voice, name = null) {
-  const who = subject(voice, name);
-  if (voice === "coach") return `${who} ${bowlingFigure(w.wickets, w.runs, w.balls)}`;
+  return `${subject(voice, name)} ${bowlingRest(w, voice)}`;
+}
+
+/** The bowling line after its subject: "took 2 for 21 in 4 overs" (the coach's: "2 for 21 (4)"). */
+function bowlingRest(/** @type {any} */ w, /** @type {Voice} */ voice) {
+  if (voice === "coach") return bowlingFigure(w.wickets, w.runs, w.balls);
   const fig = `${Number(w.wickets ?? 0)} for ${Number(w.runs ?? 0)}`;
-  if (w.balls == null) return `${who} took ${fig}, balls not recorded`;
+  if (w.balls == null) return `took ${fig} (balls not recorded)`;
   const ov = oversWords(Number(w.balls));
-  return `${who} took ${fig} in ${ov} ${ov === "1" ? "over" : "overs"}`;
+  return `took ${fig} in ${ov} ${ov === "1" ? "over" : "overs"}`;
 }
 
 /**
@@ -148,7 +156,8 @@ export function forReader(lines, reader) {
 
 /**
  * His lines in one match, from the fold, in the reader's voice: each innings
- * he batted in, then each he bowled in, joined with " · ". Null when he
+ * he batted in, then each he bowled in, as one sentence with its subject said
+ * once ("He made 12 off 15, retired hurt, and took 2 for 21 in 4 overs"). Null when he
  * neither batted nor bowled. Words about him only: the dismissal is a method,
  * never a name, and the line passes forReader() for the screen it is on.
  *
@@ -164,7 +173,7 @@ export function forReader(lines, reader) {
  */
 export function matchLine(innings, playerId, { voice, name = null, movedAt = null, provisional = false, clock = String }) {
   if (!playerId) return null;
-  /** @type {{text: string, about: string[]}[]} */
+  /** @type {{text: string, rest: string, about: string[]}[]} */
   const parts = [];
   const mark = (/** @type {number} */ i) => (movedAt?.[i] != null ? ` (corrected ${clock(/** @type {number} */ (movedAt[i]))})` : "");
   (innings ?? []).forEach((inn, i) => {
@@ -172,16 +181,19 @@ export function matchLine(innings, playerId, { voice, name = null, movedAt = nul
     // At the crease in an innings still being played counts, at 0 off 0 too: he is in.
     if (b && (b.balls > 0 || b.runs > 0 || b.status === "out" || b.status === "retired"
               || (!inn.complete && (inn.striker === playerId || inn.nonStriker === playerId)))) {
-      parts.push({ text: battingLine(b, voice, name) + mark(i), about: [playerId] });
+      parts.push({ text: battingLine(b, voice, name) + mark(i), rest: battingRest(b, voice) + mark(i), about: [playerId] });
     }
   });
   (innings ?? []).forEach((inn, i) => {
     const w = inn?.bowlers?.find((/** @type {any} */ x) => x.id === playerId);
-    if (w && w.balls > 0) parts.push({ text: bowlingLine(w, voice, name) + mark(i), about: [playerId] });
+    if (w && w.balls > 0) parts.push({ text: bowlingLine(w, voice, name) + mark(i), rest: bowlingRest(w, voice) + mark(i), about: [playerId] });
   });
   const kept = forReader(parts, { staff: voice === "coach", ids: [playerId] });
   if (!kept.length) return null;
-  return kept.map((p) => p.text).join(" · ") + (provisional ? " · provisional" : "");
+  // One sentence, its subject said once: "He made 12 off 15, retired hurt, and took 2 for 21 in 4 overs".
+  const said = kept.length === 1 ? kept[0].text
+    : `${kept.slice(0, -1).map((p, k) => (k === 0 ? p.text : p.rest)).join(", ")}, and ${kept[kept.length - 1].rest}`;
+  return said + (provisional ? " · provisional" : "");
 }
 
 /** The rates a child's card or passport draws, each with its name spelled (the copy pass). */
@@ -221,24 +233,36 @@ export function rateWords(kind, row) {
 /** A rate's words inside a sentence: "average 23.00 · …" (Kameel, 9 Dec, as he wrote the season line). @param {string} w */
 const inSentence = (w) => w.charAt(0).toLowerCase() + w.slice(1);
 
+/** "1 run", "46 runs", "1 wicket": a count and its noun. ("Innings" is its own plural.) @param {number} n @param {string} one */
+const counted = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 /**
  * His season in the reader's voice (Kameel, 9 Dec 2026: "Yes, voice it"), the count behind the rate and the
- * floor kept:
- *   family  bat "He has made 46 runs in 2 innings · average 23.00 · from 2 innings, 40 balls"
- *           bowl "He has taken 2 wickets"
- *   self    "You have made …", "You have taken …"
+ * floor kept, the innings said once:
+ *   this season, family  bat "He has made 46 runs in 2 innings · average 23.00 · from 40 balls"
+ *                        bowl "He has taken 2 wickets"
+ *   this season, self    "You have made …", "You have taken …"
+ *   a past season        "He made …", "You took …": it is finished
  * Under thirty balls the average is the count and the floor's words: "· average (8 balls: a guide, not a figure)".
+ * A scorebook average keeps its decided words ("· average 34.00 · 1 inns, 1 out · balls not recorded").
  * Null for a part he has nothing in. The coach's cards keep their own form (§3's coach column).
  * @param {Record<string, any> | null | undefined} row  a season row (lib/live.js asCareer)  @param {"self" | "family"} voice
  * @returns {{bat: string | null, bowl: string | null, econ: string | null}}  econ: the economy's words, for a screen that draws it
  */
 export function seasonLine(row, voice) {
-  const have = voice === "self" ? "You have" : "He has";
+  const who = voice === "self" ? "You" : "He";
+  const now = !!row?.currentSeason;
+  const [made, took] = now ? [voice === "self" ? "have made" : "has made", voice === "self" ? "have taken" : "has taken"] : ["made", "took"];
   const innings = Number(row?.innings ?? 0), wkts = Number(row?.wkts ?? 0);
-  const bat = innings > 0
-    ? `${have} made ${Number(row?.runs ?? 0)} runs in ${innings} innings · ${inSentence(rateWords("avg", /** @type {any} */ (row)).words)}` : null;
+  let bat = null;
+  if (innings > 0) {
+    const avg = rateWords("avg", /** @type {any} */ (row));
+    // The innings are said in the sentence, so the rate carries its balls alone (said once).
+    const rate = avg.from ? `average ${avg.text} · from ${avg.from.replace(/^from \d+ innings, /, "")}` : inSentence(avg.words);
+    bat = `${who} ${made} ${counted(Number(row?.runs ?? 0), "run")} in ${innings} innings · ${rate}`;
+  }
   const bowled = Number(row?.ballsBowled ?? 0) > 0;
-  const bowl = bowled ? `${have} taken ${wkts} wicket${wkts === 1 ? "" : "s"}` : null;
+  const bowl = bowled ? `${who} ${took} ${counted(wkts, "wicket")}` : null;
   const econ = bowled ? inSentence(rateWords("econ", /** @type {any} */ (row)).words) : null;
   return { bat, bowl, econ };
 }

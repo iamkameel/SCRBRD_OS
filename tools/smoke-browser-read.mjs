@@ -3902,7 +3902,7 @@ try {
       const floorHeld = (label, text, balls) => (balls < 30
         ? text === `${label} ${balls} ball${balls === 1 ? "" : "s"}: a guide, not a figure` || (balls === 0 && text === `${label} 0 balls`)
         : new RegExp(`^${label} \\d+\\.\\d{2}( \\(|$)`).test(text));
-      const SEASON = /^He has made \d+ runs in \d+ innings · average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ innings, \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
+      const SEASON = /^He has made \d+ runs? in \d+ innings · average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
 
       const G = await open();
       ok("the guardian signs in", await signIn(G.page, /parent@example\.invalid/));

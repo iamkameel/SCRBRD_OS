@@ -110,6 +110,12 @@ group("Never an id where a name goes: a boy the log's squad did not name is his 
      s.boys.filter((b) => b.innings > 0).every((b) => /^Batter \d+$/.test(b.name)) && s.boys.filter((b) => b.bowled > 0).every((b) => /^Bowler \d+$/.test(b.name)),
      s.boys.map((b) => b.name));
   const named = matchSummary({ match: M, end: "home", theirName: "Westville 1XI", route: route(), innings: fold() });
+  // A boy placed in one match and named in another: the card says his name, whichever match came first.
+  const placedFirst = leaders([s.boys, named.boys]), namedFirst = leaders([named.boys, s.boys]);
+  ok("...a real name from any match on the card wins over a position word",
+     [...placedFirst.batting, ...placedFirst.bowling, ...namedFirst.batting, ...namedFirst.bowling].every((b) => !/^(Batter|Bowler) \d+$/.test(b.name)),
+     placedFirst.batting.map((b) => b.name));
+  ok("one run is '1 run'", insights({ batting: [{ id: "a", name: "A", runs: 1, balls: 2, innings: 1 }], bowling: [] }, 1)[0].text === "Top scorer over the last match: A, 1 run from 2 balls.");
   ok("...and a named boy keeps his name", named.boys.every((b) => !/^(Batter|Bowler) \d+$/.test(b.name)), named.boys.map((b) => b.name));
 }
 
@@ -165,8 +171,8 @@ group("Across matches: sums, the order, ties, the thirty-ball floor");
   ok("a tie at the top is said as a tie, never broken for the sentence", insights(tie, 3)[0].text === "Top scorers over the last 3 matches: A and B, 20 runs each.", insights(tie, 3));
   ok("no wicket, no wicket insight; no run, no batting insight", insights(leaders([[]]), 3).length === 0);
   const unrec = leaders([[{ id: "a", name: "A", runs: 40, balls: null, innings: 1, wickets: 0, ballsBowled: null, conceded: 0, bowled: 0 }]]);
-  ok("balls not recorded (a scorebook innings): no rate, and it says so", insights(unrec, 1)[0].rate === "No strike rate: the balls were not recorded." && battingWords(unrec.batting[0]) === "40, balls not recorded"
-     && insights(unrec, 1)[0].text === "Top scorer over the last match: A, 40 runs, balls not recorded.", insights(unrec, 1));
+  ok("balls not recorded (a scorebook innings): no rate, and it says so", insights(unrec, 1)[0].rate === "No strike rate: the balls were not recorded." && battingWords(unrec.batting[0]) === "40 (balls not recorded)"
+     && insights(unrec, 1)[0].text === "Top scorer over the last match: A, 40 runs (balls not recorded).", insights(unrec, 1));
   ok("totals: all out reads as such", totalWords({ runs: 98, wickets: 10, balls: 100 }) === "98 all out (16.4 ov)");
 }
 
