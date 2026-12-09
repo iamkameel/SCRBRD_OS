@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
-import { fitnessColor, stat } from "../lib/format.js";
+import { fitnessColor, humanDay, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { SegmentedControl } from "../ui/data.jsx";
 import { readLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
-import { loadChipOfRow, mayReadLoad } from "../lib/loadChip.js";
+import { mayReadLoad, restrictedWords, sideLoadMarks } from "../lib/loadChip.js";
+import { cockpitGate } from "../lib/cockpit.js";
 import { clockWords } from "../lib/corrections.js";
 import { useOnline } from "../lib/useOnline.js";
 import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
@@ -18,7 +19,7 @@ import { sideSchool } from "../lib/sideSeason.js";
 import { holdsCapability } from "../rbac/index.js";
 import { heldTeams, holdsAsHeld } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
-import { AvailabilityPanel, PlayerAvailability } from "./availability.jsx";
+import { AvailabilityPanel, PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { EditProfile, mayEditProfile } from "./playeredit.jsx";
 import { LeftTheSchool } from "./playerleave.jsx";
 // SCRBRD-124 (db/70): lifts on the side's fixture.
@@ -74,6 +75,27 @@ function useSideLoad(school, team, on) {
   return { rows: mine ? got.rows : null, at: mine ? got.at : null, failed: mine && got.failed, retry: () => setNonce((n) => n + 1) };
 }
 
+/**
+ * THE SIDE'S STATUS, for its load chips (slice 19, Kameel 9 Dec): the
+ * `readiness` read of the side's next fixture, the one the Coach tab already
+ * makes, asked only where the cockpit's own gate for that fixture grants the
+ * side panel (team.read and availability.read on one assignment) and the side
+ * is the fixture's home end (the read answers for the host's team). The
+ * server fills the restricted column only for a reader with the status tier.
+ * @param {string | null} matchId  @param {boolean} on
+ * @returns {any[] | null}
+ */
+function useSideReadiness(matchId, on) {
+  const [got, setGot] = useState(/** @type {{id: string | null, rows: any[] | null}} */ ({ id: null, rows: null }));
+  useEffect(() => {
+    if (!on || !matchId) return undefined;
+    let cancelled = false;
+    readLive("readiness", { matchId }).then((rows) => { if (!cancelled) setGot({ id: matchId, rows }); });
+    return () => { cancelled = true; };
+  }, [matchId, on]);
+  return on && got.id === matchId ? got.rows : null;
+}
+
 // ══════════════════════════════════════════════════════
 //  SQUAD VIEW
 // ══════════════════════════════════════════════════════
@@ -122,10 +144,15 @@ function SquadView({ role, onOpenTeam = null }) {
   const loadOn = signedIn() && mayReadLoad(profile()?.assignments, loadSchool, team);
   const sideLoad = useSideLoad(loadSchool, team, loadOn);
   const online = useOnline();
-  const loadChips = new Map(loadOn ? (sideLoad.rows ?? []).map((w)=>[w.playerId, loadChipOfRow(w)]).filter(([,c])=>c) : []);
-  // A boy whose fitness this reader sees as anything but fit keeps that badge as his status, in place of his chip.
-  const chipFor = (p) => (p.school===loadSchool && !(seesFitness && p.fitness && p.fitness!=="fit") ? loadChips.get(p.id) ?? null : null);
-  const anyChip = players.some((p)=>chipFor(p));
+  // A restricted boy's status line in place of his chip, from the side's next
+  // fixture's readiness, read under the cockpit's own gate for that fixture.
+  const upcoming = useUpcoming(role, team);
+  const nextFixture = loadOn ? upcoming.find((m)=>cockpitGate(profile()?.assignments, m)?.school===loadSchool) ?? null : null;
+  const nextGate = nextFixture ? cockpitGate(profile()?.assignments, nextFixture) : null;
+  const sideReady = useSideReadiness(nextFixture?.id ?? null, !!nextGate?.panels.side && nextGate.end==="home");
+  const marks = loadOn ? sideLoadMarks(sideLoad.rows, sideReady, { status: nextGate?.panels.status===true }) : new Map();
+  const markFor = (p) => (p.school===loadSchool ? marks.get(p.id) ?? null : null);
+  const anyChip = players.some((p)=>markFor(p));
   // A new boy goes to the side on show unless the form says otherwise.
   const npTeam = np.teamCode || team || "1XI";
   // The same capability the insert policy on `player` actually checks —
@@ -255,7 +282,9 @@ function SquadView({ role, onOpenTeam = null }) {
                   <Badge color={roleColor(p.role)}>{p.role}</Badge>
                   {seesFitness&&<Badge color={fitnessColor(p.fitness)}>{p.fitness}</Badge>}
                 </div>
-                {chipFor(p)&&<div style={{marginBottom:"8px"}}><LoadChip chip={chipFor(p)} testid={`squad-load-${p.id}`}/></div>}
+                {markFor(p)&&<div style={{marginBottom:"8px"}}>{markFor(p).restricted
+                  ? <span data-testid={`squad-load-status-${p.id}`} style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary}}>{restrictedWords(markFor(p).back,(d)=>humanDay(d))}</span>
+                  : <LoadChip chip={markFor(p).chip} testid={`squad-load-${p.id}`}/>}</div>}
                 <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"4px"}}>
                   <div style={{textAlign:"center",padding:"5px",background:D.surf2,borderRadius:D.sm}}>
                     <div style={{fontFamily:D.mono,fontSize:rowRate(p,"avg").held?"12px":"13px",fontWeight:500,color:rowRate(p,"avg").held?D.textMuted:D.sky}}>{rowRate(p,"avg").text}</div>

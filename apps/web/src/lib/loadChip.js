@@ -16,7 +16,9 @@
  *     diagnosis).
  *   - The limit is a second chip, in the match, from the directive's spell and
  *     the day's limit (the tightest of the directive's and the competition's,
- *     as the S2c signal reads it). Never a personal guideline (SCRBRD-110 Q8).
+ *     as the S2c signal reads it). At and past the day's limit it takes the
+ *     warning tone and the mark (Kameel, 9 Dec). Never a personal guideline
+ *     (SCRBRD-110 Q8).
  *   - A restricted boy shows his status line in place of the load chip: the
  *     status tier only, never the nature of an injury (D4).
  *
@@ -97,24 +99,42 @@ export function dayLimitOf(d, docDayFor) {
  * spell, of the directive's spell). The day: "2 overs left today"; at the
  * limit, "At his limit for today"; past it, "Past his limit · 13 of 12". A
  * figure the reads did not give draws no chip.
+ *
+ * Tone (Kameel, 9 Dec: "Yes, warning tone"): at and past the day's limit take
+ * the warning tone and the mark, as "rising" and "spike" do, never red; under
+ * it, and every spell chip, stay neutral.
  * @param {{spell?: {overs: number, max: number | null} | null, day?: {overs: number, max: number | null} | null}} o
- * @returns {{kind: "spell" | "day", state: "under" | "at" | "past", text: string}[]}
+ * @returns {LimitChip[]}
  */
 export function limitChips({ spell = null, day = null } = {}) {
-  /** @type {{kind: "spell" | "day", state: "under" | "at" | "past", text: string}[]} */
+  /** @type {LimitChip[]} */
   const out = [];
   if (spell && Number.isInteger(spell.overs) && Number.isInteger(spell.max) && /** @type {number} */ (spell.max) > 0) {
     const max = /** @type {number} */ (spell.max);
-    out.push({ kind: "spell", state: spell.overs > max ? "past" : spell.overs === max ? "at" : "under", text: `Spell ${spell.overs} of ${max}` });
+    out.push({ kind: "spell", state: spell.overs > max ? "past" : spell.overs === max ? "at" : "under", text: `Spell ${spell.overs} of ${max}`, tone: "neutral", mark: false });
   }
-  if (day && Number.isInteger(day.overs) && Number.isInteger(day.max) && /** @type {number} */ (day.max) > 0) {
-    const max = /** @type {number} */ (day.max);
-    const left = max - day.overs;
-    out.push(left > 0 ? { kind: "day", state: "under", text: `${overs(left)} left today` }
-      : left === 0 ? { kind: "day", state: "at", text: "At his limit for today" }
-      : { kind: "day", state: "past", text: `Past his limit · ${day.overs} of ${max}` });
-  }
+  const d = dayChip(day);
+  if (d) out.push(d);
   return out;
+}
+
+/**
+ * @typedef {{kind: "spell" | "day", state: "under" | "at" | "past", text: string, tone: "neutral" | "warning", mark: boolean}} LimitChip
+ */
+
+/**
+ * The day's chip alone: the words the Coach tab's chip and the S2c signal
+ * both say (Kameel, 9 Dec: "Both now"). Null without a count and a limit.
+ * @param {{overs: number, max: number | null} | null | undefined} day
+ * @returns {LimitChip | null}
+ */
+export function dayChip(day) {
+  if (!day || !Number.isInteger(day.overs) || !Number.isInteger(day.max) || /** @type {number} */ (day.max) <= 0) return null;
+  const max = /** @type {number} */ (day.max);
+  const left = max - day.overs;
+  return left > 0 ? { kind: "day", state: "under", text: `${overs(left)} left today`, tone: "neutral", mark: false }
+    : left === 0 ? { kind: "day", state: "at", text: "At his limit for today", tone: "warning", mark: true }
+    : { kind: "day", state: "past", text: `Past his limit · ${day.overs} of ${max}`, tone: "warning", mark: true };
 }
 
 /**
@@ -126,6 +146,33 @@ export function limitChips({ spell = null, day = null } = {}) {
 export function restrictedWords(back, dayWords) {
   const when = back ? dayWords(back) : null;
   return when && when !== "—" ? `Restricted · back ${when}` : "Restricted";
+}
+
+/**
+ * Each pace bowler's mark on a side's list (Squad, slice 19, Kameel 9 Dec:
+ * "Read it now in 19"): his chip, or, where the side's next-fixture
+ * `readiness` says the physio has him restricted AND this reader holds the
+ * status tier (`status`, the cockpit's panels.status), his status line in its
+ * place: the same rule as lib/cockpit.js stateOf, so Squad and the Coach tab
+ * say the same of the same boy. With no readiness (none read, or it failed),
+ * every boy has his chip, as the Coach tab draws them then.
+ * @param {any[] | null | undefined} workload  the `workload` read, adapted
+ * @param {any[] | null | undefined} readiness  the `readiness` read, adapted
+ * @param {{status: boolean}} may
+ * @returns {Map<string, {restricted: true, back: string | null} | {restricted: false, chip: NonNullable<ReturnType<typeof loadChipOf>>}>}
+ */
+export function sideLoadMarks(workload, readiness, may) {
+  const answers = new Map((readiness ?? []).map((r) => [r.playerId, r]));
+  /** @type {Map<string, any>} */
+  const out = new Map();
+  for (const w of workload ?? []) {
+    const chip = loadChipOfRow(w);
+    if (!chip) continue;
+    const a = answers.get(w.playerId);
+    out.set(w.playerId, may.status === true && a?.clinicallyRestricted === true
+      ? { restricted: true, back: a.returnDate ?? null } : { restricted: false, chip });
+  }
+  return out;
 }
 
 /**

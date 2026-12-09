@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords } from "../src/lib/loadChip.js";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords, sideLoadMarks } from "../src/lib/loadChip.js";
 import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -95,6 +95,15 @@ group("The limit chips, in the match: each state and its boundaries");
     limitChips({}).length === 0 && limitChips({ spell: { overs: 4, max: null }, day: { overs: 3, max: null } }).length === 0
     && limitChips({ day: { overs: 3, max: 0 } }).length === 0 && limitChips({ day: { overs: /** @type {any} */ (null), max: 12 } }).length === 0
     && limitChips().length === 0);
+  // Kameel, 9 Dec ("Yes, warning tone"): at and past the day's limit, the warning tone and the mark; under it, and every spell, neutral.
+  const tone = (o) => limitChips(o).map((c) => `${c.kind}:${c.tone}:${c.mark}`).join(" | ");
+  ok("day under: neutral, no mark", tone({ day: { overs: 11, max: 12 } }) === "day:neutral:false");
+  ok("day at: warning, with the mark", tone({ day: { overs: 12, max: 12 } }) === "day:warning:true");
+  ok("day past: warning, with the mark", tone({ day: { overs: 13, max: 12 } }) === "day:warning:true");
+  ok("a spell, under, at or past: neutral", ["4", "6", "7"].every((n) => tone({ spell: { overs: Number(n), max: 6 } }) === "spell:neutral:false"));
+  ok("no limit chip is red", limitChips({ spell: { overs: 7, max: 6 }, day: { overs: 13, max: 12 } }).every((c) => ["neutral", "warning"].includes(c.tone)));
+  ok("dayChip() is the day's chip limitChips() draws (one spelling, the S2c card's too)",
+     JSON.stringify(dayChip({ overs: 13, max: 12 })) === JSON.stringify(limitChips({ day: { overs: 13, max: 12 } })[0]) && dayChip(null) === null && dayChip({ overs: 3, max: null }) === null);
   ok("no limit chip names a reason, a guideline or a diagnosis",
     [limitChips({ spell: { overs: 7, max: 6 }, day: { overs: 13, max: 12 } })].flat().every((c) => !NEVER_ON_THE_COCKPIT.test(c.text) && !/guideline|because|stop/i.test(c.text)));
 }
@@ -120,6 +129,31 @@ group("A restricted boy: his status line in place of the chip, the status tier o
   ok("no date: 'Restricted', and never a date that is not one", restrictedWords(null, day) === "Restricted" && restrictedWords("nonsense", day) === "Restricted");
 }
 
+group("Squad: a restricted boy's status line in place of his chip, from the side's next-fixture readiness (Kameel, 9 Dec)");
+{
+  const work = [
+    { playerId: "a", pace: true, loadWord: "spike", overs7d: 5 },
+    { playerId: "b", pace: true, loadWord: "steady", overs7d: 3 },
+    { playerId: "c", pace: false, loadWord: "steady", overs7d: 2 },
+  ];
+  const ready = [{ playerId: "a", clinicallyRestricted: true, returnDate: "2026-12-18" }, { playerId: "b", clinicallyRestricted: false, returnDate: null }];
+  const m = sideLoadMarks(work, ready, { status: true });
+  ok("a restricted boy: his status line and his return date, no chip", m.get("a")?.restricted === true && m.get("a")?.back === "2026-12-18" && !("chip" in (m.get("a") ?? {})));
+  ok("...said as 'Restricted · back Fri 18 Dec'", restrictedWords(m.get("a")?.back, (d) => (d === "2026-12-18" ? "Fri 18 Dec" : "—")) === "Restricted · back Fri 18 Dec");
+  ok("a clear boy: his chip", m.get("b")?.restricted === false && m.get("b")?.chip?.text === "Steady · 3 overs this week");
+  ok("a spinner: nothing", !m.has("c"));
+  const noTier = sideLoadMarks(work, ready, { status: false });
+  ok("a reader without the status tier: every pace boy his chip, nobody called restricted (the Coach tab's rule)", noTier.get("a")?.restricted === false && noTier.get("a")?.chip?.word === "spike");
+  ok("the server's null ('not yours to know') is not restricted", sideLoadMarks(work, [{ playerId: "a", clinicallyRestricted: null }], { status: true }).get("a")?.restricted === false);
+  ok("no readiness (none read, or it failed): the chips, as the Coach tab draws them then", sideLoadMarks(work, null, { status: true }).get("a")?.restricted === false);
+  const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  const squad = strip(readFileSync(new URL("../src/views/SquadView.jsx", import.meta.url), "utf8"));
+  ok("Squad reads readiness for the side's next fixture only under the cockpit's gate for it (side panel, home end)",
+     /readLive\("readiness", \{ matchId \}\)/.test(squad) && /useSideReadiness\(nextFixture\?\.id \?\? null, !!nextGate\?\.panels\.side && nextGate\.end==="home"\)/.test(squad)
+     && /status: nextGate\?\.panels\.status===true/.test(squad));
+  ok("...and the fitness-badge stopgap is gone", !/p\.fitness!=="fit"/.test(squad) && !/chipFor/.test(squad));
+}
+
 group("Who a screen asks the load for (the chip's gate): one assignment, never a person's own");
 {
   const HIL = "hil";
@@ -131,6 +165,7 @@ group("Who a screen asks the load for (the chip's gate): one assignment, never a
   ok("never a guardian, a pupil's own access or an enquiry, whatever they grant",
     SUBJECT_SCOPED_ROLES.every((r) => !mayReadLoad([a(r), a(r, { team: null })], HIL, "U15A")));
   ok("...selfaccess grants the read (his own) and still draws no chip on a team-mate's screen", roleGrants("selfaccess", "player.workload.read") && !mayReadLoad([a("selfaccess")], HIL, "U15A"));
+  ok("a superadmin with no school gets no chip (Kameel, 9 Dec: accepted)", roleGrants("superadmin", "player.workload.read") && !mayReadLoad([{ role: "superadmin", school: null, team: null }], HIL, "U15A"));
   ok("never a pupil on his side (the player role holds no load read), never a parent", !mayReadLoad([a("player")], HIL, "U15A") && !mayReadLoad([a("guardian", { subjects: ["p1"] })], HIL, "U15A"));
   ok("never an assignment that names a person, or a scorer's single fixture", !mayReadLoad([a("coach", { subjects: ["p1"] })], HIL, "U15A") && !mayReadLoad([a("coach", { fixture: "m1" })], HIL, "U15A"));
   ok("no assignments (a demonstration), no school or no team: nothing asked", !mayReadLoad([], HIL, "U15A") && !mayReadLoad(null, HIL, "U15A") && !mayReadLoad([a("coach")], null, "U15A") && !mayReadLoad([a("coach")], HIL, null));
