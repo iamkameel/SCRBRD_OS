@@ -27,7 +27,7 @@ import { inningsSides } from "../lib/matchCentre.js";
 import { decidedOn, openWords, paceWords, resultSaidOf } from "../lib/matchCard.js";
 import { liveRefreshMs } from "./matchcentre/live.js";
 import { cockpitGate, isMatchDay } from "../lib/cockpit.js";
-import { missingDuties, nobodyOnRecord } from "../lib/signals.js";
+import { READY_SLOTS, chipOrder } from "../lib/readyChips.js";
 import { requestCoach, requestDuties, requestResult } from "../lib/cockpitNav.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { couldConfirmResult, profile } from "../lib/session.js";
@@ -91,25 +91,8 @@ function demoInnings(match, players) {
   return seeded.innings[0] ?? null;
 }
 
-/**
- * The four readiness chips §5 names, grouped from DutyRoster's eight duty
- * slots (duties.jsx SLOTS) into the words a coach actually asks in. Each is a
- * word and a state — never a percentage — from the same match_duties read
- * DutyRoster and ReadinessOverview already run.
- */
-export const READY_SLOTS = [
-  { key: "squad",     label: "Team sheet",    on: (has) => has("squad") },
-  { key: "transport", label: "Transport",     on: (has) => has("transport") },
-  // Every needed duty held, by S8's own rule (the queue's O4); otherwise the chip names what is missing in its words.
-  { key: "officials", label: "Officials",     on: (has) => missingDuties(has).length === 0, missing: (has) => missingDuties(has).map(nobodyOnRecord).join(" · ") },
-  { key: "ground",    label: "Ground report", on: (has) => has("ground") },
-];
-
-/**
- * The chips, the ones not done first (EXPERIENCE_PASS §1.9: "Needs you", the chips that are not done), each kind
- * keeping its place among its own. Pure. @param {typeof READY_SLOTS} slots @param {(key: string) => boolean} has
- */
-export const chipOrder = (slots, has) => [...slots.filter((s) => !s.on(has)), ...slots.filter((s) => s.on(has))];
+// The four readiness chips and their order live in lib/readyChips.js (the Matches inspector draws them too).
+export { READY_SLOTS, chipOrder };
 
 /**
  * "This week": what was played since Monday, said by its result, and what is to come in the next seven days, said
