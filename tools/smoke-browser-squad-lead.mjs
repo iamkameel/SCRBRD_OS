@@ -47,7 +47,7 @@ const GROUND = "ffffffff-0000-0000-0000-000000000001";
 const OPPONENT = "Riverside Walk XI";
 const SHOTS = process.env.SHOTS || null;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".map": "application/json" };
-const ORDER = ["none", "again", "out", "doubtful", "in"];
+const ORDER = ["none", "again", "out", "doubtful", "in", "unlisted"];
 
 let pass = 0, fail = 0;
 const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${typeof d === "string" ? d : JSON.stringify(d)}` : ""); } };
@@ -242,8 +242,12 @@ try {
     (await inner(c.page, `availability-saved-${first.id}`)));
   ok("...his key is pressed, his answer reads Available", await tid(c.page, `availability-set-${first.id}-available`).getAttribute("aria-pressed") === "true"
     && (await inner(c.page, `availability-state-${first.id}`)).trim() === "Available");
-  const [row] = await q(`select status from match_availability where match_id = $1 and player_id = $2`, [MATCH, first.id]);
+  const [row] = await q(`select status, declared_at::text as at from match_availability where match_id = $1 and player_id = $2`, [MATCH, first.id]);
   ok("...the database holds it", row?.status === "available", row);
+  await tid(c.page, `availability-set-${first.id}-available`).click({ timeout: 4000 }).catch(() => {});
+  await afterReads(c.page, 1200);
+  const [again] = await q(`select declared_at::text as at from match_availability where match_id = $1 and player_id = $2`, [MATCH, first.id]);
+  ok("...the pressed key, tapped again, sends nothing: the answer on record is the same one", await tid(c.page, `availability-set-${first.id}-available`).getAttribute("aria-disabled") === "true" && again?.at === row?.at, [row?.at, again?.at]);
   ok(`...and the lead counts one fewer: 'Chase ${N - 1}', the queue's number again`, (await queueCount()) === N - 1
     && (N - 1 === 0 ? (await inner(c.page, "squad-lead-action")).trim() !== `Chase ${N}` : (await inner(c.page, "squad-lead-action")).trim() === `Chase ${N - 1}`), await inner(c.page, "squad-lead-action"));
 
@@ -252,9 +256,11 @@ try {
   await c.page.waitForTimeout(600);
   ok("'Answers can't be sent without signal'", (await inner(c.page, "squad-no-signal")).trim() === "Answers can't be sent without signal");
   ok("...and every key is off", await c.page.$$eval('[data-testid^="availability-set-"]', (els) => els.length > 0 && els.every((e) => e.disabled)));
+  ok("...with the last read and its time", /^The last read, at \d\d:\d\d\.$/.test((await inner(c.page, "squad-asat")).trim()), await inner(c.page, "squad-asat"));
   await c.ctx.setOffline(false);
   await c.page.waitForTimeout(600);
-  ok("back online, the keys are on", await c.page.$$eval('[data-testid^="availability-set-"]', (els) => els.length > 0 && els.every((e) => !e.disabled)));
+  ok("back online, the keys are on, and no last-read line", await c.page.$$eval('[data-testid^="availability-set-"]', (els) => els.length > 0 && els.every((e) => !e.disabled))
+    && await tid(c.page, "squad-asat").count() === 0);
   ok("no page errors on the phone", c.errors.length === 0, c.errors.slice(0, 3).join(" | "));
 
   group("6 · Everyone answered: Pick the side, to the fixture's Coach tab");
@@ -277,7 +283,8 @@ try {
     ok(`${theme}: nothing under 12px, nothing under 44, 16px controls (${fd.small.length}/${fd.tiny.length}/${fd.type.length})`, !fd.small.length && !fd.tiny.length && !fd.type.length,
       [...fd.small, ...fd.tiny, ...fd.type].slice(0, 4).join(" · "));
     ok(`${theme}: no sideways scroll`, (await sideways(d.page)) <= 1);
-    ok(`${theme}: the theme is the one asked for`, await d.page.evaluate(() => document.documentElement.getAttribute("data-theme") ?? document.documentElement.className) !== null);
+    const shown = await d.page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+    ok(`${theme}: the theme is the one asked for`, shown === theme, shown);
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/squad-lead-1366-${theme}.png`, fullPage: false });
     ok(`${theme}: no page errors`, d.errors.length === 0, d.errors.slice(0, 3).join(" | "));
   }

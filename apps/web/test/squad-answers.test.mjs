@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { ANSWER_GROUPS, asAsked, figureOf, groupOf, groupRows, leadAction, leadCounts, leadParts, leadWords, roleWords, rowExtras, seesStatusTier } from "../src/lib/squadAnswers.js";
+import { ANSWER_GROUPS, UNLISTED_GROUP, asAsked, figureOf, groupOf, groupRows, leadAction, leadCounts, leadParts, leadWords, roleWords, rowExtras, seesStatusTier, squadBoard, surnameKey } from "../src/lib/squadAnswers.js";
 import { unanswered } from "../src/lib/cockpit.js";
 import { fixtureRows } from "../src/lib/queue.js";
 import { mayReadLoad } from "../src/lib/loadChip.js";
@@ -66,6 +66,15 @@ group("The groups: not answered, asked again, out, doubtful, in");
   ok("...and the next visit (nothing frozen) reads him under In", groupRows(ROSTER, after)[4].rows.some((r) => r.player.id === "p-bekker"));
   ok("a boy the read lists who is not in the roster's rows is still drawn, under his answer",
     groupRows(ROSTER.slice(1), answers)[0].rows.some((r) => r.player.id === "p-bekker" && r.player.name === "T Bekker"));
+  const unl = groupRows([...ROSTER, { id: "p-new", name: "Z Newboy", team: "U15A" }], answers);
+  ok("a roster boy the fixture's read does not list is in a group of his own, headed, after the rest; Not answered holds only the counted four",
+    unl.at(-1).key === UNLISTED_GROUP.key && unl.at(-1).heading === "Not on this fixture's list" && unl.at(-1).rows.map((r) => r.player.id).join() === "p-new"
+    && unl[0].rows.length === leadCounts(AVAIL, "U15A").none, unl.map((g) => [g.key, g.rows.length]));
+  ok("surnames sort past their particles", ["J du Plessis", "A van der Merwe", "L De Villiers", "K Jansen van Rensburg", "T Bekker"].map(surnameKey).join("|")
+    === "Plessis|Merwe|Villiers|Jansen van Rensburg|Bekker");
+  ok("...so a list reads Bekker, Jansen van Rensburg, van der Merwe, du Plessis, De Villiers",
+    groupRows(["J du Plessis", "A van der Merwe", "L De Villiers", "K Jansen van Rensburg", "T Bekker"].map((name, i) => ({ id: `x${i}`, name })), null)[0]
+      .rows.map((r) => r.player.name).join() === "T Bekker,K Jansen van Rensburg,A van der Merwe,J du Plessis,L De Villiers");
   ok("no fixture: one group, no heading, by surname", (() => { const n = groupRows(ROSTER, null); return n.length === 1 && n[0].heading === null && n[0].key === "side" && n[0].rows[0].player.name === "T Bekker" && n[0].rows.at(-1).player.name === "G Reddy"; })());
   ok("no boys: no groups", groupRows([], null).length === 0 && groupRows([], new Map()).length === 0);
 }
@@ -197,6 +206,92 @@ group("A pupil's and a parent's Squad, rendered: no fitness, no load, no injury 
     /\.\.\.rowExtras\(p, \{ statusTier: seesFitness, loadOn, mark: rowMark\(p\), injured, careerFailed \}\)/.test(src("../src/views/SquadView.jsx"))
     && /const seesFitness = seesStatusTier\(role\);/.test(src("../src/views/SquadView.jsx")) && /useInjured\(signedIn\(\) && seesFitness\)/.test(src("../src/views/SquadView.jsx")));
   ok("the walks' squad-card ids are gone with the cards", !/squad-card-/.test(src("../src/views/SquadView.jsx")) && !/squad-card-/.test(src("../src/views/squadParts.jsx")));
+}
+
+group("The board's gate: the lead and the answers only for a reader of the answers (review)");
+{
+  const SAT = { id: "sat", mySide: "home" };
+  for (const role of ["player", "scorer", "principal", "medical", "analyst"]) {
+    const b = squadBoard(role, SAT, { signedIn: true });
+    ok(`${role}: no lead, no keys (no availability.read)`, !roleGrants(role, "availability.read") && b.lead === false && b.keys === false, b);
+  }
+  ok("the side's coach: the lead and the keys", JSON.stringify(squadBoard("coach", SAT, { signedIn: true })) === '{"lead":true,"keys":true}');
+  ok("...signed out (a demonstration): the lead, no keys", JSON.stringify(squadBoard("coach", SAT, { signedIn: false })) === '{"lead":true,"keys":false}');
+  ok("...at an away fixture (the read answers for the host's side): no lead", squadBoard("coach", { id: "away", mySide: "away" }, { signedIn: true }).lead === false);
+  ok("...no fixture: no lead", squadBoard("coach", null, { signedIn: true }).lead === false);
+  ok("a parent reads his own boy's answer: the lead, and keys the server limits to his boy", JSON.stringify(squadBoard("guardian", SAT, { signedIn: true })) === '{"lead":true,"keys":true}');
+  const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  const sv = strip(readFileSync(new URL("../src/views/SquadView.jsx", import.meta.url), "utf8"));
+  const sp = strip(readFileSync(new URL("../src/views/squadParts.jsx", import.meta.url), "utf8"));
+  ok("Squad draws the side's answers (the one availability reader on it) only under the board's lead",
+    /const board = squadBoard\(role, match, \{ signedIn: signedIn\(\), mayDo: holdsCapability \}\);/.test(sv) && /\{team&&!sideEmpty&&\(leadOn\s*\?\s*<SideWithFixture/.test(sv)
+    && /const leadOn = board\.lead;/.test(sv) && /const mayAnswer = board\.keys;/.test(sv)
+    && (sp.match(/useFixtureAnswers\(/g) ?? []).length === 1 && !/useLive\("availability"/.test(sv) && !/useLive\("availability"/.test(sp));
+}
+
+group("A pupil and a parent, with a fixture, rendered");
+{
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { SideWithFixture, SideWithoutFixture } = await import("../src/views/squadParts.jsx");
+  const SAT = { id: "m-sat", mySide: "home", date: "2026-12-12", time: "09:00", homeTeam: "U15A", awayTeam: "Riverside High", awayTeamCode: "U15A", startsAt: "2026-12-12T07:00:00Z" };
+  const boys = [{ id: "p-pillay", name: "R Pillay", role: "bowler", bowlArm: "R", bowlStyle: "F", live: true, innings: 0, ballsBowled: 0 },
+    { id: "p-bekker", name: "T Bekker", role: "batter", batHand: "R", live: true, innings: 0, ballsBowled: 0 }];
+  const chip = { word: "spike", label: "Spike", tone: "warning", mark: true, text: "Spike · 14 overs this week" };
+  const rowsFor = (role, assignments) => {
+    const statusTier = seesStatusTier(role), loadOn = mayReadLoad(assignments, HIL, "U15A");
+    return (p, answer, g) => ({ player: p, answer, group: g, open: false, onOpen: () => {}, panel: null,
+      ...rowExtras(p, { statusTier, loadOn, mark: { restricted: false, chip }, injured: new Map([["p-pillay", "Injured · back Fri 4 Dec"]]) }) });
+  };
+  const asked = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, ...rest) => { asked.push(String(u)); return realFetch ? realFetch(u, ...rest) : new Response("{}"); };
+  try {
+    // A pupil: the board's gate gives him the boys alone.
+    const pb = squadBoard("player", SAT, { signedIn: true });
+    const pupil = renderToStaticMarkup(pb.lead
+      ? h(SideWithFixture, { role: "player", match: SAT, upcoming: [SAT], onPickFixture: () => {}, team: "U15A", players: boys, mayPick: false, onPickSide: () => {}, mayAnswer: pb.keys, offline: false, rowProps: rowsFor("player", [{ role: "player", school: HIL, team: "U15A" }]), addButton: null })
+      : h(SideWithoutFixture, { players: boys, rowProps: rowsFor("player", [{ role: "player", school: HIL, team: "U15A" }]), addButton: null, noFixture: false }));
+    ok("a pupil with a fixture: the boys, and no lead, no Chase, no counts", /squad-row-p-pillay/.test(pupil) && !/squad-lead|Chase|not answered/.test(pupil));
+    ok("...no keys on his team-mates' rows, and no answer said of them", !/availability-set-|availability-state-/.test(pupil));
+    ok("...no 'No fixture arranged yet' (there is one)", !/No fixture arranged yet/.test(pupil));
+    ok("...no load, no injury line, no fitness", !/squad-load-|squad-injured-|Spike|Injured/.test(pupil));
+    ok("...and no availability request", !asked.some((u) => /availability/.test(u)), asked);
+    // A parent: the lead over his own boy's row (the read is his boy's alone), still no health and no load.
+    const gb = squadBoard("guardian", SAT, { signedIn: false });
+    const parent = renderToStaticMarkup(h(SideWithFixture, { role: "guardian", match: SAT, upcoming: [SAT], onPickFixture: () => {}, team: "U15A", players: [boys[0]],
+      mayPick: false, onPickSide: () => {}, mayAnswer: gb.keys, offline: false, rowProps: rowsFor("guardian", [{ role: "guardian", school: HIL, team: "U15A", subjects: ["p-pillay"] }]), addButton: null }));
+    ok("a parent with a fixture: the lead names it, over his own boy's row", gb.lead && /squad-lead-fixture/.test(parent) && /v Riverside High/.test(parent) && /squad-row-p-pillay/.test(parent) && !/p-bekker/.test(parent));
+    ok("...no load chip, no injury line, no fitness on it", !/squad-load-|squad-injured-|Spike|Injured/.test(parent));
+  } finally { globalThis.fetch = realFetch; }
+}
+
+group("The pressed key sends nothing (review: a re-send overwrote who said it, and the family's reason)");
+{
+  const { AnswerKeys } = await import("../src/views/availability.jsx");
+  const sent = [];
+  const els = [];
+  const walk = (e) => { if (!e || typeof e !== "object") return; if (Array.isArray(e)) return e.forEach(walk); if (e.props?.["data-testid"]) els.push(e); walk(e.props?.children); };
+  walk(AnswerKeys({ id: "b1", name: "T Bekker", answer: { status: "available" }, onAnswer: (v) => sent.push(v) }));
+  const key = (v) => els.find((e) => e.props["data-testid"] === `availability-set-b1-${v}`);
+  ok("the pressed key (his answer now) has no action and says it is disabled", key("available")?.props["aria-pressed"] === true && key("available")?.props["aria-disabled"] === true && key("available")?.props.onClick === undefined);
+  key("doubtful")?.props.onClick?.();
+  ok("...the others send their answer", sent.join() === "doubtful" && key("unavailable")?.props["aria-disabled"] === false);
+  const again = []; const e2 = [];
+  const walk2 = (e) => { if (!e || typeof e !== "object") return; if (Array.isArray(e)) return e.forEach(walk2); if (e.props?.["data-testid"]) e2.push(e); walk2(e.props?.children); };
+  walk2(AnswerKeys({ id: "b2", answer: { status: "needs_reconfirming", needsReconfirming: true, saidStatus: "available" }, onAnswer: (v) => again.push(v) }));
+  e2.find((e) => e.props["data-testid"] === "availability-set-b2-available")?.props.onClick?.();
+  ok("asked again: no key is pressed, so Available sends (it answers about this fixture)", again.join() === "available");
+  const grp = [];
+  const walk3 = (e) => { if (!e || typeof e !== "object") return; if (Array.isArray(e)) return e.forEach(walk3); if (e.props?.role === "group") grp.push(e.props["aria-label"]); walk3(e.props?.children); };
+  walk3(AnswerKeys({ id: "b1", name: "T Bekker", answer: null, onAnswer: () => {} }));
+  ok("the keys' group is named for him: \"T Bekker's answer\"", grp.join() === "T Bekker's answer");
+}
+
+group("S7 counts through the one set itself");
+{
+  const sig = readFileSync(new URL("../src/lib/signals.js", import.meta.url), "utf8");
+  ok("signals.js S7: unanswered(c.readiness, c.gate.teamCode), no counter of its own", /const none = unanswered\(c\.readiness, c\.gate\.teamCode \?\? null\)\.length;/.test(sig));
 }
 
 console.log(`\n${"─".repeat(52)}\nSQUAD ANSWERS: ${pass} passed, ${fail} failed`);

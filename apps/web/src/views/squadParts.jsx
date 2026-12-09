@@ -112,7 +112,7 @@ function Lead({ match, upcoming, onPickFixture, fx, team, mayPick, onPickSide })
           <select aria-label="Which fixture" value={match.id} onChange={(e) => onPickFixture(e.target.value)}
             style={{ minHeight: "44px", padding: `0 ${T.space.md}`, background: T.surface.base, border: `1px solid ${T.content.tertiary}`,
               borderRadius: T.radius.md, color: T.content.primary, ...T.role.control, textTransform: "none", letterSpacing: 0, width: "100%", maxWidth: "420px", boxSizing: "border-box" }}>
-            {upcoming.map((m) => <option key={m.id} value={m.id}>{`v ${vs(m)} · ${humanDateTime(m.date, m.time)}`}</option>)}
+            {upcoming.map((m) => <option key={m.id} value={m.id}>{`${humanDateTime(m.date, m.time)} · v ${vs(m)}`}</option>)}
           </select>
         </label>
       )}
@@ -164,7 +164,7 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
       )}
       {injured
         ? <p data-testid={`squad-injured-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, margin: 0 }}>{injured}</p>
-        : fixture && keys && <AnswerKeys id={id} answer={answer} onAnswer={onAnswer} disabled={keys === "off"}/>}
+        : fixture && keys && <AnswerKeys id={id} name={player.name} answer={answer} onAnswer={onAnswer} disabled={keys === "off"}/>}
       {said && (
         <p role={said.ok ? "status" : "alert"} data-testid={`availability-saved-${id}`}
           style={{ ...quiet(), color: said.ok ? T.content.secondary : T.semantic.criticalText }}>{said.text}</p>
@@ -181,10 +181,11 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
  */
 function Boys({ groups, fixture, fx, rowProps, addButton, offline }) {
   return (
-    <section data-testid="squad-rows" aria-label="The boys" style={{ display: "grid", gap: T.space.md }}>
+    <section data-testid="squad-rows" aria-labelledby="squad-boys-h" style={{ display: "grid", gap: T.space.md }}>
+      <h2 id="squad-boys-h" style={{ ...T.role.title.md, color: T.content.primary, margin: 0 }}>The boys</h2>
       {addButton}
       {fixture && offline && <p data-testid="squad-no-signal" role="status" style={quiet()}>{NO_SIGNAL}</p>}
-      {fx?.stale && fx.at != null && <p data-testid="squad-asat" style={quiet()}>The last read, at {clockWords(fx.at)}.</p>}
+      {fx && (offline || fx.stale) && fx.at != null && <p data-testid="squad-asat" style={quiet()}>The last read, at {clockWords(fx.at)}.</p>}
       {groups.map((g) => (
         <div key={g.key} data-testid={`squad-group-${g.key}`} style={{ display: "grid" }}>
           {g.heading && <h3 id={`squad-group-${g.key}`} tabIndex={-1} style={{ ...T.role.label, color: T.content.secondary, margin: `0 0 ${T.space.xs}`, scrollMarginTop: T.space.lg }}>{g.heading}</h3>}
@@ -198,13 +199,15 @@ function Boys({ groups, fixture, fx, rowProps, addButton, offline }) {
 }
 
 /**
- * The side with no fixture to answer for: "No fixture arranged yet", and the
- * boys lead, by name.
+ * The side with no answers to lead with: with no fixture, "No fixture
+ * arranged yet", and the boys lead, by surname. The same list, without that
+ * line, for a reader who does not read the answers (availability.read) or at
+ * a fixture the other school hosts, whose read answers for the host's side.
  */
-export function SideWithoutFixture({ players, rowProps, addButton }) {
+export function SideWithoutFixture({ players, rowProps, addButton, noFixture = true }) {
   return (
     <>
-      <p data-testid="squad-no-fixture" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>No fixture arranged yet</p>
+      {noFixture && <p data-testid="squad-no-fixture" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>No fixture arranged yet</p>}
       <Boys groups={groupRows(players, null)} fixture={null} fx={null} rowProps={rowProps} addButton={addButton} offline={false}/>
     </>
   );

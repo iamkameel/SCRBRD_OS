@@ -48,6 +48,13 @@ export const ANSWER_GROUPS = Object.freeze([
 /** @typedef {"none" | "again" | "out" | "doubtful" | "in"} GroupKey */
 
 /**
+ * A boy of the roster whom the fixture's read does not list (he joined the side
+ * after it was read, say): not counted in the lead, so not drawn among the
+ * not answered either, but in a group of his own, said as what it is.
+ */
+export const UNLISTED_GROUP = Object.freeze({ key: "unlisted", heading: "Not on this fixture's list" });
+
+/**
  * The group one effective status falls in: null (nobody answered) and
  * anything unknown are "not answered"; "needs_reconfirming" is "asked again".
  * @param {string | null | undefined} status  @returns {GroupKey}
@@ -111,8 +118,23 @@ export function leadAction(c, { mayPick }) {
   return mayPick ? { kind: "pick", label: "Pick the side" } : null;
 }
 
-/** By surname, as a team sheet reads, then by the whole name ("T Bekker" before "M Dube"). */
-const surname = (/** @type {string | null | undefined} */ n) => String(n ?? "").trim().split(/\s+/).at(-1) ?? "";
+/** The particles a surname may begin with, which a team sheet sorts past: "du Plessis" under P, "van der Merwe" under M. */
+const PARTICLES = new Set(["du", "van", "der", "den", "de", "la", "le", "von", "da", "di", "dos", "das", "ten", "ter", "te"]);
+
+/**
+ * The key a boy is sorted by: his surname without its particles. The first
+ * word is his initial or first name; the rest is the surname, its leading
+ * particles dropped ("J du Plessis" → "Plessis", "A van der Merwe" →
+ * "Merwe", "K Jansen van Rensburg" → "Jansen van Rensburg").
+ * @param {string | null | undefined} n
+ */
+export function surnameKey(n) {
+  const words = String(n ?? "").trim().split(/\s+/).filter(Boolean);
+  const rest = words.length > 1 ? words.slice(1) : words;
+  while (rest.length > 1 && PARTICLES.has(rest[0].toLowerCase())) rest.shift();
+  return rest.join(" ");
+}
+const surname = surnameKey;
 const byName = (/** @type {{name?: string | null}} */ a, /** @type {{name?: string | null}} */ b) =>
   surname(a.name).localeCompare(surname(b.name)) || String(a.name ?? "").localeCompare(String(b.name ?? ""));
 
@@ -126,7 +148,7 @@ const byName = (/** @type {{name?: string | null}} */ a, /** @type {{name?: stri
  * @param {P[]} players  the side's roster rows
  * @param {Map<string, any> | null} answers
  * @param {Map<string, GroupKey> | null} [frozen]
- * @returns {{key: GroupKey | "side", heading: string | null, rows: {player: P | {id: string, name: string}, answer: any | null}[]}[]}
+ * @returns {{key: GroupKey | "side" | "unlisted", heading: string | null, rows: {player: P | {id: string, name: string}, answer: any | null}[]}[]}
  */
 export function groupRows(players, answers, frozen = null) {
   const roster = [...(players ?? [])];
@@ -134,11 +156,14 @@ export function groupRows(players, answers, frozen = null) {
   const seen = new Set(roster.map((p) => p.id));
   const extra = [...answers.values()].filter((a) => !seen.has(a.playerId)).map((a) => ({ id: a.playerId, name: a.name ?? "" }));
   const all = [...roster, ...extra].sort(byName);
-  return ANSWER_GROUPS.map((g) => ({
-    key: g.key, heading: g.heading,
-    rows: all.filter((p) => (frozen?.get(p.id) ?? groupOf(answers.get(p.id)?.status ?? null)) === g.key)
+  const listed = all.filter((p) => answers.has(p.id));
+  const unlisted = all.filter((p) => !answers.has(p.id));
+  return [...ANSWER_GROUPS.map((g) => ({
+    key: /** @type {GroupKey | "unlisted"} */ (g.key), heading: g.heading,
+    rows: listed.filter((p) => (frozen?.get(p.id) ?? groupOf(answers.get(p.id)?.status ?? null)) === g.key)
       .map((p) => ({ player: p, answer: answers.get(p.id) ?? null })),
-  })).filter((g) => g.rows.length > 0);
+  })), { key: UNLISTED_GROUP.key, heading: UNLISTED_GROUP.heading, rows: unlisted.map((p) => ({ player: p, answer: null })) }]
+    .filter((g) => g.rows.length > 0);
 }
 
 const ARM = Object.freeze({ R: "Right-arm", L: "Left-arm" });
@@ -228,4 +253,21 @@ export const seesStatusTier = (role) => !SUBJECT_SCOPED_ROLES.includes(role) && 
 export function rowExtras(p, { statusTier, loadOn, mark = null, injured = null, careerFailed = false }) {
   const line = statusTier ? injured?.get(p.id) ?? null : null;
   return { injured: line, mark: loadOn ? mark ?? null : null, figure: figureOf(p, { careerFailed }) };
+}
+
+/**
+ * What the side's board draws for this reader at this fixture (slice 20,
+ * review): the lead and the answers on the rows only for a reader who reads
+ * the answers (availability.read), at a fixture our side hosts or plays at
+ * home (the read answers for the host's side, so an away fixture has no lead);
+ * the keys only for one who also declares, signed in. A pupil, a scorer or the
+ * principal gets the boys alone, and no availability request is made for him.
+ * Layout, not authority: the server scopes the rows and refuses a declaration.
+ * @param {string} role  @param {{mySide?: string | null} | null} match
+ * @param {{signedIn: boolean, mayDo?: (role: string, capability: string) => boolean}} o
+ * @returns {{lead: boolean, keys: boolean}}
+ */
+export function squadBoard(role, match, { signedIn, mayDo = roleGrants }) {
+  const reads = mayDo(role, "availability.read");
+  return { lead: !!match && reads && match.mySide !== "away", keys: reads && signedIn && mayDo(role, "availability.declare") };
 }

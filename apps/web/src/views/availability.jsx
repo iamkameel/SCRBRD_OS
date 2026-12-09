@@ -103,7 +103,7 @@ function PlayerAnswer({ role, match, upcoming, onPick, player }) {
           <select aria-label="Which fixture" value={match.id} onChange={(e) => onPick(e.target.value)}
             style={{ minHeight: "44px", padding: "9px 12px", background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.md,
               color: D.textPrimary, fontFamily: D.body, fontSize:T.role.control.fontSize, boxSizing: "border-box", width: "100%" }}>
-            {upcoming.map((m) => <option key={m.id} value={m.id}>{`v ${vs(m)} · ${humanDateTime(m.date, m.time)}`}</option>)}
+            {upcoming.map((m) => <option key={m.id} value={m.id}>{`${humanDateTime(m.date, m.time)} · v ${vs(m)}`}</option>)}
           </select>
         </label>
       )}
@@ -167,16 +167,19 @@ export function useFixtureAnswers(role, matchId) {
       setSaid({ id: playerId, text: e.message || "Refused.", ok: false });
     }
   };
-  return { read, rows, stale: !answered && last.rows != null, at: last.at, frozen, said, answer, retry: () => setNonce((n) => n + 1) };
+  // Stale only after a read that FAILED (not while one is in flight), with an earlier answer to show.
+  return { read, rows, stale: !!read.error && last.rows != null, at: last.at, frozen, said, answer, retry: () => setNonce((n) => n + 1) };
 }
 
 /**
  * The keys on one boy's row: Available, Doubtful, Unavailable, the pressed one
  * his answer now; and, while he is asked again, "Still available" first, his
  * old answer back in one tap. Words on every key; 16px type, 44px to tap.
- * @param {{id: string, answer: any | null, onAnswer: (status: string, reasonKind?: string | null) => void, disabled?: boolean}} p
+ * The pressed key sends nothing: tapped again it would re-send the same
+ * answer in the tapper's name and clear the family's reason and note.
+ * @param {{id: string, name?: string | null, answer: any | null, onAnswer: (status: string, reasonKind?: string | null) => void, disabled?: boolean}} p
  */
-export function AnswerKeys({ id, answer, onAnswer, disabled = false }) {
+export function AnswerKeys({ id, name = null, answer, onAnswer, disabled = false }) {
   const key = (/** @type {boolean} */ on) => ({
     minHeight: "44px", padding: `0 ${T.space.sm}`, borderRadius: T.radius.pill, cursor: disabled ? "default" : "pointer",
     background: on ? T.surface.interactive : "transparent", color: T.content.primary,
@@ -192,12 +195,12 @@ export function AnswerKeys({ id, answer, onAnswer, disabled = false }) {
           Still {word(answer.saidStatus)}
         </button>
       )}
-      <div role="group" aria-label="His answer" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: T.space.sm }}>
+      <div role="group" aria-label={name ? `${name}'s answer` : "His answer"} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: T.space.sm }}>
         {ANSWERS.map(([v, l]) => {
           const on = !answer?.needsReconfirming && answer?.status === v;
           return (
-            <button key={v} type="button" className="pressBtn os-state" disabled={disabled} aria-pressed={on}
-              data-testid={`availability-set-${id}-${v}`} onClick={() => onAnswer(v)} style={key(on)}>{l}</button>
+            <button key={v} type="button" className="pressBtn os-state" disabled={disabled} aria-pressed={on} aria-disabled={on}
+              data-testid={`availability-set-${id}-${v}`} onClick={on ? undefined : () => onAnswer(v)} style={key(on)}>{l}</button>
           );
         })}
       </div>

@@ -19,7 +19,7 @@ import { sideSchool } from "../lib/sideSeason.js";
 import { holdsCapability } from "../rbac/index.js";
 import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
-import { roleWords, rowExtras, seesStatusTier } from "../lib/squadAnswers.js";
+import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
 import { heldTeams, holdsAsHeld } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
@@ -348,7 +348,12 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
   const mine = heldTeams().filter((t) => teams.includes(t));
   const sideEmpty = rosterRead.state === "empty" || (rosterRead.state === "ok" && players.length === 0);
   const match = upcoming.find((m) => m.id === pickedFixture) ?? upcoming[0] ?? null;
-  const mayAnswer = signedIn() && holdsCapability(role, "availability.declare");
+  // The answers are drawn only for a reader who reads them (availability.read): a pupil, a scorer or the
+  // principal gets the boys without a lead, without keys, and without the read being asked.
+  // At a fixture the other school hosts, the read answers for the host's side, not ours: no lead there either.
+  const board = squadBoard(role, match, { signedIn: signedIn(), mayDo: holdsCapability });
+  const leadOn = board.lead;
+  const mayAnswer = board.keys;
   // "Pick the side" opens the fixture's Coach tab, where the sheet is picked, for a reader whose gate for that
   // fixture holds the selection; the same route the Dashboard's match-day card takes.
   const mayPick = !!onNav && !!match && signedIn() && cockpitGate(profile()?.assignments, match)?.panels.select === true;
@@ -410,11 +415,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
                 one's state (an open row, its groups, a half-typed answer). The
                 rows are the read's under the caller's own policy: a guardian's
                 are his own child's. */}
-            {team&&!sideEmpty&&(match
+            {team&&!sideEmpty&&(leadOn
               ? <SideWithFixture key={`${team}:${match.id}`} role={role} match={match} upcoming={upcoming} onPickFixture={setPickedFixture}
                   team={team} players={players} mayPick={mayPick} onPickSide={pickSide} mayAnswer={mayAnswer} offline={!online}
                   rowProps={rowProps} addButton={addButton}/>
-              : <SideWithoutFixture key={team} players={players} rowProps={rowProps} addButton={addButton}/>)}
+              : <SideWithoutFixture key={team} players={players} rowProps={rowProps} addButton={addButton} noFixture={!match}/>)}
             {loadOn&&sideLoad.failed&&!sideLoad.rows&&(
               <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
                 <p data-testid="squad-load-failed" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The week's load did not load.</p>
