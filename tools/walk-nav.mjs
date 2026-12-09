@@ -23,8 +23,8 @@ async function entryOf(page, home) {
 }
 
 /**
- * The first of these destinations with a menu entry: on the rail, on the phone's bar, or, where the phone's menu
- * is still longer than its bar (a director until the School home), in the More drawer, opened for it.
+ * The first of these destinations with a menu entry: on the rail or on the phone's dock. A home the dock leaves out
+ * (lib/dock.js: a SuperAdmin's Team and Logistics, a staff parent's sixth and seventh) has none on a phone.
  * @param {import("playwright-core").Page} page @param {string[]} keys
  */
 async function entryAmong(page, keys) {
@@ -32,18 +32,6 @@ async function entryAmong(page, keys) {
     const l = page.locator(`[data-testid="mnav-${k}"], [data-testid="nav-${k}"]`).first();
     if (await l.count()) return l;
   }
-  const more = page.locator('[data-testid="mnav-more"]').first();
-  if (!(await more.count())) return null;
-  if (!(await page.locator('[data-testid="drawer"]').count())) {
-    await more.click({ timeout: 4000 }).catch(() => {});
-    await page.waitForTimeout(400);
-  }
-  for (const k of keys) {
-    const l = page.locator(`[data-testid="drawer-${k}"]`).first();
-    if (await l.count()) return l;
-  }
-  await page.keyboard.press("Escape").catch(() => {});
-  await page.waitForTimeout(200);
   return null;
 }
 
@@ -66,7 +54,7 @@ export async function destLocator(page, key, wait = 900) {
     }
     return page.locator('[data-testid="nav-settings"]').first();
   }
-  // Not a home's section nor under one: its own entry, perhaps in the phone's More drawer.
+  // Not a home's section nor under one: its own entry, on the rail or the dock.
   const folded = homeOf(key) !== key;
   if (!folded && !UNDER[key]) return (await (HOMES[key] ? entryOf(page, key) : entryAmong(page, [key]))) ?? direct;
   const step = async (/** @type {import("playwright-core").Locator | null} */ l) => {
@@ -81,7 +69,17 @@ export async function destLocator(page, key, wait = 900) {
     return page.locator(`[data-testid="home-${h}-section-${key}"]`).first();
   }
   if (UNDER[key]) {
-    await step(await entryOf(page, UNDER[key]));
+    const up = await entryOf(page, UNDER[key]);
+    // The Rulebook of a reader with no Matches, on a phone: under his name (slice 31's dock holds no Rulebook).
+    if (!up && key === "rulebook") {
+      const name = page.locator('[data-testid="header-account"]').first();
+      if (await name.count()) {
+        if ((await name.getAttribute("aria-expanded")) !== "true") await name.click({ timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(250);
+        return page.locator('[data-testid="nav-rulebook"]').first();
+      }
+    }
+    await step(up);
     return page.locator(`[data-testid="home-${UNDER[key]}-link-${key}"]`).first();
   }
   return direct;

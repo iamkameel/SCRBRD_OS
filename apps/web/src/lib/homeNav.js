@@ -9,6 +9,7 @@
  * from lib/features.js, which the public pages' graph reaches.
  */
 import { collapseHomes, entryFor, entryLabel, homeParts } from "../design/homes.js";
+import { dockActive, dockKeys, dockSlots } from "./dock.js";
 import { useFeatures, useNav } from "./features.js";
 
 /** The destinations to draw: each home once, a home only if one of its sections is reached. */
@@ -36,4 +37,18 @@ export function useMenuItems(role, page) {
 export function useHome(role, homeKey) {
   const { sections, links } = homeParts(homeKey, useNav(role));
   return { sections, links };
+}
+
+/**
+ * The phone's dock (slice 31, lib/dock.js): the slots from the same reach as the menu, the slot lit while `page` is
+ * open, the one League invitations wait on (Competitions, else Matches), and `ready` as useMenuItems has it.
+ * @param {string} role @param {string | null} page
+ */
+export function useDock(role, page) {
+  const reach = useNav(role);
+  const { ready } = useFeatures();
+  const slots = dockSlots(reach);
+  const keys = dockKeys(reach);
+  const invitesOn = keys.includes("competitions") ? "competitions" : keys.includes("matches") ? "matches" : null;
+  return { slots, active: dockActive(page, keys), invitesOn, ready };
 }

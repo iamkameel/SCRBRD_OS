@@ -64,7 +64,8 @@ ok("only the sports switched on", drawn.map((s) => s.code).join(",") === "cricke
 ok("so no badge drawn says SOON", drawn.every((s) => sportBadge(s).text !== "SOON"));
 ok("an empty or missing list draws nothing", sportsOn([]).length === 0 && sportsOn(null).length === 0);
 const nav = readFileSync(new URL("../src/shell/MobileNav.jsx", import.meta.url), "utf8");
-ok("both sport lists in the shell draw through sportsOn", (nav.match(/sportsOn\(useSports\(\)\.sports\)/g) ?? []).length === 2);
+// One since slice 31: the phone's More drawer, which carried the other list, gave way to the dock.
+ok("the sport list in the shell draws through sportsOn", (nav.match(/sportsOn\(useSports\(\)\.sports\)/g) ?? []).length === 1);
 
 group("The cockpit's panels: a module's panel goes with its switch");
 const GATE = { end: "home", role: "coach", school: "s", team: "1XI", teamCode: "1XI",

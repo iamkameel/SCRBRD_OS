@@ -279,7 +279,7 @@ group("The menu the shell draws (useMenu, which Sidebar and MobileNav both read)
   ok("a groundskeeper's has Fields and neither Competitions nor Logistics", gk.includes("fields") && !gk.includes("competitions") && !gk.includes("logistics"), gk.join());
   const ca = drawn("competitionadmin");
   ok("a competition admin's has Matches and no Competitions, Leagues, Logistics or Fields entry", ca.includes("matches") && !["competitions", "leagues", "logistics", "fields"].some((k) => ca.includes(k)), ca.join());
-  ok("the phone's bar reads the same menu", /useMenu/.test(readFileSync(new URL("../src/shell/MobileNav.jsx", import.meta.url), "utf8")) && /useMenu/.test(readFileSync(new URL("../src/shell/Sidebar.jsx", import.meta.url), "utf8")));
+  ok("the phone's dock reads the same reach (lib/homeNav.js useDock, from useNav)", /useDock/.test(readFileSync(new URL("../src/shell/Dock.jsx", import.meta.url), "utf8")) && /export function useDock[^]*?useNav\(role\)/.test(readFileSync(new URL("../src/lib/homeNav.js", import.meta.url), "utf8")) && /useMenu/.test(readFileSync(new URL("../src/shell/Sidebar.jsx", import.meta.url), "utf8")));
 }
 
 group("The home module imports nothing, so the public graph does not grow");
@@ -294,7 +294,7 @@ group("The shell routes the folded destination to its home");
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   ok("App still routes leagues (a saved session, a link), opened on the Leagues section", /leagues:\s+<CompetitionsHome\s+role=\{role\} section="leagues"\/>/.test(app));
   ok("...and the competitions route gets the section a link named", /competitions:\s+<CompetitionsHome\s+role=\{role\} section=\{pageSection\}\/>/.test(app));
-  ok("...and the menu is told the page, and lights its home (design/homes.js entryFor)", (app.match(/<(Sidebar|MobileNav) role=\{role\} active=\{page\}/g) || []).length === 2);
+  ok("...and the menu is told the page, and lights its home (design/homes.js entryFor)", (app.match(/<(Sidebar|Dock) role=\{role\} active=\{page\}/g) || []).length === 2);
   ok("...and Today, Matches and Team draw their bar over the screen", /FRAMED\.includes\(homeOf\(shown\)\)/.test(app) && /<HomeBar home=\{homeOf\(shown\)\}/.test(app));
   // Slice 12b: the page and its section are one move on the shell's trail (lib/backStack.js), each move naming its own.
   ok("a menu choice clears a section a link had named", /const setPage = \(k, section = null\) => moveTo\(\{ type: "go", key: k, section \}\)/.test(app)
