@@ -213,14 +213,22 @@ export const ROLE_WORDS = Object.freeze({
  */
 
 /**
+ * Which side a teamName() call means: the batting or the fielding side of
+ * innings `innings` (its number in the log), or the side that won the match.
+ * @typedef {{innings: number, role: "batting" | "fielding" | "winner"}} TeamAt
+ */
+
+/**
  * @typedef {object} CommentaryOptions
  * @property {(ref: string, role: CommentaryRole) => string | null | undefined} [nameOf]
  *   a player reference (an id, or a name the scorer typed) → what the line
  *   calls him. The only source of a person's name. Nullish or empty → the
  *   role word.
- * @property {(key: string | null | undefined, name: string | null | undefined) => string | null | undefined} [teamName]
+ * @property {(key: string | null | undefined, name: string | null | undefined, at?: TeamAt) => string | null | undefined} [teamName]
  *   a side's key and name as innings_start carries them → what the line calls
- *   the side. Defaults to the name.
+ *   the side. Defaults to the name. `at` says which side of which innings is
+ *   meant, for a reader whose two sides share a name ("1XI" v "1XI"), where
+ *   the key and the name cannot tell them apart.
  * @property {boolean} [sensitive]  say "retires hurt", and why a bowler was taken off
  *   (injured, suspended). Signed-in readers only; never a public page.
  * @property {import("./replay.mjs").FoldContext} [ctx]  the fold's context — the
@@ -476,9 +484,9 @@ export function deriveCommentary(events = [], options = {}) {
     const n = options.nameOf ? options.nameOf(ref, role) : null;
     return n != null && String(n).trim() !== "" ? String(n) : ROLE_WORDS[role];
   };
-  /** @param {string | null | undefined} key  @param {string | null | undefined} name */
-  const side = (key, name) => {
-    const n = options.teamName ? options.teamName(key, name) : name;
+  /** @param {string | null | undefined} key  @param {string | null | undefined} name  @param {TeamAt} [at] */
+  const side = (key, name, at) => {
+    const n = options.teamName ? options.teamName(key, name, at) : name;
     return n != null && String(n).trim() !== "" ? String(n) : (name ?? key ?? "the batting side");
   };
 
@@ -583,8 +591,8 @@ export function deriveCommentary(events = [], options = {}) {
       liveInn = inn;
       const cur = snap(inn);
       const key = ev.id != null ? `e:${ev.id}` : `i${n}:n${index}`;
-      batTeam = side(inn.teamKey, inn.battingTeam);
-      const fieldTeam = side(inn.bowlingTeamKey, inn.bowlingTeam);
+      batTeam = side(inn.teamKey, inn.battingTeam, { innings: n, role: "batting" });
+      const fieldTeam = side(inn.bowlingTeamKey, inn.bowlingTeam, { innings: n, role: "fielding" });
       // An over's summary waits for the next thing that happens, so a penalty
       // awarded straight after its last ball is told inside it. It gives the
       // figures as they stood before that next thing.
@@ -864,7 +872,7 @@ export function deriveCommentary(events = [], options = {}) {
     if (liveInn) flushOver(snap(done), done);
     if (!done.complete || !started) return;
     const pos = afterLast();
-    const T = side(done.teamKey, done.battingTeam);
+    const T = side(done.teamKey, done.battingTeam, { innings: n, role: "batting" });
     const r = done.runs, w = done.wickets;
     const parts = [];
     switch (done.endReason) {
@@ -889,7 +897,7 @@ export function deriveCommentary(events = [], options = {}) {
       default: parts.push(`End of the innings: ${T} ${r}/${w}.`);
     }
     if (j === 0 && numbers.length === 1) {
-      parts.push(`${side(done.bowlingTeamKey, done.bowlingTeam)} need ${r + 1} to win.`);
+      parts.push(`${side(done.bowlingTeamKey, done.bowlingTeam, { innings: n, role: "fielding" })} need ${r + 1} to win.`);
     }
     if (j === 1 && match.result) {
       const res = match.result;
@@ -900,7 +908,7 @@ export function deriveCommentary(events = [], options = {}) {
       else if (res.winner == null) parts.push(`The match is tied${rain}.`);
       else {
         const inns = [...final.values()].find((x) => x.battingTeam === res.winner);
-        parts.push(`${side(inns?.teamKey, res.winner)} win by ${res.margin}${rain}.`);
+        parts.push(`${side(inns?.teamKey, res.winner, { innings: n, role: "winner" })} win by ${res.margin}${rain}.`);
       }
     }
     push(`i${n}:end`, pos.over, pos.ball, COMMENTARY_KIND.INNINGS_END, parts.join(" "));

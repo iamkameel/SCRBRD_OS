@@ -58,7 +58,7 @@ export function wormOf({ match, played, index, events = null, overs = 20, report
   const pair = so ? played.map((x, i) => ({ x, i })).filter(({ x, i }) => x?.superOver === inn.superOver && i <= index)
     : played.slice(0, 2).map((x, i) => ({ x, i })).filter(({ i }) => i <= index);
   const lines = pair.filter(({ i }) => series[i]).map(({ x, i }) => ({
-    id: `inn-${i}`, name: teamOf(match, x.battingTeam).full, tone: /** @type {"main" | "dim"} */ (i === index ? "main" : "dim"),
+    id: `inn-${i}`, name: teamOf(match, x).full, tone: /** @type {"main" | "dim"} */ (i === index ? "main" : "dim"),
     points: /** @type {any} */ (series[i]).points, wickets: /** @type {any} */ (series[i]).wickets,
   }));
   if (!lines.length) return null;
@@ -74,7 +74,7 @@ export function wormOf({ match, played, index, events = null, overs = 20, report
   const par = !so && sameInnings && !umpiresPar ? parLine(report, (inn.startOvers ?? inn.overs ?? overs) * 6) : null;
   const revised = !so && inn.startOvers != null && inn.overs != null && inn.overs < inn.startOvers
     ? { balls: inn.overs * 6, label: `${inn.overs} overs (revised)` } : null;
-  const side = teamOf(match, inn.battingTeam).full;
+  const side = teamOf(match, inn).full;
   const said = [`Worm: ${side} ${inn.runs} for ${inn.wickets} after ${oversOf(inn.balls)} overs`,
     target ? target.label : null,
     par ? (par.of === "dls" ? "DLS par, calculated, dashed" : `${par.label}, dashed`) : null,

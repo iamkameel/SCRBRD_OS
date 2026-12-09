@@ -100,7 +100,7 @@ function LiveRow({ m, child, onOpen, self, last = false }) {
 function PlayedRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
   const line = lineFor(fold.innings, child.id);
-  return <Row m={m} child={child} last={last} testid={`played-row-${m.id}`} onOpen={onOpen} fold={fold} resultSaid={resultText(m, fold.result)}
+  return <Row m={m} child={child} last={last} testid={`played-row-${m.id}`} onOpen={onOpen} fold={fold} resultSaid={resultText(m, fold.result, { innings: fold.innings })}
     line={line ? (self ? `You: ${line}` : line) : null} lineTestid={`played-line-${m.id}`}/>;
 }
 

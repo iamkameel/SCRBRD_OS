@@ -59,7 +59,7 @@ function ScoreLine({ match, inn, mark }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: T.space.md, maxWidth: "520px" }}>
       <span style={{ ...T.role.body, color: T.content.secondary, minWidth: 0 }}>
-        <SideName side={teamOf(match, inn.battingTeam)}/>
+        <SideName side={teamOf(match, inn)}/>
       </span>
       <span style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, whiteSpace: "nowrap" }}>
         {inn.runs}/{inn.wickets} <span style={{ color: T.content.tertiary }}>({oversOf(inn.balls)})</span>

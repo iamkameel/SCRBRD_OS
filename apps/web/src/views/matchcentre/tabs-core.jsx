@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { formatKind, COMMENTARY_FILTER, commentaryMatches } from "@scrbrd/scoring";
 import { T, contrast } from "../../design/tokens.js";
-import { boardInnings, commentaryByOver, inningsBreak, oversOf, targetOf, teamOf } from "../../lib/matchCentre.js";
+import { boardInnings, commentaryByOver, inningsBreak, oversOf, shownName, targetOf, teamOf, fieldingTeamOf } from "../../lib/matchCentre.js";
 import { Board, chipFill } from "../../ui/board.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { aboutWhom, boardInsights } from "../../scorer/signals.js";
@@ -46,13 +46,25 @@ const WormPanel = (/** @type {any} */ p) => (
 );
 
 
+/**
+ * A boy's place where the card cannot name him (lib/matchCentre.js
+ * shownName()): "Batter 4" by the batting order, "Bowler 2" by the attack,
+ * as namedInnings() names him on every tab.
+ * @param {any} inn  @param {any} x  @param {"batsmen" | "bowlers"} list
+ */
+const placeOf = (inn, x, list) => {
+  const k = (inn?.[list] ?? []).findIndex((/** @type {any} */ y) => y?.id === x?.id);
+  const word = list === "batsmen" ? "Batter" : "Bowler";
+  return k >= 0 ? `${word} ${k + 1}` : word;
+};
+
 /** The innings break (§10 item 10, p2): the first innings in four facts. */
 function InningsBreakCard({ match, innings, overs }) {
   const first = innings[0];
   const b = inningsBreak(first);
   // A Two-Day's break after the first innings sets no target (chaseOf()).
   const target = twoInningsPlayed(innings) ? null : (targetOf(innings) ?? first.runs + 1);
-  const chasing = teamOf(match, first.bowlingTeam);
+  const chasing = fieldingTeamOf(match, first);
   /** @param {{label: string, children: any, testid: string}} p */
   const Fact = ({ label, children, testid }) => (
     <div data-testid={testid} style={{ display: "grid", gap: T.space.xs, padding: `${T.space.md} ${T.space.lg}`, borderTop: `1px solid ${T.line.subtle}` }}>
@@ -78,19 +90,19 @@ function InningsBreakCard({ match, innings, overs }) {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "var(--g-2,1fr 1fr)" }}>
         <Fact label="Top scorers" testid="ib-top-scorers">
-          {b.topScorers.length ? b.topScorers.map((x) => <Row key={x.id} name={x.name} fig={`${x.runs}${x.status === "batting" ? "*" : ""} (${x.balls})`}/>)
+          {b.topScorers.length ? b.topScorers.map((x) => <Row key={x.id} name={shownName(x.name, placeOf(first, x, "batsmen"))} fig={`${x.runs}${x.status === "batting" ? "*" : ""} (${x.balls})`}/>)
             : <span style={{ ...T.role.body, color: T.content.secondary }}>Nobody scored.</span>}
         </Fact>
         <Fact label="Best bowling" testid="ib-best-bowling">
-          {b.bestBowling.length ? b.bestBowling.map((x) => <Row key={x.id} name={x.name} fig={`${x.wickets}/${x.runs} (${oversOf(x.balls)})`}/>)
+          {b.bestBowling.length ? b.bestBowling.map((x) => <Row key={x.id} name={shownName(x.name, placeOf(first, x, "bowlers"))} fig={`${x.wickets}/${x.runs} (${oversOf(x.balls)})`}/>)
             : <span style={{ ...T.role.body, color: T.content.secondary }}>No bowler on record.</span>}
         </Fact>
         <Fact label="Most boundaries" testid="ib-boundaries">
-          {b.boundaries ? <Row name={b.boundaries.name} fig={`${b.boundaries.fours} × 4, ${b.boundaries.sixes} × 6`}/>
+          {b.boundaries ? <Row name={shownName(b.boundaries.name, placeOf(first, b.boundaries, "batsmen"))} fig={`${b.boundaries.fours} × 4, ${b.boundaries.sixes} × 6`}/>
             : <span style={{ ...T.role.body, color: T.content.secondary }}>No boundaries.</span>}
         </Fact>
         <Fact label="Best strike rate" testid="ib-strike-rate">
-          {b.strikeRate ? <Row name={b.strikeRate.name} fig={`${b.strikeRate.sr.toFixed(1)} (${b.strikeRate.runs} off ${b.strikeRate.balls})`}/>
+          {b.strikeRate ? <Row name={shownName(b.strikeRate.name, placeOf(first, b.strikeRate, "batsmen"))} fig={`${b.strikeRate.sr.toFixed(1)} (${b.strikeRate.runs} off ${b.strikeRate.balls})`}/>
             : <span style={{ ...T.role.body, color: T.content.secondary }}>Nobody faced ten balls.</span>}
         </Fact>
       </div>
@@ -101,7 +113,10 @@ function InningsBreakCard({ match, innings, overs }) {
 /**
  * The match in figures, after full time (CRI-1.7): each of the match's own
  * innings in the facts its innings break gave — its top scorers and its best
- * bowling — the fold's figures, in the names the page's log carries.
+ * bowling — the fold's figures, in the names the Scorecard tab gives the same
+ * boys for this reader (MatchView's namedInnings(); the public page's
+ * unnamedToPositions()), never an id. Each innings is headed by the side that
+ * batted it (withSides()), so a 1XI v 1XI is not two Hilton innings.
  */
 function ResultFacts({ match, innings }) {
   const shown = innings.map((inn, i) => ({ inn, i })).filter(({ inn }) => inn && inn.superOver == null && inn.summarised == null);
@@ -122,13 +137,13 @@ function ResultFacts({ match, innings }) {
           return (
             <div key={i} data-testid="mc-result-innings" data-innings={i}
               style={{ display: "grid", gap: T.space.xs, padding: `${T.space.md} ${T.space.lg}`, borderTop: `1px solid ${T.line.subtle}` }}>
-              <span style={{ ...T.role.label, color: T.content.secondary }}><SideName side={teamOf(match, inn.battingTeam)}/> innings</span>
+              <span style={{ ...T.role.label, color: T.content.secondary }}><SideName side={teamOf(match, inn)}/> innings</span>
               <div data-testid="mc-result-batting" style={{ display: "grid", gap: "2px" }}>
-                {b.topScorers.length ? b.topScorers.slice(0, 2).map((x) => <Row key={x.id} name={x.name} fig={`${x.runs}${x.status === "batting" ? "*" : ""} (${x.balls})`}/>)
+                {b.topScorers.length ? b.topScorers.slice(0, 2).map((x) => <Row key={x.id} name={shownName(x.name, placeOf(inn, x, "batsmen"))} fig={`${x.runs}${x.status === "batting" ? "*" : ""} (${x.balls})`}/>)
                   : <span style={{ ...T.role.body, color: T.content.secondary }}>Nobody scored.</span>}
               </div>
               <div data-testid="mc-result-bowling" style={{ display: "grid", gap: "2px" }}>
-                {b.bestBowling.length ? b.bestBowling.map((x) => <Row key={x.id} name={x.name} fig={`${x.wickets}/${x.runs} (${oversOf(x.balls)})`}/>)
+                {b.bestBowling.length ? b.bestBowling.map((x) => <Row key={x.id} name={shownName(x.name, placeOf(inn, x, "bowlers"))} fig={`${x.wickets}/${x.runs} (${oversOf(x.balls)})`}/>)
                   : <span style={{ ...T.role.body, color: T.content.secondary }}>No bowler on record.</span>}
               </div>
             </div>
@@ -226,10 +241,10 @@ export function SummaryTab({ match, innings, result, commentary, overs, phone, s
     rained: rainTouched(innings, inn.conditions ?? null), result: settled ? result : null };
   const props = boardFromInnings(inn, { target, overs: inOvers, projected, par: pressure });
   const track = rateTrack({ inn, chasing, target, overs: inOvers, report: pressure.report, rates, rained: pressure.rained,
-    side: teamOf(match, inn.battingTeam).short });
-  const side = teamOf(match, inn.battingTeam);
+    side: teamOf(match, inn).short });
+  const side = teamOf(match, inn);
   // CRI-1.8: the win estimate off the par line, where par defines one; the sides by name, never a player.
-  const other = teamOf(match, inn.bowlingTeam);
+  const other = fieldingTeamOf(match, inn);
   const estimate = estimateLine({ inn, target, par: pressure, decided: settled,
     sides: { batting: phone ? side.short : side.full, fielding: phone ? other.short : other.full } });
   const insight = !props ? [] : aboutWhom(boardInsights(inn, { target, overs: inOvers, format: match.format }), focus);
@@ -425,7 +440,7 @@ export function CommentaryTab({ match, commentary, demo, innings, ballKey = null
           <div key={g.key} data-over-key={g.key}>
             {head && (
               <h2 style={{ ...T.role.label, color: T.content.secondary, margin: `${T.space.lg} 0 ${T.space.sm}` }}>
-                {inn ? <>{inn.superOver != null && `${superOverTitle(inn.superOver)} · `}<SideName side={teamOf(match, inn.battingTeam)}/> innings</> : `Innings ${g.innings + 1}`}
+                {inn ? <>{inn.superOver != null && `${superOverTitle(inn.superOver)} · `}<SideName side={teamOf(match, inn)}/> innings</> : `Innings ${g.innings + 1}`}
               </h2>
             )}
             <Panel testid="mc-over" style={{ marginBottom: T.space.md }}>

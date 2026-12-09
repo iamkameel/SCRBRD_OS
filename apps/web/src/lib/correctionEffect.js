@@ -14,7 +14,7 @@
  */
 import { deriveMatch } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
-import { oversOf, resultText, teamOf } from "./matchCentre.js";
+import { oversOf, resultText, teamOf, withSides } from "./matchCentre.js";
 
 /** The log's head: the largest seq in it, 0 for none. @param {any[]} events */
 export const headOf = (events = []) => events.reduce((m, e) => Math.max(m, Number(e?.seq) || 0), 0);
@@ -46,14 +46,17 @@ export function applied(events, change) {
 export function effectOf({ match, events, fold = {}, change }) {
   const a = deriveMatch(events, fold);
   const b = deriveMatch(applied(events, change), fold);
+  // Each innings by the side that batted it, even where both sides share a name ("1XI" v "1XI").
+  withSides(match, a.innings);
+  withSides(match, b.innings);
   const innings = [];
   for (let i = 0; i < Math.max(a.innings.length, b.innings.length); i++) {
     const x = a.innings[i], y = b.innings[i];
     if (!x && !y) continue;
     const before = x ? figure(x) : "no innings", after = y ? figure(y) : "no innings";
-    if (before !== after) innings.push({ team: teamOf(match, (y ?? x).battingTeam).full, before, after });
+    if (before !== after) innings.push({ team: teamOf(match, y ?? x).full, before, after });
   }
-  const rb = resultText(match, a.result), ra = resultText(match, b.result);
+  const rb = resultText(match, a.result, { innings: a.innings }), ra = resultText(match, b.result, { innings: b.innings });
   const result = { before: rb, after: ra, changes: rb !== ra };
   const words = [
     ...(innings.length ? innings.map((r) => `${r.team} ${r.before} → ${r.after}`) : ["No figure moves"]),

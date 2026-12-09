@@ -116,7 +116,7 @@ export function LastMatchCard({ child, matches, onOpen, now, self = false, weigh
   const fold = useFold(last);
   if (!last) return null;
   const line = lineFor(fold.innings, child.id);
-  const result = resultText(last, fold.result);
+  const result = resultText(last, fold.result, { innings: fold.innings });
   const end = endOf(last, child);
   return (
     <Card label="Last match" testid="last-match" weight={weight}>

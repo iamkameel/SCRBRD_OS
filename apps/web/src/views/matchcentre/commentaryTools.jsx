@@ -68,7 +68,7 @@ function OverJump({ match, innings, groups, onJump }) {
   const sideOf = (n) => {
     const inn = innings[n];
     if (!inn) return `Innings ${n + 1}`;
-    return `${inn.superOver != null ? `${superOverTitle(inn.superOver)} · ` : ""}${teamOf(match, inn.battingTeam).full} innings`;
+    return `${inn.superOver != null ? `${superOverTitle(inn.superOver)} · ` : ""}${teamOf(match, inn).full} innings`;
   };
   return (
     <label style={{ display: "flex", alignItems: "center", gap: T.space.sm, flexWrap: "wrap" }}>

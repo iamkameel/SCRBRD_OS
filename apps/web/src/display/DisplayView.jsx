@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { T, GLOBAL_CSS } from "../design/tokens.js";
 import { Figure, INSIGHT_MS } from "../ui/board.jsx";
 import { aboutWhom, boardInsights } from "../scorer/signals.js";
-import { teamOf, sidesOf, sideOfTeam } from "../lib/matchCentre.js";
+import { teamOf, fieldingTeamOf, sidesOf, sideOfTeam } from "../lib/matchCentre.js";
 import { cardModel } from "../lib/matchCard.js";
 import { MomentMark, OverSummary } from "../views/matchcentre/spectator.jsx";
 import { boardTags } from "../lib/moments.js";
@@ -177,15 +177,15 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
       </div>
     );
   }
-  const side = teamOf(match, state.inn.battingTeam);
+  const side = teamOf(match, state.inn);
   const estimate = estimateLine({ inn: state.inn, target: state.target, par,
-    sides: { batting: side.short, fielding: teamOf(match, state.inn.bowlingTeam).short } });
+    sides: { batting: side.short, fielding: fieldingTeamOf(match, state.inn).short } });
   const insight = aboutWhom(boardInsights(state.inn, { target: state.target, overs: state.overs, format: match?.format }));
   const marked = props.batters.some((b) => b.onStrike);
   return (
     <div className="dv-board" data-testid="display-board" aria-label={`Scoreboard: ${side.full}, ${props.total} for ${props.wickets}, ${props.overs} overs`}>
       <MomentMark moment={moment} big announce={announce}/>
-      <SidesTitle match={match} batting={sideOfTeam(match, state.inn.battingTeam)} tp={tp}/>
+      <SidesTitle match={match} batting={sideOfTeam(match, state.inn)} tp={tp}/>
       <div className="dv-top">
         <div className="dv-left">
           <div className="dv-overs"><Figure value={props.overs} testid="display-overs"/><small>overs</small></div>
@@ -267,7 +267,7 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
   const feed = useMemo(() => (settled && result && commentary.length
     ? [...commentary, { innings: Math.max(0, state.played.length - 1), over: 0, ball: 0, kind: "result", text: result, key: `result:${match.id}` }]
     : commentary), [commentary, settled, result, match.id, state.played.length]);
-  const { moment, overSummary } = useMoments(feed, ready, innings, (inn) => teamOf(match, inn.battingTeam).short);
+  const { moment, overSummary } = useMoments(feed, ready, innings, (inn) => teamOf(match, inn).short);
   const shownRuns = useTicker(state.inn?.runs, `${match.id}:${state.index}`);
   const { panel, interrupt } = useRotation({ available: state.available, hold: state.hold, dwell: settings.dwell, paused: paused || !!status.sleeping });
 

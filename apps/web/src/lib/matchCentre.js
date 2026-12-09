@@ -7,7 +7,7 @@
  * (@scrbrd/scoring's deriveMatch), and a thing the fold does not have is left
  * out rather than guessed.
  */
-import { boundaryHit, runsOffBat, resultWords, isWicketBall, formatKind } from "@scrbrd/scoring";
+import { boundaryHit, runsOffBat, resultWords, isWicketBall, formatKind, describeResult } from "@scrbrd/scoring";
 import { parseTeam, teamLabel } from "@scrbrd/policy/teams";
 import { humanDateTime } from "./format.js";
 import { liveSuperOverLine, matchChaseOf, superOverInPlay, superOverTitle, twoInningsPlayed } from "./superOver.js";
@@ -101,31 +101,282 @@ export function withOpponents(rows, matches, nameOf = otherSideOf) {
 }
 
 /**
- * Which side of the fixture an innings' batting side is. The pad writes the
- * fixture's own names into innings_start (team1 is the home side's team code,
- * team2 the opponent), so they are compared as written; failing that, the
- * first innings' other side is the second's batting side.
- * @param {any} m  @param {string | null | undefined} name  @returns {"home" | "away" | null}
+ * Which ends of the fixture a name names: the home side's when it is the home
+ * team's code or label; the away side's when it is the away side's text or
+ * label, or (`code`) only its team code. A 1XI v 1XI between two schools can
+ * write "1XI" for each side, and the name alone cannot say which then.
+ * @param {any} m  @param {unknown} name  @returns {{home: boolean, away: boolean, code: boolean}}
  */
-export function sideOfTeam(m, name) {
-  if (name == null) return null;
+function namedEnds(m, name) {
+  if (name == null) return { home: false, away: false, code: false };
   const n = String(name).trim().toLowerCase();
   const eq = (/** @type {unknown} */ x) => x != null && String(x).trim().toLowerCase() === n;
-  if (eq(m?.homeTeam) || eq(m?.homeLabel)) return "home";
-  if (eq(m?.awayTeam) || eq(m?.awayLabel) || eq(m?.awayTeamCode)) return "away";
-  return null;
+  return { home: eq(m?.homeTeam) || eq(m?.homeLabel), away: eq(m?.awayTeam) || eq(m?.awayLabel), code: eq(m?.awayTeamCode) };
+}
+
+/** @param {unknown} s @returns {"home" | "away" | null} */
+const otherEnd = (s) => (s === "home" ? "away" : s === "away" ? "home" : null);
+
+/**
+ * The end a name names outright: exactly one end by any of its names. Null
+ * for a name that names neither end, or both ("1XI" as the home team's code
+ * and as the away side's).
+ * @param {any} m  @param {unknown} name  @returns {"home" | "away" | null}
+ */
+function endByName(m, name) {
+  const e = namedEnds(m, name);
+  const away = e.away || e.code;
+  return e.home && !away ? "home" : away && !e.home ? "away" : null;
 }
 
 /**
- * A side as the Match Centre names it, from the name an innings carries.
- * @param {any} m  @param {string | null | undefined} name
+ * The end a name leans to where endByName() cannot say: the home side, for
+ * the home team's code that is also the away side's code but not its name.
+ * The pad writes the home side's team code and the opponent's name (team1,
+ * team2), so that is the home side's innings as the pad writes it; a log
+ * that wrote the away side's code instead cannot be told from it by name.
+ * @param {any} m  @param {unknown} name  @returns {"home" | null}
+ */
+function leanByName(m, name) {
+  const e = namedEnds(m, name);
+  return e.home && e.code && !e.away ? "home" : null;
+}
+
+/**
+ * Whether a name is one of the fixture's own, for either side. A log whose
+ * names are none of the fixture's (an old demonstration, a hand-built log)
+ * keeps its own words: nothing here renames it.
+ * @param {any} m  @param {unknown} name
+ */
+function namesFixture(m, name) {
+  const e = namedEnds(m, name);
+  return e.home || e.away || e.code;
+}
+
+/**
+ * An innings' side by its names: its batting side's name or key, else the
+ * other end from its fielding side's. `lean` (leanByName()) where none names
+ * one end outright.
+ * @param {any} m  @param {any} inn  @param {boolean} lean
+ * @returns {"home" | "away" | null}
+ */
+function inningsByName(m, inn, lean) {
+  const by = (/** @type {(m: any, n: unknown) => "home" | "away" | null} */ f) =>
+    f(m, inn?.battingTeam) ?? f(m, inn?.teamKey) ?? otherEnd(f(m, inn?.bowlingTeam) ?? f(m, inn?.bowlingTeamKey));
+  return by(endByName) ?? (lean ? by(leanByName) : null);
+}
+
+/**
+ * Which side of the fixture an innings' batting side is, or a name's. An
+ * innings stamped by withSides() says it outright (`fixtureSide`); otherwise
+ * its names are compared with the fixture's own names, as written. A name
+ * both sides share outright ("1XI" as both sides' names) is neither: null,
+ * never the home side by default.
+ * @param {any} m  @param {any} x  an innings, or a name  @returns {"home" | "away" | null}
+ */
+export function sideOfTeam(m, x) {
+  if (x != null && typeof x === "object") {
+    if (x.fixtureSide === "home" || x.fixtureSide === "away") return x.fixtureSide;
+    return inningsByName(m, x, true);
+  }
+  return endByName(m, x) ?? leanByName(m, x);
+}
+
+/**
+ * The side that batted first by the toss on the fixture row, or null.
+ * @param {any} m  @returns {"home" | "away" | null}
+ */
+export function battedFirstByToss(m) {
+  const won = m?.tossWonBy === "home" || m?.tossWonBy === "away" ? m.tossWonBy : null;
+  if (!won || (m?.tossDecision !== "bat" && m?.tossDecision !== "bowl")) return null;
+  return m.tossDecision === "bat" ? won : otherEnd(won);
+}
+
+/** The squad ids an innings' side carries. @param {any[] | undefined} sq */
+const idsOf = (sq) => new Set((sq ?? []).map((p) => (p && typeof p === "object" ? p.id : p)).filter((id) => typeof id === "string" && id));
+
+/**
+ * Whether two innings were batted by the same side, from what each carries:
+ * the boys in its squads (a boy plays for one side), else two different
+ * names. Null when neither says: the same name on both, and no squads.
+ * @param {any} a  @param {any} b  @returns {boolean | null}
+ */
+function sameSide(a, b) {
+  const meet = (/** @type {Set<string>} */ x, /** @type {Set<string>} */ y) => [...x].some((id) => y.has(id));
+  const aBat = idsOf(a.squad), aBowl = idsOf(a.bowlingSquad), bBat = idsOf(b.squad), bBowl = idsOf(b.bowlingSquad);
+  const same = meet(aBat, bBat) || meet(aBowl, bBowl), other = meet(aBat, bBowl) || meet(aBowl, bBat);
+  if (same !== other) return same;
+  const key = (/** @type {any} */ x) => String(x?.teamKey ?? x?.battingTeam ?? "").trim().toLowerCase();
+  return key(a) && key(b) && key(a) !== key(b) ? false : null;
+}
+
+/**
+ * Which side of the fixture batted each innings, aligned with `innings`
+ * (null for a missing innings). By name where the name names one side
+ * outright; where it does not (a 1XI v 1XI can write "1XI" for both), by the
+ * innings' own side: the boys its squads carry against the first innings'
+ * (or two different names), and the order of play from the side that
+ * batted first — named outright, else the toss on the fixture, else the
+ * name's lean (leanByName()), else the home side. A super over is opened by
+ * the side that batted last before it where nothing else says.
+ * @param {any} m  @param {any[]} innings  the fold's, by number or compacted
+ * @returns {("home" | "away" | null)[]}
+ */
+export function inningsSides(m, innings = []) {
+  const list = innings ?? [];
+  /** @type {("home" | "away" | null)[]} */
+  const out = list.map((inn) => (inn ? inningsByName(m, inn, false) : null));
+  const main = list.map((inn, k) => ({ inn, k })).filter(({ inn }) => inn && inn.superOver == null);
+  if (!main.length) return out;
+  const f = main[0];
+  if (out[f.k] == null) {
+    // Anchored on another innings named outright, where the two say how they stand.
+    for (const { inn, k } of main) {
+      if (out[k] == null || k === f.k) continue;
+      const same = sameSide(inn, f.inn);
+      if (same != null) { out[f.k] = same ? out[k] : otherEnd(out[k]); break; }
+    }
+  }
+  if (out[f.k] == null) {
+    const named = main.findIndex(({ k }) => out[k] != null);
+    out[f.k] = battedFirstByToss(m) ?? inningsByName(m, f.inn, true)
+      ?? (named >= 0 ? (named % 2 === 0 ? out[main[named].k] : otherEnd(out[main[named].k])) : "home");
+  }
+  const first = /** @type {"home" | "away"} */ (out[f.k]);
+  main.forEach(({ inn, k }, p) => {
+    if (out[k] != null) return;
+    const same = sameSide(inn, f.inn);
+    out[k] = same != null ? (same ? first : otherEnd(first)) : p % 2 === 0 ? first : otherEnd(first);
+  });
+  // Super overs: each pair opened by the side that batted last before it.
+  let last = out[main[main.length - 1].k];
+  /** @type {number | null} */ let pair = null;
+  /** @type {"home" | "away" | null} */ let opener = null;
+  list.forEach((inn, k) => {
+    if (!inn || inn.superOver == null) return;
+    const opens = inn.superOver !== pair;
+    if (opens) pair = inn.superOver;
+    if (out[k] == null) {
+      const same = sameSide(inn, f.inn);
+      out[k] = same != null ? (same ? first : otherEnd(first)) : opens ? last : otherEnd(opener);
+    }
+    if (opens) opener = out[k];
+    last = out[k];
+  });
+  return out;
+}
+
+/**
+ * An innings' side by the name of its batting side alone, never by a
+ * withSides() stamp: null where it does not name one side outright ("1XI" v
+ * "1XI"). `lean`: the home team's code that is only the away side's code too
+ * reads as home, as sideOfTeam() reads it. For a screen that would rather
+ * say nothing than guess (the coach's and the captain's "ours",
+ * lib/cockpit.js and lib/captain.js), which reads its own players' ids
+ * before it leans.
+ * @param {any} m  @param {any} inn  @param {boolean} [lean]  @returns {"home" | "away" | null}
+ */
+export const sideOfTeamByName = (m, inn, lean = false) =>
+  endByName(m, inn?.battingTeam) ?? (lean ? leanByName(m, inn?.battingTeam) : null);
+
+/**
+ * The fold's innings, each stamped with the side of the fixture that batted
+ * it (`fixtureSide`, inningsSides()), so that every screen naming an
+ * innings' side — the scorecard's headers, the innings break, the board, the
+ * result — names the side that batted it, even when both sides share a
+ * name. Stamped in place, as the fold's own objects, and returned.
+ * @template T  @param {any} m  @param {T[]} innings  @returns {T[]}
+ */
+export function withSides(m, innings) {
+  if (!Array.isArray(innings)) return innings;
+  const sides = inningsSides(m, innings);
+  innings.forEach((inn, k) => {
+    if (!inn || typeof inn !== "object") return;
+    const x = /** @type {any} */ (inn);
+    // Only an innings that names the fixture's own sides: one whose names are
+    // none of them keeps its own words (teamOf() names it as written).
+    const ours = [x.battingTeam, x.teamKey, x.bowlingTeam, x.bowlingTeamKey].some((n) => namesFixture(m, n));
+    x.fixtureSide = ours ? sides[k] : undefined;
+  });
+  return innings;
+}
+
+/**
+ * A side as the Match Centre names it: the batting side of an innings (an
+ * innings object; stamped by withSides() wherever both sides may share a
+ * name), or the side a name names.
+ * @param {any} m  @param {any} x  an innings, or a name
  * @returns {{full: string, short: string}}
  */
-export function teamOf(m, name) {
-  const s = sideOfTeam(m, name);
+export function teamOf(m, x) {
+  const s = sideOfTeam(m, x);
   if (s) return sidesOf(m)[s];
+  const name = x != null && typeof x === "object" ? x.battingTeam ?? x.teamKey : x;
   const full = String(name ?? "").trim() || "—";
   return { full, short: sideName({ fallback: full }).short };
+}
+
+/**
+ * The fielding side of an innings, as teamOf() names a side.
+ * @param {any} m  @param {any} inn
+ * @returns {{full: string, short: string}}
+ */
+export function fieldingTeamOf(m, inn) {
+  const s = otherEnd(sideOfTeam(m, inn));
+  if (s) return sidesOf(m)[s];
+  const full = String(inn?.bowlingTeam ?? inn?.bowlingTeamKey ?? "").trim() || "—";
+  return { full, short: sideName({ fallback: full }).short };
+}
+
+/**
+ * The commentary's `teamName` (deriveCommentary(), lib/superOver.js
+ * superOverCommentary()) for a fixture: the side a name names, as the Match
+ * Centre names it; where both sides share the name ("1XI" v "1XI"), the side
+ * the generator says it means — the batting or fielding side of an innings
+ * (inningsSides()), or the side that won (winnerSideOf()).
+ * @param {any} match  @param {any[] | null | undefined} innings  the fold's, by number
+ * @param {any} [result]  the fold's result
+ * @returns {(key: unknown, name: unknown, at?: {innings: number, role: string}) => string}
+ */
+export function teamNamer(match, innings, result = null) {
+  const sides = sidesOf(match);
+  const list = innings ?? [];
+  const by = inningsSides(match, list);
+  return (key, name, at) => {
+    const named = endByName(match, name) ?? endByName(match, key);
+    if (named) return sides[named].full;
+    // Only a name the fixture's two sides share is told apart by where it stands; any other is said as written.
+    if (at && Number.isInteger(at.innings) && (namesFixture(match, name) || namesFixture(match, key))) {
+      const s = at.role === "winner" ? winnerSideOf(match, list, result)
+        : at.role === "fielding" ? otherEnd(by[at.innings]) : by[at.innings] ?? null;
+      if (s) return sides[s].full;
+    }
+    return teamOf(match, name ?? key).full;
+  };
+}
+
+/**
+ * The side that won, where the result has a winner: the result's own
+ * `winnerSide` (match_result()'s, or a fold told the sides), else the side
+ * its winner's name names, else — a name both sides share — the engine's own
+ * rule (describeResult()) run again over the innings keyed by the side each
+ * was batted by (withSides()). Null when none of these can say.
+ * @param {any} m  @param {any[] | null | undefined} innings  @param {any} result
+ * @returns {"home" | "away" | null}
+ */
+export function winnerSideOf(m, innings, result) {
+  if (!result) return null;
+  if (result.winnerSide === "home" || result.winnerSide === "away") return result.winnerSide;
+  if (result.winner == null && result.winnerKey == null) return null;
+  const named = endByName(m, result.winner) ?? endByName(m, result.winnerKey);
+  if (named) return named;
+  const list = (innings ?? []).filter(Boolean);
+  if (!list.length) return null;
+  const sides = inningsSides(m, list);
+  if (sides.some((s) => s == null)) return null;
+  const keyed = list.map((inn, k) => ({ ...inn, battingTeam: sides[k], teamKey: sides[k], bowlingTeam: otherEnd(sides[k]), bowlingTeamKey: otherEnd(sides[k]) }));
+  const again = describeResult(keyed, { conditions: list[0]?.conditions ?? null, sides: { home: "home", away: "away" } });
+  return again?.winnerSide === "home" || again?.winnerSide === "away" ? again.winnerSide : null;
 }
 
 // ── The match line ──
@@ -219,6 +470,69 @@ export function nameBook(innings = [], players = []) {
   return (ref) => names.get(ref) ?? roster.get(ref) ?? (UUID.test(ref) ? null : ref);
 }
 
+/**
+ * Whether a name is no name: missing, or an id where the name should be (the
+ * fold names a boy by his id when the squads it was given carry no name for
+ * him). A name the scorer typed is a name, even where it is also his reference.
+ * @param {unknown} name
+ */
+export const isUnnamed = (name) => name == null || String(name).trim() === "" || UUID.test(String(name).trim());
+
+/**
+ * A name fit to print where a name goes: the name, or `word` where it is no
+ * name (isUnnamed()). The last guard on a card; namedInnings() has already
+ * named everyone it can by then.
+ * @param {unknown} name  @param {string} word
+ */
+export const shownName = (name, word) => (isUnnamed(name) ? word : String(name));
+
+/**
+ * The fold's innings with every boy named as the scorecard names him for this
+ * reader: a batter, bowler or keeper the fold could only name by his id is
+ * given the name nameBook() has for him — the names the log's squads carry in
+ * any innings, the players this reader's own roster read returned, a name the
+ * scorer typed — else his place ("Batter 4", "Bowler 2", "Keeper"), as the
+ * public page names a boy it may not name (publicLog.js unnamedToPositions()).
+ * Never an id. The names in the partnerships, the fall of wickets and the
+ * dismissals follow. Nothing is read that the reader does not already read.
+ * Renamed in place, as the fold's own objects (MatchView folds afresh when
+ * the roster arrives), and returned.
+ * @template T  @param {T[]} innings  the fold's  @param {{id: string, name?: string | null}[]} [players]  the reader's roster read
+ * @returns {T[]}
+ */
+export function namedInnings(innings, players = []) {
+  if (!Array.isArray(innings)) return innings;
+  const book = nameBook(innings, players);
+  /** @type {Map<string, string>} id → the name printed for him, across the match */
+  const said = new Map();
+  /** @param {any} x  @param {string} word */
+  const name = (x, word) => {
+    if (!x || !isUnnamed(x.name)) return;
+    const known = typeof x.id === "string" ? book(x.id) : null;
+    x.name = known && !isUnnamed(known) ? known : word;
+    if (typeof x.id === "string") said.set(x.id, x.name);
+  };
+  for (const inn of /** @type {any[]} */ (innings)) {
+    if (!inn) continue;
+    (inn.batsmen ?? []).forEach((/** @type {any} */ b, /** @type {number} */ k) => name(b, `Batter ${k + 1}`));
+    (inn.bowlers ?? []).forEach((/** @type {any} */ b, /** @type {number} */ k) => name(b, `Bowler ${k + 1}`));
+    for (const k of inn.keepers ?? []) name(k, "Keeper");
+  }
+  /** @param {unknown} text  @param {string} word */
+  const fix = (text, word) => (typeof text !== "string" ? text : text.trim() === "" ? text
+    : said.get(text) ?? (UUID.test(text.trim()) ? shownName(book(text.trim()), word) : text));
+  const ANY_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+  for (const inn of /** @type {any[]} */ (innings)) {
+    if (!inn) continue;
+    for (const p of inn.partnerships ?? []) { p.bat1 = fix(p.bat1, "Batter"); p.bat2 = fix(p.bat2, "Batter"); }
+    for (const f of inn.fow ?? []) f.batsman = fix(f.batsman, "Batter");
+    for (const b of inn.batsmen ?? []) {
+      if (typeof b.dismissal === "string") b.dismissal = b.dismissal.replace(ANY_UUID, (id) => said.get(id) ?? shownName(book(id), "a fielder"));
+    }
+  }
+  return innings;
+}
+
 // ── The scorecard ──
 
 /** Overs as a card writes them: "17.5", or "20" for a whole number. @param {number} balls */
@@ -259,8 +573,13 @@ export function keepersOfSide(innings, i) {
   /** @type {Set<string>} */ const out = new Set();
   if (!inn) return out;
   const side = inn.teamKey ?? inn.battingTeam;
+  // By the side each innings was batted by where withSides() stamped it: two
+  // sides that share a name ("1XI" v "1XI") are not one side.
+  const stamped = (/** @type {any} */ x) => x?.fixtureSide === "home" || x?.fixtureSide === "away";
   for (const x of innings) {
-    if (x && side != null && (x.bowlingTeamKey ?? x.bowlingTeam) === side) for (const k of x.keepers ?? []) out.add(k.id);
+    if (!x) continue;
+    const fielded = stamped(inn) && stamped(x) ? x.fixtureSide !== inn.fixtureSide : side != null && (x.bowlingTeamKey ?? x.bowlingTeam) === side;
+    if (fielded) for (const k of x.keepers ?? []) out.add(k.id);
   }
   return out;
 }
@@ -343,21 +662,30 @@ export function inningsBreak(inn) {
  * "Walkover to …", an organiser's award beside play's result. Each side is
  * named as the Match Centre names it, by home or away where the result
  * says which, else by the innings' own name. `reasons: false` for the public
- * page, which never shows an organiser's free text.
+ * page, which never shows an organiser's free text. `innings`: the fold's,
+ * where the screen has them, so a winner both sides share a name with
+ * ("1XI" v "1XI") is named by the side that won (winnerSideOf()).
  * @param {any} match  @param {any} result
- * @param {{reasons?: boolean}} [o]
+ * @param {{reasons?: boolean, innings?: any[] | null}} [o]
  * @returns {string | null}
  */
-export function resultText(match, result, { reasons = true } = {}) {
+export function resultText(match, result, { reasons = true, innings = null } = {}) {
   if (!result) return null;
+  const sides = sidesOf(match);
+  /** @param {unknown} key */
+  const named = (key) => {
+    const s = endByName(match, key)
+      ?? (namesFixture(match, key) && (key === result.winner || key === result.winnerKey) ? winnerSideOf(match, innings, result) : null);
+    return s ? sides[s].full : teamOf(match, key).full;
+  };
   if (result.outcome) {
     return resultWords(result, {
       reasons,
-      nameOf: (key, side) => (side === "home" || side === "away" ? sidesOf(match)[side].full : teamOf(match, key).full),
+      nameOf: (key, side) => (side === "home" || side === "away" ? sides[side].full : named(key)),
     });
   }
   if (result.winner == null) return result.margin && result.margin !== "tie" ? `Match tied (${result.margin})` : "Match tied";
-  return `${teamOf(match, result.winner).full} won by ${result.margin}`;
+  return `${named(result.winner)} won by ${result.margin}`;
 }
 
 // ── CRI-1.2: the match's state, in one sentence ──
@@ -433,14 +761,15 @@ export const STATUS_STATE = Object.freeze(["upcoming", "toss", "live", "first_in
  * @returns {{state: string, text: string}}
  */
 export function statusSentence(match, fold = null, { result = null } = {}) {
-  const innings = (fold?.innings ?? []).filter(Boolean);
+  // Each innings by the side that batted it, even where both share a name ("1XI" v "1XI").
+  const innings = withSides(match, (fold?.innings ?? []).filter(Boolean));
   const status = match?.status;
   // Postponed (db/133): no result and no figures, whatever else is on record.
   if (status === "postponed") return { state: "postponed", text: "Postponed" };
   // A super over being played: the match is level, not yet decided.
   const so = liveSuperOverLine(innings, status);
   if (so) return { state: "super_over", text: so };
-  const words = result ?? resultText(match, fold?.result ?? null)
+  const words = result ?? resultText(match, fold?.result ?? null, { innings })
     ?? (status !== "live" && typeof match?.result === "string" ? match.result : null);
   if (match?.calledOff || status === "abandoned") return words ? { state: "result", text: words } : { state: "abandoned", text: "Match abandoned" };
   if (words) return { state: "result", text: words };
@@ -472,21 +801,21 @@ function inPlay(match, played, result, toss) {
   if (inningsPhase(played, result) === "Innings break") {
     const target = targetOf(played) ?? first.runs + 1;
     const overs = timed ? null : played[1]?.overs ?? first.overs ?? match?.overs;
-    const chasing = teamOf(match, first.bowlingTeam).full;
+    const chasing = fieldingTeamOf(match, first).full;
     return { state: "innings_break", text: `Innings break: ${chasing} need ${target} to win${overs ? ` from ${overs} overs` : ""}` };
   }
   // One innings a side: the side batting second is chasing.
   if (played.length === 2) {
     const target = targetOf(played) ?? first.runs + 1;
-    const side = teamOf(match, inn.battingTeam).full;
+    const side = teamOf(match, inn).full;
     const need = Math.max(0, target - inn.runs);
     const left = timed ? null : Math.max(0, (inn.overs ?? match.overs) * 6 - inn.balls);
     return { state: "chase", text: `${side} need ${count(need, "run", "runs")}${left != null ? ` off ${count(left, "ball", "balls")}` : " to win"}` };
   }
   if (played.length === 1) {
-    return { state: "first_innings", text: toss ?? `${teamOf(match, inn.battingTeam).full} batting first` };
+    return { state: "first_innings", text: toss ?? `${teamOf(match, inn).full} batting first` };
   }
-  return { state: "first_innings", text: `${teamOf(match, inn.battingTeam).full} batting, innings ${played.length}` };
+  return { state: "first_innings", text: `${teamOf(match, inn).full} batting, innings ${played.length}` };
 }
 
 /**
@@ -502,9 +831,10 @@ function inPlay(match, played, result, toss) {
  */
 function twoInnings(match, played, _result, toss) {
   const inn = played[played.length - 1];
-  const keyOf = (/** @type {any} */ x) => String(x?.teamKey ?? x?.battingTeam ?? "").trim().toLowerCase();
+  // The side that batted it (withSides()), else its name.
+  const keyOf = (/** @type {any} */ x) => x?.fixtureSide ?? String(x?.teamKey ?? x?.battingTeam ?? "").trim().toLowerCase();
   const runsFor = (/** @type {any} */ x, /** @type {boolean} */ same) => played.filter((y) => (keyOf(y) === keyOf(x)) === same).reduce((n, y) => n + (y.runs ?? 0), 0);
-  const side = teamOf(match, inn.battingTeam).full;
+  const side = teamOf(match, inn).full;
   const lead = () => {
     const d = runsFor(inn, true) - runsFor(inn, false);
     return d === 0 ? "Scores level" : `${side} ${d > 0 ? "lead" : "trail"} by ${count(Math.abs(d), "run", "runs")}`;

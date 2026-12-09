@@ -207,7 +207,7 @@ function TeamAnalyticsTab({ match, innings, inningsSel, setInningsSel, sectors, 
       <H>Where the runs went — the side, by sector</H>
       {lowData ? <Quiet testid="mc-sectors-low-data">Charts are off in Low data.</Quiet> : sectors == null ? <Quiet>Loading…</Quiet> : !mine.length ? <Quiet testid="mc-sectors-none">No placement was recorded for this innings.</Quiet> : (
         // CRI-2.2: the side's innings, and how many of its balls carried a placement (a scoring shot placed).
-        <SourcedLazy line={ballsLine(`${teamOf(match, inn.battingTeam).full} innings`, inn.balls ?? 0,
+        <SourcedLazy line={ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0,
           shotsCaptured(mine.reduce((a, s) => a + s.shots, 0), inn.ballLog.length))} testid="source-line-sectors">
           <TeamWheel sectors={mine} most={most}/>
         </SourcedLazy>
@@ -308,7 +308,7 @@ export function PublicMatch({ matchId, view }) {
       ? [...lines, { innings: Math.max(0, played.length - 1), over: 0, ball: 0, kind: "result", text: result, key: `result:${match.id}` }]
       : lines;
   }, [settledNow, result, story?.commentary, match, played.length]);
-  const { moment, overSummary } = useMoments(feed, !data.loading && !!match, played, (inn) => (match ? teamOf(match, inn.battingTeam).full : ""));
+  const { moment, overSummary } = useMoments(feed, !data.loading && !!match, played, (inn) => (match ? teamOf(match, inn).full : ""));
   // What a screen reader is told as each ball arrives (lib/announce.js): the
   // newest only, and nothing for the log as it stood on first load.
   const said = useAnnouncement(commentary, data.events, !data.loading && !!match);
@@ -373,7 +373,7 @@ export function PublicMatch({ matchId, view }) {
   // GA-I36 §5: the "Corrected" chip, beside the side whose innings moved (or the latest), never a second figure.
   const chip = fx && fixes ? <fx.CorrectedChip at={fixes.at} lines={() => [fixes.line]}/> : null;
   const markInn = chip ? markedInnings(played, fixes.corrected) : null;
-  const mark = markInn && !markInn.superOver ? { end: sideOfTeam(match, markInn.battingTeam) ?? "home", node: chip } : null;
+  const mark = markInn && !markInn.superOver ? { end: sideOfTeam(match, markInn) ?? "home", node: chip } : null;
   // The 18 Nov names (PUBLIC_DATA, after D4), where the server sends them: a boy without consent as "R ••••••".
   const dotted = dottedNames(data.people);
   const ctx = { match, innings: played, result, commentary: fixes?.commentary ?? commentary, events, fold: data.fold, par: data.par, settled: story?.settled ?? false,
