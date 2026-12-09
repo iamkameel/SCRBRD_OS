@@ -2163,7 +2163,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // brought up, as the facts read it (Recognition R2, milestones.js), from
     // the log the events were just appended to. None in a super over
     // (SCRBRD-114 phase 3b, §4).
-    const miles=ballMilestones({events,curIn,evs,ctx:scoringCtxRef.current,before,after,sideName:nameSide});
+    const miles=ballMilestones({events,curIn,evs,ctx:scoringCtxRef.current,before,after,namer:nameSide});
     // The four or six first, then each milestone. If a modal is about to open
     // (end of over/innings), overlays are non-blocking so the blur never
     // covers the sheet underneath (momentQueue).
@@ -2263,7 +2263,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       // one ball are two), queued behind the wicket, as the facts read it
       // from the log the event was just appended to: a wicket the free hit
       // saved is none of them, because the fold says so.
-      const miles=ballMilestones({events,curIn,evs:[ev],ctx:scoringCtxRef.current,before,after,sideName:nameSide});
+      const miles=ballMilestones({events,curIn,evs:[ev],ctx:scoringCtxRef.current,before,after,namer:nameSide});
       playBall(momentQueue({wicket:wicketMomentCfg(stood),miles,modalPending:true}));
     }
     setFreeHit(after.freeHit);
