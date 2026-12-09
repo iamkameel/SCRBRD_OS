@@ -20,7 +20,10 @@ import { useNotifications, report, reportable } from "../../lib/notifications.js
 import { signedIn } from "../../lib/api.js";
 import { useNav } from "../../lib/features.js";
 import { tenantWords } from "../../lib/words.js";
-import { atSchool, chooseChild, doorTo, fixturesOf, forgetChild, hasLeft, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, termsGated } from "../../lib/family.js";
+import { atSchool, chooseChild, doorTo, fixtureDoorTo, fixturesOf, forgetChild, hasLeft, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, termsGated } from "../../lib/family.js";
+import { AGENDA_QUERY, byChild } from "../../lib/agenda.js";
+import { useMedia } from "../../ui/useMedia.js";
+import { WeekAgenda } from "../agenda/WeekAgenda.jsx";
 import { agreedWords } from "../../lib/guardianLink.js";
 import { Action, Card, ChildSwitcher, Line, NoneOr, Page, RetryBtn, Title } from "./parts.jsx";
 import { pageName } from "../../lib/backStack.js";
@@ -271,7 +274,23 @@ function FamilyHomeBody({ onNav, role, kids, child, choose, matches, matchesRead
 // ── P2 · Matches — his fixtures ────────────────────────
 
 export function FamilyMatches({ role }) {
-  const { kids, all, departed, child, choose, loading, error, retry } = useChildren(role);
+  const { kids, all, departed, child, choose, loading, error, retry, matches } = useChildren(role);
+  // Redesign slice 24a: on a phone her week comes first, each child under his own heading, never merged
+  // (lib/agenda.js byChild: a child behind the terms or who has left is not in it). A match opens as his row would.
+  const phone = useMedia(AGENDA_QUERY);
+  const { rows: training } = useLive("training", role);
+  const [opened, setOpened] = useState(0);
+  const groups = byChild(kids, matches, training).map((g) => ({ key: g.child.id, name: g.name, matches: g.matches, training: g.training }));
+  const agenda = phone && groups.length > 0 ? (
+    <WeekAgenda groups={groups} testid="family-agenda" title="This week"
+      onOpenMatch={(m, key) => {
+        const c = kids.find((k) => k.id === key);
+        if (!c) return;
+        fixtureDoorTo(m.id, c.id);
+        choose(c);
+        setOpened((n) => n + 1);
+      }}/>
+  ) : null;
   // db/187 (§6): with no child at a school, Matches lists the past matches of each who has left, his own sheets.
   if (!child) return <NoChild loading={loading} error={error} onRetry={retry} testid="family-matches" departed={departed}
     after={departed ? all.filter((c) => hasLeft(c) && !termsGated(c)).map((c) => (
@@ -288,8 +307,8 @@ export function FamilyMatches({ role }) {
   }
   return (
     <Page testid="family-matches">
-      <ChildMatches key={child.id} child={child} role={role}
-        head={<ChildSwitcher kids={kids} chosen={child} onChoose={choose}/>}/>
+      <ChildMatches key={`${child.id}:${opened}`} child={child} role={role}
+        head={<>{agenda}<ChildSwitcher kids={kids} chosen={child} onChoose={choose}/></>}/>
     </Page>
   );
 }

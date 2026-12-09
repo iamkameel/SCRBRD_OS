@@ -9,6 +9,12 @@ import { combineReads, isModuleOff } from "../lib/readState.js";
 import { isOff, useFeatures } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesOf } from "../lib/matchCentre.js";
+import { holdsCapability } from "../rbac/index.js";
+import { navigate } from "../lib/route.js";
+import { appPath } from "../lib/matchTabs.js";
+import { AGENDA_QUERY } from "../lib/agenda.js";
+import { useMedia } from "../ui/useMedia.js";
+import { WeekAgenda } from "./agenda/WeekAgenda.jsx";
 
 // ══════════════════════════════════════════════════════
 //  ANALYTICS VIEW
@@ -40,6 +46,25 @@ function CalendarView({ role, onNav }) {
   const calendarOk = calendarRead.state === "ok" || calendarRead.state === "empty";
   const [monthOffset, setMonthOffset] = useState(0);
   const [selDay,      setSelDay]      = useState(null);
+  // Redesign slice 24a: under 600 wide the calendar opens as the week agenda; above it the month grid stays,
+  // with a "Week / Month" switch. Seven columns of dots at 390 is no calendar.
+  const phone = useMedia(AGENDA_QUERY);
+  const [wideView, setWideView] = useState(/** @type {"month" | "week"} */ ("month"));
+  const view = phone ? "week" : wideView;
+  // A fixture opens at its own address in the Match Centre (CRI-1.3), which reads the address when it mounts.
+  const openMatch = (m) => { navigate(appPath(m.id)); onNav?.("matches"); };
+  const arrange = holdsCapability(role, "fixture.create") && onNav
+    ? { label: "Arrange a fixture", onClick: () => onNav("matches"), testid: "agenda-arrange" } : null;
+  const switcher = !phone && (
+    <div role="group" aria-label="Show the week or the month" data-testid="calendar-view-switch" style={{display:"inline-flex",gap:"4px"}}>
+      {[["week","Week"],["month","Month"]].map(([k,l])=>(
+        <button key={k} type="button" aria-pressed={wideView===k} onClick={()=>setWideView(k)} data-testid={`calendar-view-${k}`} className="pressBtn os-state"
+          style={{minHeight:px(T.floor.target),minWidth:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,cursor:"pointer",
+            border:`1px solid ${wideView===k?T.content.primary:T.line.normal}`,background:wideView===k?T.surface.interactive:"transparent",
+            color:T.content.primary,...T.role.control,fontWeight:wideView===k?700:500}}>{l}</button>
+      ))}
+    </div>
+  );
 
   const base = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
   const year  = base.getFullYear();
@@ -72,11 +97,23 @@ function CalendarView({ role, onNav }) {
 
   const selEvents = selDay ? (byDate[selDay] || []) : [];
 
+  if (view === "week") {
+    return (
+      <div className="os-page" data-testid="calendar" data-view="week">
+        <SectionHeader title="Fixture Calendar" sub={trainingOff ? "Matches and school schedule" : "Matches, training sessions and school schedule"} color={D.sky}
+          actions={switcher || undefined}/>
+        {!calendarOk&&<Card sx={{marginBottom:"16px"}}><ReadState read={calendarRead} icon="calendar" testId="calendar-read-state" onRetry={()=>setNonce(n=>n+1)}/></Card>}
+        <WeekAgenda matches={MATCHES} training={trainingOff ? [] : TRAINING_SESSIONS} onOpenMatch={openMatch} action={arrange}/>
+      </div>
+    );
+  }
+
   return (
-    <div className="os-page">
+    <div className="os-page" data-testid="calendar" data-view="month">
       <SectionHeader title="Fixture Calendar" sub={trainingOff ? "Matches and school schedule" : "Matches, training sessions and school schedule"} color={D.sky}
         actions={
-          <div style={{display:"flex",gap:"8px",alignItems:"center"}}>
+          <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
+            {switcher}
             {/* §3.5: each of the three is 44 × 44 at the least (T.floor.target); they were 31×28 and 63×28. */}
             <button type="button" onClick={()=>setMonthOffset(o=>o-1)} className="pressBtn" aria-label="Previous month" style={{background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,minWidth:px(T.floor.target),minHeight:px(T.floor.target),padding:"0 12px",cursor:"pointer",color:D.textSecondary,fontSize:"14px"}}>‹</button>
             <span style={{fontFamily:D.head,fontSize:"13px",fontWeight:700,color:D.textPrimary,minWidth:"160px",textAlign:"center"}}>{monthName}</span>
