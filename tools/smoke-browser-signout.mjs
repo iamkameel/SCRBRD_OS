@@ -31,7 +31,7 @@ import { join, extname } from "node:path";
 import { appUrl, port } from "./db-url.mjs";
 import { deriveMatch, fromRow, inningsStart, inningsSummary, inningsEnd, toRow } from "@scrbrd/scoring";
 import { bookCard } from "./book-innings.mjs";
-import { lineFor } from "../apps/web/src/lib/family.js";
+import { matchLine } from "../apps/web/src/lib/figureWords.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 
 const WEB_PORT = port(4341);
@@ -144,7 +144,7 @@ try {
     { ...inningsEnd({ reason: "overs_complete", confirmed: { runs: book.total, wickets: book.wickets, balls: 120 } }), innings: 0, id: "walk:0:end", source: src },
   ].map((e, i) => ({ seq: i + 1, epoch: 1, ...toRow(e) }));
   const lateBody = JSON.stringify({ events: lateEvents, fold: {} });
-  const lateLine = lineFor(deriveMatch(lateEvents.map(fromRow), {}).innings.filter(Boolean), PUPIL);
+  const lateLine = matchLine(deriveMatch(lateEvents.map(fromRow), {}).innings.filter(Boolean), PUPIL, { voice: "family" });
 
   // Every read of a match's events is counted, and can be held.
   // A read held for the last session is answered, late, just after the next
