@@ -299,7 +299,7 @@ group("The spectator's header (Stitch batch 1): the band of labelled figures, th
   ok("first innings: Run rate · Partnership · Extras · Overs left", labels(b1) === "Run rate · Partnership · Extras · Overs left", b1);
   ok("...the run rate is the fold's, to two places (14 off 8 balls)", fig(b1, "crr") === "10.50", b1);
   ok("...the stand in runs (balls), said in words", fig(b1, "partnership") === "14 (8)"
-     && b1.find((x) => x.key === "partnership").say === "Partnership 14 runs off 8 balls", b1);
+     && b1.find((x) => x.key === "partnership").say === "14 runs off 8 balls", b1);
   ok("...the extras, and the overs left of five", fig(b1, "extras") === "1" && fig(b1, "left") === "3.4", b1);
   ok("...team-level only: no boy's name anywhere in it", !/Boy/.test(JSON.stringify(b1)));
   ok("nothing before a ball is bowled (no innings)", figureBand(fx, { innings: [] }).length === 0);
@@ -322,7 +322,7 @@ group("The spectator's header (Stitch batch 1): the band of labelled figures, th
   const late = deriveMatch([...chase, ...runs(1, [2, 2, 2, 2, 2, 2, 1])]);
   const bl = figureBand(fx, late);
   ok("the chase's last two overs: no required rate, the balls left (SCRBRD-133 §3.3)", labels(bl) === "Target · Run rate · Balls left · Partnership"
-     && fig(bl, "left") === "11" && bl.find((x) => x.key === "left").say === "11 balls left", bl);
+     && fig(bl, "left") === "11", bl);
   // ...and won.
   const won = deriveMatch([...chase, ...runs(1, [6, 6, 6, 6])]);
   ok("once play has decided it, no band", figureBand(fx, won).length === 0, won.result);

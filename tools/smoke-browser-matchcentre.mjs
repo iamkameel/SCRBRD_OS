@@ -48,8 +48,15 @@
  *      The status sentence is said once, under the board on the Summary and
  *      in the header on every other tab (§3.3).
  *
+ *  15. Stitch batch 1, the spectator's reading (9 Dec 2026): the other games on
+ *      now above the header, each opening its match; the band of labelled
+ *      figures (the fold's own, in the header on every tab but a live Summary,
+ *      whose Board says them); the stamp "Ball log #N · replay verified",
+ *      N the log's head; live and after full time, at 390 and 1366, in both
+ *      themes, on the 12px and 44px floors and never wider than the screen.
+ *
  * MC_SHOTS=<dir> also saves every tab at 390 and 1366 wide, in Daylight and
- * Floodlit, into <dir>.
+ * Floodlit, into <dir>; MC_SPECTATOR_SHOTS=<dir> saves item 15's views.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-matchcentre.mjs
@@ -67,6 +74,7 @@ import { deriveMatch, deriveInnings, deriveCommentary, runsOffBat, ball, batters
   scenarioOf, voidEvent, boundaryHit, batHandOf, BALL_TYPE } from "@scrbrd/scoring";
 import { buildMatchCentreFixture, buildLongFixture, writeEvents, HIL, WES } from "./fixture-matchcentre.mjs";
 import { correctionsOf, withCorrectionLines } from "../apps/web/src/lib/corrections.js";
+import { figureBand } from "../apps/web/src/lib/matchCentre.js";
 import { projectMatch } from "../apps/web/src/scorer/chartData.js";
 import { overParts } from "../apps/web/src/scorer/overParts.js";
 import { wagonAnalysis } from "../apps/web/src/scorer/wagonAnalysis.mjs";
@@ -1239,6 +1247,69 @@ try {
     await cs.ctx.close();
   }
 
+
+  // ── Stitch batch 1: the spectator's header (the parent's and the spectator's reading of the Match Centre) ──
+  const SPEC_SHOTS = process.env.MC_SPECTATOR_SHOTS || null;
+  /** A spectator (no coach's grant) reads fx.live at 390 and 1366, in both themes. `phase`: "live" or "finished". */
+  const spectatorHeader = async (/** @type {"live" | "finished"} */ phase, /** @type {any[]} */ log) => {
+    const head = Number((await q(`select max(seq) as h from ball_event where match_id = $1`, [fx.live]))[0]?.h ?? 0);
+    const f = deriveMatch(log);
+    const want = figureBand({ status: phase === "live" ? "live" : "complete", format: "T10", overs: 10, homeTeam: "1XI", awayTeam: "Westville Boys' High 1XI" },
+      { innings: f.innings, result: f.result });
+    for (const [vp, scheme] of [[PHONE, "dark"], [PHONE, "light"], [DESK, "dark"], [DESK, "light"]]) {
+      const tag = `${phase} at ${vp.width}, ${scheme === "dark" ? "Floodlit" : "Daylight"}`;
+      const s = await open({ viewport: vp, scheme });
+      const P = s.page;
+      ok(`the spectator signs in (${tag})`, await signIn(P, /watcher@example\.invalid|Spectator/));
+      ok(`...and opens the Hilton v Westville fixture (${tag})`, await openMatch(P, fx.live));
+      await tid(P, "mc-log-stamp").waitFor({ timeout: 8000 }).catch(() => {});
+      await until(P, () => document.querySelector('[data-testid="mc-log-stamp"]')?.getAttribute("data-verified") === "true", 8000);
+      const stamp = (await tid(P, "mc-log-stamp").innerText().catch(() => "")).trim();
+      ok(`the stamp: "Ball log #${head} · replay verified", the log's head, the server's fold agreeing (${tag})`, stamp === `Ball log #${head} · replay verified`, stamp);
+      // The other games on now: the U16A, live at Hilton too; never this one.
+      await tid(P, `mc-game-${fx.brk}`).waitFor({ timeout: 8000 }).catch(() => {});
+      const games = await P.locator('[data-testid^="mc-game-"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid").slice(8)));
+      ok(`the games on now: the U16A beside it, never this fixture (${tag})`, games.includes(fx.brk) && !games.includes(fx.live), games.join());
+      const chip = tid(P, `mc-game-${fx.brk}`).locator("button");
+      const cb = await chip.boundingBox().catch(() => null);
+      ok(`...a chip 44px tall or more (${tag})`, (cb?.height ?? 0) >= 44, JSON.stringify(cb));
+      const chipText = await tid(P, `mc-game-${fx.brk}`).innerText().catch(() => "");
+      ok(`...and its words are the sides, the score and the ground only (${tag})`, /U16A/.test(chipText) && !Object.keys(fx.players).some((n) => chipText.includes(n)), chipText);
+      // On the Summary while live the Board says the rates; the band is said once, in the header on the other tabs.
+      const onSummary = await tid(P, "mc-figure-band").count();
+      if (phase === "live") ok(`a live Summary: no band in the header, the Board under it says the rates (${tag})`, onSummary === 0);
+      else ok(`after full time: no band (${tag})`, onSummary === 0);
+      if (SPEC_SHOTS) { await mkdir(SPEC_SHOTS, { recursive: true }); await P.screenshot({ path: join(SPEC_SHOTS, `${phase}-summary-${vp.width}-${scheme === "dark" ? "floodlit" : "daylight"}.png`), fullPage: vp === PHONE }).catch(() => {}); }
+      await pickTab(P, "scorecard");
+      await tid(P, "mc-scorecard").waitFor({ timeout: 6000 }).catch(() => {});
+      const band = await P.locator('[data-testid="mc-figure-band"] > div').evaluateAll((els) => els.map((e) => ({
+        label: e.querySelector("dt")?.textContent ?? "", value: e.querySelector('dd [aria-hidden="true"]')?.textContent ?? "" })));
+      if (phase === "live") {
+        ok(`the band on the Scorecard: ${want.map((x) => `${x.label} ${x.value}`).join(" · ")} (${tag})`,
+           want.length > 0 && JSON.stringify(band) === JSON.stringify(want.map((x) => ({ label: x.label, value: x.value }))), JSON.stringify(band));
+        ok(`...on the board's black, whatever the theme (${tag})`, await tid(P, "mc-figure-band").evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor) === "rgb(11, 14, 11)");
+      } else ok(`after full time: no band on the Scorecard either (${tag})`, band.length === 0, JSON.stringify(band));
+      const floors = await P.evaluate(() => {
+        const sel = '[data-testid="mc-figure-band"] *, [data-testid="mc-log-stamp"], [data-testid="mc-games-now"] *';
+        const small = [...document.querySelectorAll(sel)].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+          && !e.closest(".sr-only") && parseFloat(getComputedStyle(e).fontSize) < 12).map((e) => e.textContent.trim().slice(0, 20));
+        const taps = [...document.querySelectorAll('[data-testid="mc-games-now"] button')].filter((b) => { const r = b.getBoundingClientRect(); return r.height < 44 || r.width < 44; }).length;
+        return { small, taps, wide: document.documentElement.scrollWidth > window.innerWidth + 1 };
+      });
+      ok(`the floors: nothing under 12px, nothing tapped under 44, nothing wider than the screen (${tag})`, !floors.small.length && !floors.taps && !floors.wide, JSON.stringify(floors));
+      if (SPEC_SHOTS) await P.screenshot({ path: join(SPEC_SHOTS, `${phase}-scorecard-${vp.width}-${scheme === "dark" ? "floodlit" : "daylight"}.png`) }).catch(() => {});
+      if (vp === DESK && scheme === "dark") {
+        await chip.click({ timeout: 4000 }).catch(() => {});
+        await until(P, (id) => document.querySelector('[data-testid="match-view"]')?.getAttribute("data-match") === id, 8000, fx.brk);
+        ok(`a chip opens its match (${tag})`, await tid(P, "match-view").getAttribute("data-match").catch(() => null) === fx.brk);
+      }
+      ok(`no console errors (spectator, ${tag})`, s.errors.length === 0, s.errors.join(" | "));
+      await s.ctx.close();
+    }
+  };
+  group("Stitch batch 1: the spectator's header, live — the games on now, the band (said once), the ball-log stamp");
+  await spectatorHeader("live", [...evs, ...late]);
+
   group("SCRBRD-100: the result, decided live, in one clear moment — never replayed, never hiding the score long");
   // Finish the chase, live, with exactly the runs the fold says are needed —
   // no invented score. The innings sits at an over's end (5.0, after the
@@ -1280,6 +1351,9 @@ try {
   // log by itself), so the onward links and the confirm-or-correct prompt —
   // both gated on it — need it set, the way finishing a match for real would.
   await q(`update match set status = 'complete' where id = $1`, [fx.live]);
+
+  group("Stitch batch 1: the spectator's header after full time — the stamp, no band, the games still on");
+  await spectatorHeader("finished", [...evs, ...late, ...closing]);
 
   group("SCRBRD-100: the full-time screen links onward");
   const fin = await open();
