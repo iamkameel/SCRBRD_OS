@@ -23618,9 +23618,20 @@ BEGIN
     'scanned', (SELECT count(*) FROM notification n WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL),
     'titles',  (SELECT coalesce(jsonb_agg(DISTINCT regexp_replace(n.title, '[0-9]+', '#', 'g')), '[]')
                   FROM notification n WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL),
-    'hits',    (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', n.kind, 'title', n.title, 'word', h.word) ORDER BY n.title, h.word), '[]')
+    'hits',    (SELECT coalesce(jsonb_agg(x ORDER BY x::text), '[]') FROM (
+                SELECT jsonb_build_object('kind', n.kind, 'title', n.title, 'word', h.word, 'notices', count(DISTINCT n.id)) AS x
                   FROM notification n CROSS JOIN LATERAL _v189_notice_hits(n.id) h
-                 WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL));
+                  JOIN player p ON p.id = h.player_id
+                 WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL
+                   -- A boy this file made carries a digit in his name
+                   -- (Rohan Pillay V187school); the pieces the scan splits
+                   -- from that word (school) are its tag, not a name. His
+                   -- full name, known-as and surname still count.
+                   AND (lower(h.word) IN (lower(btrim(p.full_name)), lower(btrim(coalesce(p.known_as, ''))),
+                                          lower(btrim(coalesce(p.surname, ''))))
+                        OR NOT EXISTS (SELECT 1 FROM regexp_split_to_table(p.full_name, '\s+') x
+                                        WHERE x ~ '[0-9]' AND position(lower(h.word) IN lower(x)) > 0))
+                 GROUP BY n.kind, n.title, h.word) y));
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A notice by name, about no child, whose body names a seed boy: the
@@ -59639,6 +59650,12 @@ $m130$;
   --   the condition asked of every person, not zeros   → (school, 3) red
   --   the child's own school not asked (pl.school_id)  → (two schools, 6) red
   -- And db/187 itself refuses to be pasted over any of these bodies (its guard names the function).
+  -- (reason) db/189 (Kameel, 9 Dec 2026, "Yes, his own match"): in the
+  -- departed case he retired hurt in the match he played; after he left his
+  -- mother still reads the reason ("retired hurt"), and so does he. Broken
+  -- by hand (9 Dec 2026): db/189's link test taken out of
+  -- ball_event_payload_seen() → (reason) red, she reads "not out". §166
+  -- holds what the link does not reach.
   PERFORM _v187_case('before');
   PERFORM _v187_case('school');
   PERFORM _v187_case('sibling');
@@ -59774,16 +59791,14 @@ $m130$;
     PERFORM _v189_notice_hits_install();
     j := _v189_named_scan();
     PERFORM _assert(j->'hits' = '[]'::jsonb, format('§165 (scan): a notice by name about no child names a boy: %s', j->'hits'));
-    FOREACH t IN ARRAY ARRAY['A role of yours has ended', 'A link to a child has ended', 'Your account was re-enabled',
-                             'A safeguarding concern has been raised', 'The DSO has shared something with you',
-                             'The school has answered your request', 'Results to confirm · # outstanding'] LOOP
-      PERFORM _assert(j->'titles' ? t, format('§165 (cover): no notice titled "%s" was scanned: %s', t, j->'titles'));
-    END LOOP;
-    FOREACH t IN ARRAY ARRAY['% is decided. Confirm the result.', 'Late ball set aside%', 'Second account set aside%',
-                             'Query cleared%', 'Umpire''s confirmation lapsed%', 'A seat was withdrawn', 'A notice was withdrawn'] LOOP
-      PERFORM _assert(EXISTS (SELECT 1 FROM jsonb_array_elements_text(j->'titles') x WHERE x LIKE t),
-        format('§165 (cover): no notice titled like "%s" was scanned: %s', t, j->'titles'));
-    END LOOP;
+    SELECT string_agg(w, ' | ') INTO t
+      FROM unnest(ARRAY['A role of yours has ended', 'A link to a child has ended', 'Your account was re-enabled',
+                        'A safeguarding concern has been raised', 'The DSO has shared something with you',
+                        'The school has answered your request', 'Results to confirm%', '% is decided. Confirm the result.',
+                        'Late ball set aside%', 'Second account set aside%', 'Query cleared%', 'Umpire''s confirmation lapsed%',
+                        'A seat was withdrawn', 'A notice was withdrawn']) w
+     WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(j->'titles') x WHERE x LIKE w);
+    PERFORM _assert(t IS NULL, format('§165 (cover): no notice titled like %s was scanned; the titles were %s', t, j->'titles'));
     PERFORM _assert((j->>'scanned')::int >= 50, format('§165 (cover): only %s notices scanned', j->>'scanned'));
     -- (teeth)
     BEGIN
