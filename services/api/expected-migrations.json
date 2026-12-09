@@ -177,5 +177,6 @@
   "184_playing_conditions_away_read.sql",
   "185_results_to_confirm_speed.sql",
   "186_career_speed.sql",
-  "187_departed_family.sql"
+  "187_departed_family.sql",
+  "189_audit_fixes.sql"
 ]
