@@ -924,6 +924,11 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth$/,  "POST", dobCapture.capture],
   // Correcting one is the office's, and every change is recorded (db/172).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/correction$/, "POST", dobCapture.correct],
+  // The office's preview of a correction, and what each person reads after
+  // one: the family's and the boy's day, the coach's sheet (db/190).
+  [/^\/api\/players\/([^/]+)\/date-of-birth\/correction\/preview$/, "POST", dobCapture.preview],
+  [/^\/api\/date-of-birth\/corrected$/,                                "GET",  dobCapture.corrected],
+  [/^\/api\/matches\/([0-9a-f-]{36})\/taken-off$/,                     "GET",  dobCapture.takenOff],
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
@@ -1642,6 +1647,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
+  // db/190: the boys a corrected date of birth took off a coming sheet, by name.
+  [dobCapture.takenOff,       { resource: "sheet_taken_off",     subject: "match" }],
   [scorebook.list,            { resource: "scorebook_imports",   subject: "match" }],
   [scorebook.get,             { resource: "scorebook_import" }],
   [pilotMatch.header,         { resource: "pilot_match",         subject: "match" }],
@@ -1682,6 +1689,9 @@ const NOT_PLATFORM_LOGGED = new Set([
   dobCapture.linksToReview,
   // "After a correction" (db/188): the same office, the same refusal.
   dobCapture.followups,
+  // The day of his corrected date (db/190): answered to his own family and to
+  // him alone; a platform-wide key is answered nothing.
+  dobCapture.corrected,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,

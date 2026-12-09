@@ -1602,7 +1602,10 @@ export const READ_QUERIES = {
    * a report that needs them can ask for them explicitly.
    */
   //
-  // SCRBRD-034 adds three columns and no reach. `id` is what the office's
+  // SCRBRD-034 adds three columns and no reach. db/190 adds one more:
+  // `signin_closed`, true only to whoever links and suspends duties at the
+  // school, for a duty held by a pupil's account whose own sign-in is closed
+  // (the re-dating design §5.1: "His own sign-in is closed"). `id` is what the office's
   // link/suspend/lift controls name. `linked` says the duty rests on an
   // assignment (db/34) — a fact, not the assignment itself, which stays
   // behind role_assignment's own policy. `suspended` is duty_suspended(),
@@ -1611,7 +1614,8 @@ export const READ_QUERIES = {
   officials: {
     text: `select id, match_id, duty, person_name, person_id, official_id, panel, appointed_at,
                   assignment_id is not null as linked,
-                  duty_suspended(id)          as suspended
+                  duty_suspended(id)          as suspended,
+                  duty_signin_closed(id)      as signin_closed
              from match_official
             where not withdrawn
               and ($1::uuid is null or match_id = $1)

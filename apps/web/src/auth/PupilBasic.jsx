@@ -5,6 +5,7 @@ import { profile } from "../lib/session.js";
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { REMOVE_WORDS, keepWords, stateWords } from "../lib/pupilClaim.js";
+import { SIGNIN_WAITS, correctedWords } from "@scrbrd/policy/date-of-birth";
 
 // The raise form and its receipt are the safeguarding screen's own (views/
 // SafeguardingView.jsx), in that screen's chunk: loaded only when he presses
@@ -142,6 +143,19 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
   const [problem, setProblem] = useState("");
   const [following, setFollowing] = useState(false);
   const followsHisSchool = followed.schools.some((s) => s.id === claim.schoolId);
+  // db/190 (the re-dating design §5.1, Me): his own page closed after the
+  // office corrected his date of birth reads why in his words: the day, never
+  // the dates, and that his sign-in waits for a parent's yes.
+  const [corrected, setCorrected] = useState(/** @type {string | null} */ (null));
+  useEffect(() => {
+    if (claim?.state !== "closed") return undefined;
+    let live = true;
+    api("/api/date-of-birth/corrected")
+      .then((r) => { if (live) setCorrected(typeof r?.on === "string" ? r.on : null); })
+      .catch(() => { if (live) setCorrected(null); });
+    return () => { live = false; };
+  }, [claim?.state]);
+  const redated = claim?.state === "closed" && corrected;
 
   const follow = async () => {
     setFollowing(true); setProblem("");
@@ -169,8 +183,9 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
         <section data-testid="pupil-state" data-state={claim.state} aria-labelledby="pupil-state-h"
           style={{ ...card(), border: `1px solid ${T.line.strong}` }}>
           <h2 id="pupil-state-h" style={{ margin: "0 0 6px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary }}>{words.title}</h2>
-          <div data-testid="pupil-state-line" role="status" style={text(15, T.content.primary)}>{words.line}</div>
-          {words.how && <div data-testid="pupil-state-how" style={{ ...text(14), marginTop: "8px" }}>{words.how}</div>}
+          <div data-testid="pupil-state-line" role="status" style={text(15, T.content.primary)}>{redated ? SIGNIN_WAITS : words.line}</div>
+          {redated && <div data-testid="pupil-dob-corrected" style={{ ...text(14), marginTop: "8px" }}>{correctedWords(corrected, null)}</div>}
+          {words.how && !redated && <div data-testid="pupil-state-how" style={{ ...text(14), marginTop: "8px" }}>{words.how}</div>}
           {/* db/169: a boy the office enrolled, whose page a no closed, sent no claim: nothing he typed to repeat. */}
           {claim.name && <div style={{ ...text(13), marginTop: "10px" }}>You said you are at <strong style={{ color: T.content.primary }}>{claim.schoolName}</strong>, as <span data-testid="pupil-typed-name" style={{ color: T.content.primary }}>{claim.name}</span>{claim.year ? <> ({claim.year})</> : null}.</div>}
           {keep && <div data-testid="pupil-keep" style={{ ...text(13), marginTop: "8px" }}>{keep}</div>}

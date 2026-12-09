@@ -28,7 +28,8 @@ import { ReadState } from "../../ui/primitives.jsx";
 import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NewsCard, NextFixtureCard, NoticesCard, SeasonCard, TrainingCard } from "./cards.jsx";
 import { ChildMatches, FixtureDetail, MatchFor } from "./matches.jsx";
-import { Health, TheirRecord } from "./childfile.jsx";
+import { Health, TheirRecord, useCorrectedOn } from "./childfile.jsx";
+import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { MyLiftLine } from "../lifts.jsx";
 import { CaptainCard, captainFixture, useCaptaincy } from "./captain.jsx";
 import { TodoCard, useTodoList } from "./todo.jsx";
@@ -448,6 +449,8 @@ export function PupilMe({ role, onNav }) {
   // One answer, two places (as Settings → Me had it): the eighteen card and his own row redraw together.
   const [consentNonce, setConsentNonce] = useState(0);
   const consentChanged = () => setConsentNonce((n) => n + 1);
+  // db/190 (§5.1): the office corrected the date of birth on his record; the day, never the dates.
+  const corrected = useCorrectedOn(null);
   if (!me) return <NoSelf loading={loading} error={error} testid="pupil-me"/>;
   // His skills, every score with its date and any target his coach set: the
   // Skills screen, opened from his ratings card rather than a fifth item on
@@ -476,6 +479,7 @@ export function PupilMe({ role, onNav }) {
       <Card label="My record" testid="me-record"
         aside={!show.record && <Action testid="me-record-show" onClick={() => setShow((s) => ({ ...s, record: true }))}>Show</Action>}>
         {show.record ? <TheirRecord child={me} role={role} self/> : <Line quiet>Your date of birth and address, as the school has them. For your ID number, ask the school office.</Line>}
+        {corrected && <Line testid="me-dob-corrected">{correctedWords(corrected, null)}</Line>}
       </Card>
       <Card label="Your conduct record" testid="me-conduct"
         aside={!show.conduct && <Action testid="me-conduct-show" onClick={() => setShow((s) => ({ ...s, conduct: true }))}>Show</Action>}>

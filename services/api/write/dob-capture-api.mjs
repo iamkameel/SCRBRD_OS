@@ -98,6 +98,20 @@ export const followupRow = (r) => ({
   was: r.was ?? null, became: r.became ?? null, changedAt: r.changed_at ?? null,
 });
 
+/**
+ * player_born_correct_preview()'s answer (db/190), in the route's words.
+ * @param {any} p
+ */
+export const previewOf = (p) => ({
+  unchanged: p.reason === "unchanged",
+  seenAsked: p.seenAsked === true,
+  linksEnd: Array.isArray(p.linksEnd) ? p.linksEnd.map(String) : [],
+  linksSooner: Number(p.linksSooner ?? 0), linksWait: Number(p.linksWait ?? 0),
+  sheetsOff: Number(p.sheetsOff ?? 0), playedOver: Number(p.playedOver ?? 0),
+  limitsHeld: p.limitsHeld === true, signinCloses: p.signinCloses === true, signinOpens: p.signinOpens === true,
+  guardiansTold: Number(p.guardiansTold ?? 0), boyTold: p.boyTold === true, sidesTold: Number(p.sidesTold ?? 0),
+});
+
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */
 export function dobCaptureRoutes({ pool, secret }) {
   return {
@@ -223,6 +237,65 @@ export function dobCaptureRoutes({ pool, secret }) {
       } catch (/** @type {any} */ e) {
         const named = bornRefusal(e);
         if (named) return res.status(named.status).json({ error: named.error });
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // POST /api/players/:id/date-of-birth/correction/preview { born }
+    // The office's preview (db/190, the re-dating design §5.1): what the
+    // correction would do, worked out by making it inside a savepoint the
+    // database always rolls back, so the preview is what the save does.
+    // The office's alone; his own guardian at the office is refused first.
+    preview: async (req, res) => {
+      try {
+        const id = String(req.params.id ?? "");
+        if (!UUID.test(id)) throw err("not_found", 404);
+        const dob = resolveBirthDate({ born: (req.body || {}).born });
+        if (!dob.ok) throw err(dob.reason);
+        const p = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select player_born_correct_preview($1::uuid, $2::date) as p`, [id, dob.born])).rows[0]?.p);
+        if (!p?.ok) {
+          const reason = p?.reason || "refused";
+          throw err(reason, reason === "not_permitted" || reason === "own_child" ? 403 : 422);
+        }
+        res.json(previewOf(p));
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // GET /api/date-of-birth/corrected[?player=]
+    // The Family and Me sentence (db/190, §5.1): the school's day of his
+    // latest corrected date of birth, to his guardian (agreed, live,
+    // verified) or to him; nothing to anyone else. No date of birth, no
+    // reason, nobody's name. Without ?player=, the caller's own record.
+    corrected: async (req, res) => {
+      try {
+        const player = typeof req.query?.player === "string" && req.query.player ? req.query.player : null;
+        if (player && !UUID.test(player)) throw err("not_found", 404);
+        const on = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select to_char(born_corrected_on($1::uuid), 'YYYY-MM-DD') as on`, [player])).rows[0]?.on ?? null);
+        res.json({ on });
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
+
+    // GET /api/matches/:id/taken-off
+    // The coach's sheet (db/190, §5.1): the boys a correction took off this
+    // coming fixture's sheet who are still off it, to a reader of his side's
+    // roster. No reason, no date.
+    takenOff: async (req, res) => {
+      try {
+        const match = String(req.params.id ?? "");
+        if (!UUID.test(match)) throw err("not_found", 404);
+        const rows = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select player_id, full_name from born_sheet_taken_off($1::uuid)`, [match])).rows);
+        res.json({ rows: rows.map((r) => ({ playerId: r.player_id, fullName: r.full_name })) });
+      } catch (/** @type {any} */ e) {
         const status = e.code === "42501" ? 403 : (e.status || 500);
         res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
       }
