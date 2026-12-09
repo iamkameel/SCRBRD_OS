@@ -14,6 +14,7 @@
  */
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { oversOf, sideOfTeamByName } from "./matchCentre.js";
+import { LOAD_SENTENCE, LOAD_WORDS } from "./loadChip.js";
 
 // ── Who gets it (§1) ───────────────────────────────────
 
@@ -283,11 +284,9 @@ export const onSheetAs = (readiness, end, may, state) => (readiness ?? [])
 
 // ── Load, as a word and one sentence (D7) ──────────────
 
-/** SCRBRD-110 §2.2's fixed sentence: every screen that shows a word shows this beneath it. */
-export const LOAD_SENTENCE = "A guide to a conversation, not a diagnosis.";
-
-/** The seven words (db/60 load_word()). Anything else is not drawn. */
-export const LOAD_WORDS = Object.freeze(["no load", "rested", "too little to say", "light", "steady", "rising", "spike"]);
+// SCRBRD-110 §2.2's fixed sentence and the seven words (db/60 load_word()):
+// one source with the load chip (redesign slice 19, lib/loadChip.js).
+export { LOAD_SENTENCE, LOAD_WORDS };
 
 /**
  * Our bowlers this week (P3): pace bowlers only, the most overs first. The

@@ -316,6 +316,9 @@ const SUITES = [
   // lifts (cockpit); each feed rule at its threshold and one short of it, its
   // gate, its words, and what a dismissal holds (signals).
   ["cockpit", "apps/web/test/cockpit.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 19 (DESIGN_DIRECTION_SLICES §4): the bowlers' load chip:
+  // the seven words, the limit chips at each state, who a screen asks for it.
+  ["load-chip", "apps/web/test/load-chip.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["signals", "apps/web/test/signals.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The coach's recent matches (pilot item 5): the cockpit's gate, our boys
   // only (D8), the sums and ties, the thirty-ball floor, a correction moving

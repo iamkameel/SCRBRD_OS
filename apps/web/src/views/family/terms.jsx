@@ -24,23 +24,12 @@ import { useEffect, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { profile } from "../../lib/session.js";
+import { useOnline } from "../../lib/useOnline.js";
 import {
   AGREE_KEPT_WORDS, CONNECT_TO_AGREE, GUARDIAN_TERMS_VERSION, agreeRefusalWords, agreedWords, gateWords, notAgreeingWords,
 } from "../../lib/guardianLink.js";
 import { TermsText, WaitingTerms } from "../terms.jsx";
 import { Action, Card, Line, Title } from "./parts.jsx";
-
-/** The phone's own word on its signal; a phone that cannot say is taken as online. */
-function useOnline() {
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
-  useEffect(() => {
-    if (typeof window === "undefined") return undefined;
-    const on = () => setOnline(true), off = () => setOnline(false);
-    window.addEventListener("online", on); window.addEventListener("offline", off);
-    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
-  }, []);
-  return online;
-}
 
 /**
  * @param {{ child: any, w: { place?: string }, onAgreed?: () => void, onClose?: () => void }} p

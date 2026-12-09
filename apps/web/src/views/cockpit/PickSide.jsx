@@ -5,6 +5,8 @@ import { readLive } from "../../lib/live.js";
 import { profile } from "../../lib/session.js";
 import { cockpitGate, shortDate } from "../../lib/cockpit.js";
 import { sidesOf } from "../../lib/matchCentre.js";
+import { loadChipOfRow } from "../../lib/loadChip.js";
+import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
 import { AWAY_AVAILABILITY_WORDS, SIDE_SIZE, candidates, checkDraft, draftFoot, draftFrom, drop, emptyDraft, findOthers, payload, pick, refusalWords, REFUSAL_WORDS, setNo, setTwelfth } from "../../lib/pickSide.js";
 
 /**
@@ -24,6 +26,13 @@ import { AWAY_AVAILABILITY_WORDS, SIDE_SIZE, candidates, checkDraft, draftFoot, 
  * stands (`match_squad`) and this fixture's answers (`readiness`, where the
  * reader's grant reaches it: the status tier only, never a reason, D4).
  *
+ * THE LOAD CHIP (redesign slice 19): where the same assignment grants
+ * player.workload.read (`panels.load`), each pace bowler's week is one chip
+ * beside his name (ui/loadChip.jsx), from the `workload` read the Coach tab
+ * already makes, narrowed to the fixture's team; the decided sentence sits once
+ * under the list. A restricted boy keeps his status line and has no chip. A
+ * reader without the load read makes no such request and sees no chip.
+ *
  * PLAYING UP: the list is the fixture team's own boys, his side first, and a
  * quiet "Add a boy from other sides" (question 16, Kameel, 19 Nov: "his side
  * first, the rest under 'Other sides'") finds any other boy of the SAME SCHOOL in the `players`
@@ -38,11 +47,13 @@ import { AWAY_AVAILABILITY_WORDS, SIDE_SIZE, candidates, checkDraft, draftFoot, 
  * A dialog: Escape closes it, focus moves in and Tab stays inside, and focus
  * returns to the button that opened it. Nothing animates.
  *
- * @param {{match: any, gate: {end: "home" | "away", school: string, teamCode: string | null, panels: {status: boolean, side: boolean}}, onClose: () => void, onSaved?: () => void}} p
+ * @param {{match: any, gate: {end: "home" | "away", school: string, teamCode: string | null, panels: {status: boolean, side: boolean, load?: boolean}}, onClose: () => void, onSaved?: () => void}} p
  */
 export function PickSide({ match, gate, onClose, onSaved }) {
   const panel = useRef(/** @type {HTMLDivElement | null} */ (null));
-  const [read, setRead] = useState(/** @type {{players: any[] | null, squad: any[] | null, readiness: any[] | null} | null} */ (null));
+  const [read, setRead] = useState(/** @type {{players: any[] | null, squad: any[] | null, readiness: any[] | null, workload: any[] | null} | null} */ (null));
+  // The load read, asked again on "Try again" (slice 19); the rest of the sheet stands meanwhile.
+  const [loadAgain, setLoadAgain] = useState(0);
   const [draft, setDraft] = useState(emptyDraft);
   const [saving, setSaving] = useState(false);
   const [said, setSaid] = useState(/** @type {{words: string, boyId: string | null} | null} */ (null));
@@ -57,18 +68,31 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   // for the away end nothing is read, and the screen says so.
   const awayBlind = gate.end === "away" && gate.panels.side;
   const wantsReadiness = gate.panels.side && gate.end === "home";
+  const wantsLoad = gate.panels.load === true;
+  const teamCode = gate.teamCode ?? null;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [players, squad, readiness] = await Promise.all([
-        readLive("players"), readLive("match_squad", q), wantsReadiness ? readLive("readiness", q) : null]);
+      const [players, squad, readiness, workload] = await Promise.all([
+        readLive("players"), readLive("match_squad", q), wantsReadiness ? readLive("readiness", q) : null,
+        wantsLoad ? readLive("workload", teamCode ? { teamCode } : null) : null]);
       if (cancelled) return;
-      setRead({ players, squad, readiness });
+      setRead({ players, squad, readiness, workload });
       setDraft(draftFrom(squad, gate.end));
     })();
     return () => { cancelled = true; };
-  }, [q, gate.end, wantsReadiness]);
+  }, [q, gate.end, wantsReadiness, wantsLoad, teamCode]);
+
+  // "Try again" on the load alone: the draft the coach has made is kept.
+  useEffect(() => {
+    if (!loadAgain || !wantsLoad) return undefined;
+    let cancelled = false;
+    readLive("workload", teamCode ? { teamCode } : null, { fresh: true }).then((workload) => {
+      if (!cancelled) setRead((r) => (r ? { ...r, workload } : r));
+    });
+    return () => { cancelled = true; };
+  }, [loadAgain, wantsLoad, teamCode]);
 
   useEffect(() => {
     if (!focusId) return;
@@ -95,6 +119,10 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     : candidates(read.players, read.readiness, read.squad, { school: gate.school, teamCode: gate.teamCode, end: gate.end, may: { status: gate.panels.status === true }, added }),
   [read, gate.school, gate.teamCode, gate.end, gate.panels.status, added]);
   const names = useMemo(() => new Map(boys.map((b) => [b.id, b.name])), [boys]);
+  // Each pace bowler's chip, by his id; none unless this reader's grant asked for the load.
+  const chips = useMemo(() => new Map(wantsLoad ? (read?.workload ?? []).map((w) => [w.playerId, loadChipOfRow(w)]).filter(([, c]) => c) : []),
+    [wantsLoad, read]);
+  const anyChip = boys.some((b) => b.state !== "restricted" && chips.has(b.id));
   const found = useMemo(() => findOthers(read?.players ?? null, query, { school: gate.school, teamCode: gate.teamCode, have: boys.map((b) => b.id) }),
     [read, query, gate.school, gate.teamCode, boys]);
   const check = checkDraft(draft);
@@ -148,6 +176,12 @@ export function PickSide({ match, gate, onClose, onSaved }) {
             <p style={quiet()}>Who has said they are available could not be read just now. That is not the same as everyone being free.</p>
           )}
           {read != null && read.players != null && awayBlind && <p data-testid="pick-side-away-note" style={quiet()}>{AWAY_AVAILABILITY_WORDS}</p>}
+          {read != null && read.players != null && wantsLoad && read.workload == null && (
+            <div style={{ display: "flex", gap: T.space.sm, alignItems: "center", flexWrap: "wrap" }}>
+              <p data-testid="pick-load-failed" style={quiet()}>The week's load did not load.</p>
+              <button type="button" data-testid="pick-load-retry" className="os-state" onClick={() => setLoadAgain((n) => n + 1)} style={btn()}>Try again</button>
+            </div>
+          )}
 
           {boys.length > 0 && (
             <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.sm }}>
@@ -166,6 +200,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
                       {b.from && <span data-testid={`pick-from-${b.id}`} style={quiet()}>from {b.from}</span>}
                       {b.from && wantsReadiness && !b.words && <span data-testid={`pick-nostate-${b.id}`} style={quiet()}>availability not shown</span>}
                       {b.words &&<span data-testid={`pick-state-${b.id}`} style={quiet()}>{b.words}{b.back ? ` · back ${shortDate(b.back)}` : ""}</span>}
+                      {b.state !== "restricted" && <LoadChip chip={chips.get(b.id) ?? null} testid={`pick-load-${b.id}`}/>}
                     </div>
                     <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
                       <button type="button" data-testid={`pick-xi-${b.id}`} className="os-state" aria-pressed={!!x}
@@ -193,6 +228,8 @@ export function PickSide({ match, gate, onClose, onSaved }) {
               })}
             </ul>
           )}
+
+          {anyChip && <LoadSentence testid="pick-load-sentence"/>}
 
           {read != null && read.players != null && gate.teamCode && (
             <div data-testid="pick-other" style={{ display: "grid", gap: T.space.sm, marginTop: T.space.md, paddingTop: T.space.md, borderTop: `1px solid ${T.line.normal}` }}>

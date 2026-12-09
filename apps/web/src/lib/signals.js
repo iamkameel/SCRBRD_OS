@@ -25,6 +25,7 @@
  * Pure, so every rule is proved under plain node
  * (apps/web/test/signals.test.mjs): no DOM, no database, no clock.
  */
+import { dayLimitOf } from "./loadChip.js";
 import { busOf, isMatchDay, isSoon, saTime, shortDate, LOAD_SENTENCE, weatherWords } from "./cockpit.js";
 import { EXCEPTION_WORDS } from "./liftWords.js";
 import { matchupLine, matchupTypes } from "./captain.js";
@@ -289,12 +290,11 @@ export function ruleS2c(c) {
       // Tightest wins (Kameel, 14 Oct, #141): the directive's day (a pace
       // bowler's only) against this fixture's competition figure for his band,
       // where its frozen conditions name one (for every bowler, as bandLine
-      // says it). The lower is the limit, and the card says whose it is.
-      const dir = d.pace === true && d.maxDay != null ? d.maxDay : null;
-      const doc = d.ageBand && typeof c.docDayFor === "function" ? c.docDayFor(d.ageBand) : null;
-      const max = dir == null ? doc : doc == null ? dir : Math.min(dir, doc);
-      if (max == null || !(d.oversToday >= max - 1)) continue;
-      const whose = doc != null && (dir == null || doc < dir) ? "competition" : "directive";
+      // says it). The lower is the limit, and the card says whose it is: one
+      // rule with the load chip's day (lib/loadChip.js dayLimitOf, slice 19).
+      const lim = dayLimitOf(d, c.docDayFor);
+      if (lim == null || !(d.oversToday >= lim.max - 1)) continue;
+      const { max, whose } = lim;
       const who = inn?.bowlers?.find((/** @type {any} */ b) => b.id === d.playerId)?.name ?? d.name;
       const matches = d.matchesToday > 1 ? `, ${NUMBER_WORDS[d.matchesToday] ?? d.matchesToday} matches` : "";
       const line = d.oversToday >= max

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { fitnessColor, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
@@ -6,7 +6,11 @@ import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { SegmentedControl } from "../ui/data.jsx";
-import { usePlayersWithCareerState, useSkills } from "../lib/live.js";
+import { readLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
+import { loadChipOfRow, mayReadLoad } from "../lib/loadChip.js";
+import { clockWords } from "../lib/corrections.js";
+import { useOnline } from "../lib/useOnline.js";
+import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
 import { readStateFor } from "../lib/readState.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
@@ -39,6 +43,35 @@ function schoolBand(age) {
   if (age <= 15) return "U15";
   if (age <= 16) return "U16";
   return "open";
+}
+
+/**
+ * THE SIDE'S LOAD (redesign slice 19): the `workload` read, narrowed to the
+ * side on show, asked only when one of the person's assignments lets a screen
+ * ask for that side's load (lib/loadChip.js mayReadLoad: school- or
+ * team-scoped, never a guardian's or a pupil's own, granting
+ * player.workload.read). Anyone else makes no request and draws no chip; the
+ * server answers per boy under the same capability either way.
+ * @param {string | null} school  @param {string | null} team  @param {boolean} on
+ * @returns {{rows: any[] | null, at: number | null, failed: boolean, retry: () => void}}
+ */
+function useSideLoad(school, team, on) {
+  const [nonce, setNonce] = useState(0);
+  const [got, setGot] = useState(/** @type {{key: string | null, rows: any[] | null, at: number | null, failed: boolean}} */ ({ key: null, rows: null, at: null, failed: false }));
+  const key = on && school && team ? `${school}|${team}` : null;
+  useEffect(() => {
+    if (!key) return undefined;
+    let cancelled = false;
+    readLive("workload", { teamCode: team }, { fresh: nonce > 0 }).then((rows) => {
+      if (cancelled) return;
+      // A failed read keeps the last answer for this side, with its time (offline: the last read).
+      setGot((g) => (rows ? { key, rows: rows.filter((w) => w.school === school && w.team === team), at: Date.now(), failed: false }
+        : g.key === key ? { ...g, failed: true } : { key, rows: null, at: null, failed: true }));
+    });
+    return () => { cancelled = true; };
+  }, [key, school, team, nonce]);
+  const mine = got.key === key && key != null;
+  return { rows: mine ? got.rows : null, at: mine ? got.at : null, failed: mine && got.failed, retry: () => setNonce((n) => n + 1) };
 }
 
 // ══════════════════════════════════════════════════════
@@ -83,6 +116,16 @@ function SquadView({ role, onOpenTeam = null }) {
   const [npSaid, setNpSaid] = useState("");
   const addSchools = schoolsWhere("player.profile.manage");
   const players = PLAYERS.filter(p=>p.team===team);
+  // Slice 19: each pace bowler's week as one load chip, for a reader whose
+  // assignment covers this side and grants the load read; nobody else asks.
+  const loadSchool = team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
+  const loadOn = signedIn() && mayReadLoad(profile()?.assignments, loadSchool, team);
+  const sideLoad = useSideLoad(loadSchool, team, loadOn);
+  const online = useOnline();
+  const loadChips = new Map(loadOn ? (sideLoad.rows ?? []).map((w)=>[w.playerId, loadChipOfRow(w)]).filter(([,c])=>c) : []);
+  // A boy whose fitness this reader sees as anything but fit keeps that badge as his status, in place of his chip.
+  const chipFor = (p) => (p.school===loadSchool && !(seesFitness && p.fitness && p.fitness!=="fit") ? loadChips.get(p.id) ?? null : null);
+  const anyChip = players.some((p)=>chipFor(p));
   // A new boy goes to the side on show unless the form says otherwise.
   const npTeam = np.teamCode || team || "1XI";
   // The same capability the insert policy on `player` actually checks —
@@ -212,6 +255,7 @@ function SquadView({ role, onOpenTeam = null }) {
                   <Badge color={roleColor(p.role)}>{p.role}</Badge>
                   {seesFitness&&<Badge color={fitnessColor(p.fitness)}>{p.fitness}</Badge>}
                 </div>
+                {chipFor(p)&&<div style={{marginBottom:"8px"}}><LoadChip chip={chipFor(p)} testid={`squad-load-${p.id}`}/></div>}
                 <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"4px"}}>
                   <div style={{textAlign:"center",padding:"5px",background:D.surf2,borderRadius:D.sm}}>
                     <div style={{fontFamily:D.mono,fontSize:rowRate(p,"avg").held?"12px":"13px",fontWeight:500,color:rowRate(p,"avg").held?D.textMuted:D.sky}}>{rowRate(p,"avg").text}</div>
@@ -232,6 +276,17 @@ function SquadView({ role, onOpenTeam = null }) {
               </Card>
             ))}
           </div>
+          {loadOn&&sideLoad.failed&&!sideLoad.rows&&(
+            <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap",marginTop:"12px"}}>
+              <p data-testid="squad-load-failed" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The week's load did not load.</p>
+              <button type="button" data-testid="squad-load-retry" className="pressBtn os-state" onClick={sideLoad.retry} style={{minHeight:"44px",padding:"0 18px",borderRadius:D.pill,
+                border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",fontFamily:D.body,fontSize:"14px",fontWeight:600,color:D.textPrimary}}>Try again</button>
+            </div>
+          )}
+          {anyChip&&<div style={{marginTop:"12px",display:"grid",gap:"4px"}}>
+            <LoadSentence testid="squad-load-sentence"/>
+            {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}
+          </div>}
         </div>
         {/* Player detail */}
         {selected&&(

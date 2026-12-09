@@ -1,0 +1,182 @@
+/**
+ * The bowlers' load chip (redesign slice 19, docs/redesign/DESIGN_DIRECTION_SLICES.md
+ * §4; SCRBRD-110 §2.2): every one of the seven words to its label, tone and
+ * mark, an unknown word to nothing, the limit chips at each state and their
+ * boundaries, the restricted line, and who a screen asks the load for. Then the
+ * chip itself, rendered: a label, never a button, never red, the mark beside
+ * the two warning words only. What the reads return is the browser walk's
+ * (tools/smoke-browser-cockpit.mjs). Invented names only.
+ *
+ *   node --import ./tools/register-jsx.mjs apps/web/test/load-chip.test.mjs
+ */
+import { readFileSync } from "node:fs";
+import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords } from "../src/lib/loadChip.js";
+import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
+import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
+
+let pass = 0, fail = 0;
+const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
+const group = (t) => console.log("\n" + t);
+
+group("The seven words, one source");
+{
+  ok("seven, exactly db/60 load_word()'s", JSON.stringify(LOAD_WORDS) === JSON.stringify(["no load", "rested", "too little to say", "light", "steady", "rising", "spike"]));
+  ok("the cockpit's words and sentence are the chip's, the same objects", COCKPIT_WORDS === LOAD_WORDS && COCKPIT_SENTENCE === LOAD_SENTENCE);
+  ok("the chip table has one row per word and no other", JSON.stringify(Object.keys(LOAD_CHIP)) === JSON.stringify(LOAD_WORDS));
+  ok("the decided sentence, word for word", LOAD_SENTENCE === "A guide to a conversation, not a diagnosis.");
+}
+
+group("Every word to its label, tone and mark");
+{
+  const want = {
+    "no load": ["No load", "neutral", false], rested: ["Rested", "neutral", false], "too little to say": ["Too little to say", "neutral", false],
+    light: ["Light", "neutral", false], steady: ["Steady", "neutral", false], rising: ["Rising", "warning", true], spike: ["Spike", "warning", true],
+  };
+  for (const w of LOAD_WORDS) {
+    const c = loadChipOf({ word: w, overs: 14 });
+    const [label, tone, mark] = want[w];
+    ok(`"${w}" → "${label}", ${tone}${mark ? ", with the mark" : ", no mark"}`, c && c.word === w && c.label === label && c.tone === tone && c.mark === mark, c);
+    ok(`...its text: "${label} · 14 overs this week"`, c?.text === `${label} · 14 overs this week`, c?.text);
+  }
+  ok("five neutral, two warning", LOAD_WORDS.filter((w) => LOAD_CHIP[w].tone === "neutral").length === 5
+    && LOAD_WORDS.filter((w) => LOAD_CHIP[w].tone === "warning").join() === "rising,spike");
+  ok("no chip is ever red: no tone but neutral and warning, and no critical token in the component",
+    LOAD_WORDS.every((w) => ["neutral", "warning"].includes(LOAD_CHIP[w].tone))
+    && !/critical|rose|red/i.test(readFileSync(new URL("../src/ui/loadChip.jsx", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")));
+  ok("the mark only beside the two warning words", LOAD_WORDS.filter((w) => LOAD_CHIP[w].mark).join() === "rising,spike");
+}
+
+group("An unknown word draws nothing");
+{
+  for (const w of [null, undefined, "", "Spike", "SPIKE", " steady", "high", "risk", "__proto__", "toString", "constructor", 1.6, true]) {
+    ok(`${JSON.stringify(w) ?? "undefined"} → no chip`, loadChipOf({ word: /** @type {any} */ (w), overs: 3 }) === null);
+  }
+  ok("no row → no chip", loadChipOf(null) === null && loadChipOf(undefined) === null && loadChipOf({}) === null);
+}
+
+group("The count: its boundaries, and '(estimate)' a word");
+{
+  ok("0 overs", loadChipOf({ word: "no load", overs: 0 })?.text === "No load · 0 overs this week");
+  ok("1 over (one, not 'overs')", loadChipOf({ word: "light", overs: 1 })?.text === "Light · 1 over this week");
+  ok("2 overs", loadChipOf({ word: "steady", overs: 2 })?.text === "Steady · 2 overs this week");
+  ok("a count the read did not give is 0, never 'null' or 'NaN'",
+    loadChipOf({ word: "rested", overs: null })?.text === "Rested · 0 overs this week" && loadChipOf({ word: "rested" })?.text === "Rested · 0 overs this week"
+    && loadChipOf({ word: "rested", overs: -2 })?.text === "Rested · 0 overs this week" && loadChipOf({ word: "rested", overs: 2.7 })?.text === "Rested · 0 overs this week");
+  ok("'(estimate)' stays a word, after the word", loadChipOf({ word: "spike", overs: 9, estimate: true })?.text === "Spike (estimate) · 9 overs this week");
+  ok("...and only when the figure is an estimate", !/estimate/.test(loadChipOf({ word: "spike", overs: 9, estimate: false })?.text ?? "x"));
+}
+
+group("From the workload row: a pace bowler's word, never the ratio behind it");
+{
+  const row = { playerId: "p1", name: "T Bekker", pace: true, overs7d: 14, loadWord: "rising", estimated7d: false, acwr: 1.43, ewmaRatio: 1.38, maxSpell: 6, maxDay: 12 };
+  const c = loadChipOfRow(row);
+  ok("Rising · 14 overs this week", c?.text === "Rising · 14 overs this week", c);
+  ok("...no ratio, no decimal, no limit, no 'monitored' in it", !/\d\.\d|1\.4|ratio|monitor|guideline|risk|injur/i.test(c?.text ?? ""), c?.text);
+  ok("a spinner has no chip (no directive, no load to show)", loadChipOfRow({ ...row, pace: false }) === null && loadChipOfRow({ ...row, pace: null }) === null);
+  ok("a word the server did not send draws nothing", loadChipOfRow({ ...row, loadWord: null }) === null && loadChipOfRow({ ...row, loadWord: "danger" }) === null);
+  ok("every chip's text passes the cockpit's never-list",
+    LOAD_WORDS.every((w) => !NEVER_ON_THE_COCKPIT.test(loadChipOf({ word: w, overs: 7, estimate: true })?.text ?? "")));
+}
+
+group("The limit chips, in the match: each state and its boundaries");
+{
+  const t = (o) => limitChips(o).map((c) => `${c.kind}:${c.state}:${c.text}`).join(" | ");
+  ok("spell under: 'Spell 4 of 6'", t({ spell: { overs: 4, max: 6 } }) === "spell:under:Spell 4 of 6", t({ spell: { overs: 4, max: 6 } }));
+  ok("spell at: 'Spell 6 of 6'", t({ spell: { overs: 6, max: 6 } }) === "spell:at:Spell 6 of 6");
+  ok("spell past: 'Spell 7 of 6'", t({ spell: { overs: 7, max: 6 } }) === "spell:past:Spell 7 of 6");
+  ok("day, two left: '2 overs left today'", t({ day: { overs: 10, max: 12 } }) === "day:under:2 overs left today", t({ day: { overs: 10, max: 12 } }));
+  ok("day, one left: '1 over left today'", t({ day: { overs: 11, max: 12 } }) === "day:under:1 over left today");
+  ok("day, none bowled: '12 overs left today'", t({ day: { overs: 0, max: 12 } }) === "day:under:12 overs left today");
+  ok("day at: 'At his limit for today'", t({ day: { overs: 12, max: 12 } }) === "day:at:At his limit for today");
+  ok("day past by one: 'Past his limit · 13 of 12'", t({ day: { overs: 13, max: 12 } }) === "day:past:Past his limit · 13 of 12");
+  ok("both, spell first", t({ spell: { overs: 4, max: 6 }, day: { overs: 10, max: 12 } }) === "spell:under:Spell 4 of 6 | day:under:2 overs left today");
+  ok("no figure, no chip: a missing or zero limit, or overs that are not a count",
+    limitChips({}).length === 0 && limitChips({ spell: { overs: 4, max: null }, day: { overs: 3, max: null } }).length === 0
+    && limitChips({ day: { overs: 3, max: 0 } }).length === 0 && limitChips({ day: { overs: /** @type {any} */ (null), max: 12 } }).length === 0
+    && limitChips().length === 0);
+  ok("no limit chip names a reason, a guideline or a diagnosis",
+    [limitChips({ spell: { overs: 7, max: 6 }, day: { overs: 13, max: 12 } })].flat().every((c) => !NEVER_ON_THE_COCKPIT.test(c.text) && !/guideline|because|stop/i.test(c.text)));
+}
+
+group("The day's limit: the S2c rule, tightest wins");
+{
+  const doc = (n) => () => n;
+  ok("the directive's, for a pace bowler", JSON.stringify(dayLimitOf({ pace: true, maxDay: 12, ageBand: "U15" }, null)) === JSON.stringify({ max: 12, whose: "directive" }));
+  ok("a spinner has no directive day", dayLimitOf({ pace: false, maxDay: 12, ageBand: "U15" }, null) === null);
+  ok("the competition's, where its conditions name one, for any bowler", JSON.stringify(dayLimitOf({ pace: false, maxDay: null, ageBand: "U15" }, doc(10))) === JSON.stringify({ max: 10, whose: "competition" }));
+  ok("both: the lower wins (the competition's 10 under the directive's 12)", JSON.stringify(dayLimitOf({ pace: true, maxDay: 12, ageBand: "U15" }, doc(10))) === JSON.stringify({ max: 10, whose: "competition" }));
+  ok("both: the directive's 8 under the competition's 10", JSON.stringify(dayLimitOf({ pace: true, maxDay: 8, ageBand: "U15" }, doc(10))) === JSON.stringify({ max: 8, whose: "directive" }));
+  ok("a tie is the directive's", dayLimitOf({ pace: true, maxDay: 10, ageBand: "U15" }, doc(10))?.whose === "directive");
+  ok("neither: no limit", dayLimitOf({ pace: true, maxDay: null, ageBand: "U15" }, doc(null)) === null && dayLimitOf({}, null) === null);
+  const sig = readFileSync(new URL("../src/lib/signals.js", import.meta.url), "utf8");
+  ok("S2c reads the same rule (one function, not two copies)", /dayLimitOf\(d, c\.docDayFor\)/.test(sig) && !/Math\.min\(dir, doc\)/.test(sig));
+}
+
+group("A restricted boy: his status line in place of the chip, the status tier only");
+{
+  const day = (d) => (d === "2026-12-04" ? "Fri 4 Dec" : "—");
+  ok("'Restricted · back Fri 4 Dec'", restrictedWords("2026-12-04", day) === "Restricted · back Fri 4 Dec");
+  ok("no date: 'Restricted', and never a date that is not one", restrictedWords(null, day) === "Restricted" && restrictedWords("nonsense", day) === "Restricted");
+}
+
+group("Who a screen asks the load for (the chip's gate): one assignment, never a person's own");
+{
+  const HIL = "hil";
+  const a = (role, o = {}) => ({ role, school: HIL, team: "U15A", ...o });
+  ok("the side's coach", mayReadLoad([a("coach")], HIL, "U15A"));
+  ok("...not another side's coach", !mayReadLoad([a("coach", { team: "U14A" })], HIL, "U15A"));
+  ok("...not another school's", !mayReadLoad([a("coach", { school: "kes" })], HIL, "U15A"));
+  ok("a school-wide holder of the read covers every side of his school", mayReadLoad([a("medical", { team: null })], HIL, "U15A") === roleGrants("medical", "player.workload.read"));
+  ok("never a guardian, a pupil's own access or an enquiry, whatever they grant",
+    SUBJECT_SCOPED_ROLES.every((r) => !mayReadLoad([a(r), a(r, { team: null })], HIL, "U15A")));
+  ok("...selfaccess grants the read (his own) and still draws no chip on a team-mate's screen", roleGrants("selfaccess", "player.workload.read") && !mayReadLoad([a("selfaccess")], HIL, "U15A"));
+  ok("never a pupil on his side (the player role holds no load read), never a parent", !mayReadLoad([a("player")], HIL, "U15A") && !mayReadLoad([a("guardian", { subjects: ["p1"] })], HIL, "U15A"));
+  ok("never an assignment that names a person, or a scorer's single fixture", !mayReadLoad([a("coach", { subjects: ["p1"] })], HIL, "U15A") && !mayReadLoad([a("coach", { fixture: "m1" })], HIL, "U15A"));
+  ok("no assignments (a demonstration), no school or no team: nothing asked", !mayReadLoad([], HIL, "U15A") && !mayReadLoad(null, HIL, "U15A") && !mayReadLoad([a("coach")], null, "U15A") && !mayReadLoad([a("coach")], HIL, null));
+  // Derived over every role: the chip follows the capability, never a title.
+  const wrong = ROLES.filter((r) => mayReadLoad([a(r)], HIL, "U15A") !== (!SUBJECT_SCOPED_ROLES.includes(r) && roleGrants(r, "player.workload.read")));
+  ok(`for every role in roles.mjs, a chip exactly when it grants player.workload.read and names nobody (${wrong.length} wrong)`, wrong.length === 0, wrong);
+  const noRead = ROLES.filter((r) => !roleGrants(r, "player.workload.read"));
+  ok(`a role without the read (${noRead.length} of them, the team manager among them) is asked for nothing`, noRead.length > 0 && noRead.every((r) => !mayReadLoad([a(r)], HIL, "U15A")) && noRead.includes("teammanager"));
+  ok("the picker's and the Coach tab's gate is the same capability (panelsOf().load)", ROLES.every((r) => panelsOf(r).load === roleGrants(r, "player.workload.read")));
+}
+
+group("Each screen asks for the load only behind its gate");
+{
+  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  const src = (p) => strip(readFileSync(new URL(p, import.meta.url), "utf8"));
+  const pick = src("../src/views/cockpit/PickSide.jsx");
+  ok("the picker: the workload read is asked only when panels.load", /wantsLoad = gate\.panels\.load === true/.test(pick)
+    && (pick.match(/readLive\("workload"/g) ?? []).length === 2 && /wantsLoad \? readLive\("workload"/.test(pick) && /if \(!loadAgain \|\| !wantsLoad\) return/.test(pick));
+  const squad = src("../src/views/SquadView.jsx");
+  ok("Squad: the workload read is in one hook, asked only with a key, and the key only when mayReadLoad",
+    (squad.match(/readLive\("workload"/g) ?? []).length === 1 && /if \(!key\) return undefined;/.test(squad)
+    && /const key = on && school && team/.test(squad) && /loadOn = signedIn\(\) && mayReadLoad\(/.test(squad) && /useSideLoad\(loadSchool, team, loadOn\)/.test(squad));
+  const tab = src("../src/views/cockpit/CoachTab.jsx");
+  ok("the Coach tab: the week is drawn under panels.load, the limit chips under p.load", /panels\.load && <TheWeek/.test(tab) && /p\.load && inPlay \? \(bowlerDay/.test(tab));
+  ok("never drawn on the pad, the public page or the ground display: none imports the chip",
+    ["../src/scorer/pad.jsx", "../src/views/matchcentre/spectator.jsx"].every((p) => { try { return !/loadChip/.test(readFileSync(new URL(p, import.meta.url), "utf8")); } catch { return true; } }));
+}
+
+group("The chip, rendered: a label, never a button, never colour alone");
+{
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { LoadChip, LoadSentence } = await import("../src/ui/loadChip.jsx");
+  const html = (c) => renderToStaticMarkup(h(LoadChip, { chip: c, testid: "x" }));
+  for (const w of LOAD_WORDS) {
+    const out = html(loadChipOf({ word: w, overs: 5 }));
+    ok(`"${w}": a span, not a button, no role, no tab stop`, /^<span/.test(out) && !/<button|role=|tabindex/i.test(out), out);
+    ok(`...its words in the markup`, out.includes(`${LOAD_CHIP[w].label} · 5 overs this week`));
+    ok(`...${LOAD_CHIP[w].mark ? "the mark, hidden from a reader (the word says it)" : "no mark"}`,
+      LOAD_CHIP[w].mark ? /<svg[^>]*aria-hidden="true"/.test(out) : !/<svg/.test(out), out);
+    ok(`...data-tone="${LOAD_CHIP[w].tone}"`, out.includes(`data-tone="${LOAD_CHIP[w].tone}"`));
+    ok("...at 13px, over the 12px floor", /font-size:13px/.test(out));
+  }
+  ok("no chip, nothing drawn", html(null) === "" && html(loadChipOf({ word: "unknown", overs: 1 })) === "");
+  ok("the sentence draws once, as written", renderToStaticMarkup(h(LoadSentence, {})).includes(LOAD_SENTENCE));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
