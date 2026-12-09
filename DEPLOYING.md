@@ -3873,7 +3873,7 @@ To paste:
   ahead of it would fail every availability answer. The API's start-up check
   refuses to run ahead of it: `services/api/expected-migrations.json` lists 191.
 
-Not pasted yet. Hash: `sha256 312c25a4…`.
+Not pasted yet. Hash: `sha256 5eab48b1…`.
 <!-- ── end db/191 ── -->
 
 ### 5 · Cloud Run, the first time

@@ -65,6 +65,11 @@
 --   ~ the three policies on match_availability and the three on
 --       match_availability_history   re-created with the side's anchor
 --       (§3). The read, insert and update tests are otherwise word for word.
+-- Two older db/99 assertions described db/39's anchor and are restated to
+-- this rule, not loosened: the db/39 section now holds 18 of db/39's 21
+-- policies to match_school() and names match_availability's three as
+-- match_side_school() at the row's side; db/65's section reads the three
+-- with this file's anchor.
 -- No table, column, index, capability or role changes, and no row moves:
 -- every stored answer is a host boy's (the route could write nothing else)
 -- and reads exactly as it did.

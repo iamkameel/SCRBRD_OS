@@ -27627,8 +27627,11 @@ BEGIN
     t       text;
     who     uuid;
   BEGIN
-    -- Every policy db/39 made still reads the helpers — a later file that put
-    -- a subquery back would pass db/39's own check and fail here.
+    -- Every policy db/39 made still reads a definer helper — a later file that
+    -- put a subquery back would pass db/39's own check and fail here. Since
+    -- db/191, 18 of its 21 read match_school(); match_availability's three
+    -- read match_side_school() at the row's own side instead, and are named
+    -- one by one so a fourth that drifts either way is caught.
     SELECT count(*) INTO n FROM pg_policies
      WHERE schemaname = 'public'
        AND policyname IN ('match_toss_read', 'match_toss_insert', 'match_toss_update',
@@ -27636,11 +27639,19 @@ BEGIN
                           'drs_review_read', 'drs_review_insert', 'drs_review_update',
                           'match_official_read', 'match_official_insert', 'match_official_update',
                           'match_pitch_report_read', 'match_pitch_report_insert', 'match_pitch_report_update',
-                          'match_weather_read', 'match_weather_insert', 'match_weather_update',
-                          'match_availability_read', 'match_availability_insert', 'match_availability_update')
+                          'match_weather_read', 'match_weather_insert', 'match_weather_update')
        AND coalesce(qual, '') || coalesce(with_check, '') LIKE '%match_school(%'
+       AND coalesce(qual, '') || coalesce(with_check, '') NOT LIKE '%match_side_school(%'
        AND coalesce(qual, '') || coalesce(with_check, '') NOT LIKE '%FROM match %';
-    PERFORM _assert(n = 21, format('%s of db/39''s 21 policies anchor through match_school() — expected all of them', n));
+    PERFORM _assert(n = 18, format('%s of db/39''s 18 fixture-anchored policies (all but availability''s) anchor through match_school() — expected all of them', n));
+    FOREACH t IN ARRAY ARRAY['match_availability_read', 'match_availability_insert', 'match_availability_update'] LOOP
+      PERFORM _assert((SELECT coalesce(qual, '') || coalesce(with_check, '') LIKE '%match_side_school(match_id, school_id)%'
+                              AND coalesce(qual, '') || coalesce(with_check, '') LIKE '%match_side_team(match_id, school_id)%'
+                              AND coalesce(qual, '') || coalesce(with_check, '') NOT LIKE '%match_school(%'
+                              AND coalesce(qual, '') || coalesce(with_check, '') NOT LIKE '%FROM match %'
+                         FROM pg_policies WHERE schemaname = 'public' AND tablename = 'match_availability' AND policyname = t),
+        format('%s does not anchor through match_side_school() at the row''s side (db/191)', t));
+    END LOOP;
 
     -- (1) THE BLIND CASE, NOW SEEING. R Pillay's team assignment is 1XI, so
     --     he cannot read the U16B fixture — and before db/39 that also hid his
@@ -32834,8 +32845,8 @@ BEGIN
     SELECT count(*) INTO n FROM match_availability_history WHERE match_id = M;
     PERFORM _assert(n = 2 AND _eff_65(M) = '1=available 2=unavailable 4=needs_reconfirming 5=needs_reconfirming',
       format('db/65 (rls): the director of sport reads %s earlier answers and %s', n, _eff_65(M)));
-    -- match_availability's own policies, as db/39 left them.
-    SELECT string_agg(policyname || ':' || (coalesce(qual, '') || coalesce(with_check, '') LIKE '%match_school(match_id), match_team(match_id), player_id, match_id)%'), ' ' ORDER BY policyname)
+    -- match_availability's own policies, as db/191 left them (db/39's, at the row's side).
+    SELECT string_agg(policyname || ':' || (coalesce(qual, '') || coalesce(with_check, '') LIKE '%match_side_school(match_id, school_id), match_side_team(match_id, school_id), player_id, match_id)%'), ' ' ORDER BY policyname)
       INTO got FROM pg_policies WHERE tablename = 'match_availability' AND policyname NOT LIKE 'pad_scope_%';
     PERFORM _assert(got = 'match_availability_insert:true match_availability_read:true match_availability_update:true',
       format('db/65 (rls): match_availability''s policies are now %s', got));
