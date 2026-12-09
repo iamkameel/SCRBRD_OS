@@ -141,7 +141,7 @@ Do them in this order on a test day: 1 to 4 before the toss, 5 to 7 during the m
 Sign in as `registrar.wes`.
 
 1. Tap **School**, then **People**. You see Westville's accounts, and the boys with no account.
-2. Tap **+ Enrol a person**. Enrol an invented parent for a Westville boy: **Full name** "Test Parent", **Email** `test.parent@example.invalid`, **Role** Parent / Guardian, **Which child** any boy. Tap **Enrol**.
+2. Tap **Enrol a person**. Enrol an invented parent for a Westville boy: **Full name** "Test Parent", **Email** `test.parent@example.invalid`, **Role** Parent / Guardian, **Which child** any boy. Tap **Enrol**.
 3. Sign out. Sign in as `test.parent`. Tap **Family**. You see that boy, and the line saying his terms are not agreed yet.
 4. Back as `registrar.wes`: **Team**, a side, that boy, **Edit Profile**. Under **Public match pages**, tap **Record a yes from a signed form** and record it.
 5. On the same **Edit Profile**, under **Guardian links**, choose "Test Parent" under **Parent or guardian**. Tap **Record the agreement**. The page asks, naming the boy, "Test Parent" and the terms version `popia-2026-01`. Tap **Yes, record it**. The page says "Recorded." Sign in as `test.parent` again: the line saying his terms are not agreed is gone.

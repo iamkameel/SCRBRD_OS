@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, inkOn } from "../design/tokens.js";
 import { Avatar, Badge, Card, SectionHeader, StatusDot } from "../ui/primitives.jsx";
@@ -11,6 +12,7 @@ import { LeagueInvitations } from "./leagueinvites.jsx";
 import { CompetitionBracket } from "./bracket.jsx";
 import { heldRoles } from "../lib/features.js";
 import { ALL_SEASONS, rankingMethod, showsRankings } from "../lib/seasonAwards.js";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // The league wizard (SCRBRD-127) and the fixture planner (SCRBRD-123) are opened
 // from here and are the largest screens in this view, so they load when first
@@ -105,7 +107,7 @@ function CompetitionsView({ role, homeBar = null }) {
   return (
     <div className="os-page">
       <SectionHeader title="Competitions" sub="Leagues, cups and tournaments" color={D.amber}
-        actions={canMake&&<button type="button" data-testid="new-competition" onClick={()=>setMode({wizard:true,competitionId:null})} style={leagueButton(true)}>+ New Competition</button>}/>
+        actions={canMake&&<button type="button" data-testid="new-competition" onClick={()=>setMode({wizard:true,competitionId:null})} style={leagueButton(true)}>Start a competition</button>}/>
       {homeBar}
       <LeagueInvitations role={role} onAnswered={()=>setNonce((n)=>n+1)}/>
       <div style={{display:"flex",gap:"8px",marginBottom:"20px",flexWrap:"wrap"}}>
@@ -196,8 +198,8 @@ function CompetitionsView({ role, homeBar = null }) {
                 <Card key={m.id} sx={{padding:"12px 16px"}}>
                   <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
                     <StatusDot status={m.status}/>
-                    <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,flexShrink:0}}>{m.date}</span>
-                    <span style={{flex:1,fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{m.homeTeam} vs {m.awayTeam}</span>
+                    <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,flexShrink:0}}>{humanDay(m.date)}</span>
+                    <span style={{flex:1,fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{sidesLine(m)}</span>
                     {m.result&&<span style={{fontFamily:D.body,fontSize:"12px",color:m.result.includes("Hilton")?D.emerald:D.rose}}>{m.result}</span>}
                     {m.status==="upcoming"&&<Badge color={D.sky}>upcoming</Badge>}
                   </div>

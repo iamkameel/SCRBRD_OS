@@ -29,6 +29,7 @@ import { pageName } from "../lib/backStack.js";
 import { Card, EmptyState, SectionHeader } from "../ui/primitives.jsx";
 import { api, signedIn } from "../lib/api.js";
 import { AGE_GROUPS, asRow, canList, closedWords, emptyWords, listQuery, showsChip } from "../lib/selection.js";
+import { humanDay } from "../lib/format.js";
 
 const CONFIDENCE_TONE = themed(() => ({ derived: D.emerald, verified: D.emerald, asserted: D.amber, seeded: D.textMuted }));
 
@@ -320,7 +321,7 @@ function SelectionPassport({ boy, institution, onBack }) {
                     <span style={{ fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.textPrimary }}>{r.label}</span>
                     <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textPrimary, marginLeft: "8px" }}>{r.value}</span>
                   </div>
-                  <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }}>{[r.on, r.source, r.recordedBy].filter(Boolean).join(" · ")}</span>
+                  <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }}>{[r.on ? humanDay(r.on) : null, r.source, r.recordedBy].filter(Boolean).join(" · ")}</span>
                   <span style={{ fontFamily: D.mono, fontSize: "12px", textTransform: "uppercase", padding: "2px 8px", borderRadius: D.pill,
                                  background: tone + "14", border: `1px solid ${tone}33`, color: textOn(tone) }}>{r.confidence}</span>
                 </div>

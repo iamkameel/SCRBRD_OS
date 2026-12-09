@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { D } from "../design/tokens.js";
 import { signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { Badge, Card, EmptyState, StatusDot } from "../ui/primitives.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { SRC_ENTERED, SRC_RESULTS, seasonWindow } from "../lib/sourceWords.js";
+import { sidesLine } from "../lib/matchCentre.js";
 
 /**
  * The Season History Archive — up11.
@@ -93,7 +95,7 @@ function SignedInSeasonHistory({ role, selected, setSelected }) {
               <span style={{ fontFamily: D.head, fontSize: "13px", fontWeight: active.id === s.id ? 700 : 500, color: active.id === s.id ? D.textPrimary : D.textSecondary }}>{s.label}</span>
               {s.current && <Badge color={D.emerald} data-testid="season-current">Current</Badge>}
             </div>
-            <div style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted, marginTop: "2px" }}>{s.startsOn} – {s.endsOn}</div>
+            <div style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted, marginTop: "2px" }}>{humanDay(s.startsOn)} to {humanDay(s.endsOn)}</div>
           </button>
         ))}
       </div>
@@ -124,8 +126,8 @@ function SignedInSeasonHistory({ role, selected, setSelected }) {
                   <Card key={m.id} sx={{ padding: "12px 16px" }} data-testid={`season-fixture-${m.id}`}>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                       <StatusDot status={m.status} />
-                      <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted, flexShrink: 0 }}>{m.date}</span>
-                      <span style={{ flex: 1, fontFamily: D.body, fontSize: "12px", fontWeight: 500, color: D.textPrimary }}>{m.homeTeam} vs {m.awayTeam}</span>
+                      <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted, flexShrink: 0 }}>{humanDay(m.date)}</span>
+                      <span style={{ flex: 1, fontFamily: D.body, fontSize: "12px", fontWeight: 500, color: D.textPrimary }}>{sidesLine(m)}</span>
                       <Badge color={m.status === "complete" ? D.textMuted : D.sky}>{m.status}</Badge>
                     </div>
                   </Card>

@@ -35,6 +35,8 @@ const SUITES = [
   ["analytics","apps/web/test/analytics.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
   ["human-dates","apps/web/test/human-dates.test.mjs"],
+  // Figures in the reader's voice (redesign slice 18): lib/figureWords.js.
+  ["figure-words","apps/web/test/figureWords.test.mjs"],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
   ["dob",      "packages/policy/test/date-of-birth.test.mjs"],
@@ -316,6 +318,9 @@ const SUITES = [
   // lifts (cockpit); each feed rule at its threshold and one short of it, its
   // gate, its words, and what a dismissal holds (signals).
   ["cockpit", "apps/web/test/cockpit.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 19 (DESIGN_DIRECTION_SLICES §4): the bowlers' load chip:
+  // the seven words, the limit chips at each state, who a screen asks for it.
+  ["load-chip", "apps/web/test/load-chip.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["signals", "apps/web/test/signals.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The coach's recent matches (pilot item 5): the cockpit's gate, our boys
   // only (D8), the sums and ties, the thirty-ball floor, a correction moving

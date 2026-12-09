@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { deriveMatch, inningsStart, batters, bowler, ball, voidEvent, BALL_TYPE } from "@scrbrd/scoring";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT, OTHER_SIDE_IDS } from "../src/lib/cockpitNever.js";
 import { COMPARE_FLOOR } from "../src/lib/compare.js";
-import { battingWords, bowlingWords, insights, leaders, matchSummary, placedInnings, recentSides, totalWords, RECENT_LIMIT } from "../src/lib/recentMatches.js";
+import { battingWords, bowlingWords, insights, lastMatchWords, leaders, matchSummary, placedInnings, recentSides, totalWords, RECENT_LIMIT } from "../src/lib/recentMatches.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -94,6 +94,41 @@ const route = (hilBats = true, hilRuns = 30, wesRuns = 8) => ({
 });
 const M = fx("m4", "2026-10-22");
 
+group("Never an id where a name goes: a boy the log's squad did not name is his place (as #456's shownName())");
+{
+  // A scorebook written without a squad, a Pilot Match by position: the fold names such a boy by his id.
+  const ID = (n) => `aaaaaaaa-0000-0000-0000-00000000000${n}`;
+  const inns = fold();
+  let n = 0;
+  for (const inn of inns) for (const x of [...(inn.batsmen ?? []), ...(inn.bowlers ?? [])]) x.name = ID(++n % 10);
+  const s = matchSummary({ match: M, end: "home", theirName: "Westville 1XI", route: route(), innings: inns });
+  const top = leaders([s.boys]);
+  const said = [...s.boys.map((b) => b.name), ...top.batting.map(battingWords), ...top.bowling.map(bowlingWords),
+    ...insights(top, 1).flatMap((x) => [x.text, x.rate]), ...Object.values(lastMatchWords(s, true))].join(" | ");
+  ok("no id printed anywhere on the card", !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(said), said);
+  ok("...each boy is his place: batters by the order, the bowler by the attack",
+     s.boys.filter((b) => b.innings > 0).every((b) => /^Batter \d+$/.test(b.name)) && s.boys.filter((b) => b.bowled > 0).every((b) => /^Bowler \d+$/.test(b.name)),
+     s.boys.map((b) => b.name));
+  const named = matchSummary({ match: M, end: "home", theirName: "Westville 1XI", route: route(), innings: fold() });
+  // A boy placed in one match and named in another: the card says his name, whichever match came first.
+  const placedFirst = leaders([s.boys, named.boys]), namedFirst = leaders([named.boys, s.boys]);
+  ok("...a real name from any match on the card wins over a position word",
+     [...placedFirst.batting, ...placedFirst.bowling, ...namedFirst.batting, ...namedFirst.bowling].every((b) => !/^(Batter|Bowler) \d+$/.test(b.name)),
+     placedFirst.batting.map((b) => b.name));
+  ok("one run is '1 run'", insights({ batting: [{ id: "a", name: "A", runs: 1, balls: 2, innings: 1 }], bowling: [] }, 1)[0].text === "Top scorer over the last match: A, 1 run from 2 balls.");
+  ok("...and a named boy keeps his name", named.boys.every((b) => !/^(Batter|Bowler) \d+$/.test(b.name)), named.boys.map((b) => b.name));
+}
+
+group("A retirement on the coach's card: its reason as the scorecard recorded it, else 'retired' (Kameel, 9 Dec)");
+{
+  const line = { id: "m", date: null, opponent: "X", result: "Won", resultRead: true, ours: "100/2", theirs: "90/9", carded: true, correctedAt: null };
+  const boy = (o) => ({ id: "b", name: "A Batter", runs: 12, balls: 15, innings: 1, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0, status: "retired", ...o });
+  const hurt = lastMatchWords({ line, boys: [boy({ dismissal: "retired hurt" })] }, true).top;
+  ok("'retired hurt' is shown on the coach's card", hurt === "Top score: A Batter 12 off 15, retired hurt", hurt);
+  const bare = lastMatchWords({ line, boys: [boy({ dismissal: null })] }, true).top;
+  ok("...and with no reason recorded it says 'retired', never a guessed reason", bare === "Top score: A Batter 12 off 15, retired", bare);
+}
+
 group("Our boys only (D8): batting from our innings, bowling from theirs");
 {
   const s = matchSummary({ match: M, end: "home", theirName: "Westville 1XI", route: route(), innings: fold() });
@@ -122,7 +157,7 @@ group("Across matches: sums, the order, ties, the thirty-ball floor");
   const top = leaders([one, one]);
   ok("summed over two matches: Whitfield 32 off 12, then Bekker 16 off 12", top.batting.map((b) => `${b.id}:${b.runs}/${b.balls}/${b.innings}`).join() === "whitfield:32/12/2,bekker:16/12/2", top.batting);
   ok("wickets: Naidoo 2 for 16", top.bowling.length === 1 && top.bowling[0].wickets === 2 && top.bowling[0].conceded === 16);
-  ok("the words: '32 (12 balls)', '2 for 16 (2 ov)'", battingWords(top.batting[0]) === "32 (12 balls)" && bowlingWords(top.bowling[0]) === "2 for 16 (2 ov)", [battingWords(top.batting[0]), bowlingWords(top.bowling[0])]);
+  ok("the words, in the coach's voice (slice 18): '32 off 12', '2 for 16 (2)'", battingWords(top.batting[0]) === "32 off 12" && bowlingWords(top.bowling[0]) === "2 for 16 (2)", [battingWords(top.batting[0]), bowlingWords(top.bowling[0])]);
   const said = insights(top, 2);
   ok("two insights at most, one each", said.length === 2 && said.map((s) => s.key).join() === "bat,bowl");
   ok("the top scorer, plainly counted", said[0].text === "Top scorer over the last 2 matches: WHITFIELD, 32 runs from 12 balls.", said[0].text);
@@ -130,13 +165,14 @@ group("Across matches: sums, the order, ties, the thirty-ball floor");
   ok("...and the economy too", /^No economy rate: 12 balls is fewer than the 30/.test(said[1].rate), said[1].rate);
   const many = leaders([[{ id: "a", name: "A", runs: 45, balls: 30, innings: 1, wickets: 3, ballsBowled: 36, conceded: 30, bowled: 1 }]]);
   const rated = insights(many, 1);
-  ok("at the floor the rate is drawn: 150.0, economy 5.00", rated[0].rate === "Strike rate 150.0." && rated[1].rate === "Economy 5.00 an over." && /last match:/.test(rated[0].text), rated);
+  ok("at the floor the rate is drawn, to two places: 150.00, economy 5.00", rated[0].rate === "Strike rate 150.00." && rated[1].rate === "Economy 5.00 an over." && /last match:/.test(rated[0].text), rated);
   const tie = leaders([[{ id: "a", name: "A", runs: 20, balls: 10, innings: 1, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 },
     { id: "b", name: "B", runs: 20, balls: 25, innings: 1, wickets: 0, ballsBowled: 0, conceded: 0, bowled: 0 }]]);
   ok("a tie at the top is said as a tie, never broken for the sentence", insights(tie, 3)[0].text === "Top scorers over the last 3 matches: A and B, 20 runs each.", insights(tie, 3));
   ok("no wicket, no wicket insight; no run, no batting insight", insights(leaders([[]]), 3).length === 0);
   const unrec = leaders([[{ id: "a", name: "A", runs: 40, balls: null, innings: 1, wickets: 0, ballsBowled: null, conceded: 0, bowled: 0 }]]);
-  ok("balls not recorded (a scorebook innings): no rate, and it says so", insights(unrec, 1)[0].rate === "No strike rate: the balls were not recorded." && battingWords(unrec.batting[0]) === "40 (balls not recorded)", insights(unrec, 1));
+  ok("balls not recorded (a scorebook innings): no rate, and it says so", insights(unrec, 1)[0].rate === "No strike rate: the balls were not recorded." && battingWords(unrec.batting[0]) === "40 (balls not recorded)"
+     && insights(unrec, 1)[0].text === "Top scorer over the last match: A, 40 runs (balls not recorded).", insights(unrec, 1));
   ok("totals: all out reads as such", totalWords({ runs: 98, wickets: 10, balls: 100 }) === "98 all out (16.4 ov)");
 }
 

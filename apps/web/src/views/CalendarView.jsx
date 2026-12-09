@@ -8,6 +8,7 @@ import { useLive, useWeather } from "../lib/live.js";
 import { combineReads, isModuleOff } from "../lib/readState.js";
 import { isOff, useFeatures } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
+import { sidesOf } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
 //  ANALYTICS VIEW
@@ -183,8 +184,8 @@ function CalendarView({ role, onNav }) {
                       <Badge color={ev.status==="live"?D.emerald:ev.status==="complete"?D.textMuted:D.sky}>{ev.status}</Badge>
                       <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="stumps"/> Match</span>
                     </div>
-                    <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,marginBottom:"3px"}}>{ev.homeTeam}</div>
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"3px"}}>vs {ev.awayTeam}</div>
+                    <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,marginBottom:"3px"}}>{sidesOf(ev).home.full}</div>
+                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"3px"}}>v {sidesOf(ev).away.full}</div>
                     <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}><Icon name="map-pin"/> {ev.venue}</div>
                     {w&&<WeatherChip w={w} status={ev.status} compact/>}
                     {ev.transport?.bus&&(

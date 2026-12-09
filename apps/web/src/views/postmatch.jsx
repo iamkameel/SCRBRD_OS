@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { D } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { deriveMatch, fmtOvers, fromRow, PHASE_LABELS, PHASE_NAMES } from "@scrbrd/scoring";
 import { keyMoments, matchBestBatting, matchBestBowling } from "../lib/postMatchReport.js";
-import { resultText, sidesOf, teamOf, withSides } from "../lib/matchCentre.js";
+import { resultText, sidesLine, sidesOf, teamOf, withSides } from "../lib/matchCentre.js";
 import { OnwardLinks } from "./matchcentre/fulltime.jsx";
 import { Badge, Modal } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
@@ -112,10 +113,10 @@ function PostMatchReport({ match, role, onClose, onNavProfile, matches, onOpenFi
       <div className="os-print-area" data-testid="post-match-report">
         <div style={{ textAlign: "center", marginBottom: "16px" }}>
           <div style={{ fontFamily: D.head, fontSize: "17px", fontWeight: 800, color: D.textPrimary }}>
-            {match.homeTeam} <span style={{ color: D.textMuted, fontSize: "12px" }}>vs</span> {match.awayTeam}
+            {sidesLine(match)}
           </div>
           <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "2px" }}>
-            {match.date}{match.venue ? ` · ${match.venue}` : ""}
+            {humanDay(match.date)}{match.venue ? ` · ${match.venue}` : ""}
           </div>
           <div style={{ marginTop: "8px" }}>
             {resultLine

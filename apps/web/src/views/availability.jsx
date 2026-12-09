@@ -43,7 +43,7 @@ const ourCode = (m) => (m.mySide === "away" ? m.awayTeamCode : m.homeTeam);
 const vs = (m) => otherSideOf(m) ?? m.awayTeam;
 
 /** The side's coming fixtures, soonest first: the one list the panel and the player's own setter both draw from. */
-function useUpcoming(role, team) {
+export function useUpcoming(role, team) {
   const { rows: matches } = useLive("matches", role);
   return useMemo(() => (matches ?? [])
     .filter((m) => ourCode(m) === team && m.status === "upcoming" && m.startsAt && new Date(m.startsAt) > new Date())

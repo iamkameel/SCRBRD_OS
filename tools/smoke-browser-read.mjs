@@ -934,7 +934,7 @@ try {
   group("A coach records an assessment from the screen");
   {
     const p = coach.page;
-    await p.locator("button", { hasText: /Run Assessment/ }).first().click();
+    await p.locator("button", { hasText: /Run an assessment/ }).first().click();
     await p.waitForTimeout(600);
     const form = await text(p);
     ok("the assessment form opens", /Assessment —/.test(form));
@@ -969,7 +969,7 @@ try {
   group("A coach writes a development note from the screen");
   {
     const p = coach.page;
-    await p.locator("button", { hasText: /^\+ Note$/ }).first().click();
+    await p.locator("button", { hasText: /^Add a note$/ }).first().click();
     await p.waitForTimeout(600);
     ok("the note composer opens", /Development note —/.test(await text(p)));
     ok("...and says who will be able to read it",
@@ -1346,7 +1346,7 @@ try {
     await (await destLocator(c.page, "training")).click({ timeout: 6000 }); await afterReads(c.page, 1500);
     ok("the drills tab opens", await click(c.page, /^drills$/i, 4000));
     await afterReads(c.page, 1200);
-    ok("the coach is offered a drill of his own", await click(c.page, /\+ Drill/, 4000));
+    ok("the coach is offered a drill of his own", await click(c.page, /Add a drill/, 4000));
     await c.page.waitForTimeout(600);
     const form = c.page.locator('[data-testid="add-drill"]');
     ok("...and the form is drawn", await form.count() === 1);
@@ -1578,7 +1578,7 @@ try {
     await signIn(c.page, /Director of Sport/);
     await (await destLocator(c.page, "competitions")).click({ timeout: 6000 }); await c.page.waitForTimeout(800);
     await c.page.locator('[data-testid="home-competitions-section-leagues"]').click({ timeout: 6000 }); await afterReads(c.page, 1500);
-    ok("the form opens", await click(c.page, /\+ Add Fixture/, 4000));
+    ok("the form opens", await click(c.page, /Add a fixture/, 4000));
     await c.page.waitForTimeout(500);
     const preview = c.page.locator('[data-testid="fixture-preview"]');
     ok("the preview is drawn before anything is filled in", await preview.count() === 1);
@@ -1933,8 +1933,8 @@ try {
     const tid = (id) => c.page.locator(`[data-testid="${id}"]`);
     await tid("nav-squad").click({ timeout: 6000 }); await afterReads(c.page, 1000);
     ok("she is offered the button — she holds player.profile.manage",
-       await c.page.locator("button", { hasText: "+ Add Player" }).count() === 1);
-    await c.page.locator("button", { hasText: "+ Add Player" }).click({ timeout: 4000 });
+       await c.page.locator("button", { hasText: "Add a player" }).count() === 1);
+    await c.page.locator("button", { hasText: "Add a player" }).click({ timeout: 4000 });
     await c.page.waitForTimeout(400);
     const modal = c.page.locator('[data-testid="modal-backdrop"]');
     ok("the modal opens", await modal.isVisible());
@@ -1967,7 +1967,7 @@ try {
     await c.page.waitForTimeout(300);
     ok("too old for the selected band is named, not silently accepted",
        await tid("age-eligibility-note").isVisible());
-    const addBtn = c.page.locator("button", { hasText: /^Add Player$/ }).last();
+    const addBtn = c.page.locator("button", { hasText: /^Add a player$/ }).last();
     ok("...but the form is not blocked by it — the office may still enter him", await addBtn.isEnabled());
 
     // Squad No 2 is T Bekker's, on the 1XI seed carries.
@@ -2630,14 +2630,14 @@ try {
     await signIn(d.page, /Director of Sport/);
     await d.page.locator('[data-testid="nav-matches"]').first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(d.page, 1200);
-    ok("the director of sport is offered Schedule Match", (await d.page.locator("button", { hasText: /Schedule Match/ }).count()) === 1);
+    ok("the director of sport is offered Arrange a fixture", (await d.page.locator("button", { hasText: /Arrange a fixture/ }).count()) === 1);
     ok("no console errors (director)", d.errors.length === 0, d.errors.join(" | "));
     await d.ctx.close();
     const c = await open();
     await signIn(c.page, /Head Coach/);
     await c.page.locator('[data-testid="nav-matches"]').first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(c.page, 1200);
-    ok("a coach, who holds no fixture.create, is not", (await c.page.locator("button", { hasText: /Schedule Match/ }).count()) === 0);
+    ok("a coach, who holds no fixture.create, is not", (await c.page.locator("button", { hasText: /Arrange a fixture/ }).count()) === 0);
 
     // ── SCRBRD-037. The duty roster, and the empty case especially ──
     //
@@ -3880,6 +3880,58 @@ try {
     for (let i = 0; i < await chips.count(); i++) after.push((await chips.nth(i).innerText().catch(() => "")).trim());
     ok("read again (the same path), the chips say what was answered, and none says 'Couldn't load'", after.length > 0 && !after.some((w) => /Couldn't load/.test(w)), after);
     await C.ctx.close();
+  }
+
+  // ── Slice 18: figures in the reader's voice (docs/redesign/DESIGN_DIRECTION_SLICES.md §3) ──
+  //
+  // To his parent "He made 12 off 15, bowled", to him "You made 12 off 15, bowled", from the one match's log; a
+  // rate only from thirty balls, and under them the count and "a guide, not a figure"; names spelled. A complete
+  // match of the school's, today, with R Pillay at two in the order (the standard card: 12 off 15, bowled).
+  // Written last: it adds a complete match to the school.
+  group("Figures in the reader's voice: to his parent and to him, the count behind each, no rate under thirty balls (slice 18)");
+  {
+    const owner = new pg.Pool({ connectionString: ownerUrl() });
+    try {
+      const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
+      const players = ["aaaaaaaa-0000-0000-0000-000000000001", PILLAY, ...["02", "03", "04", "11"].map((n) => `aaaaaaaa-0000-0000-0000-0000000000${n}`)];
+      const scorer = (await owner.query(`select id from app_user where email = 'scorer@example.invalid'`)).rows[0].id;
+      const M = await writeBookInnings(owner, { school: "11111111-1111-1111-1111-111111111111", daysAgo: 0, scorerUserId: scorer,
+                                                card: bookCard(players), ours: "Hilton 1XI", opponent: "Reader Voice XI" });
+      const said = async (page, id) => (await page.locator(`[data-testid="${id}"]`).first().innerText({ timeout: 6000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+      // The floor, read off the screen's own count: under thirty balls the count and the words, from thirty a figure to two places.
+      const floorHeld = (label, text, balls) => (balls < 30
+        ? text === `${label} ${balls} ball${balls === 1 ? "" : "s"}: a guide, not a figure` || (balls === 0 && text === `${label} 0 balls`)
+        : new RegExp(`^${label} \\d+\\.\\d{2}( \\(|$)`).test(text));
+      const SEASON = /^He has made \d+ runs? in \d+ innings · average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
+
+      const G = await open();
+      ok("the guardian signs in", await signIn(G.page, /parent@example\.invalid/));
+      await afterReads(G.page, 1500);
+      const last = await said(G.page, "last-match-line");
+      ok("her Home: his last match in her voice, 'He made 12 off 15, bowled', no other name, and provisional said once, by the card, not the line", last === "He made 12 off 15, bowled", last);
+      const season = await said(G.page, "season-line");
+      ok("...his season in her voice, 'He has made … · average', with what it rests on or the floor's words", SEASON.test(season), season);
+      ok("her Matches open", await nav(G.page, /^Matches$/));
+      ok("...the played row in her voice", (await said(G.page, `played-line-${M}`)) === "He made 12 off 15, bowled", await said(G.page, `played-line-${M}`));
+      ok("no scoping refusals or console errors for the guardian", G.refusals.length === 0 && G.errors.length === 0, [...G.refusals, ...G.errors].join(" | "));
+      await G.ctx.close();
+
+      const P = await open();
+      ok("the pupil signs in", await signIn(P.page, /pillay@example\.invalid/));
+      await afterReads(P.page, 1500);
+      const mine = await said(P.page, "last-match-line");
+      ok("his Home: his last match in his own voice, 'You made 12 off 15, bowled'", mine === "You made 12 off 15, bowled", mine);
+      ok("his Matches open", await nav(P.page, /^Matches$/));
+      ok("...the played row in his voice", (await said(P.page, `played-line-${M}`)) === "You made 12 off 15, bowled", await said(P.page, `played-line-${M}`));
+      ok("his Passport opens", await nav(P.page, /^Passport$/));
+      const basis = await said(P.page, "passport-basis");
+      const faced = Number(basis.match(/(\d+) balls? faced/)?.[1] ?? NaN), bowled = Number(basis.match(/(\d+) balls? bowled/)?.[1] ?? NaN);
+      const sr = await said(P.page, "passport-sr"), econ = await said(P.page, "passport-econ");
+      ok(`the passport's strike rate holds the floor on his ${faced} balls faced`, Number.isFinite(faced) && floorHeld("Strike rate", sr, faced), `${sr} | ${basis}`);
+      ok(`...and the economy on his ${bowled} bowled`, Number.isFinite(bowled) && floorHeld("Economy", econ, bowled), `${econ} | ${basis}`);
+      ok("no scoping refusals or console errors for the pupil", P.refusals.length === 0 && P.errors.length === 0, [...P.refusals, ...P.errors].join(" | "));
+      await P.ctx.close();
+    } finally { await owner.end().catch(() => {}); }
   }
 
 } catch (e) {

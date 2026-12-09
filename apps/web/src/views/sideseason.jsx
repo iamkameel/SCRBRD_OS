@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { humanDay } from "../lib/format.js";
 import { T } from "../design/tokens.js";
 import { Card, ReadState } from "../ui/primitives.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
@@ -160,7 +161,7 @@ export function SideSeasonView({ rows, said, team, onRetry, initial = {} }) {
               <li key={p.matchId} data-testid="side-season-match" data-rain={p.rainCut ? "true" : undefined}
                 style={{ ...bodyText(), color: T.content.primary, overflowWrap: "anywhere" }}>
                 <span style={{ fontWeight: 700 }}>{p.n}. {p.opponent ? `v ${p.opponent}` : "Match"}</span>
-                {p.date && <span style={{ ...label, fontWeight: 400 }}>{` · ${p.date}`}</span>}
+                {p.date && <span style={{ ...label, fontWeight: 400 }}>{` · ${humanDay(p.date)}`}</span>}
                 <br/>
                 {p.readable ? (
                   <>

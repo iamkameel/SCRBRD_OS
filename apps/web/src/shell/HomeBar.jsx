@@ -76,7 +76,6 @@ export function HomeBar({ home, role, section = null, onSection, onNav, scroll =
                 <span data-testid={`home-${home}-link-invites`} aria-hidden="true" style={{ marginLeft: "6px", padding: "0 6px", borderRadius: D.pill, background: T.semantic.warning,
                   color: inkOn(T.semantic.warning), fontFamily: D.mono, fontSize: "12px", fontWeight: 700 }}>{invites}</span>
               )}
-              {" "}<span aria-hidden="true">→</span>
             </button>
           ))}
         </div>

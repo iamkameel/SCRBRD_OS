@@ -295,7 +295,7 @@ try {
   ok("the school office signs in", await signIn(office.page, "registrar@example.invalid"));
   ok("Match Centre opens", await go(office.page, "matches"));
   await beat(office.page);
-  ok("Schedule Match is offered to the office", await click(office.page, /\+ Schedule Match/, 5000));
+  ok("Arrange a fixture is offered to the office", await click(office.page, /Arrange a fixture/, 5000));
   await office.page.waitForTimeout(400);
   const form = office.page.locator('[role="dialog"]').last();
   ok("the arranging form opens", await has(office.page, "fixture-preview"));

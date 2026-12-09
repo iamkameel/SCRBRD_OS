@@ -2,7 +2,7 @@
 /**
  * Scheduling a match from Match Centre, from a browser.
  *
- * apps/web/src/views/MatchCentreView.jsx:43 offered "+ Schedule Match" to
+ * apps/web/src/views/MatchCentreView.jsx:43 offered "+ Arrange a fixture" to
  * anyone holding fixture.create and did nothing when clicked — the exact
  * stub docs/redesign/SCREEN_MAP.md names. POST /api/fixtures already existed
  * (services/api/write/fixture-api.mjs, walked directly by
@@ -136,13 +136,13 @@ try {
   }
 
   // ── A role without fixture.create never sees the button ──────────
-  group("A coach, who holds no fixture.create, is not offered Schedule Match");
+  group("A coach, who holds no fixture.create, is not offered Arrange a fixture");
   {
     const c = await open();
     ok("the coach signs in", await signIn(c.page, /coach@example\.invalid|Head Coach/));
     ok("Match Centre opens", await nav(c.page, /Match Centre/));
-    ok("no Schedule Match button is drawn",
-       (await c.page.locator("button", { hasText: /Schedule Match/ }).count()) === 0);
+    ok("no Arrange a fixture button is drawn",
+       (await c.page.locator("button", { hasText: /Arrange a fixture/ }).count()) === 0);
     ok("no console errors (coach)", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close().catch(() => {});
   }
@@ -152,7 +152,7 @@ try {
   const dos = await open();
   ok("the director of sport signs in", await signIn(dos.page, /sarah@example\.invalid|Director/));
   ok("Match Centre opens", await nav(dos.page, /Match Centre/));
-  ok("Schedule Match is offered", await click(dos.page, /\+ Schedule Match/, 4000));
+  ok("Arrange a fixture is offered", await click(dos.page, /Arrange a fixture/, 4000));
   await dos.page.waitForTimeout(500);
   ok("the arranging form opens (the same one Leagues uses)",
      await dos.page.locator('[data-testid="fixture-preview"]').count() === 1);
@@ -206,7 +206,7 @@ try {
 
   // ── A real refusal reaches the screen as a sentence ───────────────
   group("A side that cannot play itself is refused, in plain words — not a bare code");
-  ok("Schedule Match is offered again", await click(dos.page, /\+ Schedule Match/, 4000));
+  ok("Arrange a fixture is offered again", await click(dos.page, /Arrange a fixture/, 4000));
   await dos.page.waitForTimeout(500);
   await pickFixtureSide(dos.page, "home", { ageGroup: "Open", team: "1XI" });
   ok("the away side may be his own school too", await pickFixtureSide(dos.page, "away", { school: "Hilton College", ageGroup: "Open", team: "1XI" }));
@@ -233,7 +233,7 @@ try {
   const m2 = await m2Of();
   ok("the seed's 1XI v Michaelhouse is on a ground", !!m2?.starts_at && !!m2?.ground, JSON.stringify(m2 ?? null).slice(0, 200));
   group("A fixture on a ground already taken then is refused, and the clash is named");
-  ok("Schedule Match is offered again", await click(dos.page, /\+ Schedule Match/, 4000));
+  ok("Arrange a fixture is offered again", await click(dos.page, /Arrange a fixture/, 4000));
   await dos.page.waitForTimeout(500);
   await pickFixtureSide(dos.page, "home", { ageGroup: "U15", team: "U15A" });
   await pickFixtureSide(dos.page, "away", { school: "Westville Boys' High", ageGroup: "U15", team: "U15E" });
