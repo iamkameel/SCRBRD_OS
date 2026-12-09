@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
-import { BORN_LINKS_NOTE, FOLLOWUP_MESSAGE, followupWords } from "@scrbrd/policy/date-of-birth";
+import { BORN_LINKS_NOTE, FOLLOWUP_MESSAGE, LIMITS_FOLLOW, followupWords } from "@scrbrd/policy/date-of-birth";
 
 /**
  * "After a correction" (db/188; the re-dating design §3.2, §4.1, §5.1): what
@@ -10,7 +10,9 @@ import { BORN_LINKS_NOTE, FOLLOWUP_MESSAGE, followupWords } from "@scrbrd/policy
  * next act. A link the corrected date ends later waits for the office:
  * "Reopen her link" or "Leave it ended" (with a reason). Everything else has
  * already happened (a link ended sooner, a sheet he lost, a match he played
- * over age) and is marked "Seen".
+ * over age) and is marked "Seen". Bowling limits a correction would loosen
+ * wait for "His limits follow the corrected date" (db/190, §9 Q3), which
+ * settles the hold.
  *
  *   GET  /api/schools/:id/date-of-birth/followups[?player=]   (the office alone)
  *   POST /api/date-of-birth/followups/:item/reopen
@@ -50,7 +52,7 @@ function Act({ tone, disabled, onClick, testid, children }) {
 
 /**
  * One row: its words, and its act. "Leave it ended" opens a reason first.
- * @param {{ row: any, busy: boolean, onAct: (row: any, act: "reopen" | "left_ended" | "seen", reason?: string) => void }} p
+ * @param {{ row: any, busy: boolean, onAct: (row: any, act: "reopen" | "left_ended" | "limits" | "confirm" | "seen", reason?: string) => void }} p
  */
 function FollowupRow({ row, busy, onAct }) {
   const [leaving, setLeaving] = useState(false);
@@ -68,6 +70,10 @@ function FollowupRow({ row, busy, onAct }) {
             <Act tone="go" disabled={busy} onClick={() => onAct(row, "reopen")} testid="after-correction-reopen">Reopen her link</Act>
             <Act tone="plain" disabled={busy} onClick={() => setLeaving((v) => !v)} testid="after-correction-leave">Leave it ended</Act>
           </>
+        ) : act === "confirm" ? (
+          <Act tone="go" disabled={busy} onClick={() => onAct(row, "confirm")} testid="after-correction-confirm">Confirm his date</Act>
+        ) : act === "limits" ? (
+          <Act tone="go" disabled={busy} onClick={() => onAct(row, "limits")} testid="after-correction-limits">{LIMITS_FOLLOW}</Act>
         ) : (
           <Act tone="plain" disabled={busy} onClick={() => onAct(row, "seen")} testid="after-correction-seen">Seen</Act>
         )}
@@ -95,9 +101,10 @@ function FollowupRow({ row, busy, onAct }) {
  * The rows of one school (or one boy at it), with the acts. `rows` given:
  * drawn as they are (the correction's own answer) and read again after an
  * act; otherwise read from the school's list.
- * @param {{ schoolId: string, playerId?: string | null, rows?: any[] | null, onChanged?: () => void }} p
+ * `onCount` hears how many rows the list holds, each time it is read.
+ * @param {{ schoolId: string, playerId?: string | null, rows?: any[] | null, onChanged?: () => void, onCount?: (n: number) => void }} p
  */
-export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = null, onChanged }) {
+export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = null, onChanged, onCount }) {
   const [rows, setRows] = useState(/** @type {any[] | null | "refused"} */ (given));
   const [busy, setBusy] = useState(/** @type {string | null} */ (null));
   const [said, setSaid] = useState(/** @type {{ bad: boolean, text: string } | null} */ (null));
@@ -115,12 +122,18 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
     /** @type {{ bad: boolean, text: string }} */
     let note;
     try {
-      if (act === "reopen") {
+      if (act === "confirm") {
+        // db/190: "Confirm his date" (db/173's door); the link that waited ends with it.
+        await api(`/api/players/${encodeURIComponent(row.playerId)}/date-of-birth/confirm`, { method: "POST", body: {} });
+        note = { bad: false, text: "His date is confirmed. The link that waited for it has moved." };
+      } else if (act === "reopen") {
         const r = await api(`/api/date-of-birth/followups/${encodeURIComponent(row.itemId)}/reopen`, { method: "POST", body: {} });
         note = { bad: false, text: r?.endsOn ? `Reopened: the link now runs to ${dayOf(r.endsOn)}.` : "Reopened: the link is open while he is at school." };
       } else {
-        await api(`/api/date-of-birth/followups/${encodeURIComponent(row.itemId)}/settle`, { method: "POST", body: { how: act, reason } });
-        note = { bad: false, text: act === "seen" ? "Marked seen." : "Left ended. The reason is kept with the office." };
+        await api(`/api/date-of-birth/followups/${encodeURIComponent(row.itemId)}/settle`,
+                  { method: "POST", body: { how: act === "limits" ? "seen" : act, reason } });
+        note = { bad: false, text: act === "limits" ? "His bowling limits now follow the corrected date."
+                                 : act === "seen" ? "Marked seen." : "Left ended. The reason is kept with the office." };
       }
     } catch (e) {
       const code = /** @type {any} */ (e)?.code;
@@ -132,6 +145,8 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
     setSaid(note); setBusy(null);
     if (!note.bad) onChanged?.();
   };
+  const n = Array.isArray(rows) ? rows.length : 0;
+  useEffect(() => { onCount?.(n); }, [n, onCount]);
   if (rows === "refused") return null;
   const list = rows ?? [];
   return (
@@ -155,18 +170,30 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
 /** The panel on Settings: one list per school where this person is the office. */
 export function AfterCorrectionPanel() {
   const schools = schoolsWhere("player.identity.read");
+  // The count on the queue (§5.2, "the office: every item"): how many wait,
+  // across this person's schools, read again after each act.
+  const [counts, setCounts] = useState(/** @type {Record<string, number>} */ ({}));
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
   if (schools.length === 0) return null;
   return (
     <section data-testid="after-correction" aria-labelledby="after-correction-h"
       style={{ marginBottom: "16px", padding: "16px", borderRadius: D.lg, border: `1px solid ${D.border}`, background: D.surf1 }}>
-      <h2 id="after-correction-h" style={{ margin: 0, fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary }}>After a correction</h2>
+      <h2 id="after-correction-h" style={{ margin: 0, fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary,
+                                           display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+        After a correction
+        {total > 0 && (
+          <span data-testid="after-correction-count" aria-label={`${total} waiting`}
+            style={{ minWidth: "24px", padding: "2px 8px", borderRadius: D.pill, background: D.indigo, color: inkOn(D.indigo),
+                     fontFamily: D.head, fontSize: "12px", fontWeight: 700, textAlign: "center" }}>{total}</span>
+        )}
+      </h2>
       <div style={{ ...sub(), margin: "3px 0 6px", maxWidth: "62ch" }}>
         What followed a corrected date of birth. What narrows has already happened; what would give a parent back a link waits for you here.
       </div>
       {schools.map((s) => (
         <div key={s.id}>
           {schools.length > 1 && <div style={{ fontFamily: D.head, fontSize: "13px", fontWeight: 700, color: D.textPrimary, marginTop: "10px" }}>{s.name}</div>}
-          <AfterCorrectionRows schoolId={s.id}/>
+          <AfterCorrectionRows schoolId={s.id} onCount={(n) => setCounts((c) => (c[s.id] === n ? c : { ...c, [s.id]: n }))}/>
         </div>
       ))}
     </section>

@@ -177,5 +177,6 @@
   "184_playing_conditions_away_read.sql",
   "185_results_to_confirm_speed.sql",
   "186_career_speed.sql",
-  "188_redating_slice2.sql"
+  "188_redating_slice2.sql",
+  "190_redating_slice3.sql"
 ]

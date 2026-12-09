@@ -4,7 +4,7 @@ import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader
 import { useLive, useRows } from "../lib/live.js";
 import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
-import { resolveBirthDate, PLAUSIBLE_YEARS_OFFICIAL, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
+import { resolveBirthDate, PLAUSIBLE_YEARS_OFFICIAL, BIRTH_DATE_MESSAGE, DUTY_SIGNIN_CLOSED } from "@scrbrd/policy/date-of-birth";
 import { Icon } from "../ui/icons.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -424,6 +424,8 @@ function OfficialsView({ role }) {
                             </div>
                             <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                               {a.suspended && <Badge color={D.rose}>Suspended</Badge>}
+                              {/* db/190 (the re-dating design §5.1): the account holding it is a pupil's, closed. */}
+                              {a.signinClosed && <span data-testid="duty-signin-closed"><Badge color={D.amber}>{DUTY_SIGNIN_CLOSED}</Badge></span>}
                               <Badge color={DUTY[a.duty]?.color ?? D.textMuted}>
                                 {DUTY[a.duty]?.label ?? a.duty}
                               </Badge>

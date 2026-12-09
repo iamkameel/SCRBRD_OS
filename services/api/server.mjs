@@ -924,6 +924,11 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth$/,  "POST", dobCapture.capture],
   // Correcting one is the office's, and every change is recorded (db/172).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/correction$/, "POST", dobCapture.correct],
+  // The office's preview of a correction, and what each person reads after
+  // one: the family's and the boy's day, the coach's sheet (db/190).
+  [/^\/api\/players\/([^/]+)\/date-of-birth\/correction\/preview$/, "POST", dobCapture.preview],
+  [/^\/api\/date-of-birth\/corrected$/,                                "GET",  dobCapture.corrected],
+  [/^\/api\/matches\/([0-9a-f-]{36})\/taken-off$/,                     "GET",  dobCapture.takenOff],
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
@@ -1596,7 +1601,9 @@ async function servePad(req, res) {
  * other; its route is closed since S2.)
  * @type {Set<unknown>}
  */
-const OWN_DEDUP = new Set([events.append, pilotMatch.append]);
+// The preview of a correction (db/190) writes nothing that outlives it, so a
+// keyed copy keeps no receipt of its answer (which names guardians).
+const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).
@@ -1682,6 +1689,12 @@ const NOT_PLATFORM_LOGGED = new Set([
   dobCapture.linksToReview,
   // "After a correction" (db/188): the same office, the same refusal.
   dobCapture.followups,
+  // The day of his corrected date (db/190): answered to his own family and to
+  // him alone; a platform-wide key is answered nothing.
+  dobCapture.corrected,
+  // The boys a corrected date took off a sheet (db/190): never to a
+  // platform-wide key or a support session (Kameel, 9 Dec 2026).
+  dobCapture.takenOff,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,

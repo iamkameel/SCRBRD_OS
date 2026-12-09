@@ -177,14 +177,16 @@ export const BORN_SEEN = Object.freeze({
 });
 
 /**
- * Does the door ask what was seen (db/188's seen_required)? When the new date
- * makes him 18 today or within 60 days of `today` and the date before it did
- * not (or there was none). Days are yyyy-mm-dd, `today` the school's day.
+ * Does the door ask what was seen (db/188's seen_required, as db/190 asks it)?
+ * When the new date makes him 18 today or within 60 days of `today` and is
+ * older than the date before it (or there was none). Days are yyyy-mm-dd, `today` the school's day.
  * @param {string | null | undefined} was @param {string} became @param {string} today
  */
 export function seenAsked(was, became, today) {
   const by = new Date(Date.parse(`${today}T00:00:00Z`) + 60 * 86400000).toISOString().slice(0, 10);
-  return isEighteenOn(became, by) && !(was && isEighteenOn(was, by));
+  // db/190: any date older than the one on record that makes him 18 within
+  // 60 days (the server also passes one the office already saw for).
+  return isEighteenOn(became, by) && (!was || became < was);
 }
 
 /**
@@ -257,12 +259,13 @@ export const BORN_LINKS_NOTE =
 /**
  * One row of the office's "After a correction" list (db/188's
  * born_followups()), in its words, with its one next act. Pure.
- *   act: "reopen" (Reopen her link, or Leave it ended), or "seen".
+ *   act: "reopen" (Reopen her link, or Leave it ended), "limits" (His limits
+ *   follow the corrected date: db/190's limits_held, settled as seen), or "seen".
  * @param {{ what: string, fullName: string, guardianName?: string | null, beforeOn?: string | null,
  *           afterOn?: string | null, fixture?: string | null, fixtureOn?: string | null, fixtureSide?: string | null }} r
  * @param {string} today  the school's day, yyyy-mm-dd
  * @param {(d: string) => string} [fmt]
- * @returns {{ line: string, act: "reopen" | "seen" }}
+ * @returns {{ line: string, act: "reopen" | "limits" | "confirm" | "seen" }}
  */
 export function followupWords(r, today, fmt = (d) => d) {
   const her = r.guardianName ? `${r.guardianName}'s link` : "A guardian's link";
@@ -278,8 +281,17 @@ export function followupWords(r, today, fmt = (d) => d) {
       return { line: `${her} to ${r.fullName} ends on ${day(r.beforeOn)} by the old date. By the corrected date it runs ${r.afterOn ? `to ${day(r.afterOn)}` : "while he is at school"}.`,
                act: "reopen" };
     case "sheet_withdrawn":
-      return { line: `${r.fullName} was taken off the sheet for ${r.fixture ?? "a fixture"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}: by the corrected date he is too old for that side. Tell his coach to pick again.`,
+      return { line: `${r.fullName} was taken off the sheet for ${r.fixture ?? "a fixture"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}: by the corrected date he is too old for that side. His coach was told to pick again.`,
                act: "seen" };
+    // db/190: at a school that counts 18 only on a confirmed date, an
+    // unconfirmed date ends no link; "Confirm his date" ends it.
+    case "link_waits_confirm":
+      return { line: `${her} to ${r.fullName} would end on ${day(r.afterOn)} by the corrected date, not ${day(r.beforeOn)}. It stays open until you confirm his date.`,
+               act: "confirm" };
+    // db/190 (§9 Q3): looser limits wait for the office's tap.
+    case "limits_held":
+      return { line: `${r.fullName}'s bowling limits are still those of his old date. By the corrected date they would be looser: they change when you say.`,
+               act: "limits" };
     case "played_over_age":
       return { line: `${r.fullName} played against ${r.fixture ?? "a side"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}${r.fixtureSide ? ` for ${r.fixtureSide}` : ""}; by the corrected date he was over that side's age. The match stands as scored.`,
                act: "seen" };
@@ -302,3 +314,83 @@ export const FOLLOWUP_MESSAGE = Object.freeze({
   reason_too_long: "Keep the reason to 2,000 characters.",
   last_verified_link: "This is his only verified link and he is under 18: link his other guardian first.",
 });
+
+// ── Slice 3 (db/190; the re-dating design §5): the words each person reads ──
+
+/** The office person who is his own guardian, on the correction sheet (§5.1, Q8). */
+export const CORRECT_OWN_CHILD = "Another person in the office corrects your own child's record.";
+
+/** The one act on a held item (§9 Q3). */
+export const LIMITS_FOLLOW = "His limits follow the corrected date";
+
+/** His own sign-in, closed by a correction (§5.1, Me). Word for word the notice's last sentence. */
+export const SIGNIN_WAITS = "Your sign-in waits for a parent's yes. Ask a parent, or the school office.";
+
+/** The duty screen (§5.1): a duty held by a pupil's account whose own sign-in is closed. */
+export const DUTY_SIGNIN_CLOSED = "His own sign-in is closed";
+
+/** "2 Dec", as the notices write the day (db/190's to_char 'FMDD Mon'). @param {string | null | undefined} iso yyyy-mm-dd */
+export function shortDay(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ""));
+  if (!m) return "";
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${Number(m[3])} ${MON[Number(m[2]) - 1]}`;
+}
+
+/**
+ * The Family and Me sentence (§5.1), the same words as the notice
+ * (db/190's born_change_followthrough()): no date of birth, no reason, nobody
+ * at the office. `name` is how the family calls him; null for the boy himself.
+ * @param {string} on  the school's day of the correction, yyyy-mm-dd
+ * @param {string | null} name
+ */
+export function correctedWords(on, name) {
+  return name
+    ? `The school office corrected the date of birth on ${name}'s record on ${shortDay(on)}. If the date on his record is wrong, tell the office.`
+    : `The school office corrected the date of birth on your record on ${shortDay(on)}. If the date on your record is wrong, tell the office.`;
+}
+
+/** The coach's sheet (§5.1): no reason, no date. @param {string} name */
+export const takenOffWords = (name) => `${name} was taken off this sheet. Pick again.`;
+
+const count = (/** @type {number} */ n, /** @type {string} */ one, /** @type {string} */ many) => `${n} ${n === 1 ? one : many}`;
+const listed = (/** @type {string[]} */ xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * The preview (§5.1), from player_born_correct_preview()'s answer: what the
+ * save will do, then what waits for the office, then who is told. Pure.
+ *   "This will end Mrs Pillay's link, close his own sign-in and take him off
+ *    2 team sheets. 1 link will wait for you."
+ * @param {{ unchanged?: boolean, linksEnd?: string[], linksSooner?: number, linksWait?: number, sheetsOff?: number,
+ *           playedOver?: number, limitsHeld?: boolean, signinCloses?: boolean, signinOpens?: boolean,
+ *           guardiansTold?: number, boyTold?: boolean, sidesTold?: number }} p
+ * @returns {{ will: string, waits: string | null, told: string | null }}
+ */
+export function previewWords(p) {
+  if (p.unchanged) return { will: "That is the date already on record.", waits: null, told: null };
+  /** @type {string[]} */
+  const does = [];
+  const ends = p.linksEnd ?? [];
+  if (ends.length) does.push(`end ${listed(ends.map((n) => `${n}'s`))} ${ends.length === 1 ? "link" : "links"}`);
+  if (p.linksSooner) does.push(`bring the end of ${count(p.linksSooner, "guardian link", "guardian links")} sooner`);
+  if (p.signinCloses) does.push("close his own sign-in");
+  if (p.signinOpens) does.push("open his own sign-in");
+  if (p.sheetsOff) does.push(`take him off ${count(p.sheetsOff, "team sheet", "team sheets")}`);
+  const will = does.length ? `This will ${listed(does)}.` : "This changes nothing else on his record.";
+  /** @type {string[]} */
+  const waits = [];
+  if (p.linksWait) waits.push(`${count(p.linksWait, "link", "links")} will wait for you`);
+  if (p.limitsHeld) waits.push("his bowling limits stay as they are until you say");
+  if (p.playedOver) waits.push(`${count(p.playedOver, "match he played is", "matches he played are")} listed for you`);
+  /** @type {string[]} */
+  const who = [];
+  if (p.guardiansTold) who.push(count(p.guardiansTold, "guardian", "guardians"));
+  if (p.boyTold) who.push("him");
+  if (p.sidesTold) who.push(`the coaches of ${count(p.sidesTold, "side", "sides")}`);
+  const cap = (/** @type {string} */ t) => t.charAt(0).toUpperCase() + t.slice(1);
+  return {
+    will,
+    waits: waits.length ? `${cap(listed(waits))}.` : null,
+    told: who.length ? `Told, with no date and no reason: ${listed(who)}.` : null,
+  };
+}

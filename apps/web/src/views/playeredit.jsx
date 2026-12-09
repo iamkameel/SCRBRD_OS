@@ -47,7 +47,7 @@ import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { useRows } from "../lib/live.js";
 import { holdsCapability } from "../rbac/index.js";
-import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_SEEN, seenAsked } from "@scrbrd/policy/date-of-birth";
+import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_SEEN, CORRECT_OWN_CHILD, previewWords, seenAsked } from "@scrbrd/policy/date-of-birth";
 import { compareTeams, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
 import { WhoToRing } from "./family/childfile.jsx";
 import { PublicNameStaff } from "./publicname.jsx";
@@ -289,7 +289,14 @@ function CorrectBirthday({ player }) {
   // db/188: what followed, as the correction answered it, with its acts.
   const [followups, setFollowups] = useState(/** @type {{ schoolId: string, rows: any[] } | null} */ (null));
   const [busy, setBusy] = useState(false);
-  const idBorn = useId(), idWhy = useId(), idHint = useId(), idSeen = useId();
+  // db/190 (the re-dating design §5.1): what the save will do, worked out by
+  // the database itself (player_born_correct_preview(): the correction made
+  // and rolled back), for the date typed. null: nothing asked yet.
+  const [preview, setPreview] = useState(/** @type {{ born: string, p: any } | null} */ (null));
+  // An office person who is his own guardian corrects nothing of his (Q8):
+  // asked once, of the date on record, before anything is typed.
+  const [ownChild, setOwnChild] = useState(false);
+  const idBorn = useId(), idWhy = useId(), idHint = useId(), idSeen = useId(), idPreview = useId();
   useEffect(() => {
     let live = true;
     api(`/api/players/${player.id}/date-of-birth/changes`)
@@ -297,12 +304,42 @@ function CorrectBirthday({ player }) {
       .catch(() => { if (live) setState(null); });
     return () => { live = false; };
   }, [player.id, nonce]);
-  if (!state || !state.born) return null;
+  useEffect(() => {
+    if (!state?.born) return undefined;
+    let live = true;
+    api(`/api/players/${player.id}/date-of-birth/correction/preview`, { method: "POST", body: { born: state.born } })
+      .then(() => { if (live) setOwnChild(false); })
+      .catch((e) => { if (live) setOwnChild(/** @type {any} */ (e)?.code === "own_child"); });
+    return () => { live = false; };
+  }, [player.id, state?.born]);
   const check = born ? resolveBirthDate({ born }) : null;
+  const typed = check?.ok ? check.born : null;
+  // The preview for the date typed, read a moment after the typing stops.
+  useEffect(() => {
+    if (!typed || ownChild || !state?.born || typed === state.born) { setPreview(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      api(`/api/players/${player.id}/date-of-birth/correction/preview`, { method: "POST", body: { born: typed } })
+        .then((p) => { if (live) setPreview({ born: typed, p }); })
+        .catch((e) => { if (live) setPreview({ born: typed, p: { error: /** @type {any} */ (e)?.code ?? "refused" } }); });
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [player.id, typed, ownChild, state?.born]);
+  if (!state || !state.born) return null;
   const reason = /[\p{L}\p{N}]/u.test(why) ? why.trim() : "";
-  const asked = !!check?.ok && (seenRequired || seenAsked(state.born, check.born, todayIso()));
+  const asked = !!check?.ok && (seenRequired || seenAsked(state.born, check.born, todayIso()) || (preview?.born === typed && preview?.p?.seenAsked === true));
+  const shown = preview && preview.born === typed ? preview.p : null;
+  const pw = shown && !shown.error ? previewWords(shown) : null;
+  if (ownChild) {
+    return (
+      <div data-testid="edit-dob-correct">
+        <p style={heading()}>Correct the date of birth</p>
+        <p style={note(false)} data-testid="edit-dob-own-child">{CORRECT_OWN_CHILD}</p>
+      </div>
+    );
+  }
   const save = async () => {
-    setBusy(true); setSaid({ text: "", bad: false }); setFollowups(null);
+    setBusy(true); setSaid({ text: "", bad: false }); setFollowups(null); setPreview(null);
     try {
       const r = await api(`/api/players/${player.id}/date-of-birth/correction`,
                           { method: "POST", body: { born, reason, ...(asked && seen ? { seen } : {}) } });
@@ -341,6 +378,20 @@ function CorrectBirthday({ player }) {
             </label>
           ))}
         </fieldset>
+      )}
+      {typed && typed !== state.born && (
+        <div id={idPreview} role="status" aria-live="polite" data-testid="edit-dob-preview"
+          style={{ marginTop: "8px", padding: "8px 12px", borderRadius: D.md, border: `1px solid ${D.border}`, background: D.surf2 }}>
+          {!shown && <p style={{ ...note(false), marginTop: 0 }}>Working out what this changes…</p>}
+          {shown?.error && <p style={{ ...note(false), marginTop: 0 }} data-testid="edit-dob-preview-refused">{words({ code: shown.error })}</p>}
+          {pw && (
+            <>
+              <p style={{ ...note(false), marginTop: 0, color: D.textPrimary, fontSize: "14px" }} data-testid="edit-dob-preview-will">{pw.will}</p>
+              {pw.waits && <p style={note(false)} data-testid="edit-dob-preview-waits">{pw.waits}</p>}
+              {pw.told && <p style={note(false)} data-testid="edit-dob-preview-told">{pw.told}</p>}
+            </>
+          )}
+        </div>
       )}
       <Go disabled={busy || !check?.ok || !reason || (asked && !seen)} onClick={save} testid="edit-dob-correct-save">Correct it</Go>
       {said.text && <p role={said.bad ? "alert" : "status"} style={note(said.bad)} data-testid="edit-dob-correct-said">{said.text}</p>}

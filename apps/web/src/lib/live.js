@@ -337,7 +337,9 @@ function asOfficial(r) {
            panel: r.panel, appointedAt: r.appointed_at,
            // SCRBRD-034: the duty rests on an assignment, and whether the
            // office has paused it. Why is the office's (duty_suspensions).
-           linked: r.linked === true, suspended: r.suspended === true, live: true };
+           linked: r.linked === true, suspended: r.suspended === true,
+           // db/190: held by a pupil's account whose own sign-in is closed (the office's alone).
+           signinClosed: r.signin_closed === true, live: true };
 }
 
 /** The office's record of a suspended duty: who, when and why, both ways. */

@@ -16173,16 +16173,26 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- role_request's own rows) and the row of a school it holds a role at
 -- (school_read). Nothing about anybody else, and nothing of his record: no
 -- player row, no team, no fixture. "rows|table n; ..." in the sweep's order.
+-- And the system notices addressed to him, which db/169's own cut on a closed
+-- account lets through (notification_pupil_signin: kind = 'system' AND
+-- recipient_id = app_user_id()): since db/190, a correction of his date of
+-- birth writes him one (REDATING.md §5.2, Q10).
 CREATE OR REPLACE FUNCTION _v169_own_rows(p_account uuid) RETURNS text AS $$
   WITH n AS (
     SELECT (SELECT count(*) FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
              WHERE a.person_id = p_account) AS subj,
+           (SELECT count(*) FROM notification x WHERE x.kind = 'system' AND x.recipient_id = p_account) AS notes,
+           -- ...as my_notifications shows the same rows (not retracted, not run out).
+           (SELECT count(*) FROM notification x WHERE x.kind = 'system' AND x.recipient_id = p_account
+               AND x.retracted_at IS NULL AND (x.expires_at IS NULL OR x.expires_at > now())) AS mine,
            (SELECT count(*) FROM role_assignment a WHERE a.person_id = p_account) AS ra,
            (SELECT count(*) FROM role_request r WHERE r.person_id = p_account) AS rq,
            (SELECT count(*) FROM school s WHERE EXISTS (SELECT 1 FROM role_assignment a
               WHERE a.person_id = p_account AND a.active AND (a.school_id IS NULL OR a.school_id = s.id))) AS sc)
-  SELECT (subj + ra + rq + sc) || '|'
+  SELECT (subj + mine + notes + ra + rq + sc) || '|'
          || CASE WHEN subj > 0 THEN 'assignment_subject ' || subj || '; ' ELSE '' END
+         || CASE WHEN mine > 0 THEN 'my_notifications ' || mine || '; ' ELSE '' END
+         || CASE WHEN notes > 0 THEN 'notification ' || notes || '; ' ELSE '' END
          || CASE WHEN ra > 0 THEN 'role_assignment ' || ra || '; ' ELSE '' END
          || CASE WHEN rq > 0 THEN 'role_request ' || rq || '; ' ELSE '' END
          || CASE WHEN sc > 0 THEN 'school ' || sc || '; ' ELSE '' END
@@ -16639,7 +16649,13 @@ BEGIN
     PERFORM _v169_eighteen_in(B, 1);
     PERFORM _assert(NOT _v169_open(K) AND NOT _v169_in_force(B), '§142 (birthday): open the day before his eighteenth birthday');
     PERFORM _as(K);
-    PERFORM _assert(_v168_sweep() = _v169_own_rows(app_user_id()), '§142 (birthday): the day before, he reads');
+    PERFORM _assert(_v168_sweep() = _v169_own_rows(app_user_id()), format('§142 (birthday): the day before, he reads %s', _v168_sweep()));
+    -- db/190 (Q10): the correction told him, and him alone among the boys.
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.title = 'Your date of birth was corrected' AND x.subject_person_id = B) = 1,
+                    '§142 (birthday): he does not read his notice of the correction');
+    PERFORM _as(_v169_pupil('birthdayother', 15));
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.title = 'Your date of birth was corrected' AND x.subject_person_id = B) = 0,
+                    '§142 (birthday): another boy reads his notice of the correction');
     PERFORM _v169_eighteen_in(B, 0);
     PERFORM _assert(_v169_open(K) AND _v169_in_force(B), '§142 (birthday): closed on his eighteenth birthday');
     PERFORM _as(K);
@@ -17181,7 +17197,13 @@ BEGIN
     -- is; app_user_id() is read only to stamp who settled the item and for
     -- the own-child refusal. born_followups() reads no caller of its own.
     -- §164 (tap), (settle) and (readers) prove each.
-    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
+    -- db/190 adds one, reviewed here: born_corrected_on() returns one date and
+    -- nothing about any other child; it refuses the pad and anyone without an
+    -- account; it answers only his own account, or a guardian whose link to
+    -- him has been agreed (pupil_signin_my_link(), agreed); answering him
+    -- while his page is closed is Q10 by design (REDATING.md §5.2).
+    -- §166 (family) proves it.
+    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
          || 'colours_decide(uuid,text,text),colours_nominate(uuid,text,text),colours_nominations(),'
          -- db/174 (25 Nov): the family list's three join it. Each asks the office's own question
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
@@ -22464,10 +22486,11 @@ CREATE OR REPLACE FUNCTION _v188_ending(p_link uuid) RETURNS text AS $$
   SELECT coalesce((SELECT e.kind || '|' || e.ends_on FROM guardian_link_ending e WHERE e.link_id = p_link), '-')
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- His items, oldest first: "what:before:after:settled;…" ('-' for none).
+-- db/188's kinds: db/190's limits_held (a bowling band crossed) is §166's.
 CREATE OR REPLACE FUNCTION _v188_items(p_boy uuid) RETURNS text AS $$
   SELECT coalesce(string_agg(i.what || ':' || coalesce(i.before_on::text, '-') || ':' || coalesce(i.after_on::text, '-')
                              || ':' || coalesce(i.settled_how, '-'), ';' ORDER BY i.at, i.id), '')
-    FROM player_born_change_item i WHERE i.player_id = p_boy
+    FROM player_born_change_item i WHERE i.player_id = p_boy AND i.what <> 'limits_held'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- His latest item of a kind about a thing (NULL: any thing): its id.
 CREATE OR REPLACE FUNCTION _v188_item(p_boy uuid, p_what text, p_thing uuid DEFAULT NULL) RETURNS uuid AS $$
@@ -22541,6 +22564,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- "link:why:ends_on:old:new;…".
 CREATE OR REPLACE FUNCTION _v188_followups(p_school uuid, p_player uuid) RETURNS text AS $$
   SELECT coalesce(string_agg(f.what || ':' || f.thing_id, ';'), '') FROM born_followups(p_school, p_player) f
+   WHERE f.what <> 'limits_held'
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v188_review(p_school uuid, p_player uuid) RETURNS text AS $$
   SELECT coalesce(string_agg(l.link_id || ':' || l.why || ':' || l.ends_on || ':' || l.old_of_age_on || ':' || l.of_age_on, ';'), '')
@@ -22622,11 +22646,19 @@ BEGIN
     SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B3, D15, RS, NULL) x;
     PERFORM _assert(ok_ AND why IS NULL AND _v188_change(B3) = 'correction|-|t',
                     format('§164 (tick): 14 to 15 answers %s %s, records %s', ok_, why, _v188_change(B3)));
-    -- Already 18 by the date before it: no tick asked.
+    -- Already 18 by the date before it, re-dated older: since db/190 the
+    -- tick is asked of any older date within 60 days of 18, unless the office
+    -- saw something for the date on record; a younger one asks nothing.
     B4 := _v188_boy('tick4', D18, 'U16A');
     PERFORM _as(REG);
     SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B4, D18 - 30, RS, NULL) x;
-    PERFORM _assert(ok_, format('§164 (tick): an adult re-dated older answers %s %s', ok_, why));
+    PERFORM _assert(NOT ok_ AND why = 'seen_required', format('§164 (tick): an adult re-dated older answers %s %s', ok_, why));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B4, D18 - 30, RS, 'passport') x;
+    PERFORM _assert(ok_, format('§164 (tick): ...with the tick, %s %s', ok_, why));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B4, D18 - 60, RS, NULL) x;
+    PERFORM _assert(ok_, format('§164 (tick): older again, the date on record seen, %s %s', ok_, why));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B4, D18, RS, NULL) x;
+    PERFORM _assert(ok_, format('§164 (tick): younger asks nothing, %s %s', ok_, why));
     -- The old door.
     BEGIN
       PERFORM player_born_correct(B3, D14, RS);
@@ -23060,6 +23092,649 @@ BEGIN
   PERFORM set_config('app.user_id', '', true);
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- └── db/188 (section 164) ─────────────────────────────────────────────
+
+-- ┌── db/190 (section 166): re-dating a boy, slice 3 ──────────────────────
+-- Helpers, as the owner unless marked. Every name is invented (the design's
+-- Rohan Pillay); every date relative to the school's day. §164's helpers
+-- (_v188_*) stage the boys, their mothers and their fixtures.
+
+-- The notices his changes wrote, oldest first: "reader;…" ('' for none).
+CREATE OR REPLACE FUNCTION _v190_readers(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(n.reader, ',' ORDER BY n.reader, n.notice_id), '')
+    FROM player_born_notice n WHERE n.player_id = p_boy
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His holds (limits_held items), oldest first: "what:before:after:settled;…".
+CREATE OR REPLACE FUNCTION _v190_holds(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(i.what || ':' || coalesce(i.before_on::text, '-') || ':' || coalesce(i.after_on::text, '-')
+                             || ':' || coalesce(i.settled_how, '-'), ';' ORDER BY i.at, i.id), '')
+    FROM player_born_change_item i WHERE i.player_id = p_boy AND i.what = 'limits_held'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Their ids.
+CREATE OR REPLACE FUNCTION _v190_ids(p_boy uuid) RETURNS uuid[] AS $$
+  SELECT coalesce(array_agg(n.notice_id ORDER BY n.notice_id), '{}') FROM player_born_notice n WHERE n.player_id = p_boy
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Every body his changes wrote, past row security, joined.
+CREATE OR REPLACE FUNCTION _v190_all_bodies(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(x.title || ' / ' || x.body, ' | ' ORDER BY x.id), '')
+    FROM notification x JOIN player_born_notice n ON n.notice_id = x.id WHERE n.player_id = p_boy
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the caller reads of them, as the caller (an invoker): the bodies, or ''.
+CREATE OR REPLACE FUNCTION _v190_read(p_ids uuid[]) RETURNS text AS $$
+  SELECT coalesce(string_agg(x.body, ' | ' ORDER BY x.id), '') FROM notification x WHERE x.id = ANY (p_ids)
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+-- A second child on a mother's own guardian assignment.
+CREATE OR REPLACE FUNCTION _v190_sibling(p_mum uuid, p_boy uuid) RETURNS uuid AS $$
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                  consent_state, consent_version, consent_at, created_by, valid_from)
+  SELECT a.id, p_boy, 'parent', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'granted', 'popia-2026-01', now(),
+         '88888888-0000-0000-0000-00000000000c', sa_today() - 1000
+    FROM role_assignment a WHERE a.person_id = p_mum AND a.role = 'guardian' ORDER BY a.created_at LIMIT 1
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Him on a fixture's sheet; and named again (the coach picked him again).
+CREATE OR REPLACE FUNCTION _v190_named(p_match uuid, p_boy uuid) RETURNS void AS $$
+  INSERT INTO match_squad (match_id, player_id, side) VALUES (p_match, p_boy, 'home')
+  ON CONFLICT (match_id, player_id) DO UPDATE SET withdrawn = false
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His directive as the owner reads it, nobody signed in: "band|spell|day".
+CREATE OR REPLACE FUNCTION _v190_directive(p_boy uuid) RETURNS text AS $$
+DECLARE was text := current_setting('app.user_id', true); v text;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  SELECT d.age_band || '|' || coalesce(d.max_overs_per_spell::text, '-') || '|' || coalesce(d.max_overs_per_day::text, '-')
+    INTO v FROM bowling_directive_for(p_boy) d;
+  PERFORM set_config('app.user_id', coalesce(was, ''), true);
+  RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The directive a date gives today, with no hold: "band|spell|day".
+CREATE OR REPLACE FUNCTION _v190_band_of(p_born date) RETURNS text AS $$
+  SELECT age_band(p_born) || '|' || coalesce(l.spell::text, '-') || '|' || coalesce(l.day::text, '-')
+    FROM born_limits('11111111-1111-1111-1111-111111111111', p_born) l
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What a boy's record holds, past row security: "changes|items|notices|born".
+CREATE OR REPLACE FUNCTION _v190_trace(p_boy uuid) RETURNS text AS $$
+  SELECT (SELECT count(*) FROM player_born_change c WHERE c.player_id = p_boy) || '|'
+      || (SELECT count(*) FROM player_born_change_item i WHERE i.player_id = p_boy) || '|'
+      || (SELECT count(*) FROM notification x WHERE x.subject_person_id = p_boy OR x.id = ANY (_v190_ids(p_boy))) || '|'
+      || (SELECT coalesce(p.born::text, '-') FROM player p WHERE p.id = p_boy)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What his latest change did, past row security, in the preview's own terms.
+CREATE OR REPLACE FUNCTION _v190_did(p_boy uuid) RETURNS jsonb AS $$
+  WITH c AS (SELECT x.id FROM player_born_change x WHERE x.player_id = p_boy AND x.how <> 'confirmed' ORDER BY x.at DESC LIMIT 1)
+  SELECT jsonb_build_object(
+    'linksEnd', (SELECT coalesce(jsonb_agg(coalesce(u.name, 'A guardian') ORDER BY u.name), '[]'::jsonb)
+                   FROM player_born_change_item i JOIN assignment_subject s ON s.id = i.thing_id
+                   JOIN role_assignment a ON a.id = s.assignment_id LEFT JOIN app_user u ON u.id = a.person_id
+                  WHERE i.change_id = (SELECT id FROM c) AND i.what = 'link_moved' AND i.after_on <= sa_today()),
+    'linksSooner', (SELECT count(*) FROM player_born_change_item i WHERE i.change_id = (SELECT id FROM c) AND i.what = 'link_moved' AND i.after_on > sa_today()),
+    'linksWait', (SELECT count(*) FROM player_born_change_item i WHERE i.change_id = (SELECT id FROM c) AND i.what IN ('link_to_reopen', 'link_ends_later')),
+    'sheetsOff', (SELECT count(*) FROM player_born_change_item i WHERE i.change_id = (SELECT id FROM c) AND i.what = 'sheet_withdrawn'),
+    'playedOver', (SELECT count(*) FROM player_born_change_item i WHERE i.change_id = (SELECT id FROM c) AND i.what = 'played_over_age'),
+    'limitsHeld', EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.change_id = (SELECT id FROM c) AND i.what = 'limits_held'),
+    'guardiansTold', (SELECT count(*) FROM player_born_notice n WHERE n.change_id = (SELECT id FROM c) AND n.reader IN ('guardian', 'guardian_ended')),
+    'boyTold', EXISTS (SELECT 1 FROM player_born_notice n WHERE n.change_id = (SELECT id FROM c) AND n.reader = 'boy'),
+    'sidesTold', (SELECT count(*) FROM player_born_notice n WHERE n.change_id = (SELECT id FROM c) AND n.reader = 'side'))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A fixture duty naming an account: its id.
+CREATE OR REPLACE FUNCTION _v190_duty(p_match uuid, p_account uuid) RETURNS uuid AS $$
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id)
+  VALUES (p_match, '11111111-1111-1111-1111-111111111111', 'scorer', 'V190 Pupil Scorer', p_account)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His sign-in, past row security.
+CREATE OR REPLACE FUNCTION _v190_in_force(p_boy uuid) RETURNS boolean AS $$
+  SELECT pupil_signin_in_force(p_boy)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A Westville boy on p_team, as the owner: his id.
+CREATE OR REPLACE FUNCTION _v190_wes_boy(p_tag text, p_born date, p_team text) RETURNS uuid AS $$
+DECLARE b uuid; was text := current_setting('app.user_id', true);
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES ('22222222-2222-2222-2222-222222222222', p_team, 'Verify Redate ' || initcap(p_tag), 'Redate', 190, 'batter', p_born)
+  RETURNING id INTO b;
+  PERFORM set_config('app.user_id', coalesce(was, ''), true);
+  RETURN b;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His Westville mother: a verified, agreed link (Westville's office verified it).
+CREATE OR REPLACE FUNCTION _v190_wes_mum(p_boy uuid, p_tag text) RETURNS uuid AS $$
+DECLARE u uuid; a uuid;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role)
+  VALUES ('22222222-2222-2222-2222-222222222222', 'v190.mum.' || p_tag || '@example.invalid', 'V190 Mother ' || initcap(p_tag), 'guardian')
+  RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id, valid_from)
+  VALUES (u, 'guardian', '22222222-2222-2222-2222-222222222222', sa_today() - 1000) RETURNING id INTO a;
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                  consent_state, consent_version, consent_at, created_by, valid_from)
+  VALUES (a, p_boy, 'parent', 'verified', '88888888-0000-0000-0000-00000000000d', now(), 'granted', 'popia-2026-01', now(),
+          '88888888-0000-0000-0000-00000000000d', sa_today() - 1000);
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A Hilton fixture against Westville's p_team: its id.
+CREATE OR REPLACE FUNCTION _v190_away_fixture(p_team text, p_at timestamptz, p_tag text) RETURNS uuid AS $$
+  INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status, away_school_id, away_team_code)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'V190 ' || p_tag || ' XI', p_at, 'T20', 20, 'scheduled',
+          '22222222-2222-2222-2222-222222222222', p_team)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- An away boy on a fixture's sheet.
+CREATE OR REPLACE FUNCTION _v190_named_away(p_match uuid, p_boy uuid) RETURNS void AS $$
+  INSERT INTO match_squad (match_id, player_id, side) VALUES (p_match, p_boy, 'away')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The side notices his changes wrote: "school:team;…".
+CREATE OR REPLACE FUNCTION _v190_sides(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(x.school_id || ':' || x.team_code, ';' ORDER BY x.id), '')
+    FROM notification x JOIN player_born_notice n ON n.notice_id = x.id AND n.reader = 'side' WHERE n.player_id = p_boy
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A link's change items, oldest first: "what:settled;…".
+CREATE OR REPLACE FUNCTION _v190_link_items(p_link uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(i.what || ':' || coalesce(i.settled_how, '-'), ';' ORDER BY i.at, i.id), '')
+    FROM player_born_change_item i WHERE i.thing_id = p_link
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The functions db/188 and db/190 made, with anyone but the owner and the
+-- application holding EXECUTE on them (a managed host's API roles, by name).
+CREATE OR REPLACE FUNCTION _v190_stray_grants() RETURNS text AS $$
+  SELECT coalesce(string_agg(DISTINCT p.oid::regprocedure::text || '>' || coalesce(g.rolname, 'public'), ', '), '')
+    FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) x LEFT JOIN pg_roles g ON g.oid = x.grantee
+   WHERE p.oid = ANY (ARRAY['adult_on(uuid)', 'born_link_end(uuid,date,date)', 'born_over_age(date,text,timestamptz)',
+                            'born_item_superseded(uuid)', 'born_link_reopened_after(uuid,timestamptz)', 'born_after_change(uuid)',
+                            'player_born_record()', 'player_born_correct(uuid,date,text,text)', 'born_link_reopen(uuid)',
+                            'born_item_settle(uuid,text,text)', 'born_followups(uuid,uuid)', 'born_links_to_review(uuid,uuid)',
+                            'born_notice_is_mine(uuid)', 'born_limits_band(uuid)', 'player_born_correct_preview(uuid,date)',
+                            'born_corrected_on(uuid)', 'born_sheet_taken_off(uuid)', 'duty_signin_closed(uuid)',
+                            'born_seen_asked(uuid,date)', 'born_own_child_ever(uuid)']::regprocedure[]::oid[])
+     AND x.privilege_type = 'EXECUTE' AND x.grantee <> p.proowner
+     AND coalesce(g.rolname, 'public') <> 'scrbrd_app'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His date written with db/173's record switched off for the one statement,
+-- as the owner: what the follow-through says when it finds no record.
+CREATE OR REPLACE FUNCTION _v190_unrecorded(p_boy uuid, p_born date) RETURNS text AS $$
+DECLARE was text := current_setting('app.user_id', true);
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  ALTER TABLE player DISABLE TRIGGER player_born_changes_are_recorded;
+  BEGIN
+    UPDATE player SET born = p_born WHERE id = p_boy;
+    ALTER TABLE player ENABLE TRIGGER player_born_changes_are_recorded;
+    PERFORM set_config('app.user_id', coalesce(was, ''), true);
+    RETURN 'written';
+  EXCEPTION WHEN internal_error THEN
+    ALTER TABLE player ENABLE TRIGGER player_born_changes_are_recorded;
+    PERFORM set_config('app.user_id', coalesce(was, ''), true);
+    RETURN SQLERRM;
+  END;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One case of §166, run as the caller (scrbrd_app, under each person's
+-- session in turn). Each case stages its own boys and raises on its first
+-- failure.
+CREATE OR REPLACE FUNCTION _v190_case(p_case text) RETURNS void AS $$
+DECLARE
+  HIL    uuid := '11111111-1111-1111-1111-111111111111';
+  REG    uuid := '88888888-0000-0000-0000-00000000000c';   -- Hilton's office (schooladmin)
+  DOS    uuid := '88888888-0000-0000-0000-000000000007';   -- Hilton's director of sport
+  COACH  uuid := '88888888-0000-0000-0000-000000000004';   -- the 1XI coach
+  PARENT uuid := '88888888-0000-0000-0000-000000000005';   -- a Hilton parent of another boy
+  WESOFF uuid := '88888888-0000-0000-0000-00000000000d';   -- Westville's office
+  OWNER  uuid := '88888888-0000-0000-0000-000000000022';   -- the owner's key (superadmin)
+  RS     text := 'Verify 190: birth certificate seen';
+  D13 date := (sa_today() - make_interval(years => 13, months => 6))::date;
+  D14 date := (sa_today() - make_interval(years => 14, months => 6))::date;
+  D15 date := (sa_today() - make_interval(years => 15, months => 6))::date;
+  D16 date := (sa_today() - make_interval(years => 16, months => 6))::date;
+  D17 date := (sa_today() - make_interval(years => 17, months => 6))::date;
+  D18 date := (sa_today() - make_interval(years => 18, months => 6))::date;
+  D20 date := (sa_today() - make_interval(years => 20, months => 6))::date;
+  DAY text := to_char(sa_today(), 'FMDD Mon');
+  B uuid; B2 uuid; K uuid; M uuid; M2 uuid; O2 uuid; U uuid; L uuid; F1 uuid; F2 uuid; I uuid; O uuid;
+  ids uuid[]; v text; w text; j jsonb; d jsonb; n int; ok_ boolean; why text; who uuid; st record;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+
+  IF p_case = 'told' THEN
+    -- (told) Q10: every correction tells each guardian with a live verified
+    -- link and the boy, in plain words with no date of birth and no reason;
+    -- nobody else reads either. A guardian who has not agreed the terms has
+    -- hers held (db/175's gate). His sign-in closed by it: he is told it
+    -- waits for a parent's yes.
+    B := _v188_boy('ttold', D18, 'U16A');
+    U := _v188_account(B, 'ttold');
+    M := _v188_mum(B, 'ttold', sa_today() - 1000, 'popia-2026-01');
+    M2 := _v188_mum(B, 'ttold2', sa_today() - 1000, NULL);
+    PERFORM _assert(_v190_in_force(B), '§166 (told): an adult''s own sign-in is not open before the correction');
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, RS, NULL) x;
+    PERFORM _assert(ok_, format('§166 (told): the correction answered %s', why));
+    PERFORM _assert(_v190_readers(B) = 'boy,guardian,guardian', format('§166 (told): the notices are for %s', _v190_readers(B)));
+    ids := _v190_ids(B);
+    PERFORM _as(M);
+    v := _v190_read(ids);
+    PERFORM _assert(v = 'The school office corrected the date of birth on Verify Redate Ttold''s record on ' || DAY
+                        || '. If the date on his record is wrong, tell the office.',
+                    format('§166 (told): his mother reads %s', v));
+    PERFORM _as(M2);
+    PERFORM _assert(_v190_read(ids) = '', format('§166 (told): a mother who has not agreed the terms reads %s', _v190_read(ids)));
+    PERFORM _as(U);
+    v := _v190_read(ids);
+    PERFORM _assert(v = 'The school office corrected the date of birth on your record on ' || DAY
+                        || '. If the date on your record is wrong, tell the office. Your sign-in waits for a parent''s yes. Ask a parent, or the school office.',
+                    format('§166 (told): he reads %s', v));
+    FOREACH who IN ARRAY ARRAY[COACH, DOS, PARENT, REG, WESOFF, OWNER] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(_v190_read(ids) = '', format('§166 (told): %s reads %s', who, _v190_read(ids)));
+    END LOOP;
+    PERFORM _as(M);
+    PERFORM set_config('app.scope', 'pad', true);
+    PERFORM _assert(_v190_read(ids) = '', '§166 (told): a pad reads his mother''s notice');
+    PERFORM set_config('app.scope', '', true);
+    v := _v190_all_bodies(B);
+    PERFORM _assert(v !~ '[0-9]{4}' AND position('Verify 190' IN v) = 0 AND position('V188 Officer' IN v) = 0,
+                    format('§166 (told): a notice carries a date, the reason or who: %s', v));
+    -- A correction that leaves his sign-in as it was says nothing of it.
+    B2 := _v188_boy('ttold3', D14, 'U14A');
+    U := _v188_account(B2, 'ttold3');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B2, D15, RS, NULL);
+    PERFORM _as(U);
+    v := _v190_read(_v190_ids(B2));
+    PERFORM _assert(v = 'The school office corrected the date of birth on your record on ' || DAY
+                        || '. If the date on your record is wrong, tell the office.',
+                    format('§166 (told): 14 to 15, he reads %s', v));
+
+  ELSIF p_case = 'ended' THEN
+    -- (ended) §5.2: a guardian whose link the correction itself ended is
+    -- told so, through the notice's own door, after the link has ended; it
+    -- names him and no other child of hers.
+    B := _v188_boy('tended', D16, 'U16A');
+    B2 := _v188_boy('tendedsib', D14, 'U14A');
+    M := _v188_mum(B, 'tended', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
+    PERFORM _v190_sibling(M, B2);
+    PERFORM _v188_left(B, sa_today() - 10);
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D20, RS, 'birth_certificate') x;
+    PERFORM _assert(ok_ AND _v188_link(L) = (sa_today() - 10) || '|verified|granted',
+                    format('§166 (ended): the correction answered %s, the link %s', why, _v188_link(L)));
+    PERFORM _assert(_v190_readers(B) = 'guardian_ended', format('§166 (ended): the notices are for %s', _v190_readers(B)));
+    PERFORM _as(M);
+    v := _v190_read(_v190_ids(B));
+    PERFORM _assert(v = 'The school office corrected the date of birth on Verify Redate Tended''s record on ' || DAY
+                        || '. By the corrected date he is 18, and your link to him has ended. If the date is wrong, tell the office.',
+                    format('§166 (ended): she reads %s', v));
+    PERFORM _assert(position('Tendedsib' IN v) = 0, '§166 (ended): her notice names her other child');
+    FOREACH who IN ARRAY ARRAY[COACH, DOS, PARENT, REG] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(_v190_read(_v190_ids(B)) = '', format('§166 (ended): %s reads her notice', who));
+    END LOOP;
+
+  ELSIF p_case = 'sheet' THEN
+    -- (sheet) §9 Q5: taken off a coming sheet, the side's staff are told
+    -- (player.roster.read) and the sheet says so until he is picked again;
+    -- no parent, pupil or other side's coach reads either; neither says a
+    -- date was corrected.
+    B := _v188_boy('tsheet', D14, 'U14A');
+    U := _v188_account(B, 'tsheet');
+    M := _v188_mum(B, 'tsheet', sa_today() - 1000, 'popia-2026-01');
+    F1 := _v188_fixture('U14A', now() + interval '5 days', 'sheet190');
+    PERFORM _v190_named(F1, B);
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, RS, NULL) x;
+    PERFORM _assert(ok_ AND _v188_sheet(F1, B) = 'withdrawn', format('§166 (sheet): %s, the sheet %s', why, _v188_sheet(F1, B)));
+    PERFORM _assert(_v190_readers(B) = 'boy,guardian,side', format('§166 (sheet): the notices are for %s', _v190_readers(B)));
+    ids := ARRAY(SELECT x FROM unnest(_v190_ids(B)) x);
+    PERFORM _as(DOS);
+    v := _v190_read(ids);
+    PERFORM _assert(v = 'Verify Redate Tsheet was taken off the team sheet for V188 sheet190 XI on '
+                        || to_char(sa_date(now() + interval '5 days'), 'FMDD Mon') || '. Pick again.',
+                    format('§166 (sheet): the director reads %s', v));
+    PERFORM _assert((SELECT string_agg(t.full_name, ',') FROM born_sheet_taken_off(F1) t) = 'Verify Redate Tsheet',
+                    '§166 (sheet): the director''s sheet does not say he was taken off');
+    PERFORM _as(REG);
+    PERFORM _assert((SELECT count(*) FROM born_sheet_taken_off(F1)) = 1, '§166 (sheet): the office''s sheet does not say it');
+    -- Kameel, 9 Dec 2026 (Q4): the owner's key reads no taken-off names.
+    PERFORM _as(OWNER);
+    PERFORM _assert((SELECT count(*) FROM born_sheet_taken_off(F1)) = 0, '§166 (sheet): the owner''s key reads the sheet''s line');
+    FOREACH who IN ARRAY ARRAY[COACH, PARENT, M, U, WESOFF] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(position('taken off' IN _v190_read(ids)) = 0 AND (SELECT count(*) FROM born_sheet_taken_off(F1)) = 0,
+                      format('§166 (sheet): %s reads the side''s notice or the sheet''s line', who));
+    END LOOP;
+    PERFORM _as(DOS);
+    PERFORM set_config('app.scope', 'pad', true);
+    PERFORM _assert((SELECT count(*) FROM born_sheet_taken_off(F1)) = 0, '§166 (sheet): a pad reads the sheet''s line');
+    PERFORM set_config('app.scope', '', true);
+    -- The correction undone, he is still off the sheet (nothing widens by
+    -- itself) and the line stays; picked again, it goes.
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D14, RS, NULL);
+    PERFORM _assert(_v188_sheet(F1, B) = 'withdrawn' AND (SELECT count(*) FROM born_sheet_taken_off(F1)) = 1,
+                    '§166 (sheet): undone, the sheet or its line moved');
+    PERFORM _v190_named(F1, B);
+    PERFORM _assert((SELECT count(*) FROM born_sheet_taken_off(F1)) = 0, '§166 (sheet): picked again, the line stays');
+    -- The side's words never say a date was corrected.
+    PERFORM _as(DOS);
+    v := _v190_read(ids);
+    PERFORM _assert(position('corrected' IN v) = 0 AND position('date of birth' IN v) = 0,
+                    format('§166 (sheet): the side''s notice says a date changed: %s', v));
+
+  ELSIF p_case = 'limits' THEN
+    -- (limits) §9 Q3: re-dated older across a band, his looser limits wait
+    -- for the office ("His limits follow the corrected date"); a reader of
+    -- his load and the breach watch read the held band, nobody else is
+    -- answered it; a second correction works the hold out afresh; tighter
+    -- limits apply at once.
+    B := _v188_boy('tlimits', D14, 'U14A');
+    w := _v190_directive(B);
+    PERFORM _assert(w = _v190_band_of(D14), format('§166 (limits): before, his directive reads %s', w));
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D20, RS, 'passport') x;
+    PERFORM _assert(ok_ AND _v190_holds(B) = 'limits_held:' || D14 || ':' || D20 || ':-',
+                    format('§166 (limits): %s, the holds %s', why, _v190_holds(B)));
+    PERFORM _assert(_v190_directive(B) = w, format('§166 (limits): held, the owner reads %s', _v190_directive(B)));
+    -- Kameel, 9 Dec 2026 (Q3): every reader of his directive reads the held
+    -- band: his load's reader, the office, the scorer (the pad); someone who
+    -- cannot read him reads no directive at all.
+    FOREACH who IN ARRAY ARRAY[DOS, REG, '88888888-0000-0000-0000-000000000006'::uuid] LOOP
+      PERFORM _as(who);
+      PERFORM _assert((SELECT d.age_band FROM bowling_directive_for(B) d) = age_band(D14),
+                      format('§166 (limits): %s reads %s, not the held band', who, (SELECT d.age_band FROM bowling_directive_for(B) d)));
+    END LOOP;
+    PERFORM _as(WESOFF);
+    PERFORM _assert((SELECT count(*) FROM bowling_directive_for(B)) = 0, '§166 (limits): another school reads his directive');
+    PERFORM _as(REG);
+    PERFORM _assert((SELECT count(*) FROM born_followups(HIL, B) f WHERE f.what = 'limits_held' AND f.thing_id = B) = 1,
+                    '§166 (limits): the office''s list does not read the hold');
+    -- A second correction, still looser than the held date: one hold, of
+    -- the date the limits were read by; the first is moot.
+    PERFORM player_born_correct(B, D17, RS, NULL);
+    PERFORM _assert(_v190_directive(B) = w AND (SELECT count(*) FROM born_followups(HIL, B) f WHERE f.what = 'limits_held') = 1
+                    AND (SELECT f.before_on FROM born_followups(HIL, B) f WHERE f.what = 'limits_held') = D14,
+                    format('§166 (limits): corrected again, %s and %s', _v190_directive(B), _v188_items(B)));
+    I := _v188_item(B, 'limits_held');
+    -- Tighter than the held date: at once, and nothing holds.
+    PERFORM player_born_correct(B, D13, RS, NULL);
+    PERFORM _assert(_v190_directive(B) = _v190_band_of(D13) AND (SELECT count(*) FROM born_followups(HIL, B) f WHERE f.what = 'limits_held') = 0,
+                    format('§166 (limits): tighter, %s', _v190_directive(B)));
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(I, 'seen') x;
+    PERFORM _assert(NOT ok_ AND why = 'superseded', format('§166 (limits): a moot hold settles: %s', why));
+    -- The office's tap: his limits follow the corrected date.
+    B2 := _v188_boy('tlimits2', D14, 'U14A');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B2, D20, RS, 'passport');
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(B2, 'limits_held'), 'seen') x;
+    PERFORM _assert(ok_ AND _v190_directive(B2) = _v190_band_of(D20),
+                    format('§166 (limits): the tap answered %s, the directive %s', why, _v190_directive(B2)));
+    -- Re-dated younger only: nothing holds.
+    K := _v188_boy('tlimits3', D16, 'U16A');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(K, D14, RS, NULL);
+    PERFORM _assert(_v190_holds(K) = '' AND _v190_directive(K) = _v190_band_of(D14),
+                    format('§166 (limits): younger, %s and %s', _v190_holds(K), _v190_directive(K)));
+
+  ELSIF p_case = 'preview' THEN
+    -- (preview) §5.1, §5.3: the preview is what the save does, and leaves
+    -- nothing behind; the office's alone; his own guardian at the office is
+    -- refused before anything is tried.
+    B := _v188_boy('tpreview', D16, 'U16A');
+    U := _v188_account(B, 'tpreview');
+    M := _v188_mum(B, 'tpreview', sa_today() - 1000, 'popia-2026-01');
+    PERFORM _v188_left(B, sa_today() - 10);
+    F1 := _v188_fixture('U16A', now() + interval '6 days', 'prev190');
+    PERFORM _v190_named(F1, B);
+    v := _v190_trace(B);
+    FOREACH who IN ARRAY ARRAY[COACH, DOS, PARENT, M, U, WESOFF, OWNER] LOOP
+      PERFORM _as(who);
+      j := player_born_correct_preview(B, D20);
+      PERFORM _assert(j = '{"ok": false, "reason": "not_permitted"}'::jsonb, format('§166 (preview): %s is answered %s', who, j));
+    END LOOP;
+    PERFORM _as(REG);
+    j := player_born_correct_preview(B, D20);
+    PERFORM _assert(_v190_trace(B) = v, format('§166 (preview): it left %s behind (was %s)', _v190_trace(B), v));
+    PERFORM _assert((j->>'ok')::boolean AND (j->>'seenAsked')::boolean AND (j->>'signinOpens')::boolean
+                    AND NOT (j->>'signinCloses')::boolean AND j->'linksEnd' = '["V188 Mother Tpreview"]'::jsonb
+                    AND (j->>'sheetsOff')::int = 1 AND (j->>'limitsHeld')::boolean AND (j->>'guardiansTold')::int = 1
+                    AND (j->>'boyTold')::boolean AND (j->>'sidesTold')::int = 1,
+                    format('§166 (preview): it reads %s', j));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D20, RS, 'passport') x;
+    d := _v190_did(B);
+    PERFORM _assert(ok_ AND (j - 'ok' - 'reason' - 'seenAsked' - 'signinCloses' - 'signinOpens') = d
+                    AND _v190_in_force(B),
+                    format('§166 (preview): the preview read %s; the save did %s', j, d));
+    -- Younger: it closes his sign-in, and a link waits.
+    K := _v188_boy('tpreview2', D18, 'U16A');
+    U := _v188_account(K, 'tpreview2');
+    M := _v188_mum(K, 'tpreview2', sa_today() - 1000, 'popia-2026-01');
+    PERFORM _v188_left(K, sa_today() - 10);
+    PERFORM _as(REG);
+    j := player_born_correct_preview(K, D16);
+    SELECT x.ok INTO ok_ FROM player_born_correct(K, D16, RS, NULL) x;
+    d := _v190_did(K);
+    PERFORM _assert(ok_ AND (j->>'signinCloses')::boolean AND NOT (j->>'seenAsked')::boolean AND (j->>'linksWait')::int = 1
+                    AND (j - 'ok' - 'reason' - 'seenAsked' - 'signinCloses' - 'signinOpens') = d AND NOT _v190_in_force(K),
+                    format('§166 (preview): younger, it read %s; the save did %s', j, d));
+    -- The same date: unchanged; a refusal of the door: said as the door says it.
+    j := player_born_correct_preview(K, D16);
+    PERFORM _assert(j->>'reason' = 'unchanged' AND (j->>'ok')::boolean, format('§166 (preview): the same date reads %s', j));
+    j := player_born_correct_preview(K, sa_today() + 3);
+    PERFORM _assert(j->>'reason' = 'born_in_future' AND NOT (j->>'ok')::boolean, format('§166 (preview): a future date reads %s', j));
+    -- His own guardian at the office.
+    O2 := _v176_office('v190mum');
+    K := _v188_boy('tpreviewown', D16, 'U16A');
+    PERFORM _v176_mother(O2, K);
+    PERFORM _as(O2);
+    j := player_born_correct_preview(K, D15);
+    PERFORM _assert(j = '{"ok": false, "reason": "own_child"}'::jsonb, format('§166 (preview): the office mother is answered %s', j));
+
+  ELSIF p_case = 'family' THEN
+    -- (family) §5.1: the day of his latest corrected date, to his guardian
+    -- (agreed, live, verified) and to him; to nobody else.
+    B := _v188_boy('tfamily', D16, 'U16A');
+    U := _v188_account(B, 'tfamily');
+    M := _v188_mum(B, 'tfamily', sa_today() - 1000, 'popia-2026-01');
+    M2 := _v188_mum(B, 'tfamily2', sa_today() - 1000, NULL);
+    PERFORM _as(M);
+    PERFORM _assert(born_corrected_on(B) IS NULL, '§166 (family): a date never corrected reads a day');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D15, RS, NULL);
+    PERFORM _as(M);
+    PERFORM _assert(born_corrected_on(B) = sa_today(), format('§166 (family): his mother reads %s', born_corrected_on(B)));
+    PERFORM _as(U);
+    PERFORM _assert(born_corrected_on(NULL) = sa_today() AND born_corrected_on(B) = sa_today(),
+                    format('§166 (family): he reads %s', born_corrected_on(NULL)));
+    FOREACH who IN ARRAY ARRAY[M2, COACH, DOS, PARENT, REG, WESOFF, OWNER] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(born_corrected_on(B) IS NULL AND born_corrected_on(NULL) IS NULL,
+                      format('§166 (family): %s reads %s', who, born_corrected_on(B)));
+    END LOOP;
+    PERFORM _as(M);
+    PERFORM set_config('app.scope', 'pad', true);
+    PERFORM _assert(born_corrected_on(B) IS NULL, '§166 (family): a pad reads the day');
+    PERFORM set_config('app.scope', '', true);
+
+  ELSIF p_case = 'duty' THEN
+    -- (duty) §5.1 (redteam-175-176 5): a fixture duty held by a pupil's
+    -- account whose own sign-in is closed reads so, to whoever links and
+    -- suspends duties; to nobody else; open again, it does not.
+    B := _v188_boy('tduty', D16, 'U16A');
+    U := _v188_account(B, 'tduty');
+    M := _v188_mum(B, 'tduty', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
+    F1 := _v188_fixture('U16A', now() + interval '4 days', 'duty190');
+    O := _v190_duty(F1, U);
+    F2 := _v188_fixture('1XI', now() + interval '4 days', 'duty190b');
+    I := _v190_duty(F2, COACH);
+    PERFORM _as(REG);
+    PERFORM _assert(duty_signin_closed(O) AND NOT duty_signin_closed(I), '§166 (duty): the office does not read his closed sign-in');
+    FOREACH who IN ARRAY ARRAY[COACH, PARENT, M, U, WESOFF] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(NOT duty_signin_closed(O), format('§166 (duty): %s reads it', who));
+    END LOOP;
+    PERFORM _v188_yes(B, M, L);
+    PERFORM _as(REG);
+    PERFORM _assert(NOT duty_signin_closed(O), '§166 (duty): open on her yes, it still reads closed');
+
+  ELSIF p_case = 'notold' THEN
+    -- A link that had ended before the correction is not "ended by it": he
+    -- left school at seventeen and a half, three years ago; his mother's link
+    -- ended on his 18th birthday. Re-dated ninety days older, the end moves
+    -- (link_moved), and she is told nothing; the preview names nobody.
+    B := _v188_boy('tnotold', D20, 'U16A');
+    M := _v188_mum(B, 'tnotold', sa_today() - 2000, 'popia-2026-01'); L := _v175_link_of(M, B);
+    PERFORM _v188_left(B, sa_today() - 1095);
+    PERFORM _as(REG);
+    PERFORM _assert(player_born_correct_preview(B, D20 - 90)->'linksEnd' = '[]'::jsonb,
+                    format('§166 (notold): the preview reads %s', player_born_correct_preview(B, D20 - 90)));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D20 - 90, RS, 'passport') x;
+    PERFORM _assert(ok_ AND position('link_moved' IN _v190_link_items(L)) > 0 AND position('guardian' IN _v190_readers(B)) = 0,
+                    format('§166 (notold): %s; the link %s; the notices are for %s', why, _v190_link_items(L), _v190_readers(B)));
+
+  ELSIF p_case = 'away' THEN
+    -- A boy of the other school on the sheet: his own school's staff are
+    -- told, by his own side; the host's are not.
+    B := _v190_wes_boy('taway', D14, 'U14A');
+    M := _v190_wes_mum(B, 'taway');
+    F1 := _v190_away_fixture('U14A', now() + interval '5 days', 'away190');
+    PERFORM _v190_named_away(F1, B);
+    PERFORM _as(WESOFF);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, RS, NULL) x;
+    PERFORM _assert(ok_ AND _v188_sheet(F1, B) = 'withdrawn' AND _v190_sides(B) = '22222222-2222-2222-2222-222222222222:U14A',
+                    format('§166 (away): %s, the sheet %s, the side notices %s', why, _v188_sheet(F1, B), _v190_sides(B)));
+    PERFORM _as(DOS);
+    PERFORM _assert(position('taken off' IN _v190_read(_v190_ids(B))) = 0, '§166 (away): the host''s director reads it');
+
+  ELSIF p_case = 'leftended' THEN
+    -- "Leave it ended" lasts: a later correction writes no new row for it.
+    SELECT * INTO st FROM _v188_stage_ended('tleft');
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(st.boy, 'link_to_reopen'), 'left_ended', 'Verify 190: custody order seen') x;
+    PERFORM _assert(ok_, format('§166 (leftended): left ended answered %s', why));
+    -- There and back: the date it was left ended under, then the one before.
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(st.boy, D18, RS, 'passport') x;
+    PERFORM _assert(ok_, format('§166 (leftended): back to 18 answered %s', why));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(st.boy, D16, RS, NULL) x;
+    PERFORM _assert(ok_, format('§166 (leftended): and to 16 again answered %s', why));
+    PERFORM _assert(_v190_link_items(st.link) = 'link_to_reopen:left_ended',
+                    format('§166 (leftended): after another correction the link reads %s', _v190_link_items(st.link)));
+
+  ELSIF p_case = 'confirmonly' THEN
+    -- At a school that counts 18 only on a confirmed date, an unconfirmed
+    -- older date ends nobody's link; it waits for "Confirm his date", which
+    -- then ends it and tells her.
+    PERFORM _assert(_v188_confirm_only(HIL, true), '§166 (confirmonly): the switch');
+    B := _v188_boy('tconf', D16, 'U16A');
+    M := _v188_mum(B, 'tconf', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
+    PERFORM _v188_left(B, sa_today() - 10);
+    PERFORM _v188_owner_born(B, D20);
+    PERFORM _assert(_v188_link(L) = majority_on(D16) || '|verified|granted' AND _v190_link_items(L) = 'link_waits_confirm:-'
+                    AND _v190_readers(B) = 'guardian',
+                    format('§166 (confirmonly): unconfirmed, the link %s, its items %s, told %s', _v188_link(L), _v190_link_items(L), _v190_readers(B)));
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(B, 'link_waits_confirm'), 'seen') x;
+    PERFORM _assert(NOT ok_ AND why = 'act_required', format('§166 (confirmonly): "Seen" answered %s', why));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_confirm(B) x;
+    PERFORM _assert(ok_ AND _v188_link(L) = (sa_today() - 10) || '|verified|granted'
+                    AND _v190_link_items(L) = 'link_waits_confirm:seen;link_moved:-' AND _v190_readers(B) = 'guardian,guardian_ended',
+                    format('§166 (confirmonly): confirmed (%s), the link %s, its items %s, told %s', why, _v188_link(L), _v190_link_items(L), _v190_readers(B)));
+    PERFORM _assert(NOT _v188_confirm_only(HIL, false), '§166 (confirmonly): the switch back');
+
+  ELSIF p_case = 'twostep' THEN
+    -- The tick cannot be walked around in two steps toward 18.
+    B := _v188_boy('ttwo', D16, 'U16A');
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, (sa_today() - make_interval(years => 18))::date + 61, RS, NULL) x;
+    PERFORM _assert(ok_, format('§166 (twostep): 18 in 61 days answered %s', why));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, NULL) x;
+    PERFORM _assert(NOT ok_ AND why = 'seen_required', format('§166 (twostep): then 18 today answered %s %s', ok_, why));
+    PERFORM _assert((player_born_correct_preview(B, D18)->>'seenAsked')::boolean, '§166 (twostep): the preview does not ask');
+
+  ELSIF p_case = 'ownever' THEN
+    -- Kameel, 9 Dec 2026 (Q1): an office person whose link to him has ended
+    -- is still his guardian for these doors: she corrects nothing of his,
+    -- previews nothing, reopens nothing and leaves nothing ended.
+    O2 := _v176_office('v190own');
+    K := _v188_boy('townever', D18, 'U16A');
+    PERFORM _v176_mother(O2, K);
+    PERFORM _v188_left(K, sa_today() - 10);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(K, D16, RS, NULL);
+    I := _v188_item(K, 'link_to_reopen');
+    PERFORM _assert(I IS NOT NULL, format('§166 (ownever): her ended link is not listed: %s', _v188_items(K)));
+    PERFORM _as(O2);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_link_reopen(I) x;
+    PERFORM _assert(NOT ok_ AND why = 'own_child', format('§166 (ownever): her tap answered %s %s', ok_, why));
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(I, 'left_ended', 'Verify 190: she asked for it') x;
+    PERFORM _assert(NOT ok_ AND why = 'own_child', format('§166 (ownever): her settle answered %s', why));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(K, D17, RS, NULL) x;
+    PERFORM _assert(NOT ok_ AND why = 'own_child', format('§166 (ownever): her correction answered %s', why));
+    PERFORM _assert(player_born_correct_preview(K, D17) = '{"ok": false, "reason": "own_child"}'::jsonb, '§166 (ownever): her preview');
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_link_reopen(I) x;
+    PERFORM _assert(ok_, format('§166 (ownever): another office person''s tap answered %s', why));
+
+  ELSIF p_case = 'officemother' THEN
+    -- Kameel, 9 Dec 2026 (Q2): she may read "After a correction" and the
+    -- change history for her own son (and act on neither).
+    O2 := _v176_office('v190read');
+    K := _v188_boy('treads', D16, 'U16A');
+    PERFORM _v176_mother(O2, K);
+    PERFORM _v188_left(K, sa_today() - 10);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(K, D15, RS, NULL);
+    PERFORM _as(O2);
+    PERFORM _assert(_v188_followups(HIL, K) <> '' AND (SELECT count(*) FROM player_born_changes(K)) >= 2,
+                    format('§166 (officemother): she reads %s and %s changes', _v188_followups(HIL, K), (SELECT count(*) FROM player_born_changes(K))));
+
+  ELSIF p_case = 'record' THEN
+    -- A change of a recorded date that finds no record of itself is refused,
+    -- never followed through with nobody told.
+    B := _v188_boy('trecord', D16, 'U16A');
+    PERFORM _assert(_v190_unrecorded(B, D15) = 'born_change_not_recorded', format('§166 (record): %s', _v190_unrecorded(B, D15)));
+    PERFORM _assert(_v188_born(B) = D16, '§166 (record): the date moved');
+
+  ELSIF p_case = 'grants' THEN
+    -- db/188's functions and db/190's: nobody but the owner and the
+    -- application holds EXECUTE (a managed host's API roles included).
+    PERFORM _assert(_v190_stray_grants() = '', format('§166 (grants): %s', _v190_stray_grants()));
+
+  ELSIF p_case = 'body' THEN
+    -- (body) The doors the application's by name, the rest nobody's; the
+    -- table closed; the door's policy; the trigger after db/173's; each
+    -- replaced body db/190's.
+    FOR st IN SELECT * FROM (VALUES ('born_notice_is_mine(uuid)', true), ('born_limits_band(uuid)', true),
+                                         ('bowling_directive_for(uuid)', true), ('player_born_correct_preview(uuid,date)', true),
+                                         ('born_corrected_on(uuid)', true), ('born_sheet_taken_off(uuid)', true),
+                                         ('duty_signin_closed(uuid)', true), ('born_limits(uuid,date)', false),
+                                         ('born_limits_held(uuid)', false), ('born_item_superseded(uuid)', false),
+                                         ('born_change_followthrough(uuid)', false), ('player_born_changes_followed()', false)) t(fn, app) LOOP
+      PERFORM _assert(has_function_privilege('scrbrd_app', st.fn, 'EXECUTE') = st.app
+                      AND NOT has_function_privilege('public', st.fn, 'EXECUTE'),
+                      format('§166 (body): %s is not granted as db/190 grants it', st.fn));
+    END LOOP;
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'player_born_notice', 'SELECT')
+                    AND NOT has_table_privilege('public', 'player_born_notice', 'SELECT'), '§166 (body): the notice table is readable');
+    BEGIN
+      SELECT count(*) INTO n FROM player_born_notice;
+      PERFORM _assert(false, '§166 (body): the application read the notice table');
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    PERFORM _assert(EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'notification' AND policyname = 'notification_born_change'
+                              AND permissive = 'PERMISSIVE' AND cmd = 'SELECT'), '§166 (body): the notice''s door is missing');
+    PERFORM _assert((SELECT array_agg(t.tgname::text ORDER BY t.tgname::text COLLATE "C") FROM pg_trigger t
+                      WHERE t.tgrelid = 'player'::regclass AND t.tgname::text LIKE 'player_born_changes%')
+                      = ARRAY['player_born_changes_are_recorded', 'player_born_changes_followed'],
+                    '§166 (body): the follow-through does not fire after the record');
+    PERFORM _assert(md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'born_item_superseded(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+                      = 'c7ee824e97458e2faae40ff9c40fc502'
+                    AND md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'bowling_directive_for(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+                      = 'f4c64d3f5f3ae452a251735798fca1f7',
+                    '§166 (body): a body is not db/190''s');
+  ELSE
+    RAISE EXCEPTION '§166: no case %', p_case;
+  END IF;
+  PERFORM set_config('app.scope', '', true);
+  PERFORM set_config('app.user_id', '', true);
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/190 (section 166) ─────────────────────────────────────────────
 
 
 
@@ -59068,6 +59743,82 @@ $m130$;
   PERFORM _v188_case('body');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/188 (section 164) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§166 Re-dating a boy, slice 3: who is told, the preview, limits held (db/190)');
+  -- ┌── db/190 (section 166) ─────────────────────────────────────────
+  -- ── 166. Who is told of a corrected date of birth, the office's preview, and bowling limits held (db/190; REDATING.md §5, §9 Q3) ──
+  -- Two past the next free number: db/189 (PR #462) takes §165. Each case
+  -- stages its own boys (as the owner, through §164's helpers) and runs as
+  -- scrbrd_app under each person's session (_v190_case, an invoker).
+  -- REDATING.md §5.3's proofs:
+  --   (told)    each notice reaches exactly its reader: his mother and he
+  --             read theirs, in §5.2's words; a mother who has not agreed
+  --             the terms has hers held; no coach, director, other parent,
+  --             office, other school, owner's key or pad reads either; no
+  --             notice carries a year, the reason or who; his sign-in closed
+  --             by it, he is told it waits for a parent's yes, and not else
+  --   (ended)   the ended link's notice is readable after the link has ended,
+  --             in its own words, and names no other child of hers
+  --   (sheet)   taken off a coming sheet, the side's staff are told and the
+  --             sheet says so until he is picked again; no 1XI coach,
+  --             parent, mother, pupil, other school or pad reads it; the
+  --             side's words never say a date changed
+  --   (limits)  §9 Q3: older across a band, the limits hold, read by a
+  --             reader of his load and by nobody else; corrected again, one
+  --             hold of the date they were read by; tighter at once; the
+  --             tap; younger, nothing holds
+  --   (preview) the office's alone (not_permitted to seven others, own_child
+  --             to his mother at the office); it leaves nothing behind; what
+  --             it says equals what the save does, older and younger; the
+  --             door's refusals and "unchanged" said as the door says them
+  --   (family)  the day of his corrected date to his agreed guardian and to
+  --             him, to nobody else
+  --   (duty)    a duty held by his closed account reads so to the office,
+  --             to nobody else, and not once he is open
+  --   (body)    grants, the closed table, the door, the trigger's order, the
+  --             two replaced bodies
+  -- Broken by hand (9 Dec 2026), each went red for its own reason:
+  --   a guardian's notice carrying his date        → (told) red: his mother reads "…on his record (2010-06-09)…"
+  --   notification_born_change dropped              → (told) red: he reads nothing
+  --   the ended link's words as the plain ones      → (ended) red: she reads "If the date on his record is wrong…"
+  --   no side notice for a withdrawn sheet row       → (sheet) red: the notices are for boy,guardian
+  --   born_sheet_taken_off() without its roster gate → (sheet) red: the 1XI coach reads the sheet's line
+  --   the follow-through writing no hold             → (limits) red: the holds read nothing
+  --   born_limits_band() ignoring the hold           → (limits) red: held, the owner reads open|-|-
+  --   born_item_superseded() without limits_held     → (limits) red: corrected again, two holds listed
+  --   the preview kept (no rollback)                 → (preview) red: it left 2|3|3|2006-06-09 behind
+  --   born_corrected_on() without its gate           → (family) red: the mother who has not agreed reads the day
+  --   duty_signin_closed() without user.role.assign  → (duty) red: the 1XI coach reads it
+  --   (after the red-team, 9 Dec 2026; the cases notold to grants, and limits and sheet again)
+  --   an ended link counted ended by the correction  → (notold) red: the notices are for guardian_ended
+  --   the side notice to the fixture's own school    → (away) red: the side notices go to Hilton's U14A
+  --   the after-step passing over no left-ended link → (leftended) red: a second link_to_reopen
+  --   an unconfirmed date shortening at once         → (confirmonly) red: the link reads link_moved, she is told it ended
+  --   the tick's test as db/188 wrote it             → (tick) red: an adult re-dated older answers t
+  --   a stray EXECUTE on adult_on()                  → (grants) red: adult_on(uuid)>v190_stand_in_api
+  --   the follow-through silent with no record       → (record) red: written
+  --   the tap's own-child test on a live link only   → (ownever) red: her tap answered t
+  --   the held band to load readers only             → (limits) red: held, the owner reads open|-|-
+  --   the taken-off names without lift_cuts_ok()     → (sheet) red: the owner's key reads the sheet's line
+  PERFORM _v190_case('told');
+  PERFORM _v190_case('ended');
+  PERFORM _v190_case('sheet');
+  PERFORM _v190_case('limits');
+  PERFORM _v190_case('preview');
+  PERFORM _v190_case('family');
+  PERFORM _v190_case('duty');
+  PERFORM _v190_case('notold');
+  PERFORM _v190_case('away');
+  PERFORM _v190_case('leftended');
+  PERFORM _v190_case('confirmonly');
+  PERFORM _v190_case('twostep');
+  PERFORM _v190_case('ownever');
+  PERFORM _v190_case('officemother');
+  PERFORM _v190_case('record');
+  PERFORM _v190_case('grants');
+  PERFORM _v190_case('body');
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/190 (section 166) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
