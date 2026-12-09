@@ -5,6 +5,7 @@ import { useLive } from "../lib/live.js";
 import { Badge, Card, EmptyState, StatusDot } from "../ui/primitives.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { SRC_ENTERED, SRC_RESULTS, seasonWindow } from "../lib/sourceWords.js";
+import { sidesLine } from "../lib/matchCentre.js";
 
 /**
  * The Season History Archive — up11.
@@ -125,7 +126,7 @@ function SignedInSeasonHistory({ role, selected, setSelected }) {
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                       <StatusDot status={m.status} />
                       <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted, flexShrink: 0 }}>{m.date}</span>
-                      <span style={{ flex: 1, fontFamily: D.body, fontSize: "12px", fontWeight: 500, color: D.textPrimary }}>{m.homeTeam} vs {m.awayTeam}</span>
+                      <span style={{ flex: 1, fontFamily: D.body, fontSize: "12px", fontWeight: 500, color: D.textPrimary }}>{sidesLine(m)}</span>
                       <Badge color={m.status === "complete" ? D.textMuted : D.sky}>{m.status}</Badge>
                     </div>
                   </Card>

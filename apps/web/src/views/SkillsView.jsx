@@ -291,7 +291,7 @@ function SkillsView({ role }) {
     <div className="os-page" data-testid={selfView?"skills-self":undefined}>
       <SectionHeader title={selfView?"Your skills":"Skills Matrix"}
         sub={selfView?"Every score your coach has given you, with its date":"Player development tracking & assessment"} color={D.violet}
-        actions={canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>+ Run Assessment</Btn>}/>
+        actions={canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn>}/>
       <div style={{display:"grid",gridTemplateColumns:"var(--g-side-l,220px 1fr)",gap:"16px",alignItems:"start"}}>
         {/* Player list */}
         <Card sx={{padding:"0"}}>
@@ -433,7 +433,7 @@ function SkillsView({ role }) {
                 <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em"}}>
                   DEVELOPMENT NOTES · COACHING STAFF ONLY
                 </div>
-                {canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setNoting(true);}}>+ Note</Btn>}
+                {canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setNoting(true);}}>Add a note</Btn>}
               </div>
               <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
                 {notes.map(n=>(
@@ -715,7 +715,7 @@ function SkillsView({ role }) {
                   radar with no points, never a zero. */}
               <ReadState testId="skills-read-state" onRetry={retry} icon="target" read={detailRead}/>
               {canEdit&&detailRead.state==="unassessed"&&(
-                <div style={{marginTop:"14px"}}><Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run Assessment</Btn></div>
+                <div style={{marginTop:"14px"}}><Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn></div>
               )}
             </Card>
           )}

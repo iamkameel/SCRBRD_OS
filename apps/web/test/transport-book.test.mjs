@@ -86,8 +86,8 @@ group("Which fixtures are offered, and which vehicles");
   ok("a played or live fixture is neither", ![...bookable, ...elsewhere].some((x) => ["d", "e"].includes(x.id)));
   ok("a cancelled trip does not count as a bus", unbookedFixtures({ matches, trips: [{ matchId: "a", state: "cancelled" }], mySchools: [HIL] }).bookable.some((x) => x.id === "a"));
   ok("a school with no right anywhere is offered nothing", unbookedFixtures({ matches, trips, mySchools: [] }).bookable.length === 0);
-  ok("a fixture line names the sides and the day", fixtureLine(m("a")) === "1XI v Kearsney · 2026-10-12", fixtureLine(m("a")));
-  ok("...the full side names where the read has them, and the time", fixtureLine(m("a", { homeLabel: "Westville 1XI", awayLabel: "Kearsney College 1XI", time: "09:00" })) === "Westville 1XI v Kearsney College 1XI · 2026-10-12 09:00");
+  ok("a fixture line names the sides and the day", /^1XI v Kearsney · Mon 12 Oct( 2\d{3})?$/.test(fixtureLine(m("a"))), fixtureLine(m("a")));
+  ok("...the full side names where the read has them, and the time", /^Westville 1XI v Kearsney College 1XI · Mon 12 Oct( 2\d{3})?, 09:00$/.test(fixtureLine(m("a", { homeLabel: "Westville 1XI", awayLabel: "Kearsney College 1XI", time: "09:00" }))));
   ok("...and an opponent not yet named is said so", /to be named/.test(fixtureLine({ homeTeam: "1XI", awayTeam: null })));
 
   const vs = [

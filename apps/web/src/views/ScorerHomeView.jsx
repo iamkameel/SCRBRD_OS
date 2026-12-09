@@ -27,6 +27,7 @@ import { useLiveFolds, useResultsSaid } from "../lib/liveFolds.js";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { todayLine } from "../lib/otherPhone.js";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
 //  THE SCORER'S HOME: the day sheet (GA-I13; R0, ROLE_DASHBOARDS_v1.1 §3D,
@@ -80,8 +81,6 @@ const line = () => ({ ...T.role.body, color: T.content.secondary, margin: 0 });
 const strong = () => ({ ...T.role.title.md, color: T.content.primary, margin: 0, overflowWrap: "anywhere" });
 const stack = (gap = T.space.md) => ({ display: "flex", flexDirection: "column", gap });
 
-/** The two sides, in full where the read names them. @param {any} m */
-const sidesOf = (m) => `${m.homeLabel ?? m.homeTeam ?? "Home"} v ${m.awayLabel ?? m.awayTeam ?? "Away"}`;
 
 /**
  * Everything this phone holds of its matches, re-read on `nonce`: the pad's
@@ -339,8 +338,8 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                   const held = todayLine(state, holder);
                   // Decided on the pad (slice 4): provisional, the coach confirms, and no pad or take-over is offered.
                   const act = w?.action
-                    ? { label: "Open the pad", aria: `Open the pad: ${sidesOf(m)}`, testid: `now-live-${m.id}-open`, onClick: () => open(m) }
-                    : { label: "Match Centre", aria: `Match Centre: ${sidesOf(m)}`, testid: `now-live-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
+                    ? { label: "Open the pad", aria: `Open the pad: ${sidesLine(m)}`, testid: `now-live-${m.id}-open`, onClick: () => open(m) }
+                    : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `now-live-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
                   return (
                     // The match card (slice 1): both sides, where it stands, who holds it, and the pad.
                     <div key={`live-${m.id}`} data-testid={`now-live-${m.id}`} data-state={state}>
@@ -463,8 +462,8 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                     const w = STATE_WORDS[state];
                     const held = todayLine(state, holder);
                     const act = w.action
-                      ? { label: w.action, aria: `${w.action}: ${sidesOf(m)}`, testid: `fixture-${m.id}-open`, onClick: () => open(m) }
-                      : { label: "Match Centre", aria: `Match Centre: ${sidesOf(m)}`, testid: `fixture-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
+                      ? { label: w.action, aria: `${w.action}: ${sidesLine(m)}`, testid: `fixture-${m.id}-open`, onClick: () => open(m) }
+                      : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `fixture-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
                     return (
                       // The match card's row (slice 1): the day, both sides, where it stands, then his part in it.
                       <li key={m.id} data-testid={`fixture-${m.id}`} data-group={group} data-state={state}>
@@ -499,7 +498,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                 {prepMatch && (
                   <div data-testid="scorer-prep" style={{ ...stack(T.space.sm), paddingTop: T.space.sm, borderTop: `1px solid ${T.line.subtle}` }}>
                     <h3 style={{ ...T.role.label, color: T.content.tertiary, margin: 0 }}>Before the toss</h3>
-                    <p style={strong()} data-testid="scorer-prep-match">{sidesOf(prepMatch)} · {humanWhen(prepMatch.date, prepMatch.time)}</p>
+                    <p style={strong()} data-testid="scorer-prep-match">{sidesLine(prepMatch)} · {humanWhen(prepMatch.date, prepMatch.time)}</p>
                     {prepDuties === undefined
                       ? <ReadState read={readState({ loading: true }, { what: "the duty roster" })} compact testId="scorer-prep-read"/>
                       : (

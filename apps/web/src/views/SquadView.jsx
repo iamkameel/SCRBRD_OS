@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
-import { fitnessColor, stat } from "../lib/format.js";
+import { fitnessColor, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
@@ -140,7 +140,7 @@ function SquadView({ role, onOpenTeam = null }) {
   return (
     <div className="os-page">
       <SectionHeader title="Squad Management" sub="Player rosters, profiles and availability" color={D.sky}
-        actions={canEdit&&<Btn size="sm" onClick={()=>{setNp(n=>({...n,teamCode:""}));setAddModal(true);}}>+ Add Player</Btn>}/>
+        actions={canEdit&&<Btn size="sm" onClick={()=>{setNp(n=>({...n,teamCode:""}));setAddModal(true);}}>Add a player</Btn>}/>
       <div style={{display:"flex",gap:"8px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
       <div role="group" aria-label="Team" data-testid="squad-teams" style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
         {teams.map(t=>(
@@ -340,7 +340,7 @@ function SquadView({ role, onOpenTeam = null }) {
         </section>
       )}
       {addModal&&(
-        <Modal title="Add Player" width="600px" onClose={()=>{setAddModal(false);setNpSaid("");}}>
+        <Modal title="Add a player" width="600px" onClose={()=>{setAddModal(false);setNpSaid("");}}>
           {/* A live preview, in the exact card the roster grid draws — not a
               mock-up of one. The same Avatar/Badge/mono-line markup as the
               grid above, fed straight from the form state, so what a coach
@@ -397,7 +397,7 @@ function SquadView({ role, onOpenTeam = null }) {
               {npDob&&npDob.ok&&npDob.source==="id_number"&&(
                 <div data-testid="add-player-dob-note" style={{fontFamily:D.body,fontSize:"12px",
                   color:D.textMuted,marginTop:"-8px",marginBottom:"12px"}}>
-                  Born <b style={{color:D.textSecondary}}>{npDob.born}</b>, read from the ID number.
+                  Born <b style={{color:D.textSecondary}}>{humanDob(npDob.born)}</b>, read from the ID number.
                 </div>
               )}
               {npDob&&npDob.ok&&npDob.warning&&(
@@ -473,7 +473,7 @@ function SquadView({ role, onOpenTeam = null }) {
                   bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
                 setRosterNonce(x=>x+1);
               } catch (e) { setNpSaid(e.message || "Refused."); }
-            }} disabled={np.fullName.trim().length<2 || !npDob?.ok}>Add Player</Btn>
+            }} disabled={np.fullName.trim().length<2 || !npDob?.ok}>Add a player</Btn>
           </div>
         </Modal>
       )}

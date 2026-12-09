@@ -6,6 +6,7 @@ import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { resolveBirthDate, PLAUSIBLE_YEARS_OFFICIAL, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { Icon } from "../ui/icons.jsx";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
 //  OFFICIALS — who is on the panel, and who actually stood
@@ -243,7 +244,7 @@ function OfficialsView({ role }) {
         title="Officials"
         sub="Umpires · Scorers · Referees — from the appointments that were actually made"
         color={D.sky}
-        actions={canManage && live && <Btn size="sm" data-testid="add-official" onClick={() => { setFormError(null); setAdding(true); }}>+ Add to the register</Btn>}/>
+        actions={canManage && live && <Btn size="sm" data-testid="add-official" onClick={() => { setFormError(null); setAdding(true); }}>Add to the register</Btn>}/>
 
       {adding && (
         <Modal title="Add an official to the register" onClose={() => setAdding(false)}>
@@ -416,7 +417,7 @@ function OfficialsView({ role }) {
                                     The appointment is visible because it is
                                     theirs to see; the match behind it is a
                                     separate question with its own answer. */}
-                                {fx ? `${fx.homeTeam} vs ${fx.awayTeam}` : "A fixture"}
+                                {fx ? sidesLine(fx) : "A fixture"}
                               </div>
                               <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
                                 {fx?.date ?? when(a.appointedAt)}{fx?.venue ? ` · ${fx.venue}` : ""}

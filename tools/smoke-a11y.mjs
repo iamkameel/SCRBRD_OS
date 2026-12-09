@@ -498,7 +498,64 @@ const signupServer = createServer(async (req, res) => {
 await new Promise((r) => signupServer.listen(SIGNUP_PORT, r));
 
 const browser = await chromium.launch({ ...launchOptions() });
-const measured = { floodlit: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {} }, daylight: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {} } };
+const measured = { floodlit: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {}, filled: {}, iso: {} }, daylight: { type: {}, contrast: {}, emoji: {}, tap: {}, field: {}, filled: {}, iso: {} } };
+
+
+/**
+ * SLICE 16b: A SCREEN HAS ONE FILLED BUTTON. The filled buttons on a screen,
+ * and in each open dialog, counted: a button, or a thing with a button's role,
+ * whose own background is a solid colour with chroma or a gradient. The state of
+ * a control (a tab, a chip, a switch, a radio, anything aria-pressed, -checked,
+ * -selected or -current) is not a button's fill. A dialog is counted by itself,
+ * and the screen behind it by itself; the number kept is the greatest of them.
+ */
+const filledButtons = (page, root = null) => page.evaluate((root) => {
+  const base = root ? document.querySelector(root) : document.body;
+  if (!base) return { n: 0, names: [] };
+  const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
+  const BTN = "button, [role=button], a[role=button]";
+  const STATE = "[aria-pressed], [aria-checked], [aria-selected], [aria-current], [role=tab], [role=radio], [role=switch], [role=checkbox], [role=menuitem], [role=menuitemradio], [role=option]";
+  const filled = (el) => {
+    if (el.closest("[aria-hidden=true]") || el.matches(STATE) || el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none") return false;
+    if (/gradient/.test(cs.backgroundImage)) return true;
+    const c = parse(cs.backgroundColor);
+    return !!c && c.a >= 0.6 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) >= 48;
+  };
+  const groups = [...base.querySelectorAll("[role=dialog], [aria-modal=true]")];
+  const inDialog = (el) => el.closest("[role=dialog], [aria-modal=true]");
+  const all = [...base.querySelectorAll(BTN)].filter(filled);
+  const counts = [all.filter((el) => !inDialog(el)), ...groups.map((d) => all.filter((el) => inDialog(el) === d))];
+  const worst = counts.reduce((a, b) => (b.length > a.length ? b : a), []);
+  return { n: worst.length, names: worst.map((el) => (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30)) };
+}, root);
+
+/** A date as the machine writes it, in text a person reads: 2026-12-05 or 2026-12-05T09:30. */
+const isoDatesShown = (page, root = null) => page.evaluate((root) => {
+  const base = root ? document.querySelector(root) : document.body;
+  if (!base) return [];
+  const ISO = /\b(19|20)\d{2}-\d{2}-\d{2}(T\d{2}:\d{2}\S*)?\b/;
+  const hits = [];
+  const walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || el.closest("script, style, noscript, input, textarea, select, [aria-hidden=true]")) continue;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none") continue;
+    const m = ISO.exec(n.nodeValue);
+    if (m) hits.push(m[0]);
+  }
+  return hits;
+}, root);
+
+/** Filled buttons per screen: one, unless a screen's walk says otherwise (and may only go down). */
+const FILLED_CEILING = {};
+const FILLED_DEFAULT = 1;
+/** ISO dates drawn as text, per screen: none. */
+const ISO_CEILING = 0;
+/** The importer's own error says the format a file must use ("a date like 2011-04-07"): an example, not a date shown. */
+const ISO_EXEMPT = { importproblems: 1 };
 
 /** Every visible piece of text on the page: its element, size, and whether it reads. */
 const survey = (page, root = null) => page.evaluate((root) => {
@@ -648,6 +705,11 @@ const measure = async (page, theme, screen, root = null) => {
   measured[theme].type[screen] = small.length;
   measured[theme].contrast[screen] = weak.length;
   measured[theme].emoji[screen] = emoji.length;
+  const fill = await filledButtons(page, root);
+  const iso = await isoDatesShown(page, root);
+  measured[theme].filled[screen] = fill.n;
+  measured[theme].iso[screen] = iso.length;
+  if (process.env.A11Y_DEBUG && (fill.n > FILLED_DEFAULT || iso.length)) console.log(`[debug] ${theme}/${screen}: filled ${fill.n} [${fill.names.join(" | ")}] iso ${iso.slice(0, 3).join(",")}`);
   if (screen in TAP_FLOOR_CEILING) measured[theme].tap[screen] = tiny.length;
   if (process.env.A11Y_DEBUG) {
     console.log(`[debug] ${theme}/${screen}: ${items.length} texts, ${small.length} under 12px, ${weak.length} below AA, ${emoji.length} emoji in controls${screen in TAP_FLOOR_CEILING ? `, ${tiny.length} targets under 44px` : ""}`);
@@ -2722,6 +2784,21 @@ try {
   for (const th of ["floodlit", "daylight"]) {
     for (const [screen, n] of Object.entries(measured[th].field)) {
       ok(`${th} ${screen}: ${n} fields under ${TOKENS.floor.control}px (ceiling ${CONTROL_TYPE_CEILING})`, n <= CONTROL_TYPE_CEILING);
+    }
+  }
+
+  group("One filled button per screen and per dialog (slice 16b) — a ratchet");
+  for (const th of ["floodlit", "daylight"]) {
+    for (const [screen, n] of Object.entries(measured[th].filled)) {
+      const ceiling = FILLED_CEILING[screen] ?? FILLED_DEFAULT;
+      ok(`${th} ${screen}: ${n} filled buttons (ceiling ${ceiling})`, n <= ceiling);
+    }
+  }
+
+  group("No date in its machine form (slice 16b) — per screen, none allowed");
+  for (const th of ["floodlit", "daylight"]) {
+    for (const [screen, n] of Object.entries(measured[th].iso)) {
+      ok(`${th} ${screen}: ${n} ISO dates drawn (ceiling ${ISO_EXEMPT[screen] ?? ISO_CEILING})`, n <= (ISO_EXEMPT[screen] ?? ISO_CEILING));
     }
   }
 

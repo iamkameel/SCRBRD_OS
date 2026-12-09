@@ -6,6 +6,7 @@ import { Modal, Pill } from "../ui/primitives.jsx";
 import { teamCodeIn } from "@scrbrd/policy/teams";
 import { Icon, isIcon } from "../ui/icons.jsx";
 import { observedStamp } from "../lib/weatherStamp.js";
+import { humanDob } from "../lib/format.js";
 import { rowRate } from "../lib/compare.js";
 
 // ══════════════════════════════════════════════════════
@@ -162,7 +163,7 @@ function PlayerProfileModal({ player, role, skills = {}, onClose, onFullProfile 
     </div>
   );
   const vitals = [
-    player.born&&["Born",player.born], player.hometown&&["Hometown",player.hometown],
+    player.born&&["Born",humanDob(player.born)], player.hometown&&["Hometown",player.hometown],
     player.houseAtSchool&&["House",player.houseAtSchool], player.height&&["Height",player.height],
     player.weight&&["Weight",player.weight],
     player.batHand&&["Bats",player.batHand==="R"?"Right-hand":"Left-hand"],
@@ -245,7 +246,7 @@ function PlayerProfileModal({ player, role, skills = {}, onClose, onFullProfile 
       {canFull&&onFullProfile&&(
         <button onClick={()=>onFullProfile(player.id)} className="pressBtn" style={{width:"100%",padding:"11px",borderRadius:D.lg,cursor:"pointer",
           background:D.indigo+"18",border:`1px solid ${D.indigo}44`,color:D.textPrimary,fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.08em"}}>
-          OPEN FULL PROFILE →
+          Open the full profile
         </button>
       )}
     </Modal>

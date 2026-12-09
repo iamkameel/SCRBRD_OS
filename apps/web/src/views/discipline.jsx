@@ -5,6 +5,7 @@ import { useLive } from "../lib/live.js";
 import { filesConduct } from "../rbac/conduct.js";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
+import { sidesOf } from "../lib/matchCentre.js";
 
 /**
  * The disciplinary record, drawn. SCRBRD-053 built the table (db/25), the read
@@ -101,7 +102,7 @@ function Matter({ m, fixture, canProgress, onChanged }) {
         <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textPrimary }}>{m.occurredOn ?? "—"}</span>
         <Badge color={tone} data-testid={`conduct-state-${m.id}`}>{m.state}</Badge>
         <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textSecondary }}>
-          {m.matchId ? (fixture ? `At the fixture v ${fixture.awayTeam} · ${fixture.date ?? ""}` : "At a fixture you cannot see")
+          {m.matchId ? (fixture ? `At the fixture v ${sidesOf(fixture).away.full} · ${fixture.date ?? ""}` : "At a fixture you cannot see")
                      : "School matter — no fixture"}
         </span>
       </div>

@@ -98,7 +98,7 @@ function TrainingView({ role }) {
                 }}>{v}</button>
               ))}
             </div>
-            {canEdit&&<Btn size="sm" onClick={()=>setAddModal(true)}>+ Session</Btn>}
+            {canEdit&&<Btn size="sm" onClick={()=>setAddModal(true)}>Plan a session</Btn>}
           </div>
         }/>
 
@@ -322,7 +322,7 @@ function AddDrill({ schools, onAdded }) {
   };
   if (!open) return (
     <div style={{marginBottom:"12px"}}>
-      <Btn size="sm" onClick={()=>setOpen(true)}>+ Drill</Btn>
+      <Btn size="sm" onClick={()=>setOpen(true)}>Add a drill</Btn>
     </div>
   );
   return (

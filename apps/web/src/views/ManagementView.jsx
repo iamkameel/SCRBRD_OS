@@ -14,6 +14,7 @@ import { ColoursPanel } from "./colours.jsx";
 import { FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
 import { FormOnFileFields } from "./enrol.jsx";
 import { familyLineWords } from "../lib/familyList.js";
+import { sidesLine } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
 //  MANAGEMENT VIEW
@@ -275,7 +276,7 @@ function GroundDuties({ role }) {
       {duties.map((m)=>(
         <div key={m.id} data-testid="ground-duty" data-match-id={m.id} style={{borderRadius:D.lg,border:`1px solid ${D.border}`,background:D.surf1,padding:"12px 18px",display:"flex",alignItems:"center",gap:"12px",flexWrap:"wrap"}}>
           <div style={{flex:1,minWidth:"200px"}}>
-            <div style={{fontFamily:D.body,fontSize:"14px",fontWeight:600,color:D.textPrimary}}>{m.homeLabel??m.homeTeam} vs {m.awayLabel??m.awayTeam}</div>
+            <div style={{fontFamily:D.body,fontSize:"14px",fontWeight:600,color:D.textPrimary}}>{sidesLine(m)}</div>
             <div style={{fontFamily:D.mono,fontSize:"13px",color:D.textMuted,marginTop:"2px"}}>{humanDate(m.date)}{m.time?` · ${m.time}`:""} · {m.venue||"Ground not recorded"}</div>
           </div>
           {reports.live&&(

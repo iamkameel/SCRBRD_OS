@@ -160,7 +160,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
             <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
               {p.born&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
                 <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Born</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginTop:"2px"}}>{p.live?humanDob(p.born):p.born}</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginTop:"2px"}}>{humanDob(p.born)}</div>
               </div>}
               {p.height&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
                 <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Height</div>
