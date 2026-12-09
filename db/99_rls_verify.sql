@@ -16173,16 +16173,22 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- role_request's own rows) and the row of a school it holds a role at
 -- (school_read). Nothing about anybody else, and nothing of his record: no
 -- player row, no team, no fixture. "rows|table n; ..." in the sweep's order.
+-- And the system notices addressed to him, which db/169's own cut on a closed
+-- account lets through (notification_pupil_signin: kind = 'system' AND
+-- recipient_id = app_user_id()): since db/190, a correction of his date of
+-- birth writes him one (REDATING.md §5.2, Q10).
 CREATE OR REPLACE FUNCTION _v169_own_rows(p_account uuid) RETURNS text AS $$
   WITH n AS (
     SELECT (SELECT count(*) FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
              WHERE a.person_id = p_account) AS subj,
+           (SELECT count(*) FROM notification x WHERE x.kind = 'system' AND x.recipient_id = p_account) AS notes,
            (SELECT count(*) FROM role_assignment a WHERE a.person_id = p_account) AS ra,
            (SELECT count(*) FROM role_request r WHERE r.person_id = p_account) AS rq,
            (SELECT count(*) FROM school s WHERE EXISTS (SELECT 1 FROM role_assignment a
               WHERE a.person_id = p_account AND a.active AND (a.school_id IS NULL OR a.school_id = s.id))) AS sc)
-  SELECT (subj + ra + rq + sc) || '|'
+  SELECT (subj + notes + ra + rq + sc) || '|'
          || CASE WHEN subj > 0 THEN 'assignment_subject ' || subj || '; ' ELSE '' END
+         || CASE WHEN notes > 0 THEN 'notification ' || notes || '; ' ELSE '' END
          || CASE WHEN ra > 0 THEN 'role_assignment ' || ra || '; ' ELSE '' END
          || CASE WHEN rq > 0 THEN 'role_request ' || rq || '; ' ELSE '' END
          || CASE WHEN sc > 0 THEN 'school ' || sc || '; ' ELSE '' END
@@ -16639,7 +16645,13 @@ BEGIN
     PERFORM _v169_eighteen_in(B, 1);
     PERFORM _assert(NOT _v169_open(K) AND NOT _v169_in_force(B), '§142 (birthday): open the day before his eighteenth birthday');
     PERFORM _as(K);
-    PERFORM _assert(_v168_sweep() = _v169_own_rows(app_user_id()), '§142 (birthday): the day before, he reads');
+    PERFORM _assert(_v168_sweep() = _v169_own_rows(app_user_id()), format('§142 (birthday): the day before, he reads %s', _v168_sweep()));
+    -- db/190 (Q10): the correction told him, and him alone among the boys.
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.title = 'Your date of birth was corrected' AND x.subject_person_id = B) = 1,
+                    '§142 (birthday): he does not read his notice of the correction');
+    PERFORM _as(_v169_pupil('birthdayother', 15));
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.title = 'Your date of birth was corrected' AND x.subject_person_id = B) = 0,
+                    '§142 (birthday): another boy reads his notice of the correction');
     PERFORM _v169_eighteen_in(B, 0);
     PERFORM _assert(_v169_open(K) AND _v169_in_force(B), '§142 (birthday): closed on his eighteenth birthday');
     PERFORM _as(K);
