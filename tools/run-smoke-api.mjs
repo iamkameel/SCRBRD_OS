@@ -418,6 +418,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // declaration, a round trip offered, a seat asked for and accepted, the
   // office's counts, and no lifts block where the module is not live.
   "browser-lifts",
+  // Redesign slice 20: Squad, answers first, at 390 and 1366: the lead in the
+  // first screen, "Chase n" the queue's number, the boys grouped, an injured
+  // boy's status line, offline, "Pick the side", and the floors.
+  "browser-squad-lead",
   // Wave A of the prototype clean-up (1 October 2026): the kit register
   // alone on Logistics, no dead injury controls, the Skills axis, school
   // search from the platform's list, Profiles' school name from the read,

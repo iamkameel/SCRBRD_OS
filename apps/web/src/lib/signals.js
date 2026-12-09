@@ -26,7 +26,7 @@
  * (apps/web/test/signals.test.mjs): no DOM, no database, no clock.
  */
 import { dayChip, dayLimitOf } from "./loadChip.js";
-import { busOf, isMatchDay, isSoon, saTime, shortDate, LOAD_SENTENCE, weatherWords } from "./cockpit.js";
+import { busOf, isMatchDay, isSoon, saTime, shortDate, unanswered, LOAD_SENTENCE, weatherWords } from "./cockpit.js";
 import { EXCEPTION_WORDS } from "./liftWords.js";
 import { matchupLine, matchupTypes } from "./captain.js";
 import { pointLines } from "./coachingPoint.js";
@@ -427,7 +427,8 @@ export function ruleS7(c) {
   const p = c.gate.panels;
   if (!p.side || !c.readiness || !isSoon(c.match, c.now)) return [];
   const rows = c.readiness.filter((r) => r.team == null || c.gate.teamCode == null || r.team === c.gate.teamCode);
-  const none = rows.filter((r) => r.declaredStatus == null).length;
+  // The one set the queue and Squad's lead count (cockpit.js unanswered; slice 11, call 2; slice 20).
+  const none = unanswered(c.readiness, c.gate.teamCode ?? null).length;
   const again = rows.filter((r) => r.declaredStatus === "needs_reconfirming").length;
   if (!none && !again) return [];
   return [card("S7", "S7", `S7:${none}/${again}`, [
