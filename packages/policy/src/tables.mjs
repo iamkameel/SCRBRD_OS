@@ -71,6 +71,20 @@ const viaMatch = (table) => ({
   team:   `(match_team(${table}.match_id))`,
 });
 /**
+ * A fixture's school and team for the SIDE a row is about, as the SECURITY
+ * DEFINER helpers db/191 adds answer them: the home side when the row's
+ * school is the host, the away side when it is the visiting tenant, and
+ * nothing (so app_can() refuses) for any other school. The row's school_id
+ * says which side it is on; the trigger on the table holds it to the boy's
+ * own school and to one of the fixture's two (db/191). A fixture between two
+ * sides of ONE school anchors at the home side, as before.
+ * @param {string} table
+ */
+const viaSide = (table) => ({
+  school: `(match_side_school(${table}.match_id, ${table}.school_id))`,
+  team:   `(match_side_team(${table}.match_id, ${table}.school_id))`,
+});
+/**
  * A row about one boy, anchored as his injury row is: his school as the row
  * states it, his CURRENT side through the player row (under the caller's own
  * RLS, so the defence in depth above holds), and the boy himself. The
@@ -1101,10 +1115,19 @@ export const TABLES = {
     // see could neither read nor make his own statement about that Saturday.
     // The person anchor is what keeps the resolved anchor from reaching
     // anybody else's row.
+    //
+    // THE ANCHOR FOLLOWS THE BOY'S SIDE since db/191 (viaSide()). Anchored on
+    // the host alone, a visiting tenant's boy could not answer for a fixture
+    // his own side plays away, and his school's staff could not read it.
+    // Each school declares and reads for its own boys only: the row's school
+    // is the boy's, held by the trigger to one of the fixture's two schools,
+    // and it picks the side. The host never reads the visitors' answers, nor
+    // the visitors the host's. db/39 and db/65 keep emitting the host anchor
+    // they shipped (SIDED_SINCE_39 in generate-rls.mjs); db/191 carries these.
     read:  "availability.read",
     write: "availability.declare",
     anchors: {
-      ...viaMatch("match_availability"),
+      ...viaSide("match_availability"),
       person:  "player_id",
       fixture: "match_id",
     },
@@ -1114,14 +1137,16 @@ export const TABLES = {
   // Added after db/09 shipped: emitted into db/65 (TABLES_ADDED_SINCE_09).
   // Read exactly as the live answer is — the same capability and the same
   // four anchors, so a guardian reads his own child's earlier answers and
-  // nobody else's. Written by nobody directly: db/65 REVOKEs INSERT, UPDATE
+  // nobody else's.
+  // Its side follows the live row's (db/191): the history row keeps the
+  // school the live row had. Written by nobody directly: db/65 REVOKEs INSERT, UPDATE
   // and DELETE from the application, and the only writer is the trigger that
   // keeps the answer an update replaces. db/50's pad guard as everywhere.
   match_availability_history: {
     read:  "availability.read",
     write: "availability.declare",
     anchors: {
-      ...viaMatch("match_availability_history"),
+      ...viaSide("match_availability_history"),
       person:  "player_id",
       fixture: "match_id",
     },

@@ -1999,8 +1999,8 @@ export const READ_QUERIES = {
                   -- sets "now" beside "was" on one clock.
                   availability_fixture_words(m.starts_at, m.ground_id, m.format, m.overs) as fixture_words,
                   -- Its writer's and the staff's only (ANSWER_WORDS_SEEN).
-                  (case when ${ANSWER_WORDS_SEEN("a", "m.school_id", "m.team_code", "m.id")} then a.reason_kind end) as reason_kind,
-                  (case when ${ANSWER_WORDS_SEEN("a", "m.school_id", "m.team_code", "m.id")} then a.note end)        as note,
+                  (case when ${ANSWER_WORDS_SEEN("a", "match_side_school(m.id, p.school_id)", "match_side_team(m.id, p.school_id)", "m.id")} then a.reason_kind end) as reason_kind,
+                  (case when ${ANSWER_WORDS_SEEN("a", "match_side_school(m.id, p.school_id)", "match_side_team(m.id, p.school_id)", "m.id")} then a.note end)        as note,
                   a.declared_at,
                   -- Who said it. A selector reading "declared by the coach"
                   -- knows to check on a Friday; "declared by the player" they
@@ -2037,9 +2037,20 @@ export const READ_QUERIES = {
                                       where i.player_id = p.id and i.restricted)
                    end)                 as clinically_restricted
              from match m
+             -- The host's side, as ever, and (db/191) the visiting tenant's
+             -- own side, to a reader who holds availability.read at it for
+             -- that boy: its staff, the boy, his family. The host never
+             -- lists the visitors' boys here, nor the visitors the host's
+             -- (player is row-scoped as well, and each row's answer by its
+             -- own side's policy). A fixture between two sides of one
+             -- school lists the host's side, as before.
              join player p
-               on p.school_id = m.school_id
-              and p.team_code = m.team_code
+               on (p.school_id = m.school_id
+                   and p.team_code = m.team_code)
+               or (m.away_school_id is not null and m.away_school_id <> m.school_id
+                   and p.school_id = m.away_school_id
+                   and p.team_code = m.away_team_code
+                   and app_can('availability.read', m.away_school_id, m.away_team_code, p.id, m.id))
              left join match_availability a
                on a.match_id = m.id and a.player_id = p.id
              left join lateral availability_declarant(p.id, a.declared_by) d on true
@@ -2060,8 +2071,8 @@ export const READ_QUERIES = {
   availability_history: {
     text: `select h.player_id, p.full_name, h.status,
                   -- Its writer's and the staff's only, as the live answer's (ANSWER_WORDS_SEEN).
-                  (case when ${ANSWER_WORDS_SEEN("h", "match_school(h.match_id)", "match_team(h.match_id)", "h.match_id")} then h.reason_kind end) as reason_kind,
-                  (case when ${ANSWER_WORDS_SEEN("h", "match_school(h.match_id)", "match_team(h.match_id)", "h.match_id")} then h.note end)        as note,
+                  (case when ${ANSWER_WORDS_SEEN("h", "match_side_school(h.match_id, h.school_id)", "match_side_team(h.match_id, h.school_id)", "h.match_id")} then h.reason_kind end) as reason_kind,
+                  (case when ${ANSWER_WORDS_SEEN("h", "match_side_school(h.match_id, h.school_id)", "match_side_team(h.match_id, h.school_id)", "h.match_id")} then h.note end)        as note,
                   h.declared_at, d.name as declared_by_name, coalesce(d.is_self, false) as self_declared,
                   availability_fixture_words(h.fixture_starts_at, h.fixture_ground_id,
                                              h.fixture_format, h.fixture_overs) as fixture_words,
