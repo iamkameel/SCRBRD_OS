@@ -6,6 +6,7 @@ import { Icon } from "../ui/icons.jsx";
 import { didNotTravel } from "./delivery.js";
 import { placeWords } from "./field.js";
 import { boardFromInnings } from "./boardData.js";
+import { useSideName } from "./sideNames.js";
 import { WagonWheel } from "./panels.jsx";
 import { ALL_SHOTS_FLAT, SHOT_CATS } from "./shots.js";
 import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords } from "./extras.js";
@@ -82,6 +83,7 @@ export function ExitKey({ onExit, inBar = false, to = null }) {
  * polite live region (engine.jsx, `pad-moment`), not through this.
  */
 export function PadBoard({ inn, match, target, flash = null, onFlashDone }) {
+  const nameSide = useSideName();
   const props = boardFromInnings(inn, { target, overs: inn?.overs ?? match?.overs ?? 20 });
   if (!props) return null;
   return (
@@ -92,7 +94,8 @@ export function PadBoard({ inn, match, target, flash = null, onFlashDone }) {
           himself; the pad's Scorecard tab has it. Nothing else of the board is
           dropped, and no freshness row is passed either: the sync pill under
           the board says how many are still to send. */}
-      <Board {...props} lastWicket={undefined} compact/>
+      {/* The batting side by its full name (sideNames.js); the innings keeps its key. */}
+      <Board {...props} team={nameSide(props.team)} lastWicket={undefined} compact/>
       <BoardFlash event={flash} onDone={onFlashDone}/>
     </div>
   );
