@@ -59608,11 +59608,15 @@ $m130$;
   --   (body)      the three new functions are pinned definers closed to
   --               PUBLIC; the trigger function is a pinned definer
   --
-  -- Falsified twice, each on a fresh database with this section alone:
+  -- Falsified three times, each with this section alone and the break made
+  -- inside its transaction:
   --   availability_side_school() answering the host alone (the route's old
   --     match_school())                          → red at (away boy), 'wrong_school'
   --   db/39's and db/65's host anchors put back on the six policies
-  --                                              → red at (away boy) and (home)
+  --                                              → red at (away boy), 'not_permitted'
+  --   db/08's trigger body put back              → red at (third): the policy
+  --     still refuses the boy written at his own school (no side, no anchor),
+  --     but as 'not_permitted', not the route's 'wrong_school'
   DECLARE
     z    jsonb := _v191_stage();
     FX   uuid := (z->>'fx')::uuid;

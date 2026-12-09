@@ -363,8 +363,9 @@ try {
     ok("...Hilton's coach reads none of Westville's replaced answers", (await hist(coach)).length === 0);
 
     // A boy at neither school is still refused, with the same word.
-    const third = (await q(`insert into school (code, name, kind, province) values ('SMK3','Smoke Third College','school','KwaZulu-Natal') returning id`))[0].id;
-    const tb = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role) values ($1,'1XI','Smoke Third Boy',3,'batter') returning id`, [third]))[0].id;
+    const third = (await q(`insert into school (code, name, kind, province) values ('S' || to_char(clock_timestamp(), 'HH24MISSMS'),'Smoke Third College','school','KwaZulu-Natal') returning id`))[0].id;
+    const tb = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+                         values ($1,'1XI','Smoke Third Boy',3,'batter',(current_date - interval '15 years')::date) returning id`, [third]))[0].id;
     for (const [who, token] of [["Hilton's coach", coach], ["Westville's coach", coachWes]]) {
       const r = await declare(MA, token, { playerId: tb, status: "available" });
       ok(`a third school's boy is refused for ${who}: wrong_school`, r.status === 422 && r.body?.error === "wrong_school");

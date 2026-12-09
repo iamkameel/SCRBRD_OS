@@ -124,9 +124,11 @@ BEGIN
     IF p.policyname IS NULL THEN
       RAISE EXCEPTION 'db/191: policy %_% is missing; paste db/39 and db/65 first', p.tbl, p.kind;
     END IF;
-    IF NOT (p.body LIKE '%match_school(' || p.tbl || '.match_id)%' AND p.body LIKE '%match_team(' || p.tbl || '.match_id)%')
-       AND NOT (p.body LIKE '%match_side_school(' || p.tbl || '.match_id, ' || p.tbl || '.school_id)%'
-                AND p.body LIKE '%match_side_team(' || p.tbl || '.match_id, ' || p.tbl || '.school_id)%') THEN
+    -- As pg_policies deparses them: the table's own columns, unqualified.
+    IF NOT (p.body LIKE '%match_school(match_id)%' AND p.body LIKE '%match_team(match_id)%'
+            AND p.body NOT LIKE '%match_side_%')
+       AND NOT (p.body LIKE '%match_side_school(match_id, school_id)%' AND p.body LIKE '%match_side_team(match_id, school_id)%'
+                AND p.body NOT LIKE '%match_school(%' AND p.body NOT LIKE '%match_team(%') THEN
       RAISE EXCEPTION 'db/191: policy % reads neither the host anchor db/39 and db/65 gave it nor this file''s; read what changed it before pasting', p.policyname;
     END IF;
   END LOOP;
@@ -286,17 +288,22 @@ BEGIN
       RAISE EXCEPTION 'db/191: PUBLIC may execute %', f;
     END IF;
   END LOOP;
+  -- The six permissive policies (db/50's restrictive pad guard beside them is untouched).
   FOR p IN SELECT x.policyname, coalesce(x.qual, '') || ' ' || coalesce(x.with_check, '') AS body
              FROM pg_policies x
-            WHERE x.schemaname = 'public' AND x.tablename IN ('match_availability', 'match_availability_history') LOOP
-    IF p.body NOT LIKE '%match_side_school(%' OR p.body NOT LIKE '%match_side_team(%'
+            WHERE x.schemaname = 'public' AND x.tablename IN ('match_availability', 'match_availability_history')
+              AND x.permissive = 'PERMISSIVE' LOOP
+    IF p.policyname NOT IN ('match_availability_read', 'match_availability_insert', 'match_availability_update',
+                            'match_availability_history_read', 'match_availability_history_insert',
+                            'match_availability_history_update')
+       OR p.body NOT LIKE '%match_side_school(match_id, school_id)%' OR p.body NOT LIKE '%match_side_team(match_id, school_id)%'
        OR p.body LIKE '%match_school(%' OR p.body LIKE '%match_team(%' OR p.body LIKE '%FROM match %' THEN
       RAISE EXCEPTION 'db/191: policy % does not anchor at the row''s side alone', p.policyname;
     END IF;
   END LOOP;
-  IF (SELECT count(*) FROM pg_policies x WHERE x.schemaname = 'public'
+  IF (SELECT count(*) FROM pg_policies x WHERE x.schemaname = 'public' AND x.permissive = 'PERMISSIVE'
          AND x.tablename IN ('match_availability', 'match_availability_history')) <> 6 THEN
-    RAISE EXCEPTION 'db/191: the two tables carry other than their six policies';
+    RAISE EXCEPTION 'db/191: the two tables carry other than their six permissive policies';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'match_availability'::regclass
                     AND t.tgname = 'availability_belongs' AND t.tgenabled <> 'D') THEN
