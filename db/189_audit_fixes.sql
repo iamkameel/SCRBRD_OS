@@ -16,7 +16,12 @@
 --    in its dates, not expired, not suspended, the duty's own linked
 --    assignment where it has one) and no umpire duty of his at the match
 --    is suspended. These are db/182's match_umpire_is() tests, bar its
---    `not withdrawn` (K2's). A match whose fixed umpires all fail decides
+--    `not withdrawn` (K2's). Withdrawing a linked duty revokes the
+--    assignment that is its own (db/34's trigger); that revocation is the
+--    withdrawal and, as K2 decided, moves nothing: the linked assignment of
+--    a withdrawn duty still counts while its dates and no suspension say
+--    otherwise. Revoked while the duty stands, it has ended, and counts
+--    for nothing. A match whose fixed umpires all fail decides
 --    nothing until the platform reassigns it (check_book_umpire_reassign(),
 --    db/183); its approver does not take it over, because the match is
 --    still one with an umpire (check_book_umpired(), unchanged).
@@ -59,7 +64,7 @@ DECLARE
   h   text;
   -- each function: the md5 of the body it replaces, and of its own
   want CONSTANT jsonb := '{
-    "check_book_umpire_is(uuid,uuid)":                     ["1711319740253331a3472891f256bd8b", "ebae6205823180150dca1cd198d025ad"],
+    "check_book_umpire_is(uuid,uuid)":                     ["1711319740253331a3472891f256bd8b", "0d93ff9a5f2bfe09d9d620b038a6f731"],
     "ball_event_payload_seen(uuid,text,text,uuid,jsonb)":  ["f9912547de386ca93e02ecf69a3cb531", "11a0be3c94f6bec013279b5b898fb7f9"]
   }';
 BEGIN
@@ -96,13 +101,16 @@ CREATE OR REPLACE FUNCTION check_book_umpire_is(p_match uuid, p_user uuid) RETUR
            -- only while his official assignment reaching the fixture is
            -- live and not suspended, and no umpire duty of his here is
            -- suspended: match_umpire_is()'s tests bar `not withdrawn`.
+           -- Withdrawing a linked duty revokes its own assignment (db/34);
+           -- that revocation is the withdrawal's, and moves nothing either.
            AND EXISTS (
              SELECT 1
                FROM match m
                JOIN match_official o ON o.match_id = m.id AND o.duty = 'umpire' AND o.person_id = p_user
               WHERE m.id = p_match
                 AND EXISTS (SELECT 1 FROM role_assignment a
-                             WHERE a.person_id = p_user AND a.role = 'official' AND a.active
+                             WHERE a.person_id = p_user AND a.role = 'official'
+                               AND (a.active OR (o.withdrawn AND a.id = o.assignment_id))
                                AND (a.valid_from IS NULL OR a.valid_from <= sa_today())
                                AND (a.valid_until IS NULL OR a.valid_until > sa_today())
                                AND (a.expires_at IS NULL OR a.expires_at > now())
