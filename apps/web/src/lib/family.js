@@ -161,7 +161,8 @@ export function fixturesOf(matches, child, now) {
 
 // How a batter was out, and his line in a match, are the reader's-voice module's (redesign slice 18,
 // lib/figureWords.js matchLine); the method word is re-exported here for the screens that took it from here.
-export { howOutWord } from "./figureWords.js";
+import { howOutWord } from "./figureWords.js";
+export { howOutWord };
 
 /** The child the family app opens on: the one remembered on this device, else the nearest fixture's, else the first. */
 export function chooseChild(children, matches, remembered, now) {

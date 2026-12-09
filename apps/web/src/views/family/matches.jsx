@@ -94,7 +94,7 @@ function AnsweredRow({ m, child, role, onOpen, last = false }) {
 function LiveRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
   // His line in the reader's voice (redesign slice 18, lib/figureWords.js): "You made …" to him, "He made …" to his parent.
-  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", moved: fold.moved, clock: clockWords });
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
   return <Row m={m} child={child} last={last} testid={`live-row-${m.id}`} onOpen={onOpen} fold={fold}
     line={line} lineTestid={`live-line-${m.id}`}/>;
 }
@@ -102,7 +102,7 @@ function LiveRow({ m, child, onOpen, self, last = false }) {
 /** A played row: the result and HIS line, folded from that match's log. */
 function PlayedRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
-  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", moved: fold.moved, clock: clockWords });
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
   return <Row m={m} child={child} last={last} testid={`played-row-${m.id}`} onOpen={onOpen} fold={fold} resultSaid={resultText(m, fold.result, { innings: fold.innings })}
     line={line} lineTestid={`played-line-${m.id}`}/>;
 }

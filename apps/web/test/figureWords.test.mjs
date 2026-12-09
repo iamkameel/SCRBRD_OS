@@ -99,8 +99,8 @@ ok("a scorebook strike rate has no denominator: 'balls not recorded', held", rat
   ok("...and names nobody else", !/Bekker|Pillay|X/.test(matchLine([inn1, inn2], "p-r", { voice: "family" }) ?? ""));
   ok("a boy who neither batted nor bowled has no line; no boy, no line",
     matchLine([inn1, inn2], "p-z", { voice: "family" }) === null && matchLine([inn1], null, { voice: "family" }) === null);
-  const moved = matchLine([inn1, inn2], "p-r", { voice: "family", moved: [null, 1000], clock: () => "18:42" });
-  ok("corrected is said once, beside the innings line that moved (C14)", moved === "He made 17 off 12, run out · He took 2 for 21 in 4 overs (corrected 18:42)", moved);
+  const fixedLine = matchLine([inn1, inn2], "p-r", { voice: "family", movedAt: [null, 1000], clock: () => "18:42" });
+  ok("corrected is said once, beside the innings line that moved (C14)", fixedLine === "He made 17 off 12, run out · He took 2 for 21 in 4 overs (corrected 18:42)", fixedLine);
   const prov = matchLine([inn1], "p-r", { voice: "self", provisional: true });
   ok("provisional is said beside the figure from a result not yet official (Q2)", prov === "You made 17 off 12, run out · provisional", prov);
   const live = { complete: false, striker: "p-r", batsmen: [{ id: "p-r", runs: 0, balls: 0, status: "batting" }], bowlers: [] };

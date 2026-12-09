@@ -151,21 +151,21 @@ export function forReader(lines, reader) {
  * neither batted nor bowled. Words about him only: the dismissal is a method,
  * never a name, and the line passes forReader() for the screen it is on.
  *
- *   `moved`        per innings (the fold's order), when a correction last moved it, or null:
+ *   `movedAt`      per innings (the fold's order), when a correction last moved it, or null:
  *                  "(corrected 18:42)" beside the line from that innings, once (C14)
  *   `provisional`  the result is not yet official: "provisional" beside it, once (Q2)
  *   `clock`        how a correction's time is said (lib/corrections.js clockWords)
  *
  * @param {any[] | null | undefined} innings  deriveMatch()'s
  * @param {string | null | undefined} playerId
- * @param {{voice: Voice, name?: string | null, moved?: (number | null)[] | null, provisional?: boolean,
+ * @param {{voice: Voice, name?: string | null, movedAt?: (number | null)[] | null, provisional?: boolean,
  *          clock?: (ms: number) => string}} o
  */
-export function matchLine(innings, playerId, { voice, name = null, moved = null, provisional = false, clock = String }) {
+export function matchLine(innings, playerId, { voice, name = null, movedAt = null, provisional = false, clock = String }) {
   if (!playerId) return null;
   /** @type {{text: string, about: string[]}[]} */
   const parts = [];
-  const mark = (/** @type {number} */ i) => (moved?.[i] != null ? ` (corrected ${clock(/** @type {number} */ (moved[i]))})` : "");
+  const mark = (/** @type {number} */ i) => (movedAt?.[i] != null ? ` (corrected ${clock(/** @type {number} */ (movedAt[i]))})` : "");
   (innings ?? []).forEach((inn, i) => {
     const b = inn?.batsmen?.find((/** @type {any} */ x) => x.id === playerId);
     // At the crease in an innings still being played counts, at 0 off 0 too: he is in.

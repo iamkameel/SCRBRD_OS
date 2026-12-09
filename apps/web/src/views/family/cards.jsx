@@ -79,10 +79,10 @@ export function NextFixtureCard({ child, matches, role, self = false, onOpen, on
  * His line while his side is live (§2.2), in the reader's voice (redesign slice 18, lib/figureWords.js): "You
  * made 34 off 40, not out" at the crease, or what he made once out; never another child's. Null with nothing of
  * his yet.
- * @param {{innings: any[], moved?: (number | null)[]}} fold  @param {any} child  @param {boolean} self
+ * @param {{innings: any[], movedAt?: (number | null)[]}} fold  @param {any} child  @param {boolean} self
  */
 function liveLineOf(fold, child, self) {
-  return matchLine(fold.innings, child.id, { voice: self ? "self" : "family", moved: fold.moved, clock: clockWords });
+  return matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
 }
 
 /**
@@ -117,7 +117,7 @@ export function LastMatchCard({ child, matches, onOpen, now, self = false, weigh
   // Q2 (slice 18): a figure from a result not yet official says "provisional" beside it. The server's answer.
   const official = useOfficialState(last);
   if (!last) return null;
-  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", moved: fold.moved,
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt,
     provisional: official === "provisional", clock: clockWords });
   const result = resultText(last, fold.result, { innings: fold.innings });
   const end = endOf(last, child);
