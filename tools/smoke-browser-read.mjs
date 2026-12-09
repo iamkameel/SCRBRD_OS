@@ -3882,6 +3882,58 @@ try {
     await C.ctx.close();
   }
 
+  // ── Slice 18: figures in the reader's voice (docs/redesign/DESIGN_DIRECTION_SLICES.md §3) ──
+  //
+  // To his parent "He made 12 off 15, bowled", to him "You made 12 off 15, bowled", from the one match's log; a
+  // rate only from thirty balls, and under them the count and "a guide, not a figure"; names spelled. A complete
+  // match of the school's, today, with R Pillay at two in the order (the standard card: 12 off 15, bowled).
+  // Written last: it adds a complete match to the school.
+  group("Figures in the reader's voice: to his parent and to him, the count behind each, no rate under thirty balls (slice 18)");
+  {
+    const owner = new pg.Pool({ connectionString: ownerUrl() });
+    try {
+      const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
+      const players = ["aaaaaaaa-0000-0000-0000-000000000001", PILLAY, ...["02", "03", "04", "11"].map((n) => `aaaaaaaa-0000-0000-0000-0000000000${n}`)];
+      const scorer = (await owner.query(`select id from app_user where email = 'scorer@example.invalid'`)).rows[0].id;
+      const M = await writeBookInnings(owner, { school: "11111111-1111-1111-1111-111111111111", daysAgo: 0, scorerUserId: scorer,
+                                                card: bookCard(players), ours: "Hilton 1XI", opponent: "Reader Voice XI" });
+      const said = async (page, id) => (await page.locator(`[data-testid="${id}"]`).first().innerText({ timeout: 6000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+      // The floor, read off the screen's own count: under thirty balls the count and the words, from thirty a figure to two places.
+      const floorHeld = (label, text, balls) => (balls < 30
+        ? text === `${label} ${balls} ball${balls === 1 ? "" : "s"}: a guide, not a figure` || (balls === 0 && text === `${label} 0 balls`)
+        : new RegExp(`^${label} \\d+\\.\\d{2}( \\(|$)`).test(text));
+      const SEASON = /^He has made \d+ runs? in \d+ innings · average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
+
+      const G = await open();
+      ok("the guardian signs in", await signIn(G.page, /parent@example\.invalid/));
+      await afterReads(G.page, 1500);
+      const last = await said(G.page, "last-match-line");
+      ok("her Home: his last match in her voice, 'He made 12 off 15, bowled', no other name, and provisional said once, by the card, not the line", last === "He made 12 off 15, bowled", last);
+      const season = await said(G.page, "season-line");
+      ok("...his season in her voice, 'He has made … · average', with what it rests on or the floor's words", SEASON.test(season), season);
+      ok("her Matches open", await nav(G.page, /^Matches$/));
+      ok("...the played row in her voice", (await said(G.page, `played-line-${M}`)) === "He made 12 off 15, bowled", await said(G.page, `played-line-${M}`));
+      ok("no scoping refusals or console errors for the guardian", G.refusals.length === 0 && G.errors.length === 0, [...G.refusals, ...G.errors].join(" | "));
+      await G.ctx.close();
+
+      const P = await open();
+      ok("the pupil signs in", await signIn(P.page, /pillay@example\.invalid/));
+      await afterReads(P.page, 1500);
+      const mine = await said(P.page, "last-match-line");
+      ok("his Home: his last match in his own voice, 'You made 12 off 15, bowled'", mine === "You made 12 off 15, bowled", mine);
+      ok("his Matches open", await nav(P.page, /^Matches$/));
+      ok("...the played row in his voice", (await said(P.page, `played-line-${M}`)) === "You made 12 off 15, bowled", await said(P.page, `played-line-${M}`));
+      ok("his Passport opens", await nav(P.page, /^Passport$/));
+      const basis = await said(P.page, "passport-basis");
+      const faced = Number(basis.match(/(\d+) balls? faced/)?.[1] ?? NaN), bowled = Number(basis.match(/(\d+) balls? bowled/)?.[1] ?? NaN);
+      const sr = await said(P.page, "passport-sr"), econ = await said(P.page, "passport-econ");
+      ok(`the passport's strike rate holds the floor on his ${faced} balls faced`, Number.isFinite(faced) && floorHeld("Strike rate", sr, faced), `${sr} | ${basis}`);
+      ok(`...and the economy on his ${bowled} bowled`, Number.isFinite(bowled) && floorHeld("Economy", econ, bowled), `${econ} | ${basis}`);
+      ok("no scoping refusals or console errors for the pupil", P.refusals.length === 0 && P.errors.length === 0, [...P.refusals, ...P.errors].join(" | "));
+      await P.ctx.close();
+    } finally { await owner.end().catch(() => {}); }
+  }
+
 } catch (e) {
   ok(`the browser read walk threw: ${e.message?.slice(0, 160)}`, false);
 } finally {

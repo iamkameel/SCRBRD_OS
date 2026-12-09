@@ -35,6 +35,8 @@ const SUITES = [
   ["analytics","apps/web/test/analytics.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
   ["human-dates","apps/web/test/human-dates.test.mjs"],
+  // Figures in the reader's voice (redesign slice 18): lib/figureWords.js.
+  ["figure-words","apps/web/test/figureWords.test.mjs"],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
   ["dob",      "packages/policy/test/date-of-birth.test.mjs"],

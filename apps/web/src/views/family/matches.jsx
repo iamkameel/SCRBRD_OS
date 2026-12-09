@@ -16,7 +16,9 @@ import { useLive } from "../../lib/live.js";
 import { ReadState } from "../../ui/primitives.jsx";
 import { readState } from "../../lib/readState.js";
 import { resultText } from "../../lib/matchCentre.js";
-import { fixturesOf, lineFor, opponentOf, endOf, takeFixtureDoor } from "../../lib/family.js";
+import { fixturesOf, opponentOf, endOf, takeFixtureDoor } from "../../lib/family.js";
+import { matchLine } from "../../lib/figureWords.js";
+import { clockWords } from "../../lib/corrections.js";
 import { MatchView } from "../matchcentre/MatchView.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { MatchCard } from "../../ui/matchCard.jsx";
@@ -91,17 +93,22 @@ function AnsweredRow({ m, child, role, onOpen, last = false }) {
  */
 function LiveRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
-  const line = lineFor(fold.innings, child.id);
+  // His line in the reader's voice (redesign slice 18, lib/figureWords.js): "You made …" to him, "He made …" to his parent.
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
   return <Row m={m} child={child} last={last} testid={`live-row-${m.id}`} onOpen={onOpen} fold={fold}
-    line={line ? (self ? `You: ${line}` : line) : null} lineTestid={`live-line-${m.id}`}/>;
+    line={line} lineTestid={`live-line-${m.id}`}/>;
 }
 
-/** A played row: the result and HIS line, folded from that match's log. */
+/**
+ * A played row: the result and HIS line, folded from that match's log.
+ * No "provisional" on the line yet (Kameel, 9 Dec: "Later, in the list read"): a later change adds the result's
+ * official state to the matches / match-cards read, and the row then passes it to matchLine({ provisional }).
+ */
 function PlayedRow({ m, child, onOpen, self, last = false }) {
   const fold = useFold(m);
-  const line = lineFor(fold.innings, child.id);
+  const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
   return <Row m={m} child={child} last={last} testid={`played-row-${m.id}`} onOpen={onOpen} fold={fold} resultSaid={resultText(m, fold.result, { innings: fold.innings })}
-    line={line ? (self ? `You: ${line}` : line) : null} lineTestid={`played-line-${m.id}`}/>;
+    line={line} lineTestid={`played-line-${m.id}`}/>;
 }
 
 /**

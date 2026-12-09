@@ -471,7 +471,7 @@ try {
   ok("Matches opens", await go(s.page, "mymatches"));
   ok("...the fixture coming up, his answer on its row", /Doubtful/.test(await inner(s.page, `fixture-chip-${NEXT}`)));
   ok("...the played match, with his line in words and no other name in it",
-     /You: 34 off 40, caught$/.test((await inner(s.page, `played-line-${PLAYED}`)).trim()), await inner(s.page, `played-line-${PLAYED}`));
+     /^You made 34 off 40, caught$/.test((await inner(s.page, `played-line-${PLAYED}`)).trim()), await inner(s.page, `played-line-${PLAYED}`));
   await tid(s.page, `played-row-${PLAYED}`).click({ timeout: 4000 }).catch(() => {});
   await s.page.waitForTimeout(2000);
   await tid(s.page, "mc-tab-scorecard").click({ timeout: 4000 }).catch(() => {});

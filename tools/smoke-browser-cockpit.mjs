@@ -951,18 +951,19 @@ try {
     ok("...the walk's match by hand: Hilton 24/0 (2 ov), Westville 9/1 (2 ov), Hilton won by 15 runs",
        fin0.ours === "24/0 (2 ov)" && fin0.theirs === "9/1 (2 ov)" && /won by 15 runs$/.test(fin0.result), JSON.stringify(fin0));
     ok("...the seed's 0004: 172/2 off 16 overs, as the result read files it", lines[2]?.ours === "" && lines[2]?.theirs === "172/2 (16 ov)", JSON.stringify(lines[2]));
-    ok("our boys' runs, as the scorecard has them: Whitfield 16 (6 balls), Bekker 8 (6 balls)",
-       await figure(rc.page, "bat", WHITFIELD) === "16 (6 balls)" && await figure(rc.page, "bat", BEKKER) === "8 (6 balls)",
+    // Slice 18: the coach's card in his voice, "16 off 6"; the overs bare in brackets, "1 for 8 (1)".
+    ok("our boys' runs, as the scorecard has them: Whitfield 16 off 6, Bekker 8 off 6",
+       await figure(rc.page, "bat", WHITFIELD) === "16 off 6" && await figure(rc.page, "bat", BEKKER) === "8 off 6",
        `${await figure(rc.page, "bat", WHITFIELD)} | ${await figure(rc.page, "bat", BEKKER)}`);
-    ok("our wickets: Naidoo 1 for 8 (1 ov); Seven, wicketless, not listed",
-       await figure(rc.page, "bowl", NAIDOO) === "1 for 8 (1 ov)" && await rc.page.locator(`[data-testid="recent-bowl-${SEVEN}"]`).count() === 0, await figure(rc.page, "bowl", NAIDOO));
+    ok("our wickets: Naidoo 1 for 8 (1); Seven, wicketless, not listed",
+       await figure(rc.page, "bowl", NAIDOO) === "1 for 8 (1)" && await rc.page.locator(`[data-testid="recent-bowl-${SEVEN}"]`).count() === 0, await figure(rc.page, "bowl", NAIDOO));
     const otherSide = ["Opp Alpha", "Opp Bravo", "Opp Charlie"].filter((n) => recentText.includes(n));
     ok("no boy of the other school is named, summed or ranked (D8)", otherSide.length === 0, otherSide.join());
     const insBat = (await inner(rc.page, "recent-insight-bat")).trim(), insBowl = (await inner(rc.page, "recent-insight-bowl")).trim();
     ok("insight: the top scorer, plainly counted, the rate held under thirty balls",
        insBat === `Top scorer over the last 3 matches: ${names.whitfield}, 16 runs from 6 balls. No strike rate: 6 balls is fewer than the 30 a rate needs.`, insBat);
     ok("insight: the most wickets, the economy held under thirty balls",
-       insBowl === `Most wickets over the last 3 matches: ${names.naidoo}, 1 for 8 (1 ov). No economy rate: 6 balls is fewer than the 30 a rate needs.`, insBowl);
+       insBowl === `Most wickets over the last 3 matches: ${names.naidoo}, 1 for 8 (1). No economy rate: 6 balls is fewer than the 30 a rate needs.`, insBowl);
     const src = (await inner(rc.page, "recent-source")).trim();
     ok("the source line names the reads, the denominator (1 of 3 scorecards) and 'as at' the read", /^From each match's result and scorecard; our boys only, from 1 of 3 scorecards · as at \d{2}:\d{2}$/.test(src), src);
     const lk = leaks(recentText);
@@ -1009,8 +1010,8 @@ try {
     const after = (await shown(ra.page)).find((l) => l.id === FIN);
     ok("after the correction the card reads the corrected result and total", after?.result === fin1.result && after?.ours === fin1.ours && after?.theirs === fin1.theirs, JSON.stringify({ after, fin1 }));
     ok("...says the match was corrected", after?.corrected === true);
-    ok("...and Whitfield's runs move with the scorecard: 12 (6 balls), Bekker 6 (5 balls)",
-       await figure(ra.page, "bat", WHITFIELD) === "12 (6 balls)" && await figure(ra.page, "bat", BEKKER) === "6 (5 balls)",
+    ok("...and Whitfield's runs move with the scorecard: 12 off 6, Bekker 6 off 5",
+       await figure(ra.page, "bat", WHITFIELD) === "12 off 6" && await figure(ra.page, "bat", BEKKER) === "6 off 5",
        `${await figure(ra.page, "bat", WHITFIELD)} | ${await figure(ra.page, "bat", BEKKER)}`);
     ok("...and the insight with them", (await inner(ra.page, "recent-insight-bat")).includes(`${names.whitfield}, 12 runs from 6 balls.`), await inner(ra.page, "recent-insight-bat"));
     await ra.ctx.close();
