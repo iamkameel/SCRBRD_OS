@@ -551,8 +551,8 @@ group("An answer's reason and note are its writer's and the staff's (Kameel, 25 
     `(${row}.declared_by = app_user_id() or app_can('availability.read', ${school}, ${team}, null::uuid, ${fixture}))`;
   const a = flat(READ_QUERIES.availability.text), h = flat(READ_QUERIES.availability_history.text), r = flat(READ_QUERIES.readiness.text);
   const live = seen("a", "m.school_id", "m.team_code", "m.id"), old = seen("h", "match_side_school(h.match_id, h.school_id)", "match_side_team(h.match_id, h.school_id)", "h.match_id");
-  // db/191: the availability read lists the boy's own side, home or away, so its staff test is asked at his side.
-  const side = seen("a", "match_side_school(m.id, p.school_id)", "match_side_team(m.id, p.school_id)", "m.id");
+  // db/191: the availability read lists the boy's own side, home or away, so its staff test is asked at the row's side.
+  const side = seen("a", "match_side_school(m.id, a.school_id)", "match_side_team(m.id, a.school_id)", "m.id");
   ok("availability: the reason and the note only to their writer and a staff reader of the boy's side",
      a.includes(`(case when ${side} then a.reason_kind end) as reason_kind`) && a.includes(`(case when ${side} then a.note end) as note`));
   ok("availability_history: the same, for the answers replaced, at the row's side",

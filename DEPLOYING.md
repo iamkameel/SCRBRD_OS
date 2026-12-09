@@ -3779,8 +3779,12 @@ for its own boys only; SCRBRD-136-137_away_visibility.md §4).
   `availability_player_belongs()` (also refuses a school that is not one of
   the fixture's two; md5-guarded) and the six policies, anchored at the
   side the row's school is (generated from `tables.mjs`; db/39 and db/65 keep
-  emitting what they shipped, `SIDED_SINCE_39`). No table, column or row
-  moves: every stored answer is a host boy's and reads as before.
+  emitting what they shipped, `SIDED_SINCE_39`); and `availability_ask_again()`
+  (db/133; md5-guarded): a moved fixture's "please answer again" notice is
+  written at the side the answer is on and names the other side as that side
+  sees it (for a visiting boy it was written at the host, where his family and
+  coach could not read it). No table, column or row moves: every stored
+  answer is a host boy's and reads as before.
 - **Who reads what.** The visiting boy, his family and his school's staff
   (availability.read/.declare at the away side) declare and read the away
   side's answers; the host never reads them, nor the visitors the host's. A
@@ -3793,13 +3797,14 @@ for its own boys only; SCRBRD-136-137_away_visibility.md §4).
   says availability shows for the home side only (its readiness read is
   unchanged).
 
-Its proof is db/99 §167 (the away boy, his mother, each school's coach, a
-coach of another away side, a third school's boy, a fixture with no away
-school), falsified twice, and `tools/smoke-availability.mjs`'s away group.
+Its proof is db/99 §167 (the away boy, his mother, each school's coach and
+director, a coach of another away side, a moved fixture's notices, a third
+school's boy and his mother, two sides of one school, a fixture with no away
+school), falsified four times, and `tools/smoke-availability.mjs`'s away group.
 
 To paste:
 
-- **After db/65 and db/39** (the guard refuses without them). It does not
+- **After db/133, db/65 and db/39** (the guard refuses without them). It does not
   depend on db/188 to db/190.
 - **As the schema owner, as one run** (the SQL Editor's single run, or
   `psql -1 -v ON_ERROR_STOP=1 -f`). It takes the two tables' locks for a
@@ -3811,7 +3816,7 @@ To paste:
   ahead of it would fail every availability answer. The API's start-up check
   refuses to run ahead of it: `services/api/expected-migrations.json` lists 191.
 
-Not pasted yet.
+Not pasted yet. Hash: `sha256 312c25a4…`.
 <!-- ── end db/191 ── -->
 
 ### 5 · Cloud Run, the first time

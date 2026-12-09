@@ -58,6 +58,10 @@
 --   ~ availability_player_belongs() (db/08)   also refuses a school_id that
 --       is not one of the fixture's two. Its sentence and errcode are
 --       db/08's; it now pins its search_path. md5-guarded.
+--   ~ availability_ask_again() (db/133)   a moved fixture's "please answer
+--       again" notice is written at the side the answer is on and names the
+--       other side as that side sees it; for a visiting boy it was written at
+--       the host, where his family and coach could not read it. md5-guarded.
 --   ~ the three policies on match_availability and the three on
 --       match_availability_history   re-created with the side's anchor
 --       (§3). The read, insert and update tests are otherwise word for word.
@@ -76,14 +80,15 @@
 -- availability_player_belongs() keeps its owner and grants (CREATE OR
 -- REPLACE).
 --
--- TO PASTE: after db/65 and db/39 (the guard refuses without them), as the
+-- TO PASTE: after db/133, db/65 and db/39 (the guard refuses without them), as the
 -- schema owner (the file refuses any other role), as one run (the SQL
 -- Editor's single run, or psql -1 -v ON_ERROR_STOP=1 -f). It takes the two
 -- tables' locks for a moment to re-create their policies; a paste that waits
 -- longer than ten seconds stops with lock_timeout, changes nothing, and is
 -- simply run again. Safe at any time, match day included. Safe to paste
--- twice: the trigger's body is checked by the md5 of its source, whitespace
--- folded, and must be db/08's or this file's own; each policy must read the
+-- twice: each trigger function's body is checked by the md5 of its source,
+-- whitespace folded, and must be the one it replaces (db/08's, db/133's) or
+-- this file's own; each policy must read the
 -- host anchor db/39 and db/65 gave it, or this file's own. Anything else
 -- stops the paste and names it. SCHEMA FIRST: the API of the same PR writes
 -- school_id through availability_side_school(), which the old schema does
@@ -97,23 +102,29 @@ DO $guard$
 DECLARE
   h text;
   p record;
-  -- availability_player_belongs(): db/08's body, and this file's own.
-  want CONSTANT text[] := ARRAY['e5ccae741f8a546353198c63d7e01cd0', '99c8844c1a3c4e95113859862b8330b0'];
+  f   text;
+  -- each function: the md5 of the body it replaces, and of its own
+  want CONSTANT jsonb := '{
+    "availability_player_belongs()": ["e5ccae741f8a546353198c63d7e01cd0", "99c8844c1a3c4e95113859862b8330b0"],
+    "availability_ask_again()":      ["5ce73544ba0a617e3816bf916a92007d", "cea781863bc5ac6b57b25dc6d2712ca5"]
+  }';
 BEGIN
   IF to_regclass('match_availability') IS NULL OR to_regclass('match_availability_history') IS NULL
      OR to_regprocedure('availability_player_belongs()') IS NULL
+     OR to_regprocedure('availability_ask_again()') IS NULL OR to_regprocedure('fixture_side_label(uuid,text)') IS NULL
      OR to_regprocedure('match_school(uuid)') IS NULL OR to_regprocedure('match_team(uuid)') IS NULL
      OR to_regprocedure('app_can(text,uuid,text,uuid,uuid)') IS NULL THEN
-    RAISE EXCEPTION 'db/191 needs db/65 (the answers replaced), db/39 (the fixture anchors) and db/08: paste them first';
+    RAISE EXCEPTION 'db/191 needs db/133 (a fixture''s status), db/65 (the answers replaced), db/39 (the fixture anchors) and db/08: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'match_availability'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/191: run this as the schema owner (current_user is %), not as the application', current_user;
   END IF;
-  SELECT md5(regexp_replace(btrim(f.prosrc), '\s+', ' ', 'g')) INTO h
-    FROM pg_proc f WHERE f.oid = 'availability_player_belongs()'::regprocedure;
-  IF h IS NULL OR h <> ALL (want) THEN
-    RAISE EXCEPTION 'db/191: availability_player_belongs() is neither the body this file replaces nor its own (md5 of its folded source %); read what changed it before pasting', h;
-  END IF;
+  FOR f IN SELECT key FROM jsonb_each(want) LOOP
+    SELECT md5(regexp_replace(btrim(x.prosrc), '\s+', ' ', 'g')) INTO h FROM pg_proc x WHERE x.oid = to_regprocedure(f);
+    IF h IS NULL OR h NOT IN (want->f->>0, want->f->>1) THEN
+      RAISE EXCEPTION 'db/191: % is neither the body this file replaces nor its own (md5 of its folded source %); read what changed it before pasting', f, h;
+    END IF;
+  END LOOP;
   -- Each of the six policies reads the host anchor it shipped with (db/39,
   -- db/65), or the side's (this file's).
   FOR p IN SELECT t.tbl, k.kind, x.policyname, coalesce(x.qual, '') || ' ' || coalesce(x.with_check, '') AS body
@@ -208,6 +219,82 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
 
 
 -- ══════════════════════════════════════════════════════════════════
+--  2b · A moved fixture asks each side's families, at their own side
+-- ══════════════════════════════════════════════════════════════════
+-- db/133's availability_ask_again() (db/65's, with db/133's status branch),
+-- word for word but for the lines marked db/191. Its "please answer again"
+-- notice was written at the host's school and team and named the host's
+-- opponent: for a visiting boy's answer, his family and his coach, who hold
+-- availability.read at the away side only, could never read it, and it would
+-- have called his own school his opponent. Now each notice is written at the
+-- side the answer is on (match_side_school()/match_side_team() of the row's
+-- school) and names the other side as that side sees it: the fixture's
+-- opponent for the host's boys, as before; the host's own label
+-- (fixture_side_label(), db/08) for the visitors'. Recipients, title, kind,
+-- urgency and the capability are unchanged. The trigger itself is db/133's.
+CREATE OR REPLACE FUNCTION availability_ask_again() RETURNS trigger AS $$
+DECLARE
+  a        match_availability%ROWTYPE;
+  v_name   text;
+  v_now    text := availability_fixture_words(NEW.starts_at, NEW.ground_id, NEW.format, NEW.overs);
+  v_was    text;
+  r        uuid;
+  v_school uuid;  -- db/191: the side the answer is on
+  v_team   text;
+  v_versus text;
+BEGIN
+  -- db/133: postponed, called off, or back on (from either): the side is told.
+  IF NEW.status IS DISTINCT FROM OLD.status
+     AND (NEW.status IN ('postponed', 'abandoned') OR (OLD.status IN ('postponed', 'abandoned') AND NEW.status = 'scheduled')) THEN
+    PERFORM fixture_status_notices(NEW.id, OLD.status, NEW.status);
+  END IF;
+  IF NEW.status <> 'scheduled' OR NEW.starts_at <= now() THEN RETURN NULL; END IF;
+  FOR a IN SELECT * FROM match_availability WHERE match_id = NEW.id LOOP
+    CONTINUE WHEN NOT availability_fixture_moved(a, NEW);
+    -- db/191 {
+    -- The notice goes to the side the answer is on, where its readers hold
+    -- availability.read, and names the other side as that side sees it. An
+    -- answer at neither side now (its away side re-resolved) is nobody's.
+    v_school := match_side_school(NEW.id, a.school_id);
+    v_team   := match_side_team(NEW.id, a.school_id);
+    CONTINUE WHEN v_school IS NULL;
+    v_versus := CASE WHEN v_school = NEW.school_id THEN NEW.opponent
+                     ELSE coalesce(fixture_side_label(NEW.school_id, NEW.team_code), NEW.opponent) END;
+    -- db/191 }
+    SELECT full_name INTO v_name FROM player WHERE id = a.player_id;
+    v_was := availability_fixture_words(a.fixture_starts_at, a.fixture_ground_id, a.fixture_format, a.fixture_overs);
+    FOR r IN
+      SELECT a.declared_by WHERE a.declared_by IS NOT NULL
+      UNION
+      SELECT ra.person_id
+        FROM role_assignment ra
+        JOIN assignment_subject s ON s.assignment_id = ra.id
+       WHERE ra.role = 'guardian' AND ra.active
+         AND (ra.valid_from  IS NULL OR ra.valid_from  <= sa_today())
+         AND (ra.valid_until IS NULL OR ra.valid_until >  sa_today())
+         AND s.player_id = a.player_id AND s.verification_state = 'verified'
+         AND s.valid_from <= sa_today()
+         AND (s.valid_until IS NULL OR s.valid_until > sa_today())
+    LOOP
+      INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                                required_capability, is_public, subject_kind, subject_id,
+                                subject_person_id, recipient_id)
+      VALUES (v_school, v_team,                                            -- db/191
+              CASE WHEN v_team IS NULL THEN 'school' ELSE 'team' END,         -- db/191
+              -- SG-9 (db/57): a private notice to a pupil must be the system's own.
+              CASE WHEN person_is_pupil(r) THEN 'system' ELSE 'availability' END,
+              'medium',
+              'The fixture has changed: please answer again',
+              v_name || '''s fixture v ' || v_versus || ' is now ' || v_now || '. '
+                || 'The answer on record, ' || a.status || ', was for ' || v_was
+                || '. Until it is given again he counts as not answered.',
+              'availability.read', false, 'match', NEW.id, a.player_id, r);
+    END LOOP;
+  END LOOP;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- ══════════════════════════════════════════════════════════════════
 --  3 · The policies, at the side the row is on
 -- ══════════════════════════════════════════════════════════════════
 -- Exactly what services/api/rls/generate-rls.mjs's sidedPolicies() emits
@@ -279,7 +366,8 @@ DO $check$
 DECLARE f text; p record;
 BEGIN
   FOREACH f IN ARRAY ARRAY['match_side_school(uuid,uuid)', 'match_side_team(uuid,uuid)',
-                           'availability_side_school(uuid,uuid)', 'availability_player_belongs()'] LOOP
+                           'availability_side_school(uuid,uuid)', 'availability_player_belongs()',
+                           'availability_ask_again()'] LOOP
     IF NOT coalesce((SELECT x.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(x.proconfig, '{}'))
                        FROM pg_proc x WHERE x.oid = to_regprocedure(f)), false) THEN
       RAISE EXCEPTION 'db/191: % is missing, not a definer, or does not pin its search_path', f;

@@ -1999,8 +1999,8 @@ export const READ_QUERIES = {
                   -- sets "now" beside "was" on one clock.
                   availability_fixture_words(m.starts_at, m.ground_id, m.format, m.overs) as fixture_words,
                   -- Its writer's and the staff's only (ANSWER_WORDS_SEEN).
-                  (case when ${ANSWER_WORDS_SEEN("a", "match_side_school(m.id, p.school_id)", "match_side_team(m.id, p.school_id)", "m.id")} then a.reason_kind end) as reason_kind,
-                  (case when ${ANSWER_WORDS_SEEN("a", "match_side_school(m.id, p.school_id)", "match_side_team(m.id, p.school_id)", "m.id")} then a.note end)        as note,
+                  (case when ${ANSWER_WORDS_SEEN("a", "match_side_school(m.id, a.school_id)", "match_side_team(m.id, a.school_id)", "m.id")} then a.reason_kind end) as reason_kind,
+                  (case when ${ANSWER_WORDS_SEEN("a", "match_side_school(m.id, a.school_id)", "match_side_team(m.id, a.school_id)", "m.id")} then a.note end)        as note,
                   a.declared_at,
                   -- Who said it. A selector reading "declared by the coach"
                   -- knows to check on a Friday; "declared by the player" they
