@@ -23620,10 +23620,16 @@ BEGIN
     'titles',  (SELECT coalesce(jsonb_agg(DISTINCT regexp_replace(n.title, '[0-9]+', '#', 'g')), '[]')
                   FROM notification n WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL),
     'hits',    (SELECT coalesce(jsonb_agg(x ORDER BY x::text), '[]') FROM (
-                SELECT jsonb_build_object('kind', n.kind, 'title', n.title, 'word', h.word, 'notices', count(DISTINCT n.id)) AS x
-                  FROM notification n CROSS JOIN LATERAL _v189_notice_hits(n.id) h
+                SELECT jsonb_build_object('kind', n.kind, 'title', n.title, 'word', h.word, 'notices', sum(n.notices)) AS x
+                  -- One scan for each school's same words: the test reads
+                  -- only the school, the title and the body.
+                  FROM (SELECT (array_agg(z.id ORDER BY z.id))[1] AS id, z.kind, z.title, count(*) AS notices
+                          FROM notification z
+                         WHERE z.recipient_id IS NOT NULL AND z.subject_person_id IS NULL
+                         GROUP BY z.school_id, z.kind, z.title, z.body) n
+                  CROSS JOIN LATERAL _v189_notice_hits(n.id) h
                   JOIN player p ON p.id = h.player_id
-                 WHERE n.recipient_id IS NOT NULL AND n.subject_person_id IS NULL
+                 WHERE true
                    -- The boys the seed (and any walk run on this
                    -- database) wrote: real-shaped names. The boys this file
                    -- makes, inside its one transaction, are named for their
