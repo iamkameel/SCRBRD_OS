@@ -164,7 +164,7 @@ function TableOf({ rows, anyDrawn, label }) {
   const th = { padding: "8px 10px", fontFamily: T.type.body, fontSize: "12px", fontWeight: 600, color: T.content.secondary, textAlign: /** @type {const} */ ("right"), whiteSpace: /** @type {const} */ ("nowrap"), background: T.surface.raised };
   const td = { padding: "10px", fontFamily: T.type.mono, fontSize: "14px", color: T.content.primary, textAlign: /** @type {const} */ ("right"), fontVariantNumeric: "tabular-nums" };
   /** @param {any} r */
-  const valueOf = (r) => ({ P: r.played, W: r.won, L: r.lost, T: r.tied, D: r.drawn, NR: r.noResult, Pts: pointsText(r.points), NRR: nrrText(r.nrr) });
+  const valueOf = (r) => ({ "P": r.played, "W": r.won, "L": r.lost, "T": r.tied, "D": r.drawn, "NR": r.noResult, "Pts": pointsText(r.points), "NRR": nrrText(r.nrr) });
   /** @param {any} r */
   const sideCell = (r) => (
     <>
