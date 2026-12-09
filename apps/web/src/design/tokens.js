@@ -919,6 +919,16 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 .os-state:active::after{opacity:.09}
 .os-state[aria-selected="true"]::after,.os-state[data-selected="true"]::after{opacity:.08}
 
+/* A section whose body drew nothing draws no heading either (Squad's Lifts,
+   redesign slice 20): a heading over nothing would promise a block that is
+   not there. Important, as a section sets its own display inline. */
+.os-sec:has(> .os-sec-body:empty){display:none!important}
+/* Squad (redesign slice 20): one column on a phone, the boys then Lifts and
+   Colours; from 1024px the boys keep the wide column and the side's other
+   business sits beside them. DOM order stays the reading order. */
+.os-squad{display:grid;grid-template-columns:minmax(0,1fr);gap:${T.space.xl};align-items:start}
+@media (min-width:1024px){.os-squad{grid-template-columns:minmax(0,1fr) minmax(280px,380px)}}
+
 /* Bento: size communicates importance (§4). The span classes are the only
    sanctioned way to make a tile bigger, so "this matters more" stays a
    statement in the markup rather than a one-off grid-column in a style prop. */

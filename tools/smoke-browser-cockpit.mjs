@@ -807,7 +807,7 @@ try {
       ok("...no horizontal scroll", await sq.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       ok("...no page errors", sq.errors.length === 0, sq.errors.join(" | "));
       if (SHOTS) {
-        await tid(sq.page, `squad-card-${want[0]?.id}`).first().scrollIntoViewIfNeeded().catch(() => {});
+        await tid(sq.page, `squad-row-${want[0]?.id}`).first().scrollIntoViewIfNeeded().catch(() => {});
         await sq.page.screenshot({ path: `${SHOTS}/squad-${viewport.width}.png` });
         // The same chips on the coach's fixture and in the picker, at this width.
         await openMatch(sq.page, DAY); await coachTab(sq.page);
@@ -835,7 +835,7 @@ try {
         await afterReads(aw.page, 800);
         ok("AWAY WEEK: Squad draws no load chip and no status line", await aw.page.$$eval('[data-testid^="squad-load-"][data-word], [data-testid^="squad-load-status-"]', (e) => e.length) === 0);
         ok("...one quiet line in their place: \"The week's load is on the Coach tab.\"", (await inner(aw.page, "squad-load-elsewhere")).trim() === "The week's load is on the Coach tab.", await inner(aw.page, "squad-load-elsewhere"));
-        const bekkerCard = await inner(aw.page, `squad-card-${BEKKER}`);
+        const bekkerCard = await inner(aw.page, `squad-row-${BEKKER}`);
         ok("...T Bekker, restricted, is never shown with a load word", bekkerCard !== "" && !/no load|rested|too little to say|light|steady|rising|spike/i.test(bekkerCard), bekkerCard);
         ok("...and no decided sentence (there is no list of chips)", !(await text(aw.page)).includes(LOAD_SENTENCE));
         ok("...and Squad asked for neither the week's load nor a readiness (review, 9 Dec)", !aw.asked.some((r) => /^(workload|readiness)\b/.test(r)), aw.asked.filter((r) => /^(workload|readiness)\b/.test(r)).join());

@@ -18,9 +18,11 @@ Tap **Signals** for the cards. Each says where it came from. Nothing on them is 
 
 ## Availability
 
-Tap **Team**, then your side. The **Availability** panel lists each boy for the next fixture: **Available**, **Doubtful**, **Unavailable**, **Needs reconfirming**, or no answer. A boy or his family answers. You can answer for him: tap a word on his row. If the fixture changes, his answer is asked for again.
+Tap **Team**, then your side. The squad page opens on the next fixture: how many are in, out and not answered, and one button. **Chase** shows the boys who have not answered; once everyone has, **Pick the side** opens the Coach tab. The number to chase is the one your queue shows.
 
-On a boy's card, **Set Availability** does the same for one boy. **The side** on the Coach tab shows the same words for the boys named.
+Below it are the boys, those who have not answered first. Each row has his answer: **Available**, **Doubtful**, **Unavailable**, **Needs reconfirming**, or no answer. A boy or his family answers. You can answer for him: tap a word on his row. If the fixture changes, his answer is asked for again. An injured boy's row says when he is back, never the injury.
+
+Tap a boy's name to open his panel. **Set Availability** there does the same for one boy. **The side** on the Coach tab shows the same words for the boys named.
 
 ## Follow a match live
 

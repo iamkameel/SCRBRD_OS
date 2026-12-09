@@ -7,12 +7,14 @@
  */
 import {
   inningsStart, batters, bowler, ball, penalty, retire, deriveInnings, deriveMatch, deriveCommentary, BALL_TYPE, keeper,
+  revision, playStopped,
 } from "@scrbrd/scoring";
 import {
   nameCode, sideName, sidesOf, sideOfTeam, teamOf, inningsPhase, ageGroupOf, matchLine, nameBook, fowLines,
   didNotBat, extrasOf, runCounts, dismissalKey, inningsBreak, commentaryByOver, oversOf, boardInnings,
   resultText, revisionNotice, upcomingAndRecent, nextFixtureOf, deliveryOptions, keepersOfSide,
   inningsSides, withSides, fieldingTeamOf, winnerSideOf, teamNamer, statusSentence, namedInnings, shownName, isUnnamed,
+  figureBand, replayAgrees, logStamp, otherLiveGames,
 } from "../src/lib/matchCentre.js";
 import { scoresOf } from "../src/lib/matchCard.js";
 
@@ -272,6 +274,121 @@ group("Every boy is named as the scorecard names him for this reader, never by h
      inns.map((x) => [x.fow, x.partnerships, x.batsmen.map((b) => b.dismissal)]));
   ok("the last guard: an id is never shown where a name goes", shownName(uid(1), "Batter") === "Batter" && shownName("D Erasmus", "Batter") === "D Erasmus"
      && isUnnamed(null) && isUnnamed("  ") && !isUnnamed("K Typedname"));
+}
+
+
+group("The spectator's header (Stitch batch 1): the band of labelled figures, the ball-log stamp, the games on now");
+{
+  const TS = Date.parse("2026-12-05T08:00:00Z");
+  const fx = { homeTeam: "1XI", homeLabel: "Hilton College 1XI", homeCode: "HIL", awayTeam: "Kearsney College 1XI", awayLabel: "Kearsney College 1XI",
+    awayTeamCode: "1XI", status: "live", overs: 5, format: "T5", schoolId: "s-hil", awaySchoolId: "s-kea" };
+  const H = Array.from({ length: 11 }, (_, i) => ({ id: `h${i}`, name: `H Boy ${i + 1}` }));
+  const K = Array.from({ length: 11 }, (_, i) => ({ id: `k${i}`, name: `K Boy ${i + 1}` }));
+  const start = (n, bat, bowl, teamKey, extra = {}) => [
+    inningsStart({ innings: n, battingTeam: teamKey, bowlingTeam: teamKey === "1XI" ? "Kearsney College 1XI" : "1XI", squad: bat, bowlingSquad: bowl, overs: 5, clientTs: TS, ...extra }),
+    batters({ innings: n, striker: bat[0].id, nonStriker: bat[1].id, clientTs: TS }),
+    bowler({ innings: n, bowler: bowl[10].id, clientTs: TS }),
+  ];
+  const runs = (n, list) => list.map((v) => ball({ innings: n, type: BALL_TYPE.RUN, value: v, clientTs: TS }));
+  const labels = (b) => b.map((x) => x.label).join(" · ");
+  const fig = (b, key) => b.find((x) => x.key === key)?.value;
+
+  // Hilton bat: 1 over and 2 balls, 14 runs, one wide.
+  const first = [...start(0, H, K, "1XI"), ...runs(0, [1, 4, 0, 2, 1, 0]), ball({ innings: 0, type: BALL_TYPE.WIDE, value: 0, clientTs: TS }), ...runs(0, [4, 1])];
+  const f1 = deriveMatch(first);
+  const b1 = figureBand(fx, f1);
+  ok("first innings: Run rate · Partnership · Extras · Overs left", labels(b1) === "Run rate · Partnership · Extras · Overs left", b1);
+  ok("...the run rate is the fold's, to two places (14 off 8 balls)", fig(b1, "crr") === "10.50", b1);
+  ok("...the stand in runs (balls), said in words", fig(b1, "partnership") === "14 (8)"
+     && b1.find((x) => x.key === "partnership").say === "14 runs off 8 balls", b1);
+  ok("...the extras, and the overs left of five", fig(b1, "extras") === "1" && fig(b1, "left") === "3.4", b1);
+  ok("...team-level only: no boy's name anywhere in it", !/Boy/.test(JSON.stringify(b1)));
+  ok("nothing before a ball is bowled (no innings)", figureBand(fx, { innings: [] }).length === 0);
+  ok("nothing without a fold (a list card)", figureBand(fx, null).length === 0);
+
+  // Hilton make 34 in five overs: the break.
+  const full = [...start(0, H, K, "1XI"), ...runs(0, [1, 1, 1, 1, 1, 1, 2, 2, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1])];
+  const fb = deriveMatch(full);
+  const bb = figureBand(fx, fb);
+  ok("the innings break: Target · Overs · Required rate", labels(bb) === "Target · Overs · Required rate", bb);
+  ok("...35 to win from 5 overs, at 7.00", fig(bb, "target") === "35" && fig(bb, "overs") === "5" && fig(bb, "rrr") === "7.00", bb);
+
+  // Kearsney chase: 2 overs bowled, 12 runs.
+  const chase = [...full, ...start(1, K, H, "Kearsney College 1XI", { target: 35 }), ...runs(1, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])];
+  const fc = deriveMatch(chase);
+  const bc = figureBand(fx, fc);
+  ok("the chase: Target · Run rate · Required rate · Partnership", labels(bc) === "Target · Run rate · Required rate · Partnership", bc);
+  ok("...23 needed off 18 balls is 7.67 an over", fig(bc, "target") === "35" && fig(bc, "crr") === "6.00" && fig(bc, "rrr") === "7.67", bc);
+  // ...and into the last two overs: 10 needed off 11 balls.
+  const late = deriveMatch([...chase, ...runs(1, [2, 2, 2, 2, 2, 2, 1])]);
+  const bl = figureBand(fx, late);
+  ok("the chase's last two overs: no required rate, the balls left (SCRBRD-133 §3.3)", labels(bl) === "Target · Run rate · Balls left · Partnership"
+     && fig(bl, "left") === "11", bl);
+  // ...and won.
+  const won = deriveMatch([...chase, ...runs(1, [6, 6, 6, 6])]);
+  ok("once play has decided it, no band", figureBand(fx, won).length === 0, won.result);
+  ok("...nor for a fixture that is over", figureBand({ ...fx, status: "complete" }, fc, { result: "Hilton College 1XI won by 9 runs" }).length === 0);
+  ok("no over limit (a declaration match): no overs left and no required rate",
+     labels(figureBand({ ...fx, format: "declaration", overs: null }, deriveMatch(first.map((e) => (e.kind === "innings_start" ? { ...e, overs: null } : e))))) === "Run rate · Partnership · Extras");
+
+  const srv = fc.innings.map((x) => ({ runs: x.runs, wickets: x.wickets, balls: x.balls }));
+  ok("the replay agrees with the server's fold: same innings, runs, wickets, balls", replayAgrees(fc.innings, srv));
+  ok("...not when a ball differs", !replayAgrees(fc.innings, srv.map((x, k) => (k === 1 ? { ...x, balls: x.balls + 1 } : x))));
+  ok("...not when an innings is missing, or the server has none", !replayAgrees(fc.innings, srv.slice(0, 1)) && !replayAgrees(fc.innings, null) && !replayAgrees([], []));
+  ok("the stamp: \"Ball log #44 · replay verified\" where they agree", logStamp({ head: 44, innings: fc.innings, server: srv })?.text === "Ball log #44 · replay verified");
+  ok("...the log entry alone where they do not (no claim on half an answer)", logStamp({ head: 44, innings: fc.innings, server: null })?.text === "Ball log #44"
+     && logStamp({ head: 44, innings: fc.innings, server: null })?.verified === false);
+  ok("...and nothing with no log", logStamp({ head: 0 }) === null && logStamp({}) === null);
+
+  // ── The review's cases (PR #463) ──
+  ok("nothing at all before a ball or an extra", figureBand(fx, deriveMatch(start(0, H, K, "1XI"))).length === 0);
+  const wideOnly = figureBand(fx, deriveMatch([...start(0, H, K, "1XI"), ball({ innings: 0, type: BALL_TYPE.WIDE, value: 0, clientTs: TS })]));
+  ok("...a first-ball wide is on the board: its extra, and no run rate off no ball", labels(wideOnly) === "Partnership · Extras · Overs left" && fig(wideOnly, "extras") === "1", wideOnly);
+  const stopped = deriveMatch([...first, playStopped({ innings: 0, reason: "rain", clientTs: TS })]);
+  ok("play stopped: the band holds the figures where play stopped", stopped.innings[0].stopped != null
+     && statusSentence(fx, stopped).state === "stopped" && labels(figureBand(fx, stopped)) === "Run rate · Partnership · Extras · Overs left", figureBand(fx, stopped));
+  const revised = deriveMatch([...chase, revision({ innings: 1, overs: 4, target: 30, reason: "rain", clientTs: TS })]);
+  const br = figureBand(fx, revised);
+  ok("a target the umpires revised: \"Revised target\", its own figure", br[0]?.label === "Revised target" && fig(br, "target") === "30", br);
+  ok("...a target nobody revised stays \"Target\"", bc[0]?.label === "Target");
+  // The 12- and 13-ball boundary: 13 left still has a required rate; 12 left is the balls.
+  const at = (/** @type {number} */ n) => figureBand(fx, deriveMatch([...chase, ...runs(1, Array(n).fill(0))]));
+  ok("13 balls left (5 bowled after 12): the required rate", fig(at(5), "rrr") != null && fig(at(5), "left") == null, at(5));
+  ok("12 balls left: no required rate, \"Balls left 12\"", fig(at(6), "rrr") == null && fig(at(6), "left") === "12", at(6));
+  ok("no result, or abandoned: no band", figureBand({ ...fx, calledOff: true }, fc).length === 0 && figureBand({ ...fx, status: "abandoned" }, fc).length === 0);
+  ok("two innings a side: no band (the lead is the status sentence's)", figureBand(fx, { innings: fc.innings, result: null, conditions: { "format.innings_per_side": 2 } }).length === 0);
+  // A super over in play: the match is tied, the super over's block is the Board's.
+  const tied = deriveMatch([...full, ...start(1, K, H, "Kearsney College 1XI", { target: 35 }),
+    ...runs(1, [6, 6, 6, 6, 6, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])]);
+  const so = { ...tied, result: null, innings: [...tied.innings, { ...tied.innings[1], superOver: 1, balls: 2, runs: 3, complete: false, sealed: false }] };
+  ok("a super over in play: no band", tied.innings[1].runs === 34 && statusSentence(fx, so).state === "super_over" && figureBand(fx, so).length === 0, statusSentence(fx, so));
+  // replayAgrees over super overs: each innings in order, the super overs' included.
+  const withSo = [...fc.innings, { runs: 9, wickets: 1, balls: 6, superOver: 1 }, { runs: 8, wickets: 0, balls: 6, superOver: 1 }];
+  const srvSo = withSo.map((x) => ({ runs: x.runs, wickets: x.wickets, balls: x.balls, superOver: x.superOver ?? null }));
+  ok("the replay agrees with super overs on both sides", replayAgrees(withSo, srvSo));
+  ok("...not when the server has not yet got the super over", !replayAgrees(withSo, srvSo.slice(0, 3)));
+  // The flicker (review 1): a ball arrives, the log moves, and the server's answer is one log behind.
+  const v44 = logStamp({ head: 44, innings: fc.innings, server: srv, at: 44, seenAt: 44 });
+  ok("an answer for this very log that agrees: verified", v44?.verified === true && v44.text === "Ball log #44 · replay verified");
+  const behind = logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 44, last: v44 });
+  ok("an answer one log behind keeps the last verified stamp, never drops it", behind === v44, behind);
+  ok("...and with no verified stamp before it, the log entry alone: no \"verified\" across two heads, even where the totals agree",
+     logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 44 })?.text === "Ball log #45");
+  ok("this log's answer arrives and agrees: the new head, verified", logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 45, last: v44 })?.text === "Ball log #45 · replay verified");
+  ok("...and one that disagrees: the log entry alone, the old stamp not kept", logStamp({ head: 45, innings: fc.innings, server: srv.slice(0, 1), at: 45, seenAt: 45, last: v44 })?.text === "Ball log #45");
+
+  const list = [fx, { ...fx, id: "u16", homeTeam: "U16A", schoolId: "s-hil", awaySchoolId: null },
+    { ...fx, id: "u14", status: "upcoming", schoolId: "s-hil" }, { ...fx, id: "other", schoolId: "s-dhs", awaySchoolId: "s-mic" },
+    { ...fx, id: "away-home", schoolId: "s-mic", awaySchoolId: "s-kea" }];
+  fx.id = "this";
+  const games = otherLiveGames(list, fx).map((m) => m.id);
+  ok("the games on now: other live fixtures sharing a school with this one, in the read's order", games.join() === "u16,away-home", games);
+  ok("...never this fixture, nor one still to start, nor another school's", !games.includes("this") && !games.includes("u14") && !games.includes("other"));
+  ok("...and none for a fixture with no school (a demonstration)", otherLiveGames(list, { id: "x" }).length === 0);
+  // Two children at two schools (GA-I20): a family's screen keeps to its own child's school.
+  ok("a family's screen: its child's school alone, never the other school's games through a shared fixture",
+     otherLiveGames(list, fx, { school: "s-hil" }).map((m) => m.id).join() === "u16");
+  ok("...his school unknown: nothing", otherLiveGames(list, fx, { school: null }).length === 0);
 }
 
 console.log(`\n${"─".repeat(52)}\nMATCH CENTRE SUITE: ${pass} passed, ${fail} failed`);

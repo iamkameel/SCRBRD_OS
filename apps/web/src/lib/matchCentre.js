@@ -7,7 +7,7 @@
  * (@scrbrd/scoring's deriveMatch), and a thing the fold does not have is left
  * out rather than guessed.
  */
-import { boundaryHit, runsOffBat, resultWords, isWicketBall, formatKind, describeResult } from "@scrbrd/scoring";
+import { boundaryHit, runsOffBat, resultWords, isWicketBall, formatKind, describeResult, rateText } from "@scrbrd/scoring";
 import { parseTeam, teamLabel } from "@scrbrd/policy/teams";
 import { humanDateTime } from "./format.js";
 import { liveSuperOverLine, matchChaseOf, superOverInPlay, superOverTitle, twoInningsPlayed } from "./superOver.js";
@@ -983,4 +983,155 @@ export function commentaryByOver(items = []) {
   }
   groups.sort((a, b) => a.innings - b.innings || a.over - b.over);
   return groups.reverse().map((g) => ({ ...g, lines: [...g.lines].reverse() }));
+}
+
+// ── The spectator's header (Stitch batch 1, Adopt 1, 3 and 11; 9 Dec 2026) ──
+
+/** The states whose innings the band can speak for: play under way, stopped, or at the break. */
+const BAND_STATES = new Set(["first_innings", "chase", "innings_break", "stopped"]);
+
+/**
+ * THE BAND OF LABELLED FIGURES in the Match Centre's header: up to four short
+ * labels, each with its figure under it, while a one-innings-a-side match is
+ * being played or is at its break. Every figure is the fold's own arithmetic
+ * and team-level (no boy is named), so the band is the same for every reader
+ * and could stand on a public page (docs/policy/PUBLIC_DATA.md L1).
+ *
+ *   first innings   Run rate · Partnership · Extras · Overs left
+ *   innings break   Target · Overs · Required rate
+ *   chase           Target · Run rate · Required rate · Partnership
+ *
+ * A target the umpires revised (a rain-shortened chase, `inn.revised.target`)
+ * is labelled "Revised target". Nothing in a first innings until a ball or an
+ * extra is on the board.
+ *
+ * In a chase's last two overs the required rate gives way to the balls left:
+ * "Need 11 off 7" says it (SCRBRD-133 §3.3). A match with no over limit has no
+ * overs left and no required rate. Nothing at all before the first innings,
+ * once play has decided it, in a super over (its block is the Board's,
+ * SCRBRD-114 phase 3b) or in a two-innings match (the lead is the status
+ * sentence's). Labels are spelled out, as a family's screen spells them
+ * (DESIGN_DIRECTION_SLICES slice 18); `say` is the figure in words, as a screen
+ * reader hears it after its label ("14 runs off 8 balls").
+ *
+ * @param {any} match  a fixture row
+ * @param {{innings?: any[], result?: any, conditions?: any} | null} [fold]  deriveMatch()'s, as statusSentence() takes it
+ * @param {{result?: string | null}} [o]  the screen's own words for a decided match
+ * @returns {{key: string, label: string, value: string, say: string}[]}
+ */
+export function figureBand(match, fold = null, { result = null } = {}) {
+  if (!BAND_STATES.has(statusSentence(match, fold, { result }).state)) return [];
+  const played = (fold?.innings ?? []).filter((i) => i && i.superOver == null);
+  if (!played.length || played.length > 2 || twoInningsOf(played, fold?.conditions)) return [];
+  const first = played[0];
+  const inn = played[played.length - 1];
+  const limit = inn.overs ?? match?.overs;
+  const timed = formatKind(match?.format) === "declaration" || !Number.isInteger(limit);
+  /** @type {{key: string, label: string, value: string, say: string}[]} */
+  const out = [];
+  /** @param {string} key @param {string} label @param {string | number | null | undefined} value @param {string} [say] */
+  const add = (key, label, value, say) => { if (value != null && value !== "") out.push({ key, label, value: String(value), say: say ?? String(value) }); };
+  const rate = (/** @type {any} */ x) => ((x?.balls ?? 0) > 0 ? rateText(x.runs ?? 0, x.balls) : null);
+  const stand = () => {
+    const cp = inn.curPartner;
+    if (!cp || !inn.striker || !inn.nonStriker) return;
+    add("partnership", "Partnership", `${cp.runs} (${cp.balls})`, `${count(cp.runs, "run", "runs")} off ${count(cp.balls, "ball", "balls")}`);
+  };
+  const target = targetOf(played) ?? first.runs + 1;
+  const targetLabel = played[1]?.revised?.target != null ? "Revised target" : "Target";
+  if (inningsPhase(played, fold?.result ?? null) === "Innings break") {
+    const overs = timed ? null : played[1]?.overs ?? first.overs ?? match?.overs;
+    add("target", targetLabel, target);
+    if (overs) {
+      add("overs", "Overs", overs);
+      add("rrr", "Required rate", rateText(target, overs * 6));
+    }
+    return out;
+  }
+  if (played.length === 2) {
+    add("target", targetLabel, target);
+    add("crr", "Run rate", rate(inn));
+    if (!timed) {
+      const left = Math.max(0, limit * 6 - inn.balls);
+      const need = Math.max(0, target - inn.runs);
+      if (left > 12 && need > 0) add("rrr", "Required rate", rateText(need, left));
+      else add("left", "Balls left", left);
+    }
+    stand();
+    return out;
+  }
+  const extras = extrasOf(inn).total;
+  if (!(inn.balls > 0) && !extras) return [];
+  add("crr", "Run rate", rate(inn));
+  stand();
+  add("extras", "Extras", extras);
+  if (!timed) {
+    const left = Math.max(0, limit * 6 - inn.balls);
+    add("left", "Overs left", oversOf(left));
+  }
+  return out;
+}
+
+/**
+ * Does the browser's replay of the ball log agree with the server's own fold
+ * of it? `innings` is this page's deriveMatch() over the log it read;
+ * `server` is GET /api/matches/:id/result's `innings` (db/73
+ * match_result_compute(): the log folded again in Postgres, one row an
+ * innings, in order). They agree when there are as many innings, each with the
+ * same runs, wickets and legal balls. Anything missing is not agreement: no
+ * claim is made on half an answer.
+ * @param {any[] | null | undefined} innings  @param {any[] | null | undefined} server
+ */
+export function replayAgrees(innings, server) {
+  const mine = (innings ?? []).filter(Boolean);
+  const theirs = (server ?? []).filter(Boolean);
+  if (!mine.length || mine.length !== theirs.length) return false;
+  return mine.every((x, k) => ["runs", "wickets", "balls"].every((f) => Number.isFinite(x[f]) && x[f] === theirs[k][f]));
+}
+
+/**
+ * The stamp under the scores (Stitch Adopt 11): "Ball log #312 · replay
+ * verified". `head` is the log's head (ball_event.seq, numbered per match),
+ * the entry the figures on screen were replayed up to.
+ *
+ * "Replay verified" is claimed only for an answer read at this very log:
+ * `seenAt`, the log's length when the server's answer was asked for, equal to
+ * `at`, its length now, and replayAgrees() on the two. An answer read at an
+ * earlier length is behind the figures on screen (a ball arrived and the
+ * server is being asked again): it proves nothing about them, so it is never
+ * compared, and the stamp keeps `last`, the last verified stamp, until the
+ * answer for this log arrives. So a live board does not lose its stamp on
+ * every ball, and no "verified" is ever said across two heads. An answer for
+ * this log that disagrees, or none, gives the log entry alone. Null with no
+ * log (a demonstration, or nothing yet written).
+ * @param {{head?: number | null, innings?: any[] | null, server?: any[] | null, at?: number | null, seenAt?: number | null,
+ *          last?: {head: number, verified: boolean, text: string} | null}} p
+ * @returns {{head: number, verified: boolean, text: string} | null}
+ */
+export function logStamp({ head = null, innings = null, server = null, at = null, seenAt = null, last = null } = {}) {
+  if (!Number.isInteger(head) || /** @type {number} */ (head) <= 0) return null;
+  const h = /** @type {number} */ (head);
+  const current = seenAt === at;
+  if (!current && last?.verified) return last;
+  const verified = current && replayAgrees(innings, server);
+  return { head: h, verified, text: `Ball log #${h}${verified ? " · replay verified" : ""}` };
+}
+
+/**
+ * The other games on now (Stitch Adopt 1), for the strip above the header:
+ * the reader's own fixtures read (never a second read) narrowed to the live
+ * fixtures other than this one that share a school with it. A family's screen
+ * passes `school`, its child's own school (his roster row's), and the strip
+ * keeps to that school alone: a fixture against another school a sibling
+ * attends shares a school with this one, and so would otherwise bring that
+ * school's other games in beside this child's match (GA-I20: two children at
+ * two schools kept apart). With `school` given but not known (null), nothing.
+ * In the read's order, at most `limit`.
+ * @param {any[] | null | undefined} matches  @param {any} match  @param {{limit?: number, school?: string | null}} [o]
+ */
+export function otherLiveGames(matches, match, { limit = 6, school = undefined } = {}) {
+  const ours = new Set((school !== undefined ? [school] : [match?.schoolId, match?.awaySchoolId]).filter(Boolean));
+  if (!ours.size) return [];
+  return (matches ?? []).filter((m) => m && m.id !== match?.id && m.status === "live"
+    && (ours.has(m.schoolId) || (m.awaySchoolId != null && ours.has(m.awaySchoolId)))).slice(0, limit);
 }

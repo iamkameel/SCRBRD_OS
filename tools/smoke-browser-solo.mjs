@@ -226,7 +226,7 @@ try {
   ok("Squad opens", await go(page, "squad"));
   const side = tid(page, "squad-team-1XI");
   if ((await side.getAttribute("aria-pressed")) !== "true") { await side.click(); await page.waitForTimeout(500); }
-  await tid(page, `squad-card-${BEKKER}`).click({ timeout: 6000 });
+  await tid(page, `squad-open-${BEKKER}`).click({ timeout: 6000 });
   await page.waitForTimeout(600);
 
   // Loading: the school's parents are asked for, and the screen says so while it waits.
@@ -394,7 +394,7 @@ try {
   ok("Squad opens (director)", await go(dirc.page, "squad"));
   await tid(dirc.page, "squad-team-1XI").click().catch(() => {});
   await dirc.page.waitForTimeout(500);
-  await tid(dirc.page, `squad-card-${BEKKER}`).click({ timeout: 6000 }).catch(() => {});
+  await tid(dirc.page, `squad-open-${BEKKER}`).click({ timeout: 6000 }).catch(() => {});
   await dirc.page.waitForTimeout(600);
   await tid(dirc.page, "player-edit-profile").click({ timeout: 4000 }).catch(() => {});
   await afterReads(dirc.page, 1500);
@@ -415,7 +415,7 @@ try {
   const coach = await open(); all.push(coach);
   ok("a coach signs in", await signIn(coach.page, "coach@example.invalid"));
   ok("Squad opens (coach)", await go(coach.page, "squad"));
-  await tid(coach.page, `squad-card-${BEKKER}`).click({ timeout: 6000 }).catch(() => {});
+  await tid(coach.page, `squad-open-${BEKKER}`).click({ timeout: 6000 }).catch(() => {});
   await coach.page.waitForTimeout(600);
   ok("the coach is offered neither Edit Profile nor Guardian links nor Family links", await tid(coach.page, "player-edit-profile").count() === 0 && await tid(coach.page, "guardian-links").count() === 0 && await tid(coach.page, "family-links").count() === 0);
   // The server says the same to a forced post: a coach may not verify or record.

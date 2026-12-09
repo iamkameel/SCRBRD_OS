@@ -165,7 +165,7 @@ Sign in as `coach.wes.1xi` on phone 2.
 1. On **Today**, the **Match day** card names today's fixture against Kearsney College 1XI, the time and the bus.
 2. Tap **Open the Coach tab**. Read **The side** and **Our bowlers this week**. Tap **Signals**. Tap **Seen** on one card.
 3. Tap **Matches**, then today's fixture's card. Under **Match Details**, tap **Pick the side**. Choose eleven boys. Tap **Save the side**.
-4. Tap **Team**, the 1XI. In **Availability**, tap **Available** or **Doubtful** for two boys.
+4. Tap **Team**, the 1XI. On two boys' rows, tap **Available** or **Doubtful**.
 5. Tap **To resolve**. Today's fixture is listed under today, with what is still open (each row with its own button) and how many of its eight duties are on record.
 
 You should see: only the 1XI's fixtures (today and 17 October). The side saved. Today's fixture counting the scorer and the umpire among its duties on record.
@@ -180,7 +180,7 @@ Sign in as `manager.wes.u14a`.
 
 1. **Matches**: only the U14A fixture on 15 October.
 2. Open it. The **Coach** tab shows **The side** and the bus, and no bowling load.
-3. **Team**, U14A: answer **Availability** for a boy.
+3. **Team**, U14A: answer for a boy on his row.
 
 A failure: the bowling load shown to him; another side's fixture.
 

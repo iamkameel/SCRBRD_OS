@@ -822,7 +822,7 @@ export default function SCRBRD_OS() {
     competitions: <CompetitionsHome  role={role} section={pageSection}/>,
     // Still a route (a saved session, a link): the Competitions home opened on Leagues.
     leagues:      <CompetitionsHome  role={role} section="leagues"/>,
-    squad:        thing?.kind === "teams" ? <TeamPage role={role} id={thing.id} onNav={setPage}/> : <SquadView role={role} onOpenTeam={(school, code)=>openThing("teams", teamId(school, code))}/>,
+    squad:        thing?.kind === "teams" ? <TeamPage role={role} id={thing.id} onNav={setPage}/> : <SquadView role={role} onNav={setPage} onOpenTeam={(school, code)=>openThing("teams", teamId(school, code))}/>,
     profiles:     <ProfilesView      role={role} profileTarget={profileTarget} onClearTarget={()=>setProfileTarget(null)}
                     addressed={thing?.kind === "players" ? thing.id : null} onSelectPlayer={(id)=>followThing("players", id)}/>,
     analytics:    <AnalyticsView     role={role}/>,

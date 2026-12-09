@@ -583,10 +583,11 @@ try {
     const c = await open();
     ok("the coach signs in", await signIn(c.page, /coach@example\.invalid/));
     ok("...his squad screen opens", await nav(c.page, /Squad/));
-    await c.page.locator('[data-testid="availability-panel"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+    // Slice 20: the answers are the Squad's lead and the boys' own rows.
+    await c.page.locator('[data-testid="squad-lead"]').first().waitFor({ timeout: 6000 }).catch(() => {});
     await c.page.selectOption('select[aria-label="Which fixture"]', DECL).catch(() => {});
     await afterReads(c.page, 1500);
-    const row = await c.page.locator(`[data-testid="availability-row-${PILLAY}"]`).first().innerText({ timeout: 4000 }).catch(() => "");
+    const row = await c.page.locator(`[data-testid="squad-row-${PILLAY}"]`).first().innerText({ timeout: 4000 }).catch(() => "");
     ok("...and shows her declaration as the parent's: unavailable, said by D Pillay", /Unavailable/i.test(row) && /Said by D Pillay/i.test(row), row);
     await c.ctx.close();
   }
@@ -879,7 +880,7 @@ try {
 
     // Squad Management: his card, the Skills snapshot, the same radar.
     ok("the squad screen opens", await nav(P, /Squad/));
-    await at(`squad-card-${WHITFIELD}`).click({ timeout: 4000 }).catch(() => {});
+    await at(`squad-open-${WHITFIELD}`).click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(600);
     const snap = at("squad-skills-snapshot");
     ok("Squad's Skills snapshot draws the Overall radar", await snap.count() === 1 && await snap.locator('[data-testid="overall-radar-chart"]').count() === 1);
@@ -891,7 +892,7 @@ try {
       ok(`...nothing in the snapshot under 12px (${fl.small.length})`, fl.small.length === 0, fl.small.slice(0, 4).join(" · "));
     }
     await shot(P, "squad-skills-snapshot");
-    await at(`squad-card-${PILLAY_ID}`).click({ timeout: 4000 }).catch(() => {});
+    await at(`squad-open-${PILLAY_ID}`).click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(500);
     ok("...and a boy with no assessment is 'Not assessed yet', with no radar",
        /Not assessed yet/.test(await said(at("squad-skills-read-state"))) && await P.locator('[data-testid="overall-radar-chart"]').count() === 0);
@@ -1926,7 +1927,7 @@ try {
   // regardless of which arm he actually bowled with. This drives the form as
   // a real school administrator would and checks the roster afterwards, not
   // just the modal.
-  group("Add Player is age-aware, and its preview is the real roster card");
+  group("Add Player is age-aware, and its preview says what his row will");
   {
     const c = await open();
     await signIn(c.page, /Director of Sport/);
@@ -1943,7 +1944,7 @@ try {
     ok("the preview is a placeholder before he has a name", (await preview.innerText()).includes("as it will appear"));
     await modal.locator('input[type="text"]').first().fill("Sipho Zulu");
     await c.page.waitForTimeout(200);
-    ok("...and becomes his name the moment it is typed, in the SAME card the roster grid draws",
+    ok("...and becomes his name the moment it is typed, as his row will say it",
        (await preview.innerText()).includes("Sipho Zulu"));
 
     // Bowling fields are for a bowler or an allrounder — hidden for the
@@ -1956,8 +1957,8 @@ try {
     await c.page.locator('[role="radiogroup"][aria-label="Bowling arm"] button', { hasText: "Left" }).click({ timeout: 4000 });
     await c.page.locator('[role="radiogroup"][aria-label="Bowling pace or spin"] button', { hasText: "Spin" }).click({ timeout: 4000 });
     await c.page.waitForTimeout(200);
-    ok("the preview reflects an arm independent of his batting hand",
-       (await preview.innerText()).includes("LAS"));
+    ok("the preview reflects an arm independent of his batting hand, in words (slice 20)",
+       (await preview.innerText()).includes("Left-arm spin"));
 
     // U13A: an upper bound only. A date of birth well past it warns rather
     // than blocking, because playing a gifted boy up a band is normal.
@@ -3028,17 +3029,17 @@ try {
       const c = await open();
       ok("the coach signs in", await signIn(c.page, /coach@example\.invalid/));
       ok("the squad screen opens", await nav(c.page, /Squad/));
-      await c.page.locator('[data-testid="availability-panel"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+      await c.page.locator('[data-testid="squad-lead"]').first().waitFor({ timeout: 6000 }).catch(() => {});
       ok("the boy whose answer he recorded is asked again", /needs reconfirming/i.test(await state(c.page, WHITFIELD)));
       ok("...the guardian's answer stands", /^available$/i.test((await state(c.page, PILLAY)).trim()));
-      const asking = await c.page.locator('[data-testid="availability-asking"]').first().innerText({ timeout: 3000 }).catch(() => "");
-      ok("...and the panel counts one to answer again", /^1 to answer again$/i.test(asking.trim()));
-      const rowsOf = () => c.page.$$eval('[data-testid="availability-panel"] [data-testid^="availability-row-"]', (els) => els.map((e) => e.getAttribute("data-testid")));
+      const asking = await c.page.locator('[data-testid="squad-lead-again"]').first().innerText({ timeout: 3000 }).catch(() => "");
+      ok("...and the lead counts one asked again", /^1 asked again$/i.test(asking.trim()), asking);
+      const rowsOf = () => c.page.$$eval('[data-testid="squad-rows"] [data-testid^="squad-row-"]', (els) => els.map((e) => e.getAttribute("data-testid")));
       const before = await rowsOf();
       await c.page.locator(`[data-testid="availability-set-${WHITFIELD}-available"]`).first().click({ timeout: 4000 }).catch(() => {});
       await afterReads(c.page, 1500);
       ok("the coach records a new answer from there", /^available$/i.test((await state(c.page, WHITFIELD)).trim())
-         && await c.page.locator('[data-testid="availability-asking"]').count() === 0);
+         && await c.page.locator('[data-testid="squad-lead-again"]').count() === 0);
       const after = await rowsOf();
       // Slice 9 (§2.3): the server sorts a boy asked again above the rest; answered, his row stays where it was, and says Saved.
       ok("...his row stays where it was, and says 'Saved' there", before.length > 1 && before.join() === after.join()
@@ -3080,7 +3081,7 @@ try {
       ok("Squad opens", await nav(c.page, /Squad/));
       ok("...on U16B, the one side he holds, and it is the lit tab",
          await st("squad-team-U16B").getAttribute("aria-pressed") === "true");
-      ok("...with the side's boy in it, no tap needed", await st("squad-card-" + KD).count() === 1);
+      ok("...with the side's boy in it, no tap needed", await st("squad-row-" + KD).count() === 1);
       // The players read is school-wide for staff (the coach's team scope narrows what
       // he may WRITE and see in full, not the roster), so the other sides are tabs
       // away. What was wrong was where he LANDED: on a side that is not his.
@@ -3089,7 +3090,9 @@ try {
 
       ok("Analytics opens", await nav(c.page, /Analytics/));
       const tabs = await c.page.locator('[data-testid="analytics-teams"] button').allInnerTexts();
-      ok("...offering the sides the rows contain, the same as Squad, in sheet order", tabs.join() === squadTabs.join() && tabs.includes("U16B") && tabs.join() === "1XI,U16B,U13A", tabs);
+      // Slice 20 (Q16): Squad puts his side first and the others under "Other sides"; Analytics keeps sheet order.
+      ok("...offering the sides the rows contain, the same as Squad's, in sheet order", [...tabs].sort().join() === [...squadTabs].sort().join() && tabs.includes("U16B") && tabs.join() === "1XI,U16B,U13A", tabs);
+      ok("...and Squad offers his side first", squadTabs[0] === "U16B", squadTabs);
       ok("...not the old fixed three: there is no U15A tab where no U15A boy is", !tabs.includes("U15A"), tabs);
       ok("...on U16B", await st("analytics-team-U16B").getAttribute("aria-pressed") === "true");
       await click(c.page, /^Table$/i, 4000);
@@ -3108,16 +3111,16 @@ try {
       ok("the director of sport who also coaches U16B signs in", await signIn(s.page, /sarah@example\.invalid/));
       ok("Squad opens", await nav(s.page, /Squad/));
       ok("...on U16B, the side she coaches, not 1XI", await sq("squad-team-U16B").getAttribute("aria-pressed") === "true"
-         && await sq("squad-card-" + KD).count() === 1);
+         && await sq("squad-row-" + KD).count() === 1);
       ok("...and the school's other side is one tap away", await sq("squad-team-1XI").count() === 1);
-      await sq("squad-card-" + KD).click({ timeout: 4000 }).catch(() => {});
+      await sq("squad-open-" + KD).click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 800);
       ok("a boy opened on U16B shows his panel", /SEASON STATS/.test(await text(s.page)));
       await sq("squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 800);
       ok("changing side to 1XI clears the open boy, and the 1XI roster shows",
-         !/SEASON STATS/.test(await text(s.page)) && await sq("squad-card-" + KD).count() === 0
-         && await s.page.locator('[data-testid^="squad-card-"]').count() >= 1);
+         !/SEASON STATS/.test(await text(s.page)) && await sq("squad-row-" + KD).count() === 0
+         && await s.page.locator('[data-testid^="squad-row-"]').count() >= 1);
       // GA-I23: Analytics' performance tab draws career_by_season, the same read
       // the Awards tab uses, for the side on screen — and no invented figure.
       ok("Analytics opens for her", await nav(s.page, /Analytics/));
