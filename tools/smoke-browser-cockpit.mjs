@@ -517,8 +517,8 @@ try {
   ok("OUR BOWLERS THIS WEEK: the word, with the fixed sentence beneath", weekRows.length >= 3 && /spike|rising|steady|light|rested|too little to say|no load/i.test(weekRows.join(" ")) && wk.includes(LOAD_SENTENCE), wk);
   // SLICE 19 (DESIGN_DIRECTION_SLICES §4): each pace bowler's week is one chip, its words written again
   // here from the coach's own raw read; a restricted boy's status line stands in its place.
-  /** @type {{want: {id: string, text: string, warn: boolean}[], restricted: string[], back: Record<string, string>}} */
-  const s19 = { want: [], restricted: [], back: {} };
+  /** @type {{want: {id: string, text: string, warn: boolean}[], team: {id: string, text: string}[], restricted: string[], back: Record<string, string>}} */
+  const s19 = { want: [], team: [], restricted: [], back: {} };
   {
     const raw = (await rows(coach, "workload?teamCode=1XI")).filter((w) => w.pace === true && SHEET.includes(w.player_id));
     const backDay = Object.fromEntries((await q(`select player_id::text as id, to_char(rtw_date, 'Dy FMDD Mon') || case when extract(year from rtw_date) <> extract(year from (now() at time zone 'Africa/Johannesburg')) then ' ' || extract(year from rtw_date)::int else '' end as d
@@ -554,6 +554,7 @@ try {
     ok(`SLICE 19, the picker: a chip for each of the team's ${wantPick.length} pace bowlers who is not restricted, the same words as the tab's`,
        wantPick.length >= want.length && pc.length === wantPick.length && wantPick.every((x) => pc.find((y) => y.id === x.id)?.text === x.text)
        && want.every((x) => pc.find((y) => y.id === x.id)?.text === x.text), JSON.stringify({ pc, wantPick }));
+    s19.team = wantPick;
     ok("...a restricted boy keeps his status line and has no chip", pickRestricted.size >= 1 && [...pickRestricted, ...s19.restricted].every((id) => !pc.some((y) => y.id === id)) && /restricted/.test(await inner(c.page, `pick-state-${BEKKER}`)));
     ok("...the decided sentence once", await tid(c.page, "pick-load-sentence").count() === 1 && (await text(c.page)).split(LOAD_SENTENCE).length === 3, "(once in the picker, once on the tab behind it)");
     const fp = await floors(c.page, '[data-testid="pick-side"]');
@@ -792,12 +793,13 @@ try {
       await sq.page.waitForFunction(() => document.querySelector('[data-testid^="squad-load-"]'), null, { timeout: 8000 }).catch(() => {});
       const got = await sq.page.$$eval('[data-testid^="squad-load-"][data-word]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("squad-load-", ""), text: e.innerText.trim(), tone: e.getAttribute("data-tone") })));
       // Kameel, 9 Dec ("Read it now in 19"): the side's next fixture's readiness, so a restricted boy reads as he does on the Coach tab.
-      const want = s19.want;
-      ok(`...the same chip, the same words, on ${want.length} cards`, want.length >= 1 && got.length === want.length && want.every((x) => got.find((y) => y.id === x.id)?.text === x.text), JSON.stringify({ want, got }));
+      // Squad lists the whole side, as the picker does: the picker's boys and words.
+      const want = s19.team;
+      ok(`...the same chip, the same words as the picker's and the tab's, on ${want.length} cards`, want.length >= 1 && got.length === want.length && want.every((x) => got.find((y) => y.id === x.id)?.text === x.text), JSON.stringify({ want, got }));
       const st = await sq.page.$$eval('[data-testid^="squad-load-status-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("squad-load-status-", ""), text: e.innerText.trim() })));
       ok(`...T Bekker, restricted, reads "${st.find((x) => x.id === BEKKER)?.text}" and wears no chip`, st.find((x) => x.id === BEKKER)?.text === `Restricted · back ${s19.back[BEKKER]}` && !got.some((y) => y.id === BEKKER), JSON.stringify(st));
       ok(`...every restricted pace boy the same (${s19.restricted.length}), as the Coach tab says him`, s19.restricted.length >= 1 && s19.restricted.every((id) => st.find((x) => x.id === id)?.text === `Restricted · back ${s19.back[id]}` && !got.some((y) => y.id === id)), JSON.stringify(st));
-      ok("...the side's next fixture's readiness was read, and only that fixture's", sq.asked.some((r) => r === `readiness?matchId=${DAY}`) && sq.asked.filter((r) => r.startsWith("readiness")).every((r) => r === `readiness?matchId=${DAY}`), sq.asked.filter((r) => r.startsWith("readiness")).join());
+      ok("...the side's next fixture's readiness was read (the Home before it reads its own)", sq.asked.includes(`readiness?matchId=${DAY}`), sq.asked.filter((r) => r.startsWith("readiness")).join());
       ok("...the decided sentence once under the cards", await tid(sq.page, "squad-load-sentence").count() === 1);
       ok("...the read asked for the side on show, and only it", sq.asked.filter((r) => r.startsWith("workload")).length >= 1 && sq.asked.filter((r) => r.startsWith("workload")).every((r) => /teamCode=1XI/.test(r)), sq.asked.filter((r) => r.startsWith("workload")).join());
       const fs = await floors(sq.page, '[data-testid="os-main"]');
