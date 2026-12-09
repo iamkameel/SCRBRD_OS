@@ -3757,6 +3757,56 @@ To paste:
 Not pasted yet. Hash: `sha256 161a127c…`.
 <!-- ── end db/187 ── -->
 
+<!-- ── db/189: a fixed umpire acts only while he may; a boy's family keeps his reason ── -->
+#### A fixed umpire acts only while he may; a boy's family keeps his reason (db/189)
+
+`db/189_audit_fixes.sql` (branch claude/wip-audit-fixes-1209). Kameel's
+decisions of 9 Dec 2026. db/188 is the re-dating branch's; nothing here
+depends on it, but `bundle-sql.mjs --apply 189` asks for the file before
+it in `db/` to be applied first, so once db/188 is merged, paste 188 first.
+
+- **Who settles a finished match's check book** ("Yes, stop him").
+  `check_book_umpire_is()` (db/183) re-emitted, md5-guarded: the list fixed
+  at the finish (K2) still says *who*, and a withdrawal still moves nothing;
+  a person on it now decides only while his `official` assignment reaching
+  the fixture is live and not suspended, and no umpire duty of his at the
+  match is suspended (db/182's tests, bar "not withdrawn"; the linked
+  assignment a withdrawal revokes still counts, as K2 decided). A match
+  whose only fixed umpire may not act waits for the platform's
+  reassignment (`check_book_umpire_reassign()`); its approver does not
+  take it over.
+- **A retirement's reason** ("Yes, his own match").
+  `ball_event_payload_seen()` (db/118) re-emitted, md5-guarded: a reader
+  with a live guardian or self link to the boy the reason is about
+  (`reader_linked_to()`, db/116) keeps it, as a reader at his school does.
+  After he leaves, his family still reads "retired hurt" in the matches he
+  played. Nobody else gains it; a platform-wide caller still reads none.
+- **The words** (no schema): a masked retirement reads "retired" on a
+  family's line, never "retired out" (`howOutWord()`).
+- No table, column, policy or grant changes.
+
+Its proof is db/99 §164 (the umpire: fixed, withdrawn, suspended through
+`duty_suspend()` and lifted, assignment revoked, reassigned), §165 (every
+notice to a person by name about no child, put through the public news
+scan's name test: none names a boy) and §166 with §163 (reason) (his mother
+and he keep the reason after he left; his team-mate's, another school's
+office, a platform-wide reader and an ended link do not).
+
+To paste:
+
+- **After db/183 and db/118** (the guard refuses without them), and after
+  the file before it in `db/` (the paste kit's rule).
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). Safe at any time, match day included.
+  It can be pasted again.
+- **Before the API of the same PR.** No route changes, but
+  `services/api/expected-migrations.json` lists 189, so the API's start-up
+  check refuses to run ahead of it. The words change ships with the web
+  client.
+
+Not pasted yet.
+<!-- ── end db/189 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
