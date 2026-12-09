@@ -3757,6 +3757,63 @@ To paste:
 Not pasted yet. Hash: `sha256 161a127c…`.
 <!-- ── end db/187 ── -->
 
+<!-- ── db/191: a visiting school declares and reads its own boys' availability ── -->
+#### A visiting school declares and reads its own boys' availability (db/191)
+
+`db/191_away_side_availability.sql` (branch claude/wip-away-availability-1209).
+A bug fix: a Westville boy answering for a fixture his side plays away at
+Hilton was refused `wrong_school`. Nothing new is decided; it applies the
+rule the designs already state (each school declares and reads availability
+for its own boys only; SCRBRD-136-137_away_visibility.md §4).
+
+- **The bug.** The route wrote `school_id = match_school()`, always the host;
+  `availability_player_belongs()` (db/08) refused any boy not at the host;
+  and the six policies on `match_availability` and its history (db/39, db/65)
+  anchored every row at the host's school and team.
+- **What.** New: `match_side_school(match, school)` and
+  `match_side_team(match, school)` (the host's school and team, or the
+  visiting tenant's, or NULL), and `availability_side_school(match, player)`
+  (what the route now writes: the boy's own school when it is one of the
+  fixture's two, else the host's, so a boy at neither is still refused
+  `wrong_school`). Pinned definers, `scrbrd_app` only. Re-emitted:
+  `availability_player_belongs()` (also refuses a school that is not one of
+  the fixture's two; md5-guarded) and the six policies, anchored at the
+  side the row's school is (generated from `tables.mjs`; db/39 and db/65 keep
+  emitting what they shipped, `SIDED_SINCE_39`). No table, column or row
+  moves: every stored answer is a host boy's and reads as before.
+- **Who reads what.** The visiting boy, his family and his school's staff
+  (availability.read/.declare at the away side) declare and read the away
+  side's answers; the host never reads them, nor the visitors the host's. A
+  fixture whose away side is not on SCRBRD has only the host's boys; a
+  fixture between two sides of one school anchors at the host side, as before.
+- **The API** (same PR): the availability route writes the side's school; the
+  `availability` read lists the visiting side's boys to a reader of that side
+  (the host's side as before); the reason-and-note test of the live and
+  replaced answers asks at the row's side. The pick-the-side dialog still
+  says availability shows for the home side only (its readiness read is
+  unchanged).
+
+Its proof is db/99 §167 (the away boy, his mother, each school's coach, a
+coach of another away side, a third school's boy, a fixture with no away
+school), falsified twice, and `tools/smoke-availability.mjs`'s away group.
+
+To paste:
+
+- **After db/65 and db/39** (the guard refuses without them). It does not
+  depend on db/188 to db/190.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). It takes the two tables' locks for a
+  moment (ten-second `lock_timeout`: a paste that waits longer changes
+  nothing and is run again). Safe at any time, match day included. It can be
+  pasted again.
+- **Before the API of the same PR.** The route writes through
+  `availability_side_school()`, which the old schema does not have: an API
+  ahead of it would fail every availability answer. The API's start-up check
+  refuses to run ahead of it: `services/api/expected-migrations.json` lists 191.
+
+Not pasted yet.
+<!-- ── end db/191 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
