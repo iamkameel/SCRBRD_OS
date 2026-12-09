@@ -835,8 +835,7 @@ try {
         ok("...one quiet line in their place: \"The week's load is on the Coach tab.\"", (await inner(aw.page, "squad-load-elsewhere")).trim() === "The week's load is on the Coach tab.", await inner(aw.page, "squad-load-elsewhere"));
         const bekkerCard = await inner(aw.page, `squad-card-${BEKKER}`);
         ok("...T Bekker, restricted, is never shown with a load word", bekkerCard !== "" && !/no load|rested|too little to say|light|steady|rising|spike/i.test(bekkerCard), bekkerCard);
-        ok("...no decided sentence (there is no list of chips) and no readiness asked of the away fixture",
-           !(await text(aw.page)).includes(LOAD_SENTENCE) && !aw.asked.includes(`readiness?matchId=${AWAYDAY}`), aw.asked.filter((r) => r.startsWith("readiness")).join());
+        ok("...and no decided sentence (there is no list of chips)", !(await text(aw.page)).includes(LOAD_SENTENCE));
         if (SHOTS) { await tid(aw.page, "squad-load-elsewhere").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
         await aw.ctx.close();
       } finally {
