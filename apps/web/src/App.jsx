@@ -529,6 +529,8 @@ export default function SCRBRD_OS() {
             // The home school goes with it: the result screen's "Finish the match" is offered by it (db/130).
             if (r) m = { id: r.id, homeTeam: r.team_code, awayTeam: r.opponent, schoolId: r.school_id ?? null,
                          overs: r.overs, live: true, status: r.status, startsAt: r.starts_at ?? null, format: r.format ?? null,
+                         // Each side's full name, as the first open had it: the pad names sides by it, never by its key.
+                         homeLabel: r.home_label ?? null, awayLabel: r.away_label ?? null,
                          ...(s.scorerCfg?.checkBook && s.scorerCfg.matchId === r.id ? { checkBook: true } : {}) };
           } catch { /* offline: fall through to what this device has */ }
         }
@@ -544,7 +546,8 @@ export default function SCRBRD_OS() {
         if (!m && !serverAnswered && s.scorerCfg?.live && s.scorerCfg.matchId === s.scorerMatchId) {
           const c = s.scorerCfg;
           m = { id: c.matchId, homeTeam: c.team1, awayTeam: c.team2, overs: c.overs, live: true, schoolId: c.schoolId ?? null,
-                startsAt: c.startsAt ?? null, format: c.format ?? null, ...(c.checkBook ? { checkBook: true } : {}) };
+                startsAt: c.startsAt ?? null, format: c.format ?? null, homeLabel: c.homeLabel ?? null, awayLabel: c.awayLabel ?? null,
+                ...(c.checkBook ? { checkBook: true } : {}) };
         }
         // The demo: no session and no live fixture, so the client-side scoping.
         if (!m && !signedIn()) m = scoped("matches", s.role ?? role).find(x => x.id === s.scorerMatchId);
@@ -567,6 +570,7 @@ export default function SCRBRD_OS() {
       scorerCfg: c ? { matchId: c.matchId, team1: c.team1, team2: c.team2, teamCode: c.teamCode, overs: c.overs, live: true,
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
                        ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
+                       ...(c.homeLabel ? { homeLabel: c.homeLabel } : {}), ...(c.awayLabel ? { awayLabel: c.awayLabel } : {}),
                        ...(c.checkBook ? { checkBook: true } : {}) } : null });
   }, [appState, role, userName, page, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad]);
 
