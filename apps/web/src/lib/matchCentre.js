@@ -1007,8 +1007,8 @@ const BAND_STATES = new Set(["first_innings", "chase", "innings_break", "stopped
  * once play has decided it, in a super over (its block is the Board's,
  * SCRBRD-114 phase 3b) or in a two-innings match (the lead is the status
  * sentence's). Labels are spelled out, as a family's screen spells them
- * (DESIGN_DIRECTION_SLICES slice 18); `say` is the figure as a screen reader
- * hears it.
+ * (DESIGN_DIRECTION_SLICES slice 18); `say` is the figure in words, as a screen
+ * reader hears it after its label ("14 runs off 8 balls").
  *
  * @param {any} match  a fixture row
  * @param {{innings?: any[], result?: any, conditions?: any} | null} [fold]  deriveMatch()'s, as statusSentence() takes it
@@ -1026,12 +1026,12 @@ export function figureBand(match, fold = null, { result = null } = {}) {
   /** @type {{key: string, label: string, value: string, say: string}[]} */
   const out = [];
   /** @param {string} key @param {string} label @param {string | number | null | undefined} value @param {string} [say] */
-  const add = (key, label, value, say) => { if (value != null && value !== "") out.push({ key, label, value: String(value), say: say ?? `${label} ${value}` }); };
+  const add = (key, label, value, say) => { if (value != null && value !== "") out.push({ key, label, value: String(value), say: say ?? String(value) }); };
   const rate = (/** @type {any} */ x) => ((x?.balls ?? 0) > 0 ? rateText(x.runs ?? 0, x.balls) : null);
   const stand = () => {
     const cp = inn.curPartner;
     if (!cp || !inn.striker || !inn.nonStriker) return;
-    add("partnership", "Partnership", `${cp.runs} (${cp.balls})`, `Partnership ${count(cp.runs, "run", "runs")} off ${count(cp.balls, "ball", "balls")}`);
+    add("partnership", "Partnership", `${cp.runs} (${cp.balls})`, `${count(cp.runs, "run", "runs")} off ${count(cp.balls, "ball", "balls")}`);
   };
   const target = targetOf(played) ?? first.runs + 1;
   if (inningsPhase(played, fold?.result ?? null) === "Innings break") {
@@ -1050,7 +1050,7 @@ export function figureBand(match, fold = null, { result = null } = {}) {
       const left = Math.max(0, limit * 6 - inn.balls);
       const need = Math.max(0, target - inn.runs);
       if (left > 12 && need > 0) add("rrr", "Required rate", rateText(need, left));
-      else add("left", "Balls left", left, `${count(left, "ball", "balls")} left`);
+      else add("left", "Balls left", left);
     }
     stand();
     return out;
@@ -1061,7 +1061,7 @@ export function figureBand(match, fold = null, { result = null } = {}) {
   add("extras", "Extras", extras);
   if (!timed) {
     const left = Math.max(0, limit * 6 - inn.balls);
-    add("left", "Overs left", oversOf(left), `${oversOf(left)} ${left === 6 ? "over" : "overs"} left`);
+    add("left", "Overs left", oversOf(left));
   }
   return out;
 }
