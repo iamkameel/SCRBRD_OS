@@ -7,7 +7,7 @@ import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Selec
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { SegmentedControl } from "../ui/data.jsx";
 import { readLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
-import { mayReadLoad, restrictedWords, sideLoadMarks } from "../lib/loadChip.js";
+import { SQUAD_LOAD_ELSEWHERE, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../lib/loadChip.js";
 import { cockpitGate } from "../lib/cockpit.js";
 import { clockWords } from "../lib/corrections.js";
 import { useOnline } from "../lib/useOnline.js";
@@ -83,7 +83,7 @@ function useSideLoad(school, team, on) {
  * is the fixture's home end (the read answers for the host's team). The
  * server fills the restricted column only for a reader with the status tier.
  * @param {string | null} matchId  @param {boolean} on
- * @returns {any[] | null}
+ * @returns {{rows: any[] | null, done: boolean}}  done: the read answered or failed
  */
 function useSideReadiness(matchId, on) {
   const [got, setGot] = useState(/** @type {{id: string | null, rows: any[] | null}} */ ({ id: null, rows: null }));
@@ -93,7 +93,8 @@ function useSideReadiness(matchId, on) {
     readLive("readiness", { matchId }).then((rows) => { if (!cancelled) setGot({ id: matchId, rows }); });
     return () => { cancelled = true; };
   }, [matchId, on]);
-  return on && got.id === matchId ? got.rows : null;
+  const mine = on && got.id === matchId;
+  return { rows: mine ? got.rows : null, done: mine };
 }
 
 // ══════════════════════════════════════════════════════
@@ -150,7 +151,10 @@ function SquadView({ role, onOpenTeam = null }) {
   const nextFixture = loadOn ? upcoming.find((m)=>cockpitGate(profile()?.assignments, m)?.school===loadSchool) ?? null : null;
   const nextGate = nextFixture ? cockpitGate(profile()?.assignments, nextFixture) : null;
   const sideReady = useSideReadiness(nextFixture?.id ?? null, !!nextGate?.panels.side && nextGate.end==="home");
-  const marks = loadOn ? sideLoadMarks(sideLoad.rows, sideReady, { status: nextGate?.panels.status===true }) : new Map();
+  // Kameel, 9 Dec ("Hide the chips"): no chip until the readiness has answered; an away week, or a read
+  // this reader's grant does not reach or that failed, draws none, and one quiet line instead.
+  const loadView = loadOn ? squadLoadView({ nextEnd: nextGate?.end ?? null, mayAsk: !!nextGate?.panels.side, readiness: sideReady.rows, done: sideReady.done }) : "none";
+  const marks = loadView==="chips" ? sideLoadMarks(sideLoad.rows, sideReady.rows, { status: nextGate?.panels.status===true }) : new Map();
   const markFor = (p) => (p.school===loadSchool ? marks.get(p.id) ?? null : null);
   const anyChip = players.some((p)=>markFor(p));
   // A new boy goes to the side on show unless the form says otherwise.
@@ -312,6 +316,7 @@ function SquadView({ role, onOpenTeam = null }) {
                 border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",fontFamily:D.body,fontSize:"14px",fontWeight:600,color:D.textPrimary}}>Try again</button>
             </div>
           )}
+          {loadView==="coach-tab"&&sideLoad.rows?.some((w)=>w.pace===true)&&<p data-testid="squad-load-elsewhere" style={{margin:"12px 0 0",fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>{SQUAD_LOAD_ELSEWHERE}</p>}
           {anyChip&&<div style={{marginTop:"12px",display:"grid",gap:"4px"}}>
             <LoadSentence testid="squad-load-sentence"/>
             {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}

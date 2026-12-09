@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords, sideLoadMarks } from "../src/lib/loadChip.js";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
 import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -151,6 +151,17 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
   ok("Squad reads readiness for the side's next fixture only under the cockpit's gate for it (side panel, home end)",
      /readLive\("readiness", \{ matchId \}\)/.test(squad) && /useSideReadiness\(nextFixture\?\.id \?\? null, !!nextGate\?\.panels\.side && nextGate\.end==="home"\)/.test(squad)
      && /status: nextGate\?\.panels\.status===true/.test(squad));
+  // Kameel, 9 Dec ("Hide the chips"): an away week, or no answer, draws no chip and one quiet line.
+  const v = (o) => squadLoadView({ nextEnd: "home", mayAsk: true, readiness: null, done: false, ...o });
+  ok("home, readiness answered: the chips", v({ readiness: [], done: true }) === "chips" && v({ readiness: ready, done: true }) === "chips");
+  ok("away: no chip, the line (the read answers for the host's team only)", v({ nextEnd: "away" }) === "coach-tab" && v({ nextEnd: "away", readiness: ready, done: true }) === "coach-tab");
+  ok("home, but the reader's grant does not reach the read: no chip, the line", v({ mayAsk: false }) === "coach-tab");
+  ok("home, the read failed: no chip, the line", v({ readiness: null, done: true }) === "coach-tab");
+  ok("home, still asking: nothing yet (no chip before his status is known)", v({}) === "wait");
+  ok("no next fixture: nothing", v({ nextEnd: null }) === "none");
+  ok("the line is short and points to the Coach tab, with no load word in it", SQUAD_LOAD_ELSEWHERE === "The week's load is on the Coach tab."
+     && !LOAD_WORDS.some((w) => SQUAD_LOAD_ELSEWHERE.toLowerCase().includes(w)));
+  ok("Squad draws chips only in the 'chips' view", /const marks = loadView==="chips" \? sideLoadMarks\(/.test(squad) && /loadView==="coach-tab"&&/.test(squad));
   ok("...and the fitness-badge stopgap is gone", !/p\.fitness!=="fit"/.test(squad) && !/chipFor/.test(squad));
 }
 

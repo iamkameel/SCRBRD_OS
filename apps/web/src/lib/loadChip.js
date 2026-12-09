@@ -176,6 +176,26 @@ export function sideLoadMarks(workload, readiness, may) {
 }
 
 /**
+ * What Squad draws for the side's load (Kameel, 9 Dec: "Hide the chips"): the
+ * chips only once the side's next-fixture `readiness` has answered, so a
+ * restricted boy is never shown with a load word. When that fixture is away
+ * (the read answers for the host's team only), the reader's grant does not
+ * reach the read, or it failed: no chip at all, and one quiet line pointing to
+ * the Coach tab. No next fixture: nothing. While it is asked: nothing yet.
+ * @param {{nextEnd: "home" | "away" | null, mayAsk: boolean, readiness: any[] | null, done: boolean}} o
+ * @returns {"chips" | "coach-tab" | "wait" | "none"}
+ */
+export function squadLoadView({ nextEnd, mayAsk, readiness, done }) {
+  if (!nextEnd) return "none";
+  if (nextEnd !== "home" || !mayAsk) return "coach-tab";
+  if (Array.isArray(readiness)) return "chips";
+  return done ? "coach-tab" : "wait";
+}
+
+/** The quiet line in the chips' place on Squad. */
+export const SQUAD_LOAD_ELSEWHERE = "The week's load is on the Coach tab.";
+
+/**
  * Does one of the person's assignments let a screen ASK for a side's load?
  * The cockpit's own rule (lib/cockpit.js cockpitGate, ADR 0001: one
  * assignment, never a union), for a side rather than a fixture: school- or

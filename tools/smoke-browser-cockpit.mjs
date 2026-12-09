@@ -818,6 +818,31 @@ try {
       }
       await sq.ctx.close();
     }
+    // An away week (Kameel, 9 Dec: "Hide the chips"): the side's next fixture is at Westville, whose
+    // readiness answers for the host's team, so Squad draws no chip at all and one quiet line instead.
+    {
+      const AWAYDAY = (await q(`insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+                                select $1, '1XI', $2, '1XI', 'Hilton College 1XI', starts_at - interval '30 minutes', 'cricket', 'T20', 20, 'scheduled'
+                                  from match where id = $3 returning id`, [WES, HIL, DAY]))[0].id;
+      try {
+        const aw = await open({ viewport: PHONE });
+        await signIn(aw.page, "coach@example.invalid");
+        await go(aw.page, "squad");
+        await tid(aw.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
+        await tid(aw.page, "squad-load-elsewhere").waitFor({ timeout: 8000 }).catch(() => {});
+        await afterReads(aw.page, 800);
+        ok("AWAY WEEK: Squad draws no load chip and no status line", await aw.page.$$eval('[data-testid^="squad-load-"][data-word], [data-testid^="squad-load-status-"]', (e) => e.length) === 0);
+        ok("...one quiet line in their place: \"The week's load is on the Coach tab.\"", (await inner(aw.page, "squad-load-elsewhere")).trim() === "The week's load is on the Coach tab.", await inner(aw.page, "squad-load-elsewhere"));
+        const bekkerCard = await inner(aw.page, `squad-card-${BEKKER}`);
+        ok("...T Bekker, restricted, is never shown with a load word", bekkerCard !== "" && !/no load|rested|too little to say|light|steady|rising|spike/i.test(bekkerCard), bekkerCard);
+        ok("...no decided sentence (there is no list of chips) and no readiness asked of the away fixture",
+           !(await text(aw.page)).includes(LOAD_SENTENCE) && !aw.asked.includes(`readiness?matchId=${AWAYDAY}`), aw.asked.filter((r) => r.startsWith("readiness")).join());
+        if (SHOTS) { await tid(aw.page, "squad-load-elsewhere").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
+        await aw.ctx.close();
+      } finally {
+        await q(`delete from match where id = $1`, [AWAYDAY]);
+      }
+    }
     for (const [who, email] of [["the team manager", "manager.cockpit@example.invalid"], ["a pupil", "pillay@example.invalid"], ["a parent", "parent@example.invalid"]]) {
       const s = await open({ viewport: PHONE });
       await signIn(s.page, email);
