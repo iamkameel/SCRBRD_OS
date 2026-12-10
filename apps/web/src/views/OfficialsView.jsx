@@ -208,6 +208,9 @@ function OfficialsView({ role }) {
     }
 
     for (const a of APPOINTMENTS) {
+      // A duty whose name the server kept back (a scorer's, who may be a pupil: read-api.mjs OFFICIAL_NAME) is
+      // nobody this reader may list, never one nameless entry for all of them (as lib/personProfile.js skips it).
+      if (!a.name) continue;
       // An appointment that names somebody on the register is THAT person,
       // however the name was typed on the day. One that does not is keyed on
       // the name, as before — and that is the honest answer for a parent who
@@ -231,7 +234,7 @@ function OfficialsView({ role }) {
       if (!p.lastAt || a.appointedAt > p.lastAt) p.lastAt = a.appointedAt;
     }
 
-    return [...by.values()].sort((a, b) => b.fixtures - a.fixtures || a.name.localeCompare(b.name));
+    return [...by.values()].sort((a, b) => b.fixtures - a.fixtures || String(a.name ?? "").localeCompare(String(b.name ?? "")));
   }, [APPOINTMENTS, REGISTER]);
 
   const shown = duty === "all" ? people : people.filter((p) => p.duties.has(duty));

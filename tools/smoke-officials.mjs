@@ -354,6 +354,10 @@ try {
   // (user.read); a pupil's initial and surname for one who may; an adult's
   // name. Umpires keep theirs.
   group("An appointed scorer's name goes only where match_duties' rule lets it");
+  // The home side's coach and the competition admin hold no user.read, so today they read no scorer's name, as on
+  // match_duties' session row. Whether they should is Kameel's call (review of #474): flip this one constant and
+  // both expectations follow.
+  const COACH_AND_ORGANISER_READ_SCORERS = false;
   {
     const WES = "22222222-2222-2222-2222-222222222222";
     const ADULT_SCORER = "88888888-0000-0000-0000-000000000006";   // A Wessels, the seed's scorer
@@ -370,7 +374,15 @@ try {
     await q(`insert into match_official (match_id, school_id, duty, person_name) values ($1, $2, 'umpire', 'U Standing'), ($3, $2, 'umpire', 'U Standing')`, [shared, HIL, pupilMatch]);
     await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', 'A Wessels', $3)`, [shared, HIL, ADULT_SCORER]);
     await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', 'Rowan Testpupil', $3)`, [pupilMatch, HIL, pupil]);
+    // A typed name with no account, on the register (official_id): nothing says it is not a pupil's.
+    const typedMatch = (await q(
+      `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs, status)
+       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High', now() + interval '5 days', 'T20', 20, 'scheduled') returning id`, [HIL, WES]))[0].id;
+    const REGISTERED = (await q(`select id from official order by id limit 1`))[0]?.id ?? null;
+    await q(`insert into match_official (match_id, school_id, duty, person_name, official_id) values ($1, $2, 'scorer', 'Typed Fullname', $3)`, [typedMatch, HIL, REGISTERED]);
+    await q(`insert into match_official (match_id, school_id, duty, person_name, official_id) values ($1, $2, 'umpire', 'U Registered', $3)`, [typedMatch, HIL, REGISTERED]);
     const coachWes = await login("coach.wes@example.invalid");
+    const organiser = await login("league@example.invalid");    // competitionadmin
     const watcher  = await login("watcher@example.invalid");
     const duties = async (token, matchId) => (await api(`/api/read/match_duties?matchId=${matchId}`, { token })).body?.rows ?? [];
     const scorerOf = (rows) => rows.find((r) => r.duty === "scorer") ?? null;
@@ -393,6 +405,25 @@ try {
         ok(`...nor any part of it on the duty roster (${who})`, !/Rowan|Testpupil/.test(JSON.stringify(await duties(token, pupilMatch))));
         ok(`...and the umpire is unchanged (${who})`, off.find((r) => r.duty === "umpire")?.person_name === "U Standing");
       }
+      // The home side's coach, and the competition's organiser, with an adult scorer: Kameel's call (the constant above).
+      for (const [who, token] of [["the home side's coach", coach], ["the competition admin", organiser]]) {
+        const sc = scorerOf(await standing(shared, token));
+        if (COACH_AND_ORGANISER_READ_SCORERS) ok(`${who} reads the adult scorer's name`, sc?.person_name === "A Wessels", JSON.stringify(sc));
+        else ok(`${who}, who holds no user.read, reads no scorer's name or account id (as on match_duties' session row)`,
+                !sc || (sc.person_name == null && sc.person_id == null), JSON.stringify(sc));
+      }
+      // The typed name, on the register.
+      const typedWes = scorerOf(await standing(typedMatch, coachWes));
+      ok("a typed scorer's name: the other school gets no name and no register id (official_register names everyone on it)",
+         !!typedWes && typedWes.person_name == null && typedWes.official_id == null, JSON.stringify(typedWes));
+      ok("...nor his own side's coach", scorerOf(await standing(typedMatch, coach))?.person_name == null && scorerOf(await standing(typedMatch, coach))?.official_id == null);
+      const typedDos = scorerOf(await standing(typedMatch, head));
+      ok(`...the director, who may read accounts at the fixture's school: initial and surname, it may be a pupil's ("${typedDos?.person_name}")`,
+         typedDos?.person_name === "T Fullname" && typedDos?.official_id === REGISTERED && REGISTERED != null, JSON.stringify(typedDos));
+      ok("...and nobody's row holds it in full", !(await Promise.all([coachWes, watcher, parent, coach, head, organiser].map((t) => standing(typedMatch, t))))
+         .some((rows) => JSON.stringify(rows).includes("Typed Fullname")));
+      const ump = (await standing(typedMatch, coachWes)).find((r) => r.duty === "umpire");
+      ok("an umpire's name and register id are unchanged for the other school", ump?.person_name === "U Registered" && ump?.official_id === REGISTERED, JSON.stringify(ump));
       const dos = scorerOf(await standing(pupilMatch, head));
       ok(`a pupil scorer, for his school's director (who may read his account): initial and surname, never in full ("${dos?.person_name}")`,
          dos?.person_name === "R Testpupil", JSON.stringify(dos));
@@ -400,7 +431,7 @@ try {
       ok("no row holds the pupil's full name for any of these readers",
          !(await Promise.all([coachWes, watcher, parent, coach, head].map((t) => standing(pupilMatch, t)))).some((rows) => JSON.stringify(rows).includes("Rowan")));
     } finally {
-      await q(`delete from match where id = any($1::uuid[])`, [[shared, pupilMatch]]).catch(() => {});
+      await q(`delete from match where id = any($1::uuid[])`, [[shared, pupilMatch, typedMatch]]).catch(() => {});
       await q(`delete from role_assignment where person_id = $1`, [pupil]).catch(() => {});
       await q(`delete from app_user where id = $1`, [pupil]).catch(() => {});
     }
