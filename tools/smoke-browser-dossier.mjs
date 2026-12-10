@@ -514,6 +514,9 @@ try {
       ok("the 1XI's dossier is not even offered to them", true);
     }
     await showDetails(other.page, wrongSide);
+    // The link is drawn once the inspector's opposition_context read answers (slice 26), not with the panel.
+    await other.page.locator(`[data-testid="dossier-open-${wrongSide}"]`).waitFor({ timeout: 10000 }).catch(() => {});
+    if (DEBUG) console.log("[debug] other side block:", await other.page.locator('[data-testid="mi-other"]').innerText().catch(() => "(none)"));
     ok("their own side's dossier is offered",
        (await other.page.locator(`[data-testid="dossier-open-${wrongSide}"]`).count()) === 1);
     await other.ctx.close();
