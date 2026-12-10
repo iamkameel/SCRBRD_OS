@@ -235,50 +235,45 @@ const SCORER_NAME = `case when u.id is null then null
                         else u.name end`;
 
 /**
- * AN APPOINTED SCORER'S NAME (match_official, duty 'scorer'), by the same rule
- * as SCORER_NAME above: a scorer can be a pupil, and fixture.read on a shared
- * fixture reaches the other school and spectators. Umpires, third umpires and
- * referees are adults doing a public job and keep their names, as before.
+ * AN APPOINTED SCORER'S NAME (match_official, duty 'scorer'). A scorer can be a
+ * pupil, and fixture.read on a shared fixture reaches the other school, the
+ * public and every family. Kameel, 10 Dec 2026: "Own staff, full names".
  *
  *   - the scorer reading his own appointment: his own name;
- *   - a reader who may not read the scorer's account at its school (user.read
- *     there; for a typed name with no account, at the fixture's school): no
- *     name;
- *   - an account this reader cannot see, or one with no school: no name, as
- *     SCORER_NAME has it;
- *   - a pupil, for a reader who may: initial and surname, never the full name;
- *     and so for a typed name with no account, since nothing says it is not a
- *     pupil's (fails closed);
- *   - an adult account, for a reader who may: his name.
+ *   - his own side's staff: his full name, a pupil's included. That is a
+ *     reader who may, over THIS fixture: read accounts at the scorer's school
+ *     (user.read: the director, the office, the principal, the DSO; for a
+ *     typed name with no account, at the fixture's school); pick its side
+ *     (team.select on its team: the coach, the team manager); or appoint its
+ *     officials (officiating.assign: the competition admin who appoints them,
+ *     and the school's own appointers);
+ *   - everyone else (the other school, a spectator, a parent, a pupil): no
+ *     name, and no account or register id that would lead to one.
+ * Umpires, third umpires and referees are adults doing a public job and keep
+ * their names, as before.
  *
  * Over `o` (match_official) and `ou` (app_user, left-joined on o.person_id).
+ * The user.read arm needs his account's school, so an account this reader
+ * cannot see gives that arm nothing; the side's and the appointer's arms ask of
+ * the fixture, and need no account at all.
  */
-/** A name as initial and surname, in SQL. @param {string} n  a SQL expression */
-const INITIALS_OF = (n) => `case when position(' ' in btrim(${n})) = 0 then upper(left(btrim(${n}), 1))
-                                else broadcast_name(btrim(${n}), 'initials') end`;
-// user.read over the scorer's account at ITS school, as SCORER_NAME asks it; for a typed name with no account,
-// at the fixture's school (the only school there is to ask about).
-const OFFICIAL_SEES_SCORER = `app_can('user.read', case when o.person_id is null then o.school_id else ou.school_id end, null::text,
-                                     o.person_id, '00000000-0000-0000-0000-000000000000'::uuid)`;
-// A named account this reader cannot see, or that has no school, is no name at all (SCORER_NAME's `u.id is null`).
-const OFFICIAL_SEEN = `(o.person_id is null or ou.id is not null) and ${OFFICIAL_SEES_SCORER}`;
+const OFFICIAL_OWN_STAFF = `(
+    ((o.person_id is null or ou.id is not null)
+      and app_can('user.read', case when o.person_id is null then o.school_id else ou.school_id end, null::text,
+                  o.person_id, '00000000-0000-0000-0000-000000000000'::uuid))
+    or app_can('team.select', o.school_id, (select mt.team_code from match mt where mt.id = o.match_id), null::uuid, o.match_id)
+    or app_can('officiating.assign', o.school_id, null::text, null::uuid, o.match_id))`;
 const OFFICIAL_NAME = `case when o.duty <> 'scorer' then o.person_name
                           when o.person_id is not null and o.person_id = app_user_id() then o.person_name
-                          when not (${OFFICIAL_SEEN}) then null
-                          when o.person_id is null
-                            or ou.player_id is not null or ou.role in ('player', 'selfaccess')
-                            or exists (select 1 from role_assignment ra
-                                        where ra.person_id = ou.id and ra.role in ('player', 'selfaccess'))
-                            then ${INITIALS_OF("o.person_name")}
-                          else o.person_name end`;
+                          when ${OFFICIAL_OWN_STAFF} then o.person_name
+                          else null end`;
 /**
- * The scorer's account id, and his place on the officials register, go where his name may: himself, and a reader
- * who may read his account. official_register names everybody on it to anyone signed in, so an official_id would
- * be a way round the name.
+ * The scorer's account id, and his place on the officials register, go where his name may. official_register
+ * names everybody on it to anyone signed in, so an official_id would be a way round the name.
  * @param {string} col  o.person_id or o.official_id
  */
 const OFFICIAL_ID = (col) => `case when o.duty <> 'scorer' or (o.person_id is not null and o.person_id = app_user_id())
-                                     or (${OFFICIAL_SEEN}) then ${col} end`;
+                                     or ${OFFICIAL_OWN_STAFF} then ${col} end`;
 
 // The dismissals that are not the bowler's, as a SQL list, from the one set
 // the reducer reads — so a query cannot restate the law differently.
@@ -1771,7 +1766,7 @@ export const READ_QUERIES = {
    * already say to a reader who may read the session (session_read, db/02).
    */
   match_duties: {
-    // The appointed scorer's name by OFFICIAL_NAME, as the session holder's is by SCORER_NAME.
+    // The appointed scorer's name by OFFICIAL_NAME (own staff, full names; Kameel, 10 Dec).
     text: `select o.duty                              as duty,
                   coalesce(${OFFICIAL_NAME}, '')       as who,
                   'named'                              as state,
