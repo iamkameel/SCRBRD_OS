@@ -121,7 +121,10 @@ export function agendaItems({ matches = [], training = [], now }) {
  * `fromToday`: this week opens on today, so its days before today are left
  * for "Earlier" to bring (it opens on today, §9 24a).
  * @param {{ matches?: any[], training?: any[], now: number, offset?: number, fromToday?: boolean }} p
- * @returns {{ start: string, end: string, from: string, days: { day: string, heading: string, isToday: boolean, items: any[] }[],
+ * `empty`, for a week with nothing left to draw: "Nothing this week", or
+ * "Nothing more this week" where its earlier days, cut for "Earlier", had something.
+ * @returns {{ start: string, end: string, from: string, cut: boolean, empty: string | null,
+ *   days: { day: string, heading: string, isToday: boolean, items: any[] }[],
  *   next: { day: string, heading: string, item: any } | null }}
  */
 export function agendaWeek({ matches = [], training = [], now, offset = 0, fromToday = false }) {
@@ -135,7 +138,10 @@ export function agendaWeek({ matches = [], training = [], now, offset = 0, fromT
   for (const x of inWeek) { if (!by.has(x.day)) by.set(x.day, []); by.get(x.day).push(x); }
   const days = [...by.entries()].map(([day, items]) => ({ day, heading: dayHeading(day, now), isToday: day === here, items }));
   const after = inWeek.length ? null : all.find((x) => x.day > end) ?? null;
-  return { start, end, from, days, next: after ? { day: after.day, heading: dayHeading(after.day, now), item: after } : null };
+  // Opened on today with the week's earlier days left for "Earlier": what is left of it may be empty, not the week.
+  const cut = from > start && all.some((x) => x.day >= start && x.day < from);
+  return { start, end, from, days, cut, empty: inWeek.length ? null : cut ? "Nothing more this week" : "Nothing this week",
+    next: after ? { day: after.day, heading: dayHeading(after.day, now), item: after } : null };
 }
 
 /**

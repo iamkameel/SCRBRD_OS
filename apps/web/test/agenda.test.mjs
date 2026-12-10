@@ -106,6 +106,35 @@ group("A parent's children are kept apart, never merged");
   ok("no children: nothing", byChild([], ms, tr).length === 0);
 }
 
+group("Opened on today, a week whose earlier days had something says 'Nothing more this week'");
+{
+  const ms = [match("mon", "2026-11-30T08:00:00Z", { time: "10:00" }), match("far", "2026-12-19T08:00:00Z", { time: "10:00" })];
+  const open = agendaWeek({ matches: ms, training: [], now: NOW, fromToday: true });
+  ok("cut: nothing left from today, and the earlier day had something", open.days.length === 0 && open.cut && open.empty === "Nothing more this week", open);
+  ok("...and the next thing after the week", open.next?.item.id === "far");
+  const whole = agendaWeek({ matches: ms, training: [], now: NOW });
+  ok("the whole week has Monday's: not empty", whole.days.length === 1 && whole.empty === null && !whole.cut);
+  const nothing = agendaWeek({ matches: [ms[1]], training: [], now: NOW, fromToday: true });
+  ok("nothing earlier either: 'Nothing this week'", nothing.empty === "Nothing this week" && !nothing.cut, nothing.empty);
+  ok("a week with something has no words for empty", agendaWeek({ matches: [match("sat", "2026-12-05T08:00:00Z")], training: [], now: NOW, fromToday: true }).empty === null);
+}
+
+group("A fixture both her boys play in is under each of them");
+{
+  const kids = [{ id: "a", name: "Aiden", school: HIL, team: "1XI", consent: "granted" }, { id: "b", name: "Ben", school: WES, team: "1XI", consent: "granted" }];
+  const both = match("both", "2026-12-05T08:00:00Z");   // Hilton 1XI v Westville 1XI
+  const g = byChild(kids, [both], []);
+  ok("under Aiden (home) and under Ben (away)", g.length === 2 && g.every((x) => x.matches.length === 1 && x.matches[0].id === "both"), g.map((x) => x.matches.map((m) => m.id)));
+}
+
+group("A withdrawn link keeps reading (decided 20 Nov 2026): his week is drawn");
+{
+  const kids = [{ id: "w", name: "Will", school: HIL, team: "1XI", consent: "withdrawn" }];
+  const g = byChild(kids, [match("m", "2026-12-05T08:00:00Z")], [session("t", "2026-12-03", "15:00")]);
+  ok("withdrawn: under his heading, with his fixture and session", g.length === 1 && g[0].matches.length === 1 && g[0].training.length === 1, g);
+  ok("pending, or no answer at all: not drawn", byChild([{ id: "p", school: HIL, team: "1XI", consent: "pending" }, { id: "n", school: HIL, team: "1XI" }], [], []).length === 0);
+}
+
 group("Items without a day are left out, never put on today");
 ok("no day, no line", agendaItems({ matches: [{ id: "x", status: "upcoming" }], training: [{ id: "y" }], now: NOW }).length === 0);
 

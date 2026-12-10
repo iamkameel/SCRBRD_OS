@@ -40,7 +40,8 @@ export function WeekAgenda({ matches = [], training = [], groups = null, onOpenM
             paddingBottom: T.space.xs, borderBottom: `1px solid ${T.line.normal}` }}>{g.name}</h3>}
           {offsets.map((o) => (
             <Week key={o} week={agendaWeek({ matches: g.matches, training: g.training, now, offset: o, fromToday: span.earlier === 0 })}
-              now={now} label={offsets.length > 1} onOpen={onOpenMatch ? (m) => onOpenMatch(m, g.key || null) : null} testid={testid}/>
+              now={now} label={offsets.length > 1} onOpen={onOpenMatch ? (m) => onOpenMatch(m, g.key || null) : null} testid={testid}
+              Day={groups ? "h4" : "h3"}/>
           ))}
         </div>
       ))}
@@ -49,14 +50,18 @@ export function WeekAgenda({ matches = [], training = [], groups = null, onOpenM
   );
 }
 
-/** One week: its days, or "Nothing this week" and the next thing. `label`: name the week, once more than one is drawn. */
-function Week({ week, now, label, onOpen, testid }) {
+/**
+ * One week: its days, or "Nothing this week" ("Nothing more this week" where it opened on today past its earlier
+ * days) and the next thing. `label`: name the week, once more than one is drawn. `Day`: the day's heading level,
+ * one under the section's (h3), or under a child's (h4).
+ */
+function Week({ week, now, label, onOpen, testid, Day }) {
   return (
     <div data-testid={`${testid}-week`} data-start={week.start} style={{ display: "grid", gap: T.space.md }}>
       {label && <p style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>{weekWords(week, now)}</p>}
       {week.days.length === 0 && (
         <div data-testid={`${testid}-empty`} style={{ display: "grid", gap: "2px" }}>
-          <p style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>Nothing this week</p>
+          <p style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>{week.empty}</p>
           {week.next && (
             <p data-testid={`${testid}-next`} style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 }}>
               Next: {week.next.heading}, {week.next.item.kind === "match" ? week.next.item.sides : week.next.item.title}
@@ -65,8 +70,8 @@ function Week({ week, now, label, onOpen, testid }) {
         </div>
       )}
       {week.days.map((d) => (
-        <section key={d.day} data-testid={`${testid}-day`} data-day={d.day} data-current={d.isToday ? "true" : undefined} aria-label={d.heading}>
-          <h4 style={{ ...T.role.label, color: d.isToday ? T.content.primary : T.content.secondary, margin: `0 0 ${T.space.xs}` }}>{d.heading}</h4>
+        <div key={d.day} data-testid={`${testid}-day`} data-day={d.day} data-current={d.isToday ? "true" : undefined}>
+          <Day style={{ ...T.role.label, color: d.isToday ? T.content.primary : T.content.secondary, margin: `0 0 ${T.space.xs}` }}>{d.heading}</Day>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, background: T.surface.raised }}>
             {d.items.map((x, i) => (
               <li key={`${x.kind}:${x.id}`} style={{ borderTop: i ? `1px solid ${T.line.subtle}` : "none" }}>
@@ -74,13 +79,14 @@ function Week({ week, now, label, onOpen, testid }) {
               </li>
             ))}
           </ul>
-        </section>
+        </div>
       ))}
     </div>
   );
 }
 
-const row = () => ({ display: "grid", gridTemplateColumns: "56px minmax(0,1fr)", gap: T.space.sm, alignItems: "baseline",
+// The state column takes its word whole: "Postponed", "Called off", "Provisional" are wider than a time.
+const row = () => ({ display: "grid", gridTemplateColumns: "minmax(56px,max-content) minmax(0,1fr)", gap: T.space.sm, alignItems: "baseline",
   padding: `${T.space.sm} ${T.space.md}`, minHeight: "36px" });
 
 /** A match: its time (or where it stands), both sides, and its status sentence. Opens it where the screen can. */

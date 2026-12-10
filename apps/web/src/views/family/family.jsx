@@ -273,16 +273,27 @@ function FamilyHomeBody({ onNav, role, kids, child, choose, matches, matchesRead
 
 // ── P2 · Matches — his fixtures ────────────────────────
 
+/**
+ * Her week on a phone (redesign slice 24a): each child under his own heading, never merged (lib/agenda.js byChild:
+ * a child behind the terms or who has left is not in it). Its own component, so the training read is asked only
+ * where the week is drawn. Nothing to draw, nothing drawn.
+ */
+function FamilyWeek({ role, kids, matches, onOpenMatch }) {
+  const { rows: training } = useLive("training", role);
+  const groups = byChild(kids, matches, training).map((g) => ({ key: g.child.id, name: g.name, matches: g.matches, training: g.training }));
+  if (!groups.length) return null;
+  return <WeekAgenda groups={groups} testid="family-agenda" title="This week" onOpenMatch={onOpenMatch}/>;
+}
+
 export function FamilyMatches({ role }) {
   const { kids, all, departed, child, choose, loading, error, retry, matches } = useChildren(role);
   // Redesign slice 24a: on a phone her week comes first, each child under his own heading, never merged
   // (lib/agenda.js byChild: a child behind the terms or who has left is not in it). A match opens as his row would.
+  // The training read is asked only on a phone, where the week is drawn (FamilyWeek).
   const phone = useMedia(AGENDA_QUERY);
-  const { rows: training } = useLive("training", role);
   const [opened, setOpened] = useState(0);
-  const groups = byChild(kids, matches, training).map((g) => ({ key: g.child.id, name: g.name, matches: g.matches, training: g.training }));
-  const agenda = phone && groups.length > 0 ? (
-    <WeekAgenda groups={groups} testid="family-agenda" title="This week"
+  const agenda = phone ? (
+    <FamilyWeek role={role} kids={kids} matches={matches}
       onOpenMatch={(m, key) => {
         const c = kids.find((k) => k.id === key);
         if (!c) return;
@@ -300,6 +311,8 @@ export function FamilyMatches({ role }) {
   if (termsGated(child)) {
     return (
       <Page testid="family-matches">
+        {/* The agreed sibling's week stays: only this child's section waits for the terms. */}
+        {agenda}
         <ChildSwitcher kids={kids} chosen={child} onChoose={choose}/>
         <TermsGate key={child.id} child={child} w={tenantWords({ kind: child.schoolKind, relationship: child.relationship })} onAgreed={retry}/>
       </Page>

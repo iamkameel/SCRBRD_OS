@@ -11,8 +11,10 @@
  *   both themes           at 390 each screen held to narrowAudit's lists: nothing sideways, off the screen, clipped or
  *                         drawn over; nothing under 12px or 44px; every text clears its contrast
  *
- * The parent of two is made here (as fixture-public.mjs makes its guardians): D Mkhize's and K Dlamini's, the seed's
- * two children at two schools. Each side gets a fixture today on South Africa's clock, the coach's 1XI a fixture and
+ * The parent is made here (as fixture-public.mjs makes its guardians): D Mkhize's and K Dlamini's, the seed's
+ * two children at two schools, and two more of hers who are not in her week: one behind the terms, one who has left.
+ * A postponed fixture puts the widest state word beside the sides; D Mkhize's side's next weeks are moved on, so
+ * "Nothing this week" is drawn and measured. Each side gets a fixture today on South Africa's clock, the coach's 1XI a fixture and
  * a session. Names are the seed's illustrative ones (db/98).
  *
  *   node tools/migrate.mjs --reset --seed
@@ -81,26 +83,50 @@ const saToday = (hhmm) => `(date_trunc('day', now() at time zone 'Africa/Johanne
 async function seed() {
   const team = async (id) => (await q(`select school_id, team_code from player where id = $1`, [id]))[0];
   const hil = await team(KID_HIL), wes = await team(KID_WES);
-  const mk = async (school, code, opponent, hhmm) => (await q(
+  // D Mkhize's side's other fixtures and sessions in the next three weeks move on 60 days, so next week is empty for
+  // him: "Nothing this week" is drawn and measured. Moved, never deleted: the walk's reset puts them back.
+  await q(`update match set starts_at = starts_at + interval '60 days'
+            where ((school_id = $1 and team_code = $2) or (away_school_id = $1 and away_team_code = $2))
+              and starts_at > now() and starts_at < now() + interval '21 days'`, [wes.school_id, wes.team_code]);
+  await q(`update training_session set starts_at = starts_at + interval '60 days'
+            where school_id = $1 and team_code = $2 and starts_at > now() and starts_at < now() + interval '21 days'`, [wes.school_id, wes.team_code]);
+  const mk = async (school, code, opponent, hhmm, status = "scheduled") => (await q(
     `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-     values ($1, $2, $3, ${saToday(hhmm)}, 'cricket', 'T20', 20, 'scheduled') returning id`, [school, code, opponent]))[0].id;
+     values ($1, $2, $3, ${saToday(hhmm)}, 'cricket', 'T20', 20, $4) returning id`, [school, code, opponent, status]))[0].id;
   const m = {
     coach: await mk(HIL, "1XI", "Walk 24a Kearsney 1XI", "17:30"),
     hil: await mk(hil.school_id, hil.team_code, "Walk 24a Michaelhouse", "18:00"),
     wes: await mk(wes.school_id, wes.team_code, "Walk 24a Glenwood", "18:30"),
+    // The state word whole beside the sides: "Postponed" is wider than a time (narrowAudit measures the overlap).
+    postponed: await mk(HIL, "1XI", "Walk 24a Durban High", "19:00", "postponed"),
   };
-  await q(`insert into training_session (school_id, team_code, title, starts_at, duration_min, session_type)
-           values ($1, '1XI', 'Walk 24a nets', ${saToday("16:00")}, 60, 'batting')`, [HIL]);
+  const session = async (school, code, title, hhmm) => (await q(`insert into training_session (school_id, team_code, title, venue, starts_at, duration_min, session_type)
+           values ($1, $2, $3, 'Walk 24a nets', ${saToday(hhmm)}, 60, 'batting') returning id`, [school, code, title]))[0].id;
+  await session(HIL, "1XI", "Walk 24a nets", "16:00");
+  const t = { hil: await session(hil.school_id, hil.team_code, "Walk 24a U16 nets", "15:00"), wes: await session(wes.school_id, wes.team_code, "Walk 24a Westville nets", "15:30") };
+  // Two more of hers, at Hilton: one behind the terms (her link's consent pending) and one who has left. Neither
+  // is in her week, nor his side's fixture today.
+  const others = await q(`select id, team_code from player where school_id = $1 and id <> all($2) and team_code not in ($3, '1XI')
+                            order by team_code, id limit 40`, [HIL, [KID_HIL, "aaaaaaaa-0000-0000-0000-000000000005"], hil.team_code]);
+  const gated = others[0], left = others.find((o) => o.team_code !== gated.team_code) ?? others[1];
+  m.gated = await mk(HIL, gated.team_code, "Walk 24a Westville Prep", "17:00");
+  if (left.team_code !== gated.team_code) m.left = await mk(HIL, left.team_code, "Walk 24a Northwood", "17:15");
+  await q(`insert into player_departure (player_id, school_id, left_on, kind, recorded_by) values ($1, $2, current_date - 3, 'moved', $3)`,
+    [left.id, HIL, ADMIN_HIL]);
   const uid = (await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'P Two', 'guardian') returning id`, [HIL, PARENT]))[0].id;
-  for (const [school, kid, admin] of [[HIL, KID_HIL, ADMIN_HIL], [WES, KID_WES, ADMIN_WES]]) {
-    const asg = (await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [uid, school]))[0].id;
+  /** @type {Record<string, string>} */
+  const asgOf = {};
+  for (const school of [HIL, WES]) {
+    asgOf[school] = (await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [uid, school]))[0].id;
+  }
+  for (const [school, kid, admin, agreed] of [[HIL, KID_HIL, ADMIN_HIL, true], [WES, KID_WES, ADMIN_WES, true], [HIL, gated.id, ADMIN_HIL, false], [HIL, left.id, ADMIN_HIL, true]]) {
     await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
                                              consent_state, consent_version, consent_at, created_by, valid_from)
-             values ($1, $2, 'parent', 'verified', $3, now() - interval '30 days', 'granted', 'popia-2026-01', now() - interval '30 days', $3,
-                     current_date - 30)`, [asg, kid, admin]);
+             values ($1, $2, 'parent', 'verified', $3, now() - interval '30 days', $4, $5, $6, $3, current_date - 30)`,
+      [asgOf[school], kid, admin, agreed ? "granted" : "pending", agreed ? "popia-2026-01" : null, agreed ? new Date(Date.now() - 30 * 864e5) : null]);
   }
   const names = await q(`select id, full_name from player where id = any($1)`, [[KID_HIL, KID_WES]]);
-  return { m, names: Object.fromEntries(names.map((r) => [r.id, r.full_name])) };
+  return { m, t, gated: gated.id, left: left.id, names: Object.fromEntries(names.map((r) => [r.id, r.full_name])) };
 }
 
 async function open({ width, scheme }) {
@@ -163,6 +189,8 @@ try {
         ok("only days with something, and none before today", first.every((d) => d.day >= today), JSON.stringify(first));
         const line = await page.locator(`[data-testid="agenda-match"][data-match="${S.m.coach}"]`).innerText().catch(() => "");
         ok("his fixture: one short line, both sides, its time and its sentence", /17:30/.test(line) && /Kearsney/.test(line) && / v /.test(line), line);
+        const pp = await page.locator(`[data-testid="agenda-match"][data-match="${S.m.postponed}"]`).innerText().catch(() => "");
+        ok("a postponed fixture says so, its word whole beside the sides", /^Postponed/.test(pp.trim()) && /Durban High/.test(pp), pp);
         const tr = await tid(page, "agenda-training").allInnerTexts();
         ok("training: one line with its time", tr.some((t) => /16:00/.test(t) && /Walk 24a nets/.test(t)), tr.join(" | "));
         const filled = await page.$$eval('[data-testid="agenda"] button', (els) => els.filter((b) => { const bg = getComputedStyle(b).backgroundColor; return bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent"; }).map((b) => b.textContent));
@@ -229,8 +257,19 @@ try {
         ok("...never merged: each holds his own side's fixture and not the other's",
            !!hil && !!wes && hil.m.includes(S.m.hil) && !hil.m.includes(S.m.wes) && wes.m.includes(S.m.wes) && !wes.m.includes(S.m.hil), JSON.stringify(kids));
         ok("...and not the coach's 1XI fixture", !kids.some((k) => k.m.includes(S.m.coach)));
+        ok("a child behind the terms is not in her week, nor his fixture", !kids.some((k) => k.id === S.gated) && !kids.some((k) => k.m.includes(S.m.gated)), JSON.stringify(kids.map((k) => k.id)));
+        ok("a child who has left is not in her week, nor his old side's fixture", !kids.some((k) => k.id === S.left) && (!S.m.left || !kids.some((k) => k.m.includes(S.m.left))));
+        const sess = await page.$$eval('[data-testid^="family-agenda-child-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("family-agenda-child-", ""),
+          t: [...e.querySelectorAll('[data-testid="family-agenda-training"]')].map((x) => x.textContent) })));
+        const sOf = (/** @type {string} */ id) => sess.find((x) => x.id === id)?.t.join(" | ") ?? "";
+        ok("each child's training under him alone: one line, its time and place", /15:00/.test(sOf(KID_HIL)) && /Walk 24a U16 nets/.test(sOf(KID_HIL)) && !/Westville nets/.test(sOf(KID_HIL))
+           && /15:30/.test(sOf(KID_WES)) && /Walk 24a Westville nets/.test(sOf(KID_WES)) && !/U16 nets/.test(sOf(KID_WES)), JSON.stringify(sess));
+        await tid(page, "family-agenda-later").click({ timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(300);
+        const emptyWes = await page.locator(`[data-testid="family-agenda-child-${KID_WES}"] [data-testid="family-agenda-empty"]`).first().innerText().catch(() => "");
+        ok("Later: an empty week for D Mkhize says 'Nothing this week'", /^Nothing this week/.test(emptyWes.trim()), emptyWes);
         ok("no sideways page scroll", (await sideways(page)) <= 0);
-        await audit(page, `${theme} 390 parent`, '[data-testid="family-agenda"]');
+        await audit(page, `${theme} 390 parent (with an empty week)`, '[data-testid="family-agenda"]');
         await shot(page, `parent-390-${scheme}`);
         await page.locator(`[data-testid="family-agenda-match"][data-match="${S.m.wes}"]`).click({ timeout: 4000 }).catch(() => {});
         await afterReads(page, 800);
