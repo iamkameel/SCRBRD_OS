@@ -54,6 +54,7 @@
  *      whose Board says them); the stamp "Ball log #N · replay verified",
  *      N the log's head; live and after full time, at 390 and 1366, in both
  *      themes, on the 12px and 44px floors and never wider than the screen.
+ *  17. Stitch slice 27 (tools/walk-scorer-desk.mjs): the scorer's desk's filters and blocks.
  *  16. Stitch slice 25 (tools/walk-matches-inspector.mjs): Matches as a list,
  *      the fixture tapped opened beside it from 881 wide and under it on a
  *      phone, its blocks by reach for a director, a coach, a spectator and a
@@ -88,6 +89,7 @@ import { pickTab } from "./walk-tabs.mjs";
 import { refusedChecks, rowLinks, sheetChecks } from "./walk-passport.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { inspectorWalk } from "./walk-matches-inspector.mjs";
+import { scorerDeskWalk } from "./walk-scorer-desk.mjs";
 
 const WEB_PORT = port(5361);
 const API_PORT = port(8961);
@@ -237,6 +239,8 @@ try {
 
   // Stitch slice 25: Matches as a list, the fixture tapped opened beside it (tools/walk-matches-inspector.mjs).
   await inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S25_SHOTS || null });
+  // Stitch slice 27: the scorer's desk on the same list (tools/walk-scorer-desk.mjs).
+  await scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S27_SHOTS || null });
 
   if (SHOTS) {
     // Taken here, before any live or rain-delay fixture exists, so "nothing
