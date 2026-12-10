@@ -20,7 +20,13 @@
  *      panel always did, scrolls it into view and gives its heading the focus;
  *      nothing is wider than the screen. Floors are measured in both themes;
  *   6. S25_SHOTS=<dir>: the director, the coach and the parent at 1366 and 390,
- *      in Daylight and Floodlit.
+ *      in Daylight and Floodlit; S26_SHOTS=<dir>: the coach's Selection and
+ *      To review, the same sizes and themes.
+ *
+ * Slice 26 adds the coach's match day: his Selection (when it is due, naming
+ * nobody, with the team sheet a tap away), the filters Selection due and To
+ * review, and a played match's report and Player of the Match; none of it for
+ * a spectator, a pupil or a parent.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -36,7 +42,7 @@ const UMPIRE = "R Inspector";
  * @param {{ open: Function, signIn: Function, q: Function, ok: Function, group: Function, tid: Function,
  *           PHONE: {width: number, height: number}, DESK: {width: number, height: number}, shots?: string | null }} w
  */
-export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots = null }) {
+export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots = null, coachShots = null }) {
   group("Stitch slice 25: Matches, with the fixture beside it — its blocks by reach");
   const comp = (await q(`select id from competition order by created_at nulls last limit 1`).catch(() => []))[0]?.id ?? null;
   const ins = async (withComp) => (await q(
@@ -92,7 +98,10 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
       label === "Start scoring" && kind === "score" && (await tid(page, "mi-also").innerText().catch(() => "")).trim() === "Open match", label);
     else ok(`${who}: one filled button, Open match`, label === "Open match" && kind === "open" && await tid(page, "mi-also").count() === 0, label);
   };
-  const ALL = ["competition", "ground", "readiness", "pitch", "duties", "transport", "weather"].filter((k) => hasComp || k !== "competition");
+  // Slice 26: the director of sport names any side of his school, so Selection is his too. The other side is not
+  // drawn: Opposition intelligence is off by default, and this opponent is not on SCRBRD.
+  const PLAYED = "77777777-0000-0000-0000-000000000001";   // the seeded 1XI match a week ago
+  const ALL = ["competition", "ground", "selection", "readiness", "pitch", "duties", "transport", "weather"].filter((k) => hasComp || k !== "competition");
 
   try {
     // 1. The director of sport, at a desk.
@@ -143,7 +152,31 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok(`the coach: his side's readiness, the roster, the bus and the weather (${cb.join(", ")})`,
        ["ground", "readiness", "pitch", "duties", "transport", "weather"].every((k) => cb.includes(k)));
     await filled(c.page, "the coach");
+    // Slice 26: the coach's match day.
+    const selw = (await tid(c.page, "mi-selection-words").innerText().catch(() => "")).trim();
+    ok(`the coach: Selection, as when it is due, naming nobody ("${selw}")`, /^Due /.test(selw));
+    ok("...with today's team sheet a tap away (Pick the side)", await tid(c.page, "mi-selection").locator('[data-testid="pick-side-entry"]').count() === 1);
+    ok("...no other-side block while Opposition intelligence is off", !cb.includes("other") && await tid(c.page, "mi-other").count() === 0);
     await floors(c.page, "the coach at 1366");
+    group("Slice 26: the coach's filters, Selection due and To review");
+    ok("the coach is offered both", await tid(c.page, "mc-filter-selection").count() === 1 && await tid(c.page, "mc-filter-review").count() === 1);
+    await tid(c.page, "mc-filter-selection").click({ timeout: 4000 }).catch(() => {});
+    await tid(c.page, `match-card-${M}`).waitFor({ timeout: 8000 }).catch(() => {});
+    ok("Selection due lists his fixture with no sheet this week", await tid(c.page, `match-card-${M}`).count() === 1);
+    ok("...and no match already played", await tid(c.page, `match-card-${PLAYED}`).count() === 0);
+    await tid(c.page, "mc-filter-review").click({ timeout: 4000 }).catch(() => {});
+    await tid(c.page, `match-card-${PLAYED}`).waitFor({ timeout: 8000 }).catch(() => {});
+    ok("To review lists his side's match played last week", await tid(c.page, `match-card-${PLAYED}`).count() === 1);
+    ok("...and not the fixture still to come", await tid(c.page, `match-card-${M}`).count() === 0);
+    await tid(c.page, `match-card-${PLAYED}`).click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
+    await tid(c.page, "mi-report").waitFor({ timeout: 6000 }).catch(() => {});
+    await afterReads(c.page, 1500);
+    const rb = await blocksOf(c.page);
+    ok(`the played match: the report, and no Selection (${rb.join(", ")})`, rb.includes("report") && !rb.includes("selection") && !rb.includes("other"));
+    ok("...the report a tap away", await tid(c.page, `report-open-${PLAYED}`).count() === 1);
+    ok("...Player of the Match, his to decide, drawn as the server answers it",
+       rb.includes("potm") && (await tid(c.page, "mi-potm").count() === 0 || /Player of the Match|Not decided yet/.test(await tid(c.page, "mi-potm").innerText().catch(() => ""))));
+    await floors(c.page, "the coach, a played match, at 1366");
     ok("no console errors (coach)", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close();
 
@@ -160,6 +193,8 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     const st = await said(s.page);
     ok("...and no adult on duty named", !/R Inspector|B Ngcobo/.test(st), st.slice(0, 200));
     ok("...Open match, filled", (await tid(s.page, "mi-action").innerText().catch(() => "")).trim() === "Open match");
+    ok("...no Selection, no other side, and no coach's filters", !sb.includes("selection") && !sb.includes("other")
+       && await tid(s.page, "mc-filter-selection").count() === 0 && await tid(s.page, "mc-filter-review").count() === 0);
     ok("no console errors (spectator)", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
 
@@ -173,8 +208,9 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok("his Matches lists his side's fixture", listed);
     const clean = async (where) => {
       const t = (await pu.page.locator('[data-testid="os-main"]').innerText().catch(() => "")).replace(/\s+/g, " ");
-      ok(`the pupil, ${where}: no duty roster, no readiness, no weather line, no driver named`,
+      ok(`the pupil, ${where}: no duty roster, no readiness, no weather line, no Selection, no dossier, no driver named`,
          await tid(pu.page, "duty-roster").count() === 0 && await tid(pu.page, "mi-readiness").count() === 0
+         && await tid(pu.page, "mi-selection").count() === 0 && await tid(pu.page, "mi-other").count() === 0
          && await tid(pu.page, "mi-weather").count() === 0 && !/B Ngcobo/.test(t), t.slice(0, 200));
     };
     await clean("on his Matches");
@@ -192,8 +228,9 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     await p.page.locator('[data-testid="nav-fixtures"], [data-testid="mnav-fixtures"], [data-testid="nav-matches"], [data-testid="mnav-matches"]').first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(p.page, 1500);
     const pt = (await p.page.locator('[data-testid="os-main"]').innerText().catch(() => "")).replace(/\s+/g, " ");
-    ok("the parent's Matches carries no staff block: no readiness, roster or weather line, no adult on duty named",
+    ok("the parent's Matches carries no staff block: no readiness, roster, weather, Selection or dossier, no adult on duty named",
        await tid(p.page, "mi-readiness").count() === 0 && await tid(p.page, "duty-roster").count() === 0
+       && await tid(p.page, "mi-selection").count() === 0 && await tid(p.page, "mi-other").count() === 0
        && await tid(p.page, "mi-weather").count() === 0 && !/R Inspector|B Ngcobo/.test(pt), pt.slice(0, 200));
     ok("no console errors (parent)", p.errors.length === 0, p.errors.join(" | "));
     await p.ctx.close();
@@ -242,6 +279,28 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
         }
       }
       ok(`slice 25 screenshots saved to ${shots}`, true);
+    }
+    // Slice 26's: the coach, his fixture's Selection, and To review with last week's match open.
+    if (coachShots) {
+      await mkdir(coachShots, { recursive: true });
+      for (const [scheme, theme] of [["light", "daylight"], ["dark", "floodlit"]]) {
+        for (const [vp, wd] of [[DESK, 1366], [PHONE, 390]]) {
+          const x = await open({ viewport: vp, scheme });
+          await signIn(x.page, /coach@example\.invalid|Head Coach/);
+          await goMatches(x.page);
+          await tid(x.page, "mc-filter-selection").click({ timeout: 4000 }).catch(() => {});
+          await tid(x.page, `match-card-${M}`).waitFor({ timeout: 8000 }).catch(() => {});
+          await inspect(x.page);
+          await x.page.screenshot({ path: join(coachShots, `s26-coach-selection-${wd}-${theme}.png`), fullPage: wd === 390 });
+          await tid(x.page, "mc-filter-review").click({ timeout: 4000 }).catch(() => {});
+          await tid(x.page, `match-card-${PLAYED}`).click({ timeout: 6000, position: { x: 14, y: 14 } }).catch(() => {});
+          await tid(x.page, "mi-report").waitFor({ timeout: 6000 }).catch(() => {});
+          await afterReads(x.page, 1500);
+          await x.page.screenshot({ path: join(coachShots, `s26-coach-review-${wd}-${theme}.png`), fullPage: wd === 390 });
+          await x.ctx.close();
+        }
+      }
+      ok(`slice 26 coach screenshots saved to ${coachShots}`, true);
     }
   } finally {
     await q(`delete from match where id = $1`, [M]).catch(() => {});

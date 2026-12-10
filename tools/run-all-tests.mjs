@@ -161,6 +161,8 @@ const SUITES = [
   ["standings", "apps/web/test/standings.test.mjs"],
   // Wide tables on a phone (redesign slice 24b): what stays in the row, what opens under it.
   ["wide-table", "apps/web/test/wide-table.test.mjs"],
+  // The week agenda (redesign slice 24a): a week on SA days, its headings, the empty week, a parent's children apart.
+  ["agenda", "apps/web/test/agenda.test.mjs"],
   // SCRBRD-114 phase 3b, the screens: the pad's Super over offer and the
   // engine's words for why not, the pair's two innings_starts, the board's
   // block, the eligibility words, the commentary's words.

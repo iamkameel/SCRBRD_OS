@@ -16,8 +16,13 @@
  *   block        its read                          drawn for
  *   competition  competitions (the list's own)     fixture.read
  *   ground       the fixture's own row (venue)     fixture.read
+ *   report       the match page's own (a link)     fixture.read, a match played to a result (slice 26)
+ *   potm         GET .../player-of-match           a played match, his side's decider (slice 26)
+ *   selection    match_squad ?matchId (counts)     team.select over this fixture's side (slice 26)
  *   readiness    match_duties (four chips)         staff, a fixture still to finish
  *   pitch        pitch_report ?matchId             fixture.read, Fields on
+ *   other        opposition_context ?matchId       opposition.read, Opposition on, a fixture still to
+ *                (never opposition_squad)          be played; the read decides the side (slice 26)
  *   duties       match_duties (DutyRoster)         staff
  *   transport    trips ?matchId                    transport.read, Logistics on
  *   weather      weather (match_weather), one line staff (§2.3: never /api/weather/hint)
@@ -25,6 +30,12 @@
  *                `held`) and this phone's outbox      (slice 27, lib/scorerDesk.js)
  *   provisional  the list's own fold of the log       fixture.read, decided on the pad, not yet confirmed
  *   officials    officials ?matchId                   a scorer's bundle (slice 27)
+ *
+ * "Over this fixture's side" is the cockpit's gate (lib/cockpit.js
+ * cockpitGate): one of the reader's assignments covers an end of THIS fixture
+ * and grants the panel's capability (ADR 0001: one assignment, never a union).
+ * The view works it out from the session and hands it in as `gate`; a coach of
+ * another side at the same school has no gate here, and none of its blocks.
  *
  * STAFF is a capability, never a role name: a reader who holds any of the
  * capabilities that run a fixture (STAFF_CAPS). No family role, no pupil, no
@@ -42,6 +53,8 @@
 import { READY_SLOTS, chipOrder } from "./readyChips.js";
 import { isDeskReader } from "./scorerDesk.js";
 import { saClock, saDate } from "./saTime.js";
+import { isWithin, startMs } from "./cockpit.js";
+import { clockTime, deadlineAt, tossWords } from "./queue.js";
 
 /**
  * The capabilities that run a fixture: arrange or amend it, name its side,
@@ -58,9 +71,13 @@ export const isFixtureStaff = (holds) => STAFF_CAPS.some((c) => holds(c));
 
 /** A fixture whose play is over: readiness asks nothing of it. @param {any} m */
 const over = (m) => m?.status === "complete" || m?.status === "abandoned" || !!m?.calledOff;
+/** A match played to its end: a report to read and a Player of the Match to decide. @param {any} m */
+const played = (m) => m?.status === "complete" && !m?.calledOff;
 
 /**
- * @typedef {{ holds: (cap: string) => boolean, match: any, off?: { logistics?: boolean, fields?: boolean, officials?: boolean },
+ * @typedef {{ end: "home" | "away", panels: Record<string, boolean> } | null | undefined} Gate  lib/cockpit.js cockpitGate, with withSwitches applied
+ * @typedef {{ holds: (cap: string) => boolean, match: any, gate?: Gate,
+ *             off?: { logistics?: boolean, fields?: boolean, opposition?: boolean, officials?: boolean },
  *             scores?: boolean, decided?: boolean }} Reader
  *   `scores`: he may score this fixture (lib/enterScoring.js, the list row's check); `decided`: its log decides it
  * @typedef {{ key: string, read: string, reach: (r: Reader & { staff: boolean }) => boolean }} Block
@@ -83,10 +100,21 @@ export const BLOCKS = Object.freeze([
     reach: (r) => r.holds("fixture.read") && !!r.match?.venue },
   { key: "officials",   read: "officials",
     reach: (r) => isDeskReader(r.holds) && !r.off?.officials },
+  { key: "report",      read: "matches",
+    reach: (r) => r.holds("fixture.read") && played(r.match) },
+  { key: "potm",        read: "player-of-match",
+    reach: (r) => played(r.match) && !!r.gate && r.holds("recognition.match.award") },
+  { key: "selection",   read: "match_squad",
+    reach: (r) => r.match?.status === "upcoming" && !r.match?.calledOff && !!r.gate?.panels?.select },
   { key: "readiness",   read: "match_duties",
     reach: (r) => r.staff && r.holds("fixture.read") && !over(r.match) },
   { key: "pitch",       read: "pitch_report",
     reach: (r) => r.holds("fixture.read") && !r.off?.fields },
+  { key: "other",       read: "opposition_context",
+    // By the capability alone, not the cockpit's gate: the analyst holds opposition.read and enters no cockpit, and the
+    // dossier is for him. opposition_context decides per side and answers a reader with no standing with no row,
+    // and the block then draws nothing.
+    reach: (r) => r.holds("opposition.read") && r.match?.status === "upcoming" && !r.match?.calledOff && !r.off?.opposition },
   { key: "duties",      read: "match_duties",
     reach: (r) => r.staff && r.holds("fixture.read") },
   { key: "transport",   read: "trips",
@@ -100,9 +128,9 @@ export const BLOCKS = Object.freeze([
  * @param {Reader} reader
  * @returns {string[]}
  */
-export function inspectorBlocks({ holds, match, off = {}, scores = false, decided = false }) {
+export function inspectorBlocks({ holds, match, gate = null, off = {}, scores = false, decided = false }) {
   if (!match) return [];
-  const r = { holds, match, off, scores, decided, staff: isFixtureStaff(holds) };
+  const r = { holds, match, gate, off, scores, decided, staff: isFixtureStaff(holds) };
   return BLOCKS.filter((b) => b.reach(r)).map((b) => b.key);
 }
 
@@ -219,3 +247,72 @@ export function tripsToShow(trips) {
   const running = all.filter((t) => t.state !== "cancelled");
   return running.length ? running : all.slice(0, 1);
 }
+
+// ── Slice 26: the coach's match day ──────────────────────────────
+
+/**
+ * The Selection block's line, from the match_squad read for this fixture, our
+ * end only, as counts: "11 picked · 12th named". No name is said here; the
+ * sheet itself is the team sheet's. With nothing picked, when it is due: the
+ * queue's own clock (S6, a side is named the day before, lib/queue.js CLOCK),
+ * "Due Thu 18:00", and once that has passed, "Due before the toss (09:30)".
+ * @param {any[] | null | undefined} squad  match_squad rows, adapted (lib/live.js asSquadLine)
+ * @param {{ match: any, end: "home" | "away", now: number }} o
+ * @returns {{ named: boolean, words: string }}
+ */
+export function selectionWords(squad, { match, end, now }) {
+  const ours = (squad ?? []).filter((r) => r.side === end && (r.matchId == null || r.matchId === match?.id));
+  const xi = ours.filter((r) => !r.twelfth).length;
+  const twelfth = ours.some((r) => r.twelfth);
+  if (xi || twelfth) return { named: true, words: [`${xi} picked`, twelfth ? "12th named" : null].filter(Boolean).join(" · ") };
+  const d = deadlineAt("sheet", match);
+  if (!d) return { named: false, words: "Not picked yet" };
+  const start = startMs(match);
+  if (now >= d.at && start != null) return { named: false, words: `Due ${tossWords(start, now)}` };
+  return { named: false, words: `Due ${DAYS[new Date(d.at + 2 * 3600e3).getUTCDay()]} ${clockTime(d.at)}` };
+}
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/**
+ * "The other side": what opposition_context says, and nothing it does not.
+ * Never opposition_squad, which names the other school's boys and is logged
+ * against that school: this block only says whether the dossier may be read
+ * and, while it may, links to it. No figure, no count, no name: a closed
+ * window that said how much there would be to read has disclosed it.
+ * @param {any[] | null | undefined} rows  opposition_context, adapted (lib/live.js asOppositionContext)
+ * @param {string} matchId
+ * @returns {{ open: true, closesAt: string | null } | { open: false, reason: string, opensAt: string | null, closesAt: string | null } | null}
+ *   null: no standing on this fixture, said as nothing
+ */
+export function otherSide(rows, matchId) {
+  const r = (rows ?? []).find((x) => x.matchId == null || x.matchId === matchId);
+  if (!r) return null;
+  if (r.open === true) return { open: true, closesAt: r.closesAt ?? null };
+  return { open: false, reason: String(r.reason ?? "unavailable"), opensAt: r.opensAt ?? null, closesAt: r.closesAt ?? null };
+}
+
+/**
+ * The coach's two filters (Stitch row 2), by reach and the rows the list
+ * already has.
+ *
+ *   Selection due  a fixture in the next seven days whose side this reader
+ *                  names (`gate.panels.select`), with no team sheet on record
+ *                  (the match_duties "squad" row, the readiness chips' own)
+ *   To review      a match his side played to a result in the last fourteen
+ *                  days (`gate`): its report and its Player of the Match
+ *
+ * @param {"selection" | "review"} filter
+ * @param {any} match  @param {{ gate: Gate, sheetOnRecord?: boolean | null, now: number }} o
+ *   `sheetOnRecord` null while the duties read has not answered: not "due" on a guess
+ */
+export function inCoachFilter(filter, match, { gate, sheetOnRecord = null, now }) {
+  if (!gate || !match) return false;
+  if (filter === "selection") return !!gate.panels?.select && !match.calledOff && isWithin(match, now, 7) && sheetOnRecord === false;
+  if (filter === "review") {
+    const t = startMs(match);
+    return played(match) && t != null && now - t <= REVIEW_DAYS * 24 * 3600e3;
+  }
+  return false;
+}
+/** How far back "To review" looks. */
+export const REVIEW_DAYS = 14;

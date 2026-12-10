@@ -238,7 +238,7 @@ try {
   await pre.ctx.close();
 
   // Stitch slice 25: Matches as a list, the fixture tapped opened beside it (tools/walk-matches-inspector.mjs).
-  await inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S25_SHOTS || null });
+  await inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S25_SHOTS || null, coachShots: process.env.S26_SHOTS || null });
   // Stitch slice 27: the scorer's desk on the same list (tools/walk-scorer-desk.mjs).
   await scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S27_SHOTS || null });
 

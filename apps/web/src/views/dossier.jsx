@@ -288,4 +288,4 @@ function OppositionDossier({ match, role, onClose }) {
   );
 }
 
-export { OppositionDossier };
+export { OppositionDossier, REASON as DOSSIER_SHUT, dayTime as dossierTime };
