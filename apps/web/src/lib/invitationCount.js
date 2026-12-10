@@ -2,7 +2,7 @@
  * The navigation's league-invitation badge, in a number and in words.
  *
  * A leaf on purpose: the badge (lib/invitations.js, shell/Sidebar.jsx,
- * shell/MobileNav.jsx) is in the entry graph, and lib/league.js, which
+ * shell/Dock.jsx) is in the entry graph, and lib/league.js, which
  * re-exports both, is not (29 Oct, the entry trim).
  */
 

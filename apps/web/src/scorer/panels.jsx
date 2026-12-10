@@ -15,6 +15,7 @@ import { Icon } from "../ui/icons.jsx";
 import { isSuperOver, pairPlace, superOverCommentary, superOverTitle } from "../lib/superOver.js";
 import { latestMilestones } from "./milestones.js";
 import { swallowFollowThrough } from "./followThrough.js";
+import { useSideName } from "./sideNames.js";
 
 
 /* ═══════════════════════════════════════════════════════
@@ -333,6 +334,7 @@ function IntelPanel({inn,overs,target,isChase}){
 }
 
 function ScorecardPanel({innings,idx}){
+  const nameSide=useSideName();
   const i=innings[idx];if(!i)return null;
   // Out or retired is on the card whether or not he faced a ball: a batter
   // stumped off a wide first ball (Law 22.9), run out off a no-ball before
@@ -348,7 +350,7 @@ function ScorecardPanel({innings,idx}){
   return (
     <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
       <div style={{background:`linear-gradient(135deg,${D.surf1},${D.surf2})`,borderRadius:D.lg,padding:"16px 18px",border:`1px solid ${D.border}`}}>
-        <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textMuted,marginBottom:"3px"}}>{i.battingTeam} · {isSuperOver(i)?`${superOverTitle(i.superOver)}, ${pairPlace(innings,idx)} innings`:`Innings ${idx+1}`}</div>
+        <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textMuted,marginBottom:"3px"}}>{nameSide(i.battingTeam)} · {isSuperOver(i)?`${superOverTitle(i.superOver)}, ${pairPlace(innings,idx)} innings`:`Innings ${idx+1}`}</div>
         <div style={{fontFamily:D.mono,fontSize:"38px",fontWeight:500,color:D.textPrimary,lineHeight:1,letterSpacing:"-0.02em"}}>
           {i.runs}<span style={{color:D.textMuted,fontSize:"26px",fontWeight:400}}>/{i.wickets}</span>
         </div>

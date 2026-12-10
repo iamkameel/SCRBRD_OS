@@ -21,7 +21,8 @@ import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useRows } from "./lib/live.js";
 import { useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
-import { MobileNav, useIsMobile } from "./shell/MobileNav.jsx";
+import { Dock } from "./shell/Dock.jsx";
+import { useIsMobile } from "./shell/MobileNav.jsx";
 import { Sidebar } from "./shell/Sidebar.jsx";
 import { AppHeader } from "./shell/AppHeader.jsx";
 import { navOff, personaOf, useFeatures, useNav } from "./lib/features.js";
@@ -418,6 +419,10 @@ export default function SCRBRD_OS() {
         // Each side named in full ("Hilton College 1XI"), where the read gives it: the other-phone screen's title (slice 13).
         ...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),
         ...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),
+        // ...and each side's code, for where a full name has no room (the pad's title bar on a narrow phone).
+        ...(m.homeCode ? { homeCode: m.homeCode } : {}),
+        ...(m.awayCode ? { awayCode: m.awayCode } : {}),
+        ...(m.awayTeamCode ? { awayTeamCode: m.awayTeamCode } : {}),
         ...(restored ? { restored: true } : {}),
         // SECOND_SCORER (db/183): this pad keeps the check book, not the pen.
         ...(m.checkBook ? { checkBook: true } : {}),
@@ -529,6 +534,9 @@ export default function SCRBRD_OS() {
             // The home school goes with it: the result screen's "Finish the match" is offered by it (db/130).
             if (r) m = { id: r.id, homeTeam: r.team_code, awayTeam: r.opponent, schoolId: r.school_id ?? null,
                          overs: r.overs, live: true, status: r.status, startsAt: r.starts_at ?? null, format: r.format ?? null,
+                         // Each side's full name, as the first open had it: the pad names sides by it, never by its key.
+                         homeLabel: r.home_label ?? null, awayLabel: r.away_label ?? null,
+                         homeCode: r.home_code ?? null, awayCode: r.away_code ?? null, awayTeamCode: r.away_team_code ?? null,
                          ...(s.scorerCfg?.checkBook && s.scorerCfg.matchId === r.id ? { checkBook: true } : {}) };
           } catch { /* offline: fall through to what this device has */ }
         }
@@ -544,7 +552,9 @@ export default function SCRBRD_OS() {
         if (!m && !serverAnswered && s.scorerCfg?.live && s.scorerCfg.matchId === s.scorerMatchId) {
           const c = s.scorerCfg;
           m = { id: c.matchId, homeTeam: c.team1, awayTeam: c.team2, overs: c.overs, live: true, schoolId: c.schoolId ?? null,
-                startsAt: c.startsAt ?? null, format: c.format ?? null, ...(c.checkBook ? { checkBook: true } : {}) };
+                startsAt: c.startsAt ?? null, format: c.format ?? null, homeLabel: c.homeLabel ?? null, awayLabel: c.awayLabel ?? null,
+                homeCode: c.homeCode ?? null, awayCode: c.awayCode ?? null, awayTeamCode: c.awayTeamCode ?? null,
+                ...(c.checkBook ? { checkBook: true } : {}) };
         }
         // The demo: no session and no live fixture, so the client-side scoping.
         if (!m && !signedIn()) m = scoped("matches", s.role ?? role).find(x => x.id === s.scorerMatchId);
@@ -567,6 +577,9 @@ export default function SCRBRD_OS() {
       scorerCfg: c ? { matchId: c.matchId, team1: c.team1, team2: c.team2, teamCode: c.teamCode, overs: c.overs, live: true,
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
                        ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
+                       ...(c.homeLabel ? { homeLabel: c.homeLabel } : {}), ...(c.awayLabel ? { awayLabel: c.awayLabel } : {}),
+                       ...(c.homeCode ? { homeCode: c.homeCode } : {}), ...(c.awayCode ? { awayCode: c.awayCode } : {}),
+                       ...(c.awayTeamCode ? { awayTeamCode: c.awayTeamCode } : {}),
                        ...(c.checkBook ? { checkBook: true } : {}) } : null });
   }, [appState, role, userName, page, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad]);
 
@@ -869,11 +882,14 @@ export default function SCRBRD_OS() {
   // Nothing on a direct link or a fresh load: each screen's Back then names its fixed parent (lib/backStack.js).
   const last = here.trail[here.trail.length - 1] ?? null;
   const came = { from: last && VIEW_MAP[last.key] && last.key !== shown ? last : null, back: () => moveTo({ type: "back" }) };
+  // The phone's dock (slice 31; lib/dock.js): for everyone in the shell, the demonstration's spectator too. The
+  // signed-out spectator never reaches the shell: his are the public pages, which draw none.
+  const dock = isMobile;
 
   return (
     <>
       <style>{GLOBAL_CSS}</style>
-      <div className="os-shell" style={{display:"flex",minHeight:"100vh",background:D.bg}}>
+      <div className="os-shell" data-dock={dock ? "true" : undefined} style={{display:"flex",minHeight:"100vh",background:D.bg}}>
         {/* First in the document, so it is the first thing a keyboard reaches.
             Without it, getting to the content means tabbing past every
             navigation entry on every single page change — and the nav is up to
@@ -916,7 +932,9 @@ export default function SCRBRD_OS() {
             </Suspense>
           </main>
         </div>
-        {isMobile&&<MobileNav role={role} active={page} onNav={navTo} notifCount={unreadCount} invites={invitesWaiting} userName={userName} onSignOut={handleSignOut}/>}
+        {/* The dock (slice 31): the phone's homes, in one floating bar that never changes with the page. Not on the
+            pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
+        {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
       </div>
     </>
   );

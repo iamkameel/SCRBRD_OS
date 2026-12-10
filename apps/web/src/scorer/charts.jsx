@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
+import { useSideName } from "./sideNames.js";
 import { CX, CY, LK_COLS, R_BND, R_IN, R_MID, R_PITCH, SEGS, areaWords, ballAngle, frameOf, lineKey, placeWords, toXY, wagEnd } from "./field.js";
 import { FieldLabels, MIRROR_NOTE, fieldSentence } from "./fieldLabels.jsx";
 import { RR, SR, isOut } from "./format.js";
@@ -30,6 +31,8 @@ import { Sourced, ballsLine, shotsCaptured } from "../ui/sourced.jsx";
 /** Legal balls as overs, the cricketer's way: 17 balls is "2.5". @param {number} balls */
 const oversWord=(balls)=>Math.floor(balls/6)+"."+(balls%6);
 function WormChart({innings,match,events=null}){
+  // Each side by its full name on the pad (sideNames.js); elsewhere as the innings has it.
+  const nameSide=useSideName();
   // One projection of the fold for every chart (chartData.js, GA-I05): each
   // delivery at the legal balls bowled, a wide or no-ball a step up at the
   // same x, penalty runs where they were awarded, the fold's fall of wickets.
@@ -50,10 +53,10 @@ function WormChart({innings,match,events=null}){
   const yTicks=[0,Math.round(maxR/4),Math.round(maxR/2),Math.round(3*maxR/4),maxR];
   // The innings the chart draws a line for, and the same figures as a table.
   const drawn=[[inn1,p1],[inn2,p2]].filter(([i,p])=>i&&p&&p.points.length>1);
-  const wormLabel="Worm, runs and wickets against overs bowled. "+(drawn.length?drawn.map(([i,p])=>`${i.battingTeam} ${p.total}/${p.wickets.length} after ${oversWord(p.balls)} overs`).join("; "):"Nothing to draw yet")+".";
+  const wormLabel="Worm, runs and wickets against overs bowled. "+(drawn.length?drawn.map(([i,p])=>`${nameSide(i.battingTeam)} ${p.total}/${p.wickets.length} after ${oversWord(p.balls)} overs`).join("; "):"Nothing to draw yet")+".";
   const wormTables=[
     ...drawn.map(([i,p])=>({
-      caption:`${i.battingTeam}: runs and wickets at the end of each over`,
+      caption:`${nameSide(i.battingTeam)}: runs and wickets at the end of each over`,
       columns:["Over","Runs","Wickets"],
       rows:Array.from({length:Math.ceil(p.balls/6)},(_,k)=>{
         const lim=Math.min((k+1)*6,p.balls);
@@ -62,7 +65,7 @@ function WormChart({innings,match,events=null}){
       }),
     })),
     {caption:"Fall of wickets",columns:["Wicket","Score","Overs","Batter","How out"],text:[3,4],
-      rows:drawn.flatMap(([i,p])=>p.wickets.map(w=>[`${i.battingTeam} ${w.n}`,w.runs,oversWord(w.ball),w.name,w.how||null]))},
+      rows:drawn.flatMap(([i,p])=>p.wickets.map(w=>[`${nameSide(i.battingTeam)} ${w.n}`,w.runs,oversWord(w.ball),w.name,w.how||null]))},
   ];
   return (
     <Card style={{padding:"14px 16px"}}>
@@ -104,11 +107,11 @@ function WormChart({innings,match,events=null}){
       <div style={{display:"flex",flexWrap:"wrap",gap:"4px 16px",marginTop:"8px"}}>
         {inn1&&<div style={{display:"flex",alignItems:"center",gap:"5px"}}>
           <div style={{width:"18px",height:"2px",background:D.sky,borderRadius:"1px"}}/>
-          <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{inn1.battingTeam}</span>
+          <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{nameSide(inn1.battingTeam)}</span>
         </div>}
         {inn2&&w2.length>1&&<div style={{display:"flex",alignItems:"center",gap:"5px"}}>
           <div style={{width:"18px",height:"2px",background:D.amber,borderRadius:"1px"}}/>
-          <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{inn2.battingTeam}</span>
+          <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{nameSide(inn2.battingTeam)}</span>
         </div>}
         {(wk1.length>0||wk2.length>0)&&<div style={{display:"flex",alignItems:"center",gap:"5px"}}>
           <div style={{width:"9px",height:"9px",borderRadius:"50%",background:D.rose,border:`1.5px solid ${D.surf1}`}}/>
