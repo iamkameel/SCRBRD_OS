@@ -21,7 +21,7 @@
  *   duties       match_duties (DutyRoster)         staff
  *   transport    trips ?matchId                    transport.read, Logistics on
  *   weather      weather (match_weather), one line staff (§2.3: never /api/weather/hint)
- *   phone        match_duties (the scoring row's      a reader who may score this fixture, live or to come
+ *   phone        match_duties (the scoring row's      a reader who may score this fixture, while it is live
  *                `held`) and this phone's outbox      (slice 27, lib/scorerDesk.js)
  *   provisional  the list's own fold of the log       fixture.read, decided on the pad, not yet confirmed
  *   officials    officials ?matchId                   a scorer's bundle (slice 27)
@@ -74,7 +74,7 @@ const over = (m) => m?.status === "complete" || m?.status === "abandoned" || !!m
 export const BLOCKS = Object.freeze([
   // Slice 27, the scorer's desk (lib/scorerDesk.js): which phone, what is unsent, and a result waiting on the coach.
   { key: "phone",       read: "match_duties",
-    reach: (r) => !!r.scores && (r.match?.status === "live" || r.match?.status === "upcoming") && !r.decided && !r.match?.calledOff },
+    reach: (r) => !!r.scores && r.match?.status === "live" && !r.decided },
   { key: "provisional", read: "matches",
     reach: (r) => r.holds("fixture.read") && r.match?.status === "live" && !!r.decided },
   { key: "competition", read: "competitions",

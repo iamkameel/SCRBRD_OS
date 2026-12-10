@@ -20,7 +20,8 @@
  *                        Upcoming, Complete
  *   the phone block      a reader who may score THIS fixture
  *                        (lib/enterScoring.js mayEnterScoring, the list row's
- *                        own check), on a fixture live or still to come
+ *                        own check), while the fixture is live: before the
+ *                        toss no phone holds it, and the pad's set-up says so
  *   the officials block  a scorer's bundle (a coach and the office read the
  *                        duty roster, which names the same officials)
  *   the provisional one  anyone who reads the fixture, while its log decides

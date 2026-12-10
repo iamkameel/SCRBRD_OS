@@ -76,9 +76,9 @@ group("The desk's blocks on a live fixture its log decides (waiting for the coac
 }
 
 group("Still to come, and finished");
-ok("to come: the appointed scorer's phone block (it says the pad starts at the toss)", desk(blocksOf("the appointed scorer", UPCOMING)).includes("phone"));
+ok("to come: no phone block for anyone (no phone holds it before the toss; the pad's set-up says so)", Object.keys(READERS).every((who) => !blocksOf(who, UPCOMING).includes("phone")));
 ok("finished: no phone and no provisional block for anyone", Object.keys(READERS).every((who) => !desk(blocksOf(who, DONE)).some((b) => b !== "officials")));
-ok("called off: no phone block", !blocksOf("the appointed scorer", { ...UPCOMING, calledOff: true }).includes("phone"));
+ok("called off: no phone block", !blocksOf("the appointed scorer", { ...LIVE, status: "complete", calledOff: true }).includes("phone"));
 
 group("Resume scoring, where the reader may (slice 25's inspectorAction)");
 ok("the appointed scorer: Resume scoring", inspectorAction({ match: LIVE, holds: holdsOf("scorer"), scores: true }).primary.label === "Resume scoring");
