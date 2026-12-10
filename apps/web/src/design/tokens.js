@@ -928,6 +928,10 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
    business sits beside them. DOM order stays the reading order. */
 .os-squad{display:grid;grid-template-columns:minmax(0,1fr);gap:${T.space.xl};align-items:start}
 @media (min-width:1024px){.os-squad{grid-template-columns:minmax(0,1fr) minmax(280px,380px)}}
+/* The Matches inspector (Stitch slice 25): beside the list it stays in view while the list scrolls; under the list,
+   on a phone, it is part of the page and scrolls with it, never a box of its own cut off at the screen's foot. */
+@media (min-width:881px){.os-inspector{position:sticky;top:${T.space.lg};max-height:calc(100vh - 100px);overflow-y:auto!important}}
+.os-inspector-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5em,1fr));gap:${T.space.sm} ${T.space.md};margin:0}
 
 /* Bento: size communicates importance (§4). The span classes are the only
    sanctioned way to make a tile bigger, so "this matters more" stays a

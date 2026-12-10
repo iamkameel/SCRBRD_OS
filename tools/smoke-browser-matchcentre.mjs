@@ -54,6 +54,10 @@
  *      whose Board says them); the stamp "Ball log #N · replay verified",
  *      N the log's head; live and after full time, at 390 and 1366, in both
  *      themes, on the 12px and 44px floors and never wider than the screen.
+ *  16. Stitch slice 25 (tools/walk-matches-inspector.mjs): Matches as a list,
+ *      the fixture tapped opened beside it from 881 wide and under it on a
+ *      phone, its blocks by reach for a director, a coach, a spectator and a
+ *      parent; S25_SHOTS=<dir> saves them at 1366 and 390 in both themes.
  *
  * MC_SHOTS=<dir> also saves every tab at 390 and 1366 wide, in Daylight and
  * Floodlit, into <dir>; MC_SPECTATOR_SHOTS=<dir> saves item 15's views.
@@ -83,6 +87,7 @@ import { nameFor } from "../services/api/public/redact.mjs";
 import { pickTab } from "./walk-tabs.mjs";
 import { refusedChecks, rowLinks, sheetChecks } from "./walk-passport.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { inspectorWalk } from "./walk-matches-inspector.mjs";
 
 const WEB_PORT = port(5361);
 const API_PORT = port(8961);
@@ -229,6 +234,9 @@ try {
   ok("no onward links either — there is nothing to be onward from yet", await tid(pre.page, "mc-onward").count() === 0);
   ok("no console errors (before the toss)", pre.errors.length === 0, pre.errors.join(" | "));
   await pre.ctx.close();
+
+  // Stitch slice 25: Matches as a list, the fixture tapped opened beside it (tools/walk-matches-inspector.mjs).
+  await inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S25_SHOTS || null });
 
   if (SHOTS) {
     // Taken here, before any live or rain-delay fixture exists, so "nothing

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { D, T, textOn } from "../design/tokens.js";
+import { D, T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import { humanDate } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
@@ -10,13 +10,12 @@ import { Btn, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScore, openWords, resultSaidOf } from "../lib/matchCard.js";
 import { useLiveFolds } from "../lib/liveFolds.js";
-import { WeatherChip } from "./shared.jsx";
 import { MatchView } from "./matchcentre/MatchView.jsx";
+import { Inspector } from "./matchcentre/inspector/Inspector.jsx";
 import { SideName } from "./matchcentre/bits.jsx";
 import { sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
 import { PostMatchReport } from "./postmatch.jsx";
 import { OppositionDossier } from "./dossier.jsx";
-import { DutyRoster } from "./duties.jsx";
 import { QuarantinePanel } from "./quarantine.jsx";
 import { DrsPanel } from "./drs.jsx";
 import { isOff, useFeatures } from "../lib/features.js";
@@ -59,7 +58,6 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // season; it is made only of a read that answered. Retry bumps the nonce this
   // read already carries, so it asks the same question again.
   const matchesSaid = readState(matchesRead, { what: "the fixtures" });
-  const STAFF = useRows("staff", role);
   const WEATHER = useWeather(role);
   const [filter, setFilter] = useState("all");
   useEffect(() => {
@@ -88,6 +86,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // changes, and lets go the moment the person scrolls, touches or presses a key. Instant, never smooth: a
   // correction that animates is a second movement, and that keeps prefers-reduced-motion honoured without asking.
   const wantDetails = useRef(false);
+  // A phone's tap on a row (slice 25): the inspector's heading takes focus once it is brought into view.
+  const wantFocus = useRef(false);
   // A coach's signal card (S8, GA-I27 §5.2) opens this fixture's duties: the
   // list with its details panel, as the Readiness screen's row does.
   const openDuties = (m) => { setOpenM(null); setCoachOn(null); setFilter("all"); setTeamFilter(null); wantDetails.current = true; setSelMatch(m); };
@@ -96,6 +96,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     wantDetails.current = false;
     const bring = () => document.querySelector('[data-testid="match-details"]')?.scrollIntoView({ block: "start", behavior: "instant" });
     bring();
+    if (wantFocus.current) { wantFocus.current = false; /** @type {HTMLElement | null} */ (document.getElementById("match-details-title"))?.focus({ preventScroll: true }); }
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(bring) : null;
     watch?.observe(document.querySelector(".os-page") ?? document.body);
     const stop = () => {
@@ -320,7 +321,12 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
                     <MatchCard size="row" match={m} innings={said?.innings ?? null} resultSaid={said?.text ?? null} scores={scores}
                       fold={fold}
                       testid={`match-card-${m.id}`} statusTestid={`mc-card-status-${m.id}`} last={n===filtered.length-1}
-                      onOpen={()=>setSelMatch(isSel?null:m)} openLabel={`Match details: ${sides.home.full} v ${sides.away.full}, ${humanDate(m.date)}`}
+                      onOpen={()=>{
+                        // Slice 25: at the shell's one-column width the inspector is drawn under the whole list, so a
+                        // tap brings it into view (the held scroll below) and moves focus to its heading.
+                        if (!isSel && typeof window !== "undefined" && window.matchMedia?.("(max-width: 880px)").matches) { wantDetails.current = true; wantFocus.current = true; }
+                        setSelMatch(isSel?null:m);
+                      }} openLabel={`Match details: ${sides.home.full} v ${sides.away.full}, ${humanDate(m.date)}`}
                       expanded={isSel} controls={isSel?"match-details":undefined}
                       action={scoring ?? open} also={scoring ? open : null}/>
                   </div>
@@ -337,78 +343,52 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             : <Card data-testid="mc-read-state-card"><ReadState read={matchesSaid} icon="trophy" testId="mc-read-state" onRetry={()=>setMatchesNonce(n=>n+1)}/></Card>)}
         </div>
 
-        {/* Match detail with full weather */}
+        {/* Slice 25 (STITCH_FULL_MAP §4): the tapped fixture's inspector, beside the list from the shell's
+            two-column width and under it below that, as the details panel was. Its blocks, by reach, are
+            lib/matchInspector.js; the fixture's tools that were already here follow them, unchanged. */}
         {selMatch&&(()=>{
-          const w = WEATHER[selMatch.id];
-          const scorer = selMatch.scorerId ? STAFF.find(s=>s.id===selMatch.scorerId) : null;
-          const driver = selMatch.transport?.driverId ? STAFF.find(s=>s.id===selMatch.transport.driverId) : null;
-          const ground = selMatch.groundId ? GROUNDS.find(g=>g.id===selMatch.groundId) : null;
-          const pitch  = ground?.pitches?.[0];
+          // The row as the list has it now: a fixture just postponed or decided is the one the inspector says.
+          const fresh = MATCHES.find(m=>m.id===selMatch.id) ?? selMatch;
+          const fold = liveFolds[fresh.id]?.innings?.length ? liveFolds[fresh.id] : null;
+          const close = () => { const id = selMatch.id; setSelMatch(null);
+            // Focus goes back to the card that opened it, not to the top of the page.
+            requestAnimationFrame(()=>document.querySelector(`[data-testid="match-card-${id}"] .os-card-action`)?.focus()); };
           return (
-            <Card id="match-details" data-testid="match-details" data-match={selMatch.id} sx={{padding:"16px",position:"sticky",top:"16px",maxHeight:"calc(100vh - 100px)",overflowY:"auto"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"12px"}}>
-                <div style={{fontFamily:D.head,fontSize:"13px",fontWeight:700,color:D.textPrimary}}>Match Details</div>
-                {/* 44 square, named for what it does: it was a 13×19 "✕" (interface review, 11 Nov 2026). */}
-                <button type="button" onClick={()=>{const id=selMatch.id;setSelMatch(null);
-                  // Focus goes back to the card that opened it, not to the top of the page.
-                  requestAnimationFrame(()=>document.querySelector(`[data-testid="match-card-${id}"] .os-card-action`)?.focus());}} aria-label="Close match details" data-testid="match-details-close" className="pressBtn"
-                  style={{minWidth:"44px",minHeight:"44px",margin:"-10px -10px -10px 0",display:"inline-flex",alignItems:"center",justifyContent:"center",
-                    background:"none",border:"none",borderRadius:T.radius.md,cursor:"pointer",color:D.textMuted,fontSize:"16px"}}>
-                  <span aria-hidden="true">✕</span>
-                </button>
-              </div>
-              {w&&<div style={{marginBottom:"12px"}}><WeatherChip w={w} status={selMatch.status}/></div>}
-              {/* Where and when, and what the row no longer carries (slice 1: the row says the match; its
-                  details say the rest): the competition, the ground, the bus, the report and the dossier. */}
-              {(()=>{ const comp = COMPETITIONS.find(c=>c.id===selMatch.competition);
-                return (
-                  <div data-testid="match-details-where" style={{display:"grid",gap:T.space.xs,marginBottom:"12px"}}>
-                    {comp&&<span style={{...T.role.body,color:T.content.secondary}}>{comp.name}</span>}
-                    {selMatch.venue&&<span style={{...T.role.body,color:T.content.secondary}}><Icon name="map-pin"/> {selMatch.venue}</span>}
-                    {selMatch.transport?.bus&&<span style={{...T.role.body,color:T.content.secondary}}><Icon name="bus"/> Bus {selMatch.transport.depart}</span>}
-                    {(selMatch.status==="complete"||(selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")))&&(
-                      <div style={{display:"flex",gap:T.space.sm,flexWrap:"wrap",marginTop:T.space.xs}}>
-                        {/* SCRBRD-082. Only once the match is complete: a report on a match still being played would be
-                            reporting on the wrong thing, not merely early. */}
-                        {selMatch.status==="complete"&&<Btn variant="ghost" onClick={()=>setReportM(selMatch)} data-testid={`report-open-${selMatch.id}`}>Post-match report</Btn>}
-                        {selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")&&<Btn variant="ghost" onClick={()=>setDossierM(selMatch)} data-testid={`dossier-open-${selMatch.id}`}>Dossier</Btn>}
-                      </div>
-                    )}
-                  </div>
-                ); })()}
+            <Inspector match={fresh} role={role} competitions={COMPETITIONS} weather={WEATHER[selMatch.id] ?? null} nonce={matchesNonce}
+              scores={scoresHere(fresh)} decided={decidedOn(fresh, fold)}
+              onOpen={()=>openFixture(fresh)} onScore={()=>onOpenScorer&&onOpenScorer(fresh)} onArrange={()=>setScheduleOpen(true)}
+              onClose={close}>
+              {(selMatch.status==="complete"||(selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")))&&(
+                <div data-testid="match-details-where" style={{display:"flex",gap:T.space.sm,flexWrap:"wrap",padding:`${T.space.md} 0`,borderTop:`1px solid ${T.line.subtle}`}}>
+                  {/* SCRBRD-082. Only once the match is complete: a report on a match still being played would be
+                      reporting on the wrong thing, not merely early. */}
+                  {selMatch.status==="complete"&&<Btn variant="ghost" onClick={()=>setReportM(selMatch)} data-testid={`report-open-${selMatch.id}`}>Post-match report</Btn>}
+                  {selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")&&<Btn variant="ghost" onClick={()=>setDossierM(selMatch)} data-testid={`dossier-open-${selMatch.id}`}>Dossier</Btn>}
+                </div>
+              )}
               {/* Rescheduling and calling off — fixture.update, at the HOST's
                   own school. amendSchools is a courtesy filter, not the gate:
                   match_update() in db/09 refuses an away school's attempt
                   regardless, and would refuse this one too if the courtesy
-                  check above were ever wrong. */}
+                  check above were ever wrong. The row as the list has it now:
+                  a fixture just postponed offers its new-date path (db/133). */}
               {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===selMatch.schoolId)&&(
-                // The row as the list has it now: a fixture just postponed
-                // offers its new-date path, not the one it had (db/133).
-                (()=>{ const fresh = MATCHES.find(m=>m.id===selMatch.id) ?? selMatch;
-                  return <RescheduleFixture key={`${fresh.id}-${fresh.status}`} match={fresh} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>; })()
+                <RescheduleFixture key={`${fresh.id}-${fresh.status}`} match={fresh} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>
               )}
               {/* Pro mode (db/170): the side's coach or the office asks, before the
                   toss, for the shot and the field on every ball. couldAskProMode()
                   is a courtesy; match_capture_request() decides. */}
               {selMatch.live&&selMatch.status==="upcoming"&&selMatch.mySide!=="away"&&couldAskProMode(selMatch.schoolId,selMatch.homeTeam)&&(
-                (()=>{ const fresh = MATCHES.find(m=>m.id===selMatch.id) ?? selMatch;
-                  return <ProModeControl key={`${fresh.id}-${fresh.captureProfile ?? "none"}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>; })()
+                <ProModeControl key={`${fresh.id}-${fresh.captureProfile ?? "none"}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>
               )}
               {/* Naming the side, for the one assignment that holds team.select
                   for a side of this fixture, while it is still to be played.
                   Whether he may is decided again by the squad route and the
                   two triggers on match_squad; see cockpit/PickSide.jsx. */}
               <ErrorBoundary name="pick the side"><PickSideEntry match={selMatch}/></ErrorBoundary>
-              {/* SCRBRD-037. The live answer to the question the blocks below
-                  gesture at. Those read demo constants — STAFF, GROUNDS,
-                  selMatch.transport — which are null for every real fixture,
-                  the same shape of problem the scorecard button had. This
-                  reads match_duties through the choke point and says "nothing
-                  on record" where nothing is, rather than falling silent. */}
               {/* Each of these side panels has its own error boundary, so one
                   that fails to draw is a card in its place and the rest of
                   the details stay. */}
-              <ErrorBoundary name="duties"><DutyRoster matchId={selMatch.id} role={role}/></ErrorBoundary>
               {/* SCRBRD-083: a side on the public pages, for broadcast.publish
                   holders. fixture_publish() (db/47) is the gate. */}
               <ErrorBoundary name="publication"><PublishPanel matchId={selMatch.id} role={role} schools={{ home: selMatch.schoolId, away: selMatch.awaySchoolId }}/></ErrorBoundary>
@@ -425,45 +405,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
                   only when the API lists the fixture's imports (module on,
                   this person's to see); see views/scorebook.jsx. */}
               <ErrorBoundary name="scorebook"><ScorebookPanel match={selMatch} onOpen={(id)=>setSbOpen({ id, match: selMatch })}/></ErrorBoundary>
-              {ground&&pitch&&(
-                <div style={{marginBottom:"12px",background:D.surf2,borderRadius:D.md,padding:"10px 12px",border:`1px solid ${D.teal}22`}}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.teal,letterSpacing:"0.08em",marginBottom:"7px"}}>PITCH REPORT</div>
-                  {[["Ground",ground.shortName],["Strip",`No. ${pitch.num}`],["Surface",pitch.surface],["Condition",pitch.condition],["Bounce",pitch.bounce],["Seam Move",pitch.seamMovement||"—"],["Orientation",ground.orientation]].map(([l,v])=>(
-                    <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"4px 0",borderBottom:`1px solid ${D.border}`}}>
-                      <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{l}</span>
-                      <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textPrimary,fontWeight:500}}>{v}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {scorer&&(
-                <div style={{marginBottom:"10px",padding:"9px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.orange}22`,display:"flex",alignItems:"center",gap:"9px"}}>
-                  <span style={{fontSize:"16px",color:D.orange}}><Icon name="scorebook"/></span>
-                  <div>
-                    <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.orange,letterSpacing:"0.06em"}}>SCORER</div>
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary}}>{scorer.name}</div>
-                    <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{scorer.scoringSystem}</div>
-                  </div>
-                </div>
-              )}
-              {driver&&selMatch.transport?.bus&&(
-                <div style={{marginBottom:"10px",padding:"9px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.lime}22`}}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:textOn(D.lime),letterSpacing:"0.06em",marginBottom:"5px"}}>TRANSPORT</div>
-                  <div style={{display:"flex",justifyContent:"space-between",marginBottom:"4px"}}>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Driver</span>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary}}>{driver.name}</span>
-                  </div>
-                  <div style={{display:"flex",justifyContent:"space-between",marginBottom:"4px"}}>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Vehicle</span>
-                    <span style={{fontFamily:D.mono,fontSize:"12px",color:textOn(D.lime)}}>{selMatch.transport.vehicle}</span>
-                  </div>
-                  <div style={{display:"flex",justifyContent:"space-between"}}>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Departs / Returns</span>
-                    <span style={{fontFamily:D.mono,fontSize:"12px",color:D.amber}}>{selMatch.transport.depart} / {selMatch.transport.return}</span>
-                  </div>
-                </div>
-              )}
-            </Card>
+            </Inspector>
           );
         })()}
       </div>
