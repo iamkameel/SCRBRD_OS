@@ -8,11 +8,12 @@ import { T } from "../../../design/tokens.js";
  */
 export function Block({ label, testid, children }) {
   return (
-    <section data-testid={testid} aria-label={label}
+    // A plain div: its h3 names it; seven landmarks in one panel would be noise to a screen reader.
+    <div data-testid={testid}
       style={{ display: "grid", gap: T.space.xs, padding: `${T.space.md} 0`, borderTop: `1px solid ${T.line.subtle}` }}>
       <h3 style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>{label}</h3>
       {children}
-    </section>
+    </div>
   );
 }
 

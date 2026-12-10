@@ -86,6 +86,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // changes, and lets go the moment the person scrolls, touches or presses a key. Instant, never smooth: a
   // correction that animates is a second movement, and that keeps prefers-reduced-motion honoured without asking.
   const wantDetails = useRef(false);
+  // A phone's tap on a row (slice 25): the inspector's heading takes focus once it is brought into view.
+  const wantFocus = useRef(false);
   // A coach's signal card (S8, GA-I27 §5.2) opens this fixture's duties: the
   // list with its details panel, as the Readiness screen's row does.
   const openDuties = (m) => { setOpenM(null); setCoachOn(null); setFilter("all"); setTeamFilter(null); wantDetails.current = true; setSelMatch(m); };
@@ -94,6 +96,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     wantDetails.current = false;
     const bring = () => document.querySelector('[data-testid="match-details"]')?.scrollIntoView({ block: "start", behavior: "instant" });
     bring();
+    if (wantFocus.current) { wantFocus.current = false; /** @type {HTMLElement | null} */ (document.getElementById("match-details-title"))?.focus({ preventScroll: true }); }
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(bring) : null;
     watch?.observe(document.querySelector(".os-page") ?? document.body);
     const stop = () => {
@@ -318,7 +321,12 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
                     <MatchCard size="row" match={m} innings={said?.innings ?? null} resultSaid={said?.text ?? null} scores={scores}
                       fold={fold}
                       testid={`match-card-${m.id}`} statusTestid={`mc-card-status-${m.id}`} last={n===filtered.length-1}
-                      onOpen={()=>setSelMatch(isSel?null:m)} openLabel={`Match details: ${sides.home.full} v ${sides.away.full}, ${humanDate(m.date)}`}
+                      onOpen={()=>{
+                        // Slice 25: at the shell's one-column width the inspector is drawn under the whole list, so a
+                        // tap brings it into view (the held scroll below) and moves focus to its heading.
+                        if (!isSel && typeof window !== "undefined" && window.matchMedia?.("(max-width: 880px)").matches) { wantDetails.current = true; wantFocus.current = true; }
+                        setSelMatch(isSel?null:m);
+                      }} openLabel={`Match details: ${sides.home.full} v ${sides.away.full}, ${humanDate(m.date)}`}
                       expanded={isSel} controls={isSel?"match-details":undefined}
                       action={scoring ?? open} also={scoring ? open : null}/>
                   </div>

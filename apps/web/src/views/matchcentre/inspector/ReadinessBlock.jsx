@@ -14,7 +14,8 @@ import { Block } from "./frame.jsx";
 export function ReadinessBlock({ match, role, nonce = 0, logisticsOff = false }) {
   const read = useLive("match_duties", role, nonce, { matchId: match.id });
   const said = readState(read, { what: "the duties" });
-  const chips = readinessChips(read.rows, { logisticsOff });
+  // This fixture's rows: a demonstration row names its fixture (the live read is already narrowed by matchId).
+  const chips = readinessChips((read.rows ?? []).filter((r) => r.matchId == null || r.matchId === match.id), { logisticsOff });
   return (
     <Block label="Ready for the day" testid="mi-readiness">
       {["loading", "failed", "forbidden", "disabled"].includes(said.state)

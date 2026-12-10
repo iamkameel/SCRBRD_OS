@@ -56,12 +56,13 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
   const when = [match.date ? humanDate(match.date) : null, match.time || null].filter(Boolean).join(" · ");
   return (
     <Card id="match-details" data-testid="match-details" data-match={match.id} data-blocks={blocks.join(" ")}
-      className="os-inspector" sx={{ padding: T.space.lg }}>
+      role="region" aria-labelledby="match-details-title" className="os-inspector" sx={{ padding: T.space.lg }}>
       {/* The inspector's own part (the header, the button, the blocks); the fixture's tools follow it. */}
       <div data-testid="mi-body">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: T.space.sm }}>
         <div style={{ minWidth: 0 }}>
-          <h2 style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Match Details</h2>
+          {/* tabIndex -1: a phone's tap moves focus here, under the list (MatchCentreView). */}
+          <h2 id="match-details-title" tabIndex={-1} data-testid="mi-title" style={{ ...T.role.label, color: T.content.secondary, margin: 0, outlineOffset: "2px" }}>Match Details</h2>
           <p data-testid="mi-sides" style={{ ...T.role.title.md, color: T.content.primary, margin: `${T.space.xs} 0 0`, overflowWrap: "anywhere" }}>{sidesLine(match)}</p>
           {when && <p data-testid="mi-when" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{when}</p>}
         </div>
