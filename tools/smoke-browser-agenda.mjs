@@ -184,7 +184,7 @@ try {
         await tid(page, "agenda").waitFor({ timeout: 8000 }).catch(() => {});
         ok("the Calendar opens as the agenda under 600", (await tid(page, "calendar").getAttribute("data-view").catch(() => null)) === "week" && await tid(page, "agenda").count() === 1);
         ok("no Week / Month switch on a phone", await tid(page, "calendar-view-switch").count() === 0);
-        const first = await page.$$eval('[data-testid="agenda-day"]', (els) => els.map((e) => ({ day: e.getAttribute("data-day"), current: e.getAttribute("data-current"), h: e.querySelector("h4")?.textContent ?? "" })));
+        const first = await page.$$eval('[data-testid="agenda-day"]', (els) => els.map((e) => ({ day: e.getAttribute("data-day"), current: e.getAttribute("data-current"), h: e.querySelector("h3, h4")?.textContent ?? "" })));
         ok("it opens on today: the first day drawn is today, 'Today · …'", first[0]?.day === today && first[0]?.current === "true" && /^Today · \w{3} \d{1,2} \w{3}$/.test(first[0]?.h), JSON.stringify(first.slice(0, 2)));
         ok("only days with something, and none before today", first.every((d) => d.day >= today), JSON.stringify(first));
         const line = await page.locator(`[data-testid="agenda-match"][data-match="${S.m.coach}"]`).innerText().catch(() => "");
