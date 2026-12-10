@@ -13,6 +13,9 @@ import { PitchBlock } from "./PitchBlock.jsx";
 import { DutyBlock } from "./DutyBlock.jsx";
 import { TransportBlock } from "./TransportBlock.jsx";
 import { WeatherBlock } from "./WeatherBlock.jsx";
+import { PhoneBlock } from "./PhoneBlock.jsx";
+import { ProvisionalBlock } from "./ProvisionalBlock.jsx";
+import { OfficialsBlock } from "./OfficialsBlock.jsx";
 
 /**
  * THE MATCHES INSPECTOR (Stitch slice 25): the fixture tapped in the list,
@@ -40,7 +43,7 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
   const holds = (/** @type {string} */ cap) => holdsCapability(role, cap);
   const staff = isFixtureStaff(holds);
   const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields") };
-  const blocks = inspectorBlocks({ holds, match, off });
+  const blocks = inspectorBlocks({ holds, match, off, scores, decided });
   const { primary, also } = inspectorAction({ match, holds, scores, decided });
   const run = (/** @type {string} */ kind) => (kind === "score" ? onScore : kind === "arrange" ? onArrange : onOpen);
   /** @type {Record<string, () => import("react").ReactNode>} */
@@ -52,6 +55,10 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
     duties:      () => <DutyBlock match={match} role={role}/>,
     transport:   () => <TransportBlock match={match} role={role} staff={staff} nonce={nonce}/>,
     weather:     () => <WeatherBlock match={match} weather={weather}/>,
+    // Slice 27, the scorer's desk.
+    phone:       () => <PhoneBlock match={match} role={role} nonce={nonce} decided={decided}/>,
+    provisional: () => <ProvisionalBlock scores={scores}/>,
+    officials:   () => <OfficialsBlock match={match} role={role} nonce={nonce}/>,
   };
   const when = [match.date ? humanDate(match.date) : null, match.time || null].filter(Boolean).join(" · ");
   return (

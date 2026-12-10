@@ -21,6 +21,10 @@
  *   duties       match_duties (DutyRoster)         staff
  *   transport    trips ?matchId                    transport.read, Logistics on
  *   weather      weather (match_weather), one line staff (§2.3: never /api/weather/hint)
+ *   phone        match_duties (the scoring row's      a reader who may score this fixture, live or to come
+ *                `held`) and this phone's outbox      (slice 27, lib/scorerDesk.js)
+ *   provisional  the list's own fold of the log       fixture.read, decided on the pad, not yet confirmed
+ *   officials    officials ?matchId                   a scorer's bundle (slice 27)
  *
  * STAFF is a capability, never a role name: a reader who holds any of the
  * capabilities that run a fixture (STAFF_CAPS). No family role, no pupil, no
@@ -36,6 +40,7 @@
  */
 
 import { READY_SLOTS, chipOrder } from "./readyChips.js";
+import { isDeskReader } from "./scorerDesk.js";
 import { saClock, saDate } from "./saTime.js";
 
 /**
@@ -55,7 +60,9 @@ export const isFixtureStaff = (holds) => STAFF_CAPS.some((c) => holds(c));
 const over = (m) => m?.status === "complete" || m?.status === "abandoned" || !!m?.calledOff;
 
 /**
- * @typedef {{ holds: (cap: string) => boolean, match: any, off?: { logistics?: boolean, fields?: boolean } }} Reader
+ * @typedef {{ holds: (cap: string) => boolean, match: any, off?: { logistics?: boolean, fields?: boolean },
+ *             scores?: boolean, decided?: boolean }} Reader
+ *   `scores`: he may score this fixture (lib/enterScoring.js, the list row's check); `decided`: its log decides it
  * @typedef {{ key: string, read: string, reach: (r: Reader & { staff: boolean }) => boolean }} Block
  */
 
@@ -65,10 +72,17 @@ const over = (m) => m?.status === "complete" || m?.status === "abandoned" || !!m
  * @type {readonly Block[]}
  */
 export const BLOCKS = Object.freeze([
+  // Slice 27, the scorer's desk (lib/scorerDesk.js): which phone, what is unsent, and a result waiting on the coach.
+  { key: "phone",       read: "match_duties",
+    reach: (r) => !!r.scores && (r.match?.status === "live" || r.match?.status === "upcoming") && !r.decided && !r.match?.calledOff },
+  { key: "provisional", read: "matches",
+    reach: (r) => r.holds("fixture.read") && r.match?.status === "live" && !!r.decided },
   { key: "competition", read: "competitions",
     reach: (r) => r.holds("fixture.read") && !!(r.match?.competitionId ?? r.match?.competition) },
   { key: "ground",      read: "matches",
     reach: (r) => r.holds("fixture.read") && !!r.match?.venue },
+  { key: "officials",   read: "officials",
+    reach: (r) => isDeskReader(r.holds) },
   { key: "readiness",   read: "match_duties",
     reach: (r) => r.staff && r.holds("fixture.read") && !over(r.match) },
   { key: "pitch",       read: "pitch_report",
@@ -86,9 +100,9 @@ export const BLOCKS = Object.freeze([
  * @param {Reader} reader
  * @returns {string[]}
  */
-export function inspectorBlocks({ holds, match, off = {} }) {
+export function inspectorBlocks({ holds, match, off = {}, scores = false, decided = false }) {
   if (!match) return [];
-  const r = { holds, match, off, staff: isFixtureStaff(holds) };
+  const r = { holds, match, off, scores, decided, staff: isFixtureStaff(holds) };
   return BLOCKS.filter((b) => b.reach(r)).map((b) => b.key);
 }
 

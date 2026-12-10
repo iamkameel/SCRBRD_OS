@@ -6,6 +6,8 @@ import { useLive } from "../lib/live.js";
 import { canScore, holdsCapability } from "../rbac/index.js";
 import { couldAskProMode, profile, schoolsWhere } from "../lib/session.js";
 import { ENTERABLE, mayEnterScoring } from "../lib/enterScoring.js";
+import { emptyWords, filtersFor, inFilter, isDeskReader } from "../lib/scorerDesk.js";
+import { appointmentOf } from "../lib/scorerHome.js";
 import { Btn, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScore, openWords, resultSaidOf } from "../lib/matchCard.js";
@@ -186,7 +188,23 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // rest in the read's order (latest first): a phone opened on match day finds
   // the live card at the top, not under every fixture of the next fortnight.
   const rank = (m) => (m.status === "live" ? 0 : m.status === "upcoming" ? 1 : 2);
-  const filtered = MATCHES.filter(m=>filter==="all"||m.status===filter)
+  // Slice 27, the scorer's desk (lib/scorerDesk.js): a scorer's bundle filters by Assigned, Live, Set-up and To
+  // verify; everyone else keeps All, Live, Upcoming, Complete. "To verify" asks each live fixture's fold, so the
+  // folds are of every live fixture on the read, not only the ones the filter shows (a filter cannot need itself).
+  const desk = isDeskReader((cap) => holdsCapability(role, cap));
+  const FILTERS = filtersFor((cap) => holdsCapability(role, cap));
+  const officialsRead = useLive("officials", role, matchesNonce);
+  const me = profile();
+  const liveIds = signedIn() ? MATCHES.filter((m) => m.status === "live").map((m) => m.id) : [];
+  const liveFolds = useLiveFolds(liveIds, matchesNonce);
+  const foldOf = (m) => (liveFolds[m.id]?.innings?.length ? liveFolds[m.id] : null);
+  const deskSays = (m) => ({
+    // The demonstration has no session: the demo scorer's fixtures are his side's, and none is an appointment.
+    appointed: signedIn() && !!appointmentOf(m, { assignments: me?.assignments ?? [], officials: officialsRead.rows, userId: me?.user?.id ?? null }),
+    scores: signedIn() ? mayEnterScoring(me?.assignments, m) : canScore(role) && ENTERABLE.includes(m.status),
+    decided: decidedOn(m, foldOf(m)),
+  });
+  const filtered = MATCHES.filter(m=>desk ? inFilter(filter, m, deskSays(m)) : filter==="all"||m.status===filter)
     .filter(m=>!teamFilter || sidesOf(m).home.full===teamFilter || sidesOf(m).away.full===teamFilter)
     .map((m, i) => ({ m, i }))
     .sort((a, b) => rank(a.m) - rank(b.m)
@@ -214,8 +232,6 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // A live row's two scores and its sentence (slice 1): the match's own log, folded, the same GET
   // /api/matches/:id/events read and deriveMatch() fold Today's "Now" makes for the same reader (DashboardView
   // useLiveScore). Asked once per live fixture on the list, and again when the list is read again.
-  const liveIds = signedIn() ? filtered.filter((m) => m.status === "live").map((m) => m.id) : [];
-  const liveFolds = useLiveFolds(liveIds, matchesNonce);
   // Opens a fixture's own Match Centre — the "next fixture" links (item 4)
   // and, from the list itself, the ordinary "Open match" button.
   const openFixture = (m) => { setSelMatch(null); openHere(m); };
@@ -262,13 +278,13 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
           </>
         }/>
       <div style={{display:"flex",gap:"6px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
-        {["all","live","upcoming","complete"].map(f=>(
-          <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} className="pressBtn" style={{minHeight:"44px",
+        {FILTERS.map(({key:f,label})=>(
+          <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} aria-pressed={filter===f&&!teamFilter} className="pressBtn" style={{minHeight:"44px",
             padding:"5px 14px",borderRadius:D.pill,border:`1px solid ${filter===f&&!teamFilter?D.indigo+"55":D.border}`,
             background:filter===f&&!teamFilter?D.indigo+"18":"transparent",cursor:"pointer",
             fontFamily:D.body,fontSize:"12px",fontWeight:filter===f?600:400,
-            color:filter===f?D.textPrimary:D.textMuted,textTransform:"capitalize",
-          }}>{f}</button>
+            color:filter===f?D.textPrimary:D.textMuted,
+          }}>{label}</button>
         ))}
         {/* SCRBRD-100 item 4: "the team's results", opened from a fixture's
             onward links. There is no dedicated team-results screen — this is
@@ -339,7 +355,9 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
               filter with nothing to show — it points at what the list's own
               read already has: the next fixtures and the last results. */}
           {filtered.length===0&&(["ok","empty"].includes(matchesSaid.state)
-            ? <NoMatchesPanel matches={MATCHES} filter={filter} teamFilter={teamFilter} onOpen={openFixture}/>
+            ? (desk && emptyWords(filter)
+              ? <Card data-testid="mc-desk-empty"><p style={{...T.role.body,color:T.content.secondary,margin:0}}>{emptyWords(filter)}</p></Card>
+              : <NoMatchesPanel matches={MATCHES} filter={filter} teamFilter={teamFilter} onOpen={openFixture}/>)
             : <Card data-testid="mc-read-state-card"><ReadState read={matchesSaid} icon="trophy" testId="mc-read-state" onRetry={()=>setMatchesNonce(n=>n+1)}/></Card>)}
         </div>
 

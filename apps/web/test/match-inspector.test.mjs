@@ -39,12 +39,14 @@ group("Staff is a capability, and no family, pupil, spectator or analyst holds o
 group("The blocks, in order, per reader");
 {
   const ALL = ["competition", "ground", "readiness", "pitch", "duties", "transport", "weather"];
-  ok("BLOCKS is the drawing order", eq(BLOCKS.map((b) => b.key), ALL));
+  // Slice 27 adds the scorer's desk's three (phone and provisional first, officials after the ground); who sees
+  // them is apps/web/test/scorer-desk.test.mjs. Neither needs a fixture this reader scores or a decided log here.
+  ok("BLOCKS is the drawing order", eq(BLOCKS.map((b) => b.key), ["phone", "provisional", "competition", "ground", "officials", "readiness", "pitch", "duties", "transport", "weather"]));
   ok("every block names the read it stands on", BLOCKS.every((b) => typeof b.read === "string" && b.read.length > 0));
   ok("a director of sport: every block", eq(blocksFor("directorofsport"), ALL), blocksFor("directorofsport"));
   ok("a coach: every block", eq(blocksFor("coach"), ALL), blocksFor("coach"));
-  ok("a scorer: no transport (he holds no transport.read), the rest",
-     eq(blocksFor("scorer"), ["competition", "ground", "readiness", "pitch", "duties", "weather"]), blocksFor("scorer"));
+  ok("a scorer: no transport (he holds no transport.read), the rest, and the desk's officials (slice 27)",
+     eq(blocksFor("scorer"), ["competition", "ground", "officials", "readiness", "pitch", "duties", "weather"]), blocksFor("scorer"));
   ok("a parent: competition, ground, pitch and the bus; no readiness, no roster, no weather",
      eq(blocksFor("guardian"), ["competition", "ground", "pitch", "transport"]), blocksFor("guardian"));
   ok("a pupil: as his parent", eq(blocksFor("player"), ["competition", "ground", "pitch", "transport"]), blocksFor("player"));
