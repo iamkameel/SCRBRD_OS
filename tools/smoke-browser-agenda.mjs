@@ -234,8 +234,11 @@ try {
         await shot(page, `parent-390-${scheme}`);
         await page.locator(`[data-testid="family-agenda-match"][data-match="${S.m.wes}"]`).click({ timeout: 4000 }).catch(() => {});
         await afterReads(page, 800);
-        ok("390: a match opens as his row would, and the agenda gives way to it", await tid(page, "family-agenda").count() === 0
-           && new RegExp(S.names[KID_WES].split(" ").pop() ?? "").test(await page.locator('[data-testid="family-matches"]').innerText().catch(() => "")));
+        await tid(page, "fixture-detail").waitFor({ timeout: 6000 }).catch(() => {});
+        const detail = await page.$$eval('[data-testid="fixture-detail"]', (els) => els.map((e) => e.getAttribute("data-match")));
+        ok("390: a match opens as his row would (his fixture's detail), and the agenda gives way to it",
+           await tid(page, "family-agenda").count() === 0 && detail.length === 1 && detail[0] === S.m.wes,
+           `${JSON.stringify(detail)} · agenda ${await tid(page, "family-agenda").count()}`);
         ok("no page errors", errors.length === 0, errors.slice(0, 2).join(" | "));
       } catch (e) { ok(`the parent at ${width}: the walk threw`, false, /** @type {any} */ (e).message); } finally { await ctx.close(); }
     }
