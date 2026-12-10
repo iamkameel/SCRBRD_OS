@@ -1877,7 +1877,9 @@ try {
     await r.page.locator('[data-testid="header-account"]').click({ timeout: 4000 }).catch(() => {});
     await r.page.waitForTimeout(300);
     const sheet = (await r.page.locator('[data-testid="header-account-menu"]').innerText().catch(() => "")).replace(/\s+/g, " ").trim();
-    ok("...and on a phone her name's sheet is Settings and Sign out, and nothing else", sheet === "Settings Sign out", sheet);
+    // Slice 31: what her dock leaves out (lib/dock.js dockLeftOut: her family's Family, then Logistics) is listed between
+    // Settings and Sign out, so nothing the More drawer held is lost. Nothing else: no role switcher, no other entry.
+    ok("...and on a phone her name's sheet is Settings, what her dock leaves out (Logistics, Family), and Sign out", sheet === "Settings Logistics Family Sign out", sheet);
     ok("no console errors in her session", r.errors.length === 0, r.errors.join(" | "));
     await r.ctx.close();
 
