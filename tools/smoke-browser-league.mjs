@@ -671,15 +671,11 @@ try {
   const hil5 = await open("floodlit", { width: 390, height: 844 });
   ok("Hilton signs in on a phone", await signIn(hil5.page, "sarah@example.invalid"));
   await settled(hil5.page);
-  const onBar = await has(hil5.page, "mnav-matches");
-  const holder = tid(hil5.page, onBar ? "mnav-matches" : "mnav-more");
-  ok("on a phone the bar says so, in words, on the button that leads to Competitions (Matches)",
-     (await holder.getAttribute("aria-label")) === (onBar ? "Matches, 1 league invitation waiting" : "More, 1 league invitation waiting"), await holder.getAttribute("aria-label"));
+  // The dock (slice 31) always holds Matches for her, and there is no More.
+  const holder = tid(hil5.page, "mnav-matches");
+  ok("on a phone the dock says so, in words, on the button that leads to Competitions (Matches)",
+     (await holder.getAttribute("aria-label")) === "Matches, 1 league invitation waiting", await holder.getAttribute("aria-label"));
   ok("...with a badge of 12px at the least", (await tid(hil5.page, "mnav-invites-badge").first().evaluate((n) => parseFloat(getComputedStyle(n).fontSize))) >= 12);
-  if (!onBar) {
-    await tap(hil5.page, "mnav-more");
-    ok("...and the drawer's Matches says so too", (await tid(hil5.page, "drawer-matches").getAttribute("aria-label")) === "Matches, 1 league invitation waiting");
-  }
   ok("no sideways scroll with the badge", (await hil5.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0);
   ok("no console errors (phone, badge)", hil5.errors.length === 0, hil5.errors.join(" | "));
   await hil5.ctx.close().catch(() => {});

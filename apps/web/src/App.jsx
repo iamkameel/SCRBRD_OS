@@ -21,7 +21,8 @@ import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useRows } from "./lib/live.js";
 import { useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
-import { MobileNav, useIsMobile } from "./shell/MobileNav.jsx";
+import { Dock } from "./shell/Dock.jsx";
+import { useIsMobile } from "./shell/MobileNav.jsx";
 import { Sidebar } from "./shell/Sidebar.jsx";
 import { AppHeader } from "./shell/AppHeader.jsx";
 import { navOff, personaOf, useFeatures, useNav } from "./lib/features.js";
@@ -881,11 +882,14 @@ export default function SCRBRD_OS() {
   // Nothing on a direct link or a fresh load: each screen's Back then names its fixed parent (lib/backStack.js).
   const last = here.trail[here.trail.length - 1] ?? null;
   const came = { from: last && VIEW_MAP[last.key] && last.key !== shown ? last : null, back: () => moveTo({ type: "back" }) };
+  // The phone's dock (slice 31; lib/dock.js): for everyone in the shell, the demonstration's spectator too. The
+  // signed-out spectator never reaches the shell: his are the public pages, which draw none.
+  const dock = isMobile;
 
   return (
     <>
       <style>{GLOBAL_CSS}</style>
-      <div className="os-shell" style={{display:"flex",minHeight:"100vh",background:D.bg}}>
+      <div className="os-shell" data-dock={dock ? "true" : undefined} style={{display:"flex",minHeight:"100vh",background:D.bg}}>
         {/* First in the document, so it is the first thing a keyboard reaches.
             Without it, getting to the content means tabbing past every
             navigation entry on every single page change — and the nav is up to
@@ -928,7 +932,9 @@ export default function SCRBRD_OS() {
             </Suspense>
           </main>
         </div>
-        {isMobile&&<MobileNav role={role} active={page} onNav={navTo} notifCount={unreadCount} invites={invitesWaiting} userName={userName} onSignOut={handleSignOut}/>}
+        {/* The dock (slice 31): the phone's homes, in one floating bar that never changes with the page. Not on the
+            pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
+        {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
       </div>
     </>
   );

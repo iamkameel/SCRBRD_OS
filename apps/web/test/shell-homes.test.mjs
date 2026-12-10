@@ -22,7 +22,8 @@ import { DaySheet, READY_SLOTS, chipOrder, weekOf } from "../src/views/Dashboard
 import { buildDaySheet, buildMatch } from "../src/views/pitchdeck/demo.js";
 import { ruleS8 } from "../src/lib/signals.js";
 import { formLetter, teamResults } from "../src/views/TeamPage.jsx";
-import { MobileNav, SportSwitcher } from "../src/shell/MobileNav.jsx";
+import { SportSwitcher } from "../src/shell/MobileNav.jsx";
+import { Dock } from "../src/shell/Dock.jsx";
 import { readFileSync } from "node:fs";
 import { AppHeader, RoleOptions, initialsOf } from "../src/shell/AppHeader.jsx";
 import { ROLE_FAMILIES } from "../src/design/roles.js";
@@ -170,7 +171,8 @@ group("The day sheet (§3.10)");
 
 group("The shell, drawn signed out (the demo)");
 {
-  const phone = (role) => renderToStaticMarkup(h(MobileNav, { role, active: "dashboard", onNav: () => {}, notifCount: 0, userName: "Coach" }));
+  // The phone's dock (slice 31, shell/Dock.jsx; its own walk of every persona is apps/web/test/dock.test.mjs).
+  const phone = (role) => renderToStaticMarkup(h(Dock, { role, active: "dashboard", onNav: () => {} }));
   const c = phone("coach");
   ok("a coach's phone bar is Today, Matches, Team, Logistics, and no More",
      ["mnav-dashboard", "mnav-matches", "mnav-squad", "mnav-logistics"].every((t) => c.includes(`data-testid="${t}"`)) && !c.includes("mnav-more")
