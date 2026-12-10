@@ -13,6 +13,13 @@ import { PitchBlock } from "./PitchBlock.jsx";
 import { DutyBlock } from "./DutyBlock.jsx";
 import { TransportBlock } from "./TransportBlock.jsx";
 import { WeatherBlock } from "./WeatherBlock.jsx";
+import { ReportBlock } from "./ReportBlock.jsx";
+import { PotmBlock } from "./PotmBlock.jsx";
+import { SelectionBlock } from "./SelectionBlock.jsx";
+import { OtherSideBlock } from "./OtherSideBlock.jsx";
+import { cockpitGate, withSwitches } from "../../../lib/cockpit.js";
+import { profile } from "../../../lib/session.js";
+import { signedIn } from "../../../lib/api.js";
 
 /**
  * THE MATCHES INSPECTOR (Stitch slice 25): the fixture tapped in the list,
@@ -31,16 +38,20 @@ import { WeatherBlock } from "./WeatherBlock.jsx";
  *   match: any, role: any, competitions: any[], weather: any, nonce?: number,
  *   scores?: boolean, decided?: boolean,
  *   onOpen: () => void, onScore: () => void, onArrange: () => void, onClose: () => void,
+ *   onReport?: () => void, onDossier?: () => void,
  *   children?: import("react").ReactNode,
  * }} p
  */
 export function Inspector({ match, role, competitions, weather, nonce = 0, scores = false, decided = false,
-                            onOpen, onScore, onArrange, onClose, children = null }) {
+                            onOpen, onScore, onArrange, onClose, onReport = () => {}, onDossier = () => {}, children = null }) {
   const { features } = useFeatures();
   const holds = (/** @type {string} */ cap) => holdsCapability(role, cap);
   const staff = isFixtureStaff(holds);
-  const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields") };
-  const blocks = inspectorBlocks({ holds, match, off });
+  const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields"), opposition: isOff(features, "opposition") };
+  // The cockpit's gate over THIS fixture (slice 26): one assignment covering an end of it, with the panels it grants
+  // and the switched-off modules' taken out. Null signed out, and for a reader none of whose assignments covers it.
+  const gate = signedIn() ? withSwitches(cockpitGate(profile()?.assignments, match), features) : null;
+  const blocks = inspectorBlocks({ holds, match, gate, off });
   const { primary, also } = inspectorAction({ match, holds, scores, decided });
   const run = (/** @type {string} */ kind) => (kind === "score" ? onScore : kind === "arrange" ? onArrange : onOpen);
   /** @type {Record<string, () => import("react").ReactNode>} */
@@ -52,6 +63,10 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
     duties:      () => <DutyBlock match={match} role={role}/>,
     transport:   () => <TransportBlock match={match} role={role} staff={staff} nonce={nonce}/>,
     weather:     () => <WeatherBlock match={match} weather={weather}/>,
+    report:      () => <ReportBlock match={match} onReport={onReport}/>,
+    potm:        () => <PotmBlock match={match} onOpen={onOpen}/>,
+    selection:   () => <SelectionBlock match={match} role={role} gate={gate} nonce={nonce}/>,
+    other:       () => <OtherSideBlock match={match} role={role} onDossier={onDossier} nonce={nonce}/>,
   };
   const when = [match.date ? humanDate(match.date) : null, match.time || null].filter(Boolean).join(" · ");
   return (

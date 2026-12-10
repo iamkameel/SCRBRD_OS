@@ -18,11 +18,13 @@ import { PostMatchReport } from "./postmatch.jsx";
 import { OppositionDossier } from "./dossier.jsx";
 import { QuarantinePanel } from "./quarantine.jsx";
 import { DrsPanel } from "./drs.jsx";
-import { isOff, useFeatures } from "../lib/features.js";
+import { useFeatures } from "../lib/features.js";
 import { PublishPanel } from "./publication.jsx";
 import { ReportIncident } from "./discipline.jsx";
 import { AddFixtureModal, ProModeControl, RescheduleFixture } from "./fixtures.jsx";
-import { useRows, useWeather } from "../lib/live.js";
+import { useDutyCoverage, useRows, useWeather } from "../lib/live.js";
+import { cockpitGate, isWithin, withSwitches } from "../lib/cockpit.js";
+import { inCoachFilter } from "../lib/matchInspector.js";
 import { readState } from "../lib/readState.js";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
@@ -31,7 +33,6 @@ import { cardOf } from "../lib/matchCards.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { ScorebookImportView, ScorebookPanel } from "./scorebook.jsx";
 import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
-import { PickSideEntry } from "./cockpit/PickSide.jsx";
 import { APP_MATCHES, appPath, parseAppPath } from "../lib/matchTabs.js";
 import { navigate, usePath } from "../lib/route.js";
 import { cameInto, backTo, openedInside, useCameFrom } from "../lib/backStack.js";
@@ -174,10 +175,9 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // open a panel that says "not you", "not yet" or "not this opponent", the
   // same way canScore() offers a scorer button the database may still refuse.
   const [dossierM, setDossierM] = useState(null);
-  // Opposition intelligence switched off is hidden: no dossier button, rather
-  // than a dossier that opens onto "switched off" (Kameel, 13 Nov 2026).
+  // The switches: Opposition intelligence switched off is hidden (Kameel, 13 Nov 2026), now by the inspector's
+  // gate (withSwitches), so its "other side" block is not drawn; the coach's filters read the same gate.
   const { features } = useFeatures();
-  const dossierOn = !isOff(features, "opposition");
   // A side's own results, opened from a fixture's "Onward" links
   // (SCRBRD-100 item 4) — the Match Centre list, already filtered to
   // "complete" and to that side. Cleared by picking any other status pill.
@@ -186,7 +186,19 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // rest in the read's order (latest first): a phone opened on match day finds
   // the live card at the top, not under every fixture of the next fortnight.
   const rank = (m) => (m.status === "live" ? 0 : m.status === "upcoming" ? 1 : 2);
-  const filtered = MATCHES.filter(m=>filter==="all"||m.status===filter)
+  // Slice 26: the coach's two filters, by the cockpit's gate over each fixture (lib/matchInspector.js inCoachFilter).
+  // Offered to a reader whose assignments cover a side of any fixture on the list; "Selection due" reads whether a
+  // sheet is on record from the same match_duties read the readiness chips make, for the fixtures that could be due.
+  const nowMs = Date.now();
+  const gateOf = (m) => (signedIn() ? withSwitches(cockpitGate(profile()?.assignments, m), features) : null);
+  const coachReader = signedIn() && MATCHES.some((m) => gateOf(m));
+  const mayBeDue = coachReader ? MATCHES.filter((m) => gateOf(m)?.panels?.select && isWithin(m, nowMs, 7)).map((m) => m.id) : [];
+  const { coverage: sheetCover } = useDutyCoverage(mayBeDue, role, matchesNonce);
+  const sheetOnRecord = (m) => { const c = sheetCover.get(m.id); return !c || c.error ? null : c.rows.some((r) => r.duty === "squad"); };
+  const inFilter = (m) => (filter === "all" ? true
+    : filter === "selection" || filter === "review" ? inCoachFilter(filter, m, { gate: gateOf(m), sheetOnRecord: sheetOnRecord(m), now: nowMs })
+    : m.status === filter);
+  const filtered = MATCHES.filter(inFilter)
     .filter(m=>!teamFilter || sidesOf(m).home.full===teamFilter || sidesOf(m).away.full===teamFilter)
     .map((m, i) => ({ m, i }))
     .sort((a, b) => rank(a.m) - rank(b.m)
@@ -262,13 +274,13 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
           </>
         }/>
       <div style={{display:"flex",gap:"6px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
-        {["all","live","upcoming","complete"].map(f=>(
+        {["all","live","upcoming","complete",...(coachReader?["selection","review"]:[])].map(f=>(
           <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} className="pressBtn" style={{minHeight:"44px",
             padding:"5px 14px",borderRadius:D.pill,border:`1px solid ${filter===f&&!teamFilter?D.indigo+"55":D.border}`,
             background:filter===f&&!teamFilter?D.indigo+"18":"transparent",cursor:"pointer",
             fontFamily:D.body,fontSize:"12px",fontWeight:filter===f?600:400,
-            color:filter===f?D.textPrimary:D.textMuted,textTransform:"capitalize",
-          }}>{f}</button>
+            color:filter===f?D.textPrimary:D.textMuted,
+          }}>{FILTER_WORDS[f] ?? f}</button>
         ))}
         {/* SCRBRD-100 item 4: "the team's results", opened from a fixture's
             onward links. There is no dedicated team-results screen — this is
@@ -357,15 +369,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             <Inspector match={fresh} role={role} competitions={COMPETITIONS} weather={WEATHER[selMatch.id] ?? null} nonce={matchesNonce}
               scores={scoresHere(fresh)} decided={decidedOn(fresh, fold)}
               onOpen={()=>openFixture(fresh)} onScore={()=>onOpenScorer&&onOpenScorer(fresh)} onArrange={()=>setScheduleOpen(true)}
-              onClose={close}>
-              {(selMatch.status==="complete"||(selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")))&&(
-                <div data-testid="match-details-where" style={{display:"flex",gap:T.space.sm,flexWrap:"wrap",padding:`${T.space.md} 0`,borderTop:`1px solid ${T.line.subtle}`}}>
-                  {/* SCRBRD-082. Only once the match is complete: a report on a match still being played would be
-                      reporting on the wrong thing, not merely early. */}
-                  {selMatch.status==="complete"&&<Btn variant="ghost" onClick={()=>setReportM(selMatch)} data-testid={`report-open-${selMatch.id}`}>Post-match report</Btn>}
-                  {selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")&&<Btn variant="ghost" onClick={()=>setDossierM(selMatch)} data-testid={`dossier-open-${selMatch.id}`}>Dossier</Btn>}
-                </div>
-              )}
+              onClose={close} onReport={()=>setReportM(fresh)} onDossier={()=>setDossierM(fresh)}>
+              {/* The report and the dossier moved into the inspector's blocks (slice 26: ReportBlock, OtherSideBlock). */}
               {/* Rescheduling and calling off — fixture.update, at the HOST's
                   own school. amendSchools is a courtesy filter, not the gate:
                   match_update() in db/09 refuses an away school's attempt
@@ -381,11 +386,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
               {selMatch.live&&selMatch.status==="upcoming"&&selMatch.mySide!=="away"&&couldAskProMode(selMatch.schoolId,selMatch.homeTeam)&&(
                 <ProModeControl key={`${fresh.id}-${fresh.captureProfile ?? "none"}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>
               )}
-              {/* Naming the side, for the one assignment that holds team.select
-                  for a side of this fixture, while it is still to be played.
-                  Whether he may is decided again by the squad route and the
-                  two triggers on match_squad; see cockpit/PickSide.jsx. */}
-              <ErrorBoundary name="pick the side"><PickSideEntry match={selMatch}/></ErrorBoundary>
+              {/* Picking the side moved into the inspector's Selection block (slice 26, SelectionBlock.jsx). */}
               {/* Each of these side panels has its own error boundary, so one
                   that fails to draw is a card in its place and the rest of
                   the details stay. */}
@@ -418,12 +419,17 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
  * recent results" (SCRBRD-100 item 1) — using `matches`, the same rows the
  * list already read; never a second fetch, and never a blank panel.
  */
+/** The filter pills' words (slice 26 adds the coach's two). */
+const FILTER_WORDS = { all: "All", live: "Live", upcoming: "Upcoming", complete: "Complete", selection: "Selection due", review: "To review" };
+
 function NoMatchesPanel({ matches, filter, teamFilter, onOpen }) {
   const { upcoming, recent } = upcomingAndRecent(matches, { limit: 3 });
   const heading = teamFilter ? `No results yet for ${teamFilter}.`
     : filter==="live" ? "Nothing live right now."
     : filter==="upcoming" ? "No upcoming fixtures scheduled."
     : filter==="complete" ? "No results yet."
+    : filter==="selection" ? "No side is due to be picked this week."
+    : filter==="review" ? "No match of yours to review from the last two weeks."
     : "No fixtures yet.";
   const Row = ({ m }) => {
     const sides = sidesOf(m);
