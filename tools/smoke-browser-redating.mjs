@@ -149,12 +149,12 @@ const keepsFloors = async (name, page, root) => {
   ok(`${name} keeps the floors (12px, 44px, no sideways scroll)`, f.small.length === 0 && f.tiny.length === 0 && !f.wide,
      [...f.small, ...f.tiny, f.wide ? "wide" : ""].join(" · "));
 };
-/** Squad → his side → his card → Edit profile. */
+/** Squad → his side → his row → Edit profile. */
 async function openSheet(page, team, boy) {
   if (!(await go(page, "squad"))) return false;
   const side = tid(page, `squad-team-${team}`);
   if ((await side.count()) && (await side.getAttribute("aria-pressed")) !== "true") { await side.click(); await page.waitForTimeout(500); }
-  await tid(page, `squad-card-${boy}`).click({ timeout: 8000 }).catch(() => {});
+  await tid(page, `squad-open-${boy}`).click({ timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(600);
   await tid(page, "player-edit-profile").click({ timeout: 6000 }).catch(() => {});
   return wait(page, "edit-dob-correct");
