@@ -247,6 +247,21 @@ try {
   await afterReads(wes.page, 800);
   const f2 = await floors(wes.page, "standings");
   ok("E: the floors at 390 wide, and no sideways scroll", floorsOk(f2) && f2.sideways <= 0, `${floorsWhy(f2)} sideways ${f2.sideways}`);
+  // Redesign slice 24b: at 390 the page never scrolls sideways; the side holds with P, Pts and NRR beside it, each
+  // head with its full name; the side's name opens its row to the rest; the same table, by the same rows.
+  const page390 = await wes.page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth);
+  ok("24b: at 390 the page never scrolls sideways", page390 <= 0, `${page390}px`);
+  const heads390 = await wes.page.$$eval('[data-testid="standings-table"] thead th', (els) => els.map((e) => `${e.textContent.trim()}=${e.getAttribute("aria-label") ?? ""}`));
+  ok("24b: the side, then P, Pts and NRR, each with its full name", heads390.join(" ") === "#=Rank Side= P=Played Pts=Points NRR=Net run rate", heads390.join(" "));
+  const sides390 = await wes.page.$$eval('[data-testid="standings-row"] th', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth + 0.5; }));
+  ok("24b: every side's name holds inside the screen", sides390.length === 3 && sides390.every(Boolean), JSON.stringify(sides390));
+  await tid(wes.page, "standings-open").first().click({ timeout: 4000 }).catch(() => {});
+  await wes.page.waitForTimeout(300);
+  const detail = await words(tid(wes.page, "standings-detail"));
+  ok("24b: the side's name opens its row to Won, Lost, Tied and No result", /Won/.test(detail) && /Lost/.test(detail) && /Tied/.test(detail) && /No result/.test(detail), detail);
+  ok("24b: the same table at 390", (await table(wes.page)) === "Hilton 1st XI=4@1 Westville 1st XI=4@2 Hilton 2nd XI=0@3", await table(wes.page));
+  const f2b = await floors(wes.page, "standings");
+  ok("24b: the floors with the row open", floorsOk(f2b) && f2b.sideways <= 0, `${floorsWhy(f2b)} sideways ${f2b.sideways}`);
   ok("no console errors", wes.errors.length === 0, wes.errors.join(" | "));
   await wes.ctx.close();
 
