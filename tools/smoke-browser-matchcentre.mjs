@@ -236,7 +236,7 @@ try {
   await pre.ctx.close();
 
   // Stitch slice 25: Matches as a list, the fixture tapped opened beside it (tools/walk-matches-inspector.mjs).
-  await inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S25_SHOTS || null });
+  await inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S25_SHOTS || null, coachShots: process.env.S26_SHOTS || null });
 
   if (SHOTS) {
     // Taken here, before any live or rain-delay fixture exists, so "nothing

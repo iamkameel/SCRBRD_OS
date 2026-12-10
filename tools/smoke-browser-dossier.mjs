@@ -461,28 +461,34 @@ try {
   }
 
   // ── The three kinds of empty ────────────────────────────────────
-  group("A window that has not opened says when it will");
+  // Slice 26: the inspector links to the dossier only while its window is open. A shut one is said in its "other
+  // side" block, from opposition_context alone, in the dossier's own words, with no button and no read of the squad.
+  group("A window that has not opened says when it will, in the fixture's inspector, with no link");
   {
     await closeDossier(coach.page);
-    ok("the dossier for a fixture a day beyond the window opens", await openDossier(coach.page, later));
-    const shut = await coach.page.locator('[data-testid="dossier-shut-not_yet_open"]').count();
-    ok("...and is shut with the reason named", shut === 1);
-    const t = await coach.page.locator('[data-testid="dossier"]').innerText();
+    await showDetails(coach.page, later);
+    const blk = coach.page.locator('[data-testid="mi-other"]');
+    await blk.waitFor({ timeout: 10000 }).catch(() => {});
+    ok("no dossier is offered for a fixture a day beyond the window", (await coach.page.locator(`[data-testid="dossier-open-${later}"]`).count()) === 0);
+    ok("...the block is shut with the reason named", (await coach.page.locator('[data-testid="mi-other-shut-not_yet_open"]').count()) === 1);
+    const t = await blk.innerText().catch(() => "");
     ok(`...saying the window opens ${WINDOW} days before, as the server has it`,
        new RegExp(`opens ${WINDOW} days before the first ball`).test(t), t.replace(/\s+/g, " ").slice(0, 200));
     ok("...and when", /Opens/.test(t));
     ok("...naming no pupil of theirs", !/Mkhize|Botha/.test(t), t.replace(/\s+/g, " ").slice(0, 160));
     // The count a shut window must NOT give: how much there would be to read.
-    ok("...and not counting what it is not showing", !/Deliveries/i.test(t));
+    ok("...and not counting what it is not showing", !/Deliveries|games/i.test(t));
+    ok("...and the dossier itself was never drawn", (await coach.page.locator('[data-testid="dossier"]').count()) === 0);
   }
 
   group("An opponent who is not on SCRBRD has nothing to read");
   {
-    await closeDossier(coach.page);
-    ok("the dossier for the Michaelhouse fixture opens", await openDossier(coach.page, solo));
-    ok("...and says the opponent is not on the platform",
-       (await coach.page.locator('[data-testid="dossier-shut-opponent_not_on_scrbrd"]').count()) === 1);
-    const t = await coach.page.locator('[data-testid="dossier"]').innerText();
+    await showDetails(coach.page, solo);
+    await coach.page.locator('[data-testid="mi-other"]').waitFor({ timeout: 10000 }).catch(() => {});
+    ok("no dossier is offered for the Michaelhouse fixture", (await coach.page.locator(`[data-testid="dossier-open-${solo}"]`).count()) === 0);
+    ok("...and its block says the opponent is not on the platform",
+       (await coach.page.locator('[data-testid="mi-other-shut-opponent_not_on_scrbrd"]').count()) === 1);
+    const t = await coach.page.locator('[data-testid="mi-other"]').innerText().catch(() => "");
     ok("...and does not infer one from our own scorecards", /nothing is inferred/i.test(t));
   }
 
