@@ -3693,6 +3693,69 @@ To paste:
 
 Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 8b059cdd…`. Merged in #443 (e0d54f11).
 <!-- ── end db/186 ── -->
+<!-- ── db/187: what a family's link reaches after the child has left ── -->
+#### What a family's link reaches after the child has left (db/187)
+
+`db/187_departed_family.sql` (branch claude/wip-departed-family-1204).
+docs/design/DEPARTED_FAMILY.md, decided 3 Dec 2026 (Q1 "No, only his
+matches", Q2 "No, show it at once") and 4 Dec 2026 (§9: a plan follows the
+sheet, "Yes, keep it"; "One wide door"; the lifts she drove, "Yes"; the
+adult leaver's mother at the wheel, "Yes, that day only").
+
+- **The rule.** A guardian's link, and the boy's own `selfaccess`, reaches a
+  school only through a child of that school (his own `player.school_id`)
+  who is at it. For a boy with an open departure (db/180) the link reaches
+  his own record and the matches he was picked for, and nothing else the
+  school holds. The link's dates, its consents and db/62's rule (to his
+  eighteenth birthday) are untouched.
+- **What.** Re-emitted, each md5-guarded against the body it replaces:
+  `app_can()` and its twins `app_can_but_player()` and `app_can_but_scorer()` (one condition in the named branch,
+  asked only about nobody in particular), `app_enrolled_at()`; the side's
+  past (`side_reach_on()`, `my_fixture_ends()`, `my_sides()`,
+  `my_own_side_fixtures()`, `my_child_fixtures()`, `news_own_old_side()`, `news_plan_reach()`: a
+  boy who has left is on no side, on any day; the sheet branches unchanged,
+  so a match he played keeps its plan); the lift tests `lift_at_school()`
+  (a named assignment with a child who has left counts only through a live,
+  verified child at the school) and `lift_family_at()`; `lift_is_driver()`
+  and `lift_my_offers()` (the driver of a lift already on the road whose own
+  boy has left keeps it and its marks; when her link ended that day by its
+  date, only a lift met that day, until the day ends; a revoked driver is
+  still refused, db/76); `player_leave()` (the guardians' notice in its
+  bodies, and her driver's declaration withdrawn when no other child of hers
+  is at the school). New: `my_child_left_on()` (scrbrd_app: the day, to her
+  own live link alone), the permissive read `notification_named_to_me` on
+  `notification` with its helper (a notice addressed to her by name, about no
+  child, at a school where her link lives, whatever its kind), and three
+  owner-only helpers. No table or column; one policy added.
+- **Once, at the paste:** a guardian of a boy who left before it, with no
+  other child at that school, has her driver's declaration there withdrawn,
+  as `player_leave()` now does.
+- **Her open offers on his side** are cancelled by db/70's deferred
+  `lift_team_changed` trigger when his membership closes (already built);
+  §163 holds it.
+
+Its proof is db/99 §163: every reader's rows of every table under row
+security the same under db/187's bodies and the ones it replaced, with no
+departure (named readers) and with one (staff, a spectator, the platform, a
+support session); and the design's fourteen cases, each comparing rows by
+identity, with a man of eighteen leaving while his mother drives.
+
+To paste:
+
+- **After db/180** (and db/70, db/76, db/116: the guard refuses without them).
+  It does not depend on db/184 to db/186.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`), so its grants land with its functions.
+  Safe at any time, match day included. It can be pasted again.
+- **Before the API and the screens of the same PR.** Every signed-in session
+  reads `my_child_left_on()` (the workspace's `leftSubjects`), which the old
+  schema does not have: an API ahead of it would fail every workspace, not
+  only a family's. The API's start-up check refuses to run ahead of it:
+  `services/api/expected-migrations.json` lists 187.
+
+Not pasted yet. Hash: `sha256 161a127c…`.
+<!-- ── end db/187 ── -->
+
 <!-- ── db/188: re-dating a boy, slice 2 ── -->
 #### What follows a corrected date of birth: the tick, the links, the office's tap (db/188)
 
@@ -3768,8 +3831,68 @@ To paste:
   (db/173's, db/176's, db/169's, or this file's), `IF NOT EXISTS` and
   `CREATE OR REPLACE` throughout, nothing shipped dropped.
 
+After db/191, which is already live on both databases: this file pastes after it
+and does not depend on it.
+
 Not pasted yet. Hash: `sha256 4e58a8e6…`.
 <!-- ── end db/188 ── -->
+
+<!-- ── db/189: a fixed umpire acts only while he may; a boy's family keeps his reason ── -->
+#### A fixed umpire acts only while he may; a boy's family keeps his reason (db/189)
+
+`db/189_umpire_standing_family_reason.sql` (branch claude/wip-umpire-standing-1209). Kameel's
+decisions of 9 Dec 2026. db/188 is the re-dating branch's, and nothing in
+189 depends on it. If 189 lands first, production applies 187 then 189,
+and 188 is pasted after it. Whichever of the two merges second renumbers
+its db/99 sections (188's branch renumbered its own to §168 and §169; §167 is db/191's).
+
+- **Who settles a finished match's check book** ("Yes, stop him").
+  `check_book_umpire_is()` (db/183) re-emitted, md5-guarded: the list fixed
+  at the finish (K2) still says *who*, and a withdrawal still moves nothing;
+  a person on it now decides only while his `official` assignment reaching
+  the fixture is live and not suspended, and no umpire duty of his at the
+  match is suspended (db/182's tests, bar "not withdrawn"; the linked
+  assignment a withdrawal revokes still counts, as K2 decided). A match
+  whose only fixed umpire may not act waits for the platform's
+  reassignment (`check_book_umpire_reassign()`); its approver does not
+  take it over.
+- **A retirement's reason** ("Yes, his own match").
+  `ball_event_payload_seen()` (db/118) re-emitted, md5-guarded: for a
+  retirement or a Law 41 suspension, a reader with a live guardian or self
+  link to the boy the reason is about (`reader_linked_to()`, db/116) keeps
+  it, as a reader at his school does. Not for a bowler change mid-over,
+  whose event names the boy coming on, not the one the reason is about.
+  After he leaves, his family still reads "retired hurt" in the matches he
+  played. Nobody else gains it; a platform-wide caller still reads none.
+- **The words** (no schema): a masked retirement reads "retired" on a
+  family's line, never "retired out" (`howOutWord()`).
+- No table, column, policy or grant changes.
+
+Its proof is db/99 §164 (the umpire: fixed, withdrawn, suspended through
+`duty_suspend()` and lifted, assignment revoked, revoked then withdrawn
+(today he decides again: known and left, see the file's header), a
+school-wide assignment past its last day, reassigned), §165 (every
+notice to a person by name about no child, put through the public news
+scan's name test against every seed boy: none names a boy) and §166 with
+§163 (reason) (his mother and he keep the reason after he left; his
+team-mate's, a bowler change that brought him on, another school's office,
+a platform-wide reader, an ended link and a pending one do not).
+
+To paste:
+
+- **After db/183 and db/118** (the guard refuses without them). The paste
+  kit (`bundle-sql.mjs --apply 189`) asks for the file before it in `db/`
+  when it is generated, which is 187 while 188 is unmerged.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). Safe at any time, match day included.
+  It can be pasted again.
+- **Before the API of the same PR.** No route changes, but
+  `services/api/expected-migrations.json` lists 189, so the API's start-up
+  check refuses to run ahead of it. The words change ships with the web
+  client.
+
+Not pasted yet.
+<!-- ── end db/189 ── -->
 
 <!-- ── db/190: re-dating a boy, slice 3 ── -->
 #### Who is told of a corrected date of birth, the office's preview, and bowling limits held (db/190)
@@ -3868,128 +3991,73 @@ To paste:
   md5 (db/188's and db/08's, or this file's), `IF NOT EXISTS` and
   `CREATE OR REPLACE` throughout, nothing shipped dropped.
 
+After db/191, which is already live on both databases: this file pastes after it
+and does not depend on it.
+
 Not pasted yet. Hash: `sha256 f5612e7a…`.
 <!-- ── end db/190 ── -->
 
-<!-- ── db/187: what a family's link reaches after the child has left ── -->
-#### What a family's link reaches after the child has left (db/187)
+<!-- ── db/191: a visiting school declares and reads its own boys' availability ── -->
+#### A visiting school declares and reads its own boys' availability (db/191)
 
-`db/187_departed_family.sql` (branch claude/wip-departed-family-1204).
-docs/design/DEPARTED_FAMILY.md, decided 3 Dec 2026 (Q1 "No, only his
-matches", Q2 "No, show it at once") and 4 Dec 2026 (§9: a plan follows the
-sheet, "Yes, keep it"; "One wide door"; the lifts she drove, "Yes"; the
-adult leaver's mother at the wheel, "Yes, that day only").
+`db/191_away_side_availability.sql` (branch claude/wip-away-availability-1209).
+A bug fix: a Westville boy answering for a fixture his side plays away at
+Hilton was refused `wrong_school`. Nothing new is decided; it applies the
+rule the designs already state (each school declares and reads availability
+for its own boys only; SCRBRD-136-137_away_visibility.md §4).
 
-- **The rule.** A guardian's link, and the boy's own `selfaccess`, reaches a
-  school only through a child of that school (his own `player.school_id`)
-  who is at it. For a boy with an open departure (db/180) the link reaches
-  his own record and the matches he was picked for, and nothing else the
-  school holds. The link's dates, its consents and db/62's rule (to his
-  eighteenth birthday) are untouched.
-- **What.** Re-emitted, each md5-guarded against the body it replaces:
-  `app_can()` and its twins `app_can_but_player()` and `app_can_but_scorer()` (one condition in the named branch,
-  asked only about nobody in particular), `app_enrolled_at()`; the side's
-  past (`side_reach_on()`, `my_fixture_ends()`, `my_sides()`,
-  `my_own_side_fixtures()`, `my_child_fixtures()`, `news_own_old_side()`, `news_plan_reach()`: a
-  boy who has left is on no side, on any day; the sheet branches unchanged,
-  so a match he played keeps its plan); the lift tests `lift_at_school()`
-  (a named assignment with a child who has left counts only through a live,
-  verified child at the school) and `lift_family_at()`; `lift_is_driver()`
-  and `lift_my_offers()` (the driver of a lift already on the road whose own
-  boy has left keeps it and its marks; when her link ended that day by its
-  date, only a lift met that day, until the day ends; a revoked driver is
-  still refused, db/76); `player_leave()` (the guardians' notice in its
-  bodies, and her driver's declaration withdrawn when no other child of hers
-  is at the school). New: `my_child_left_on()` (scrbrd_app: the day, to her
-  own live link alone), the permissive read `notification_named_to_me` on
-  `notification` with its helper (a notice addressed to her by name, about no
-  child, at a school where her link lives, whatever its kind), and three
-  owner-only helpers. No table or column; one policy added.
-- **Once, at the paste:** a guardian of a boy who left before it, with no
-  other child at that school, has her driver's declaration there withdrawn,
-  as `player_leave()` now does.
-- **Her open offers on his side** are cancelled by db/70's deferred
-  `lift_team_changed` trigger when his membership closes (already built);
-  §163 holds it.
+- **The bug.** The route wrote `school_id = match_school()`, always the host;
+  `availability_player_belongs()` (db/08) refused any boy not at the host;
+  and the six policies on `match_availability` and its history (db/39, db/65)
+  anchored every row at the host's school and team.
+- **What.** New: `match_side_school(match, school)` and
+  `match_side_team(match, school)` (the host's school and team, or the
+  visiting tenant's, or NULL), and `availability_side_school(match, player)`
+  (what the route now writes: the boy's own school when it is one of the
+  fixture's two, else the host's, so a boy at neither is still refused
+  `wrong_school`). Pinned definers, `scrbrd_app` only. Re-emitted:
+  `availability_player_belongs()` (also refuses a school that is not one of
+  the fixture's two; md5-guarded) and the six policies, anchored at the
+  side the row's school is (generated from `tables.mjs`; db/39 and db/65 keep
+  emitting what they shipped, `SIDED_SINCE_39`); and `availability_ask_again()`
+  (db/133; md5-guarded): a moved fixture's "please answer again" notice is
+  written at the side the answer is on and names the other side as that side
+  sees it (for a visiting boy it was written at the host, where his family and
+  coach could not read it). No table, column or row moves: every stored
+  answer is a host boy's and reads as before.
+- **Who reads what.** The visiting boy, his family and his school's staff
+  (availability.read/.declare at the away side) declare and read the away
+  side's answers; the host never reads them, nor the visitors the host's. A
+  fixture whose away side is not on SCRBRD has only the host's boys; a
+  fixture between two sides of one school anchors at the host side, as before.
+- **The API** (same PR): the availability route writes the side's school; the
+  `availability` read lists the visiting side's boys to a reader of that side
+  (the host's side as before); the reason-and-note test of the live and
+  replaced answers asks at the row's side. The pick-the-side dialog still
+  says availability shows for the home side only (its readiness read is
+  unchanged).
 
-Its proof is db/99 §163: every reader's rows of every table under row
-security the same under db/187's bodies and the ones it replaced, with no
-departure (named readers) and with one (staff, a spectator, the platform, a
-support session); and the design's fourteen cases, each comparing rows by
-identity, with a man of eighteen leaving while his mother drives.
+Its proof is db/99 §167 (the away boy, his mother, each school's coach and
+director, a coach of another away side, a moved fixture's notices, a third
+school's boy and his mother, two sides of one school, a fixture with no away
+school), falsified four times, and `tools/smoke-availability.mjs`'s away group.
 
 To paste:
 
-- **After db/180** (and db/70, db/76, db/116: the guard refuses without them).
-  It does not depend on db/184 to db/186.
+- **After db/133, db/65 and db/39** (the guard refuses without them). It does not
+  depend on db/188 to db/190.
 - **As the schema owner, as one run** (the SQL Editor's single run, or
-  `psql -1 -v ON_ERROR_STOP=1 -f`), so its grants land with its functions.
-  Safe at any time, match day included. It can be pasted again.
-- **Before the API and the screens of the same PR.** Every signed-in session
-  reads `my_child_left_on()` (the workspace's `leftSubjects`), which the old
-  schema does not have: an API ahead of it would fail every workspace, not
-  only a family's. The API's start-up check refuses to run ahead of it:
-  `services/api/expected-migrations.json` lists 187.
+  `psql -1 -v ON_ERROR_STOP=1 -f`). It takes the two tables' locks for a
+  moment (ten-second `lock_timeout`: a paste that waits longer changes
+  nothing and is run again). Safe at any time, match day included. It can be
+  pasted again.
+- **Before the API of the same PR.** The route writes through
+  `availability_side_school()`, which the old schema does not have: an API
+  ahead of it would fail every availability answer. The API's start-up check
+  refuses to run ahead of it: `services/api/expected-migrations.json` lists 191.
 
-Not pasted yet. Hash: `sha256 161a127c…`.
-<!-- ── end db/187 ── -->
-
-<!-- ── db/189: a fixed umpire acts only while he may; a boy's family keeps his reason ── -->
-#### A fixed umpire acts only while he may; a boy's family keeps his reason (db/189)
-
-`db/189_umpire_standing_family_reason.sql` (branch claude/wip-umpire-standing-1209). Kameel's
-decisions of 9 Dec 2026. db/188 is the re-dating branch's, and nothing in
-189 depends on it. If 189 lands first, production applies 187 then 189,
-and 188 is pasted after it. Whichever of the two merges second renumbers
-its db/99 sections (188's branch renumbered its own to §168 and §169; §167 is db/191's).
-
-- **Who settles a finished match's check book** ("Yes, stop him").
-  `check_book_umpire_is()` (db/183) re-emitted, md5-guarded: the list fixed
-  at the finish (K2) still says *who*, and a withdrawal still moves nothing;
-  a person on it now decides only while his `official` assignment reaching
-  the fixture is live and not suspended, and no umpire duty of his at the
-  match is suspended (db/182's tests, bar "not withdrawn"; the linked
-  assignment a withdrawal revokes still counts, as K2 decided). A match
-  whose only fixed umpire may not act waits for the platform's
-  reassignment (`check_book_umpire_reassign()`); its approver does not
-  take it over.
-- **A retirement's reason** ("Yes, his own match").
-  `ball_event_payload_seen()` (db/118) re-emitted, md5-guarded: for a
-  retirement or a Law 41 suspension, a reader with a live guardian or self
-  link to the boy the reason is about (`reader_linked_to()`, db/116) keeps
-  it, as a reader at his school does. Not for a bowler change mid-over,
-  whose event names the boy coming on, not the one the reason is about.
-  After he leaves, his family still reads "retired hurt" in the matches he
-  played. Nobody else gains it; a platform-wide caller still reads none.
-- **The words** (no schema): a masked retirement reads "retired" on a
-  family's line, never "retired out" (`howOutWord()`).
-- No table, column, policy or grant changes.
-
-Its proof is db/99 §164 (the umpire: fixed, withdrawn, suspended through
-`duty_suspend()` and lifted, assignment revoked, revoked then withdrawn
-(today he decides again: known and left, see the file's header), a
-school-wide assignment past its last day, reassigned), §165 (every
-notice to a person by name about no child, put through the public news
-scan's name test against every seed boy: none names a boy) and §166 with
-§163 (reason) (his mother and he keep the reason after he left; his
-team-mate's, a bowler change that brought him on, another school's office,
-a platform-wide reader, an ended link and a pending one do not).
-
-To paste:
-
-- **After db/183 and db/118** (the guard refuses without them). The paste
-  kit (`bundle-sql.mjs --apply 189`) asks for the file before it in `db/`
-  when it is generated, which is 187 while 188 is unmerged.
-- **As the schema owner, as one run** (the SQL Editor's single run, or
-  `psql -1 -v ON_ERROR_STOP=1 -f`). Safe at any time, match day included.
-  It can be pasted again.
-- **Before the API of the same PR.** No route changes, but
-  `services/api/expected-migrations.json` lists 189, so the API's start-up
-  check refuses to run ahead of it. The words change ships with the web
-  client.
-
-Not pasted yet.
-<!-- ── end db/189 ── -->
+Not pasted yet. Hash: `sha256 5eab48b1…`.
+<!-- ── end db/191 ── -->
 
 ### 5 · Cloud Run, the first time
 

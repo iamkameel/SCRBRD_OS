@@ -180,5 +180,6 @@
   "187_departed_family.sql",
   "188_redating_slice2.sql",
   "189_umpire_standing_family_reason.sql",
-  "190_redating_slice3.sql"
+  "190_redating_slice3.sql",
+  "191_away_side_availability.sql"
 ]
