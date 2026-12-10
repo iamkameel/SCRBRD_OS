@@ -193,7 +193,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // folds are of every live fixture on the read, not only the ones the filter shows (a filter cannot need itself).
   const desk = isDeskReader((cap) => holdsCapability(role, cap));
   const FILTERS = filtersFor((cap) => holdsCapability(role, cap));
-  const officialsRead = useLive("officials", role, matchesNonce);
+  // Asked only for the desk: nobody else's list reads who is officiating (lib/live.js useLive, a null resource).
+  const officialsRead = useLive(desk ? "officials" : null, role, matchesNonce);
   const me = profile();
   const liveIds = signedIn() ? MATCHES.filter((m) => m.status === "live").map((m) => m.id) : [];
   const liveFolds = useLiveFolds(liveIds, matchesNonce);

@@ -9,7 +9,8 @@
  *   1. the scorer at 1366: the desk's filters (All, Assigned, Live, Set-up, To verify) and no Upcoming or
  *      Complete; Assigned and Live list the live fixture, Set-up the one to come, To verify neither; the
  *      inspector's phone block says which phone (none has claimed it) and nothing about sending (this phone
- *      holds no log of it); the officials named; "Resume scoring" filled; the floors in both themes;
+ *      holds no log of it); the umpire named and the scorer never (he may be a pupil); "Resume scoring" filled; the
+ *      floors in both themes;
  *   2. the coach of the side: the list's own filters; the phone block (he may score his side), no officials
  *      block (he reads the duty roster);
  *   3. a spectator: the list's own filters, and neither block;
@@ -96,7 +97,7 @@ export async function scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, D
     ok(`...which phone, in words, and no name ("${where}")`, /phone/i.test(where) && !/Wessels/.test(where));
     ok("...nothing about sending: this phone holds no log of it", await tid(s.page, "mi-phone-sent").count() === 0);
     const off = (await tid(s.page, "mi-officials").innerText().catch(() => "")).replace(/\s+/g, " ");
-    ok(`...the officials: the umpire and the scorer on record ("${off.slice(0, 120)}")`, off.includes(UMPIRE) && /A Wessels/.test(off));
+    ok(`...the officials: the umpire on record, and never the scorer's name ("${off.slice(0, 120)}")`, off.includes(UMPIRE) && !/Wessels|Scorer/.test(off));
     ok("...Resume scoring, filled", (await tid(s.page, "mi-action").innerText().catch(() => "")).trim() === "Resume scoring");
     await floors(s.page, "the scorer at 1366");
     ok("no console errors (scorer)", s.errors.length === 0, s.errors.join(" | "));

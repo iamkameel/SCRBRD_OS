@@ -7,12 +7,14 @@
  *
  *   node apps/web/test/scorer-desk.test.mjs
  */
+import { readFileSync } from "node:fs";
 import { ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { inspectorAction, inspectorBlocks } from "../src/lib/matchInspector.js";
 import { mayEnterScoring } from "../src/lib/enterScoring.js";
 import { appointmentOf } from "../src/lib/scorerHome.js";
-import { DESK_FILTERS, LIST_FILTERS, emptyWords, filtersFor, inFilter, isDeskReader, officialLines, phoneWords,
+import { DESK_FILTERS, LIST_FILTERS, OFFICIAL_DUTIES, emptyWords, filtersFor, inFilter, isDeskReader, officialLines, phoneWords,
   provisionalWords, sentWords } from "../src/lib/scorerDesk.js";
+import { pendingWords } from "../src/lib/scorerHome.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 300)}`); } };
@@ -98,7 +100,9 @@ ok("each filter is 44px-tappable words, never a code", DESK_FILTERS.every((f) =>
   ok("Live: in play and not decided", at("live", LIVE, {}) && !at("live", LIVE, { decided: true }) && !at("live", UPCOMING, {}));
   ok("Set-up: still to come, and his to score", at("setup", UPCOMING, { scores: true }) && !at("setup", UPCOMING, { scores: false }) && !at("setup", LIVE, { scores: true })
      && !at("setup", { ...UPCOMING, calledOff: true }, { scores: true }));
-  ok("To verify: decided on the pad, waiting for the coach", at("verify", LIVE, { decided: true }) && !at("verify", LIVE, {}) && !at("verify", DONE, { decided: true }));
+  ok("To verify: decided on the pad, waiting for the coach, and his (appointed, or his to score)",
+     at("verify", LIVE, { decided: true, appointed: true }) && at("verify", LIVE, { decided: true, scores: true })
+     && !at("verify", LIVE, { decided: true }) && !at("verify", LIVE, { appointed: true }) && !at("verify", DONE, { decided: true, appointed: true }));
   ok("the list's own keys keep their meaning (a team's results open on Complete)", at("complete", DONE, {}) && !at("complete", LIVE, {}));
   ok("an empty desk filter says so in words", ["assigned", "setup", "verify"].every((k) => typeof emptyWords(k) === "string") && emptyWords("all") === null);
 }
@@ -114,11 +118,24 @@ ok("another phone, never a name", phoneWords("held_other") === "Scoring on anoth
 ok("your other phone, a handover, a phone gone quiet, not started", ["held_you", "handover", "lapsed", "not_started", "live"].every((s) => typeof phoneWords(s) === "string"));
 ok("nothing to say once complete or decided (the provisional block says it)", phoneWords("complete") === null && phoneWords("provisional") === null);
 ok("All sent: this phone holds the log and nothing waits", eq(sentWords({ pending: 0, onPhone: true }), { words: "All sent", waiting: false }));
-ok("N waiting on this phone", /^3 waiting to send on this phone\./.test(sentWords({ pending: 3, onPhone: true })?.words ?? "") && sentWords({ pending: 3, onPhone: false })?.waiting === true);
+ok("N waiting: the scorer's home's own words, open the pad to send them", sentWords({ pending: 3, onPhone: true })?.words === pendingWords(3, true)
+   && /open the pad to send them/.test(sentWords({ pending: 3, onPhone: true })?.words ?? "") && sentWords({ pending: 3, onPhone: false })?.waiting === true);
+ok("...No signal, offline", /^No signal · 3 to send/.test(sentWords({ pending: 3, onPhone: true, online: false })?.words ?? ""));
+ok("...and never that the pad sends them while another phone holds the scoring",
+   !/send them|sends them/.test(sentWords({ pending: 3, onPhone: true, elsewhere: true })?.words ?? "x") && /Another phone holds the scoring/.test(sentWords({ pending: 3, onPhone: true, elsewhere: true })?.words ?? ""));
+ok("held events are counted, and never 'All sent' while any is held",
+   /2 held for you to check/.test(sentWords({ pending: 0, held: 2, onPhone: true })?.words ?? "") && sentWords({ pending: 0, held: 2, onPhone: true })?.waiting === true
+   && sentWords({ pending: 0, held: 1, onPhone: false })?.words !== "All sent");
 ok("nothing said for a phone that holds no log of it", sentWords({ pending: 0, onPhone: false }) === null);
 ok("an outbox nobody could read is never 'All sent'", sentWords({ pending: null, onPhone: true })?.words === "Could not count what is still to send" && sentWords({ pending: null, onPhone: false }) === null);
 ok("the scorer who scored it: XP-1's words", provisionalWords({ scores: true }).lead === "Your part is done. The coach confirms the result.");
 ok("everyone else: Provisional until the coach confirms", provisionalWords({ scores: false }).lead === "Provisional until the coach confirms.");
+ok("the home side's coach, who may score AND confirms: never 'Your part is done'; it waits on him",
+   provisionalWords({ scores: true, confirms: true }).lead === "Provisional until you confirm the result." && !/part is done/.test(JSON.stringify(provisionalWords({ scores: true, confirms: true }))));
+{
+  const ins = readFileSync(new URL("../src/views/matchcentre/inspector/Inspector.jsx", import.meta.url), "utf8");
+  ok("...the inspector asks couldConfirmResult for the fixture's home side", /confirms=\{signedIn\(\) && couldConfirmResult\(match\.schoolId, match\.homeTeam\)\}/.test(ins));
+}
 {
   const rows = [
     { matchId: LIVE.id, duty: "scorer", name: "S Naidoo" },
@@ -126,8 +143,12 @@ ok("everyone else: Provisional until the coach confirms", provisionalWords({ sco
     { matchId: LIVE.id, duty: "umpire", name: "R Abrahams", suspended: true },
     { matchId: "other", duty: "umpire", name: "Not This One" },
   ];
-  ok("the officials: umpires first, a paused duty said so, another fixture's left out",
-     eq(officialLines(rows, LIVE.id), [["Umpires", "G Vance, R Abrahams (paused)"], ["Scorers", "S Naidoo"]]), officialLines(rows, LIVE.id));
+  ok("the officials: umpires first, a paused duty said so, another fixture's left out, the scorer never",
+     eq(officialLines(rows, LIVE.id), [["Umpires", "G Vance, R Abrahams (paused)"]]), officialLines(rows, LIVE.id));
+  const every = [...rows, { matchId: LIVE.id, duty: "referee", name: "M Ref" }, { matchId: LIVE.id, duty: "third_umpire", name: "T Third" },
+    { matchId: LIVE.id, duty: "scorer", name: "P Pupil-Scorer", suspended: true }];
+  ok("no scorer's name for any reader, whatever the read returns: the lines hold no scorer duty and no scorer's name",
+     !OFFICIAL_DUTIES.some(([d]) => d === "scorer") && !/Naidoo|Pupil-Scorer|Scorer/.test(JSON.stringify(officialLines(every, LIVE.id))), officialLines(every, LIVE.id));
   ok("a duty nobody holds is left out, never a dash", officialLines([], LIVE.id).length === 0);
 }
 

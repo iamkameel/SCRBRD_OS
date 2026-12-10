@@ -19,18 +19,21 @@ export function PhoneBlock({ match, role, nonce = 0, decided = false }) {
   const read = useLive("match_duties", role, nonce, { matchId: match.id });
   const said = readState(read, { what: "which phone is scoring" });
   const session = (read.rows ?? []).find((r) => r?.duty === "scoring" && (r.matchId == null || r.matchId === match.id)) ?? null;
-  const phone = phoneWords(fixtureState(match, session, decided));
-  const [box, setBox] = useState(/** @type {{ pending: number | null, onPhone: boolean } | null} */ (null));
+  const state = fixtureState(match, session, decided);
+  const phone = phoneWords(state);
+  const [box, setBox] = useState(/** @type {{ pending: number | null, held: number | null, onPhone: boolean } | null} */ (null));
   useEffect(() => {
     let off = false;
     deviceMatches().catch(() => ({ ok: false, saved: [], outbox: null })).then((d) => {
       if (off) return;
       const onPhone = (d.saved ?? []).some((s) => s?.matchId === match.id);
-      setBox({ onPhone, pending: d.outbox ? d.outbox.pending.get(match.id) ?? 0 : null });
+      setBox({ onPhone, pending: d.outbox ? d.outbox.pending.get(match.id) ?? 0 : null, held: d.outbox ? d.outbox.held.get(match.id) ?? 0 : null });
     });
     return () => { off = true; };
   }, [match.id, nonce]);
-  const sent = box ? sentWords(box) : null;
+  // The phone's own word for a signal; a phone that cannot say is taken as online (lib/scorerHome.js pendingWords).
+  const online = typeof navigator === "undefined" || navigator.onLine !== false;
+  const sent = box ? sentWords({ ...box, online, elsewhere: ["held_other", "held_you", "handover"].includes(state) }) : null;
   return (
     <Block label="Scoring" testid="mi-phone">
       {["loading", "failed", "forbidden"].includes(said.state)

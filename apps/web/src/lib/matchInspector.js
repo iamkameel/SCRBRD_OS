@@ -60,7 +60,7 @@ export const isFixtureStaff = (holds) => STAFF_CAPS.some((c) => holds(c));
 const over = (m) => m?.status === "complete" || m?.status === "abandoned" || !!m?.calledOff;
 
 /**
- * @typedef {{ holds: (cap: string) => boolean, match: any, off?: { logistics?: boolean, fields?: boolean },
+ * @typedef {{ holds: (cap: string) => boolean, match: any, off?: { logistics?: boolean, fields?: boolean, officials?: boolean },
  *             scores?: boolean, decided?: boolean }} Reader
  *   `scores`: he may score this fixture (lib/enterScoring.js, the list row's check); `decided`: its log decides it
  * @typedef {{ key: string, read: string, reach: (r: Reader & { staff: boolean }) => boolean }} Block
@@ -82,7 +82,7 @@ export const BLOCKS = Object.freeze([
   { key: "ground",      read: "matches",
     reach: (r) => r.holds("fixture.read") && !!r.match?.venue },
   { key: "officials",   read: "officials",
-    reach: (r) => isDeskReader(r.holds) },
+    reach: (r) => isDeskReader(r.holds) && !r.off?.officials },
   { key: "readiness",   read: "match_duties",
     reach: (r) => r.staff && r.holds("fixture.read") && !over(r.match) },
   { key: "pitch",       read: "pitch_report",

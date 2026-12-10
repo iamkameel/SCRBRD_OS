@@ -4,6 +4,8 @@ import { isOff, useFeatures } from "../../../lib/features.js";
 import { humanDate } from "../../../lib/format.js";
 import { sidesLine } from "../../../lib/matchCentre.js";
 import { inspectorAction, inspectorBlocks, isFixtureStaff } from "../../../lib/matchInspector.js";
+import { couldConfirmResult } from "../../../lib/session.js";
+import { signedIn } from "../../../lib/api.js";
 import { Btn, Card } from "../../../ui/primitives.jsx";
 import { ErrorBoundary } from "../../../ui/ErrorBoundary.jsx";
 import { CompetitionBlock } from "./CompetitionBlock.jsx";
@@ -42,7 +44,7 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
   const { features } = useFeatures();
   const holds = (/** @type {string} */ cap) => holdsCapability(role, cap);
   const staff = isFixtureStaff(holds);
-  const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields") };
+  const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields"), officials: isOff(features, "officials") };
   const blocks = inspectorBlocks({ holds, match, off, scores, decided });
   const { primary, also } = inspectorAction({ match, holds, scores, decided });
   const run = (/** @type {string} */ kind) => (kind === "score" ? onScore : kind === "arrange" ? onArrange : onOpen);
@@ -57,7 +59,8 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
     weather:     () => <WeatherBlock match={match} weather={weather}/>,
     // Slice 27, the scorer's desk.
     phone:       () => <PhoneBlock match={match} role={role} nonce={nonce} decided={decided}/>,
-    provisional: () => <ProvisionalBlock scores={scores}/>,
+    // The home side's coach may score his side AND confirms its result: he reads that it waits on him (review, #472).
+    provisional: () => <ProvisionalBlock scores={scores} confirms={signedIn() && couldConfirmResult(match.schoolId, match.homeTeam)}/>,
     officials:   () => <OfficialsBlock match={match} role={role} nonce={nonce}/>,
   };
   const when = [match.date ? humanDate(match.date) : null, match.time || null].filter(Boolean).join(" · ");
