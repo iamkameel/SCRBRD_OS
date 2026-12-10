@@ -61,7 +61,7 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
       <div data-testid="mi-body">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: T.space.sm }}>
         <div style={{ minWidth: 0 }}>
-          <h2 style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Match details</h2>
+          <h2 style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Match Details</h2>
           <p data-testid="mi-sides" style={{ ...T.role.title.md, color: T.content.primary, margin: `${T.space.xs} 0 0`, overflowWrap: "anywhere" }}>{sidesLine(match)}</p>
           {when && <p data-testid="mi-when" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{when}</p>}
         </div>

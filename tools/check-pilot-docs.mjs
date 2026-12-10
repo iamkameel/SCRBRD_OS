@@ -253,7 +253,7 @@ const PIN = new Map([
   ["Book a trip", { in: ["views/transportbook.jsx"] }],
   ["Book this trip", { in: ["views/transportbook.jsx"] }],
   ["Yes, book it", { in: ["views/transportbook.jsx"] }],
-  ["Match Details", { in: ["views/MatchCentreView.jsx"] }],
+  ["Match Details", { in: ["views/matchcentre/inspector/Inspector.jsx"] }],
   ["Public page", { in: ["views/publication.jsx"] }],
 ]);
 
