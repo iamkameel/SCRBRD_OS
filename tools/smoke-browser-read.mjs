@@ -1877,7 +1877,9 @@ try {
     await r.page.locator('[data-testid="header-account"]').click({ timeout: 4000 }).catch(() => {});
     await r.page.waitForTimeout(300);
     const sheet = (await r.page.locator('[data-testid="header-account-menu"]').innerText().catch(() => "")).replace(/\s+/g, " ").trim();
-    ok("...and on a phone her name's sheet is Settings and Sign out, and nothing else", sheet === "Settings Sign out", sheet);
+    // Slice 31: what her dock leaves out (lib/dock.js dockLeftOut: her family's Family, then Logistics) is listed between
+    // Settings and Sign out, so nothing the More drawer held is lost. Nothing else: no role switcher, no other entry.
+    ok("...and on a phone her name's sheet is Settings, what her dock leaves out (Logistics, Family), and Sign out", sheet === "Settings Logistics Family Sign out", sheet);
     ok("no console errors in her session", r.errors.length === 0, r.errors.join(" | "));
     await r.ctx.close();
 
@@ -2342,16 +2344,16 @@ try {
     await dpage.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
     await signIn(dpage, /sarah@example\.invalid/);
     const did = (id) => dpage.locator(`[data-testid="${id}"]`);
-    // Slice 6 (Q1): her five homes (School the fifth), and, the seeded director being also a parent at the school, the
-    // family's Home and Family beside them (roles.js PERSONA_NAV `alongside`): seven, so the phone keeps More for the
-    // three past the bar. A director who is not also a parent has five and no More (smoke-a11y, shell-homes).
-    ok("the director's phone bar: four entries and a More holding School and the family's two", await dpage.locator('[data-testid="mnav"] [data-testid^="mnav-"]:not([data-testid$="-badge"]):not([data-testid="mnav-more"])').count() === 4
-       && await did("mnav-more").count() === 1);
-    await did("mnav-more").click({ timeout: 4000 }); await dpage.waitForTimeout(500);
-    ok("More opens the drawer, with School, Home and Family", await did("drawer").isVisible() && await did("drawer-staff").count() === 1 && await did("drawer-children").count() === 1 && await did("drawer-family").count() === 1);
-    await did("drawer-staff").click({ timeout: 4000 }); await afterReads(dpage, 800);
-    ok("a drawer entry navigates and closes the drawer", await did("drawer").count() === 0);
-    ok("School opens on People, its bar over the screen", await did("os-main").getAttribute("data-page") === "staff" && await did("home-staff-sections").count() === 1);
+    // Slice 31 (the dock, lib/dock.js): her five homes (School the fifth) and, the seeded director being also a parent
+    // at the school, the family's Home and Family beside them (roles.js PERSONA_NAV `alongside`): seven on the menu.
+    // The dock holds five: Family leaves first (her Home opens it), then Logistics (a match's Transport chip, and the
+    // rail at a desk). No More, and no drawer. A director who is not also a parent has his five (smoke-a11y, dock.test).
+    const dock = await dpage.$$eval('[data-testid="mnav"] button', (els) => els.map((e) => e.getAttribute("data-testid")));
+    ok("the director's phone dock: Today, Matches, Team, School and Home, and no More",
+       dock.join() === "mnav-dashboard,mnav-matches,mnav-squad,mnav-staff,mnav-children" && await did("mnav-more").count() === 0 && await did("drawer").count() === 0, dock.join());
+    await did("mnav-staff").click({ timeout: 4000 }); await afterReads(dpage, 800);
+    ok("School opens on People, its bar over the screen, and its slot is lit", await did("os-main").getAttribute("data-page") === "staff" && await did("home-staff-sections").count() === 1
+       && await did("mnav-staff").getAttribute("aria-current") === "page");
     const key = "management";
     await did(`home-staff-section-${key}`).click({ timeout: 4000 }); await afterReads(dpage, 800);
     ok(`a section (${key}, Access) navigates from the School home's bar`, await did("os-main").getAttribute("data-page") === key);

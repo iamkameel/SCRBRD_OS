@@ -76,7 +76,9 @@ function DutyRoster({ matchId, role }) {
   const { rows, loading, error } = useLive("match_duties", role, nonce, { matchId });
   if (loading || error) return <EmptyState loading={loading} error={error} what="the duties" onRetry={() => setNonce((n) => n + 1)}/>;
   const byDuty = new Map();
-  for (const r of rows) byDuty.set(r.duty, [...(byDuty.get(r.duty) ?? []), r]);
+  // A live row is this fixture's by the read's own matchId; a demonstration row names its fixture, and the demo's
+  // scoping does not narrow by the query, so it is narrowed here.
+  for (const r of rows.filter((x) => x.matchId == null || x.matchId === matchId)) byDuty.set(r.duty, [...(byDuty.get(r.duty) ?? []), r]);
   const covered = SLOTS.filter((s) => byDuty.has(s.key)).length;
 
   return (

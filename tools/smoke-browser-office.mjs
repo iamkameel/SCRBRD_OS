@@ -152,9 +152,22 @@ try {
     await d.ctx.close();
     const dm = await open(390);
     await signIn(dm.page, "sarah@example.invalid");
-    await tap(dm.page, "mnav-more", 800);
-    const drawer = await dm.page.$$eval('[data-testid^="drawer-"]', (els) => els.map((e) => e.getAttribute("data-testid")).filter((t) => !/group/.test(t ?? ""))).catch(() => []);
-    ok("...on her phone the five homes' first four on the bar, and More holds School with the family's two", drawer.includes("drawer-staff") && drawer.includes("drawer-children") && drawer.includes("drawer-family"), drawer.join());
+    // The dock holds five (slice 31, lib/dock.js): the family's Family leaves first (her Home opens it), then Logistics
+    // (a match's Transport chip, and the sidebar at a desk). No More.
+    ok("...on her phone the dock: Today · Matches · Team · School · Home, and no More",
+       (await words(dm.page, true)).join(" · ") === "Today · Matches · Team · School · Home" && await tid(dm.page, "mnav-more").count() === 0, (await words(dm.page, true)).join(" · "));
+    // What the dock leaves out is under her name (slice 31 review): Logistics and Family, each a tap from the sheet.
+    await tap(dm.page, "header-account", 400);
+    const sheet = await dm.page.$$eval('[data-testid="header-account-menu"] [role="menuitem"]', (els) => els.map((e) => e.getAttribute("data-testid")));
+    ok("...and under her name: Settings, Logistics, Family, Sign out", sheet.join() === "nav-settings,nav-logistics,nav-family,header-signout", sheet.join());
+    const tall = await dm.page.$$eval('[data-testid="header-account-menu"] [role="menuitem"]', (els) => els.map((e) => e.getBoundingClientRect().height));
+    ok("...each 44px to tap", tall.length === 4 && tall.every((hgt) => hgt >= 44), tall.join());
+    await tap(dm.page, "nav-logistics", 1500);
+    ok("...Logistics opens from it, at 390", await pageNow(dm.page) === "logistics" && await tid(dm.page, "header-account-menu").count() === 0, await pageNow(dm.page));
+    await tap(dm.page, "header-account", 400);
+    await tap(dm.page, "nav-family", 1500);
+    ok("...and so does Family", await pageNow(dm.page) === "family", await pageNow(dm.page));
+
     await dm.ctx.close();
     const p = await open();
     await signIn(p.page, "platform@example.invalid");
