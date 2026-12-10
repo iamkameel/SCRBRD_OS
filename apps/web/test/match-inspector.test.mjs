@@ -40,12 +40,13 @@ group("Staff is a capability, and no family, pupil, spectator or analyst holds o
 
 group("The blocks, in order, per reader");
 {
-  const ALL = ["competition", "ground", "readiness", "pitch", "duties", "transport", "weather"];
   ok("BLOCKS is the drawing order", eq(BLOCKS.map((b) => b.key),
     ["competition", "ground", "report", "potm", "selection", "readiness", "pitch", "other", "duties", "transport", "weather"]));
   ok("every block names the read it stands on", BLOCKS.every((b) => typeof b.read === "string" && b.read.length > 0));
-  ok("a director of sport: every block", eq(blocksFor("directorofsport"), ALL), blocksFor("directorofsport"));
-  ok("a coach: every block", eq(blocksFor("coach"), ALL), blocksFor("coach"));
+  // With no gate handed in (slice 26's Selection and award need one); the other side is opposition.read's.
+  const WITH_OTHER = ["competition", "ground", "readiness", "pitch", "other", "duties", "transport", "weather"];
+  ok("a director of sport: every block", eq(blocksFor("directorofsport"), WITH_OTHER), blocksFor("directorofsport"));
+  ok("a coach: every block", eq(blocksFor("coach"), WITH_OTHER), blocksFor("coach"));
   ok("a scorer: no transport (he holds no transport.read), the rest",
      eq(blocksFor("scorer"), ["competition", "ground", "readiness", "pitch", "duties", "weather"]), blocksFor("scorer"));
   ok("a parent: competition, ground, pitch and the bus; no readiness, no roster, no weather",
@@ -163,8 +164,18 @@ group("Slice 26: the coach's blocks, by the gate over THIS fixture");
   ok("the director of sport, school-wide: the same", COACHY.every((k) => blocksOf("the director of sport", up).includes(k)));
   for (const who of ["another coach", "a parent", "a pupil of the side", "a spectator"]) {
     const b = blocksOf(who, up);
-    ok(`${who}, before the match: no Selection, no other side`, !b.includes("selection") && !b.includes("other"), b);
+    ok(`${who}, before the match: no Selection`, !b.includes("selection"), b);
   }
+  // The other side is reached by opposition.read alone; opposition_context decides the side, and answers a reader
+  // with no standing on this fixture with no row, which draws nothing (OtherSideBlock, otherSide() below).
+  ok("another coach (opposition.read, another side): the block is reached, and the read decides", blocksOf("another coach", up).includes("other"));
+  for (const who of ["a parent", "a pupil of the side", "a spectator"]) {
+    ok(`${who}, who holds no opposition.read: no other side`, !blocksOf(who, up).includes("other"), blocksOf(who, up));
+  }
+  READERS["the analyst"] = [{ role: "analyst", school: HIL, team: null }];
+  const an = blocksOf("the analyst", up);
+  ok(`the analyst, whom the dossier is for and who enters no cockpit: the other side, no Selection (${an.join(", ")})`,
+     an.includes("other") && !an.includes("selection") && !an.includes("potm"));
   ok("the side's coach, after it: the report and Player of the Match", ["report", "potm"].every((k) => blocksOf("the side's coach", done).includes(k)));
   ok("the director of sport, after it: the same", ["report", "potm"].every((k) => blocksOf("the director of sport", done).includes(k)));
   for (const who of ["another coach", "a parent", "a pupil of the side", "a spectator"]) {
@@ -181,8 +192,8 @@ group("Slice 26: the coach's blocks, by the gate over THIS fixture");
     gate: cockpitGate([{ role: "coach", school: WES, team: "1XI" }], up) }).includes(k)));
   ok("Opposition switched off: no other-side block, Selection stays",
      !blocksOf("the side's coach", up, { opposition: false }).includes("other") && blocksOf("the side's coach", up, { opposition: false }).includes("selection"));
-  ok("no gate handed in (signed out, the demonstration): none of the coach's blocks",
-     !inspectorBlocks({ holds: holdsAll(READERS["the side's coach"]), match: up }).some((k) => ["selection", "other", "potm"].includes(k)));
+  ok("no gate handed in (signed out, the demonstration): no Selection and no award",
+     !inspectorBlocks({ holds: holdsAll(READERS["the side's coach"]), match: up }).some((k) => ["selection", "potm"].includes(k)));
 
   group("Selection: counts, never names; or when it is due");
   const sheet = [...Array.from({ length: 11 }, (_, i) => ({ matchId: "s26", playerId: `p${i}`, side: "home", twelfth: false, name: `Boy ${i}` })),
@@ -199,7 +210,9 @@ group("Slice 26: the coach's blocks, by the gate over THIS fixture");
   group("The other side: opposition_context alone, a link or why not, never an excerpt");
   ok("no row (no standing): nothing", otherSide([], "s26") === null);
   ok("open: a link, and only when it closes", eq(otherSide([{ matchId: "s26", open: true, closesAt: "x", gamesAnalysed: 4, deliveriesAnalysed: 300 }], "s26"), { open: true, closesAt: "x" }));
-  ok("shut: the reason and when it opens, no counts", eq(otherSide([{ matchId: "s26", open: false, reason: "not_yet_open", opensAt: "y", gamesAnalysed: null }], "s26"), { open: false, reason: "not_yet_open", opensAt: "y" }));
+  ok("shut: the reason, when it opens and closes, no counts", eq(otherSide([{ matchId: "s26", open: false, reason: "not_yet_open", opensAt: "y", closesAt: "z", gamesAnalysed: null }], "s26"), { open: false, reason: "not_yet_open", opensAt: "y", closesAt: "z" }));
+  ok("the matched row, not the first", eq(otherSide([{ matchId: "other", open: true, closesAt: "a" }, { matchId: "s26", open: false, reason: "fixture_started", opensAt: null, closesAt: "b" }], "s26"),
+    { open: false, reason: "fixture_started", opensAt: null, closesAt: "b" }));
   const lib = readFileSync(new URL("../src/lib/matchInspector.js", import.meta.url), "utf8");
   const block = readFileSync(new URL("../src/views/matchcentre/inspector/OtherSideBlock.jsx", import.meta.url), "utf8");
   ok("the block reads opposition_context and never opposition_squad", /useLive\("opposition_context"/.test(block) && !/opposition_squad"/.test(block) && !/useLive\("opposition_squad"|readLive\("opposition_squad"/.test(lib));

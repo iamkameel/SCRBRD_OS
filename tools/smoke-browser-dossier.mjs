@@ -522,6 +522,19 @@ try {
     await other.ctx.close();
   }
 
+  // Slice 26 review: the analyst holds opposition.read and enters no cockpit; the dossier is for him (roles.mjs).
+  // His way in is the inspector's "other side" block, reached by the capability, the read deciding the side.
+  group("The analyst, whom the dossier is for, reads it from the fixture's inspector");
+  {
+    const an = await open();
+    ok("the analyst signs in", await signIn(an.page, "analyst@example.invalid"));
+    ok("Match Centre opens for him", await nav(an.page, /Match Centre/));
+    ok("the dossier is offered and opens for the fixture inside the window", await openDossier(an.page, soon));
+    ok("...with the squad table drawn", (await an.page.locator('[data-testid="dossier-squad"]').count()) === 1);
+    ok("no errors (analyst)", an.errors.length === 0, an.errors[0]);
+    await an.ctx.close();
+  }
+
   group("A parent is offered no dossier at all");
   {
     const parent = await open();

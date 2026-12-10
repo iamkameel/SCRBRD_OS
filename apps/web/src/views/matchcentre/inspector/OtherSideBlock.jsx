@@ -1,6 +1,7 @@
 import { useLive } from "../../../lib/live.js";
+import { readState } from "../../../lib/readState.js";
 import { otherSide } from "../../../lib/matchInspector.js";
-import { Btn } from "../../../ui/primitives.jsx";
+import { Btn, ReadState } from "../../../ui/primitives.jsx";
 import { DOSSIER_SHUT, dossierTime } from "../../dossier.jsx";
 import { Block, Said } from "./frame.jsx";
 
@@ -15,6 +16,12 @@ import { Block, Said } from "./frame.jsx";
  */
 export function OtherSideBlock({ match, role, onDossier, nonce = 0 }) {
   const read = useLive("opposition_context", role, nonce, { matchId: match.id });
+  const said = readState(read, { what: "the dossier's window" });
+  // Switched off, or refused: nothing to say here. Still on its way, or failed: said, so a silence is never a guess.
+  if (said.state === "disabled" || said.state === "forbidden") return null;
+  if (said.state === "loading" || said.state === "failed") {
+    return <Block label="The other side" testid="mi-other"><ReadState read={said} compact testId="mi-other-read"/></Block>;
+  }
   const o = otherSide(read.rows, match.id);
   if (!o) return null;
   if (o.open) {
@@ -30,7 +37,7 @@ export function OtherSideBlock({ match, role, onDossier, nonce = 0 }) {
     <Block label="The other side" testid="mi-other">
       <div data-testid={`mi-other-shut-${o.reason}`} style={{ display: "grid", gap: "4px" }}>
         <Said>{r?.title ?? "No dossier is available"}</Said>
-        {r && <Said quiet>{typeof r.body === "function" ? r.body({ opensAt: o.opensAt, closesAt: (read.rows ?? [])[0]?.closesAt }) : r.body}</Said>}
+        {r && <Said quiet>{typeof r.body === "function" ? r.body({ opensAt: o.opensAt, closesAt: o.closesAt }) : r.body}</Said>}
         {o.reason === "not_yet_open" && o.opensAt && <Said quiet testid="mi-other-opens">Opens {dossierTime(o.opensAt)}</Said>}
       </div>
     </Block>

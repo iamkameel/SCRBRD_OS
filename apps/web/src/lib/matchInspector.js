@@ -21,8 +21,8 @@
  *   selection    match_squad ?matchId (counts)     team.select over this fixture's side (slice 26)
  *   readiness    match_duties (four chips)         staff, a fixture still to finish
  *   pitch        pitch_report ?matchId             fixture.read, Fields on
- *   other        opposition_context ?matchId       opposition.read over this fixture's side,
- *                (never opposition_squad)          Opposition on, a fixture still to be played (slice 26)
+ *   other        opposition_context ?matchId       opposition.read, Opposition on, a fixture still to
+ *                (never opposition_squad)          be played; the read decides the side (slice 26)
  *   duties       match_duties (DutyRoster)         staff
  *   transport    trips ?matchId                    transport.read, Logistics on
  *   weather      weather (match_weather), one line staff (§2.3: never /api/weather/hint)
@@ -96,7 +96,10 @@ export const BLOCKS = Object.freeze([
   { key: "pitch",       read: "pitch_report",
     reach: (r) => r.holds("fixture.read") && !r.off?.fields },
   { key: "other",       read: "opposition_context",
-    reach: (r) => r.match?.status === "upcoming" && !r.match?.calledOff && !!r.gate?.panels?.opposition && !r.off?.opposition },
+    // By the capability alone, not the cockpit's gate: the analyst holds opposition.read and enters no cockpit, and the
+    // dossier is for him. opposition_context decides per side and answers a reader with no standing with no row,
+    // and the block then draws nothing.
+    reach: (r) => r.holds("opposition.read") && r.match?.status === "upcoming" && !r.match?.calledOff && !r.off?.opposition },
   { key: "duties",      read: "match_duties",
     reach: (r) => r.staff && r.holds("fixture.read") },
   { key: "transport",   read: "trips",
@@ -263,14 +266,14 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
  * window that said how much there would be to read has disclosed it.
  * @param {any[] | null | undefined} rows  opposition_context, adapted (lib/live.js asOppositionContext)
  * @param {string} matchId
- * @returns {{ open: true, closesAt: string | null } | { open: false, reason: string, opensAt: string | null } | null}
+ * @returns {{ open: true, closesAt: string | null } | { open: false, reason: string, opensAt: string | null, closesAt: string | null } | null}
  *   null: no standing on this fixture, said as nothing
  */
 export function otherSide(rows, matchId) {
   const r = (rows ?? []).find((x) => x.matchId == null || x.matchId === matchId);
   if (!r) return null;
   if (r.open === true) return { open: true, closesAt: r.closesAt ?? null };
-  return { open: false, reason: String(r.reason ?? "unavailable"), opensAt: r.opensAt ?? null };
+  return { open: false, reason: String(r.reason ?? "unavailable"), opensAt: r.opensAt ?? null, closesAt: r.closesAt ?? null };
 }
 
 /**
