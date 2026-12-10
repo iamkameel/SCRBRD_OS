@@ -592,7 +592,7 @@ These are the facts the sign-off (`docs/policy/SCOREBOOK_READER_SIGNOFF.md`) res
 
 1. `node tools/migrate.mjs --reset --seed`, then `node tools/demo/scorebook/demo.mjs` (grants the module and the reader to the seed's Hilton and adds "Hilton 1st XI v Ferndale High (demo)"; refuses with `NODE_ENV=production` or on any database without the seed's `example.invalid` accounts; `--off` takes the grants back).
 2. `SCOREBOOK_READER_REPLAY=tools/demo/scorebook/reader-response.json pnpm dev`.
-3. Sign in as `scorer@example.invalid` → Match Centre → the demo fixture → Import from a scorebook → add the two pages → Next: type the card → Read the pages (Innings 1, Hilton batted). The card fills; Cele's balls, the leg byes, Govender's wides and the tenth name are marked; "Moyo T" is nobody on the roster; focusing a cell outlines it on its page.
+3. Sign in as `scorer@example.invalid` → Match Centre → the demo fixture → Import a scorebook → add the two pages → Next: type the card → Read the pages (Innings 1, Hilton batted). The card fills; Cele's balls, the leg byes, Govender's wides and the tenth name are marked; "Moyo T" is nobody on the roster; focusing a cell outlines it on its page.
 4. To try the real reader on the invented pages, start the API with `ANTHROPIC_API_KEY` and without `SCOREBOOK_READER_REPLAY`. Never a real book until the sign-off.
 
 #### For Kameel, in production

@@ -26,6 +26,10 @@
  *   duties       match_duties (DutyRoster)         staff
  *   transport    trips ?matchId                    transport.read, Logistics on
  *   weather      weather (match_weather), one line staff (§2.3: never /api/weather/hint)
+ *   phone        match_duties (the scoring row's      a reader who may score this fixture, while it is live
+ *                `held`) and this phone's outbox      (slice 27, lib/scorerDesk.js)
+ *   provisional  the list's own fold of the log       fixture.read, decided on the pad, not yet confirmed
+ *   officials    officials ?matchId                   a scorer's bundle (slice 27)
  *
  * "Over this fixture's side" is the cockpit's gate (lib/cockpit.js
  * cockpitGate): one of the reader's assignments covers an end of THIS fixture
@@ -47,6 +51,7 @@
  */
 
 import { READY_SLOTS, chipOrder } from "./readyChips.js";
+import { isDeskReader } from "./scorerDesk.js";
 import { saClock, saDate } from "./saTime.js";
 import { isWithin, startMs } from "./cockpit.js";
 import { clockTime, deadlineAt, tossWords } from "./queue.js";
@@ -71,7 +76,10 @@ const played = (m) => m?.status === "complete" && !m?.calledOff;
 
 /**
  * @typedef {{ end: "home" | "away", panels: Record<string, boolean> } | null | undefined} Gate  lib/cockpit.js cockpitGate, with withSwitches applied
- * @typedef {{ holds: (cap: string) => boolean, match: any, gate?: Gate, off?: { logistics?: boolean, fields?: boolean, opposition?: boolean } }} Reader
+ * @typedef {{ holds: (cap: string) => boolean, match: any, gate?: Gate,
+ *             off?: { logistics?: boolean, fields?: boolean, opposition?: boolean, officials?: boolean },
+ *             scores?: boolean, decided?: boolean }} Reader
+ *   `scores`: he may score this fixture (lib/enterScoring.js, the list row's check); `decided`: its log decides it
  * @typedef {{ key: string, read: string, reach: (r: Reader & { staff: boolean }) => boolean }} Block
  */
 
@@ -81,10 +89,17 @@ const played = (m) => m?.status === "complete" && !m?.calledOff;
  * @type {readonly Block[]}
  */
 export const BLOCKS = Object.freeze([
+  // Slice 27, the scorer's desk (lib/scorerDesk.js): which phone, what is unsent, and a result waiting on the coach.
+  { key: "phone",       read: "match_duties",
+    reach: (r) => !!r.scores && r.match?.status === "live" && !r.decided },
+  { key: "provisional", read: "matches",
+    reach: (r) => r.holds("fixture.read") && r.match?.status === "live" && !!r.decided },
   { key: "competition", read: "competitions",
     reach: (r) => r.holds("fixture.read") && !!(r.match?.competitionId ?? r.match?.competition) },
   { key: "ground",      read: "matches",
     reach: (r) => r.holds("fixture.read") && !!r.match?.venue },
+  { key: "officials",   read: "officials",
+    reach: (r) => isDeskReader(r.holds) && !r.off?.officials },
   { key: "report",      read: "matches",
     reach: (r) => r.holds("fixture.read") && played(r.match) },
   { key: "potm",        read: "player-of-match",
@@ -113,9 +128,9 @@ export const BLOCKS = Object.freeze([
  * @param {Reader} reader
  * @returns {string[]}
  */
-export function inspectorBlocks({ holds, match, gate = null, off = {} }) {
+export function inspectorBlocks({ holds, match, gate = null, off = {}, scores = false, decided = false }) {
   if (!match) return [];
-  const r = { holds, match, gate, off, staff: isFixtureStaff(holds) };
+  const r = { holds, match, gate, off, scores, decided, staff: isFixtureStaff(holds) };
   return BLOCKS.filter((b) => b.reach(r)).map((b) => b.key);
 }
 

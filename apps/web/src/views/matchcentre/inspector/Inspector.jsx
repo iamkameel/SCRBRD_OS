@@ -4,6 +4,8 @@ import { isOff, useFeatures } from "../../../lib/features.js";
 import { humanDate } from "../../../lib/format.js";
 import { sidesLine } from "../../../lib/matchCentre.js";
 import { inspectorAction, inspectorBlocks, isFixtureStaff } from "../../../lib/matchInspector.js";
+import { couldConfirmResult, profile } from "../../../lib/session.js";
+import { signedIn } from "../../../lib/api.js";
 import { Btn, Card } from "../../../ui/primitives.jsx";
 import { ErrorBoundary } from "../../../ui/ErrorBoundary.jsx";
 import { CompetitionBlock } from "./CompetitionBlock.jsx";
@@ -13,13 +15,14 @@ import { PitchBlock } from "./PitchBlock.jsx";
 import { DutyBlock } from "./DutyBlock.jsx";
 import { TransportBlock } from "./TransportBlock.jsx";
 import { WeatherBlock } from "./WeatherBlock.jsx";
+import { PhoneBlock } from "./PhoneBlock.jsx";
+import { ProvisionalBlock } from "./ProvisionalBlock.jsx";
+import { OfficialsBlock } from "./OfficialsBlock.jsx";
 import { ReportBlock } from "./ReportBlock.jsx";
 import { PotmBlock } from "./PotmBlock.jsx";
 import { SelectionBlock } from "./SelectionBlock.jsx";
 import { OtherSideBlock } from "./OtherSideBlock.jsx";
 import { cockpitGate, withSwitches } from "../../../lib/cockpit.js";
-import { profile } from "../../../lib/session.js";
-import { signedIn } from "../../../lib/api.js";
 
 /**
  * THE MATCHES INSPECTOR (Stitch slice 25): the fixture tapped in the list,
@@ -47,11 +50,12 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
   const { features } = useFeatures();
   const holds = (/** @type {string} */ cap) => holdsCapability(role, cap);
   const staff = isFixtureStaff(holds);
-  const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields"), opposition: isOff(features, "opposition") };
+  const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields"), opposition: isOff(features, "opposition"),
+                officials: isOff(features, "officials") };
   // The cockpit's gate over THIS fixture (slice 26): one assignment covering an end of it, with the panels it grants
   // and the switched-off modules' taken out. Null signed out, and for a reader none of whose assignments covers it.
   const gate = signedIn() ? withSwitches(cockpitGate(profile()?.assignments, match), features) : null;
-  const blocks = inspectorBlocks({ holds, match, gate, off });
+  const blocks = inspectorBlocks({ holds, match, gate, off, scores, decided });
   const { primary, also } = inspectorAction({ match, holds, scores, decided });
   const run = (/** @type {string} */ kind) => (kind === "score" ? onScore : kind === "arrange" ? onArrange : onOpen);
   /** @type {Record<string, () => import("react").ReactNode>} */
@@ -63,6 +67,11 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
     duties:      () => <DutyBlock match={match} role={role}/>,
     transport:   () => <TransportBlock match={match} role={role} staff={staff} nonce={nonce}/>,
     weather:     () => <WeatherBlock match={match} weather={weather}/>,
+    // Slice 27, the scorer's desk.
+    phone:       () => <PhoneBlock match={match} role={role} nonce={nonce} decided={decided}/>,
+    // The home side's coach may score his side AND confirms its result: he reads that it waits on him (review, #472).
+    provisional: () => <ProvisionalBlock scores={scores} confirms={signedIn() && couldConfirmResult(match.schoolId, match.homeTeam)}/>,
+    officials:   () => <OfficialsBlock match={match} role={role} nonce={nonce}/>,
     report:      () => <ReportBlock match={match} onReport={onReport}/>,
     potm:        () => <PotmBlock match={match} onOpen={onOpen}/>,
     selection:   () => <SelectionBlock match={match} role={role} gate={gate} nonce={nonce}/>,

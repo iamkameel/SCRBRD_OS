@@ -40,15 +40,17 @@ group("Staff is a capability, and no family, pupil, spectator or analyst holds o
 
 group("The blocks, in order, per reader");
 {
+  // Slice 27 adds the scorer's desk's three (phone and provisional first, officials after the ground); who sees
+  // them is apps/web/test/scorer-desk.test.mjs. Neither needs a fixture this reader scores or a decided log here.
   ok("BLOCKS is the drawing order", eq(BLOCKS.map((b) => b.key),
-    ["competition", "ground", "report", "potm", "selection", "readiness", "pitch", "other", "duties", "transport", "weather"]));
+    ["phone", "provisional", "competition", "ground", "officials", "report", "potm", "selection", "readiness", "pitch", "other", "duties", "transport", "weather"]));
   ok("every block names the read it stands on", BLOCKS.every((b) => typeof b.read === "string" && b.read.length > 0));
   // With no gate handed in (slice 26's Selection and award need one); the other side is opposition.read's.
   const WITH_OTHER = ["competition", "ground", "readiness", "pitch", "other", "duties", "transport", "weather"];
   ok("a director of sport: every block", eq(blocksFor("directorofsport"), WITH_OTHER), blocksFor("directorofsport"));
   ok("a coach: every block", eq(blocksFor("coach"), WITH_OTHER), blocksFor("coach"));
-  ok("a scorer: no transport (he holds no transport.read), the rest",
-     eq(blocksFor("scorer"), ["competition", "ground", "readiness", "pitch", "duties", "weather"]), blocksFor("scorer"));
+  ok("a scorer: no transport (he holds no transport.read), the rest, and the desk's officials (slice 27)",
+     eq(blocksFor("scorer"), ["competition", "ground", "officials", "readiness", "pitch", "duties", "weather"]), blocksFor("scorer"));
   ok("a parent: competition, ground, pitch and the bus; no readiness, no roster, no weather",
      eq(blocksFor("guardian"), ["competition", "ground", "pitch", "transport"]), blocksFor("guardian"));
   ok("a pupil: as his parent", eq(blocksFor("player"), ["competition", "ground", "pitch", "transport"]), blocksFor("player"));
