@@ -11,7 +11,7 @@ import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SUBJECT_SCOPED_ROL
 import { TABLES, referencedCapabilities, isCapabilityExpression, maskedColumns } from "@scrbrd/policy/tables";
 import { ALL_CAPABILITIES, SENSITIVE, isCapability } from "@scrbrd/policy/capabilities";
 import { TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
-import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, WITHDRAWN_SINCE_01, ADDED_SINCE_01, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction } from "./generate-rls.mjs";
+import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, SIDED_SINCE_39, sidedPolicies, WITHDRAWN_SINCE_01, ADDED_SINCE_01, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction } from "./generate-rls.mjs";
 import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -483,9 +483,13 @@ group("db/39. Fixture anchors through match_school()/match_team()");
   ok("the list names seven tables", REANCHORED_IN_39.length === 7);
   for (const t of REANCHORED_IN_39) {
     const sub = `(SELECT m.school_id FROM match m WHERE m.id = ${t}.match_id)`;
-    ok(`${t}: tables.mjs anchors through the helpers`,
-       TABLES[t].anchors.school === `(match_school(${t}.match_id))`
-       && TABLES[t].anchors.team === `(match_team(${t}.match_id))`);
+    // A table whose anchor has since followed the row's side (SIDED_SINCE_39)
+    // says so in tables.mjs; db/39 still emits the helpers it shipped (below).
+    ok(`${t}: tables.mjs anchors through the helpers`, t in SIDED_SINCE_39
+       ? TABLES[t].anchors.school === `(match_side_school(${t}.match_id, ${t}.school_id))`
+         && TABLES[t].anchors.team === `(match_side_team(${t}.match_id, ${t}.school_id))`
+       : TABLES[t].anchors.school === `(match_school(${t}.match_id))`
+         && TABLES[t].anchors.team === `(match_team(${t}.match_id))`);
     for (const p of ["read", "insert", "update"]) {
       ok(`${t}_${p}: db/09 still emits the subquery it shipped`, policyText(shipped, `${t}_${p}`).includes(sub));
       const now = policyText(running, `${t}_${p}`);
@@ -510,6 +514,53 @@ group("db/39. Fixture anchors through match_school()/match_team()");
   ok("db/39 on disk is what the generator emits", existsSync(onDisk) && readFileSync(onDisk, "utf8") === running);
   const expected = JSON.parse(readFileSync(join(here, "../expected-migrations.json"), "utf8"));
   ok("db/39 is a migration the API expects", expected.includes(REANCHOR_FILE));
+}
+
+// ── db/191: availability follows the boy's side ────────────────────
+// tables.mjs anchors match_availability and its history at the side the
+// row's school is (match_side_school()/match_side_team()); db/39 and db/65's
+// generated block keep emitting the host anchor they shipped, and the named
+// file re-creates the six policies exactly as sidedPolicies() emits them.
+// db/99 §167 proves the rule in Postgres.
+group("db/191. Availability anchors at the side the row is on (SIDED_SINCE_39)");
+{
+  const here = dirname(fileURLToPath(import.meta.url));
+  const expected = JSON.parse(readFileSync(join(here, "../expected-migrations.json"), "utf8"));
+  const policyText = (/** @type {string} */ sql, /** @type {string} */ name) =>
+    sql.match(new RegExp(`CREATE POLICY ${name} ON [\\s\\S]*?;`))?.[0] ?? "";
+  ok("the list names the live answer and its history",
+     Object.keys(SIDED_SINCE_39).sort().join(",") === "match_availability,match_availability_history");
+  const running39 = matchAnchors();
+  const db65 = readFileSync(join(DB_DIR, TABLES_ADDED_SINCE_09.match_availability_history), "utf8");
+  for (const [t, file] of Object.entries(SIDED_SINCE_39)) {
+    ok(`${t}: tables.mjs anchors at the row's side`,
+       TABLES[t].anchors.school === `(match_side_school(${t}.match_id, ${t}.school_id))`
+       && TABLES[t].anchors.team === `(match_side_team(${t}.match_id, ${t}.school_id))`
+       && TABLES[t].anchors.person === "player_id");
+    const shipped = t === "match_availability" ? running39 : db65;
+    for (const p of ["read", "insert", "update"]) {
+      const was = policyText(shipped, `${t}_${p}`);
+      ok(`${t}_${p}: ${t === "match_availability" ? "db/39" : "db/65"} still emits the host anchor it shipped`,
+         was.includes(`match_school(${t}.match_id)`) && was.includes(`match_team(${t}.match_id)`) && !was.includes("match_side_"));
+    }
+    const path = join(DB_DIR, file);
+    ok(`${file} exists and the API expects it`, existsSync(path) && expected.includes(file));
+  }
+  for (const file of new Set(Object.values(SIDED_SINCE_39))) {
+    const text = existsSync(join(DB_DIR, file)) ? readFileSync(join(DB_DIR, file), "utf8") : "";
+    const block = sidedPolicies(file);
+    ok(`${file} carries what sidedPolicies() emits, verbatim`, block.length > 0 && text.includes(block));
+    ok(`...six policies, none of them a DELETE`,
+       (block.match(/CREATE POLICY /g) || []).length === 6 && !/FOR DELETE/.test(block));
+    ok("...each anchored at the row's side and never at the host alone",
+       !/match_school\(|match_team\(|FROM match m/.test(block));
+  }
+  // It can fail: a hand edit to the re-created policies is seen.
+  const file = Object.values(SIDED_SINCE_39)[0];
+  const text = readFileSync(join(DB_DIR, file), "utf8");
+  const edited = text.replace("match_side_school(match_availability.match_id, match_availability.school_id)",
+                              "match_school(match_availability.match_id)");
+  ok("a hand edit to the re-created policies is caught", edited !== text && !edited.includes(sidedPolicies(file)));
 }
 
 // ── K. Notifications S1 (db/89) ──────────────────────────

@@ -1569,6 +1569,12 @@ export function tossRoutes({ pool, secret }) {
  * the caller's own assignments. A guardian reaches their child through the
  * person anchor and nobody else's child at all.
  *
+ * The school is the boy's SIDE's (db/191): availability_side_school() answers
+ * his own school when it is the host or the visiting tenant, and the host's
+ * otherwise, so a boy at neither school is still refused by the trigger as
+ * `wrong_school`. Each school declares and reads for its own boys only: the
+ * row's school picks the side its policies anchor at.
+ *
  * declared_by is app_user_id() and is never taken from the request. A coach
  * recording what a boy told them at practice is recording it in their own
  * name — "unavailable, said so himself" and "unavailable, according to the
@@ -1597,7 +1603,7 @@ export function availabilityRoutes({ pool, secret }) {
           const r = await client.query(
             `insert into match_availability
                (match_id, player_id, school_id, status, reason_kind, note, declared_by, declared_at)
-             values ($1, $2, match_school($1), $3, $4, $5, app_user_id(), now())
+             values ($1, $2, availability_side_school($1, $2), $3, $4, $5, app_user_id(), now())
              on conflict (match_id, player_id) do update
                set status = excluded.status, reason_kind = excluded.reason_kind,
                    note = excluded.note, declared_by = excluded.declared_by,

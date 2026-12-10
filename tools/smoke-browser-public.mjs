@@ -208,6 +208,36 @@ try {
   if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/public-live-scorecard.png`, fullPage: true });
   body = await text(v.page);
   ok("Scorecard: no full name, no first name, no date, no reason", leaks(body).length === 0, leaks(body).join(","));
+  // Redesign slice 24b: at 390 a public row opens to its folded figures (4s, 6s, SR; a bowler's M and Econ) and
+  // nothing else: no run counts, wheel, commentary line, profile or passport. The page never scrolls sideways.
+  {
+    const nv = await visit(`/live/${pub}`, { width: 390 });
+    await tab(nv.page, "scorecard");
+    await tid(nv.page, "mc-innings-0").click({ timeout: 3000 }).catch(() => {});
+    await nv.page.waitForTimeout(300);
+    await tid(nv.page, "mc-bat-open").first().click({ timeout: 4000 }).catch(() => {});
+    await nv.page.waitForTimeout(300);
+    const row = tid(nv.page, "mc-player-row").first();
+    const folded = await row.locator('[data-testid="mc-bat-folded"]').innerText().catch(() => "");
+    ok("24b, public at 390: a batter's row opens to Fours, Sixes and Strike rate", /Fours/.test(folded) && /Sixes/.test(folded) && /Strike rate/.test(folded), folded);
+    const extra = await row.evaluate((el) => ({
+      counts: !!el.querySelector('[data-testid="mc-run-counts"]'), wheel: !!el.querySelector("svg"),
+      line: !!el.querySelector('[data-testid="mc-dismissal-line"], [data-testid="mc-dismissal-link"]'),
+      passport: !!el.querySelector('[data-testid="mc-passport-open"]'), profile: /Open profile/.test(el.textContent) })).catch(() => null);
+    ok("24b, public at 390: ...and nothing else: no run counts, wheel, commentary line, profile or passport",
+       !!extra && !extra.counts && !extra.wheel && !extra.line && !extra.passport && !extra.profile, JSON.stringify(extra));
+    await tid(nv.page, "mc-bowl-open").first().click({ timeout: 4000 }).catch(() => {});
+    await nv.page.waitForTimeout(300);
+    const bowled = tid(nv.page, "mc-bowl-detail").first();
+    const bw = await bowled.innerText().catch(() => "");
+    ok("24b, public at 390: a bowler's row opens to Maidens and Economy rate, and no passport",
+       /Maidens/.test(bw) && /Economy rate/.test(bw) && await bowled.locator('[data-testid="mc-passport-open"]').count() === 0, bw);
+    const over = await nv.page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth);
+    ok("24b, public at 390: the page never scrolls sideways", over <= 0, `${over}px`);
+    const nb = await text(nv.page);
+    ok("24b, public at 390: still no name part beyond the rule", leaks(nb).length === 0, leaks(nb).join(","));
+    await nv.ctx.close();
+  }
   await tab(v.page, "commentary");
   const lines = await v.page.locator('[data-testid="mc-line"]').allInnerTexts();
   ok("Commentary: the generator's lines are there", lines.length > 5, String(lines.length));

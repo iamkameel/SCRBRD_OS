@@ -654,11 +654,7 @@ try {
     };
     const toFeed = async (/** @type {any} */ page) => {
       const bar = await destLocator(page, "news");
-      if (await bar.count()) await bar.click({ timeout: 6000 }).catch(() => {});
-      else {
-        await page.locator('[data-testid="mnav-more"]').click({ timeout: 5000 }).catch(() => {});
-        await page.locator('[data-testid="drawer-news"]').click({ timeout: 5000 }).catch(() => {});
-      }
+      await bar.click({ timeout: 6000 }).catch(() => {});
       await page.waitForSelector('[data-testid="news-list"], [data-testid="news-empty"]', { timeout: 10000 }).catch(() => {});
       await afterReads(page).catch(() => {});
     };

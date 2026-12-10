@@ -159,6 +159,8 @@ const SUITES = [
   ["post-match-report", "apps/web/test/post-match-report.test.mjs"],
   // SCRBRD-114 phase 3a: the league table's words and choices (lib/standings.js).
   ["standings", "apps/web/test/standings.test.mjs"],
+  // Wide tables on a phone (redesign slice 24b): what stays in the row, what opens under it.
+  ["wide-table", "apps/web/test/wide-table.test.mjs"],
   // SCRBRD-114 phase 3b, the screens: the pad's Super over offer and the
   // engine's words for why not, the pair's two innings_starts, the board's
   // block, the eligibility words, the commentary's words.
@@ -429,6 +431,8 @@ const SUITES = [
   // event the pad always sent, byte for byte; the likely bowler and the next
   // batter first; undo in words; dot and 1 the biggest keys; the haptic tick.
   ["pad-feel", "apps/web/test/pad-feel.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // A side's full name on the pad, its key in the log byte for byte (scorer/sideNames.js).
+  ["pad-side-names", "apps/web/test/pad-side-names.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["pro-extras-parity", "apps/web/test/pro-extras-parity.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Renders the Board — always black, figures that flip (DESIGN_DIRECTION §1).
   ["board",    "apps/web/test/board.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -477,6 +481,7 @@ const SUITES = [
   // entry for it; modules; the bar drawn; the 12px and 44px floors.
   ["homes", "apps/web/test/homes.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["shell-homes", "apps/web/test/shell-homes.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["dock", "apps/web/test/dock.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 12b: Back, named for where the person came from. The shell's trail (push, pop, the cut), the
   // name each Back shows, a direct link naming the fixed parent, the Match Centre's address round trip, no child's
   // name kept; the pad's key and its result screen's "Back to …".

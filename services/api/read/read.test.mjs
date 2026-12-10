@@ -550,12 +550,17 @@ group("An answer's reason and note are its writer's and the staff's (Kameel, 25 
   const seen = (/** @type {string} */ row, /** @type {string} */ school, /** @type {string} */ team, /** @type {string} */ fixture) =>
     `(${row}.declared_by = app_user_id() or app_can('availability.read', ${school}, ${team}, null::uuid, ${fixture}))`;
   const a = flat(READ_QUERIES.availability.text), h = flat(READ_QUERIES.availability_history.text), r = flat(READ_QUERIES.readiness.text);
-  const live = seen("a", "m.school_id", "m.team_code", "m.id"), old = seen("h", "match_school(h.match_id)", "match_team(h.match_id)", "h.match_id");
-  ok("availability: the reason and the note only to their writer and a staff reader",
-     a.includes(`(case when ${live} then a.reason_kind end) as reason_kind`) && a.includes(`(case when ${live} then a.note end) as note`));
-  ok("availability_history: the same, for the answers replaced",
+  const live = seen("a", "m.school_id", "m.team_code", "m.id"), old = seen("h", "match_side_school(h.match_id, h.school_id)", "match_side_team(h.match_id, h.school_id)", "h.match_id");
+  // db/191: the availability read lists the boy's own side, home or away, so its staff test is asked at the row's side.
+  const side = seen("a", "match_side_school(m.id, a.school_id)", "match_side_team(m.id, a.school_id)", "m.id");
+  ok("availability: the reason and the note only to their writer and a staff reader of the boy's side",
+     a.includes(`(case when ${side} then a.reason_kind end) as reason_kind`) && a.includes(`(case when ${side} then a.note end) as note`));
+  ok("availability_history: the same, for the answers replaced, at the row's side",
      h.includes(`(case when ${old} then h.reason_kind end) as reason_kind`) && h.includes(`(case when ${old} then h.note end) as note`));
-  ok("readiness: its reason the same way", r.includes(`(case when ${live} then a.reason_kind end) as reason_kind`));
+  ok("readiness: its reason the same way (the host's side alone)", r.includes(`(case when ${live} then a.reason_kind end) as reason_kind`));
+  ok("availability: the visiting side's boys only to a reader of that side (db/191)",
+     a.includes("and app_can('availability.read', m.away_school_id, m.away_team_code, p.id, m.id))")
+     && a.includes("m.away_school_id <> m.school_id"));
   ok("...and none of the three returns the raw column anywhere else",
      ![a, h, r].some((t) => /[ah]\.(note|reason_kind)\s*,/.test(t.replace(/then [ah]\.(note|reason_kind) end/g, ""))));
   // The staff test names no person: app_can() refuses a guardian's, a pupil's and an enquirer's assignment when no

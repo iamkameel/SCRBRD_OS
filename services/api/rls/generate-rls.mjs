@@ -787,6 +787,48 @@ const asShippedIn09 = (table, def) => withoutLaterMasks(table, REANCHORED_IN_39.
   : def);
 
 /**
+ * Fixture-anchored tables whose anchor follows the row's SIDE since a later
+ * file, and that file.
+ *
+ * The same discipline as REANCHORED_IN_39 one step on: tables.mjs is the truth
+ * (viaSide() there: match_side_school()/match_side_team(), asked about the
+ * row's own school), while db/39 and the generated block in db/65 keep being
+ * emitted exactly as they shipped, with the host anchor
+ * match_school()/match_team(). The named file re-creates the tables' policies
+ * as they run, word for word what sidedPolicies() emits; rls.test.mjs holds
+ * all three. Never retires.
+ *
+ * db/191: an away tenant's boy, his family and his school's staff declare and
+ * read his availability for a fixture his side plays away; the host's people
+ * never read it, nor the visitors the host's.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const SIDED_SINCE_39 = Object.freeze({
+  match_availability:         "191_away_side_availability.sql",
+  match_availability_history: "191_away_side_availability.sql",
+});
+
+/**
+ * A table's definition as db/39 (or db/65's block) shipped it: the host
+ * anchor through match_school()/match_team(), whatever tables.mjs says today.
+ * @param {string} table @param {TableDef} def @returns {TableDef}
+ */
+const asShippedBeforeSides = (table, def) => table in SIDED_SINCE_39
+  ? { ...def, anchors: { ...def.anchors,
+      school: `(match_school(${table}.match_id))`,
+      team:   `(match_team(${table}.match_id))` } }
+  : def;
+
+/**
+ * The policies a SIDED_SINCE_39 file re-creates, as tables.mjs says they run.
+ * @param {string} file
+ */
+export function sidedPolicies(file) {
+  return Object.keys(TABLES).filter((t) => SIDED_SINCE_39[t] === file)
+    .map((t) => tablePolicy(t, TABLES[t])).join("\n");
+}
+
+/**
  * Columns masked AFTER db/09 shipped, and the hand-written file that masks
  * them on a live database.
  *
@@ -919,7 +961,7 @@ export function tablesAddedIn(file) {
   // exactly as db/09 builds one. A table with no masks adds nothing, so the
   // blocks already shipped (db/60 to db/72) are emitted byte for byte as before.
   const views = tables.filter((t) => hasMasks(TABLES[t])).map((t) => maskView(t, asShippedIn(t, TABLES[t])));
-  return [GENERATED_BEGIN, ...tables.map((t) => tablePolicy(t, asShippedIn(t, TABLES[t]))), ...views, "", GENERATED_END].join("\n");
+  return [GENERATED_BEGIN, ...tables.map((t) => tablePolicy(t, asShippedIn(t, asShippedBeforeSides(t, TABLES[t])))), ...views, "", GENERATED_END].join("\n");
 }
 
 /**
@@ -1450,7 +1492,7 @@ export function matchAnchors() {
     `-- side's fixtures a boy is named for). Both wait on a narrower rule the`,
     `-- audit proposes.`,
     ``,
-    ...REANCHORED_IN_39.map((t) => tablePolicy(t, TABLES[t])),
+    ...REANCHORED_IN_39.map((t) => tablePolicy(t, asShippedBeforeSides(t, TABLES[t]))),
     ``,
     `-- ── Assertion ──────────────────────────────────────────────────────`,
     `DO $check$`,

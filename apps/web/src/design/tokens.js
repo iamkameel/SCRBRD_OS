@@ -1051,15 +1051,24 @@ html{-webkit-text-size-adjust:100%}
 button{touch-action:manipulation}
 .os-main{padding:24px}
 @keyframes sheetUp{from{transform:translateY(28px);opacity:.4}to{transform:none;opacity:1}}
-@keyframes drawerIn{from{transform:translateY(100%)}to{transform:none}}
-.os-bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:400;display:none;gap:2px;
+/* The dock (slice 31; STITCH_FULL_MAP §3.2; shell/Dock.jsx): the phone's homes in one floating bar, 56px tall, clear
+   of the screen's edges and above the home indicator (the safe-area inset). Each slot an icon over a 12px word, 44px
+   at the least each way (the icon's 40px and the slot's 2px either side); the slots share the width equally, and a
+   long word ("Competitions" at 320) takes what it needs from the others rather than being cut. The lit one is marked
+   by a bar, a filled ground and a heavier word, not by colour alone. */
+.os-dock{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:400;display:none;
+  max-width:560px;margin:0 auto;height:56px;box-sizing:border-box;padding:4px;gap:2px;align-items:stretch;
   background:${T.glass.film};backdrop-filter:${T.glass.blur};-webkit-backdrop-filter:${T.glass.blur};
-  border-top:1px solid ${T.glass.edge};padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
-.os-drawer:focus:not(:focus-visible){outline:none}
-.os-drawer-scrim{position:fixed;inset:0;z-index:490;background:${T.glass.scrim}}
-.os-drawer{position:fixed;left:0;right:0;bottom:0;z-index:500;background:${T.surface.overlay};
-  border-top:1px solid ${T.line.normal};border-radius:20px 20px 0 0;max-height:78vh;overflow-y:auto;
-  padding:14px 14px calc(18px + env(safe-area-inset-bottom));animation:drawerIn ${T.motion.panel} ${T.motion.ease}}
+  border:1px solid ${T.line.strong};border-radius:${T.radius.xl};box-shadow:${T.elevation.lg}}
+.os-dock-slot{flex:1 1 0;min-width:max-content;min-height:44px;position:relative;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:2px;padding:4px 2px 3px;border:none;border-radius:${T.radius.lg};
+  background:transparent;color:${T.content.secondary};cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background-color ${T.motion.micro} ${T.motion.ease}}
+.os-dock-slot[aria-current="page"]{background:${T.surface.interactive};color:${T.content.primary}}
+.os-dock-mark{position:absolute;top:2px;left:50%;width:20px;height:3px;margin-left:-10px;border-radius:${T.radius.pill};background:transparent}
+.os-dock-icon{display:flex;justify-content:center;min-width:40px;font-size:18px;line-height:1}
+.os-dock-word{font-family:${T.type.body};font-size:12px;font-weight:500;line-height:1.15;white-space:nowrap;letter-spacing:0}
+.os-dock-slot[aria-current="page"] .os-dock-word{font-weight:600}
 .os-exit-scorer{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:9999;
   display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border-radius:999px;cursor:pointer;
   background:${T.glass.film};backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
@@ -1072,8 +1081,10 @@ button{touch-action:manipulation}
 @media(max-width:880px){
   .os-shell{--g-side-r:minmax(0,1fr);--g-side-l:minmax(0,1fr);--g-4:repeat(2,1fr);--g-5:repeat(2,1fr);
     --g-league:1.7fr repeat(6,minmax(28px,1fr))}
-  .os-main{padding:14px 12px calc(92px + env(safe-area-inset-bottom))!important}
-  .os-bottomnav{display:flex}
+  .os-main{padding:14px 12px calc(14px + env(safe-area-inset-bottom))!important}
+  /* The page is padded by the dock's height, its 8px off the edge and room to spare, so it never hides content. */
+  .os-shell[data-dock] .os-main{padding-bottom:calc(88px + env(safe-area-inset-bottom))!important}
+  .os-dock{display:flex}
   .os-modal{align-items:flex-end!important;padding:0!important}
   .os-modal-card{max-width:100%!important;max-height:92vh!important;
     border-radius:18px 18px 0 0!important;animation:sheetUp ${T.motion.panel} ${T.motion.ease}}
@@ -1105,8 +1116,8 @@ button{touch-action:manipulation}
    page leaves room under the taller bottom bar (I32). */
 @media(max-width:300px){
   .os-hdr{flex-wrap:wrap;padding:4px 8px!important;gap:4px 8px!important}
-  .os-bottomnav{flex-wrap:wrap}
-  .os-main{padding-bottom:calc(172px + env(safe-area-inset-bottom))!important}
+  .os-dock{flex-wrap:wrap;height:auto;left:4px;right:4px}
+  .os-shell[data-dock] .os-main{padding-bottom:calc(172px + env(safe-area-inset-bottom))!important}
   /* A scorecard's six columns do not fit 188px: the table scrolls inside its own box instead of the names going to nothing. */
   .mc-table{overflow-x:auto!important}
   .mc-table>*{min-width:340px}

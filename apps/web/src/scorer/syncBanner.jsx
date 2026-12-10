@@ -2,6 +2,7 @@ import { D, inkOn } from "../design/tokens.js";
 import { refusalWords } from "../lib/handover.js";
 import { waitingPhrase, tossLine } from "@scrbrd/sync";
 import { closedWords } from "./padClosed.jsx";
+import { sideNamer } from "./sideNames.js";
 
 /**
  * What the pad of a live match says about the server, in words. SCRBRD-078.
@@ -114,7 +115,9 @@ export function bannerFor(st, match, asideCount = 0, extra = {}) {
   const waiting = st.pendingList?.length ? waitingPhrase(st.pendingList) : null;
   const one = st.pendingList?.length === 1;
   const saved = waiting ? `${waiting} ${one ? "is" : "are"} saved on this device` : null;
-  const home = match?.team1 ?? "the home side", away = match?.team2 ?? "the away side";
+  // Each side by its full name (sideNames.js), as the Match Centre names it.
+  const named = sideNamer(match);
+  const home = named(match?.team1) ?? "the home side", away = named(match?.team2) ?? "the away side";
   const conflict = st.conflict;
   const reason = st.reason;
   const describe = extra?.describe ?? ((/** @type {any} */ ev) => ev?.kind ?? "event");

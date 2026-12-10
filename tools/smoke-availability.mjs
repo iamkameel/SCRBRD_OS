@@ -313,6 +313,68 @@ try {
     ok("...the coach reads both", (await live(coach))?.note === "Exam on Saturday morning" && (await live(coach))?.reason_kind === "academic");
   }
 
+  // db/191. A fixture between two SCRBRD schools: each school declares and
+  // reads for its own boys only. Westville's 1XI is away at Hilton; Sarah is
+  // Hilton's director of sport AND D Mkhize's mother (a Westville boy), so
+  // she reads her son's answer as his mother and nothing else of Westville's.
+  group("The away side answers for its own boys, and only its own (db/191)");
+  {
+    const WES = "22222222-2222-2222-2222-222222222222";
+    const MKHIZE = "bbbbbbbb-0000-0000-0000-000000000001", BOTHA = "bbbbbbbb-0000-0000-0000-000000000002";
+    const MA = (await q(
+      `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs, status)
+       values ($1,'1XI',$2,'1XI','Westville Boys'' High 1XI', now() + interval '4 days','T20',20,'scheduled') returning id`,
+      [HIL, WES]))[0].id;
+    const coachWes = await login("coach.wes@example.invalid");   // Westville 1XI
+    const stored = async (pid) => (await q(`select school_id from match_availability where match_id=$1 and player_id=$2`, [MA, pid]))[0]?.school_id ?? null;
+    const ids = (rows) => rows.map((r) => r.player_id);
+    const westville = (await q(`select id from player where school_id = $1`, [WES])).map((r) => r.id);
+    const hilton = (await q(`select id from player where school_id = $1`, [HIL])).map((r) => r.id);
+
+    const byCoach = await declare(MA, coachWes, { playerId: BOTHA, status: "available" });
+    ok("Westville's coach answers for his own boy at an away fixture (was wrong_school)", byCoach.status === 200);
+    ok("...stored at Westville, the boy's side", (await stored(BOTHA)) === WES);
+    const byMother = await declare(MA, head, { playerId: MKHIZE, status: "unavailable", reasonKind: "family", note: "Away fixture clash with a family wedding" });
+    ok("a Westville boy's mother answers for him", byMother.status === 200 && (await stored(MKHIZE)) === WES);
+
+    const wes = await sheet(MA, coachWes);
+    ok("Westville's coach reads his side's answers",
+       wes.find((r) => r.player_id === BOTHA)?.status === "available"
+       && wes.find((r) => r.player_id === MKHIZE)?.status === "unavailable"
+       && /wedding/.test(wes.find((r) => r.player_id === MKHIZE)?.note ?? ""));
+    ok("...and no Hilton boy at all", !ids(wes).some((id) => hilton.includes(id)));
+    const hil = await sheet(MA, coach);
+    ok("Hilton's coach reads his own side", hil.length > 0 && ids(hil).every((id) => hilton.includes(id)));
+    ok("...and no Westville boy, answered or not", !ids(hil).some((id) => westville.includes(id)));
+    const sarah = await sheet(MA, head);
+    ok("Hilton's director of sport, his mother, reads her son's answer and her note",
+       sarah.find((r) => r.player_id === MKHIZE)?.status === "unavailable" && /wedding/.test(sarah.find((r) => r.player_id === MKHIZE)?.note ?? ""));
+    ok("...and no other Westville boy", !ids(sarah).some((id) => westville.includes(id) && id !== MKHIZE));
+
+    ok("Hilton's coach may not answer for a Westville boy",
+       (await declare(MA, coach, { playerId: BOTHA, status: "unavailable" })).status === 403);
+    ok("Westville's coach may not answer for a Hilton boy",
+       (await declare(MA, coachWes, { playerId: CHILD, status: "unavailable" })).status === 403);
+    ok("...and neither answer moved", (await stored(BOTHA)) === WES && (await stored(CHILD)) === null);
+
+    ok("Westville's coach answers again", (await declare(MA, coachWes, { playerId: BOTHA, status: "doubtful" })).status === 200);
+    const hist = async (token) => (await api(`/api/read/availability_history?matchId=${MA}`, { token })).body?.rows ?? [];
+    ok("...he reads the answer it replaced", (await hist(coachWes)).some((r) => r.player_id === BOTHA && r.status === "available"));
+    ok("...Hilton's coach reads none of Westville's replaced answers", (await hist(coach)).length === 0);
+
+    // A boy at neither school is still refused, with the same word.
+    const third = (await q(`insert into school (code, name, kind, province) values ('S' || to_char(clock_timestamp(), 'HH24MISSMS'),'Smoke Third College','school','KwaZulu-Natal') returning id`))[0].id;
+    const tb = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+                         values ($1,'1XI','Smoke Third Boy',3,'batter',(current_date - interval '15 years')::date) returning id`, [third]))[0].id;
+    for (const [who, token] of [["Hilton's coach", coach], ["Westville's coach", coachWes]]) {
+      const r = await declare(MA, token, { playerId: tb, status: "available" });
+      ok(`a third school's boy is refused for ${who}: wrong_school`, r.status === 422 && r.body?.error === "wrong_school");
+    }
+    // A fixture whose away side is not on SCRBRD has only the host's boys.
+    ok("a Westville boy is refused for a fixture with no away school",
+       (await declare(m, coachWes, { playerId: BOTHA, status: "available" })).body?.error === "wrong_school");
+  }
+
 } catch (e) {
   fail++; console.log("\n  ✗ threw:", e.message);
   if (serverErr.length) console.log(serverErr.join("").slice(-1500));

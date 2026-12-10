@@ -1830,10 +1830,14 @@ try {
     await pickTab(P6, "scorecard");
     await tid(P6, "mc-innings-0").click({ timeout: 4000 }).catch(() => {});
     await P6.waitForTimeout(300);
-    const heads = await P6.evaluate(() => [...document.querySelectorAll('[data-testid="mc-head"]')].map((h) => ({
-      role: h.getAttribute("role"), cells: [...h.children].map((c) => c.getAttribute("role")), bg: getComputedStyle(h).backgroundColor })));
-    ok("the batting and the bowling each have a header row: role=row, six role=columnheader cells", heads.length === 2
-       && heads.every((h) => h.role === "row" && h.cells.length === 6 && h.cells.every((c) => c === "columnheader")), JSON.stringify(heads));
+    const headsOf = () => P6.evaluate(() => [...document.querySelectorAll('[data-testid="mc-head"]')].map((h) => ({
+      role: h.getAttribute("role"), cells: [...h.children].map((c) => c.getAttribute("role")), bg: getComputedStyle(h).backgroundColor,
+      names: [...h.children].slice(1).map((c) => c.getAttribute("aria-label")) })));
+    const heads = await headsOf();
+    // Slice 24b: under 600 the batting keeps R and B beside the name, the bowling O, R and W; the rest open in the row.
+    ok("the batting and the bowling each have a header row: role=row, role=columnheader cells, folded on a phone (Batting R B; Bowling O R W)", heads.length === 2
+       && heads.every((h) => h.role === "row" && h.cells.every((c) => c === "columnheader"))
+       && heads[0].names.join() === "Runs,Balls faced" && heads[1].names.join() === "Overs,Runs conceded,Wickets", JSON.stringify(heads));
     ok("...each opaque, so no row shows through it", heads.every((h) => h.bg !== "rgba(0, 0, 0, 0)"), JSON.stringify(heads));
     // Scroll the batting table's head out of view, its rows still on screen.
     const into = (/** @type {number} */ by) => P6.evaluate(async (by) => {
@@ -1888,6 +1892,11 @@ try {
     ok("scrolled to its last column, the batting's cue goes (the bowling's stays)", await tid(P6, "mc-scroll-cue").count() === cues - 1, `${cues} → ${await tid(P6, "mc-scroll-cue").count()}`);
     await P6.setViewportSize(DESK);
     await P6.waitForTimeout(400);
+    const deskHeads = await headsOf();
+    ok("at 1366 each header row has its six cells, every short head with its full name", deskHeads.length === 2
+       && deskHeads.every((h) => h.role === "row" && h.cells.length === 6 && h.cells.every((c) => c === "columnheader"))
+       && deskHeads[0].names.join() === "Runs,Balls faced,Fours,Sixes,Strike rate" && deskHeads[1].names.join() === "Overs,Maidens,Runs conceded,Wickets,Economy rate",
+       JSON.stringify(deskHeads));
     const deskHeld = (await into(120)).stuck;
     ok("on a desktop the header is not held and there is no cue", deskHeld == null && await tid(P6, "mc-scroll-cue").count() === 0, deskHeld);
     ok("no console errors (sticky header)", s6.errors.length === 0, s6.errors.join(" | "));
