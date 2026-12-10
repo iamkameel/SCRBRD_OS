@@ -251,6 +251,7 @@ const SCORER_NAME = `case when u.id is null then null
  *
  * Over `o` (match_official) and `ou` (app_user, left-joined on o.person_id).
  */
+/** A name as initial and surname, in SQL. @param {string} n  a SQL expression */
 const INITIALS_OF = (n) => `case when position(' ' in btrim(${n})) = 0 then upper(left(btrim(${n}), 1))
                                 else broadcast_name(btrim(${n}), 'initials') end`;
 const OFFICIAL_SEES_SCORER = `app_can('user.read', coalesce(ou.school_id, o.school_id), null::text, o.person_id,
