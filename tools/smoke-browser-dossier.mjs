@@ -526,8 +526,14 @@ try {
   // His way in is the inspector's "other side" block, reached by the capability, the read deciding the side.
   group("The analyst, whom the dossier is for, reads it from the fixture's inspector");
   {
+    // The seed's analyst@ account holds a scout's assignment, so the walk makes an analyst of its own at Hilton,
+    // school-wide, as the role is held.
+    const anId = (await q(`insert into app_user (school_id, email, name, role) values ($1, 'dossier.analyst@example.invalid', 'A Dossier Analyst', 'analyst')
+                           on conflict (email) do update set role = excluded.role returning id`, [HIL]))[0].id;
+    await q(`insert into role_assignment (person_id, role, school_id, team_code) select $1, 'analyst', $2, null
+              where not exists (select 1 from role_assignment where person_id = $1 and role = 'analyst')`, [anId, HIL]);
     const an = await open();
-    ok("the analyst signs in", await signIn(an.page, "analyst@example.invalid"));
+    ok("the analyst signs in", await signIn(an.page, "dossier.analyst@example.invalid"));
     ok("Match Centre opens for him", await nav(an.page, /Match Centre/));
     ok("the dossier is offered and opens for the fixture inside the window", await openDossier(an.page, soon));
     ok("...with the squad table drawn", (await an.page.locator('[data-testid="dossier-squad"]').count()) === 1);
