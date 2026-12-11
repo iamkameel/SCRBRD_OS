@@ -16,16 +16,26 @@
  * and the line goes then. What a screen said is kept per account and per
  * school (review SF3): one office's register or listing never clears a line
  * for another account signing in on the same device, nor one school's for
- * another, and signing out forgets it all (App.jsx handleSignOut). In memory
- * only, so after a reload those two lines come back until their screen is
- * opened again; that is the price of not reading the register or the listing
- * from Today.
+ * another, and signing out forgets it all (App.jsx handleSignOut). Kept in
+ * localStorage under the same per-account, per-school keys (guarded by try/catch:
+ * with storage blocked the list works from memory alone, and those two lines come
+ * back after a reload until their screen is opened again). The other lines are
+ * derived from rows Today already reads (pupils, teams, the first fixture, parents
+ * waiting) and are never stored.
  *
  * Pure apart from the small note below, so it is proved under plain node.
  */
 
 /** What the screens a line opens have said this session, as setupKey()s: "staff" (a register row), "public" (a listing choice). */
 const learned = new Set();
+const STORE = "scrbrd.setup.learned";
+let hydrated = false;
+/** Read what an earlier load said; a blocked or corrupt store is ignored. */
+function hydrate() {
+  if (hydrated) return; hydrated = true;
+  try { const a = JSON.parse(globalThis.localStorage?.getItem(STORE) ?? "[]"); if (Array.isArray(a)) for (const k of a) if (typeof k === "string") learned.add(k); } catch { /* storage blocked or corrupt */ }
+}
+function persist() { try { globalThis.localStorage?.setItem(STORE, JSON.stringify([...learned])); } catch { /* storage blocked */ } }
 
 /** One account's word about one school. @param {string | null | undefined} account @param {string | null | undefined} school @param {"staff" | "public"} kind */
 export const setupKey = (account, school, kind) => `${account ?? "-"}|${school ?? "-"}|${kind}`;
@@ -35,12 +45,12 @@ export const setupKey = (account, school, kind) => `${account ?? "-"}|${school ?
  * listing.jsx: that school has chosen). Nothing is kept without both.
  * @param {"staff" | "public"} kind @param {string | null | undefined} school @param {string | null | undefined} account
  */
-export function learnSetup(kind, school, account) { if (school && account) learned.add(setupKey(account, school, kind)); }
+export function learnSetup(kind, school, account) { if (school && account) { hydrate(); learned.add(setupKey(account, school, kind)); persist(); } }
 
 /** For a test: what has been said. */
-export const setupLearned = () => new Set(learned);
+export const setupLearned = () => { hydrate(); return new Set(learned); };
 /** Forget everything the screens said: on signing out (App.jsx), and in a test. */
-export const forgetSetup = () => learned.clear();
+export const forgetSetup = () => { hydrated = true; learned.clear(); try { globalThis.localStorage?.removeItem(STORE); } catch { /* storage blocked */ } };
 
 /**
  * @typedef {{ key: string, fact: string, owner: string, door: { label: string, page: string, section?: string | null, fix?: string | null } }} SetupLine
@@ -65,7 +75,8 @@ const OFFICE = "The office";
  * }} o
  * @returns {SetupLine[] | null}
  */
-export function setupLines({ reach, mayDo, matches, players, parentsWaiting, claimsWaiting, account = null, schools = [], known = learned }) {
+export function setupLines({ reach, mayDo, matches, players, parentsWaiting, claimsWaiting, account = null, schools = [], known }) {
+  if (!known) { hydrate(); known = learned; }
   if (!matches.answered || matches.count > 0) return null;
   // Said for this account, at every school it sets up: never another account's word, nor another school's.
   const said = (/** @type {"staff" | "public"} */ kind) => !!account && schools.length > 0 && schools.every((s) => known.has(setupKey(account, s, kind)));
