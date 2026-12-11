@@ -22550,12 +22550,29 @@ END $$ LANGUAGE plpgsql;
 -- pupils' own records (four) and its named enquiry grants, the only shapes
 -- whose answer db/187 could move; and a director of sport, a coach and a
 -- spectator beside them.
+-- Chosen by a stable key, never by a random id: the seed's people first, by
+-- their fixed ids, then the people earlier sections make by their accounts'
+-- emails (their ids are random, so ordering by id picked a different reader
+-- each run). And never a person with a link whose boy was moved to another
+-- school with no departure (§94's mover, §142's transfers, written straight
+-- into player.school_id): db/187's zeros line asks for a child at the
+-- school, so such a link reads less under db/187 with no departure at all,
+-- a shape (before) does not ask about. CI picked one on 11 Dec (a §142
+-- transfer: 12 notices against 13) and failed.
 CREATE OR REPLACE FUNCTION _v187_named_readers() RETURNS uuid[] AS $$
   SELECT array_agg(x.person ORDER BY x.k, x.n) FROM (
-    SELECT person, k, row_number() OVER (PARTITION BY k ORDER BY (person::text NOT LIKE '88888888-0000-0000-0000-%'), person) AS n
-      FROM (SELECT DISTINCT a.person_id AS person, a.role AS k FROM role_assignment a
+    SELECT person, k, row_number() OVER (PARTITION BY k ORDER BY (person::text NOT LIKE '88888888-0000-0000-0000-%'),
+                                                     CASE WHEN person::text LIKE '88888888-0000-0000-0000-%' THEN person::text END, email, person) AS n
+      FROM (SELECT DISTINCT a.person_id AS person, a.role AS k, u.email FROM role_assignment a
+              LEFT JOIN app_user u ON u.id = a.person_id
              WHERE a.active AND a.role IN ('guardian', 'selfaccess', 'enquiry')
-               AND EXISTS (SELECT 1 FROM assignment_subject g WHERE g.assignment_id = a.id)) y) x
+               AND EXISTS (SELECT 1 FROM assignment_subject g WHERE g.assignment_id = a.id)
+               AND NOT EXISTS (SELECT 1 FROM role_assignment a2
+                                 JOIN assignment_subject g2 ON g2.assignment_id = a2.id
+                                 JOIN player pl ON pl.id = g2.player_id
+                                WHERE a2.person_id = a.person_id AND a2.active
+                                  AND a2.role IN ('guardian', 'selfaccess', 'enquiry')
+                                  AND pl.school_id IS DISTINCT FROM a2.school_id)) y) x
    WHERE (x.k = 'guardian' AND x.n <= 6) OR (x.k = 'selfaccess' AND x.n <= 4) OR (x.k = 'enquiry' AND x.n <= 2)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
