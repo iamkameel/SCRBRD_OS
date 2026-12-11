@@ -901,10 +901,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     try{
       const r=await checkBookOvers(matchId);setBookRead(r);bookOffRef.current=0;
       // Drinks marked on the other pad: the break is the match's, so the
-      // waived differences come up on this pad too (Kameel, 23:25).
+      // waived differences come up on this pad too (Kameel, 23:25). A moment
+      // this pad already has due (its own wicket, say) stands: a count read
+      // late never replaces what the scorer saw happen.
       const d=otherDrinks(otherDrinksRef.current,r,bookParty);
       otherDrinksRef.current=d.now;
-      if(d.fresh&&differences(r).some((x)=>x.status==="waived"))setUmpiresDue("drinks");
+      if(d.fresh&&differences(r).some((x)=>x.status==="waived"))setUmpiresDue((u)=>u??"drinks");
     }
     catch(e){if(e?.status===403){setBookRead(null);bookOffRef.current=Date.now()+120000;}}
   };
