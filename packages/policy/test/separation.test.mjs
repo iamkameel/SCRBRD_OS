@@ -43,7 +43,7 @@
  *   node packages/policy/test/separation.test.mjs
  */
 import { ROLES, ROLE_CAPABILITIES, SCORING_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, SUPERADMIN_RECOGNITION_CARVE, boundaries, mayGrantRole,
-         RESULT_CONFIRM_EXCLUDED_ROLES, RESULT_CONFIRMING_ROLES, roleConfirmsResult } from "../src/roles.mjs";
+         RESULT_CONFIRM_EXCLUDED_ROLES, RESULT_CONFIRMING_ROLES, roleConfirmsResult, penRefusal } from "../src/roles.mjs";
 import { ALL_CAPABILITIES, LEVEL, SENSITIVE, PLATFORM_ONLY } from "../src/capabilities.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -771,6 +771,43 @@ group("§11, said to the person rather than about them");
   // would make all five of those true about no data at all.
   const total = ROLES.reduce((n, r) => n + boundaries(r).length, 0);
   ok(`${total} boundaries were checked across ${ROLES.length} roles`, total >= 100, `${total}`);
+}
+
+// ── SCORER_MISSING (Kameel, 11 Dec 2026): who may hold the pen ──
+// D1 opens one door: the away side's scorer holds the pen when no home pen is
+// held at the scheduled start. Every refusal it keeps is asserted here, and
+// db/99 §170 proves the database refuses the same people for the same reasons.
+group("SM  The pen: the umpire never scores; the away scorer only when no home pen is held");
+{
+  const open = { started: true, homePenHeld: false, logBegun: false, awayPen: null };
+  ok("the umpire (official) may not hold the pen, at either side, at any moment",
+     penRefusal({ role: "official", side: "home", ...open }) === "umpire_does_not_score"
+     && penRefusal({ role: "official", side: "away", ...open }) === "umpire_does_not_score"
+     && penRefusal({ role: "official", side: "away", ...open, awayPen: "mine" }) === "umpire_does_not_score");
+  ok("...because the official role holds no scoring capability at all (the rule above, restated for the pen)",
+     reach("official", ["scoring.start", "scoring.edit", "scoring.finalise", "scoring.correct"]).length === 0);
+  ok("the away scorer may not take the pen while a home pen is held",
+     penRefusal({ role: "scorer", side: "away", ...open, homePenHeld: true }) === "home_pen_held");
+  ok("...nor before the scheduled start, nor once the home side's log has begun, nor when another away scorer holds it",
+     penRefusal({ role: "scorer", side: "away", ...open, started: false }) === "not_started"
+     && penRefusal({ role: "scorer", side: "away", ...open, logBegun: true }) === "log_begun"
+     && penRefusal({ role: "scorer", side: "away", ...open, awayPen: "other" }) === "away_pen_taken");
+  ok("a parent (guardian) never holds the pen, at either side",
+     penRefusal({ role: "guardian", side: "home", ...open }) === "no_capability"
+     && penRefusal({ role: "guardian", side: "away", ...open }) === "no_capability");
+  ok("a pupil (player) without a scorer's appointment never holds the pen; a spectator neither",
+     penRefusal({ role: "player", side: "home", ...open }) === "no_capability"
+     && penRefusal({ role: "player", side: "away", ...open }) === "no_capability"
+     && penRefusal({ role: "spectator", side: "away", ...open }) === "no_capability");
+  ok("the away scorer holds it when no home pen is held at the start, and keeps it for the match (a log begun, a home scorer arrived)",
+     penRefusal({ role: "scorer", side: "away", ...open }) === null
+     && penRefusal({ role: "scorer", side: "away", ...open, awayPen: "mine", logBegun: true, homePenHeld: true }) === null);
+  ok("a home-side scorer, or the coach who scores, holds it as built",
+     penRefusal({ role: "scorer", side: "home", ...open, homePenHeld: true }) === null
+     && penRefusal({ role: "coach", side: "home", ...open }) === null);
+  ok("the roles that may hold the pen are exactly those holding scoring.start, and the official is not one",
+     ROLES.filter((r) => penRefusal({ role: r, side: "home" }) === null).join() === holders("scoring.start").join()
+     && !holders("scoring.start").includes("official"));
 }
 
 // ── What this file does not check ────────────────────────

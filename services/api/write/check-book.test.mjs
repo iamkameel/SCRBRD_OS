@@ -4,7 +4,7 @@
 // batch marker read at the door.
 //   node services/api/write/check-book.test.mjs
 import { inningsStart, batters, bowler, ball, voidEvent } from "@scrbrd/scoring";
-import { compareOvers, checkBookBatch } from "./check-book-api.mjs";
+import { compareOvers, checkBookBatch, joinedFrom, oneBookBefore, checkStopped } from "./check-book-api.mjs";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {boolean} c @param {any} [d] */
@@ -61,6 +61,33 @@ const book = (p, runs) => [id(inningsStart({ battingTeam: "H", bowlingTeam: "W" 
   let threw = null; try { checkBookBatch([{ book: "check" }, {}]); } catch (e) { threw = e; }
   ok("a mixed batch is refused whole", threw?.message === "mixed_books" && threw.status === 400);
   ok("no batch is the pen's (its own door answers)", checkBookBatch(undefined) === false && checkBookBatch([]) === false);
+}
+// SCORER_MISSING D3 (Kameel, 11 Dec 2026): a second scorer who joins late keeps
+// his book from the next over; his pad took the log up to there (fromSeq).
+{
+  const six = [0, 1, 4, 0, 0, 2];
+  const pen = book("x", [...six, ...six, ...six, ...six]).map((e, i) => ({ ...e, seq: i + 1 }));
+  // He joined after over 2: the log's events through over 2 are his base (3 + 12 events), then his own balls.
+  const base = pen.slice(0, 15);
+  const his = [...six, ...six].map((v) => id(ball({ type: "run", value: v }), "z"));
+  const cmp = oneBookBefore(compareOvers({ mine: pen, other: [...base, ...his] }), base, {});
+  ok("D3: the overs before his first are one book, never 'agree' nor 'waiting'", cmp.overs.slice(0, 2).every((o) => o.state === "one"), cmp.overs);
+  ok("...the books compared from over 3, both agreeing", cmp.overs.slice(2).every((o) => o.state === "agree") && cmp.overs.length === 4, cmp.overs);
+  ok("...from over 3 (0-based 2), two overs compared", cmp.from?.over === 2 && cmp.from?.innings === 0 && cmp.compared === 2, cmp);
+  const wrong = [...base, ...his.slice(0, 2), id(ball({ type: "run", value: 6 }), "z"), ...his.slice(3)];
+  const d = oneBookBefore(compareOvers({ mine: pen, other: wrong }), base, {});
+  ok("...and a difference in his first over is a difference", d.overs[2].state === "differ", d.overs[2]);
+  const ball1 = oneBookBefore(compareOvers({ mine: pen, other: pen }), [], {});
+  ok("a book from ball one: no `from`, every over compared", ball1.from === null && ball1.compared === 4);
+  ok("fromSeq is read from the first held row that carries it", joinedFrom([{ body: {} }, { body: { fromSeq: 15 } }]) === 15
+     && joinedFrom([{ body: { fromSeq: -1 } }]) === null && joinedFrom([]) === null && joinedFrom([{ body: { fromSeq: "15" } }]) === null);
+}
+// SCORER_MISSING §1.1: the check book that stops (the keeper closes it, or sends nothing for two overs).
+{
+  ok("closed by its keeper after 30 overs: the pen scores alone from over 31", checkStopped({ current: { mineDone: 32, otherDone: 30 } }, false, 2)?.over === 31);
+  ok("silent for two overs: stopped from the over after his last", checkStopped({ current: { mineDone: 12, otherDone: 10 } }, true, 2)?.over === 11);
+  ok("one over behind (still entering his over): not stopped", checkStopped({ current: { mineDone: 11, otherDone: 10 } }, true, 2) === null);
+  ok("no check book at all: nothing stopped (one scorer from the start)", checkStopped({ current: { mineDone: 12, otherDone: 0 } }, false, 1) === null);
 }
 console.log(`\n${"─".repeat(52)}\nCHECK BOOK: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

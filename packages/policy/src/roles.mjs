@@ -709,6 +709,42 @@ export function roleConfirmsResult(role) {
 /** The roles that confirm a decided result, derived. */
 export const RESULT_CONFIRMING_ROLES = Object.freeze(ROLES.filter(roleConfirmsResult));
 
+/**
+ * Who may hold the pen of a match (docs/design/SCORER_MISSING.md; Kameel,
+ * 11 Dec 2026, "Accept all eight as recommended"). The pen is the match's one
+ * log, the host's. A home-side scorer holds it under scoring.start at the
+ * host, as built. D1: the away side's scorer may hold it too, under his own
+ * school's scoring.start, when no home-side pen is held at the scheduled
+ * start, and keeps it for the match; a home scorer who arrives keeps the
+ * check book. The umpire never scores (the official role holds no scoring
+ * capability), nor does a parent or a pupil without a scorer's appointment.
+ *
+ * The rule in one place for the client and the tests; db/195's
+ * scoring_away_pen_may() and scoring_claim() decide it in the database, and
+ * db/99 §170 proves the two agree on each refusal named here.
+ *
+ * @param {{
+ *   role: string,                        the role of the assignment the caller acts under
+ *   side: "home" | "away",               the school that assignment is at, of the fixture's two
+ *   started?: boolean,                   the scheduled start has come
+ *   homePenHeld?: boolean,               somebody else holds the pen (a session not idle)
+ *   logBegun?: boolean,                  a ball is in the log
+ *   awayPen?: "mine" | "other" | null,   the away pen of this match, where one was taken
+ * }} a
+ * @returns {null | "no_capability" | "umpire_does_not_score" | "not_started" | "home_pen_held" | "log_begun" | "away_pen_taken"}
+ *   null: he may hold it (subject to the lease, as built)
+ */
+export function penRefusal({ role, side, started = false, homePenHeld = false, logBegun = false, awayPen = null }) {
+  if (!roleGrants(role, "scoring.start")) return role === "official" ? "umpire_does_not_score" : "no_capability";
+  if (side === "home") return null;
+  if (awayPen === "mine") return null;
+  if (awayPen === "other") return "away_pen_taken";
+  if (!started) return "not_started";
+  if (homePenHeld) return "home_pen_held";
+  if (logBegun) return "log_begun";
+  return null;
+}
+
 /** Every capability named by some role but not defined. Guards typos. */
 export function unknownCapabilities() {
   const bad = [];

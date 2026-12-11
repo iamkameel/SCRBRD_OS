@@ -18,6 +18,9 @@ import { NO_LIVE_SCORE } from "./matchCard.js";
 
 export { NO_LIVE_SCORE };
 
+/** S8's stand-in path, named on the coach's row (SCORER_MISSING §4, scenario A). */
+export const ASK_THE_OFFICE = "Ask the office to appoint a scorer for this fixture";
+
 /** The line codes match_scorers() answers, and their words (SCORER_MISSING §3). */
 export const SCORERS_WORDS = Object.freeze({
   both: "Scorers: home and away",
@@ -25,12 +28,9 @@ export const SCORERS_WORDS = Object.freeze({
   home_only: "Scorers: home only · one book",
   away_only: "Scorers: away only · one book",
   home_away_not_yet: "Scorers: home on record · away not yet",
-  none_yet: "Scorers: none on record yet · ask the office to appoint a scorer for this fixture",
+  none_yet: `Scorers: none on record yet · ${ASK_THE_OFFICE}`,
   nobody: "No one is scoring on SCRBRD · keep the paper book",
 });
-
-/** S8's stand-in path, named on the coach's row (SCORER_MISSING §4, scenario A). */
-export const ASK_THE_OFFICE = "Ask the office to appoint a scorer for this fixture";
 
 /**
  * The line in words, or null when there is nothing to say (a finished match,
