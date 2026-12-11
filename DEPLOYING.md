@@ -4079,7 +4079,15 @@ on Wed 16 Dec.
   `scoring_away_pen_take()`), `scoring_lease_check`, `scoring_release`,
   `scoring_takeover`, `scoring_arm_handover`, `match_conditions_fix`,
   `scoring_sides`; `scoring_lease_check` also answers the away scorer about
-  to take the pen (his pad asks it before it claims). The away pen is given
+  to take the pen (his pad asks it before it claims). `scoring_claim`'s first
+  claim of a match stands aside for a row another claim made first
+  (`ON CONFLICT DO NOTHING`, then read as any held session), and an away
+  scorer who finds the pen held is answered `lease_active`: the away pen's
+  take locks the session row (made idle if there is none) before the match
+  row, so a home claim racing it at the start never deadlocks. Each body it
+  patches is checked against the md5 the file before it left, or this
+  file's own. `scoring_away_pen_toss()` is the away pen's alone, and never
+  overwrites a toss the host recorded. The away pen is given
   no pad resume credential (db/50 is not widened: what a credential reads is
   the host's alone); his pad scores signed in. Three permissive policies added beside the built ones
   (`ball_event_insert_away_pen`, `quarantine_insert_away_pen`,
