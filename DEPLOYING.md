@@ -3908,7 +3908,7 @@ Its proof is db/99 §170 (a coach of the side names a captain and a keeper and
 re-saves; two captains, two keepers, the twelfth man named captain or keeper,
 each refused by the database; a withdrawn captain is history, not a second
 captain; another school's coach, a parent and a pupil write nothing; who reads
-the marks is who read the row), falsified once, and `tools/smoke-squad.mjs`'s
+the marks is who read the row), falsified twice, and `tools/smoke-squad.mjs`'s
 captain-and-keeper group.
 
 To paste:
