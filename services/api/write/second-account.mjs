@@ -77,7 +77,8 @@ const isDelivery = (ev) => (ev?.kind ?? "ball") === "ball";
  */
 export function deliveryWords(ev) {
   if (!ev) return "—";
-  if (!isDelivery(ev)) return ev.kind === "bowler" ? "Bowler named" : ev.kind === "batters" ? "Batters named" : String(ev.kind ?? "event").replace(/_/g, " ");
+  if (!isDelivery(ev)) return ev.kind === "bowler" ? "Bowler named" : ev.kind === "batters" ? "Batters named"
+    : ev.kind === "drinks" ? "Drinks" : String(ev.kind ?? "event").replace(/_/g, " ");
   const n = ev.value ?? 0, runs = `${n} run${n === 1 ? "" : "s"}`;
   switch (ev.type) {
     case "W":  return `Wicket — ${DISMISSAL_LABEL[/** @type {keyof typeof DISMISSAL_LABEL} */ (ev.dismissal)] ?? ev.dismissal ?? "unspecified"}`;
