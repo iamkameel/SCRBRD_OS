@@ -814,7 +814,7 @@ export default function SCRBRD_OS() {
   // groundskeeper's and the scorer's Todays carry it under theirs. The same card for everyone at the school.
   const dsoLast = <div className="os-page" data-testid="today-dso-last" style={{ marginTop: "16px" }}><Suspense fallback={null}><DsoCard onRaise={() => setPage("safeguarding")}/></Suspense></div>;
   const dashboardView = isDriverLanding ? <><DriverDayView role={role}/>{dsoLast}</>
-    : isGroundskeeperLanding ? <><GroundskeeperDayView role={role}/>{dsoLast}</>
+    : isGroundskeeperLanding ? <><GroundskeeperDayView role={role} onOpenGround={(id)=>openThing("grounds", id)}/>{dsoLast}</>
     : isScorerLanding ? <><ScorerHomeView role={role} onNav={setPage} onOpenScorer={openScorer} onOpenPad={openPad}/>{dsoLast}</>
     : <DashboardView role={role} onNav={setPage} onOpenScorer={openScorer}/>;
   const VIEW_MAP = {

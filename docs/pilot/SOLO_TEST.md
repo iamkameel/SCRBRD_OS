@@ -318,6 +318,10 @@ Decided 7 Oct (corrections everywhere, GA-I36): these are known and are not fail
 - A fifty or hundred notice stays after its ball is undone or voided. Parents and the coach keep the "reached 50" notice even when the score falls back to 48.
 - An approved correction, or a ball released from quarantine, sends no notice even when it takes a batter past 50.
 
+## A whole match day (16 December)
+
+For one school match day with every role, on a fresh fixture made the same morning, use `MATCH_DAY_REHEARSAL.md`: `node tools/demo/matchday.mjs matchday.sql`, pasted on `scrbrd-demo` after the cast. It can be pasted every day. `tools/demo/matchday-check.mjs` reads, on the demo or production, whether a school is ready for each of the sixteen steps.
+
 ## The log
 
 | Time | Device | Scenario | What happened | Screenshot |

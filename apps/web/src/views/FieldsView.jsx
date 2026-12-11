@@ -14,6 +14,9 @@ import { AddGroundButton, AddGroundForm } from "./addground.jsx";
 import { HomeBar } from "../shell/HomeBar.jsx";   // GA-I30
 import { sidesOf } from "../lib/matchCentre.js";
 import { humanDay } from "../lib/format.js";
+import { dateStr } from "../lib/format.js";
+import { groundStatus } from "../lib/groundsDay.js";
+import { GroundPageCard, StatusWord, useGroundClosures } from "./grounds/groundday.jsx";   // Stitch slice 32
 
 // The cracks on a strip's drawing are decoration, fixed by the strip's number:
 // the same strip draws the same cracks every time. They used to be
@@ -42,6 +45,12 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
   const matchesRead = useLive("matches", role, groundsNonce);
   const MATCHES = matchesRead.rows;
   const [reportOpen, setReportOpen] = useState(false);
+  // Slice 32: the ground's status word, schedule, last pitch report and closures, all read-only and drawn from
+  // reads the screen already holds (fixtures, pitch reports) and the closures read (facility.read).
+  const REPORTS = useRows("pitch_report", role, groundsNonce);
+  const closureRead = useGroundClosures(GROUNDS, groundsNonce);
+  const day = dateStr(new Date());
+  const statusOf = (g) => groundStatus(g, { day, matches: MATCHES, closures: closureRead.byGround[g.id] ?? [] });
   // The groundsman's own record, per ground. Everything below this line that
   // is NOT drawn from it — orientation, dimensions, lights, the pitch strips —
   // exists only in the demo's mock: no table carries them, so in a live
@@ -184,7 +193,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
               )}
               <div style={{display:"flex",gap:"4px",flexWrap:"wrap"}}>
                 {g.type&&<Badge color={g.type==="turf"?D.emerald:g.type==="nets"?D.sky:D.amber}>{g.type}</Badge>}
-                <Badge color={g.available?D.emerald:D.rose}>{g.available?"Open":"Closed"}</Badge>
+                <StatusWord status={statusOf(g)} id={g.id}/>
               </div>
             </button>
           ))}
@@ -199,7 +208,6 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
                 <div style={{fontFamily:D.head,fontSize:"18px",fontWeight:800,color:D.textPrimary,marginBottom:"4px"}}>{selGround.name}</div>
                 <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"8px"}}>
                   {selGround.type&&<Badge color={D.teal}>{selGround.type}</Badge>}
-                  <Badge color={selGround.available?D.emerald:D.rose}>{selGround.available?"Available":"Unavailable"}</Badge>
                   {selGround.lights&&<Badge color={D.amber}><Icon name="lightbulb"/> Lights</Badge>}
                   {selGround.homeTo?.map(t=><Badge key={t} color={D.sky}>{t}</Badge>)}
                 </div>
@@ -220,6 +228,9 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
               )}
             </div>
           </Card>
+
+          <GroundPageCard ground={selGround} matches={MATCHES} reports={REPORTS} day={day}
+            closures={closureRead.byGround[selGround.id] ?? []}/>
 
           {/* ── What the groundsman recorded ──────────────────────────
               Real rows from ground_condition, which is why this block states
