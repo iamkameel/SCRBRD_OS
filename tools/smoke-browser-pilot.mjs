@@ -493,8 +493,8 @@ try {
     await phoneA.tap("setup-same-as-last");
     await phoneA.tap("practice-next");
     ok("practice, then Same as last match: last time's names are back, on this phone only",
-       anyName(await phoneA.text()) && / of 15 names$/.test((await phoneA.tid("practice-count-0").innerText()).trim()) && (await phoneA.label()).startsWith("Practice match"),
-       (await phoneA.label()));
+       anyName(await phoneA.text()) && / of 15 names$/.test((await phoneA.tid("practice-count-0").innerText()).trim()) && (await phoneA.tid("practice-label").first().innerText().catch(() => "")).includes("Practice match · kept on this phone"),
+       (await phoneA.text()).slice(0, 400));
     await phoneA.tap("practice-back");
     await phoneA.tap("pilot-choice-live");
     await phoneA.tap("practice-next");
