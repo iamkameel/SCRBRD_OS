@@ -284,15 +284,20 @@ try {
   ok("...and dragged back", (await drawn(c.page))[0] === `${boy["01"]}@1` && (await drawn(c.page))[1] === `${boy["02"]}@2`, (await drawn(c.page)).join(" "));
   // A long drag: the row is moved in the list several times on the way, which
   // takes its handle's pointer capture away; the drag must carry on regardless.
+  // A taller window for it, so both rows are on screen at once without scrolling.
+  await c.page.setViewportSize({ width: 1280, height: 1400 });
+  await tid(c.page, `pick-${boy["01"]}`).scrollIntoViewIfNeeded().catch(() => {});
   await dragTo(c.page, boy["01"], boy["05"], { at: 0.75 });
   const long = await drawn(c.page);
-  ok("dragged four places, number 1 lands at 5 and the four close up above him", long.slice(0, 6).join(" ") === [boy["02"], boy["03"], boy["04"], boy["05"], boy["01"], boy["06"]].map((x, i) => `${x}@${i + 1}`).join(" "), long.join(" "));
+  ok("dragged four places, number 1 lands at 5 and the four close up above him", long.slice(0, 6).join(" ") === [boy["02"], boy["03"], boy["04"], boy["05"], boy["01"], boy["06"]].map((x, i) => `${x}@${i + 1}`).join(" "),
+    `${long.map((x) => { const [id, n] = x.split("@"); return `${Object.keys(boy).find((k) => boy[k] === id)}@${n}`; }).join(" ")} · save ${await tid(c.page, "pick-side-save").isDisabled() ? "disabled" : "enabled"}`);
   ok("...and the drag is over: Save, Up and Down can be used", !(await tid(c.page, "pick-side-save").isDisabled()) && !(await tid(c.page, `pick-up-${boy["01"]}`).isDisabled())
     && !(await tid(c.page, `pick-down-${boy["01"]}`).isDisabled()) && await c.page.locator('[data-testid^="pick-up-"]:disabled').count() === 1);
   await dragTo(c.page, boy["01"], boy["02"], { escape: true });
   ok("Escape during a drag puts the row back, and the dialog stays open", JSON.stringify(await drawn(c.page)) === JSON.stringify(long) && await tid(c.page, "pick-side").count() === 1
     && !(await tid(c.page, "pick-side-save").isDisabled()), (await drawn(c.page)).join(" "));
-  for (let i = 0; i < 4; i++) await tid(c.page, `pick-up-${boy["01"]}`).click();
+  await c.page.setViewportSize({ width: 1280, height: 900 });
+  for (let i = 0; i < 4; i++) await tid(c.page, `pick-up-${boy["01"]}`).click({ timeout: 4000 }).catch(() => {});
   ok("tapped Up to the top, he is number 1 again, and focus moves to his Down (his Up is spent)", (await drawn(c.page))[0] === `${boy["01"]}@1`
     && await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `pick-down-${boy["01"]}`, await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")));
   ok("...and the order is the one he started with", (await drawn(c.page)).map((x) => x.split("@")[0]).join() === Array.from({ length: 11 }, (_, i) => boy[num(i + 1)]).join());
