@@ -295,7 +295,8 @@ export function lawsRefusal(match, ev) {
   // SECOND_SCORER: drinks is taken in an innings in play — started, neither
   // sealed nor over — and not while play is stopped (the stop is the break).
   if (ev?.kind === KIND.DRINKS) {
-    if (inn?.battingTeam == null || inn.sealed || inn.complete) return REFUSAL.STOP_OUTSIDE_INNINGS;
+    // Not in a super over: nobody takes drinks in one over (the pad hides it).
+    if (inn?.battingTeam == null || inn.sealed || inn.complete || inn.superOver != null) return REFUSAL.STOP_OUTSIDE_INNINGS;
     return inn.stopped != null ? REFUSAL.PLAY_STOPPED : null;
   }
   if (inn?.stopped != null) {
@@ -571,7 +572,8 @@ function penaltyRefusal(innings, log, ev, edition) {
   const side = reason == null ? null : PENALTY_REASON_SIDE[reason];
   if (side != null && side === toFielding) return REFUSAL.PENALTY_REASON_SIDE;
   if (reason === PENALTY_REASON.SHORT_RUNNING) {
-    const events = log ?? [];
+    // Drinks between the ball and its award is not the event it follows.
+    const events = (log ?? []).filter((e) => e.kind !== KIND.DRINKS);
     const prev = events[lastUndoableIndex(events)];
     return prev?.kind === KIND.BALL && (prev.value ?? 0) === 0 ? null : REFUSAL.SHORT_RUN_UNMATCHED;
   }

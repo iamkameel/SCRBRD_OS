@@ -13,10 +13,13 @@
  *      starts, not once it is over or sealed, not while play is stopped; play
  *      goes on after it with nothing to close
  *   D. undo: drinks is the latest event undo takes back, and its void is lawful
+ *   E. what follows drinks: a short-run award after drinks is still matched
+ *      to its ball; an over's summary waits past drinks for the award; no
+ *      drinks in a super over
  */
 import {
   deriveMatch, MatchFold, lawsRefusal, REFUSAL, inningsStart, batters, bowler, ball, playStopped, playResumed, sealInnings,
-  drinks, toRow, fromRow, KIND, BALL_TYPE, voidEvent, lastUndoableIndex,
+  drinks, toRow, fromRow, KIND, BALL_TYPE, voidEvent, lastUndoableIndex, shortRunning, deriveCommentary, COMMENTARY_KIND,
 } from "../src/index.mjs";
 import { RAIN_LOGS, RAIN_STARTS_AT, RAIN_SIDES, RAIN_NAMES } from "./rain-logs.mjs";
 
@@ -130,6 +133,36 @@ group("D. Undo");
   ok("...and its void is lawful", lawsRefusal(new MatchFold(log, { startsAt: RAIN_STARTS_AT }).view(), v) === null);
   const after = [...log, { ...v, id: "u:5" }];
   ok("then undo reaches the four before it", lastUndoableIndex(after) === 3);
+}
+
+group("E. What follows drinks");
+{
+  // Over 1, its last ball the short-run delivery; drinks; then the award.
+  /** @param {boolean} withDrinks */
+  const over = (withDrinks) => {
+    const [dot, award] = shortRunning({ type: BALL_TYPE.RUN, value: 2, clientTs: T + 6 });
+    /** @type {any[]} */
+    const l = [inningsStart({ battingTeam: "1XI", bowlingTeam: "Westville", overs: 2, clientTs: T }),
+               batters({ striker: "a1", nonStriker: "a2", clientTs: T }), bowler({ bowler: "k1", clientTs: T })];
+    for (let b = 0; b < 5; b++) l.push(ball({ type: BALL_TYPE.RUN, value: 1, clientTs: T + b }));
+    l.push(dot);
+    if (withDrinks) l.push(drinks({ clientTs: T + 7 }));
+    return { log: l.map((e, k) => ({ ...e, id: `e:${k}` })), award };
+  };
+  const { log, award } = over(true);
+  ok("a short-run award after drinks is matched to its ball, not refused short_run_unmatched",
+     lawsRefusal(new MatchFold(log, { startsAt: RAIN_STARTS_AT }).view(), award) === null);
+  const told = (/** @type {boolean} */ w) => { const o = over(w);
+    return deriveCommentary([...o.log, { ...o.award, id: "e:award" }]).map((x) => [x.kind, x.over, x.ball, x.text]); };
+  const plain = told(false), marked = told(true);
+  ok("drinks at the end of the over: the award is told inside it, as without drinks", JSON.stringify(plain) === JSON.stringify(marked), [plain, marked]);
+  const kinds = marked.map((x) => x[0]);
+  ok("...the award before the over's summary", kinds.indexOf(COMMENTARY_KIND.SHORT_RUNNING) >= 0
+     && kinds.indexOf(COMMENTARY_KIND.SHORT_RUNNING) < kinds.indexOf(COMMENTARY_KIND.OVER_END), kinds);
+
+  /** @type {any[]} */
+  const so = [{ ...inningsStart({ battingTeam: "1XI", bowlingTeam: "Westville", overs: 1, superOver: 1, clientTs: T }), id: "s:0" }];
+  ok("STOP_OUTSIDE_INNINGS: drinks in a super over", lawsRefusal(new MatchFold(so, { startsAt: RAIN_STARTS_AT }).view(), drinks({})) === REFUSAL.STOP_OUTSIDE_INNINGS);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
