@@ -48,8 +48,9 @@ export function sheetRoutes({ pool, secret }) {
     // Match Centre's Captain tab) on this answer and nothing else:
     // sheet_captaincy_mine() answers for the caller as himself (a live,
     // school-verified self link; never a pad's credential or a support hour)
-    // whether he is that match's captain of the day — the sheet's mark, else
-    // the season's captain on the sheet, else its vice-captain — and as what.
+    // whether that match's captain's view is his — the marked boy alone where
+    // his end's sheet holds a mark, else the season's captain or
+    // vice-captain of his side (138's gate) — and as what.
     // It says nothing about any other boy, and nothing to a parent, a coach or
     // a team-mate: null, the same as "not you".
     captaincy: async (req, res) => {

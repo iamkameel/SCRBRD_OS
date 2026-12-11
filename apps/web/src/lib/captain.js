@@ -73,9 +73,10 @@ export function captaincyOf(honours, me, season) {
  * Is he the captain of THIS match (SEASON_ROLLOVER §6.3, SR-6; db/194)? The
  * fixture's Captain section (C2) and the Match Centre's Captain tab (C3–C5)
  * are drawn for the captain of the day, and the server alone says who that is:
- * GET /api/matches/:id/captaincy answers for him as himself — the sheet's
- * mark for that end, else the season's captain on the sheet, else its
- * vice-captain — and nothing about anybody else. A mark on one fixture opens
+ * GET /api/matches/:id/captaincy answers for him as himself — the marked
+ * boy alone where his end's sheet holds a mark, else 138's season gate (the
+ * captain or vice-captain of his side this season) — and nothing about
+ * anybody else. A mark on one fixture opens
  * that fixture and no other, and not the season: the Home card (C1) stays the
  * honour's (captaincyOf above).
  *

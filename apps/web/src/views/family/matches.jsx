@@ -209,8 +209,8 @@ function Umpires({ match, role }) {
  */
 export function FixtureDetail({ match, child, role, self = false, onBack, backLabel = pageName("fixtures") }) {
   // SCRBRD-138: a captain's section, only for the pupil himself and only while
-  // he is this fixture's captain of the day (db/194: the sheet's mark, else
-  // the season's captain on the sheet, else its vice-captain). Everyone else
+  // the view of this fixture is his (db/194: the marked boy alone where the
+  // sheet holds a mark, else the season's captain or vice-captain). Everyone else
   // sees the fixture exactly as it was.
   const { cap } = useFixtureCaptaincy(self ? child : null, match);
   const maps = match.venue ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(match.venue)}` : null;

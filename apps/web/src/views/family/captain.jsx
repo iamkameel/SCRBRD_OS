@@ -44,9 +44,9 @@ export function useCaptaincy(me, role, season) {
 /**
  * Is he the captain of THIS match (db/194; SEASON_ROLLOVER §6.3)? The
  * fixture's Captain section and the Match Centre's Captain tab ask this, and
- * not the season's honour: the server names the captain of the day (the
- * sheet's mark, else the season's captain on the sheet, else its
- * vice-captain) for the boy himself and nobody else. `me` null (a parent, a
+ * not the phone's reading of the honour: the server answers for the boy
+ * himself and nobody else — the marked boy alone where the sheet holds a
+ * mark, else the season's captain or vice-captain of his side. `me` null (a parent, a
  * coach, the demonstration) never asks.
  * @param {{id: string, school: string | null, team: string | null} | null} me
  * @param {any} match
