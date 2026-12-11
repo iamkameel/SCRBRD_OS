@@ -88,15 +88,20 @@ export function SetupSteps({ at, onGo }) {
  */
 export function WhatToRecord({ value, onChange }) {
   const word = { full: "Full", standard: "Standard", quick: "Basic Scoring" }[value] ?? "Not declared";
+  // The picker is in the page only while the row is open: a folded <details> still keeps its children's boxes laid
+  // out, where at 320 they sat over the step's button below.
+  const [open, setOpen] = useState(false);
   return (
-    <details data-testid="setup-what-to-record" style={{ ...S.card(), padding: `0 ${T.space.lg}` }}>
+    <details data-testid="setup-what-to-record" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} style={{ ...S.card(), padding: `0 ${T.space.lg}` }}>
       <summary style={{ display: "flex", alignItems: "center", minHeight: "48px", cursor: "pointer", fontFamily: T.type.body, fontSize: "16px", color: T.content.primary }}>
         <span style={{ flex: 1 }}>What to record</span>
         <span style={{ ...S.body(), marginRight: T.space.xs }}>{word}</span>
       </summary>
-      <div style={{ paddingBottom: T.space.lg }}>
-        <CaptureProfilePicker value={value} onChange={onChange} label="What to record"/>
-      </div>
+      {open && (
+        <div style={{ paddingBottom: T.space.lg }}>
+          <CaptureProfilePicker value={value} onChange={onChange} label="What to record"/>
+        </div>
+      )}
     </details>
   );
 }
