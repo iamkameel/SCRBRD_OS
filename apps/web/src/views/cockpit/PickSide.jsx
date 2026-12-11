@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { T, inkOn } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { readLive } from "../../lib/live.js";
@@ -57,15 +58,17 @@ import { AWAY_AVAILABILITY_WORDS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balance, bal
  * away coach nothing is read and one line says availability shows for the
  * home side only for now; his reserves are under "Availability not shown".
  *
- * A dialog: Escape closes it, focus moves in and Tab stays inside, and focus
- * returns to the button that opened it. Nothing animates: a dragged row takes
- * its new place as the pointer passes, with no transition.
+ * A dialog, drawn on the page's body: Escape closes it, focus moves in and Tab
+ * stays inside, and focus returns to the button that opened it. Nothing
+ * animates: a dragged row takes its new place as the pointer passes, with no
+ * transition.
  *
  * @param {{match: any, gate: {end: "home" | "away", school: string, teamCode: string | null, panels: {status: boolean, side: boolean, load?: boolean}}, onClose: () => void, onSaved?: () => void}} p
  */
 export function PickSide({ match, gate, onClose, onSaved }) {
   const panel = useRef(/** @type {HTMLDivElement | null} */ (null));
   const rows = useRef(/** @type {Map<string, HTMLLIElement>} */ (new Map()));
+  const body = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [read, setRead] = useState(/** @type {{players: any[] | null, squad: any[] | null, readiness: any[] | null, workload: any[] | null} | null} */ (null));
   // The load read, asked again on "Try again" (slice 19); the rest of the sheet stands meanwhile.
   const [loadAgain, setLoadAgain] = useState(0);
@@ -176,6 +179,10 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     },
     onPointerMove: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
       if (drag?.id !== id) return;
+      // Near the list's top or foot the list scrolls a step, so a boy can be carried past the fold.
+      const box = body.current?.getBoundingClientRect();
+      if (box && e.clientY < box.top + 56) body.current?.scrollBy(0, -24);
+      else if (box && e.clientY > box.bottom - 56) body.current?.scrollBy(0, 24);
       const to = placeAt(id, e.clientY);
       if (to !== drag.to) setDrag({ id, to });
     },
@@ -223,7 +230,9 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   const rowStyle = (/** @type {boolean} */ on, /** @type {boolean} */ bad) => ({ border: `1px solid ${bad ? T.semantic.criticalText : on ? T.line.strong : T.line.normal}`,
     borderRadius: T.radius.lg, background: on ? T.surface.raised : "transparent", padding: T.space.md, display: "grid", gap: T.space.sm });
 
-  return (
+  // Drawn on the page's body, so no panel it is opened from (the Match
+  // Details inspector, the Coach tab) can clip it or sit above it.
+  return createPortal(
     <div data-testid="pick-side-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={{ position: "fixed", inset: 0, background: T.glass.scrim, zIndex: 1000, display: "flex", justifyContent: "flex-end" }}>
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="pick-side-title" tabIndex={-1} data-testid="pick-side"
@@ -243,7 +252,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
           </div>
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", padding: T.space.lg, display: "grid", alignContent: "start", gap: T.space.lg }}>
+        <div ref={body} style={{ flex: 1, overflowY: "auto", padding: T.space.lg, display: "grid", alignContent: "start", gap: T.space.lg }}>
           {read == null && <p data-testid="pick-side-loading" style={quiet()}>Reading the team…</p>}
           {read != null && read.players == null && <p data-testid="pick-side-unread" style={quiet()}>The team could not be read just now. Nothing has been changed.</p>}
           {ready && boys.length === 0 && <p style={quiet()}>There is nobody on this team's list to pick from.</p>}
@@ -420,7 +429,8 @@ export function PickSide({ match, gate, onClose, onSaved }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
