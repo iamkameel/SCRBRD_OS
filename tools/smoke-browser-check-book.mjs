@@ -386,7 +386,8 @@ try {
   await B.ctx.setOffline(true);
   ok("B, with no signal, taps Drinks", await drinksTap(B));
   ok("...his card opens: Take these to the umpires", await waitCard(B, 8000) && /Take these to the umpires/.test(await card(B)), await card(B));
-  ok("...and his drinks waits on his phone", await until(B.page, async () => /Check book saved on this phone · 1 to send/.test(await line(B)), 8000), await line(B));
+  // His drinks, and the bowler he named for over 4 before it, wait on his phone.
+  ok("...and his drinks waits on his phone", await until(B.page, async () => /Check book saved on this phone · \d+ to send/.test(await line(B)), 8000), await line(B));
   await tid(B.page, "confer-later").first().click({ timeout: 2000 }).catch(() => {});
   await B.ctx.setOffline(false);
   await B.page.evaluate(() => window.dispatchEvent(new Event("online")));
