@@ -26,7 +26,7 @@
  *   node tools/demo/scorebook/demo.mjs --off              take the grants back
  *
  * Then: sign in as scorer@example.invalid → Matches → "Hilton 1st XI v
- * Ferndale High (demo)" → Import from a scorebook → add page-1.png and
+ * Ferndale High (demo)" → Import a scorebook → add page-1.png and
  * page-2.png → Next: the card → Read the pages (Innings 1, Hilton batted).
  * To read the demo pages with the real provider instead, start the API with
  * ANTHROPIC_API_KEY set and SCOREBOOK_READER_REPLAY unset (invented pages

@@ -1024,7 +1024,7 @@ export function ScorebookPanel({ match, onOpen }) {
       {offer && (
         <div>
           <p style={S.meta}>Type the innings from the paper scorebook, beside photos of its pages. A second person then checks it.</p>
-          <button type="button" data-testid="sb-start" disabled={busy} onClick={start} style={{ ...S.primary, marginTop: T.space.sm }}>Import from a scorebook</button>
+          <button type="button" data-testid="sb-start" disabled={busy} onClick={start} style={{ ...S.primary, marginTop: T.space.sm }}>Import a scorebook</button>
         </div>
       )}
       {err && <p role="alert" data-testid="sb-start-error" style={S.alert}>{err}</p>}

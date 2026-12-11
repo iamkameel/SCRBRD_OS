@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The scorebook importer's three screens, in a real browser (SCRBRD-120,
- * phase 1: Match Centre → a played fixture → "Import from a scorebook"),
+ * phase 1: Match Centre → a played fixture → "Import a scorebook"),
  * against a real API and Postgres. tools/smoke-scorebook.mjs walks the API;
  * this walks the pages a scorer and a director of sport use.
  *
@@ -273,7 +273,7 @@ try {
   ok("the scorer signs in", await signIn(p, "scorer@example.invalid"));
   ok("Matches → the played fixture's panel", await toFixture(p, M));
   await tid(p, "sb-start").waitFor({ timeout: 6000 }).catch(() => {});
-  ok("the fixture offers 'Import from a scorebook'", (await tid(p, "sb-start").count()) === 1 && (await tid(p, "scorebook-panel").count()) === 1);
+  ok("the fixture offers 'Import a scorebook'", (await tid(p, "sb-start").count()) === 1 && (await tid(p, "scorebook-panel").count()) === 1);
   await tap(p, "sb-start");
   await tid(p, "sb-upload").waitFor({ timeout: 6000 }).catch(() => {});
   const I = (await dbq(`select id, state from scorebook_import where match_id = $1`, [M]))[0];
@@ -601,7 +601,7 @@ try {
   const rd = await open();
   const rp = rd.page;
   ok("the scorer signs in", await signIn(rp, "scorer@example.invalid"));
-  ok("Matches → the fifth fixture → Import from a scorebook", await toFixture(rp, MR) && (await (async () => {
+  ok("Matches → the fifth fixture → Import a scorebook", await toFixture(rp, MR) && (await (async () => {
     await tid(rp, "sb-start").waitFor({ timeout: 6000 }).catch(() => {}); await tap(rp, "sb-start");
     await tid(rp, "sb-upload").waitFor({ timeout: 6000 }).catch(() => {}); return true; })()));
   const demo = (/** @type {string} */ f) => fileURLToPath(new URL(`./demo/scorebook/${f}`, import.meta.url));

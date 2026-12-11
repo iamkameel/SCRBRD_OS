@@ -234,6 +234,47 @@ const SCORER_NAME = `case when u.id is null then null
                                     else broadcast_name(btrim(u.name), 'initials') end
                         else u.name end`;
 
+/**
+ * AN APPOINTED SCORER'S NAME (match_official, duty 'scorer'). A scorer can be a
+ * pupil, and fixture.read on a shared fixture reaches the other school, the
+ * public and every family. Kameel, 10 Dec 2026: "Own staff, full names".
+ *
+ *   - the scorer reading his own appointment: his own name;
+ *   - his own side's staff: his full name, a pupil's included. That is a
+ *     reader who may, over THIS fixture: read accounts at the scorer's school
+ *     (user.read: the director, the office, the principal, the DSO; for a
+ *     typed name with no account, at the fixture's school); pick its side
+ *     (team.select on its team: the coach, the team manager); or appoint its
+ *     officials (officiating.assign: the competition admin who appoints them,
+ *     and the school's own appointers);
+ *   - everyone else (the other school, a spectator, a parent, a pupil): no
+ *     name, and no account or register id that would lead to one.
+ * Umpires, third umpires and referees are adults doing a public job and keep
+ * their names, as before.
+ *
+ * Over `o` (match_official) and `ou` (app_user, left-joined on o.person_id).
+ * The user.read arm needs his account's school, so an account this reader
+ * cannot see gives that arm nothing; the side's and the appointer's arms ask of
+ * the fixture, and need no account at all.
+ */
+const OFFICIAL_OWN_STAFF = `(
+    ((o.person_id is null or ou.id is not null)
+      and app_can('user.read', case when o.person_id is null then o.school_id else ou.school_id end, null::text,
+                  o.person_id, '00000000-0000-0000-0000-000000000000'::uuid))
+    or app_can('team.select', o.school_id, (select mt.team_code from match mt where mt.id = o.match_id), null::uuid, o.match_id)
+    or app_can('officiating.assign', o.school_id, null::text, null::uuid, o.match_id))`;
+const OFFICIAL_NAME = `case when o.duty <> 'scorer' then o.person_name
+                          when o.person_id is not null and o.person_id = app_user_id() then o.person_name
+                          when ${OFFICIAL_OWN_STAFF} then o.person_name
+                          else null end`;
+/**
+ * The scorer's account id, and his place on the officials register, go where his name may. official_register
+ * names everybody on it to anyone signed in, so an official_id would be a way round the name.
+ * @param {string} col  o.person_id or o.official_id
+ */
+const OFFICIAL_ID = (col) => `case when o.duty <> 'scorer' or (o.person_id is not null and o.person_id = app_user_id())
+                                     or ${OFFICIAL_OWN_STAFF} then ${col} end`;
+
 // The dismissals that are not the bowler's, as a SQL list, from the one set
 // the reducer reads — so a query cannot restate the law differently.
 const NOT_THE_BOWLERS = [...NON_DELIVERY].map((d) => `'${d}'`).join(", ");
@@ -1611,16 +1652,21 @@ export const READ_QUERIES = {
   // behind role_assignment's own policy. `suspended` is duty_suspended(),
   // which answers only for a duty the reader could see anyway; WHY is the
   // office's record and is read from duty_suspensions below, not here.
+  // An appointed scorer's name, account id and register id are masked by OFFICIAL_NAME and OFFICIAL_ID (above): a scorer
+  // may be a pupil, and this read reaches the other school and spectators. A duty whose name this reader may not
+  // read comes back with no name (null), never a stand-in.
   officials: {
-    text: `select id, match_id, duty, person_name, person_id, official_id, panel, appointed_at,
-                  assignment_id is not null as linked,
-                  duty_suspended(id)          as suspended,
-                  duty_signin_closed(id)      as signin_closed
-             from match_official
-            where not withdrawn
-              and ($1::uuid is null or match_id = $1)
-              and ${OFFICIALS_ON("match_id")}
-            order by duty, person_name`,
+    text: `select o.id, o.match_id, o.duty, ${OFFICIAL_NAME} as person_name, ${OFFICIAL_ID("o.person_id")} as person_id,
+                  ${OFFICIAL_ID("o.official_id")} as official_id, o.panel, o.appointed_at,
+                  o.assignment_id is not null as linked,
+                  duty_suspended(o.id)          as suspended,
+                  duty_signin_closed(o.id)      as signin_closed
+             from match_official o
+             left join app_user ou on ou.id = o.person_id
+            where not o.withdrawn
+              and ($1::uuid is null or o.match_id = $1)
+              and ${OFFICIALS_ON("o.match_id")}
+            order by o.duty, o.person_name`,
     params: q => [q?.matchId || null],
   },
 
@@ -1724,14 +1770,16 @@ export const READ_QUERIES = {
    * already say to a reader who may read the session (session_read, db/02).
    */
   match_duties: {
+    // The appointed scorer's name by OFFICIAL_NAME (own staff, full names; Kameel, 10 Dec).
     text: `select o.duty                              as duty,
-                  o.person_name                        as who,
+                  coalesce(${OFFICIAL_NAME}, '')       as who,
                   'named'                              as state,
                   coalesce(o.panel, '')                as detail,
                   o.appointed_at                       as at,
                   duty_status(o.id)                    as status,
                   null::text                           as held
              from match_official o
+             left join app_user ou on ou.id = o.person_id
             where o.match_id = $1 and not o.withdrawn
               and ${OFFICIALS_ON("o.match_id")}
             union all

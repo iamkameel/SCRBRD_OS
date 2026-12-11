@@ -68,6 +68,13 @@ const RESOURCE = {
   // lifecycle D5). The demonstration has none disabled: the same rows.
   accounts:     { table: null,          r: "user.read",            c: "user.invite",           u: "user.role.assign",      d: "user.role.assign" },
   weather:      { table: null,          r: "fixture.read",         c: null,                    u: null,                    d: null },
+  // The Matches inspector's three per-fixture reads (Stitch slice 25), from the
+  // demo fixtures' own fields, so the demonstration says what the details panel
+  // drew from them before: the bus, the strip, the scorer. Each row carries its
+  // fixture's id, and is scoped through that fixture (anchorsOf below).
+  pitch_report: { table: null,          r: "fixture.read",         c: null,                    u: null,                    d: null },
+  trips:        { table: null,          r: "transport.read",       c: null,                    u: null,                    d: null },
+  match_duties: { table: null,          r: "fixture.read",         c: null,                    u: null,                    d: null },
 };
 
 const ACTION = { r: "r", read: "r", c: "c", create: "c", u: "u", update: "u", d: "d", delete: "d" };
@@ -271,7 +278,38 @@ const SOURCE = {
   notifications: () => NOTIFICATIONS,
   users: () => USERS_INITIAL,
   accounts: () => USERS_INITIAL,
+  pitch_report: () => demoPitchReports(),
+  trips: () => demoTrips(),
+  match_duties: () => demoDuties(),
 };
+
+// ── The demo fixtures' per-fixture rows, in the adapted shape lib/live.js gives the live reads ──
+/** The strip a demo fixture is played on: its ground's first pitch. @param {any} m */
+const demoPitchOf = (m) => (m.groundId ? GROUNDS.find((g) => g.id === m.groundId)?.pitches?.[0] ?? null : null);
+const demoName = (/** @type {string | undefined} */ id) => (id ? STAFF.find((x) => x.id === id)?.name ?? null : null);
+function demoPitchReports() {
+  return MATCHES.filter((m) => demoPitchOf(m)).map((m) => {
+    const p = demoPitchOf(m);
+    return { matchId: m.id, surface: p.surface ?? null, grass: p.grass ?? null, bounce: p.bounce ?? null, pace: null,
+             favours: null, coversOn: null, outfield: null, notes: p.condition ?? null, reportedAt: null, live: false };
+  });
+}
+function demoTrips() {
+  return MATCHES.filter((m) => m.transport?.bus).map((m) => ({
+    id: `trip-${m.id}`, matchId: m.id, reg: m.transport.vehicle ?? null, vehicleDescription: null, capacity: m.transport.seats ?? null,
+    driverName: demoName(m.transport.driverId), pickup: null, state: "scheduled",
+    departAt: m.transport.depart ? `${m.date}T${m.transport.depart}:00+02:00` : null,
+    returnAt: m.transport.return ? `${m.date}T${m.transport.return}:00+02:00` : null, live: false }));
+}
+function demoDuties() {
+  const row = (/** @type {any} */ m, /** @type {string} */ duty, /** @type {string | null} */ who, /** @type {string} */ state) =>
+    ({ matchId: m.id, duty, who, state, status: null, held: null, detail: null, at: null, live: false });
+  return MATCHES.flatMap((m) => [
+    ...(m.scorerId ? [row(m, "scorer", demoName(m.scorerId), "named")] : []),
+    ...(m.transport?.bus ? [row(m, "transport", demoName(m.transport.driverId), "arranged")] : []),
+    ...(demoPitchOf(m) ? [row(m, "ground", null, "recorded")] : []),
+  ]);
+}
 
 /**
  * How a mock row's scope anchors resolve. The real tables carry these as
@@ -309,6 +347,13 @@ function anchorsOf(resource, row) {
       // their child plays. Spectators already see the full fixture list, so
       // this discloses nothing new.
       return { school: row.school ?? DEMO_SCHOOL, team: token, fixture: row.id ?? null, person: ANY_SCOPE };
+    }
+    // A fixture's own rows (the inspector's demo reads): scoped exactly as their fixture is.
+    case "pitch_report":
+    case "trips":
+    case "match_duties": {
+      const m = MATCHES.find((x) => x.id === row.matchId);
+      return m ? anchorsOf("matches", m) : { school: DEMO_SCHOOL, team: null, fixture: row.matchId ?? null };
     }
     // School-level resources: a ground, a competition, a notice belongs to the
     // institution, not to a team, so a team-scoped assignment still reaches

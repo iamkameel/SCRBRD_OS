@@ -1751,11 +1751,14 @@ export function useLive(resource, role, nonce = 0, params = null) {
   // same keys does not refetch, and a changed value does.
   const query = readQuery(params);
   const [state, setState] = useState(() =>
-    demo
+    !resource ? { rows: [], live: false, loading: false, error: null, status: null }
+    : demo
       ? { rows: scoped(resource, role), live: false, loading: false, error: null, status: null }
       : { rows: [], live: false, loading: true, error: null, status: null });
 
   useEffect(() => {
+    // No resource: a read the caller does not need now (the scorer's desk's officials for anyone else), never asked.
+    if (!resource) { setState({ rows: [], live: false, loading: false, error: null, status: null }); return; }
     if (!signedIn()) {
       setState({ rows: scoped(resource, role), live: false, loading: false, error: null, status: null });
       return;

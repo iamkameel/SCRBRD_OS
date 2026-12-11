@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NAV_META, ROLES, ROLE_FAMILIES, canonicalRole } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
+import { useDock, useMenuItems } from "../lib/homeNav.js";
 import { useNotifications } from "../lib/notifications.js";
 import { Icon } from "../ui/icons.jsx";
 
@@ -38,6 +39,12 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
   const [searchOpen, setSearchOpen] = useState(false);
   const searchBtn = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const staff = !persona;
+  // What the phone's dock leaves out (lib/dock.js dockLeftOut) is listed under the person's name on a phone, so
+  // nothing the old bar's More drawer offered is lost: the Rulebook of a reader with no Matches (EXPERIENCE_PASS §1.5
+  // #34), SuperAdmin's Team and Logistics, a staff parent's Family and Logistics. At 1366 the rail lists them all.
+  const { label: menuLabel } = useMenuItems(role, active);
+  const { leftOut } = useDock(role, active);
+  const extra = wide ? [] : leftOut.map((k) => ({ key: k, word: menuLabel(k) ?? NAV_META[k]?.label ?? k, icon: NAV_META[k]?.icon ?? "circle" }));
   // The bell opens the notices: the family's own Notices, which stays on her bar too (EP §1.7), or the one notices
   // screen everybody else has. Named by the screen it opens.
   const bellTo = persona === "family" ? "notices" : "notifications";
@@ -118,7 +125,7 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
 
         {/* 4. The person: Settings and the way out, in a short sheet. The rail holds both at 1366. */}
         {!wide && (
-          <AccountMenu name={name} demo={demo} role={role} active={active} onNav={onNav} onSignOut={onSignOut} onRoleChange={onRoleChange}/>
+          <AccountMenu name={name} demo={demo} role={role} active={active} onNav={onNav} onSignOut={onSignOut} onRoleChange={onRoleChange} extra={extra}/>
         )}
 
         {/* The demonstration's role list, on a laptop. Never in a real session. */}
@@ -212,7 +219,7 @@ const headStyle = () => ({
 });
 
 /** The person's name (or initials), and its short sheet: Settings, Sign out; the demonstration's roles under them. */
-function AccountMenu({ name, demo, role, active, onNav, onSignOut, onRoleChange }) {
+function AccountMenu({ name, demo, role, active, onNav, onSignOut, onRoleChange, extra = [] }) {
   const [open, setOpen] = useState(false);
   const btn = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const menu = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -225,7 +232,7 @@ function AccountMenu({ name, demo, role, active, onNav, onSignOut, onRoleChange 
       <button type="button" ref={btn} onClick={() => setOpen(!open)} className="pressBtn os-state os-hdr-account" data-testid="header-account"
         data-short={short ? "true" : "false"} aria-haspopup="menu" aria-expanded={open}
         // The name begins with what is shown (WCAG 2.5.3): the initials, where they stand for the name.
-        aria-label={`${short && initialsOf(name) ? `${initialsOf(name)}, ` : ""}${name}: Settings, Sign out`}
+        aria-label={`${short && initialsOf(name) ? `${initialsOf(name)}, ` : ""}${name}: Settings, ${extra.map((e) => `${e.word}, `).join("")}Sign out`}
         style={{ display: "flex", alignItems: "center", gap: "4px", minHeight: "44px", minWidth: "44px", maxWidth: "100%", padding: "0 10px", flexShrink: 1,
           borderRadius: T.radius.pill, cursor: "pointer", color: T.content.primary,
           background: open || active === "settings" ? T.surface.interactive : "transparent", border: `1px solid ${open || active === "settings" ? T.line.strong : "transparent"}`,
@@ -240,6 +247,12 @@ function AccountMenu({ name, demo, role, active, onNav, onSignOut, onRoleChange 
             aria-current={active === "settings" ? "page" : undefined} style={itemStyle(active === "settings")}>
             <span aria-hidden="true" style={{ display: "flex", color: T.content.secondary }}><Icon name="settings"/></span>Settings
           </button>
+          {extra.map((e) => (
+            <button key={e.key} type="button" role="menuitem" tabIndex={-1} onClick={() => go(() => onNav(e.key))} className="pressBtn os-state" data-testid={`nav-${e.key}`}
+              aria-current={active === e.key ? "page" : undefined} style={itemStyle(active === e.key)}>
+              <span aria-hidden="true" style={{ display: "flex", color: T.content.secondary }}><Icon name={e.icon}/></span>{e.word}
+            </button>
+          ))}
           {onSignOut && (
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => go(onSignOut)} className="pressBtn os-state" data-testid="header-signout" style={itemStyle()}>
               <span aria-hidden="true" style={{ display: "flex", color: T.content.secondary }}><Icon name="log-out"/></span>Sign out

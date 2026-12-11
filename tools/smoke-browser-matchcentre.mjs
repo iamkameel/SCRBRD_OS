@@ -54,6 +54,11 @@
  *      whose Board says them); the stamp "Ball log #N · replay verified",
  *      N the log's head; live and after full time, at 390 and 1366, in both
  *      themes, on the 12px and 44px floors and never wider than the screen.
+ *  17. Stitch slice 27 (tools/walk-scorer-desk.mjs): the scorer's desk's filters and blocks.
+ *  16. Stitch slice 25 (tools/walk-matches-inspector.mjs): Matches as a list,
+ *      the fixture tapped opened beside it from 881 wide and under it on a
+ *      phone, its blocks by reach for a director, a coach, a spectator and a
+ *      parent; S25_SHOTS=<dir> saves them at 1366 and 390 in both themes.
  *
  * MC_SHOTS=<dir> also saves every tab at 390 and 1366 wide, in Daylight and
  * Floodlit, into <dir>; MC_SPECTATOR_SHOTS=<dir> saves item 15's views.
@@ -83,6 +88,8 @@ import { nameFor } from "../services/api/public/redact.mjs";
 import { pickTab } from "./walk-tabs.mjs";
 import { refusedChecks, rowLinks, sheetChecks } from "./walk-passport.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { inspectorWalk } from "./walk-matches-inspector.mjs";
+import { scorerDeskWalk } from "./walk-scorer-desk.mjs";
 
 const WEB_PORT = port(5361);
 const API_PORT = port(8961);
@@ -229,6 +236,11 @@ try {
   ok("no onward links either — there is nothing to be onward from yet", await tid(pre.page, "mc-onward").count() === 0);
   ok("no console errors (before the toss)", pre.errors.length === 0, pre.errors.join(" | "));
   await pre.ctx.close();
+
+  // Stitch slice 25: Matches as a list, the fixture tapped opened beside it (tools/walk-matches-inspector.mjs).
+  await inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S25_SHOTS || null, coachShots: process.env.S26_SHOTS || null });
+  // Stitch slice 27: the scorer's desk on the same list (tools/walk-scorer-desk.mjs).
+  await scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, DESK, shots: process.env.S27_SHOTS || null });
 
   if (SHOTS) {
     // Taken here, before any live or rain-delay fixture exists, so "nothing
@@ -1818,10 +1830,14 @@ try {
     await pickTab(P6, "scorecard");
     await tid(P6, "mc-innings-0").click({ timeout: 4000 }).catch(() => {});
     await P6.waitForTimeout(300);
-    const heads = await P6.evaluate(() => [...document.querySelectorAll('[data-testid="mc-head"]')].map((h) => ({
-      role: h.getAttribute("role"), cells: [...h.children].map((c) => c.getAttribute("role")), bg: getComputedStyle(h).backgroundColor })));
-    ok("the batting and the bowling each have a header row: role=row, six role=columnheader cells", heads.length === 2
-       && heads.every((h) => h.role === "row" && h.cells.length === 6 && h.cells.every((c) => c === "columnheader")), JSON.stringify(heads));
+    const headsOf = () => P6.evaluate(() => [...document.querySelectorAll('[data-testid="mc-head"]')].map((h) => ({
+      role: h.getAttribute("role"), cells: [...h.children].map((c) => c.getAttribute("role")), bg: getComputedStyle(h).backgroundColor,
+      names: [...h.children].slice(1).map((c) => c.getAttribute("aria-label")) })));
+    const heads = await headsOf();
+    // Slice 24b: under 600 the batting keeps R and B beside the name, the bowling O, R and W; the rest open in the row.
+    ok("the batting and the bowling each have a header row: role=row, role=columnheader cells, folded on a phone (Batting R B; Bowling O R W)", heads.length === 2
+       && heads.every((h) => h.role === "row" && h.cells.every((c) => c === "columnheader"))
+       && heads[0].names.join() === "Runs,Balls faced" && heads[1].names.join() === "Overs,Runs conceded,Wickets", JSON.stringify(heads));
     ok("...each opaque, so no row shows through it", heads.every((h) => h.bg !== "rgba(0, 0, 0, 0)"), JSON.stringify(heads));
     // Scroll the batting table's head out of view, its rows still on screen.
     const into = (/** @type {number} */ by) => P6.evaluate(async (by) => {
@@ -1876,6 +1892,11 @@ try {
     ok("scrolled to its last column, the batting's cue goes (the bowling's stays)", await tid(P6, "mc-scroll-cue").count() === cues - 1, `${cues} → ${await tid(P6, "mc-scroll-cue").count()}`);
     await P6.setViewportSize(DESK);
     await P6.waitForTimeout(400);
+    const deskHeads = await headsOf();
+    ok("at 1366 each header row has its six cells, every short head with its full name", deskHeads.length === 2
+       && deskHeads.every((h) => h.role === "row" && h.cells.length === 6 && h.cells.every((c) => c === "columnheader"))
+       && deskHeads[0].names.join() === "Runs,Balls faced,Fours,Sixes,Strike rate" && deskHeads[1].names.join() === "Overs,Maidens,Runs conceded,Wickets,Economy rate",
+       JSON.stringify(deskHeads));
     const deskHeld = (await into(120)).stuck;
     ok("on a desktop the header is not held and there is no cue", deskHeld == null && await tid(P6, "mc-scroll-cue").count() === 0, deskHeld);
     ok("no console errors (sticky header)", s6.errors.length === 0, s6.errors.join(" | "));

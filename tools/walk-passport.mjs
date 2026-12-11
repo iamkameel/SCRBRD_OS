@@ -2,7 +2,7 @@
  * The passport sheet over the scorecard (CRI-3.2), for the browser walks.
  *
  * `rowLinks` reads which scorecard rows offer a passport: a bowler's link is
- * on his row; a batter's is inside his row once opened, so each batter's row
+ * on his row (inside it once opened, on a phone); a batter's is inside his row once opened, so each batter's row
  * is opened in turn (one is open at a time) and its link counted.
  *
  * `sheetChecks` opens the sheet from a link and holds it to the rules: his
@@ -13,13 +13,24 @@
 
 /**
  * Which rows offer a passport, by the name on the row: { bat: [...], bowl: [...] }.
- * Leaves every batter's row closed.
+ * Leaves every row closed.
  * @param {import("playwright-core").Page} page
  */
 export async function rowLinks(page) {
-  const bowl = await page.$$eval('[data-testid="mc-bowl-row"]', (els) => els
-    .filter((e) => e.querySelector('[data-testid="mc-passport-open"]'))
-    .map((e) => (e.querySelector('[role="rowheader"]')?.textContent ?? "").replace(/Passport ›/, "").trim()));
+  // On a phone (slice 24b) a bowler's row opens from his name, and his link is inside it: each is opened in turn.
+  /** @type {string[]} */
+  const bowl = [];
+  const bowlRows = page.locator('[data-testid="mc-bowl-row"]');
+  for (let i = 0; i < await bowlRows.count(); i++) {
+    const row = bowlRows.nth(i);
+    const open = row.locator('[data-testid="mc-bowl-open"]');
+    const folds = await open.count() > 0;
+    if (folds) { await open.click({ timeout: 4000 }); await page.waitForTimeout(150); }
+    if (await row.locator('[data-testid="mc-passport-open"]').count()) {
+      bowl.push(((await row.locator('[role="rowheader"]').first().textContent()) ?? "").replace(/Passport ›/, "").trim());
+    }
+    if (folds && (await open.getAttribute("aria-expanded")) === "true") { await open.click({ timeout: 4000 }); await page.waitForTimeout(100); }
+  }
   const rows = page.locator('[data-testid="mc-bat-row"]');
   const bat = [];
   for (let i = 0; i < await rows.count(); i++) {

@@ -159,6 +159,10 @@ const SUITES = [
   ["post-match-report", "apps/web/test/post-match-report.test.mjs"],
   // SCRBRD-114 phase 3a: the league table's words and choices (lib/standings.js).
   ["standings", "apps/web/test/standings.test.mjs"],
+  // Wide tables on a phone (redesign slice 24b): what stays in the row, what opens under it.
+  ["wide-table", "apps/web/test/wide-table.test.mjs"],
+  // The week agenda (redesign slice 24a): a week on SA days, its headings, the empty week, a parent's children apart.
+  ["agenda", "apps/web/test/agenda.test.mjs"],
   // SCRBRD-114 phase 3b, the screens: the pad's Super over offer and the
   // engine's words for why not, the pair's two innings_starts, the board's
   // block, the eligibility words, the commentary's words.
@@ -180,6 +184,9 @@ const SUITES = [
   // card and the match's header ask the one function (statusSentence).
   ["status-sentence",   "apps/web/test/status-sentence.test.mjs"],
   ["match-card",        "apps/web/test/match-card.test.mjs"],
+  // Stitch slice 25: the Matches inspector's blocks by reach, its one filled button, and what each block says.
+  ["match-inspector",   "apps/web/test/match-inspector.test.mjs"],
+  ["scorer-desk",       "apps/web/test/scorer-desk.test.mjs"],
   // CRI-1.3: on a phone Summary, Scorecard and Commentary, the rest under More;
   // one address per tab, signed in and public, read back both ways.
   ["match-tabs",        "apps/web/test/match-tabs.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -476,6 +483,7 @@ const SUITES = [
   // entry for it; modules; the bar drawn; the 12px and 44px floors.
   ["homes", "apps/web/test/homes.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["shell-homes", "apps/web/test/shell-homes.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["dock", "apps/web/test/dock.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 12b: Back, named for where the person came from. The shell's trail (push, pop, the cut), the
   // name each Back shows, a direct link naming the fixed parent, the Match Centre's address round trip, no child's
   // name kept; the pad's key and its result screen's "Back to …".

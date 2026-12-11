@@ -1,29 +1,32 @@
 import { useEffect, useRef, useState } from "react";
-import { D, T, textOn } from "../design/tokens.js";
+import { D, T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import { humanDate } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
 import { canScore, holdsCapability } from "../rbac/index.js";
 import { couldAskProMode, profile, schoolsWhere } from "../lib/session.js";
 import { ENTERABLE, mayEnterScoring } from "../lib/enterScoring.js";
+import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from "../lib/scorerDesk.js";
+import { appointmentOf } from "../lib/scorerHome.js";
 import { Btn, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScore, openWords, resultSaidOf } from "../lib/matchCard.js";
 import { useLiveFolds } from "../lib/liveFolds.js";
-import { WeatherChip } from "./shared.jsx";
 import { MatchView } from "./matchcentre/MatchView.jsx";
+import { Inspector } from "./matchcentre/inspector/Inspector.jsx";
 import { SideName } from "./matchcentre/bits.jsx";
 import { sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
 import { PostMatchReport } from "./postmatch.jsx";
 import { OppositionDossier } from "./dossier.jsx";
-import { DutyRoster } from "./duties.jsx";
 import { QuarantinePanel } from "./quarantine.jsx";
 import { DrsPanel } from "./drs.jsx";
-import { isOff, useFeatures } from "../lib/features.js";
+import { useFeatures } from "../lib/features.js";
 import { PublishPanel } from "./publication.jsx";
 import { ReportIncident } from "./discipline.jsx";
 import { AddFixtureModal, ProModeControl, RescheduleFixture } from "./fixtures.jsx";
-import { useRows, useWeather } from "../lib/live.js";
+import { useDutyCoverage, useRows, useWeather } from "../lib/live.js";
+import { cockpitGate, isWithin, withSwitches } from "../lib/cockpit.js";
+import { inCoachFilter } from "../lib/matchInspector.js";
 import { readState } from "../lib/readState.js";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
@@ -32,7 +35,6 @@ import { cardOf } from "../lib/matchCards.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { ScorebookImportView, ScorebookPanel } from "./scorebook.jsx";
 import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
-import { PickSideEntry } from "./cockpit/PickSide.jsx";
 import { APP_MATCHES, appPath, parseAppPath } from "../lib/matchTabs.js";
 import { navigate, usePath } from "../lib/route.js";
 import { cameInto, backTo, openedInside, useCameFrom } from "../lib/backStack.js";
@@ -59,7 +61,6 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // season; it is made only of a read that answered. Retry bumps the nonce this
   // read already carries, so it asks the same question again.
   const matchesSaid = readState(matchesRead, { what: "the fixtures" });
-  const STAFF = useRows("staff", role);
   const WEATHER = useWeather(role);
   const [filter, setFilter] = useState("all");
   useEffect(() => {
@@ -88,6 +89,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // changes, and lets go the moment the person scrolls, touches or presses a key. Instant, never smooth: a
   // correction that animates is a second movement, and that keeps prefers-reduced-motion honoured without asking.
   const wantDetails = useRef(false);
+  // A phone's tap on a row (slice 25): the inspector's heading takes focus once it is brought into view.
+  const wantFocus = useRef(false);
   // A coach's signal card (S8, GA-I27 §5.2) opens this fixture's duties: the
   // list with its details panel, as the Readiness screen's row does.
   const openDuties = (m) => { setOpenM(null); setCoachOn(null); setFilter("all"); setTeamFilter(null); wantDetails.current = true; setSelMatch(m); };
@@ -96,6 +99,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     wantDetails.current = false;
     const bring = () => document.querySelector('[data-testid="match-details"]')?.scrollIntoView({ block: "start", behavior: "instant" });
     bring();
+    if (wantFocus.current) { wantFocus.current = false; /** @type {HTMLElement | null} */ (document.getElementById("match-details-title"))?.focus({ preventScroll: true }); }
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(bring) : null;
     watch?.observe(document.querySelector(".os-page") ?? document.body);
     const stop = () => {
@@ -173,10 +177,9 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // open a panel that says "not you", "not yet" or "not this opponent", the
   // same way canScore() offers a scorer button the database may still refuse.
   const [dossierM, setDossierM] = useState(null);
-  // Opposition intelligence switched off is hidden: no dossier button, rather
-  // than a dossier that opens onto "switched off" (Kameel, 13 Nov 2026).
+  // The switches: Opposition intelligence switched off is hidden (Kameel, 13 Nov 2026), now by the inspector's
+  // gate (withSwitches), so its "other side" block is not drawn; the coach's filters read the same gate.
   const { features } = useFeatures();
-  const dossierOn = !isOff(features, "opposition");
   // A side's own results, opened from a fixture's "Onward" links
   // (SCRBRD-100 item 4) — the Match Centre list, already filtered to
   // "complete" and to that side. Cleared by picking any other status pill.
@@ -185,7 +188,39 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // rest in the read's order (latest first): a phone opened on match day finds
   // the live card at the top, not under every fixture of the next fortnight.
   const rank = (m) => (m.status === "live" ? 0 : m.status === "upcoming" ? 1 : 2);
-  const filtered = MATCHES.filter(m=>filter==="all"||m.status===filter)
+  // Slice 27, the scorer's desk (lib/scorerDesk.js): a scorer's bundle filters by Assigned, Live, Set-up and To
+  // verify; everyone else keeps All, Live, Upcoming, Complete. "To verify" asks each live fixture's fold, so the
+  // folds are of every live fixture on the read, not only the ones the filter shows (a filter cannot need itself).
+  const desk = isDeskReader((cap) => holdsCapability(role, cap));
+  // Asked only for the desk: nobody else's list reads who is officiating (lib/live.js useLive, a null resource).
+  const officialsRead = useLive(desk ? "officials" : null, role, matchesNonce);
+  const me = profile();
+  const liveIds = signedIn() ? MATCHES.filter((m) => m.status === "live").map((m) => m.id) : [];
+  const liveFolds = useLiveFolds(liveIds, matchesNonce);
+  const foldOf = (m) => (liveFolds[m.id]?.innings?.length ? liveFolds[m.id] : null);
+  const deskSays = (m) => ({
+    // The demonstration has no session: the demo scorer's fixtures are his side's, and none is an appointment.
+    appointed: signedIn() && !!appointmentOf(m, { assignments: me?.assignments ?? [], officials: officialsRead.rows, userId: me?.user?.id ?? null }),
+    scores: signedIn() ? mayEnterScoring(me?.assignments, m) : canScore(role) && ENTERABLE.includes(m.status),
+    decided: decidedOn(m, foldOf(m)),
+  });
+  // Slice 26: the coach's two filters, by the cockpit's gate over each fixture (lib/matchInspector.js inCoachFilter).
+  // Offered to a reader whose assignments cover a side of any fixture on the list; "Selection due" reads whether a
+  // sheet is on record from the same match_duties read the readiness chips make, for the fixtures that could be due.
+  const nowMs = Date.now();
+  const gateOf = (m) => (signedIn() ? withSwitches(cockpitGate(profile()?.assignments, m), features) : null);
+  const coachReader = signedIn() && MATCHES.some((m) => gateOf(m));
+  const mayBeDue = coachReader ? MATCHES.filter((m) => gateOf(m)?.panels?.select && isWithin(m, nowMs, 7)).map((m) => m.id) : [];
+  const { coverage: sheetCover } = useDutyCoverage(mayBeDue, role, matchesNonce);
+  const sheetOnRecord = (m) => { const c = sheetCover.get(m.id); return !c || c.error ? null : c.rows.some((r) => r.duty === "squad"); };
+  // The strip: the scorer's desk's five for a scorer's bundle; everyone else the list's four, and a coach's two after.
+  const FILTERS = desk ? DESK_FILTERS
+    : ["all", "live", "upcoming", "complete", ...(coachReader ? ["selection", "review"] : [])].map((key) => ({ key, label: FILTER_WORDS[key] ?? key }));
+  const inFilter = (m) => (desk ? inDeskFilter(filter, m, deskSays(m))
+    : filter === "all" ? true
+    : filter === "selection" || filter === "review" ? inCoachFilter(filter, m, { gate: gateOf(m), sheetOnRecord: sheetOnRecord(m), now: nowMs })
+    : m.status === filter);
+  const filtered = MATCHES.filter(inFilter)
     .filter(m=>!teamFilter || sidesOf(m).home.full===teamFilter || sidesOf(m).away.full===teamFilter)
     .map((m, i) => ({ m, i }))
     .sort((a, b) => rank(a.m) - rank(b.m)
@@ -213,8 +248,6 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // A live row's two scores and its sentence (slice 1): the match's own log, folded, the same GET
   // /api/matches/:id/events read and deriveMatch() fold Today's "Now" makes for the same reader (DashboardView
   // useLiveScore). Asked once per live fixture on the list, and again when the list is read again.
-  const liveIds = signedIn() ? filtered.filter((m) => m.status === "live").map((m) => m.id) : [];
-  const liveFolds = useLiveFolds(liveIds, matchesNonce);
   // Opens a fixture's own Match Centre — the "next fixture" links (item 4)
   // and, from the list itself, the ordinary "Open match" button.
   const openFixture = (m) => { setSelMatch(null); openHere(m); };
@@ -261,13 +294,13 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
           </>
         }/>
       <div style={{display:"flex",gap:"6px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
-        {["all","live","upcoming","complete"].map(f=>(
-          <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} className="pressBtn" style={{minHeight:"44px",
+        {FILTERS.map(({key:f,label})=>(
+          <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} aria-pressed={filter===f&&!teamFilter} className="pressBtn" style={{minHeight:"44px",
             padding:"5px 14px",borderRadius:D.pill,border:`1px solid ${filter===f&&!teamFilter?D.indigo+"55":D.border}`,
             background:filter===f&&!teamFilter?D.indigo+"18":"transparent",cursor:"pointer",
             fontFamily:D.body,fontSize:"12px",fontWeight:filter===f?600:400,
-            color:filter===f?D.textPrimary:D.textMuted,textTransform:"capitalize",
-          }}>{f}</button>
+            color:filter===f?D.textPrimary:D.textMuted,
+          }}>{label}</button>
         ))}
         {/* SCRBRD-100 item 4: "the team's results", opened from a fixture's
             onward links. There is no dedicated team-results screen — this is
@@ -320,7 +353,12 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
                     <MatchCard size="row" match={m} innings={said?.innings ?? null} resultSaid={said?.text ?? null} scores={scores}
                       fold={fold}
                       testid={`match-card-${m.id}`} statusTestid={`mc-card-status-${m.id}`} last={n===filtered.length-1}
-                      onOpen={()=>setSelMatch(isSel?null:m)} openLabel={`Match details: ${sides.home.full} v ${sides.away.full}, ${humanDate(m.date)}`}
+                      onOpen={()=>{
+                        // Slice 25: at the shell's one-column width the inspector is drawn under the whole list, so a
+                        // tap brings it into view (the held scroll below) and moves focus to its heading.
+                        if (!isSel && typeof window !== "undefined" && window.matchMedia?.("(max-width: 880px)").matches) { wantDetails.current = true; wantFocus.current = true; }
+                        setSelMatch(isSel?null:m);
+                      }} openLabel={`Match details: ${sides.home.full} v ${sides.away.full}, ${humanDate(m.date)}`}
                       expanded={isSel} controls={isSel?"match-details":undefined}
                       action={scoring ?? open} also={scoring ? open : null}/>
                   </div>
@@ -333,82 +371,47 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
               filter with nothing to show — it points at what the list's own
               read already has: the next fixtures and the last results. */}
           {filtered.length===0&&(["ok","empty"].includes(matchesSaid.state)
-            ? <NoMatchesPanel matches={MATCHES} filter={filter} teamFilter={teamFilter} onOpen={openFixture}/>
+            ? (desk && emptyWords(filter)
+              ? <Card data-testid="mc-desk-empty"><p style={{...T.role.body,color:T.content.secondary,margin:0}}>{emptyWords(filter)}</p></Card>
+              : <NoMatchesPanel matches={MATCHES} filter={filter} teamFilter={teamFilter} onOpen={openFixture}/>)
             : <Card data-testid="mc-read-state-card"><ReadState read={matchesSaid} icon="trophy" testId="mc-read-state" onRetry={()=>setMatchesNonce(n=>n+1)}/></Card>)}
         </div>
 
-        {/* Match detail with full weather */}
+        {/* Slice 25 (STITCH_FULL_MAP §4): the tapped fixture's inspector, beside the list from the shell's
+            two-column width and under it below that, as the details panel was. Its blocks, by reach, are
+            lib/matchInspector.js; the fixture's tools that were already here follow them, unchanged. */}
         {selMatch&&(()=>{
-          const w = WEATHER[selMatch.id];
-          const scorer = selMatch.scorerId ? STAFF.find(s=>s.id===selMatch.scorerId) : null;
-          const driver = selMatch.transport?.driverId ? STAFF.find(s=>s.id===selMatch.transport.driverId) : null;
-          const ground = selMatch.groundId ? GROUNDS.find(g=>g.id===selMatch.groundId) : null;
-          const pitch  = ground?.pitches?.[0];
+          // The row as the list has it now: a fixture just postponed or decided is the one the inspector says.
+          const fresh = MATCHES.find(m=>m.id===selMatch.id) ?? selMatch;
+          const fold = liveFolds[fresh.id]?.innings?.length ? liveFolds[fresh.id] : null;
+          const close = () => { const id = selMatch.id; setSelMatch(null);
+            // Focus goes back to the card that opened it, not to the top of the page.
+            requestAnimationFrame(()=>document.querySelector(`[data-testid="match-card-${id}"] .os-card-action`)?.focus()); };
           return (
-            <Card id="match-details" data-testid="match-details" data-match={selMatch.id} sx={{padding:"16px",position:"sticky",top:"16px",maxHeight:"calc(100vh - 100px)",overflowY:"auto"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"12px"}}>
-                <div style={{fontFamily:D.head,fontSize:"13px",fontWeight:700,color:D.textPrimary}}>Match Details</div>
-                {/* 44 square, named for what it does: it was a 13×19 "✕" (interface review, 11 Nov 2026). */}
-                <button type="button" onClick={()=>{const id=selMatch.id;setSelMatch(null);
-                  // Focus goes back to the card that opened it, not to the top of the page.
-                  requestAnimationFrame(()=>document.querySelector(`[data-testid="match-card-${id}"] .os-card-action`)?.focus());}} aria-label="Close match details" data-testid="match-details-close" className="pressBtn"
-                  style={{minWidth:"44px",minHeight:"44px",margin:"-10px -10px -10px 0",display:"inline-flex",alignItems:"center",justifyContent:"center",
-                    background:"none",border:"none",borderRadius:T.radius.md,cursor:"pointer",color:D.textMuted,fontSize:"16px"}}>
-                  <span aria-hidden="true">✕</span>
-                </button>
-              </div>
-              {w&&<div style={{marginBottom:"12px"}}><WeatherChip w={w} status={selMatch.status}/></div>}
-              {/* Where and when, and what the row no longer carries (slice 1: the row says the match; its
-                  details say the rest): the competition, the ground, the bus, the report and the dossier. */}
-              {(()=>{ const comp = COMPETITIONS.find(c=>c.id===selMatch.competition);
-                return (
-                  <div data-testid="match-details-where" style={{display:"grid",gap:T.space.xs,marginBottom:"12px"}}>
-                    {comp&&<span style={{...T.role.body,color:T.content.secondary}}>{comp.name}</span>}
-                    {selMatch.venue&&<span style={{...T.role.body,color:T.content.secondary}}><Icon name="map-pin"/> {selMatch.venue}</span>}
-                    {selMatch.transport?.bus&&<span style={{...T.role.body,color:T.content.secondary}}><Icon name="bus"/> Bus {selMatch.transport.depart}</span>}
-                    {(selMatch.status==="complete"||(selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")))&&(
-                      <div style={{display:"flex",gap:T.space.sm,flexWrap:"wrap",marginTop:T.space.xs}}>
-                        {/* SCRBRD-082. Only once the match is complete: a report on a match still being played would be
-                            reporting on the wrong thing, not merely early. */}
-                        {selMatch.status==="complete"&&<Btn variant="ghost" onClick={()=>setReportM(selMatch)} data-testid={`report-open-${selMatch.id}`}>Post-match report</Btn>}
-                        {selMatch.status==="upcoming"&&dossierOn&&holdsCapability(role,"opposition.read")&&<Btn variant="ghost" onClick={()=>setDossierM(selMatch)} data-testid={`dossier-open-${selMatch.id}`}>Dossier</Btn>}
-                      </div>
-                    )}
-                  </div>
-                ); })()}
+            <Inspector match={fresh} role={role} competitions={COMPETITIONS} weather={WEATHER[selMatch.id] ?? null} nonce={matchesNonce}
+              scores={scoresHere(fresh)} decided={decidedOn(fresh, fold)}
+              onOpen={()=>openFixture(fresh)} onScore={()=>onOpenScorer&&onOpenScorer(fresh)} onArrange={()=>setScheduleOpen(true)}
+              onClose={close} onReport={()=>setReportM(fresh)} onDossier={()=>setDossierM(fresh)}>
+              {/* The report and the dossier moved into the inspector's blocks (slice 26: ReportBlock, OtherSideBlock). */}
               {/* Rescheduling and calling off — fixture.update, at the HOST's
                   own school. amendSchools is a courtesy filter, not the gate:
                   match_update() in db/09 refuses an away school's attempt
                   regardless, and would refuse this one too if the courtesy
-                  check above were ever wrong. */}
+                  check above were ever wrong. The row as the list has it now:
+                  a fixture just postponed offers its new-date path (db/133). */}
               {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===selMatch.schoolId)&&(
-                // The row as the list has it now: a fixture just postponed
-                // offers its new-date path, not the one it had (db/133).
-                (()=>{ const fresh = MATCHES.find(m=>m.id===selMatch.id) ?? selMatch;
-                  return <RescheduleFixture key={`${fresh.id}-${fresh.status}`} match={fresh} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>; })()
+                <RescheduleFixture key={`${fresh.id}-${fresh.status}`} match={fresh} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>
               )}
               {/* Pro mode (db/170): the side's coach or the office asks, before the
                   toss, for the shot and the field on every ball. couldAskProMode()
                   is a courtesy; match_capture_request() decides. */}
               {selMatch.live&&selMatch.status==="upcoming"&&selMatch.mySide!=="away"&&couldAskProMode(selMatch.schoolId,selMatch.homeTeam)&&(
-                (()=>{ const fresh = MATCHES.find(m=>m.id===selMatch.id) ?? selMatch;
-                  return <ProModeControl key={`${fresh.id}-${fresh.captureProfile ?? "none"}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>; })()
+                <ProModeControl key={`${fresh.id}-${fresh.captureProfile ?? "none"}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>
               )}
-              {/* Naming the side, for the one assignment that holds team.select
-                  for a side of this fixture, while it is still to be played.
-                  Whether he may is decided again by the squad route and the
-                  two triggers on match_squad; see cockpit/PickSide.jsx. */}
-              <ErrorBoundary name="pick the side"><PickSideEntry match={selMatch}/></ErrorBoundary>
-              {/* SCRBRD-037. The live answer to the question the blocks below
-                  gesture at. Those read demo constants — STAFF, GROUNDS,
-                  selMatch.transport — which are null for every real fixture,
-                  the same shape of problem the scorecard button had. This
-                  reads match_duties through the choke point and says "nothing
-                  on record" where nothing is, rather than falling silent. */}
+              {/* Picking the side moved into the inspector's Selection block (slice 26, SelectionBlock.jsx). */}
               {/* Each of these side panels has its own error boundary, so one
                   that fails to draw is a card in its place and the rest of
                   the details stay. */}
-              <ErrorBoundary name="duties"><DutyRoster matchId={selMatch.id} role={role}/></ErrorBoundary>
               {/* SCRBRD-083: a side on the public pages, for broadcast.publish
                   holders. fixture_publish() (db/47) is the gate. */}
               <ErrorBoundary name="publication"><PublishPanel matchId={selMatch.id} role={role} schools={{ home: selMatch.schoolId, away: selMatch.awaySchoolId }}/></ErrorBoundary>
@@ -425,45 +428,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
                   only when the API lists the fixture's imports (module on,
                   this person's to see); see views/scorebook.jsx. */}
               <ErrorBoundary name="scorebook"><ScorebookPanel match={selMatch} onOpen={(id)=>setSbOpen({ id, match: selMatch })}/></ErrorBoundary>
-              {ground&&pitch&&(
-                <div style={{marginBottom:"12px",background:D.surf2,borderRadius:D.md,padding:"10px 12px",border:`1px solid ${D.teal}22`}}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.teal,letterSpacing:"0.08em",marginBottom:"7px"}}>PITCH REPORT</div>
-                  {[["Ground",ground.shortName],["Strip",`No. ${pitch.num}`],["Surface",pitch.surface],["Condition",pitch.condition],["Bounce",pitch.bounce],["Seam Move",pitch.seamMovement||"—"],["Orientation",ground.orientation]].map(([l,v])=>(
-                    <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"4px 0",borderBottom:`1px solid ${D.border}`}}>
-                      <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{l}</span>
-                      <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textPrimary,fontWeight:500}}>{v}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {scorer&&(
-                <div style={{marginBottom:"10px",padding:"9px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.orange}22`,display:"flex",alignItems:"center",gap:"9px"}}>
-                  <span style={{fontSize:"16px",color:D.orange}}><Icon name="scorebook"/></span>
-                  <div>
-                    <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.orange,letterSpacing:"0.06em"}}>SCORER</div>
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary}}>{scorer.name}</div>
-                    <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{scorer.scoringSystem}</div>
-                  </div>
-                </div>
-              )}
-              {driver&&selMatch.transport?.bus&&(
-                <div style={{marginBottom:"10px",padding:"9px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.lime}22`}}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:textOn(D.lime),letterSpacing:"0.06em",marginBottom:"5px"}}>TRANSPORT</div>
-                  <div style={{display:"flex",justifyContent:"space-between",marginBottom:"4px"}}>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Driver</span>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary}}>{driver.name}</span>
-                  </div>
-                  <div style={{display:"flex",justifyContent:"space-between",marginBottom:"4px"}}>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Vehicle</span>
-                    <span style={{fontFamily:D.mono,fontSize:"12px",color:textOn(D.lime)}}>{selMatch.transport.vehicle}</span>
-                  </div>
-                  <div style={{display:"flex",justifyContent:"space-between"}}>
-                    <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Departs / Returns</span>
-                    <span style={{fontFamily:D.mono,fontSize:"12px",color:D.amber}}>{selMatch.transport.depart} / {selMatch.transport.return}</span>
-                  </div>
-                </div>
-              )}
-            </Card>
+            </Inspector>
           );
         })()}
       </div>
@@ -476,12 +441,17 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
  * recent results" (SCRBRD-100 item 1) — using `matches`, the same rows the
  * list already read; never a second fetch, and never a blank panel.
  */
+/** The filter pills' words (slice 26 adds the coach's two). */
+const FILTER_WORDS = { all: "All", live: "Live", upcoming: "Upcoming", complete: "Complete", selection: "Selection due", review: "To review" };
+
 function NoMatchesPanel({ matches, filter, teamFilter, onOpen }) {
   const { upcoming, recent } = upcomingAndRecent(matches, { limit: 3 });
   const heading = teamFilter ? `No results yet for ${teamFilter}.`
     : filter==="live" ? "Nothing live right now."
     : filter==="upcoming" ? "No upcoming fixtures scheduled."
     : filter==="complete" ? "No results yet."
+    : filter==="selection" ? "No side is due to be picked this week."
+    : filter==="review" ? "No match of yours to review from the last two weeks."
     : "No fixtures yet.";
   const Row = ({ m }) => {
     const sides = sidesOf(m);

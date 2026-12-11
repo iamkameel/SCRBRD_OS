@@ -650,6 +650,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // tools/a11y-narrow.mjs's lists (nothing sideways, clipped or overlapped; 12px; 44px; contrast), the live fixture's
   // tabs, and Tab from the top of each Home. The mock-driven screens are smoke-a11y's.
   "browser-narrow",
+  // The week agenda (redesign slice 24a): the coach's Calendar at 390 opens on today as the agenda, at 1366 the month
+  // grid with a Week / Month switch; a parent of two at 390, each child under his own heading; both themes.
+  "browser-agenda",
   // The live scorer scores the side the coach named: a fixture with a named
   // side opens the pad with exactly those eleven in that batting order and
   // says so; the twelfth and a withdrawn boy are not offered; a fixture with

@@ -136,7 +136,6 @@ const PIN = new Map([
   ["Waiting for your school office", { in: ["auth/LoginPage.jsx"] }],
   ["Log in", { in: ["home/sections/Header.jsx"] }],
   ["Match Centre", { in: ["design/roles.js"] }],              // the nav label for "matches"
-  ["More", { in: ["shell/MobileNav.jsx"] }],
   // The match card's action (redesign slice 1), named for the other side: "Open v Westville Boys' High 1XI".
   ["Open v", { in: ["lib/matchCard.js"], part: "`Open v \\$\\{" }],
   ["Scorecard", { in: ["views/matchcentre/MatchView.jsx"] }], // a tab of the fixture's own screen
@@ -253,7 +252,7 @@ const PIN = new Map([
   ["Book a trip", { in: ["views/transportbook.jsx"] }],
   ["Book this trip", { in: ["views/transportbook.jsx"] }],
   ["Yes, book it", { in: ["views/transportbook.jsx"] }],
-  ["Match Details", { in: ["views/MatchCentreView.jsx"] }],
+  ["Match Details", { in: ["views/matchcentre/inspector/Inspector.jsx"] }],
   ["Public page", { in: ["views/publication.jsx"] }],
 ]);
 
