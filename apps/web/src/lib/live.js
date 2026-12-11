@@ -65,6 +65,9 @@ function asMatch(r) {
     // decides the Edition of the Laws the match is scored under (SCRBRD-113).
     startsAt: r.starts_at ?? null,
     status: MATCH_STATUS[r.status] ?? "upcoming",
+    // SCORER_MISSING D5 (db/195): an hour after the start with no ball and no
+    // pen held, the match card says "No live score for this match", never why.
+    noLiveScore: r.no_live_score === true,
     // 'abandoned' is read as "complete" above, so a fixture called off before it
     // was played cannot be told from one that was: the match-day queue's O5
     // (called off with work still on record) asks, and only for this.

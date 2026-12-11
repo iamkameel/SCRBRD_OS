@@ -2,6 +2,7 @@ import { useState } from "react";
 import { D, themed } from "../design/tokens.js";
 import { useLive } from "../lib/live.js";
 import { Card, EmptyState } from "../ui/primitives.jsx";
+import { ScorersLine, useScorers } from "../ui/scorersLine.jsx";
 
 /**
  * The match-day duty roster. SCRBRD-037.
@@ -74,6 +75,9 @@ const STATUS_TONE = themed(() => ({
 function DutyRoster({ matchId, role }) {
   const [nonce, setNonce] = useState(0);
   const { rows, loading, error } = useLive("match_duties", role, nonce, { matchId });
+  // SCORER_MISSING D2 (§3, place 2): the "Scorers" line under the scoring slot, derived by the server for the
+  // fixture's staff and its umpire; nobody else gets one, and a demonstration has none.
+  const scorers = useScorers(matchId, !!matchId);
   if (loading || error) return <EmptyState loading={loading} error={error} what="the duties" onRetry={() => setNonce((n) => n + 1)}/>;
   const byDuty = new Map();
   // A live row is this fixture's by the read's own matchId; a demonstration row names its fixture, and the demo's
@@ -118,6 +122,9 @@ function DutyRoster({ matchId, role }) {
                     </div>
                   ))}
                 </div>}
+            {slot.key === "scoring" && scorers?.line && (
+              <div style={{ flex: "1 0 100%" }}><ScorersLine line={scorers.line} testid="duty-scorers-line"/></div>
+            )}
           </div>
         );
       })}

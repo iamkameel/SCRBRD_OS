@@ -1,6 +1,7 @@
 # When a scorer is missing on match day
 
-**Status:** design for Kameel's review. Written 11 Dec 2026 (Opus) at Kameel's ask of the same day. Nothing here is built. Every point marked *Recommendation* is one until Kameel answers §6.
+**Status:** decided. Written 11 Dec 2026 (Opus) at Kameel's ask of the same day; built in the same PR (#479): db/195, the API, the pad and the screens (§8).
+**Decided (Kameel, 11 Dec 2026, 13:15 SAST, from the board):** "Accept all eight as recommended". Each of §6's eight questions is decided as recommended, word for word (D1 to D8 in §6), and every point marked *Recommendation* in this document stands as decided.
 **Kameel's words (11 Dec 2026):** "whether or not there is an away team scorer - all data scored will be relevant for both the home and away teams. there might be for some reason that only one scorer will be available on a match day. we need to also state in the pre-match if one scorer is not available and that should not block the match from starting. Both scorers not available should have it's no set of questions and scenarios posed."
 **Builds on:** `docs/design/SECOND_SCORER.md` (the check book, db/183; Kameel's answers of 2–3 Dec), `docs/design/OFFICIAL_RESULT.md` (D5, D6; "Decided 2 Dec 2026", db/182), `docs/design/SCRBRD-120_scorebook_importer.md` (§2.6, §4), `docs/design/SCRBRD-136-137_away_visibility.md` (AV-D1, AV-D4), db/34 (duty authority), `packages/policy/src/roles.mjs` (scorer, official, coach) and `packages/policy/test/separation.test.mjs`.
 **Names:** none. "The home scorer", "the away scorer", "the home coach".
@@ -122,16 +123,26 @@ Before the away scorer opens his book, SCRBRD cannot know he is there: his autho
 
 ---
 
-## 6 · Questions for Kameel
+## 6 · Questions for Kameel, and his decisions
+
+Kameel, 11 Dec 2026, 13:15 SAST, from the board: "Accept all eight as recommended". Each decision is the recommendation, word for word.
 
 1. **May the away scorer hold the pen when no home-side scorer is there?** *Recommended: yes, when no home pen is held at the scheduled start, with no home approval; the home coach and director are told; he keeps the pen for the match, and a home scorer arriving keeps the check book.* It widens who writes another school's log, which AV-D4 kept closed, so it is asked. Without it, an away-only match goes to the coach or to paper.
+   **Decided (D1):** yes, when no home pen is held at the scheduled start, with no home approval; the home coach and director are told; he keeps the pen for the match, and a home scorer arriving keeps the check book.
 2. **Is the pre-match "one scorer" statement derived from what is on record, or declared by someone?** *Recommended: derived.* No tap, no migration, never stale.
+   **Decided (D2):** derived.
 3. **May a second scorer join late?** *Recommended: yes, from the start of the next over; the comparison starts there and the record says "Two books from over 14".*
+   **Decided (D3):** yes, from the start of the next over; the comparison starts there and the record says "Two books from over 14".
 4. **When the coach scores, may he also finish the match?** *Recommended: yes.* The finish only ends scoring; the umpire's confirmation and the director's acknowledgement, neither of whom may be a hand on the log, are the independent checks. Requiring a second coach would leave a lower side's match unfinishable. The umpire does not score (as built).
+   **Decided (D4):** yes.
 5. **What do the public and families read when nobody scores live?** *Recommended: "No live score for this match", from an hour after the start; then the imported result as "Provisional", then official.*
+   **Decided (D5):** "No live score for this match", from an hour after the start; then the imported result as "Provisional", then official.
 6. **Is "result only" acceptable for a match nobody scored, knowing the boys' bowling that day is then missing from their workload?** *Recommended: no new path; import the book, and at the least the bowling analysis; totals only as a last resort.*
+   **Decided (D6):** no new path; import the book, and at the least the bowling analysis; totals only as a last resort.
 7. **Should the scorebook importer be switched on for every pilot school now?** It is off by default per school; without it, the paper fallback has no way back into SCRBRD. *Recommended: yes, the by-hand importer, before the next fixture; the photo reader stays off until the information officer signs.*
+   **Decided (D7):** yes, the by-hand importer, before the next fixture; the photo reader stays off until the information officer signs.
 8. **Who imports when only the away side kept the paper book?** *Recommended: the home school, as built; the home coach photographs the book at the ground before the away side leaves.* The away school importing into another school's match would send photos of children's names across schools.
+   **Decided (D8):** the home school, as built; the home coach photographs the book at the ground before the away side leaves.
 
 ---
 

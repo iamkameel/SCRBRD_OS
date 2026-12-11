@@ -54,7 +54,12 @@ import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
-import { CheckBookSync, checkLine, differences, triggerBetween } from "../lib/checkBook.js";
+import { CheckBookSync, checkLine, differences, lateStart, rememberJoin, triggerBetween } from "../lib/checkBook.js";
+import { padScorersWords } from "../lib/scorers.js";
+import { readScorers } from "../ui/scorersLine.jsx";
+
+/** How often a late check book asks whether the over in play has ended (SCORER_MISSING D3). */
+const JOIN_POLL_MS = 8000;
 import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
 import { CheckBookLine, ConferCard } from "./checkBook.jsx";
 import { TossSheet } from "./toss.jsx";
@@ -963,6 +968,17 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     }catch(e){setConferError(e?.message??"not_recorded");}
     finally{setConferBusy(null);}
   };
+  // SCORER_MISSING D3: the over a late check book waits to join from, while an over is in play.
+  const[joinWait,setJoinWait]=useState(null);
+  // SCORER_MISSING D2: the "Scorers" line, above the toss on the pen's pad (§3, place 1). Never blocks.
+  const[scorersLine,setScorersLine]=useState(null);
+  useEffect(()=>{
+    if(!fixtureLive||checkBook||!matchId||!signedIn())return;
+    let gone=false;
+    readScorers(matchId).then((r)=>{if(!gone)setScorersLine(r?.line??null);});
+    return()=>{gone=true;};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[matchId,modal==="toss"]);
   // The other-phone screen's way in (C2): may this scorer keep the check book?
   const[checkMay,setCheckMay]=useState(null);
   const[keepError,setKeepError]=useState(null);
@@ -1046,6 +1062,38 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         // log and the end of the opening waits on the network.
         // A check book never takes the server's log: it is a book of its
         // own from ball one (SECOND_SCORER §3.1), so it is compared, not copied.
+        // SCORER_MISSING D3: a check book opened after the first ball takes
+        // the score so far from the log (which its keeper reads, AV-D1) and
+        // scores on from the start of the next over, never mid-over: while an
+        // over is in play he waits for it to end. Those events are the log's
+        // own and are never sent; his book is compared from there.
+        if (fixtureLive && checkBook && id) {
+          let srv = await liveLog(resume.cfg), at = srv?.length ? lateStart(srv, deriveInnings, scoringCtxRef.current) : null;
+          for (;;) {
+            if (!at?.waiting) break;
+            setJoinWait(at.over);
+            await new Promise((r) => setTimeout(r, JOIN_POLL_MS));
+            if (cancelled) return;
+            srv = await liveLog(resume.cfg) ?? srv;
+            at = lateStart(srv, deriveInnings, scoringCtxRef.current);
+          }
+          if (cancelled) return;
+          setJoinWait(null);
+          if (at && srv?.length) {
+            for (const e of srv) if (e?.id) serverKnownRef.current.add(e.id);
+            rememberJoin(id, at.fromSeq);
+            if (syncRef.current && "fromSeq" in syncRef.current) syncRef.current.fromSeq = at.fromSeq;
+            const log = padLogFrom(srv);
+            eventsRef.current = log;
+            setEvents(log);
+            setCurIn(resumeAt(log, scoringCtxRef.current));
+            setSaveState({ kind: await storageKind(), restored: false, savedAt: null });
+            setScreen("match");
+            hydratedRef.current = true;
+            hydration.current.done();
+            return;
+          }
+        }
         const [server, h] = fixtureLive && !checkBook ? await Promise.all([liveLog(resume.cfg), readHolder(id)]) : [null, null];
         if (cancelled) return;
         if (fixtureLive && !checkBook) { setHolder(h); setFreshOpen(true); }
@@ -2554,7 +2602,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
 
     if(modal==="toss")return (
       <TossSheet
-        home={nameSide(match?.team1)} away={nameSide(match?.team2)}
+        home={nameSide(match?.team1)} away={nameSide(match?.team2)} scorers={padScorersWords(scorersLine)}
         onConfirm={answerToss}
         onClose={()=>setModal(null)}/>
     );
@@ -3062,6 +3110,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     </SideNameContext.Provider>);
   }
 
+  // SCORER_MISSING D3: a late check book waits for the over in play to end, then joins from the next.
+  if(joinWait&&screen!=="match")return (<><GS/><div role="status" data-testid="check-join-wait" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",textAlign:"center",background:T.surface.canvas,color:T.content.primary,...T.role.body}}>
+    {`Check book · joining from the start of over ${joinWait}. The over in play is the pen's; yours starts with the next.`}</div><ExitKey onExit={onExit} to={backTo}/></>);
   if(screen==="practice")return (<><GS/><PracticeSetup onStart={startPractice} onCancel={homeOnly?()=>onExit?.():()=>setScreen("setup")} pilot={pilotNow}/></>);
   // homeOnly: never the start screen (above); a match still opening, or on its way home.
   if(screen==="setup"&&homeOnly)return (<><GS/><div role="status" data-testid="pad-opening" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:T.surface.canvas,color:T.content.secondary,...T.role.body}}>Opening…</div><ExitKey onExit={onExit} to={backTo}/></>);

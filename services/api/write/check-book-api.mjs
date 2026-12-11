@@ -22,6 +22,7 @@
  *   GET  /api/matches/:id/check-book/sides             both elevens (Q2), logged
  *   GET  /api/matches/:id/check-book/overs             each over: agree | differ, and the confer rows
  *   POST /api/matches/:id/check-book/settle            {innings, over, outcome, trigger}
+ *   GET  /api/matches/:id/scorers                      the "Scorers" line (SCORER_MISSING, db/195)
  *
  * The comparison folds each book with the same fold the server judges by
  * (second-account.mjs slotted(), over foldSteps()), so a void in either book
@@ -210,6 +211,58 @@ export function compareOvers({ mine, other, ctx = {} }) {
   return { overs, current, waiting: !!current && current.mineDone - current.otherDone > 1 };
 }
 
+/**
+ * SCORER_MISSING D3: the log's seq a late check book started from, or null
+ * for a book kept from ball one. Its pad stamps every event it sends with
+ * `fromSeq` (lib/checkBook.js); the first row that carries one says it.
+ * @param {any[]} held  check_book_rows(), in the order held
+ * @returns {number | null}
+ */
+export function joinedFrom(held) {
+  for (const h of held ?? []) {
+    const n = h?.body?.fromSeq;
+    if (Number.isInteger(n) && n >= 0) return n;
+  }
+  return null;
+}
+
+/**
+ * The overs before a late book's first are "one book", not compared and not
+ * "waiting for the other book": each over the log had completed when he
+ * joined is marked `one`, and `from` says where the books start
+ * ({innings, over}, 0-based), so the pads can say "Two books from over 14 ·
+ * 26 overs compared". A book from ball one is returned as it was, `from` null.
+ * @param {{overs: any[], current: any, waiting: boolean}} cmp  compareOvers()'s
+ * @param {any[]} base  the log's events the late book started from
+ * @param {any} ctx
+ */
+export function oneBookBefore(cmp, base, ctx) {
+  if (!base.length) return { ...cmp, from: null, compared: cmp.overs.length };
+  const B = oversOf(base, ctx);
+  const last = Math.max(...B.keys());
+  const done = B.get(last)?.done ?? 0;
+  const before = (/** @type {any} */ o) => o.innings < last || (o.innings === last && o.over < done);
+  const overs = cmp.overs.map((o) => (before(o) ? { innings: o.innings, over: o.over, label: o.label, state: "one" } : o));
+  return { ...cmp, overs, from: { innings: last, over: done }, compared: overs.filter((o) => o.state !== "one").length };
+}
+
+/**
+ * SCORER_MISSING §1.1: the pen's line once the check book has stopped, from
+ * the over after the last one it completed: its keeper closed it, or his pad
+ * has sent nothing for two overs of this innings. Null while it keeps up.
+ * @param {{current: any}} cmp  compareOvers()'s, from the pen's side
+ * @param {boolean} open  a check book is open
+ * @param {number} books  1 or 2
+ * @returns {{over: number} | null}  the 1-based over the pen scores alone from
+ */
+export function checkStopped(cmp, open, books) {
+  const c = cmp?.current;
+  if (books !== 2 || !c) return null;
+  if (!open) return { over: (c.otherDone ?? 0) + 1 };
+  if ((c.mineDone ?? 0) - (c.otherDone ?? 0) >= 2) return { over: (c.otherDone ?? 0) + 1 };
+  return null;
+}
+
 // ── Routes ─────────────────────────────────────────────────────────
 
 /** @param {RouteDeps} deps */
@@ -268,12 +321,28 @@ export function checkBookRoutes({ pool, secret }) {
       const { rows: held } = await client.query(`select * from check_book_rows($1)`, [id]);
       const ctx = await matchFoldContext(client, id);
       const pen = log.map(fromRow);
-      const check = held.map((/** @type {any} */ h) => fromRow({ ...heldColumns(id, h.body, { lenient: true }), idempotency_key: String(h.idempotency_key ?? h.body?.idempotencyKey ?? "").replace(/^check:/, "") }));
-      const cmp = compareOvers({ mine: party === "pen" ? pen : check, other: party === "pen" ? check : pen, ctx });
+      // SCORER_MISSING D3: a book kept from a later over starts from the log
+      // as it stood at the start of that over (`fromSeq`, the log's last
+      // seq the late pad took, on each of its events). Those events are the
+      // log's own; the book is the log's up to there and his from there.
+      const fromSeq = joinedFrom(held);
+      const base = fromSeq == null ? [] : log.filter((/** @type {any} */ r) => Number(r.seq) <= fromSeq).map(fromRow);
+      const check = [...base, ...held.map((/** @type {any} */ h) => fromRow({ ...heldColumns(id, h.body, { lenient: true }), idempotency_key: String(h.idempotency_key ?? h.body?.idempotencyKey ?? "").replace(/^check:/, "") }))];
+      const cmp = oneBookBefore(compareOvers({ mine: party === "pen" ? pen : check, other: party === "pen" ? check : pen, ctx }), base, ctx);
       const { rows: flags } = await client.query(`select * from check_book_flags($1)`, [id]);
       return { matchId: id, party, open: st[0]?.open === true, side: st[0]?.side ?? null, books: held.length ? 2 : 1, ...cmp,
         flags: flags.map((/** @type {any} */ f) => ({ innings: f.innings, over: f.over_no, outcome: f.outcome, trigger: f.trigger, by: f.party, at: f.at,
-          pen: f.pen_word ?? null, check: f.check_word ?? null })) };
+          pen: f.pen_word ?? null, check: f.check_word ?? null })),
+        stopped: party === "pen" ? checkStopped(cmp, st[0]?.open === true, held.length ? 2 : 1) : null };
+    }),
+    // GET /matches/:id/scorers → {line, books, mayTakePen, awayPenMine} (SCORER_MISSING D2, db/195
+    // match_scorers()): the derived "Scorers" line, to the fixture's staff and its umpire; 403 to anyone else.
+    scorers: handle(async (req, client) => {
+      const { rows } = await client.query(`select * from match_scorers($1)`, [req.params.id]);
+      if (!rows.length) throw err("not_permitted", 403);
+      const r = rows[0];
+      return { matchId: req.params.id, line: r.line ?? null, books: r.books ?? "one",
+        mayTakePen: r.may_take_pen === true, awayPenMine: r.away_pen_mine === true };
     }),
     // POST /matches/:id/check-book/settle {innings, over, outcome: settled|waived, trigger} → {ok, reason?}
     // The note is the database's words, from the outcome and the moment

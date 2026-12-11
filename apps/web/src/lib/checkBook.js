@@ -18,6 +18,7 @@ import { SyncEngine, indexedDbStorage } from "@scrbrd/sync";
 import { api, signedIn } from "./api.js";
 import { failureReason } from "./sync.js";
 import { deviceId } from "./device.js";
+import { booksLine } from "./scorers.js";
 
 const RETRY_MS = 4000;
 const online = () => (typeof navigator === "undefined" ? true : navigator.onLine !== false);
@@ -27,12 +28,15 @@ const STOPS = new Set(["not_permitted", "one_book_each", "check_book_closed", "c
 
 export class CheckBookSync {
   /**
-   * @param {{matchId: string, userId?: string, onStatus: (s: any) => void}} args
+   * @param {{matchId: string, userId?: string, onStatus: (s: any) => void, fromSeq?: number | null}} args
+   *   `fromSeq`: a book kept from a later over (SCORER_MISSING D3) — the log's last seq his pad took; sent on
+   *   every event so the server compares from there. Null for a book from ball one.
    */
-  constructor({ matchId, userId, onStatus }) {
+  constructor({ matchId, userId, onStatus, fromSeq = null }) {
     this.matchId = matchId;
     this.userId = userId;
     this.onStatus = onStatus;
+    this.fromSeq = Number.isInteger(fromSeq) ? fromSeq : joinedAt(matchId);
     /** @type {SyncEngine | null} */
     this.engine = null;
     this.stopped = false;
@@ -73,7 +77,8 @@ export class CheckBookSync {
   async send(id, batch) {
     if (!signedIn()) { this.reason = "not_signed_in"; throw new Error("not_signed_in"); }
     try {
-      const res = await api(`/api/matches/${id}/events`, { method: "POST", body: { events: batch } });
+      const events = this.fromSeq == null ? batch : batch.map((ev) => ({ ...ev, fromSeq: this.fromSeq }));
+      const res = await api(`/api/matches/${id}/events`, { method: "POST", body: { events } });
       this.reason = null;
       return res;
     } catch (e) {
@@ -108,6 +113,48 @@ export class CheckBookSync {
       window.removeEventListener("offline", this.onOffline);
     }
   }
+}
+
+// ── A book kept from a later over (SCORER_MISSING D3) ─────────────
+
+const JOIN_KEY = (/** @type {string} */ matchId) => `scrbrd.checkFrom.${matchId}`;
+
+/** Where this phone's late book started (the log's seq), kept beside its saved log. @param {string} matchId */
+export function joinedAt(matchId) {
+  try {
+    const v = typeof localStorage === "undefined" ? null : localStorage.getItem(JOIN_KEY(matchId));
+    const n = v == null ? NaN : Number(v);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  } catch { return null; }
+}
+
+/** @param {string} matchId @param {number} seq */
+export function rememberJoin(matchId, seq) {
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(JOIN_KEY(matchId), String(seq)); } catch { /* the server still has it on each event */ }
+}
+
+/**
+ * Where a second scorer who arrives after the first ball joins (D3): from the
+ * start of the next over, never mid-over. Given the log as the server has it
+ * (each event with its `seq` and `innings`), null when nothing has been bowled
+ * (a book from ball one, as built); else the over he scores from (1-based),
+ * the log's last seq his book starts after, and whether he must wait for the
+ * over in play to end first.
+ * @param {any[]} events  the server's log, folded rows (fromRow)
+ * @param {(evs: any[], ctx: any) => any} derive  @scrbrd/scoring deriveInnings
+ * @param {any} [ctx]
+ * @returns {{waiting: boolean, over: number, innings: number, fromSeq: number} | null}
+ */
+export function lateStart(events, derive, ctx = {}) {
+  const evs = (events ?? []).filter(Boolean);
+  const delivered = evs.some((e) => (e.kind ?? "ball") === "ball");
+  if (!delivered) return null;
+  const last = Math.max(...evs.map((e) => Number(e.innings ?? 0)));
+  const inn = derive(evs.filter((e) => Number(e.innings ?? 0) === last), ctx);
+  const balls = inn?.balls ?? 0;
+  const waiting = !inn?.complete && balls % 6 !== 0;
+  const fromSeq = Math.max(0, ...evs.map((e) => (Number.isInteger(e.seq) ? e.seq : 0)));
+  return { waiting, over: inn?.complete ? 1 : Math.floor(balls / 6) + (waiting ? 2 : 1), innings: inn?.complete ? last + 1 : last, fromSeq };
 }
 
 // ── The words (pure) ──────────────────────────────────────────────
@@ -153,14 +200,19 @@ export function checkLine(r, { party, pending = 0, offline = false, stopped = nu
   if (!r) return party === "check" ? { words: "Check book · waiting for the first over", tone: "quiet", flagged: null } : null;
   if (party === "pen" && r.books === 1 && !r.open) return { words: "One scorer · no check book", tone: "quiet", flagged: null };
   const flagged = flaggedWords(r);
+  // SCORER_MISSING §1.1: the keeper closed his book, or has sent nothing for two overs: the pen scores
+  // alone from there, said once, never "waiting for the other book" for the rest of the match.
+  if (party === "pen" && r.stopped?.over) return { words: booksLine(r) ?? "", tone: "quiet", flagged };
   if (r.waiting) {
     const n = r.current?.mineDone ?? 0;
     return { words: `Over ${n} · waiting for the other book`, tone: "waiting", flagged };
   }
   const last = (r.overs ?? [])[r.overs.length - 1];
-  if (!last) return { words: party === "pen" ? "Check book open · no over compared yet" : "Check book · no over compared yet", tone: "quiet", flagged };
+  // D3: a book kept from a later over says where the two books start; earlier overs are one book.
+  const late = booksLine(r);
+  if (!last || last.state === "one") return { words: late ?? (party === "pen" ? "Check book open · no over compared yet" : "Check book · no over compared yet"), tone: "quiet", flagged };
   const d = differences(r).find((x) => x.key === `${last.innings}:${last.over}`);
-  if (last.state === "agree") return { words: `${last.label} · books agree`, tone: "quiet", flagged };
+  if (last.state === "agree") return { words: late ? `${late} · ${last.label} agrees` : `${last.label} · books agree`, tone: "quiet", flagged };
   if (d?.status === "settled") return { words: `${last.label} · settled · waiting for the correction`, tone: "waiting", flagged };
   // One scorer has said settled, this one not yet: it stays for the umpires
   // until he says so too (F6).

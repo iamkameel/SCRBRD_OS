@@ -768,6 +768,8 @@ const MATCH_ROUTES = [
   [/^\/api\/matches\/([^/]+)\/check-book\/sides$/,                   "GET",  checkBook.sides],
   [/^\/api\/matches\/([^/]+)\/check-book\/overs$/,                   "GET",  checkBook.overs],
   [/^\/api\/matches\/([^/]+)\/check-book\/settle$/,                  "POST", checkBook.settle],
+  // SCORER_MISSING (db/195): the derived "Scorers" line, for the fixture's staff and its umpire.
+  [/^\/api\/matches\/([^/]+)\/scorers$/,                           "GET",  checkBook.scorers],
   [/^\/api\/matches\/([^/]+)\/second-account\/pen-stands$/,          "POST", secondAccount.penStands],
   [/^\/api\/matches\/([^/]+)\/second-account\/other-phone-right$/,   "POST", secondAccount.otherPhoneRight],
   // GA-I36 N1: the amendments and held balls on a match, under their own policies.
