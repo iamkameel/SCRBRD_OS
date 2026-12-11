@@ -7,7 +7,7 @@
  *   node apps/web/test/invites.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { TOKEN, countsLine, dropToken, endsLine, inviteUrl, inviteWords, keepToken, keptToken, linkFor, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
+import { TOKEN, countsLine, dropToken, mayConfirmAt, endsLine, inviteUrl, inviteWords, keepToken, keptToken, linkFor, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, why = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, why); } };
@@ -37,6 +37,13 @@ ok("an ended one is the last, where nothing is live", linkFor(rows, "U15A")?.sta
 ok("no row, no link", linkFor(rows, "U16A") === null && linkFor(null, "U16A") === null);
 ok("the counts line names nobody", countsLine({ requests: 3, waiting: 1, claims: 2, follows: 4 }) === "3 requests · 1 waiting · 2 pupil claims · 4 follows");
 ok("the end date reads in words", endsLine("2026-12-14") === "14 Dec 2026" && endsLine(null) === null && endsLine("x") === null);
+
+group("who may confirm (D5)");
+const asg = (role, team = "U14A", school = "s1") => [{ role, team, school }];
+ok("the coach of the side", mayConfirmAt(asg("coach"), "s1", "U14A"));
+ok("not the team manager, who makes and shares the link", !mayConfirmAt(asg("teammanager"), "s1", "U14A"));
+ok("not an assistant coach, a parent, or a coach of another side or school", !mayConfirmAt(asg("assistantcoach"), "s1", "U14A") && !mayConfirmAt(asg("guardian"), "s1", "U14A")
+   && !mayConfirmAt(asg("coach", "U15A"), "s1", "U14A") && !mayConfirmAt(asg("coach", "U14A", "s2"), "s1", "U14A") && !mayConfirmAt(null, "s1", "U14A"));
 
 group("words and the bulk decline");
 ok("a route's own sentence is shown", inviteWords({ detail: "Choose a boy who is on your side now." }) === "Choose a boy who is on your side now.");

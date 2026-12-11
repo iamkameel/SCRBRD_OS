@@ -43,7 +43,7 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // gone (2 Dec 2026): the real screens for both are Squad and Matches.
   const TABS = [
     {id:"users",    cap:"user.role.assign",  icon:"users",       label:"Users",        color:D.indigoText},
-    {id:"invites", cap:"team.invite",       icon:"users",       label:"Invite parents", color:D.sky},
+    {id:"invites", cap:"user.invite",       icon:"users",       label:"Invite parents", color:D.sky},
     {id:"broadcast",cap:"broadcast.publish", icon:"radio-tower", label:"Broadcast",    color:D.roseText, feature:"broadcast"},
     {id:"audit",    cap:"audit.read",        icon:"search",      label:"Audit log",    color:D.textSecondary},
     {id:"grounds",  cap:"facility.manage",   icon:"ground",      label:"Ground tasks", color:D.teal},

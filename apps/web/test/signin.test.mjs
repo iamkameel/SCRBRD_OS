@@ -235,8 +235,8 @@ group("Joining a school never says found or not found, and never looks a child u
   const screen = src("../src/auth/NoSchool.jsx");
   const code = screen.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   ok("the screen reads no list of pupils, children or players", !/\/api\/read\/(players|children|pupils|squad|roster|users|guardians)/.test(code) && !/useRows|useLive\("players/.test(code));
-  ok("...and asks only for schools, its own requests and the help link",
-     [...code.matchAll(/api\(\s*[`"]([^`"]+)[`"]/g)].every((m) => /^\/api\/(schools|safeguarding\/contacts|requests\/\$\{id\}\/withdraw|requests|pupil\/state)$/.test(m[1])),
+  ok("...and asks only for schools, its own requests and the help link (and the school a kept team link names: INVITE_LINKS.md)",
+     [...code.matchAll(/api\(\s*[`"]([^`"]+)[`"]/g)].every((m) => /^\/api\/(schools|safeguarding\/contacts|requests\/\$\{id\}\/withdraw|requests|pupil\/state|join\/\$\{t\}\/school)$/.test(m[1])),
      [...code.matchAll(/api\(\s*[`"]([^`"]+)[`"]/g)].map((m) => m[1]));
   ok("...and the request goes to /api/requests, the ordinary door", /"\/api\/requests"/.test(code));
   ok("the parent's field is a plain input, not a datalist or a picker", !/datalist|autocomplete=|role="combobox"|listbox/.test(code.replace(/autoComplete="off"/g, "")));
