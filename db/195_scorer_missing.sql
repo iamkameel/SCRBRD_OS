@@ -72,7 +72,8 @@
 --   policies ball_event_insert_away_pen, quarantine_insert_away_pen,
 --       session_read_away_pen (permissive, beside the built ones)
 --   patched in place, one test each (app_can() → scoring_pen_can()):
---       scoring_claim (through scoring_away_pen_take), scoring_lease_check,
+--       scoring_claim (through scoring_away_pen_take), scoring_lease_check
+--       (which the away scorer about to take the pen may also ask),
 --       scoring_release, scoring_takeover, scoring_arm_handover,
 --       pad_resume_issue, pad_resume_reclaim, pad_resume_toss (two),
 --       match_conditions_fix, scoring_sides (and its before-the-claim branch)
@@ -293,9 +294,16 @@ SELECT pg_temp._v195_patch('scoring_takeover(uuid,text,integer)',
 SELECT pg_temp._v195_patch(f,
   'app_can(''scoring.edit'', match_school(p_match), match_team(p_match), NULL, p_match)',
   'scoring_pen_can(''scoring.edit'', p_match)')
-  FROM unnest(ARRAY['scoring_lease_check(uuid,text,integer)', 'scoring_release(uuid,text,integer,integer)',
+  FROM unnest(ARRAY['scoring_release(uuid,text,integer,integer)',
                     'scoring_arm_handover(uuid,text,integer,boolean,uuid)', 'pad_resume_issue(uuid,text,jsonb)',
                     'pad_resume_reclaim(uuid)', 'pad_resume_toss(uuid,text,text)', 'scoring_sides(uuid)']) f;
+-- The lease check is also how a pad asks, changing nothing, where the token
+-- stands before it claims (SCRBRD-078): the away scorer who may take the pen
+-- asks it too, or his pad stops at "not appointed" before its claim. It
+-- extends only a lease the caller already holds, as before.
+SELECT pg_temp._v195_patch('scoring_lease_check(uuid,text,integer)',
+  'app_can(''scoring.edit'', match_school(p_match), match_team(p_match), NULL, p_match)',
+  '(scoring_pen_can(''scoring.edit'', p_match) OR scoring_away_pen_may(p_match))');
 SELECT pg_temp._v195_patch('pad_resume_toss(uuid,text,text)',
   'app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)',
   'scoring_pen_can(''scoring.start'', p_match)');

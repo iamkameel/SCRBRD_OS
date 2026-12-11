@@ -61975,6 +61975,9 @@ $m130$;
     -- (take)
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
     PERFORM _assert(scoring_away_pen_may(M1), '§170 (take): the away scorer may not take M1''s pen at its start, nothing held');
+    -- His pad asks where the token stands before it claims: answered, nothing held, nothing changed.
+    SELECT * INTO r FROM scoring_lease_check(M1, 'v195-away', NULL);
+    PERFORM _assert(NOT r.found AND NOT r.holds, format('§170 (take): the lease check before his claim answered %s', r));
     SELECT * INTO r FROM scoring_claim(M1, 'v195-away');
     PERFORM _assert(r.ok AND r.epoch = 1, format('§170 (take): the away scorer''s claim answered %s %s', r.ok, r.reason));
     v_ep := r.epoch;

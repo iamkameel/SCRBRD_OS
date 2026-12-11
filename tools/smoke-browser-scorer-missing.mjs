@@ -252,8 +252,13 @@ async function toss(who) {
 }
 
 let A, H, W, S, U, F, X;
+// SCORER_MISSING_ONLY=4,5 runs those groups alone (each stands on its own fixture).
+const ONLY = (process.env.SCORER_MISSING_ONLY ?? "").split(",").filter(Boolean);
+const runs = (n) => !ONLY.length || ONLY.includes(String(n));
 try {
+  const coach = await token("coach@example.invalid", "v195-coach-api");
   // ── 1 ──────────────────────────────────────────────────────────
+  if (runs(1)) {
   group("1 · One scorer from the start to the result; the Scorers line said, nothing blocked");
   A = await phone("scorer@example.invalid", "home scorer");
   ok("Hilton's scorer opens the pad from his Match Centre", await openFixture(A, ONE), (await A.text()).slice(0, 300));
@@ -261,7 +266,6 @@ try {
   ok("the toss is asked (nothing waits for a second scorer)", t1.shown);
   ok("above the toss: 'Only you are scoring today · one book. The match can start.'", t1.words === "Only you are scoring today · one book. The match can start.", t1.words);
   ok("Hilton's scorer holds the pen", await until(A.page, async () => (await dbq(`select 1 from scoring_session where match_id = $1 and state = 'active'`, [ONE])).length === 1));
-  const coach = await token("coach@example.invalid", "v195-coach-api");
   const l1 = await get(`/api/matches/${ONE}/scorers`, coach);
   ok("the coach reads 'Scorers: home only · one book' while it is played", l1.status === 200 && l1.body?.line === "home_only" && l1.body?.books === "one", JSON.stringify(l1));
   await balls(A, ["2", "2", "2", "2", "2", "2"]);
@@ -287,7 +291,9 @@ try {
   ok("he confirms on the one book", await until(U.page, async () => /Confirmed and published/.test(await tid(U.page, "mc-official-said").first().innerText({ timeout: 1000 }).catch(() => ""))),
      await tid(U.page, "mc-official-said").first().innerText({ timeout: 1000 }).catch(() => ""));
 
+  }
   // ── 2 ──────────────────────────────────────────────────────────
+  if (runs(2)) {
   group("2 · A late second scorer joins from the start of the next over");
   H = await phone(HIL_SCORER2, "pen");
   ok("Hilton's second scorer opens the pad", await openFixture(H, LATE));
@@ -312,7 +318,9 @@ try {
   const held = await dbq(`select body->>'fromSeq' as f from ball_event_quarantine where match_id = $1 and kind = 'check'`, [LATE]);
   ok("his check rows carry where he joined (fromSeq), every one of them", held.length >= 6 && held.every((r) => Number(r.f) >= 12), JSON.stringify(held));
 
+  }
   // ── 3 ──────────────────────────────────────────────────────────
+  if (runs(3)) {
   group("3 · No scorer: the paper book, no live score; then a stand-in appointed on the day");
   const l3 = await get(`/api/matches/${NONE}/scorers`, coach);
   ok("the coach reads 'No one is scoring on SCRBRD · keep the paper book'", l3.body?.line === "nobody", JSON.stringify(l3));
@@ -352,7 +360,9 @@ try {
   const l3b = await get(`/api/matches/${NONE}/scorers`, coach);
   ok("the coach reads 'Scorers: home only · one book'", l3b.body?.line === "home_only", JSON.stringify(l3b.body));
 
+  }
   // ── 4 ──────────────────────────────────────────────────────────
+  if (runs(4)) {
   group("4 · The away pen: no home pen at the start, Westville's scorer scores Hilton's log");
   W = await phone(WES_SCORER, "away pen");
   await W.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
@@ -381,7 +391,9 @@ try {
   const umpClaim = await post(`/api/matches/${AWAY}/session/claim`, ump, { device: "v195-ump-api" });
   ok("the umpire may not take the pen", umpClaim.body?.ok !== true && umpClaim.body?.reason === "no_capability", JSON.stringify(umpClaim.body));
 
+  }
   // ── 5 ──────────────────────────────────────────────────────────
+  if (runs(5)) {
   group("5 · The floors: 390 and 1366, both themes, reduced motion");
   for (const [label, opts] of [["390, dark, reduced motion", { viewport: { width: 390, height: 844 }, colorScheme: "dark", reducedMotion: "reduce" }],
                                ["1366, light", { viewport: { width: 1366, height: 900 }, colorScheme: "light" }]]) {
@@ -403,6 +415,7 @@ try {
     await P.ctx.close().catch(() => {});
   }
 
+  }
   for (const w of [A, H, W, S, U, F]) if (w) ok(`no console errors on the ${w.label}'s phone`, w.errors.length === 0, w.errors.slice(0, 3).join(" | "));
 } catch (e) {
   fail++;
