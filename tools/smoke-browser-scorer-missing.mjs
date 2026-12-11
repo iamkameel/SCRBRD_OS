@@ -151,6 +151,12 @@ async function phone(email, label, opts = null) {
     if (/Failed to load resource|ERR_INTERNET_DISCONNECTED|403/.test(t)) return;
     errors.push(`console.error: ${t}`);
   });
+  // A refused event, said: its reason is the walk's first clue.
+  page.on("response", async (r) => {
+    if (r.request().method() !== "POST" || !/\/events$/.test(new URL(r.url()).pathname)) return;
+    const j = await r.json().catch(() => null);
+    if (j?.refused?.length) errors.push(`refused: ${JSON.stringify(j.refused).slice(0, 300)}`);
+  });
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
   const click = async (re, ms = 4000) => {
@@ -271,6 +277,8 @@ try {
   await balls(A, ["2", "2", "2", "2", "2", "2"]);
   ok("his line: 'One scorer · no check book'", await waitLine(A, /One scorer · no check book/, 35000), await line(A));
   await balls(A, ["1", "1", "1", "1", "1", "1"]);
+  await clearBlockers(A);   // the second innings' review: "That is right — close the innings"
+  await afterReads(A.page, 1500);
   ok("two innings of one over each, every ball in the log", await until(A.page, async () => (await inLog(ONE)) === 12, 25000), String(await inLog(ONE)));
   // db/171: the pad's end screen puts the pen down once everything is sent; then the coach finishes.
   ok("the pad puts the pen down at its end screen", await until(A.page, async () => (await dbq(`select state from scoring_session where match_id = $1`, [ONE]))[0]?.state === "idle", 30000),

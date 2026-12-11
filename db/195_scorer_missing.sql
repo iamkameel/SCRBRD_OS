@@ -32,8 +32,7 @@
 --   * For the match: scoring_claim()'s first away claim writes
 --     match_away_pen (one row a match). From then on he is the away pen of
 --     that match: his later claims, take-overs on another phone, the lease,
---     the release, a handover he arms, the pad's resume credential and the
---     toss pass through scoring_pen_can(), which is app_can() at the host OR
+--     the release and a handover he arms pass through scoring_pen_can(), which is app_can() at the host OR
 --     that row (and his scoring.start at his own school, asked now). A home
 --     scorer who arrives late keeps the check book (built, 'home' branch);
 --     the pen moves only by the ordinary handover, both agreeing.
@@ -75,8 +74,8 @@
 --       scoring_claim (through scoring_away_pen_take), scoring_lease_check
 --       (which the away scorer about to take the pen may also ask),
 --       scoring_release, scoring_takeover, scoring_arm_handover,
---       pad_resume_issue, pad_resume_reclaim, pad_resume_toss (two),
---       match_conditions_fix, scoring_sides (and its before-the-claim branch)
+--       match_conditions_fix, scoring_sides (and its before-the-claim branch).
+--       Not the pad resume (db/50): the away pen gets no credential.
 --
 -- WHO MAY CALL WHAT. Every function here is SECURITY DEFINER with its
 -- search_path pinned, executable by scrbrd_app alone (none to PUBLIC, nor to
@@ -175,17 +174,16 @@ END $table$;
 -- Is the caller this match's away pen now: the row names him, the fixture's
 -- away school is still the one he took it for, the switch is still on at the
 -- host, and he still holds scoring.start at his own school over this fixture
--- (an appointment ended mid-match ends his pen). Asked under a pad resume
--- credential too: the pad's own token is his. A credential never holds
--- scoring.start (db/50: its one claim is its own token taken back), so under
--- one his appointment is asked as scoring.edit, as the home pen's resume asks
--- it; the same roles hold both.
+-- (an appointment ended mid-match ends his pen). Never under a pad resume
+-- credential (db/50 grants a credential no scoring.start): the away pen gets
+-- none (pad_resume_issue() is not widened), because what a credential reads
+-- is the host's alone and his pad would fold nothing; his pad scores signed
+-- in, and a lapsed sign-in asks him to sign in again.
 CREATE OR REPLACE FUNCTION scoring_away_pen_mine(p_match uuid) RETURNS boolean AS $$
   SELECT coalesce((
     SELECT app_user_id() IS NOT NULL
            AND feature_enabled('check_book', m.school_id, NULL)
-           AND coalesce(app_can(CASE WHEN app_pad_scoped() THEN 'scoring.edit' ELSE 'scoring.start' END,
-                                m.away_school_id, m.away_team_code, NULL, m.id), false)
+           AND coalesce(app_can('scoring.start', m.away_school_id, m.away_team_code, NULL, m.id), false)
       FROM match_away_pen a JOIN match m ON m.id = a.match_id AND m.away_school_id = a.away_school_id
      WHERE a.match_id = p_match AND a.holder_id = app_user_id()), false)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -299,8 +297,7 @@ SELECT pg_temp._v195_patch(f,
   'app_can(''scoring.edit'', match_school(p_match), match_team(p_match), NULL, p_match)',
   'scoring_pen_can(''scoring.edit'', p_match)')
   FROM unnest(ARRAY['scoring_release(uuid,text,integer,integer)',
-                    'scoring_arm_handover(uuid,text,integer,boolean,uuid)', 'pad_resume_issue(uuid,text,jsonb)',
-                    'pad_resume_reclaim(uuid)', 'pad_resume_toss(uuid,text,text)', 'scoring_sides(uuid)']) f;
+                    'scoring_arm_handover(uuid,text,integer,boolean,uuid)', 'scoring_sides(uuid)']) f;
 -- The lease check is also how a pad asks, changing nothing, where the token
 -- stands before it claims (SCRBRD-078): the away scorer who may take the pen
 -- asks it too, or his pad stops at "not appointed" before its claim. It
@@ -308,9 +305,6 @@ SELECT pg_temp._v195_patch(f,
 SELECT pg_temp._v195_patch('scoring_lease_check(uuid,text,integer)',
   'app_can(''scoring.edit'', match_school(p_match), match_team(p_match), NULL, p_match)',
   '(scoring_pen_can(''scoring.edit'', p_match) OR scoring_away_pen_may(p_match))');
-SELECT pg_temp._v195_patch('pad_resume_toss(uuid,text,text)',
-  'app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)',
-  'scoring_pen_can(''scoring.start'', p_match)');
 SELECT pg_temp._v195_patch('match_conditions_fix(uuid)',
   'app_can(''scoring.edit'', m.school_id, m.team_code, NULL, m.id)',
   'scoring_pen_can(''scoring.edit'', m.id)');
@@ -485,7 +479,6 @@ BEGIN
   -- Each patched door asks the away pen, and nothing else of it moved.
   FOREACH f IN ARRAY ARRAY['scoring_takeover(uuid,text,integer)', 'scoring_lease_check(uuid,text,integer)',
                            'scoring_release(uuid,text,integer,integer)', 'scoring_arm_handover(uuid,text,integer,boolean,uuid)',
-                           'pad_resume_issue(uuid,text,jsonb)', 'pad_resume_reclaim(uuid)', 'pad_resume_toss(uuid,text,text)',
                            'match_conditions_fix(uuid)', 'scoring_sides(uuid)'] LOOP
     IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = f::regprocedure) NOT LIKE '%scoring_pen_can(%' THEN
       RAISE EXCEPTION 'db/195: % does not ask scoring_pen_can()', f;
