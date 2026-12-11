@@ -161,6 +161,7 @@ export function undoWords(ev, inn) {
     case "revision": return "the revised overs or target";
     case "play_stopped": return "play stopped";      // SCRBRD-130 R1
     case "play_resumed": return "play resumed";      // SCRBRD-130 R1
+    case "drinks": return "drinks";                  // SECOND_SCORER
     case "innings_end": return "closing the innings";
     default: return "the last entry";
   }

@@ -17,7 +17,7 @@ import { SuperOverOffer, SuperOverSheet } from "./superOverSheet.jsx";
 import { resumeAt } from "./superOverFlow.js";
 import { SideNameContext, nameInnings, sideNamer } from "./sideNames.js";
 // SCRBRD-130 R1: rain — play stopped and resumed, the innings cut short.
-import { playStopped as playStoppedEvent, playResumed as playResumedEvent, INNINGS_END_REASON } from "@scrbrd/scoring";
+import { playStopped as playStoppedEvent, playResumed as playResumedEvent, drinks as drinksEvent, INNINGS_END_REASON } from "@scrbrd/scoring";
 import { StopSheet, RainBanner, ResumeSheet, RainEndSheet } from "./rainSheet.jsx";
 import { ConditionsLine, bowlerCapWords } from "./conditionsLine.jsx";
 import { D, T, inkOn } from "../design/tokens.js";
@@ -54,7 +54,7 @@ import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
-import { CheckBookSync, checkLine, differences, triggerBetween } from "../lib/checkBook.js";
+import { CheckBookSync, checkLine, differences, triggerBetween, otherDrinks, MOMENT_WORDS } from "../lib/checkBook.js";
 import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
 import { CheckBookLine, ConferCard } from "./checkBook.jsx";
 import { TossSheet } from "./toss.jsx";
@@ -889,15 +889,25 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // says so at the over's end, and the card opens on the scorer's tap.
   const[bookRead,setBookRead]=useState(null);
   const[confer,setConfer]=useState(null);           // {mode: "over"|"umpires", trigger}
-  const[umpiresDue,setUmpiresDue]=useState(null);   // a wicket or a stoppage since: "dismissal" | "stoppage" | null
+  const[umpiresDue,setUmpiresDue]=useState(null);   // a wicket, a stoppage or drinks since: "dismissal" | "stoppage" | "drinks" | null
   const[conferBusy,setConferBusy]=useState(null);
   const[conferError,setConferError]=useState(null);
   const conferSeenRef=useRef(new Set());
   const bookOffRef=useRef(0);                        // a refusal: ask again only after a while
+  const otherDrinksRef=useRef(null);                 // the other book's drinks count at the last look (11 Dec)
   const bookParty=checkBook?"check":(fixtureLive&&attached?"pen":null);
   const askBooks=async()=>{
     if(!bookParty||!matchId||!signedIn()||Date.now()<bookOffRef.current)return;
-    try{const r=await checkBookOvers(matchId);setBookRead(r);bookOffRef.current=0;}
+    try{
+      const r=await checkBookOvers(matchId);setBookRead(r);bookOffRef.current=0;
+      // Drinks marked on the other pad: the break is the match's, so the
+      // waived differences come up on this pad too (Kameel, 23:25). A moment
+      // this pad already has due (its own wicket, say) stands: a count read
+      // late never replaces what the scorer saw happen.
+      const d=otherDrinks(otherDrinksRef.current,r,bookParty);
+      otherDrinksRef.current=d.now;
+      if(d.fresh&&differences(r).some((x)=>x.status==="waived"))setUmpiresDue((u)=>u??"drinks");
+    }
     catch(e){if(e?.status===403){setBookRead(null);bookOffRef.current=Date.now()+120000;}}
   };
   useEffect(()=>{
@@ -920,9 +930,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const bookFlagged=!!bookParty&&bookDiffs.some((d)=>d.status==="waived");
   const bookLine0=bookParty?checkLine(bookRead,{party:bookParty,pending:padStatus?.pending??0,offline:padStatus?.online===false,
     stopped:checkBook&&padStatus?.halted?padStatus.reason:null}):null;
-  // A wicket or a stoppage since: the flag says to take them to the umpires now.
+  // A wicket, a stoppage or drinks since: the flag says to take them to the umpires now.
   const bookLine=bookLine0&&umpiresDue&&bookLine0.flagged
-    ?{...bookLine0,flagged:`${umpiresDue==="dismissal"?"Wicket":"Play stopped"}: take to the umpires · ${bookLine0.flagged}`}:bookLine0;
+    ?{...bookLine0,flagged:`${MOMENT_WORDS[umpiresDue]??"Break"}: take to the umpires · ${bookLine0.flagged}`}:bookLine0;
   useEffect(()=>{if(umpiresDue&&!bookFlagged)setUmpiresDue(null);},[umpiresDue,bookFlagged]);
   // An over waits on this scorer: nobody has said anything of it, or the
   // other scorer has said settled and this one has not (F6).
@@ -938,7 +948,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const open=bookDiffs.find(waitsOnMe);
     if(open)setConfer({mode:"over",trigger:"over_end",key:open.key});else openUmpires(umpiresDue??"over_end");
   };
-  // A wicket or play stopped on this pad brings the waived ones up again.
+  // A wicket, play stopped or drinks on this pad brings the waived ones up again.
   const trigSeenRef=useRef(null);
   useEffect(()=>{
     const now=events?.[curIn]??[];
@@ -2394,6 +2404,18 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // asked of the Laws first, as the server asks it.
   const stopped=inn?.stopped??null;
   const asks=(ev)=>padLock||lawsRefusal({innings,events},{...ev,innings:curIn})!=null;
+  // SECOND_SCORER, 11 Dec 2026: Drinks is one tap, a `drinks` event at the
+  // place the log has reached. It changes no figure and locks no key: the
+  // next ball is play going on. Asked of the Laws first, as the server asks
+  // it. With differences left for the umpires, this is the break Kameel
+  // named (23:25): the flag says so on both pads, and on this one, the
+  // scorer's own tap, the card opens with them.
+  const markDrinks=()=>{
+    const ev=drinksEvent({innings:curIn});
+    if(asks(ev))return;
+    emit(ev);
+    if(bookFlagged){setUmpiresDue("drinks");openUmpires("drinks");}
+  };
   const stopPlay=({reason,note})=>{
     const ev=playStoppedEvent({innings:curIn,reason,note});
     if(asks(ev))return;
@@ -3179,12 +3201,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                   <MenuItem testid="pad-play-stopped" label="Play stopped" hint="Rain, bad light or a wet ground. No ball until play resumes."
                     onClick={()=>{close();setModal("stop");}}/>
                 )}
-                {/* SECOND_SCORER (Kameel, 23:25): drinks brings the differences
-                    left for the umpires up on this pad. It writes no event. */}
-                {bookFlagged&&(
-                  <MenuItem testid="pad-drinks" label="Drinks: the differences for the umpires"
-                    hint="The overs the two books still differ on, to settle with the umpires. Scoring carries on."
-                    onClick={()=>{close();openUmpires("drinks");}}/>
+                {/* SECOND_SCORER (Kameel, 23:25; the marker 11 Dec): Drinks
+                    marks the break in the book, and brings the differences
+                    left for the umpires up on both pads. Not in a Pilot
+                    Match, whose closed list of events has no drinks. */}
+                {inn&&!inn.complete&&!inn.sealed&&!stopped&&!isSuperOver(inn)&&!pilotMode&&(
+                  <MenuItem testid="pad-drinks" label="Drinks"
+                    hint={bookFlagged?"Marks the drinks break. The differences left for the umpires come up, to settle with them. Scoring carries on."
+                      :"Marks the drinks break in the book. Scoring carries on after it."}
+                    onClick={()=>{close();markDrinks();}}/>
                 )}
                 {stopped&&(
                   <MenuItem testid="pad-play-resume" label="Resume play" hint="With the umpires' overs, and in the chase their target."

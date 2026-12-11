@@ -3,8 +3,8 @@
 // words that name nobody, a void in either book read as corrected, and the
 // batch marker read at the door.
 //   node services/api/write/check-book.test.mjs
-import { inningsStart, batters, bowler, ball, voidEvent } from "@scrbrd/scoring";
-import { compareOvers, checkBookBatch } from "./check-book-api.mjs";
+import { inningsStart, batters, bowler, ball, voidEvent, drinks } from "@scrbrd/scoring";
+import { compareOvers, checkBookBatch, drinksCount } from "./check-book-api.mjs";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {boolean} c @param {any} [d] */
@@ -61,6 +61,21 @@ const book = (p, runs) => [id(inningsStart({ battingTeam: "H", bowlingTeam: "W" 
   let threw = null; try { checkBookBatch([{ book: "check" }, {}]); } catch (e) { threw = e; }
   ok("a mixed batch is refused whole", threw?.message === "mixed_books" && threw.status === 400);
   ok("no batch is the pen's (its own door answers)", checkBookBatch(undefined) === false && checkBookBatch([]) === false);
+}
+{
+  // Drinks (11 Dec 2026): a marker, never a delivery. One book with it and
+  // the other without still agree; each book's count is what the pads read.
+  const six = [0, 1, 4, 0, 0, 2];
+  const pen = book("x", six), chk = book("y", six);
+  const penD = [...pen, id(drinks({}), "x")];
+  ok("drinks in one book only: the over still agrees", compareOvers({ mine: penD, other: chk }).overs[0]?.state === "agree");
+  const midD = [...pen.slice(0, 6), id(drinks({}), "x"), ...pen.slice(6)];
+  ok("...and taken mid-over, the same", compareOvers({ mine: midD, other: chk }).overs[0]?.state === "agree"
+     && compareOvers({ mine: chk, other: midD }).overs[0]?.state === "agree");
+  ok("a book's drinks are counted", drinksCount(penD) === 1 && drinksCount(chk) === 0);
+  const d = /** @type {any} */ (penD[penD.length - 1]);
+  ok("...an undone one is not", drinksCount([...penD, id(voidEvent({ target: d.id }), "x")]) === 0);
+  ok("...two breaks, two", drinksCount([...penD, id(ball({ type: "run", value: 1 }), "x"), id(drinks({}), "x")]) === 2);
 }
 console.log(`\n${"─".repeat(52)}\nCHECK BOOK: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -594,9 +594,9 @@ export function deriveCommentary(events = [], options = {}) {
       batTeam = side(inn.teamKey, inn.battingTeam, { innings: n, role: "batting" });
       const fieldTeam = side(inn.bowlingTeamKey, inn.bowlingTeam, { innings: n, role: "fielding" });
       // An over's summary waits for the next thing that happens, so a penalty
-      // awarded straight after its last ball is told inside it. It gives the
-      // figures as they stood before that next thing.
-      if (ev.kind !== KIND.PENALTY) flushOver(prev, inn);
+      // awarded straight after its last ball is told inside it (drinks between
+      // them too). It gives the figures as they stood before that next thing.
+      if (ev.kind !== KIND.PENALTY && ev.kind !== KIND.DRINKS) flushOver(prev, inn);
 
       switch (ev.kind) {
         case KIND.INNINGS_START: {
@@ -928,7 +928,7 @@ const REVISION_REASON_WORDS = Object.freeze({
 
 /**
  * The next event that counts after `index` — the fold's filter (a void and
- * whatever it undoes do not) — or null.
+ * whatever it undoes do not), and past drinks, which changes nothing — or null.
  * @param {LogEvent[]} evs
  * @returns {(index: number) => LogEvent | null}
  */
@@ -939,7 +939,7 @@ function countedAfter(evs) {
   return (index) => {
     for (let i = index + 1; i < evs.length; i++) {
       const e = evs[i];
-      if (e.kind === KIND.VOID || (e.id != null && voided.has(e.id))) continue;
+      if (e.kind === KIND.VOID || e.kind === KIND.DRINKS || (e.id != null && voided.has(e.id))) continue;
       return e;
     }
     return null;

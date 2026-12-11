@@ -86,6 +86,8 @@ const SUITES = [
   ["superover", "packages/scoring/test/super-over.test.mjs"],
   // ── SCRBRD-130 R1 (db/73): rain — stops, resumptions, par, the words ──
   ["rain",     "packages/scoring/test/rain.test.mjs"],
+  // SECOND_SCORER: the drinks break — a marker the fold ignores, its Laws, undo.
+  ["drinks",   "packages/scoring/test/drinks.test.mjs"],
   // ── end SCRBRD-130 R1 ──
   // ── SCRBRD-130 R3 (db/74): venue par — the floor pinned with SQL, par at a point ──
   ["venue",    "packages/scoring/test/venue.test.mjs"],

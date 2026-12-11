@@ -69,6 +69,8 @@ export const KIND = /** @type {const} */ ({
   // ── SCRBRD-130 R1: rain (interruptions) ──
   PLAY_STOPPED: "play_stopped",   // play stopped (rain, bad light, a wet ground) after the last ball bowled
   PLAY_RESUMED: "play_resumed",   // play resumed; the umpires' revision, if any, comes just before it
+  // ── SECOND_SCORER: the drinks break (Kameel, 2 Dec 2026, 23:25; 11 Dec) ──
+  DRINKS: "drinks",               // the drinks break, at the place the log has reached; changes no figure
 });
 /** @typedef {typeof KIND[keyof typeof KIND]} Kind */
 
@@ -1075,6 +1077,17 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
 /** @typedef {BaseInput & {at?: number | null}} PlayResumedInput */
 
 /**
+ * The drinks break (SECOND_SCORER; Kameel, 2 Dec 2026, 23:25: a difference
+ * the scorers waived "should be flagged with umpires at the next drinks
+ * break, dismissal or length stoppage in play"). A marker at the place the
+ * log has reached: no figure, no limit and no key changes, and nothing
+ * closes it — the next ball is play going on. `at` (epoch ms) is omitted
+ * when absent.
+ * @typedef {EventBase & {kind: "drinks", at?: number}} DrinksEvent
+ */
+/** @typedef {BaseInput & {at?: number | null}} DrinksInput */
+
+/**
  * The figures a seal was confirmed against. See sealRefusal() in replay.mjs.
  * @typedef {{runs: number | null, wickets: number | null, balls: number | null}} Confirmed
  */
@@ -1137,7 +1150,7 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
  * Any event a constructor here can build.
  * @typedef {InningsStartEvent | BattersEvent | BowlerEvent | BallEvent | PenaltyEvent
  *   | RetireEvent | VoidEvent | RevisionEvent | InningsEndEvent | BowlerSuspendedEvent
- *   | InningsSummaryEvent | KeeperEvent | PlayStoppedEvent | PlayResumedEvent} ScoringEvent
+ *   | InningsSummaryEvent | KeeperEvent | PlayStoppedEvent | PlayResumedEvent | DrinksEvent} ScoringEvent
  */
 
 /**
@@ -1161,7 +1174,8 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
  * @typedef {Loose<InningsStartEvent> | Loose<BattersEvent> | Loose<BowlerEvent>
  *   | Loose<BallEvent> | Loose<PenaltyEvent> | Loose<RetireEvent> | Loose<VoidEvent>
  *   | Loose<RevisionEvent> | Loose<InningsEndEvent> | Loose<BowlerSuspendedEvent>
- *   | Loose<InningsSummaryEvent> | Loose<KeeperEvent> | Loose<PlayStoppedEvent> | Loose<PlayResumedEvent>} LogEvent
+ *   | Loose<InningsSummaryEvent> | Loose<KeeperEvent> | Loose<PlayStoppedEvent> | Loose<PlayResumedEvent>
+ *   | Loose<DrinksEvent>} LogEvent
  */
 
 // ── Constructors ─────────────────────────────────────────
@@ -1969,6 +1983,17 @@ export const playResumed = (o) => ({
   ...(o.at != null ? { at: o.at } : {}),
 });
 // ── end SCRBRD-130 R1 ──
+
+/**
+ * The drinks break: the scorer's one tap (SECOND_SCORER). The place is the
+ * log's; the fold changes nothing for it.
+ * @param {DrinksInput} [o]
+ * @returns {DrinksEvent}
+ */
+export const drinks = (o = {}) => ({
+  ...base(KIND.DRINKS, o),
+  ...(o.at != null ? { at: o.at } : {}),
+});
 
 /**
  * The seal on an innings. SCRBRD-038.

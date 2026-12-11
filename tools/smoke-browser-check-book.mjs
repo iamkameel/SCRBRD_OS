@@ -23,6 +23,13 @@
  *   3  Over 3: A has 4 at 2.2, B has 6. A, from his line: "Carry on, take it
  *      to the umpires". Both pads carry "1 difference for the umpires · over
  *      3". The pen scores on throughout.
+ *   3b Drinks (Kameel, 11 Dec): A taps Drinks in his menu. A drinks event
+ *      enters the log and the score does not move; his own tap opens "Take
+ *      these to the umpires"; his flag reads "Drinks: take to the umpires".
+ *      B's pad reads it from the pen's book: the same flag, no card (K3). A:
+ *      "Still open, carry on", recorded at the drinks break. B, with no
+ *      signal, taps Drinks: his card opens, his drinks waits on his phone,
+ *      then reaches his check book (never the log) when the signal is back.
  *   4  Over 4: B goes offline and scores it ("Check book saved on this
  *      phone"), then catches up. A wicket at 3.6 on both pads: the flag says
  *      "Wicket: take to the umpires"; each taps it, "Take these to the
@@ -346,6 +353,48 @@ try {
   await A.page.waitForTimeout(800);
   ok("A's pad flags it: 1 difference for the umpires · over 3", await until(A.page, async () => /1 difference for the umpires · over 3/.test(await flagged(A))), await flagged(A));
   ok("B's pad flags it too", await until(B.page, async () => /1 difference for the umpires · over 3/.test(await flagged(B))), await flagged(B));
+
+  group("3b · Drinks (11 Dec): A marks the break; the difference for the umpires comes up on both pads; B marks it with no signal");
+  await clearBlockers(A);
+  const boardBefore = await board(A);
+  const drinksTap = async (who) => {
+    await clearBlockers(who);
+    for (let i = 0; i < 4 && (await who.page.locator('[role="dialog"]').count()); i++) { await who.page.keyboard.press("Escape").catch(() => {}); await who.page.waitForTimeout(300); }
+    await tid(who.page, "pad-menu").click({ timeout: 2500 }).catch(() => {});
+    const offered = (await tid(who.page, "pad-drinks").count()) > 0;
+    await tid(who.page, "pad-drinks").first().click({ timeout: 2500 }).catch(() => {});
+    await who.page.waitForTimeout(500);
+    return offered;
+  };
+  ok("A's menu offers Drinks, and he taps it", await drinksTap(A));
+  ok("...his own tap opens the card: Take these to the umpires, over 3", await waitCard(A, 8000) && /Take these to the umpires/.test(await card(A)) && /Over 3/.test(await card(A)), await card(A));
+  ok("...his flag: Drinks: take to the umpires", await until(A.page, async () => /Drinks: take to the umpires · 1 difference for the umpires · over 3/.test(await flagged(A)), 8000), await flagged(A));
+  ok("...the score does not move", (await board(A)) === boardBefore, `${boardBefore} → ${await board(A)}`);
+  ok("the drinks break is in the match's log: one drinks event, no ball in it", await until(A.page, async () =>
+     (await dbq(`select count(*)::int n from ball_event where match_id = $1 and kind = 'drinks' and ball_type is null and value is null`, [MATCH]))[0].n === 1, 15000));
+  ok("B's flag says so too, from the pen's book: Drinks: take to the umpires", await until(B.page, async () => /Drinks: take to the umpires · 1 difference for the umpires · over 3/.test(await flagged(B)), 40000), await flagged(B));
+  ok("...and no card opened by itself on B's pad (K3)", (await tid(B.page, "confer-card").count()) === 0);
+  await tid(A.page, "confer-waive").first().click({ timeout: 3000 });
+  await A.page.waitForTimeout(800);
+  const sD = await settlements();
+  ok("A: still open, carry on: recorded at the drinks break, in the server's words", sD.some((x) => x.detail.over === 2 && x.detail.outcome === "waived" && x.detail.trigger === "drinks"
+     && x.detail.note === "still open after the drinks break" && x.actor_id !== wes.id), JSON.stringify(sD.map((x) => x.detail)));
+  ok("...and the flag stays on both pads", /1 difference for the umpires · over 3/.test(await flagged(A)) && /1 difference for the umpires · over 3/.test(await flagged(B)));
+  // Offline: B marks Drinks in his own book with no signal. It is saved on
+  // his phone, his card opens on his tap from what his pad last read, and
+  // it is sent when the signal is back. It changes no over's comparison.
+  await B.ctx.setOffline(true);
+  ok("B, with no signal, taps Drinks", await drinksTap(B));
+  ok("...his card opens: Take these to the umpires", await waitCard(B, 8000) && /Take these to the umpires/.test(await card(B)), await card(B));
+  // His drinks, and the bowler he named for over 4 before it, wait on his phone.
+  ok("...and his drinks waits on his phone", await until(B.page, async () => /Check book saved on this phone · \d+ to send/.test(await line(B)), 8000), await line(B));
+  await tid(B.page, "confer-later").first().click({ timeout: 2000 }).catch(() => {});
+  await B.ctx.setOffline(false);
+  await B.page.evaluate(() => window.dispatchEvent(new Event("online")));
+  ok("B's drinks reaches his check book once the signal is back, never the log", await until(B.page, async () =>
+     (await dbq(`select count(*)::int n from ball_event_quarantine where match_id = $1 and kind = 'check' and body->'payload'->>'kind' = 'drinks'`, [MATCH]))[0].n === 1, 20000)
+     && (await dbq(`select count(*)::int n from ball_event where match_id = $1 and kind = 'drinks'`, [MATCH]))[0].n === 1);
+  ok("...nothing left to send", await until(B.page, async () => !/to send/.test(await line(B)), 15000), await line(B));
 
   group("4 · Over 4: B offline and back; a wicket brings the card up; settled with the umpires");
   await B.ctx.setOffline(true);
