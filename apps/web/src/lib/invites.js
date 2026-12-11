@@ -10,7 +10,6 @@
  * parent has asked, followed or been linked. It is never a child's name, a
  * school's or a side's.
  */
-import { roleGrants } from "@scrbrd/policy/roles";
 
 /** A link's token: 16 random bytes, base64url, 22 characters. */
 export const TOKEN = /^[A-Za-z0-9_-]{22}$/;
@@ -75,13 +74,13 @@ export function sinceOf(day) {
 }
 
 /**
- * May this person tap Confirm on a side's link? The coach of the side (D5): the one role that holds both `team.invite` and
- * the squad's workload read. The team manager makes and shares the link and does not confirm. Presentation only: the
- * database asks team_invite_coach_of() again, and refuses anyone else in words.
+ * May this person tap Confirm on a side's link? The coach of the side (D5): a `coach` assignment naming the side, as
+ * team_invite_coach_of() asks. The team manager makes and shares the link and does not confirm. Presentation only: the
+ * database asks again, and refuses anyone else in words.
  * @param {{ school?: string | null, team?: string | null, role: string }[]} assignments @param {string} school @param {string} team
  */
 export const mayConfirmAt = (assignments, school, team) => (assignments ?? []).some((a) =>
-  a.school === school && a.team === team && roleGrants(a.role, "team.invite") && roleGrants(a.role, "player.workload.read"));
+  a.school === school && a.team === team && a.role === "coach");
 
 /** Keep the token across the Google redirect. Never throws. @param {string} token */
 export function keepToken(token) {

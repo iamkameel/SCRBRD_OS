@@ -17,6 +17,7 @@
  *   6. THE OFFICE: Invite parents on Management for any side; its Requests line says "via the ... link"; Decline
  *      everything from this link, one tap with a day.
  *   7. The floors (12px, 44px) at 390 and 1366, in both themes, with no sideways scroll and no page errors.
+ *   8. A PARENT ALREADY SIGNED IN who taps /j/<token> has the token kept at boot, and the join form has the school.
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-browser-invite.mjs
@@ -374,6 +375,7 @@ try {
   }
 
   group("7. The coach's side at 390, in the dark");
+  let TOK2 = null;
   {
     const c = await open("/", { viewport: PHONE, scheme: "dark" });
     await devSignIn(c, coachEmail);
@@ -382,10 +384,32 @@ try {
     await afterReads(c.page, 1500);
     ok("a new link is made again", await click(c.page, "invite-make"));
     await tid(c.page, "invite-qr").waitFor({ timeout: 8000 }).catch(() => {});
+    TOK2 = /\/j\/([A-Za-z0-9_-]{22})$/.exec((await tid(c.page, "invite-url").innerText().catch(() => "")).trim())?.[1] ?? null;
     const fl = await floors(c.page, '[data-testid="squad-invite"]');
     ok("12px, 44px, no sideways scroll at 390", !fl.small.length && !fl.tiny.length && !fl.wide, [...fl.small, ...fl.tiny].join(" | "));
     ok("no page errors", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close();
+  }
+
+  group("8. A parent already signed in taps the link: the token is kept at boot");
+  {
+    const aunt = `walk.invite.aunt.${RUN}@example.invalid`;
+    const a = await open("/");
+    await a.page.getByRole("button", { name: /Get Started|Log In/ }).first().click({ timeout: 4000 }).catch(() => {});
+    await a.page.waitForSelector('[data-testid="google-button"]', { timeout: 8000 });
+    a.next = idToken(`walk-invite-aunt-${RUN}`, aunt, "Walk Aunt");
+    await click(a.page, "google-button");
+    await a.page.waitForTimeout(2500);
+    await afterReads(a.page, 1500);
+    ok("she is signed in, before any link", (await a.page.evaluate(() => sessionStorage.getItem("scrbrd:invite"))) === null
+       && (await tid(a.page, "join-link").count()) === 0, await text(a.page));
+    ok("the coach's new link was read", !!TOK2);
+    await a.page.goto(`http://localhost:${WEB_PORT}/j/${TOK2}`, { waitUntil: "networkidle" });
+    await tid(a.page, "join-invite").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("the token is kept though she was signed in", (await a.page.evaluate(() => sessionStorage.getItem("scrbrd:invite"))) === TOK2);
+    ok("...and the join form has the school and the side", /Hilton College/.test(await tid(a.page, "join-invite").innerText().catch(() => "")) && /U16E/.test(await tid(a.page, "join-invite").innerText().catch(() => "")), await text(a.page));
+    ok("no page errors", a.errors.length === 0, a.errors.join(" | "));
+    await a.ctx.close();
   }
 } catch (e) {
   fail++; console.log("\n  ✗ the walk threw:", e.message, e.stack?.split("\n").slice(1, 3).join(" | "));

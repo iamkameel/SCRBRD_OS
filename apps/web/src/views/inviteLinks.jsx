@@ -182,7 +182,7 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
             {row.state === "paused" && <Btn size="sm" variant="success" data-testid="invite-resume" disabled={busy} onClick={() => act(`/api/invites/${row.id}/resume`, { method: "POST" })}>Resume</Btn>}
             <Btn size="sm" variant="ghost" data-testid="invite-renew" disabled={busy} onClick={() => setAsk("renew")}>Make a new link</Btn>
-            <Btn size="sm" variant="ghost" data-testid="invite-withdraw" disabled={busy} onClick={() => setAsk("withdraw")}>Withdraw</Btn>
+            {(row.mine || isOffice) && <Btn size="sm" variant="ghost" data-testid="invite-withdraw" disabled={busy} onClick={() => setAsk("withdraw")}>Withdraw</Btn>}
             {isOffice && row.requests + row.claims > 0 && <Btn size="sm" variant="ghost" data-testid="invite-decline-open" disabled={busy} onClick={() => setAsk("decline")}>Decline everything from this link</Btn>}
           </div>
           {ask === "renew" && (

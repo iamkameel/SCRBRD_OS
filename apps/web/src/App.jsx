@@ -224,8 +224,14 @@ export default function SCRBRD_OS() {
   // (Kameel, 15 Nov: a shared link asks before it follows, one tap, for
   // everyone). Read once, it leaves the address on sign-in.
   const [followAsk, setFollowAsk] = useState(() => followAsked());
-  // /j/<token>: a team's invite link, tapped signed out. Shown in place of the sign-in page until it hands over.
-  const [onJoinLink, setOnJoinLink] = useState(() => /^\/j\/[A-Za-z0-9_-]{22}\/?$/.test(window.location.pathname));
+  // /j/<token>: a team's invite link. Shown in place of the sign-in page until it hands over. The token is kept at boot
+  // whatever the state of sign-in (lib/invites.js keepToken's key; not imported: the entry has a ceiling), so a parent
+  // already signed in still reaches the join form with it; the form asks the server what it means.
+  const [onJoinLink, setOnJoinLink] = useState(() => {
+    const m = /^\/j\/([A-Za-z0-9_-]{22})\/?$/.exec(window.location.pathname);
+    if (m) { try { sessionStorage.setItem("scrbrd:invite", m[1]); } catch { /* no storage: the form is the ordinary one */ } }
+    return !!m;
+  });
   const [role,      setRole]      = useState("superadmin");
   const [userName,  setUserName]  = useState("Super Admin");
   // The page, the section a link named on it (GA-I30: "the ground schedule", not just "Logistics"), and the trail

@@ -86,6 +86,8 @@
 --     team_invite_confirm() the fifth. Asserted in §6.
 --   + team_invite_made(assignment, player)   internal: was this child's link
 --     on this assignment confirmed by the side's coach through a link?
+--   + table team_invite_confirmation, the record it reads: written by
+--     team_invite_confirm() alone, closed to the application.
 --   ~ role_assignment_end() (db/77) and guardian_link_revoke() (db/109), as
 --     db/174 left them: their last-link test leaves out a coach-confirmed
 --     link (§5c). md5-guarded (db/174's body, or this file's).
@@ -254,6 +256,25 @@ COMMENT ON TABLE team_invite_quiet IS
 ALTER TABLE team_invite_quiet ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON team_invite_quiet FROM PUBLIC;
 REVOKE ALL ON team_invite_quiet FROM scrbrd_app;
+
+-- §5c's record of the coach's tap: one row per child and assignment that
+-- team_invite_confirm() granted, written by it alone, in the grant's own
+-- transaction. team_invite_made() reads nothing else: an access_log row the
+-- application can write (log_restricted_read()) never lifts db/08's rule.
+CREATE TABLE IF NOT EXISTS team_invite_confirmation (
+  assignment_id uuid NOT NULL,
+  player_id     uuid NOT NULL,
+  request_id    uuid NOT NULL,
+  invite_id     uuid NOT NULL,
+  confirmed_by  uuid NOT NULL,
+  confirmed_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (assignment_id, player_id)
+);
+COMMENT ON TABLE team_invite_confirmation IS
+  'db/196 §5c: a guardian link the side''s coach confirmed through a team link (team_invite_confirm() writes it, nobody else). team_invite_made() reads it. Never updated or deleted.';
+ALTER TABLE team_invite_confirmation ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON team_invite_confirmation FROM PUBLIC;
+REVOKE ALL ON team_invite_confirmation FROM scrbrd_app;
 
 
 -- ══════════════════════════════════════════════════════════════════
@@ -795,6 +816,8 @@ BEGIN
     FROM role_request_grant_as(p_request, v_me,
            format('Confirmed by the side''s coach through %s', team_invite_words(i.id)), p_player, NULL) d;
   IF v_ok IS NOT TRUE THEN RETURN QUERY SELECT false, coalesce(v_why, 'refused'), NULL::uuid; RETURN; END IF;
+  INSERT INTO team_invite_confirmation (assignment_id, player_id, request_id, invite_id, confirmed_by)
+  VALUES (v_asg, p_player, r.id, i.id, v_me);
   PERFORM team_invite_log('team_invite.confirm', i.school_id, ARRAY[p_player, i.id, r.id]);
   SELECT u.name INTO v_who FROM app_user u WHERE u.id = r.person_id;
   SELECT u.name INTO v_coach FROM app_user u WHERE u.id = v_me;
@@ -944,21 +967,14 @@ END $edits$;
 -- link. Nothing else about ending moves: no request is requeued.
 --
 -- "Coach-confirmed" is asked per child, as db/174 asks "list-made": the
--- request the grant door wrote this assignment and this child onto came
--- through a link, and the coach's tap is on the record for it, written in
--- the same transaction as the grant (access_log 'team_invite.confirm' naming
--- the boy, the link and the request, by the decider, at the decision's own
--- time). The application cannot write a granted request; a log row it could
--- write later never carries the grant's transaction time.
+-- coach's tap is recorded in team_invite_confirmation (§2), which only
+-- team_invite_confirm() writes, in the same transaction as the grant. An
+-- access_log row proves nothing here: the application can write one
+-- (log_restricted_read()) in the transaction of an office's hand grant.
 CREATE OR REPLACE FUNCTION team_invite_made(p_assignment uuid, p_player uuid) RETURNS boolean AS $$
   SELECT p_assignment IS NOT NULL AND p_player IS NOT NULL AND EXISTS (
-    SELECT 1 FROM role_request q
-      JOIN access_log l ON l.resource = 'team_invite.confirm'
-                       AND l.record_ids @> ARRAY[p_player, q.invite_id, q.id]
-                       AND l.person_id = q.decided_by AND l.occurred_at = q.decided_at
-                       AND l.school_id = q.school_id
-     WHERE q.assignment_id = p_assignment AND q.player_id = p_player
-       AND q.role = 'guardian' AND q.state = 'granted' AND q.invite_id IS NOT NULL)
+    SELECT 1 FROM team_invite_confirmation c
+     WHERE c.assignment_id = p_assignment AND c.player_id = p_player)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION team_invite_made(uuid,uuid) FROM PUBLIC;
 
@@ -1040,8 +1056,10 @@ BEGIN
      OR has_table_privilege('scrbrd_app', 'team_invite', 'SELECT') OR has_table_privilege('scrbrd_app', 'team_invite', 'INSERT')
      OR has_table_privilege('scrbrd_app', 'team_invite', 'UPDATE')
      OR has_table_privilege('scrbrd_app', 'team_invite_quiet', 'SELECT') OR has_table_privilege('scrbrd_app', 'team_invite_quiet', 'INSERT')
-     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('team_invite', 'team_invite_quiet')) THEN
-    RAISE EXCEPTION 'db/196: team_invite or team_invite_quiet is readable or writable by the application, or carries a policy';
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'team_invite_confirmation'::regclass)
+     OR has_table_privilege('scrbrd_app', 'team_invite_confirmation', 'SELECT,INSERT,UPDATE,DELETE')
+     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('team_invite', 'team_invite_quiet', 'team_invite_confirmation')) THEN
+    RAISE EXCEPTION 'db/196: team_invite, team_invite_quiet or team_invite_confirmation is readable or writable by the application, or carries a policy';
   END IF;
   -- Every function: a pinned definer closed to PUBLIC (the frozen-column
   -- trigger alone is not a definer: it reads who is writing).

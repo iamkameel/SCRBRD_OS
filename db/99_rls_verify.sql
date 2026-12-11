@@ -26447,6 +26447,14 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 CREATE OR REPLACE FUNCTION _v196_waiting(p_invite uuid) RETURNS integer AS $$
   SELECT count(*)::int FROM role_request WHERE invite_id = p_invite AND state = 'pending'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- §5c's forge: an access_log 'team_invite.confirm' row for this request and
+-- boy, by its decider, at its decision's time (what db/196 once read).
+CREATE OR REPLACE FUNCTION _v196_forged(p_person uuid, p_request uuid, p_player uuid) RETURNS boolean AS $$
+  SELECT EXISTS (SELECT 1 FROM role_request q JOIN access_log l ON l.resource = 'team_invite.confirm'
+                   AND l.record_ids @> ARRAY[p_player, q.invite_id, q.id] AND l.person_id = q.decided_by
+                   AND l.occurred_at = q.decided_at AND l.school_id = q.school_id
+                  WHERE q.id = p_request AND q.decided_by = p_person AND q.state = 'granted')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A function's declared result, as the catalogue says it.
 CREATE OR REPLACE FUNCTION _v196_result(p_fn text) RETURNS text AS $$
   SELECT pg_get_function_result(p_fn::regprocedure)
@@ -26774,7 +26782,14 @@ BEGIN
     PERFORM _assert(team_invite_tag_request(Q, TOK) = 'tagged', '§176 (lastlink): her request was not tagged');
     PERFORM _as(OFFICE);
     PERFORM _assert((SELECT d.ok FROM decide_role_request(Q, true, NULL, BOY14, NULL) d), '§176 (lastlink): the office''s hand grant failed');
+    -- The office forges the coach's tap in the grant's own transaction: an
+    -- access_log 'team_invite.confirm' row naming the boy, the link and the
+    -- request, by the decider, at the decision's time, through the
+    -- application's own log door. It lifts nothing (§5c reads its own table).
+    PERFORM log_restricted_read('team_invite.confirm', ARRAY[BOY14, INV, Q], '{}'::text[], HIL);
     PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v196_forged(OFFICE, Q, BOY14),
+      '§176 (lastlink): the forged access_log row was not written, so the proof proves nothing');
     PERFORM _assert(_v174_link(U, BOY14) = 'verified|pending|' || OFFICE::text, format('§176 (lastlink): the office''s link reads %s', _v174_link(U, BOY14)));
     PERFORM _as(OFFICE);
     SELECT e.reason INTO v FROM role_assignment_end((_v92_assignment(U, 'guardian', HIL)).id, 'Verify 196: verified by hand.') e;
