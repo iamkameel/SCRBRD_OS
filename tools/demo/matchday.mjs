@@ -38,6 +38,8 @@
  *                             KEA 1XI numbers 1 and 2, each link agreed under the
  *                             current terms (popia-2026-01), by the parent
  *                             herself where it was not (guardian_consent_record())
+ *   the captain's sign-in     his own page opened by his parent's yes, where
+ *                             db/169 holds it closed (pupil_signin_consent_set())
  *   availability              every boy of both 1XIs answered but the last by
  *                             squad number: numbers 1–11 yes, then no, unsure,
  *                             no …; the five parents above answer for their own
@@ -240,6 +242,11 @@ BEGIN
    WHERE c.table_schema = 'public' AND c.table_name = 'match_squad' AND c.data_type = 'boolean'
      AND c.column_name IN ('keeper', 'wicketkeeper', 'is_keeper') ORDER BY c.column_name LIMIT 1;
   kit := kit || jsonb_build_object('capcol', capcol, 'keepcol', keepcol);
+  -- The captain's own sign-in (db/169): WES number 1, if he has an account and his page is closed.
+  IF to_regprocedure('pupil_signin_in_force(uuid)') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM app_user u WHERE u.player_id = (g->'home1'->>'boy')::uuid AND u.active) THEN
+    kit := kit || jsonb_build_object('captain_closed', NOT pupil_signin_in_force((g->'home1'->>'boy')::uuid));
+  END IF;
   PERFORM set_config('demo.kit', kit::text, true);
 END $who$;
 
@@ -335,6 +342,17 @@ ${actAs("who").replace(/^/gm, "  ")}
       END IF;
     END IF;
   END LOOP;
+
+  -- His own page open: the captain's parent says yes to his own sign-in (db/169,
+  -- pupil_signin_consent_set(), "Allow his own sign-in" on her Family screen).
+  st := 'open';
+  IF coalesce((kit->>'captain_closed')::boolean, false) THEN
+${actAs("(kit->'g'->'home1'->>'parent')::uuid").replace(/^/gm, "  ")}
+    SELECT * INTO r FROM pupil_signin_consent_set((kit->'g'->'home1'->>'boy')::uuid, true);
+    st := CASE WHEN coalesce(r.ok, false) AND coalesce(r.in_force, false) THEN 'opened by his parent today'
+               ELSE 'still closed: ' || coalesce(r.reason, r.held, 'not in force') END;
+  END IF;
+  PERFORM set_config('demo.captain', st, true);
 
   -- ── 7 · Availability: every boy but the last answered (POST /matches/:id/availability) ──
   FOREACH side IN ARRAY ARRAY['home', 'away'] LOOP
@@ -505,6 +523,10 @@ ${castExtraCheck()}
       m, sq, av, n, du, li, pu, pr, gc, tr, cb, ag;
   END IF;
   RAISE NOTICE 'Captain and keeper: %', current_setting('demo.marks', true);
+  RAISE NOTICE 'The captain''s own sign-in: %', current_setting('demo.captain', true);
+  IF current_setting('demo.captain', true) LIKE 'still closed%' THEN
+    RAISE EXCEPTION 'The captain''s own sign-in could not be opened (%). Rolled back.', current_setting('demo.captain', true);
+  END IF;
 END $check$;
 COMMIT;
 
