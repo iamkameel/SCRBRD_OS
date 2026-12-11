@@ -25153,6 +25153,55 @@ CREATE OR REPLACE FUNCTION _v192_stored(p_match uuid, p_side text) RETURNS text 
     FROM match_squad s JOIN player p ON p.id = s.player_id
    WHERE s.match_id = p_match AND s.side = p_side
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The family's sheet as this reader reads it through fixture_sheet():
+-- "side:no:letter:marks" per row (C, K or -), in its own order. As the caller.
+CREATE OR REPLACE FUNCTION _v192_sheet(p_match uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(s.side || ':' || coalesce(s.batting_no::text, '-') || ':' || right(s.name, 1) || ':'
+                             || CASE WHEN s.captain THEN 'C' ELSE '-' END || CASE WHEN s.keeper THEN 'K' ELSE '-' END, ','), '')
+    FROM fixture_sheet(p_match) s
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+-- db/131's fixture_sheet(), its body word for word, kept here as the measure
+-- of its reach: db/192 may add two columns to the rows it gave, and nothing
+-- else. A definer, as db/131's was.
+CREATE OR REPLACE FUNCTION _v192_sheet_131(p_match uuid)
+RETURNS TABLE (side text, batting_no smallint, twelfth boolean, name text) AS $$
+  WITH e AS (
+    SELECT m.id AS match_id, x.side, x.school_id, x.team_code
+      FROM match m
+      CROSS JOIN LATERAL (VALUES ('home', m.school_id,      m.team_code),
+                                 ('away', m.away_school_id, m.away_team_code)) AS x(side, school_id, team_code)
+     WHERE m.id = p_match
+       AND x.school_id IS NOT NULL
+       AND app_user_id() IS NOT NULL),
+  open_end AS (
+    SELECT e.* FROM e
+     WHERE EXISTS (SELECT 1 FROM match_squad s
+                    WHERE s.match_id = e.match_id AND s.side = e.side AND NOT s.withdrawn
+                      AND (-- his family: a live, verified guardian link, or his own self link
+                           is_family_of(s.player_id)
+                           -- the boy himself, by his own account
+                           OR s.player_id = ANY (my_own_boy())
+                           -- the side's staff: naming nobody, not a pupil's `player` row
+                           OR app_can_but_player('player.profile.read', e.school_id, e.team_code,
+                                                 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, e.match_id))))
+  SELECT s.side, s.batting_no, s.twelfth, p.full_name
+    FROM open_end e
+    JOIN match_squad s ON s.match_id = e.match_id AND s.side = e.side AND NOT s.withdrawn
+    JOIN player p      ON p.id = s.player_id AND p.school_id = e.school_id
+   ORDER BY CASE s.side WHEN 'home' THEN 0 ELSE 1 END, s.twelfth, s.batting_no NULLS LAST, p.full_name
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The rows one reader gets from fixture_sheet() and not from db/131's, and
+-- the other way: '' when the two reaches are one. As the caller.
+CREATE OR REPLACE FUNCTION _v192_reach_diff(p_match uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(x, ','), '') FROM (
+    (SELECT 'new:' || side || ':' || coalesce(batting_no::text, '-') || ':' || name FROM fixture_sheet(p_match)
+     EXCEPT SELECT 'new:' || side || ':' || coalesce(batting_no::text, '-') || ':' || name FROM _v192_sheet_131(p_match))
+    UNION ALL
+    (SELECT 'lost:' || side || ':' || coalesce(batting_no::text, '-') || ':' || name FROM _v192_sheet_131(p_match)
+     EXCEPT SELECT 'lost:' || side || ':' || coalesce(batting_no::text, '-') || ':' || name FROM fixture_sheet(p_match))) d(x)
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 -- └── db/192 (section 170) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
@@ -49511,7 +49560,7 @@ $v49$;
     FOREACH k IN ARRAY ARRAY['aparent', 'aboy', 'coach', 'office'] LOOP
       PERFORM _as((h->>k)::uuid);
       got := (SELECT string_agg(format('%s %s %s', s.side, s.batting_no, s.name), ' | ' ORDER BY s.o)
-                FROM fixture_sheet(F1) WITH ORDINALITY AS s(side, batting_no, twelfth, name, o));
+                FROM fixture_sheet(F1) WITH ORDINALITY AS s(side, batting_no, twelfth, name, captain, keeper, o));
       PERFORM _assert(got = HOME, format('§109 (%s): the %s reads f1''s sheet as %s, not the U14E''s eleven in order',
                                          CASE k WHEN 'aparent' THEN 'parent' WHEN 'aboy' THEN 'pupil' ELSE 'staff' END, k, coalesce(got, '(nothing)')));
     END LOOP;
@@ -49543,7 +49592,7 @@ $v49$;
     FOREACH k IN ARRAY ARRAY['wesparent', 'wescoach'] LOOP
       PERFORM _as((h->>k)::uuid);
       got := (SELECT string_agg(format('%s %s %s', s.side, s.batting_no, s.name), ' | ' ORDER BY s.o)
-                FROM fixture_sheet(F1) WITH ORDINALITY AS s(side, batting_no, twelfth, name, o));
+                FROM fixture_sheet(F1) WITH ORDINALITY AS s(side, batting_no, twelfth, name, captain, keeper, o));
       PERFORM _assert(got = AWAY, format('§109 (other school): Westville''s %s reads f1''s sheet as %s, not her own end''s three', k, coalesce(got, '(nothing)')));
     END LOOP;
 
@@ -49587,13 +49636,15 @@ $v49$;
     END LOOP;
     PERFORM _assert(bad IS NULL, format('§109 (policy): fixture_sheet() opens what match_squad_read does not, for %s', bad));
 
-    -- (columns)
-    PERFORM _assert((SELECT string_agg(u.n, ',' ORDER BY u.o) FROM pg_proc p,
+    -- (columns) db/192 (Kameel, 11 Dec 2026: "yes they should") adds the
+    -- day's captain and keeper, two booleans, and nothing else; never a uuid.
+    PERFORM _assert((SELECT string_agg(u.n || ':' || format_type(u.t, NULL), ',' ORDER BY u.o) FROM pg_proc p,
                             unnest(p.proargnames, p.proargmodes::text[], p.proallargtypes) WITH ORDINALITY AS u(n, m, t, o)
-                      WHERE p.oid = 'fixture_sheet(uuid)'::regprocedure AND u.m = 't') = 'side,batting_no,twelfth,name'
+                      WHERE p.oid = 'fixture_sheet(uuid)'::regprocedure AND u.m = 't')
+                    = 'side:text,batting_no:smallint,twelfth:boolean,name:text,captain:boolean,keeper:boolean'
                     AND NOT EXISTS (SELECT 1 FROM pg_proc p, unnest(p.proargmodes::text[], p.proallargtypes) AS u(m, t)
                                      WHERE p.oid = 'fixture_sheet(uuid)'::regprocedure AND u.m = 't' AND u.t = 'uuid'::regtype),
-      '§109 (columns): fixture_sheet() returns more than side, batting_no, twelfth and name, or a uuid');
+      '§109 (columns): fixture_sheet() returns more than side, batting_no, twelfth, name, captain and keeper, or a uuid');
 
     -- (doors)
     PERFORM _assert((SELECT p.prosecdef AND p.provolatile = 's'
@@ -60455,16 +60506,26 @@ $m130$;
   --               the whole home sheet, A's mother and A his own row alone,
   --               Westville's coach none of the home side; and Hilton's
   --               coach none of the away side
+  --   (family)    fixture_sheet() (Kameel, 11 Dec 2026: "yes they should"):
+  --               a mother reads (c) and (wk) beside the boys of the side she
+  --               already read, home or away, and her son withdrawn, none;
+  --               each side's coach the same; for every one of them, and
+  --               another family, the rows are db/131's, row for row
+  --   (public)    signed out, nothing; PUBLIC and the API roles may not call
+  --               it; no public_*() read returns or reads either mark
   --   (body)      the columns, the CHECKs, the indexes and the grants as
   --               db/192 wrote them; db/09's three policies untouched
   --
-  -- Falsified twice, each with this section alone and the break made inside
-  -- its transaction, as the owner:
+  -- Falsified three times, each with this section alone and the break made
+  -- inside its transaction, as the owner:
   --   match_squad_one_captain dropped     → red at (one): the second captain
   --                                         written 'ok'
   --   match_squad_captain_plays dropped   → red at (twelfth): the twelfth man
   --                                         written captain (refused only by
   --                                         the one-captain index, A's)
+  --   fixture_sheet() with its join's "NOT s.withdrawn" taken out
+  --                                       → red at (family): B's mother reads
+  --                                         A (a withdrawn captain) and D
   DECLARE
     z    jsonb := _v192_stage();
     FX   uuid := (z->>'fx')::uuid;
@@ -60577,6 +60638,36 @@ $m130$;
     PERFORM _as((z->>'mother_w')::uuid);
     PERFORM _assert(_v192_reads(FX, 'away') = 'W:CK' AND _v192_reads(FX, 'home') = '',
       format('§170 (readers): W''s mother reads %s of the away side and %s of the home', _v192_reads(FX, 'away'), _v192_reads(FX, 'home')));
+
+    -- (family) fixture_sheet(), the family's sheet: (c) and (wk) beside the
+    -- boys it already gave each reader, both sides, and nowhere else.
+    PERFORM _as((z->>'mother_b')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'home:1:C:C-,home:2:B:-K,home:3:E:--', format('§170 (family): B''s mother reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'mother_w')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'away:1:W:CK', format('§170 (family): W''s mother reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'mother_a')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = '', format('§170 (family): A''s mother, her son withdrawn, reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'home:1:C:C-,home:2:B:-K,home:3:E:--', format('§170 (family): Hilton''s coach reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'wescoach')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'away:1:W:CK', format('§170 (family): Westville''s coach reads %s', _v192_sheet(FX)));
+    -- ...and the reach is db/131's, row for row, for every reader here and one from nowhere.
+    FOREACH k IN ARRAY ARRAY['hilcoach', 'wescoach', 'mother_a', 'mother_b', 'mother_c', 'mother_d', 'mother_e', 'mother_w', 'pupil'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v192_reach_diff(FX) = '', format('§170 (family): %s reads other rows than db/131 gave: %s', k, _v192_reach_diff(FX)));
+    END LOOP;
+    PERFORM _as('88888888-0000-0000-0000-000000000005');
+    PERFORM _assert(_v192_sheet(FX) = '' AND _v192_reach_diff(FX) = '', format('§170 (family): another family reads %s', _v192_sheet(FX)));
+    -- (public) signed out, nothing; no public read and no API role gains the marks.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v192_sheet(FX) = '', format('§170 (public): signed out, the sheet reads %s', _v192_sheet(FX)));
+    PERFORM _assert(NOT has_function_privilege('public', 'fixture_sheet(uuid)', 'EXECUTE')
+                    AND NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon', 'authenticated', 'service_role')
+                                       AND has_function_privilege(r.oid, 'fixture_sheet(uuid)', 'EXECUTE')),
+      '§170 (public): PUBLIC or a managed host''s API role may call fixture_sheet()');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.proname LIKE 'public\_%'
+                                   AND (p.prosrc ~ '\.(captain|keeper)\M' OR pg_get_function_result(p.oid) ~ '\m(captain|keeper)\M')),
+      '§170 (public): a public_*() read returns or reads the sheet''s captain or keeper');
 
     -- (body)
     PERFORM set_config('app.user_id', '', true);

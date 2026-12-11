@@ -23,7 +23,7 @@ import { TermsGate } from "../src/views/family/terms.jsx";
 import { asLink } from "../src/lib/live.js";
 import { todoOf, countWords } from "../src/lib/todo.js";
 import { tenantWords } from "../src/lib/words.js";
-import { AvailabilityBlock, ChildSwitcher, answerIsMine, isHisRow, ownWords, stateWords } from "../src/views/family/parts.jsx";
+import { AvailabilityBlock, ChildSwitcher, answerIsMine, isHisRow, ownWords, sheetName, stateWords } from "../src/views/family/parts.jsx";
 import { basisWords } from "../src/lib/compare.js";
 import { ScorecardTab } from "../src/views/matchcentre/scorecard.jsx";
 import { AnalyticsTab } from "../src/views/matchcentre/tabs.jsx";
@@ -581,6 +581,10 @@ group("Q10 (Kameel, 15 Nov): the eleven, her child's row marked");
   const rows = [{ side: "home", battingNo: 3, twelfth: false, name: "T Bekker" }, { side: "home", battingNo: 4, twelfth: false, name: "R Pillay" },
                 { side: "home", battingNo: null, twelfth: true, name: "R Pillay" }];
   ok("his row by his own place on the sheet", rows.filter((r) => isHisRow(r, kid, { battingNo: 4 })).length === 1 && isHisRow(rows[1], kid, { battingNo: 4 }));
+  ok("the sheet marks the day's captain (c) and keeper (wk) after the name, and the twelfth (12th)",
+    sheetName({ name: "A Dummy", captain: true }) === "A Dummy (c)" && sheetName({ name: "B Dummy", keeper: true }) === "B Dummy (wk)"
+    && sheetName({ name: "C Dummy", captain: true, keeper: true }) === "C Dummy (c) (wk)" && sheetName({ name: "D Dummy", twelfth: true }) === "D Dummy (12th)"
+    && sheetName({ name: "E Dummy" }) === "E Dummy" && sheetName({ name: "F Dummy", captain: false, keeper: false }) === "F Dummy");
   ok("...the twelfth man by the mark and his name", rows.filter((r) => isHisRow(r, kid, { twelfth: true })).length === 1 && isHisRow(rows[2], kid, { twelfth: true }));
   ok("...another boy's row is never his", !isHisRow(rows[0], kid, { battingNo: 4 }) && !isHisRow(rows[0], kid, null));
 }
