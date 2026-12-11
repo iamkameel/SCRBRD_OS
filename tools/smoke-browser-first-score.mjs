@@ -15,8 +15,9 @@
  *      (the account is granted nothing; Pilot Matches are off as shipped),
  *      its players' names said to be optional. The account holds nothing.
  *   2. THE FIRST BALL, NO NAME TYPED: the pad's own setup opens at its first
- *      step; the overs, the two sides, then "Score by position: on to the toss" (practice-positions; practice-next keeps "Next: the first squad") with no squad
- *      screen; the toss; the openers and bowler by position (Home No. 1,
+ *      step (slice 21's four: the match, the sides, the toss, the openers);
+ *      the overs and the two sides, then the sides by position with nothing
+ *      typed; the toss, unanswered; the openers and bowler by position (Home No. 1,
  *      Home No. 2, Away No. 1); the pad. One run moves the Board. Nothing is
  *      typed into a name field, no shell and no role is drawn, and nothing
  *      about the match is asked of the API: a Practice Match never leaves
@@ -209,36 +210,38 @@ try {
   group("2. The first ball, with no name typed");
   phase = "setup";
   await tap("start-match-go");
-  ok("the pad's own setup opens, at its first step: a Practice Match", await until(() => has("practice-page")) && /Step 1 of 6/.test(await text()) && (await has("practice-label")), (await text()).slice(0, 200));
+  ok("the pad's own setup opens, at its first step: a Practice Match", await until(() => has("practice-page")) && /Step 1 of 4 · The match/.test(await text()) && (await has("practice-label")), (await text()).slice(0, 200));
   ok("...with no shell and no start screen of the pad's", !(await has("os-main")) && !(await has("start-practice")));
   await tap("practice-overs-custom");
   await tid("practice-overs-input").fill("1");
-  await tap("practice-next");
   await tid("practice-school-0").fill("Hilton");
   await tid("practice-division-0").selectOption("U13");
   await tap("practice-class-0-B");
   await tid("practice-school-1").fill("Kearsney");
   await tid("practice-division-1").selectOption("U13");
   await tap("practice-class-1-B");
-  ok("the teams step offers the toss next, players by position, and the names step beside it",
-     (await has("practice-positions")) && /^Score by position: on to the toss$/.test((await tid("practice-positions").innerText()).trim())
-     && /^Next: the first squad$/.test((await tid("practice-next").innerText()).trim())
-     && /Home No\. 1 to 11/.test(await tid("practice-positions-note").innerText()), (await text()).slice(-400));
+  ok("the match step names where it goes next: the sides",
+     /^Next: the sides$/.test((await tid("practice-next").innerText()).trim()), (await text()).slice(-400));
   const f2 = await floors("main");
   ok("...nothing under 12px, nothing under 44px on it", floorsOk(f2), [...f2.small, ...f2.tiny].join(" | "));
-  await tap("practice-positions");
-  ok("Step 5 of 6: the toss, with no squad screen on the way", /Step 5 of 6/.test(await text()) && (await page.locator('[data-testid^="practice-paste-"]').count()) === 0, (await text()).slice(0, 200));
+  await tap("practice-next");
+  ok("Step 2 of 4: the sides, by position unless names are typed",
+     /Step 2 of 4 · The sides/.test(await text()) && /Home No\. 1 to 11/.test(await tid("practice-positions-note").innerText())
+     && (await tid("practice-count-1").innerText()).trim() === "By position: Away No. 1 to 11", (await text()).slice(0, 300));
+  await tap("practice-next");
+  ok("Step 3 of 4: the toss, unanswered", /Step 3 of 4 · The toss/.test(await text()) && (await page.locator('[data-testid^="toss-"][aria-checked="true"]').count()) === 0, (await text()).slice(0, 200));
   await page.locator("button[role=radio]", { hasText: "Hilton U13B" }).first().click();
   await page.locator("button[role=radio]", { hasText: /^Bat$/ }).click();
-  await click(/Confirm Toss/);
-  ok("Step 6 of 6: the openers, by position", /Step 6 of 6/.test(await text()) && /Home No\. 1/.test(await text()) && /Home No\. 11/.test(await text()), (await text()).slice(0, 300));
+  ok("...read back on its button: Hilton U13B bat first", (await tid("toss-confirm").innerText()).trim() === "Hilton U13B bat first");
+  await tap("toss-confirm");
+  ok("Step 4 of 4: the openers, by position", /Step 4 of 4 · The openers/.test(await text()) && /Home No\. 1/.test(await text()) && /Home No\. 11/.test(await text()), (await text()).slice(0, 300));
   await posButton("Home No. 1").click({ timeout: 3000 });
   await posButton("Home No. 2").click({ timeout: 3000 });
-  await click(/Select Opening Bowler/);
+  await tap("openers-next");
   ok("...and the opening bowler from the other side's eleven", /Away No\. 1/.test(await text()));
   await posButton("Away No. 1").click({ timeout: 3000 });
   phase = "pad";
-  await click(/Start Match/);
+  await tap("setup-start");
   await page.waitForTimeout(1200);
   ok("the pad is open on the practice match, labelled, Hilton U13B v Kearsney U13B",
      (await has("pad-titlebar")) && /Hilton U13B v Kearsney U13B/.test(await tid("pad-titlebar").innerText()) && (await has("practice-label")));

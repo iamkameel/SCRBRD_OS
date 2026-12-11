@@ -196,7 +196,7 @@ group("D. Same as last match");
     const started = { ...pl, ...M.tossIndex({ wonBy: "home", decision: "bat" }) };
     const slots = P.pilotSlots(started);
     const typedAny = practice.hasTypedNames(started.squads[0]) || practice.hasTypedNames(started.squads[1]);
-    const rec = P.pilotRecord(started, "pilot-00000000-0000-4000-8000-000000000001", slots, 1794400000000, { namesMayGo: true && typedAny });
+    const rec = P.pilotRecord(started, "pilot-00000000-0000-4000-8000-000000000001", slots, 1794400000000, { namesMayGo: typedAny }); // the server says names may go (true), and the scorer typed some
     const sent = JSON.stringify([P.createBody(rec, { sidesMayGo: rec.pilot.namesMayGo }), P.namesBody(rec)]);
     ok("...so nothing about it that could be sent holds a name nobody chose today",
        !rec.pilot.namesMayGo && P.namesBody(rec).rows.length === 0 && !HOME.concat(AWAY).some((n) => sent.includes(n)), sent.slice(0, 300));

@@ -200,7 +200,6 @@ async function setUp(p, o) {
   await p.tap("start-practice");
   if (o.choose) await p.tap(o.choose === "live" ? "pilot-choice-live" : "pilot-choice-phone");
   await p.tap("practice-overs-20");
-  await p.tap("practice-next");
   await p.tid("practice-school-0").fill("Hilton");
   await p.tid("practice-division-0").selectOption("U13");
   await p.tap("practice-class-0-B");
@@ -211,18 +210,22 @@ async function setUp(p, o) {
   o.seeNotice?.(await p.tid("pilot-notice").innerText().catch(() => ""));
   await p.tid("practice-paste-0").fill(o.home.join("\n"));
   await p.tap("practice-add-0");
-  await p.tap("practice-next");
   await p.tid("practice-paste-1").fill(o.away.join("\n"));
   await p.tap("practice-add-1");
   await p.tap("practice-next");
+  await tossAndOpen(p, o.home, o.away);
+}
+/** The set-up's last two steps: Hilton won the toss and bat; the openers and the bowler. @param {Awaited<ReturnType<typeof phone>>} p @param {string[]} home @param {string[]} away */
+async function tossAndOpen(p, home, away) {
   await p.page.locator("button[role=radio]", { hasText: "Hilton U13B" }).first().click();
   await p.page.locator("button[role=radio]", { hasText: /^Bat$/ }).click();
-  await p.click(/Confirm Toss/);
-  await p.page.locator("button", { hasText: o.home[0] }).first().click({ timeout: 3000 });
-  await p.page.locator("button", { hasText: o.home[1] }).first().click({ timeout: 3000 });
-  await p.click(/Select Opening Bowler/);
-  await p.page.locator("button", { hasText: o.away[0] }).first().click();
-  await p.click(/Start Match/);
+  await p.tap("toss-confirm");
+  const pos = (/** @type {string} */ w) => p.page.locator("button", { hasText: new RegExp(`${w.replace(/\./g, "\\.")}(?!\\d)`) }).first();
+  await pos(home[0]).click({ timeout: 3000 });
+  await pos(home[1]).click({ timeout: 3000 });
+  await p.tap("openers-next");
+  await pos(away[0]).click({ timeout: 3000 });
+  await p.tap("setup-start");
   await p.page.waitForTimeout(1200);
 }
 /** The one-tap keys. @param {Awaited<ReturnType<typeof phone>>} p */
@@ -266,25 +269,25 @@ try {
       return { tag: b.tagName, name: b.getAttribute("aria-label"), current: b.getAttribute("aria-current"), disabled: /** @type {HTMLButtonElement} */ (b).disabled, w: r.width, h: r.height };
     }));
     const s0 = await steps();
-    ok("the set-up's steps are five buttons, each a 44px target", s0.length === 5 && s0.every((s) => s.tag === "BUTTON" && s.w >= 44 && s.h >= 44), JSON.stringify(s0));
-    ok("...named \"Step 1 of 5: Match\" and onward, the first the current step",
-       s0[0]?.name === "Step 1 of 5: Match" && s0[1]?.name === "Step 2 of 5: Team 1" && s0[0]?.current === "step" && s0.slice(1).every((s) => s.current === null), JSON.stringify(s0));
+    ok("the demonstration's set-up: the four steps every match has, each a 44px button", s0.length === 4 && s0.every((s) => s.tag === "BUTTON" && s.w >= 44 && s.h >= 44), JSON.stringify(s0));
+    ok("...named \"Step 1 of 4: The match\" and onward, the first the current step",
+       s0[0]?.name === "Step 1 of 4: The match" && s0[1]?.name === "Step 2 of 4: The sides" && s0[0]?.current === "step" && s0.slice(1).every((s) => s.current === null), JSON.stringify(s0));
     ok("...and the ones not reached yet are disabled", s0.slice(1).every((s) => s.disabled) && !s0[0]?.disabled, JSON.stringify(s0));
     const before = (await phoneA.keys()).length;
-    for (const team of ["Australia", "India"]) {
-      await phoneA.page.locator("button", { hasText: /^Select team…/ }).first().click({ timeout: 4000 }).catch(() => {});
-      await phoneA.page.locator("button", { hasText: team }).first().click({ timeout: 4000 }).catch(() => {});
-    }
-    await phoneA.page.locator("button:not([disabled])", { hasText: /^Select Australia XI/ }).first().click({ timeout: 4000 }).catch(() => {});
+    await phoneA.tid("demo-team-0").selectOption("Australia");
+    await phoneA.tid("demo-team-1").selectOption("India");
+    await phoneA.tap("demo-next");
     await phoneA.page.waitForTimeout(300);
     const s1 = await steps();
-    ok("on step 2 the first step is done, named so, and he can go back to it", s1[0]?.name === "Step 1 of 5: Match, done" && !s1[0]?.disabled
+    ok("...each side's list comes from its roster, filled in: what is known is not asked",
+       (await phoneA.tid("practice-squad-0").locator('[data-testid="practice-squad-row"]').count()) === 15 && /David Warner/.test(await phoneA.text()));
+    ok("on step 2 the first step is done, named so, and he can go back to it", s1[0]?.name === "Step 1 of 4: The match, done" && !s1[0]?.disabled
        && s1[1]?.current === "step" && s1[0]?.current === null, JSON.stringify(s1));
     await phoneA.tid("setup-step-0").focus();
     await phoneA.page.keyboard.press("Enter");
     await phoneA.page.waitForTimeout(300);
     const s2 = await steps();
-    ok("...by keyboard: Enter on it takes him back to Match", s2[0]?.current === "step" && s2[0]?.name === "Step 1 of 5: Match", JSON.stringify(s2));
+    ok("...by keyboard: Enter on it takes him back to the match", s2[0]?.current === "step" && s2[0]?.name === "Step 1 of 4: The match", JSON.stringify(s2));
     ok("...and going back and forth wrote nothing to the phone", (await phoneA.keys()).length === before);
     await freshStart(phoneA);
   }
@@ -299,7 +302,7 @@ try {
   await freshStart(phoneA);
   ok("the start screen now offers My Pilot Matches", await phoneA.has("pilot-list-open"));
   await phoneA.tap("start-practice");
-  ok("step 1 asks once where the match goes, before any name", await phoneA.has("pilot-choice") && /Step 1 of 6/.test(await phoneA.text()));
+  ok("step 1 asks once where the match goes, before any name", await phoneA.has("pilot-choice") && /Step 1 of 4/.test(await phoneA.text()));
   ok("...Send live to SCRBRD is chosen by default", (await phoneA.tid("pilot-choice-live").getAttribute("aria-checked")) === "true"
      && (await phoneA.tid("pilot-choice-phone").getAttribute("aria-checked")) === "false");
   ok("...and the label reads \"Pilot match · names kept private\"", (await phoneA.label()) === "Pilot match · names kept private", await phoneA.label());
@@ -458,6 +461,44 @@ try {
   // The batting order asks who is in next: Home No. 3, so the sheet closes before R.
   await phoneB.page.locator("button", { hasText: "Home No. 3" }).first().click({ timeout: 4000 });
   await afterReads(phoneB.page, 800);
+
+  group("W1s. Same as last match, sent live: by position; last time's names only by their own tap (slice 21, question 4)");
+  {
+    await phoneA.tap("exit-scorer");
+    await openScorer(phoneA);
+    const sameAt = Date.now();
+    const pilotsBefore = new Set((await phoneA.keys()).filter((k) => /\/pilot:meta:pilot-/.test(k)).map((k) => k.replace(/^.*pilot:meta:pilot-/, "")));
+    const anyName = (/** @type {string} */ t) => [...PLAYERS, "Echo One", "Echo Two", "Foxtrot One", "Foxtrot Two"].some((n) => t.toLowerCase().includes(n.toLowerCase()));
+    await phoneA.tap("start-practice");
+    ok("the set-up offers Same as last match, and says a Pilot Match brings its players back by position",
+       (await phoneA.has("setup-same-as-last")) && /by position/.test(await phoneA.tid("setup-last-words").innerText()), await phoneA.text());
+    await phoneA.tap("setup-same-as-last");
+    ok("...one tap fills the match step: the sides as last time", (await phoneA.tid("practice-school-0").inputValue()) === "Hilton" && (await phoneA.tid("practice-school-1").inputValue()) === "Kearsney");
+    await phoneA.tap("practice-next");
+    ok("the sides come back by position, under the notice, with no name on the screen",
+       (await phoneA.has("pilot-notice")) && (await phoneA.tid("practice-count-0").innerText()).trim() === "By position: Home No. 1 to 11"
+       && !anyName(await phoneA.text()), (await phoneA.text()).slice(0, 400));
+    ok("...and \"Add last time's names\" is its own tap", await phoneA.has("setup-last-names"));
+    await phoneA.tap("setup-last-names");
+    ok("tapped, last time's names are back on this phone, to change or keep", anyName(await phoneA.text()) && / of 15 names$/.test((await phoneA.tid("practice-count-0").innerText()).trim()));
+    // He changes his mind: by position again. Nothing has been sent either way.
+    await phoneA.tap("practice-back");
+    await phoneA.tap("setup-same-as-last");
+    await phoneA.tap("practice-next");
+    ok("Same as last match again: by position once more", (await phoneA.tid("practice-count-0").innerText()).trim() === "By position: Home No. 1 to 11");
+    await phoneA.tap("practice-next");
+    ok("the toss is asked again, unanswered", (await phoneA.page.locator('[data-testid^="toss-"][aria-checked="true"]').count()) === 0);
+    await tossAndOpen(phoneA, ["Home No. 1", "Home No. 2"], ["Away No. 1"]);
+    await basic(phoneA);
+    await phoneA.tap("run-1");
+    const uuidS = (await phoneA.keys()).filter((k) => /\/pilot:meta:pilot-/.test(k)).map((k) => k.replace(/^.*pilot:meta:pilot-/, "")).find((x) => !pilotsBefore.has(x)) ?? null;
+    await serverEvents(/** @type {string} */ (uuidS), 4);
+    await afterReads(phoneA.page, 1200);
+    ok("the match by position reached the server", !!uuidS && Number((await one(`select count(*) n from pilot.match where id = $1`, [uuidS])).n) === 1);
+    ok("...and no name did: pilot.name holds none for it, and no request since carried one",
+       Number((await one(`select count(*) n from pilot.name where match_id = $1`, [uuidS])).n) === 0
+       && !requests.some((r) => r.at >= sameAt && anyName(r.url + r.body)));
+  }
 
   group("R. The refusal: the grant ends before first contact");
   await phoneB.tap("exit-scorer");

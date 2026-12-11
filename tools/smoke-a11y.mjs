@@ -1671,8 +1671,8 @@ async function practiceWalk(theme) {
     await tap("practice-locate", 1200);
     await tap("practice-weather-rain");
     await check("practicematch");
-    await tap("practice-next");
 
+    // The two sides are on the match's own step (redesign slice 21).
     for (const i of [0, 1]) {
       await tid(`practice-school-${i}`).fill(i === 0 ? "Hilton" : "Kearsney");
       await tid(`practice-division-${i}`).selectOption("U15");
@@ -1687,21 +1687,21 @@ async function practiceWalk(theme) {
     await page.locator('button[aria-label="Alpha C is the 12th man"]').click({ timeout: 3000 }).catch(() => {});
     await check("practicesquad");
     await tap("practice-dedupe-0");
-    await tap("practice-next");
     await tid("practice-paste-1").fill(names("Bravo", 11));
     await tap("practice-add-1");
     await tap("practice-next");
 
     await page.locator("button[role=radio]", { hasText: "Hilton U15A" }).first().click({ timeout: 3000 }).catch(() => {});
+    await page.locator("button[role=radio]", { hasText: /^Bat$/ }).first().click({ timeout: 3000 }).catch(() => {});
     await check("practicetoss");
-    await click(/Confirm Toss/);
+    await tap("toss-confirm");
     await check("practiceopeners");
     await page.locator("button", { hasText: "Alpha A" }).first().click({ timeout: 3000 }).catch(() => {});
     await page.locator("button", { hasText: "Alpha B" }).first().click({ timeout: 3000 }).catch(() => {});
-    await click(/Select Opening Bowler/);
+    await tap("openers-next");
     await page.locator("button", { hasText: "Bravo A" }).first().click({ timeout: 3000 }).catch(() => {});
     await check("practicebowler");
-    await click(/Start Match/);
+    await tap("setup-start");
     await page.waitForTimeout(1200);
 
     await check("practicepad");
