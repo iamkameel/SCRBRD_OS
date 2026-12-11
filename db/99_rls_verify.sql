@@ -61913,8 +61913,9 @@ $m130$;
   --   (write)    his ball is written into the host's log, at the host's
   --              school; the umpire's, the parent's and the pupil's are not
   --   (keeps)    a home scorer who arrives does not take the pen (the lease),
-  --              and keeps the check book ('home'); the away pen's lease and
-  --              his sides answer; he finishes nothing (scoring.finalise)
+  --              and keeps the check book ('home'); the away pen's lease (and
+  --              from his pad's credential) and his sides answer; he finishes
+  --              nothing (scoring.finalise)
   --   (avd4)     nothing else of the home school opens to him: no scoring
   --              audit, no set-aside row but his own; his session is his
   --   (ended)    his scorer appointment ended: the pen's doors close to him
@@ -61929,6 +61930,7 @@ $m130$;
   --   scoring_away_pen_may() without the held-session test → (refused) red: the away scorer may take the pen while a home pen is held
   --   scoring_away_pen_mine() without his scoring.start     → (ended) red: his appointment ended, he is still the away pen
   --   the ball_event_insert_away_pen policy dropped         → (write) red: the away pen's ball was refused
+  --   scoring_away_pen_mine() asking scoring.start under a pad credential → (keeps) red: under his pad's credential the lease did not answer
   DECLARE
     y     jsonb := _v195_stage();
     M1    uuid := (y->>'M1')::uuid;
@@ -62039,6 +62041,12 @@ $m130$;
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
     SELECT * INTO r FROM scoring_lease_check(M1, 'v195-away', v_ep);
     PERFORM _assert(r.holds, format('§170 (keeps): the away pen''s lease does not answer: %s', r));
+    -- ...and from his pad's resume credential for M1 (db/50), as the home pen's does.
+    PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', M1::text, true);
+    BEGIN SELECT holds INTO t FROM scoring_lease_check(M1, 'v195-away', v_ep); EXCEPTION WHEN insufficient_privilege THEN t := 'refused'; END;
+    ok := scoring_away_pen_mine(M1);
+    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
+    PERFORM _assert(t = 'true' AND ok, format('§170 (keeps): under his pad''s credential the lease did not answer (%s; his: %s)', t, ok));
     SELECT count(*) INTO n FROM scoring_sides(M1);
     PERFORM _assert(n = 2, format('§170 (keeps): the away pen reads %s of the two elevens'' players', n));
     BEGIN SELECT * INTO r FROM match_finalise(M1); ok := coalesce(r.ok, false); EXCEPTION WHEN insufficient_privilege THEN ok := false; END;

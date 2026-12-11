@@ -176,12 +176,16 @@ END $table$;
 -- away school is still the one he took it for, the switch is still on at the
 -- host, and he still holds scoring.start at his own school over this fixture
 -- (an appointment ended mid-match ends his pen). Asked under a pad resume
--- credential too: the pad's own token is his.
+-- credential too: the pad's own token is his. A credential never holds
+-- scoring.start (db/50: its one claim is its own token taken back), so under
+-- one his appointment is asked as scoring.edit, as the home pen's resume asks
+-- it; the same roles hold both.
 CREATE OR REPLACE FUNCTION scoring_away_pen_mine(p_match uuid) RETURNS boolean AS $$
   SELECT coalesce((
     SELECT app_user_id() IS NOT NULL
            AND feature_enabled('check_book', m.school_id, NULL)
-           AND coalesce(app_can('scoring.start', m.away_school_id, m.away_team_code, NULL, m.id), false)
+           AND coalesce(app_can(CASE WHEN app_pad_scoped() THEN 'scoring.edit' ELSE 'scoring.start' END,
+                                m.away_school_id, m.away_team_code, NULL, m.id), false)
       FROM match_away_pen a JOIN match m ON m.id = a.match_id AND m.away_school_id = a.away_school_id
      WHERE a.match_id = p_match AND a.holder_id = app_user_id()), false)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
