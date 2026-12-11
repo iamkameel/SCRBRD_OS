@@ -3693,7 +3693,6 @@ To paste:
 
 Pasted on the demo and production, 4 Dec 2026, from 3176f80f, on Kameel's word once CI was green (12:20, before his 12:30 cut-off), in order 184, 185, 186, no match live. Hash-checked: `sha256 8b059cdd…`. Merged in #443 (e0d54f11).
 <!-- ── end db/186 ── -->
-
 <!-- ── db/187: what a family's link reaches after the child has left ── -->
 #### What a family's link reaches after the child has left (db/187)
 
@@ -3757,6 +3756,87 @@ To paste:
 Not pasted yet. Hash: `sha256 161a127c…`.
 <!-- ── end db/187 ── -->
 
+<!-- ── db/188: re-dating a boy, slice 2 ── -->
+#### What follows a corrected date of birth: the tick, the links, the office's tap (db/188)
+
+`db/188_redating_slice2.sql` (branch claude/wip-redating-s2-1204). The
+re-dating design (`docs/design/REDATING.md`) §4, slice 2; Kameel answered its
+§9 on 2 Dec 2026, "All as recommended". Number 187 is another branch's; this
+file does not depend on it.
+
+- **What was seen** (Q5): `player_born_change.seen` (ID document, birth
+  certificate, passport). The office's door is now
+  `player_born_correct(player, born, reason, seen)`; it refuses
+  `seen_required` when the new date makes him 18 today or within 60 days and
+  the one on record did not, and `seen_unknown` for anything but the three.
+  The three-argument door stays, uncallable by the application.
+- **The after-step**, in the trigger that records every change of a recorded
+  date (the owner's own included), in the same transaction: a guardian link
+  whose end db/62's rule set from the old date is shortened at once when the
+  new date ends it sooner (its ending row re-dated, keeping its kind); one it
+  ends later is not moved and waits for the office. His row on a coming
+  fixture's sheet whose side he is now too old for is withdrawn; a played one
+  is listed. Each is one row of `player_born_change_item` (RLS on, no
+  policy, no privilege).
+- **"After a correction"**: `born_followups()` (the office's alone) and two
+  doors, `born_link_reopen()` (the tap, to what db/62's rule gives today: a
+  link that had ended keeps her agreement while its terms version is the
+  current one, otherwise her terms are due; her yes for his own sign-in,
+  closed when the link ended, stands again) and `born_item_settle()` ("Leave
+  it ended", with a reason, through db/109's door when the link is still
+  live, or "Seen"). Each refuses his own guardian at the office.
+  `born_links_to_review()` (db/176) now reads the same items.
+- **Eighteen on a confirmed date** (Q2, §9 Q4): `school.born_confirm_only`,
+  false for every school already on the database, true for every school
+  created after; the application cannot change it. His own sign-in counts 18
+  through `adult_on()`: at a school with the switch on, only on a date the
+  office wrote or confirmed.
+- Routes: `POST /api/players/:id/date-of-birth/correction` takes `seen` and
+  answers `followups`; `GET /api/schools/:id/date-of-birth/followups`;
+  `POST /api/date-of-birth/followups/:item/reopen` and `…/settle`.
+
+Its proof is db/99 §168 (after main's §163 to §166, db/187's and db/189's,
+and §167, db/191's).
+The walks are `smoke-dob-gaps` and `smoke-browser-import`.
+
+Read-only counts to run first (nothing moves at the paste; these say how
+much a first correction could touch):
+
+```sql
+-- Guardian links with an end date, by school (the ones a correction can move).
+SELECT p.school_id, count(*) FROM assignment_subject s
+  JOIN role_assignment a ON a.id = s.assignment_id AND a.role = 'guardian'
+  JOIN player p ON p.id = s.player_id
+ WHERE s.valid_until IS NOT NULL AND s.verification_state IN ('pending', 'verified')
+ GROUP BY 1;
+-- The schools the switch will be off for (every school there today).
+SELECT count(*) FROM school;
+```
+
+To paste:
+
+- **Not on production before slice 3 has merged** (REDATING.md §4.2): this
+  file writes no notice, so a link it moves would move with nobody told.
+- **After db/180 and db/186** (the guard refuses without db/172, db/173,
+  db/176, db/169, db/124, db/109, db/62 or db/180). Run it as the schema
+  owner; it refuses any other role.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. It takes a short lock on `school` and
+  `player_born_change` (ten-second `lock_timeout`, reset by its last
+  statement); a paste that timed out on its lock is simply run again.
+- **Before the API deploys.** `services/api/expected-migrations.json` lists
+  188. Between the paste and the API built with it, a correction answers
+  "not permitted" (the old door's EXECUTE is taken); nothing else changes.
+- It can be pasted again: each replaced body is guarded by its folded md5
+  (db/173's, db/176's, db/169's, or this file's), `IF NOT EXISTS` and
+  `CREATE OR REPLACE` throughout, nothing shipped dropped.
+
+After db/191, which is already live on both databases: this file pastes after it
+and does not depend on it.
+
+Not pasted yet. Hash: `sha256 4e58a8e6…`.
+<!-- ── end db/188 ── -->
+
 <!-- ── db/189: a fixed umpire acts only while he may; a boy's family keeps his reason ── -->
 #### A fixed umpire acts only while he may; a boy's family keeps his reason (db/189)
 
@@ -3764,7 +3844,7 @@ Not pasted yet. Hash: `sha256 161a127c…`.
 decisions of 9 Dec 2026. db/188 is the re-dating branch's, and nothing in
 189 depends on it. If 189 lands first, production applies 187 then 189,
 and 188 is pasted after it. Whichever of the two merges second renumbers
-its db/99 sections (188's branch adds a §164 too).
+its db/99 sections (188's branch renumbered its own to §168 and §169; §167 is db/191's).
 
 - **Who settles a finished match's check book** ("Yes, stop him").
   `check_book_umpire_is()` (db/183) re-emitted, md5-guarded: the list fixed
@@ -3813,6 +3893,109 @@ To paste:
 
 Not pasted yet.
 <!-- ── end db/189 ── -->
+
+<!-- ── db/190: re-dating a boy, slice 3 ── -->
+#### Who is told of a corrected date of birth, the office's preview, and bowling limits held (db/190)
+
+`db/190_redating_slice3.sql` (branch claude/wip-redating-s3-1209). The
+re-dating design (`docs/design/REDATING.md`) §5, slice 3; Kameel's answers of
+2 Dec 2026 ("All as recommended") and 4 Dec 2026 ("Slice 3, with the
+notices": `limits_held` is built here). Number 189 is PR #462's; this file
+does not depend on it.
+
+- **The notices** (Q10, §5.2), written in the same transaction as every change
+  of a recorded date (the owner's own included), by a trigger that fires
+  after db/173's record: each guardian with a live verified link, "The school
+  office corrected the date of birth on {his name}'s record on {day}. If the
+  date on his record is wrong, tell the office."; a guardian whose link the
+  correction itself ended, the same with "By the corrected date he is 18, and
+  your link to him has ended."; each of his own accounts, about himself, and
+  "Your sign-in waits for a parent's yes. Ask a parent, or the school office."
+  when it closed his own sign-in; the side of each coming fixture whose sheet
+  lost him, behind `player.roster.read`, "{name} was taken off the team sheet
+  for {opponent} on {day}. Pick again." Kind `system`, urgency medium (a
+  pupil's quiet hours hold them); no notice carries a date of birth, the
+  reason or who corrected it. `player_born_notice` records which notice went
+  to whom (RLS on, no policy, no privilege); `notification_born_change` is the
+  door that lets a mother read hers after the link it ended, and the boy his
+  while his own page is closed. db/175's terms gate still holds a notice about
+  him from a guardian who has not agreed the terms.
+- **Bowling limits held** (§9 Q3): when a corrected date would loosen his pace
+  limits, a `limits_held` item holds the band of the date they were read by
+  until the office taps "His limits follow the corrected date" (the item
+  settled "seen"); tighter limits apply at once. `bowling_directive_for()`
+  (db/08) reads the held band through `born_limits_band()`, answered to a
+  reader of his load, a trigger (the breach watch) or the owner.
+  `born_item_superseded()` (db/188) counts a hold among the items a later
+  correction makes moot.
+- **The preview** (§5.1): `player_born_correct_preview(player, born)`, the
+  office's alone, makes the correction inside a block that is always rolled
+  back and answers what it did: the links it ends (by name), sooner, or
+  leaves waiting, the sheets, his own sign-in, the limits, and who is told.
+  Nothing it does outlives the call.
+- **The family's and the boy's day**: `born_corrected_on(player)`, the day of
+  his latest corrected date to his agreed guardian or to him. **The coach's
+  sheet**: `born_sheet_taken_off(match)`. **The duty screen**:
+  `duty_signin_closed(duty)`, read beside each appointment by whoever links
+  and suspends duties.
+- **db/188's steps, made safer** (re-emitted here behind their md5, since
+  db/188 is not pasted either): an office person who has ever held a
+  guardian link to the boy, live or ended, corrects nothing of his, previews
+  nothing, and reopens or leaves ended nothing of his (`born_own_child_ever()`;
+  Kameel, 9 Dec 2026); what was seen is asked of any older date within 60
+  days of 18 unless the office saw something for the date on record
+  (`born_seen_asked()`), so two small steps cannot pass untested; a link the
+  office left ended stays out of every later correction; at a school that
+  counts 18 only on a confirmed date, an unconfirmed date shortens no link
+  (`link_waits_confirm`) until "Confirm his date", which then ends it and
+  tells her; a link that had already ended is not "ended by" a correction;
+  the side notice for a boy of the other school goes to his own school's
+  side; the follow-through refuses a change it cannot find a record of; and
+  db/188's functions and table are closed to a managed host's API roles.
+- **Who reads the held limit** (Kameel, 9 Dec 2026): everyone who reads his
+  directive. **The taken-off names**: never a platform-wide key or a support
+  session (Kameel, 9 Dec 2026).
+- Routes: `POST /api/players/:id/date-of-birth/correction/preview`,
+  `GET /api/date-of-birth/corrected[?player=]`, `GET /api/matches/:id/taken-off`;
+  the officials read gains `signin_closed`.
+
+Its proof is db/99 §169 (after main's §163 to §166, db/187's and db/189's,
+and §167, db/191's).
+The walks are `smoke-dob-gaps` and `smoke-browser-redating`.
+
+Read-only counts to run first (nothing is written at the paste):
+
+```sql
+-- Corrections db/188 already followed through (none, if db/188 waited for this file as it should).
+SELECT count(*) FROM player_born_change_item;
+-- Pace bowlers whose directive this file re-reads (it answers as before until a hold exists).
+SELECT count(*) FROM player WHERE bowling_style IS NULL OR bowling_style IN ('F', 'M');
+```
+
+To paste:
+
+- **Straight after db/188** (and after db/189 if it has merged; it does not
+  depend on it), **before the API deploys**: db/188's own note holds it until
+  this file is pasted, so no link moves with nobody told. Best pasted
+  together: db/188 then db/190, each as its own transaction.
+- Run it as the schema owner; it refuses any other role, and refuses without
+  db/188, db/173, db/169, db/112 or db/94.
+- **As one transaction, outside a match:** the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`. It takes a short lock on `player` (a
+  trigger) and `notification` (a policy), with a ten-second `lock_timeout`
+  reset by its last statement; a paste that timed out on its lock is simply
+  run again.
+- `services/api/expected-migrations.json` lists 190: the API built with it
+  refuses to start without it.
+- It can be pasted again: the two replaced bodies are guarded by their folded
+  md5 (db/188's and db/08's, or this file's), `IF NOT EXISTS` and
+  `CREATE OR REPLACE` throughout, nothing shipped dropped.
+
+After db/191, which is already live on both databases: this file pastes after it
+and does not depend on it.
+
+Not pasted yet. Hash: `sha256 f5612e7a…`.
+<!-- ── end db/190 ── -->
 
 <!-- ── db/191: a visiting school declares and reads its own boys' availability ── -->
 #### A visiting school declares and reads its own boys' availability (db/191)

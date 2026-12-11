@@ -36,6 +36,7 @@ import { PeoplePanel } from "./people.jsx";
 import { PupilClaimsPanel } from "./pupilClaims.jsx";
 import { FamilyListPanel } from "./familyList.jsx";
 import { ComingOfAgePanel } from "./comingofage.jsx";
+import { AfterCorrectionPanel } from "./afteracorrection.jsx";
 import { mayCorrectBirthday } from "./playeredit.jsx";
 // SCRBRD-083 C4 (db/47): a school's names-off switch per age group.
 import { NamesOffPanel } from "./publicname.jsx";
@@ -358,6 +359,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <FamilyListPanel players={PLAYERS}/>}
         {/* db/173: "Coming of age", the office's: a date nobody at the office checked, of a boy 18 within 60 days. */}
         {signedIn() && mayCorrectBirthday(role) && <ComingOfAgePanel/>}
+        {/* db/188: "After a correction", the office's: what followed a corrected date of birth, and its tap. */}
+        {signedIn() && mayCorrectBirthday(role) && <AfterCorrectionPanel/>}
         <PeopleTab role={role} users={users} players={PLAYERS}
                    noAccount={noAccount} noDob={noDob} linkEnded={linkEnded}
                    canEdit={canEdit} pupilsHere={pupilsHere} refresh={nonce}

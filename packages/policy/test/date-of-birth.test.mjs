@@ -140,12 +140,84 @@ group("After a correction: the links the old date set, in the office's words (db
   ok("a link ending ahead on the old 18th birthday", ahead === "Fake Mum's link ends on 2027-03-02: his 18th birthday by the old date. By the corrected date he is 18 on 2026-03-02.", ahead);
   const left = bornLinkWords({ guardianName: null, endsOn: "2026-11-16", why: "left_school", ofAgeOn: "2028-05-26" }, "2026-11-26");
   ok("a link that ended when he left school, unnamed", left.startsWith("A guardian's link ended on 2026-11-16: the day he left school") && /18 on 2028-05-26\.$/.test(left), left);
-  ok("the note says nothing is changed, and how she gets a link back", /Nothing here changes a link/.test(BORN_LINKS_NOTE) && /agrees the terms again/.test(BORN_LINKS_NOTE));
-  // Kameel, 26 Nov 2026 (Q3): until the list can reopen a link, the ordinary
-  // door, the terms again, and her yes for his sign-in given again.
-  ok("...until a link can be reopened from the list: the ordinary door, and her yes for his sign-in again",
-     /^Nothing here changes a link\. Until a link can be reopened from this list, /.test(BORN_LINKS_NOTE)
-     && /linking her again on People/.test(BORN_LINKS_NOTE) && /gives her yes for his own sign-in again\.$/.test(BORN_LINKS_NOTE));
+  // db/188 (the re-dating design §5.1): db/176's sentence is replaced; a
+  // reopened link keeps her terms and her yes while the terms are current (§9 Q2).
+  ok("the note no longer says nothing is changed", !/Nothing here changes a link/.test(BORN_LINKS_NOTE) && !/linking her again on People/.test(BORN_LINKS_NOTE));
+  ok("...it says a sooner end has moved, a later one waits for the office",
+     /ends sooner has already moved/.test(BORN_LINKS_NOTE) && /reopen it, or leave it ended with a reason/.test(BORN_LINKS_NOTE));
+  ok("...and that a reopened link keeps her terms and her yes unless the terms have changed",
+     /keeps the terms she agreed and her yes for his own sign-in, unless the terms have changed since/.test(BORN_LINKS_NOTE));
+}
+
+group("What the office saw, and the list after a correction (db/188)");
+{
+  const { seenAsked, BORN_SEEN, followupWords, FOLLOWUP_MESSAGE, BIRTH_DATE_MESSAGE } = await import("../src/date-of-birth.mjs");
+  const today = "2026-12-04";
+  ok("16 to 18 asks what was seen", seenAsked("2010-06-01", "2008-06-01", today));
+  ok("an adult re-dated older within 60 days of 18 is asked too (db/190)", seenAsked("2008-06-01", "2008-01-01", today));
+  ok("...and re-dated younger is not", !seenAsked("2008-01-01", "2008-06-01", today));
+  ok("...and 18 within 60 days", seenAsked("2010-06-01", "2009-01-20", today) && seenAsked(null, "2009-02-02", today));
+  ok("...not 18 in 61 days", !seenAsked("2010-06-01", "2009-02-03", today));
+  ok("14 to 15 asks nothing", !seenAsked("2012-06-01", "2011-06-01", today));
+  ok("29 February 2008 is 18 on 28 February 2026", seenAsked("2009-03-01", "2008-02-29", "2026-02-28") && seenAsked("2009-03-01", "2008-02-29", "2026-03-01"));
+  ok("the three things seen", Object.keys(BORN_SEEN).join(",") === "id_document,birth_certificate,passport");
+  ok("the door's two refusals have words", !!BIRTH_DATE_MESSAGE.seen_required && !!BIRTH_DATE_MESSAGE.seen_unknown);
+  const base = { fullName: "Fake Pillay", guardianName: "Fake Mum" };
+  const moved = followupWords({ ...base, what: "link_moved", beforeOn: "2027-06-01", afterOn: "2026-12-24" }, today);
+  ok("a moved link is seen, and says both ends", moved.act === "seen" && /now ends on 2026-12-24, not 2027-06-01/.test(moved.line), moved.line);
+  const reopen = followupWords({ ...base, what: "link_to_reopen", beforeOn: "2026-11-24", afterOn: "2028-06-01" }, today);
+  ok("an ended link waits for a tap", reopen.act === "reopen" && /ended on 2026-11-24\. By the corrected date it should be open/.test(reopen.line), reopen.line);
+  const later = followupWords({ ...base, what: "link_ends_later", beforeOn: "2027-06-01", afterOn: "2028-06-01" }, today);
+  ok("a link that ends later waits for a tap too", later.act === "reopen" && /runs to 2028-06-01/.test(later.line), later.line);
+  const sheet = followupWords({ fullName: "Fake Pillay", what: "sheet_withdrawn", fixture: "Fake XI", fixtureOn: "2026-12-12" }, today);
+  ok("a sheet row withdrawn names the fixture, never the date of birth or a reason", sheet.act === "seen"
+     && /taken off the sheet for Fake XI on 2026-12-12/.test(sheet.line) && /His coach was told to pick again\./.test(sheet.line)
+     && !/born|reason/.test(sheet.line), sheet.line);
+  const held = followupWords({ fullName: "Fake Pillay", what: "limits_held", beforeOn: "2012-06-01", afterOn: "2008-06-01" }, today);
+  const waits = followupWords({ ...base, what: "link_waits_confirm", beforeOn: "2027-06-01", afterOn: "2026-11-01" }, today);
+  ok("a shortening on an unconfirmed date waits for Confirm his date", waits.act === "confirm"
+     && /would end on 2026-11-01 by the corrected date, not 2027-06-01\. It stays open until you confirm his date\./.test(waits.line), waits.line);
+  ok("held limits wait for the office's own act, and name no date", held.act === "limits" && !/20\d\d/.test(held.line), held.line);
+  const played = followupWords({ fullName: "Fake Pillay", what: "played_over_age", fixture: "Fake XI", fixtureOn: "2026-11-14", fixtureSide: "U14A" }, today);
+  ok("a match played stands as scored", played.act === "seen" && /for U14A; by the corrected date he was over that side's age\. The match stands as scored\./.test(played.line), played.line);
+  ok("every refusal of the two doors has words", ["not_permitted", "own_child", "superseded", "not_reopenable", "nothing_to_open",
+     "act_required", "how_not_allowed", "reason_required", "reason_too_long", "last_verified_link"].every((k) => !!FOLLOWUP_MESSAGE[k]));
+}
+
+group("Slice 3: the words each person reads (db/190; the re-dating design §5)");
+{
+  const { previewWords, correctedWords, takenOffWords, shortDay, SIGNIN_WAITS, CORRECT_OWN_CHILD, DUTY_SIGNIN_CLOSED, LIMITS_FOLLOW } =
+    await import("../src/date-of-birth.mjs");
+  const { readFileSync } = await import("node:fs");
+  const sql = readFileSync(new URL("../../../db/190_redating_slice3.sql", import.meta.url), "utf8");
+  ok("the day as the notices write it", shortDay("2026-12-02") === "2 Dec" && shortDay("2027-01-15") === "15 Jan" && shortDay(null) === "");
+  ok("the family's sentence, §5.1's words", correctedWords("2026-12-02", "Rohan")
+     === "The school office corrected the date of birth on Rohan's record on 2 Dec. If the date on his record is wrong, tell the office.");
+  ok("the boy's, about himself", correctedWords("2026-12-02", null)
+     === "The school office corrected the date of birth on your record on 2 Dec. If the date on your record is wrong, tell the office.");
+  ok("the coach's sheet: no reason, no date", takenOffWords("Rohan Pillay") === "Rohan Pillay was taken off this sheet. Pick again.");
+  // The notices are written by the database: each of these words is there, so a screen and a notice never disagree.
+  for (const [what, words] of /** @type {[string, string][]} */ ([
+    ["the family's sentence", "' If the date on his record is wrong, tell the office.'"],
+    ["the ended link's", "' By the corrected date he is 18, and your link to him has ended. If the date is wrong, tell the office.'"],
+    ["the boy's", "'. If the date on your record is wrong, tell the office.'"],
+    ["his sign-in waiting", SIGNIN_WAITS.replace("'", "''")],
+    ["the side's", "'. Pick again.'"],
+    ["the corrected day", "to_char(sa_date(c.at), 'FMDD Mon')"],
+  ])) ok(`db/190 writes ${what} in these words`, sql.includes(words), words);
+  ok("the screens' fixed words", CORRECT_OWN_CHILD === "Another person in the office corrects your own child's record."
+     && DUTY_SIGNIN_CLOSED === "His own sign-in is closed" && LIMITS_FOLLOW === "His limits follow the corrected date");
+  const full = previewWords({ linksEnd: ["Mrs Pillay"], signinCloses: true, sheetsOff: 2, linksWait: 1, guardiansTold: 2, boyTold: true, sidesTold: 2 });
+  ok("the preview, §5.1's example", full.will === "This will end Mrs Pillay's link, close his own sign-in and take him off 2 team sheets."
+     && full.waits === "1 link will wait for you.", JSON.stringify(full));
+  ok("...and who is told, with no date and no reason", full.told === "Told, with no date and no reason: 2 guardians, him and the coaches of 2 sides.", String(full.told));
+  const held2 = previewWords({ limitsHeld: true, playedOver: 1, signinOpens: true });
+  ok("older: his sign-in opens, his limits wait, a match he played is listed",
+     held2.will === "This will open his own sign-in." && held2.waits === "His bowling limits stay as they are until you say and 1 match he played is listed for you.",
+     JSON.stringify(held2));
+  ok("nothing else: said so", previewWords({}).will === "This changes nothing else on his record." && previewWords({}).told === null);
+  ok("the same date", previewWords({ unchanged: true }).will === "That is the date already on record.");
+  ok("no preview sentence carries a year", !/\d{4}/.test(Object.values(full).join(" ")));
 }
 
 console.log(`DATE OF BIRTH: ${pass} passed, ${fail} failed`);

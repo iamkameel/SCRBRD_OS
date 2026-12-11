@@ -275,7 +275,15 @@ try {
                                           // db/183 (K2): who decides a finished match's check book: RLS on, nothing granted
                                           // to scrbrd_app, written by the finish's trigger and check_book_umpire_reassign(),
                                           // read only by db/183's SECURITY DEFINER functions.
-                                          "check_book_umpire"]);
+                                          "check_book_umpire",
+                                          // db/188: what followed a corrected date of birth (one row per link, sheet or fixture),
+                                          // never public; written by the after-step and the office's two doors, read only
+                                          // through born_followups() and born_links_to_review(), the office's.
+                                          "player_born_change_item",
+                                          // db/190: which notices a corrected date of birth wrote, and to whom, never public;
+                                          // written by the follow-through and the confirm step, read only through
+                                          // born_notice_is_mine() (the notice's own door) and the preview.
+                                          "player_born_notice"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

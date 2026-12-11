@@ -932,12 +932,22 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth$/,  "POST", dobCapture.capture],
   // Correcting one is the office's, and every change is recorded (db/172).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/correction$/, "POST", dobCapture.correct],
+  // The office's preview of a correction, and what each person reads after
+  // one: the family's and the boy's day, the coach's sheet (db/190).
+  [/^\/api\/players\/([^/]+)\/date-of-birth\/correction\/preview$/, "POST", dobCapture.preview],
+  [/^\/api\/date-of-birth\/corrected$/,                                "GET",  dobCapture.corrected],
+  [/^\/api\/matches\/([0-9a-f-]{36})\/taken-off$/,                     "GET",  dobCapture.takenOff],
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
   [/^\/api\/schools\/([0-9a-f-]{36})\/coming-of-age$/,       "GET",  dobCapture.comingOfAge],
   // The guardian links a corrected date of birth dated, for the office (db/176).
   [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/links$/, "GET",  dobCapture.linksToReview],
+  // What followed a correction, and the office's tap, "Leave it ended" or
+  // "Seen" on each (db/188).
+  [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/followups$/, "GET",  dobCapture.followups],
+  [/^\/api\/date-of-birth\/followups\/([0-9a-f-]{36})\/reopen$/,     "POST", dobCapture.reopen],
+  [/^\/api\/date-of-birth\/followups\/([0-9a-f-]{36})\/settle$/,     "POST", dobCapture.settle],
   // SCRBRD-012. One role at one school for an hour, on the record — see
   // support-access-api.mjs. In this table rather than the fixed one so a
   // retried "begin" with an Idempotency-Key answers from its receipt.
@@ -1603,7 +1613,9 @@ async function servePad(req, res) {
  * other; its route is closed since S2.)
  * @type {Set<unknown>}
  */
-const OWN_DEDUP = new Set([events.append, pilotMatch.append]);
+// The preview of a correction (db/190) writes nothing that outlives it, so a
+// keyed copy keeps no receipt of its answer (which names guardians).
+const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).
@@ -1692,6 +1704,14 @@ const NOT_PLATFORM_LOGGED = new Set([
   dobCapture.comingOfAge,
   // The links a correction dated (db/176): the same office, the same refusal.
   dobCapture.linksToReview,
+  // "After a correction" (db/188): the same office, the same refusal.
+  dobCapture.followups,
+  // The day of his corrected date (db/190): answered to his own family and to
+  // him alone; a platform-wide key is answered nothing.
+  dobCapture.corrected,
+  // The boys a corrected date took off a sheet (db/190): never to a
+  // platform-wide key or a support session (Kameel, 9 Dec 2026).
+  dobCapture.takenOff,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,
