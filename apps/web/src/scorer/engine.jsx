@@ -160,7 +160,11 @@ async function liveSides(cfg) {
     api("/api/read/players", { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
     api(`/api/read/match_squad?matchId=${encodeURIComponent(cfg.matchId)}`, { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
   ]);
-  const sides = sidesFor({ players, squad, teamCode: cfg.teamCode ?? null });
+  // SCORER_MISSING D1: the away pen reads his own school's players, never the host's: the home team's roster
+  // is the host's alone, so another school's boys are never offered as the home side (the host's eleven then
+  // comes from the check book's list, below).
+  const hosts = cfg.schoolId && players ? players.filter((p) => !p.school_id || p.school_id === cfg.schoolId) : players;
+  const sides = sidesFor({ players: hosts?.length || !cfg.schoolId ? hosts : null, squad, teamCode: cfg.teamCode ?? null });
   // SECOND_SCORER §9 A3: an end with no side this pad can read takes the
   // check book's list, where the switch is on for the fixture, so the pen
   // and the check book pick from one list. Refused (the switch off), the pad

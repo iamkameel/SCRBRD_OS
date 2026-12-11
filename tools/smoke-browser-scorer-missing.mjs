@@ -303,14 +303,14 @@ try {
      await until(W.page, async () => /joining from the start of over 3/.test(await tid(W.page, "check-join-wait").first().innerText({ timeout: 1000 }).catch(() => "")), 20000), (await W.text()).slice(0, 300));
   await balls(H, ["1", "1", "1", "1"]);
   ok("when over 2 ends his pad joins, the score so far from the log (2 overs)",
-     await until(W.page, async () => / 2 overs/.test(await board(W)), 30000), await board(W));
+     await until(W.page, async () => /, 2(\.0)? overs/.test(await board(W)), 30000), await board(W));
   ok("...and nothing of the log is sent as his", (await dbq(`select count(*)::int as n from ball_event_quarantine where match_id = $1 and kind = 'check'`, [LATE]))[0].n === 0);
   await balls(H, ["1", "2", "1", "2", "1", "2"]);
   await balls(W, ["1", "2", "1", "2", "1", "2"]);
   ok("the pen reads 'Two books from over 3 · 1 over compared · Over 3 agrees'", await waitLine(H, /Two books from over 3 · 1 over compared · Over 3 agrees/), await line(H));
   ok("the check book reads the same", await waitLine(W, /Two books from over 3 · 1 over compared · Over 3 agrees/), await line(W));
-  ok("his check rows carry where he joined (fromSeq), each of his six",
-     (await dbq(`select count(*)::int as n from ball_event_quarantine where match_id = $1 and kind = 'check' and (body->>'fromSeq')::int > 0`, [LATE]))[0].n === 6);
+  const held = await dbq(`select body->>'fromSeq' as f from ball_event_quarantine where match_id = $1 and kind = 'check'`, [LATE]);
+  ok("his check rows carry where he joined (fromSeq), every one of them", held.length >= 6 && held.every((r) => Number(r.f) >= 12), JSON.stringify(held));
 
   // ── 3 ──────────────────────────────────────────────────────────
   group("3 · No scorer: the paper book, no live score; then a stand-in appointed on the day");
@@ -319,9 +319,11 @@ try {
   const pub = await get(`/api/public/matches/${NONE}`);
   ok("the public header: noLiveScore, a boolean and no reason", pub.status === 200 && pub.body?.match?.noLiveScore === true && !/scorer/i.test(JSON.stringify(pub.body)), JSON.stringify(pub).slice(0, 300));
   X = { page: await (await browser.newContext()).newPage(), label: "public", errors: [] };
+  X.page.on("pageerror", (e) => X.errors.push(`pageerror: ${e.message}`));
+  X.page.on("console", (m) => { if (m.type() === "error") X.errors.push(`console.error: ${m.text()}`); });
   await X.page.goto(`${API}/live/${NONE}`, { waitUntil: "networkidle" });
   ok("the public page reads 'No live score for this match'", await until(X.page, async () => (await X.page.locator("body").innerText({ timeout: 2000 }).catch(() => "")).includes(NO_LIVE), 15000),
-     (await X.page.locator("body").innerText({ timeout: 1000 }).catch(() => "")).slice(0, 300));
+     (await X.page.locator("body").innerText({ timeout: 1000 }).catch(() => "")).slice(0, 300) + " | " + X.errors.slice(0, 3).join(" | "));
   F = await phone("parent@example.invalid", "family");
   await F.page.locator("nav button", { hasText: /Matches|Fixtures/ }).first().click({ timeout: 6000 }).catch(() => {});
   await afterReads(F.page, 2500);
@@ -352,6 +354,7 @@ try {
 
   // ── 4 ──────────────────────────────────────────────────────────
   group("4 · The away pen: no home pen at the start, Westville's scorer scores Hilton's log");
+  W = await phone(WES_SCORER, "away pen");
   await W.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
   await afterReads(W.page, 1500);
   await tid(W.page, `mc-open-${AWAY}`).first().click({ timeout: 8000 }).catch(() => {});
@@ -365,6 +368,9 @@ try {
   ok("his pad: the toss, 'one book, the match can start'", t4.shown && t4.words === "Only you are scoring today · one book. The match can start.", t4.words);
   await balls(W, ["4"]);
   ok("his ball is in Hilton's log, at Hilton", await until(W.page, async () => (await dbq(`select school_id from ball_event where match_id = $1 and kind = 'ball'`, [AWAY]))[0]?.school_id === HIL, 20000));
+  const [start] = await dbq(`select payload from ball_event where match_id = $1 and kind = 'innings_start' order by seq limit 1`, [AWAY]);
+  const squadIds = JSON.stringify(start?.payload?.squad ?? start?.payload ?? null);
+  ok("Hilton bats with Hilton's eleven, never his own school's boys", /aaaaaaaa-0000-0000-0000-000000000001/.test(squadIds) && !/bbbbbbbb-/.test(JSON.stringify(start?.payload?.squad ?? [])), squadIds.slice(0, 300));
   const [pen] = await dbq(`select holder_id from match_away_pen where match_id = $1`, [AWAY]);
   ok("the away pen is his, for the match", pen?.holder_id === wesId, JSON.stringify(pen));
   const told = await dbq(`select required_capability, team_code, body from notification where subject_id = $1 and title = 'The away side''s scorer is keeping the book'`, [AWAY]);
