@@ -46,6 +46,7 @@ import { PageTools } from "./pageTools.jsx";
 import { FigureBand, LogStamp } from "./spectatorHeader.jsx";
 import { GamesNow } from "./gamesNow.jsx";
 import { opensPassportOf } from "../../lib/passportLink.js";
+import { useScorers } from "../../ui/scorersLine.jsx";
 
 // CRI-3.2: a boy's passport over the scorecard, its own chunk, fetched on the first tap.
 const PassportSheet = lazy(() => import("./passportSheet.jsx"));
@@ -666,6 +667,12 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     return () => { gone = true; };
   }, [checkAsk, match.id]);
   const keepsCheck = !!checkMay?.may && checkMay.party !== "pen";
+  // SCORER_MISSING D1 (db/195): the away side's scorer may take the pen when no home-side pen was held at the
+  // scheduled start, and keeps it for the match. The server says when (match_scorers: may_take_pen, away_pen_mine).
+  const scorersRead = useScorers(match.id, checkAsk && !opensScorer && checkMay?.may === "away");
+  const takesPen = !opensScorer && !!onOpenScorer && (scorersRead?.mayTakePen === true || scorersRead?.awayPenMine === true);
+  // The one door into the pad (CRI-1.4): the caller's own assignment, or the server's word that the away pen is his.
+  const opensPen = opensScorer || takesPen;
   const keepCheck = async () => {
     setCheckError(null);
     try {
@@ -716,7 +723,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
             Nothing else on this page opens the pad, claims the match or calls a scoring route. On the coach's page
             (question 7) it is narrower still: "Open scorer", only where he is the one scoring (scoresItHere), and
             quiet, since his page's lead is the Coach tab. */}
-        {opensScorer && (
+        {opensPen && (
           <button type="button" onClick={() => onOpenScorer(match)} className="pressBtn os-state" data-testid="mc-enter-scoring"
             style={staff
               ? { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
@@ -725,10 +732,15 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
               : { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
                 background: T.brand.green, color: T.surface.canvas,
                 border: "none", borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
-            <Icon name="pencil"/> {staff ? "Open scorer" : "Enter scoring"}
+            <Icon name="pencil"/> {opensScorer ? (staff ? "Open scorer" : "Enter scoring") : scorersRead?.awayPenMine ? "Open the pen" : "Take the pen"}
           </button>
         )}
-        {keepsCheck && (
+        {takesPen && !scorersRead?.awayPenMine && (
+          <span data-testid="mc-take-pen-why" style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary }}>
+            No home scorer holds the pen: you may score the match for both sides.
+          </span>
+        )}
+        {keepsCheck && !scorersRead?.awayPenMine && (
           <button type="button" onClick={keepCheck} className="pressBtn os-state" data-testid="mc-keep-check-book"
             style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
               background: "transparent", color: T.content.primary, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,

@@ -768,6 +768,8 @@ const MATCH_ROUTES = [
   [/^\/api\/matches\/([^/]+)\/check-book\/sides$/,                   "GET",  checkBook.sides],
   [/^\/api\/matches\/([^/]+)\/check-book\/overs$/,                   "GET",  checkBook.overs],
   [/^\/api\/matches\/([^/]+)\/check-book\/settle$/,                  "POST", checkBook.settle],
+  // SCORER_MISSING (db/195): the derived "Scorers" line, for the fixture's staff and its umpire.
+  [/^\/api\/matches\/([^/]+)\/scorers$/,                           "GET",  checkBook.scorers],
   [/^\/api\/matches\/([^/]+)\/second-account\/pen-stands$/,          "POST", secondAccount.penStands],
   [/^\/api\/matches\/([^/]+)\/second-account\/other-phone-right$/,   "POST", secondAccount.otherPhoneRight],
   // GA-I36 N1: the amendments and held balls on a match, under their own policies.
@@ -1681,6 +1683,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   pupilClaims.state,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
+  // The "Scorers" line (db/195): which side scores, one book or two; no child, no name.
+  checkBook.scorers,
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,

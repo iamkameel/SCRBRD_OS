@@ -2,6 +2,7 @@ import { useState } from "react";
 import { battingFirst } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
 import { Btn, Lbl, Sheet } from "./ui.jsx";
+import { ScorersLine } from "../ui/scorersLine.jsx";
 
 /**
  * Who won the toss, asked before the first innings opens. SCRBRD-067.
@@ -18,7 +19,7 @@ import { Btn, Lbl, Sheet } from "./ui.jsx";
  * server uses (battingFirst, bats_first() in SQL) and is read back on the
  * button before it is pressed.
  */
-export function TossSheet({ home, away, onConfirm, onClose }) {
+export function TossSheet({ home, away, onConfirm, onClose, scorers = null }) {
   const [wonBy, setWonBy] = useState(null);      // "home" | "away"
   const [decision, setDecision] = useState(null); // "bat" | "bowl"
   const batsFirst = battingFirst({ wonBy, decision });
@@ -36,6 +37,8 @@ export function TossSheet({ home, away, onConfirm, onClose }) {
   return (
     <Sheet title="The toss" accent={D.emerald} onClose={onClose}>
       <div data-testid="toss-sheet" style={{ display: "flex", flexDirection: "column", gap: "16px", paddingBottom: "8px" }}>
+        {/* SCORER_MISSING §3, place 1: the "Scorers" line, one line above the toss, not a step to tick. */}
+        {scorers && <ScorersLine words={scorers} testid="toss-scorers"/>}
         <div style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary, lineHeight: 1.5 }}>
           No toss is recorded for this match. Who won it, and what did they choose? The side batting
           first opens the innings, and that cannot be undone on the pad.

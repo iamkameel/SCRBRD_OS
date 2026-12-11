@@ -2,7 +2,8 @@
 // words the two pads say about the books, and when a difference waived for the
 // umpires comes up again.
 //   node apps/web/test/check-book.test.mjs
-import { checkLine, differences, flaggedWords, triggerBetween, otherDrinks, MOMENT_WORDS } from "../src/lib/checkBook.js";
+import { adoptedIds, checkFromOf, checkLine, differences, flaggedWords, joinsLate, triggerBetween, otherDrinks, MOMENT_WORDS } from "../src/lib/checkBook.js";
+import { padLogFrom } from "@scrbrd/sync";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {boolean} c @param {any} [d] */
@@ -55,6 +56,34 @@ ok("...and on the check pad, from the pen's book", otherDrinks(0, { drinks: { pe
 ok("this pad's own count growing is not the other's", otherDrinks(0, { drinks: { pen: 1, check: 0 } }, "pen").fresh === false);
 ok("an undone drinks (the count falls) is no break, and lowers the mark", JSON.stringify(otherDrinks(2, { drinks: { pen: 1, check: 1 } }, "check")) === JSON.stringify({ now: 1, fresh: false }));
 ok("an answer with no count keeps the mark", JSON.stringify(otherDrinks(3, { overs: [] }, "pen")) === JSON.stringify({ now: 3, fresh: false }));
+
+// SCORER_MISSING D3, the review of 11 Dec (High): a late check pad reloaded.
+// He took the log through over 2 (15 events, seq 1-15) and scored over 3 (6
+// balls). Saved and reloaded, the outbox is offered his six alone: the log's
+// fifteen are the server's, never sent again as check rows (base + held would
+// count them twice and read over 3 "differ").
+{
+  const srv = Array.from({ length: 15 }, (_, i) => ({ id: `log-${i + 1}`, seq: i + 1, innings: 0, kind: "ball" }));
+  const log = padLogFrom(srv);
+  const checkFrom = checkFromOf(log, 15);
+  const his = Array.from({ length: 6 }, (_, i) => ({ id: `his-${i + 1}`, kind: "ball" }));
+  const saved = JSON.parse(JSON.stringify({ events: [[...log[0], ...his], []], checkFrom }));   // as stored and read back
+  const known = new Set(adoptedIds(saved));
+  const offered = saved.events.flat().filter((e) => !known.has(e.id)).map((e) => e.id);
+  ok("D3 reload: the saved log keeps where he joined", saved.checkFrom.fromSeq === 15 && saved.checkFrom.has[0] === 15, saved.checkFrom);
+  ok("...the log's fifteen are known, never offered", known.size === 15 && [...known].every((k) => k.startsWith("log-")), [...known]);
+  ok("...his six alone are offered: the book is counted once (base 15 + held 6 = 21)", offered.length === 6 && offered.every((k) => k.startsWith("his-"))
+     && 15 + offered.length === saved.events.flat().length, offered);
+  ok("...a book from ball one keeps nothing back", adoptedIds({ events: saved.events }).length === 0 && adoptedIds(null).length === 0);
+  ok("...nor a start that is not a whole seq", adoptedIds({ events: saved.events, checkFrom: { fromSeq: "15", has: [15] } }).length === 0);
+}
+// A keeper from ball one who opens on a fresh phone is not a late joiner.
+{
+  ok("D3: a keeper whose book the server holds (from ball one) is not late", joinsLate({ party: "check", books: 2, fromSeq: null }) === false);
+  ok("...nor a late keeper on another phone (his start is kept, not moved on)", joinsLate({ party: "check", books: 2, fromSeq: 15 }) === false);
+  ok("...a keeper with no book yet may be", joinsLate({ party: "check", books: 1 }) === true);
+  ok("...and with no answer the log decides, as before", joinsLate(null) === true);
+}
 
 console.log(`\n${"─".repeat(52)}\nCHECK BOOK (pad words): ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
