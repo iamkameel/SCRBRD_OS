@@ -29,6 +29,7 @@ import { PastMatches } from "./matches.jsx";
 import { useTodo } from "./todo.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
+import { correctedWords } from "@scrbrd/policy/date-of-birth";
 
 /** Roles that never belong in "who else can see this": the break-glass keys and the platform. */
 const NOT_A_PERSON_AT_SCHOOL = new Set(["superadmin", "platformadmin"]);
@@ -47,6 +48,25 @@ export function whoElseHolds(capability) {
     .map((r) => ROLE_IDENTITY[r]?.label ?? r);
 }
 
+/**
+ * The day the school office last corrected his date of birth (db/190; the
+ * re-dating design §5.1), to his family and to him; null otherwise or until
+ * read. `playerId` null: the reader's own record (the boy's Me).
+ * @param {string | null} playerId
+ * @returns {string | null}
+ */
+export function useCorrectedOn(playerId) {
+  const [on, setOn] = useState(/** @type {string | null} */ (null));
+  useEffect(() => {
+    let live = true;
+    api(`/api/date-of-birth/corrected${playerId ? `?player=${encodeURIComponent(playerId)}` : ""}`)
+      .then((r) => { if (live) setOn(typeof r?.on === "string" ? r.on : null); })
+      .catch(() => { if (live) setOn(null); });
+    return () => { live = false; };
+  }, [playerId]);
+  return on;
+}
+
 export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
   // A door from his Home's To-do list (GA-I20 A1) opens one panel here, once.
   const [panel, setPanel] = useState(() => takeDoor(child.id));
@@ -56,6 +76,8 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
   const toggle = (p) => setPanel((x) => (x === p ? null : p));
   // The ask and the switch share one nonce, so an answer given in either redraws both.
   const [consentNonce, setConsentNonce] = useState(0);
+  // db/190 (§5.1): the office corrected his date of birth; she is told the day, never the dates.
+  const corrected = useCorrectedOn(child.id);
   return (
     <Card label={child.name} testid={`family-child-${child.id}`}>
       <Line quiet>{[child.schoolName, child.team, child.verification === "verified" ? "link verified" : null].filter(Boolean).join(" · ")}</Line>
@@ -67,6 +89,7 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
           : `The ${w.place}'s terms for ${name} are not agreed yet.`}</Line>
       )}
       <Line testid={`family-link-end-${child.id}`}>{linkEndWords(child, w)}</Line>
+      {corrected && <Line testid={`family-dob-corrected-${child.id}`}>{correctedWords(corrected, name)}</Line>}
       {/* Q16: health monitoring's one-time ask, on his own file (it was Settings → Me's). */}
       <HealthConsentPrompt role={role} playerId={child.id} onChanged={() => setConsentNonce((n) => n + 1)}/>
       <div ref={opened} style={{ display: "grid", gap: T.space.xs }}>

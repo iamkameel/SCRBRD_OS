@@ -356,8 +356,8 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
   ok("with the office only: The Guardian's line, not his school's card (Q8: recognised only)", none.includes('data-testid="no-school-help"') && !none.includes('data-testid="pupil-safeguarding"'));
   ok("recognised: his school's safeguarding card, with Raise a concern (Q8)", html.includes('data-testid="pupil-safeguarding"') && html.includes('data-testid="pupil-raise"'));
   const basic = src("../src/auth/PupilBasic.jsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  ok("the basic view reads only its own: its follows, the safeguarding card, its own removal",
-     [...basic.matchAll(/api\(\s*[`"]([^`"]+)[`"]/g)].every((m) => /^\/api\/(follows|safeguarding\/contacts|pupil\/remove)$/.test(m[1])), [...basic.matchAll(/api\(\s*[`"]([^`"]+)[`"]/g)].map((m) => m[1]));
+  ok("the basic view reads only its own: its follows, the safeguarding card, its own removal, the day his own date was corrected (db/190)",
+     [...basic.matchAll(/api\(\s*[`"]([^`"]+)[`"]/g)].every((m) => /^\/api\/(follows|safeguarding\/contacts|pupil\/remove|date-of-birth\/corrected)$/.test(m[1])), [...basic.matchAll(/api\(\s*[`"]([^`"]+)[`"]/g)].map((m) => m[1]));
   ok("...and never a read resource", !/\/api\/read\/|useLive|useRows/.test(basic));
   ok("the no-school home turns into it when the account has a claim", /api\("\/api\/pupil\/state"\)/.test(src("../src/auth/NoSchool.jsx")) && /<PupilBasic /.test(src("../src/auth/NoSchool.jsx")));
 

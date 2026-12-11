@@ -387,6 +387,23 @@ try {
   await afterReads(page, 1200);
   ok("the date already on record is said to be so", /already on record/.test(await inner(page, "edit-dob-correct-said")),
      await inner(page, "edit-dob-correct-said"));
+  // db/188 (the re-dating design's Q5): a date that makes him 18 within 60
+  // days, where the one on record does not, asks what the office saw.
+  const [{ adult: bekAdult, asks }] = await q(`select to_char(sa_today() - interval '18 years 2 months', 'YYYY-MM-DD') adult,
+                                                     majority_on($1::date) > sa_today() + 60 asks`, [bek.b]);
+  if (asks) {
+    await tid(page, "edit-dob-correct-born").fill(bekAdult);
+    await tid(page, "edit-dob-correct-reason").fill("Birth certificate seen");
+    ok("a date that makes him 18 asks what was seen (db/188)", await wait(page, "edit-dob-correct-seen")
+       && /What did you see\?/.test(await inner(page, "edit-dob-correct-seen")) && await tid(page, "edit-dob-correct-save").isDisabled());
+    await keepsFloors("The tick", page, "edit-dob-correct");
+    await tid(page, "edit-dob-correct-seen-birth_certificate").check();
+    ok("...and one choice lets it be saved", !(await tid(page, "edit-dob-correct-save").isDisabled()));
+    await tid(page, "edit-dob-correct-born").fill(bek.b);
+    ok("...and the date on record asks nothing", await tid(page, "edit-dob-correct-seen").count() === 0);
+  } else {
+    ok("the fixture: T Bekker is not 18 within 60 days", false, bek.b);
+  }
 
   // Who is offered it.
   const dirc = await open(); all.push(dirc);

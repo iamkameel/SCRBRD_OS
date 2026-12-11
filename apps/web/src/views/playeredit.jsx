@@ -11,7 +11,9 @@
  *                                 (writes only where there is none)
  *   - correcting a recorded one   POST /api/players/:id/date-of-birth/correction
  *                                 and GET …/date-of-birth/changes: the school
- *                                 office only, every change recorded (db/172)
+ *                                 office only, every change recorded (db/172),
+ *                                 what was seen (db/188), and what followed:
+ *                                 afteracorrection.jsx
  *   - who to ring in an emergency POST /api/players/:id/emergency-contacts
  *   - his name on public pages    POST /api/players/:id/public-name (the office,
  *                                 on a guardian's word or form) and
@@ -45,7 +47,7 @@ import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { useRows } from "../lib/live.js";
 import { holdsCapability } from "../rbac/index.js";
-import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_LINKS_NOTE, bornLinkWords } from "@scrbrd/policy/date-of-birth";
+import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_SEEN, CORRECT_OWN_CHILD, previewWords, seenAsked } from "@scrbrd/policy/date-of-birth";
 import { compareTeams, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
 import { WhoToRing } from "./family/childfile.jsx";
 import { PublicNameStaff } from "./publicname.jsx";
@@ -53,6 +55,7 @@ import { GuardianLinks } from "./guardianlink.jsx";
 import { FamilyLinks, mayFamilyLinks } from "./familylinks.jsx";
 import { OfficeOwnSignIn } from "./ownsignin.jsx";
 import { RecordLeaving } from "./playerleave.jsx";
+import { AfterCorrectionRows } from "./afteracorrection.jsx";
 import { holds } from "../lib/family.js";
 import { NAME_MAX, nameSaveable, tidyName } from "../lib/playerName.js";
 
@@ -278,10 +281,22 @@ function CorrectBirthday({ player }) {
   const [born, setBorn] = useState("");
   const [why, setWhy] = useState("");
   const [said, setSaid] = useState({ text: "", bad: false });
-  // db/176: the guardian links the old date set, as the correction answered them.
-  const [links, setLinks] = useState(/** @type {any[]} */ ([]));
+  // db/188 (Q5): what the office saw, asked when the new date makes him 18
+  // within 60 days and the one on record did not.
+  const [seen, setSeen] = useState("");
+  // The server's own answer, should the school's day and this device's differ.
+  const [seenRequired, setSeenRequired] = useState(false);
+  // db/188: what followed, as the correction answered it, with its acts.
+  const [followups, setFollowups] = useState(/** @type {{ schoolId: string, rows: any[] } | null} */ (null));
   const [busy, setBusy] = useState(false);
-  const idBorn = useId(), idWhy = useId(), idHint = useId();
+  // db/190 (the re-dating design §5.1): what the save will do, worked out by
+  // the database itself (player_born_correct_preview(): the correction made
+  // and rolled back), for the date typed. null: nothing asked yet.
+  const [preview, setPreview] = useState(/** @type {{ born: string, p: any } | null} */ (null));
+  // An office person who is his own guardian corrects nothing of his (Q8):
+  // asked once, of the date on record, before anything is typed.
+  const [ownChild, setOwnChild] = useState(false);
+  const idBorn = useId(), idWhy = useId(), idHint = useId(), idSeen = useId(), idPreview = useId();
   useEffect(() => {
     let live = true;
     api(`/api/players/${player.id}/date-of-birth/changes`)
@@ -289,17 +304,52 @@ function CorrectBirthday({ player }) {
       .catch(() => { if (live) setState(null); });
     return () => { live = false; };
   }, [player.id, nonce]);
-  if (!state || !state.born) return null;
+  useEffect(() => {
+    if (!state?.born) return undefined;
+    let live = true;
+    api(`/api/players/${player.id}/date-of-birth/correction/preview`, { method: "POST", body: { born: state.born } })
+      .then(() => { if (live) setOwnChild(false); })
+      .catch((e) => { if (live) setOwnChild(/** @type {any} */ (e)?.code === "own_child"); });
+    return () => { live = false; };
+  }, [player.id, state?.born]);
   const check = born ? resolveBirthDate({ born }) : null;
+  const typed = check?.ok ? check.born : null;
+  // The preview for the date typed, read a moment after the typing stops.
+  useEffect(() => {
+    if (!typed || ownChild || !state?.born || typed === state.born) { setPreview(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      api(`/api/players/${player.id}/date-of-birth/correction/preview`, { method: "POST", body: { born: typed } })
+        .then((p) => { if (live) setPreview({ born: typed, p }); })
+        .catch((e) => { if (live) setPreview({ born: typed, p: { error: /** @type {any} */ (e)?.code ?? "refused" } }); });
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [player.id, typed, ownChild, state?.born]);
+  if (!state || !state.born) return null;
   const reason = /[\p{L}\p{N}]/u.test(why) ? why.trim() : "";
+  const asked = !!check?.ok && (seenRequired || seenAsked(state.born, check.born, todayIso()) || (preview?.born === typed && preview?.p?.seenAsked === true));
+  const shown = preview && preview.born === typed ? preview.p : null;
+  const pw = shown && !shown.error ? previewWords(shown) : null;
+  if (ownChild) {
+    return (
+      <div data-testid="edit-dob-correct">
+        <p style={heading()}>Correct the date of birth</p>
+        <p style={note(false)} data-testid="edit-dob-own-child">{CORRECT_OWN_CHILD}</p>
+      </div>
+    );
+  }
   const save = async () => {
-    setBusy(true); setSaid({ text: "", bad: false }); setLinks([]);
+    setBusy(true); setSaid({ text: "", bad: false }); setFollowups(null); setPreview(null);
     try {
-      const r = await api(`/api/players/${player.id}/date-of-birth/correction`, { method: "POST", body: { born, reason } });
-      setBorn(""); setWhy(""); setNonce((n) => n + 1);
-      setLinks(Array.isArray(r?.links) ? r.links : []);
+      const r = await api(`/api/players/${player.id}/date-of-birth/correction`,
+                          { method: "POST", body: { born, reason, ...(asked && seen ? { seen } : {}) } });
+      setBorn(""); setWhy(""); setSeen(""); setSeenRequired(false); setNonce((n) => n + 1);
+      setFollowups(r?.schoolId && Array.isArray(r?.followups) && r.followups.length ? { schoolId: r.schoolId, rows: r.followups } : null);
       setSaid({ text: r?.unchanged ? "That is the date already on record." : "Date of birth corrected.", bad: false });
-    } catch (e) { setSaid({ text: words(e), bad: true }); }
+    } catch (e) {
+      if (/** @type {any} */ (e)?.code === "seen_required") setSeenRequired(true);
+      setSaid({ text: words(e), bad: true });
+    }
     finally { setBusy(false); }
   };
   return (
@@ -314,15 +364,41 @@ function CorrectBirthday({ player }) {
       <input id={idWhy} value={why} maxLength={200} aria-describedby={idHint} onChange={(e) => setWhy(e.target.value)}
         style={field()} data-testid="edit-dob-correct-reason" placeholder="Birth certificate seen"/>
       <p id={idHint} style={note(false)}>For example: birth certificate seen. Kept with the change.</p>
-      <Go disabled={busy || !check?.ok || !reason} onClick={save} testid="edit-dob-correct-save">Correct it</Go>
+      {asked && (
+        <fieldset data-testid="edit-dob-correct-seen" aria-describedby={idSeen}
+          style={{ border: `1px solid ${D.border}`, borderRadius: D.md, margin: "8px 0 0", padding: "6px 12px 10px" }}>
+          <legend style={{ ...note(false), padding: "0 4px", fontWeight: 700, color: D.textPrimary }}>What did you see?</legend>
+          <p id={idSeen} style={{ ...note(false), marginTop: 0 }}>This date makes him 18 within 60 days, and his own sign-in then opens on it.</p>
+          {Object.entries(BORN_SEEN).map(([k, label]) => (
+            <label key={k} style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", cursor: "pointer",
+                                    fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>
+              <input type="radio" name={idSeen} value={k} checked={seen === k} onChange={() => setSeen(k)}
+                data-testid={`edit-dob-correct-seen-${k}`} style={{ width: "20px", height: "20px", margin: 0 }}/>
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {typed && typed !== state.born && (
+        <div id={idPreview} role="status" aria-live="polite" data-testid="edit-dob-preview"
+          style={{ marginTop: "8px", padding: "8px 12px", borderRadius: D.md, border: `1px solid ${D.border}`, background: D.surf2 }}>
+          {!shown && <p style={{ ...note(false), marginTop: 0 }}>Working out what this changes…</p>}
+          {shown?.error && <p style={{ ...note(false), marginTop: 0 }} data-testid="edit-dob-preview-refused">{words({ code: shown.error })}</p>}
+          {pw && (
+            <>
+              <p style={{ ...note(false), marginTop: 0, color: D.textPrimary, fontSize: "14px" }} data-testid="edit-dob-preview-will">{pw.will}</p>
+              {pw.waits && <p style={note(false)} data-testid="edit-dob-preview-waits">{pw.waits}</p>}
+              {pw.told && <p style={note(false)} data-testid="edit-dob-preview-told">{pw.told}</p>}
+            </>
+          )}
+        </div>
+      )}
+      <Go disabled={busy || !check?.ok || !reason || (asked && !seen)} onClick={save} testid="edit-dob-correct-save">Correct it</Go>
       {said.text && <p role={said.bad ? "alert" : "status"} style={note(said.bad)} data-testid="edit-dob-correct-said">{said.text}</p>}
-      {links.length > 0 && (
+      {followups && (
         <div data-testid="edit-dob-links">
-          <p style={{ ...note(false), fontWeight: 700 }}>Guardian links the old date set</p>
-          <ul style={{ listStyle: "none", padding: 0, margin: "4px 0", display: "grid", gap: "4px" }}>
-            {links.map((l) => <li key={l.linkId} style={note(false)} data-testid="edit-dob-link">{bornLinkWords(l, todayIso(), day)}</li>)}
-          </ul>
-          <p style={note(false)}>{BORN_LINKS_NOTE}</p>
+          <p style={{ ...note(false), fontWeight: 700 }}>What followed</p>
+          <AfterCorrectionRows schoolId={followups.schoolId} playerId={player.id} rows={followups.rows}/>
         </div>
       )}
       {state.changes.length > 0 && (

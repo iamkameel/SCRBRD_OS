@@ -6,6 +6,7 @@ import { readLive } from "../../lib/live.js";
 import { profile } from "../../lib/session.js";
 import { cockpitGate, saTime, shortDate } from "../../lib/cockpit.js";
 import { sidesOf, tossWords } from "../../lib/matchCentre.js";
+import { takenOffWords } from "@scrbrd/policy/date-of-birth";
 import { loadChipOfRow } from "../../lib/loadChip.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
 import { AWAY_AVAILABILITY_WORDS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, candidates, checkDraft, draftFrom, drop, emptyDraft, findOthers,
@@ -85,6 +86,17 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   // A drag in progress: whose row, and the place in the order it would land at.
   const [drag, setDrag] = useState(/** @type {{id: string, to: number} | null} */ (null));
   const q = useMemo(() => ({ matchId: match.id }), [match.id]);
+  // db/190 (the re-dating design §5.1): a boy a corrected date of birth took
+  // off this sheet, still off it: "Rohan Pillay was taken off this sheet.
+  // Pick again." No reason, no date; the server answers a reader of his side.
+  const [takenOff, setTakenOff] = useState(/** @type {{ playerId: string, fullName: string }[]} */ ([]));
+  useEffect(() => {
+    let live = true;
+    api(`/api/matches/${encodeURIComponent(match.id)}/taken-off`)
+      .then((r) => { if (live) setTakenOff(Array.isArray(r?.rows) ? r.rows : []); })
+      .catch(() => { if (live) setTakenOff([]); });
+    return () => { live = false; };
+  }, [match.id]);
   const sides = sidesOf(match);
   // The readiness read answers for the fixture's home team only (see AWAY_AVAILABILITY_WORDS):
   // for the away end nothing is read, and the screen says so.
@@ -291,6 +303,10 @@ export function PickSide({ match, gate, onClose, onSaved }) {
             <p data-testid="pick-count" aria-live="polite" style={{ ...T.role.figure.md, margin: 0, color: T.content.primary }}>{pickedWords(draft)}</p>
             {toss && <p data-testid="pick-toss" style={quiet()}>{toss}.</p>}
           </div>
+          {takenOff.map((t) => (
+            <p key={t.playerId} role="status" data-testid={`pick-taken-off-${t.playerId}`}
+              style={{ ...quiet(), color: T.content.primary, fontWeight: 600 }}>{takenOffWords(t.fullName)}</p>
+          ))}
         </div>
 
         <div ref={body} style={{ flex: 1, overflowY: "auto", padding: T.space.lg, display: "grid", alignContent: "start", gap: T.space.lg }}>

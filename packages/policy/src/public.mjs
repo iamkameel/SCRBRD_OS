@@ -387,6 +387,15 @@ export const NEVER_PUBLIC = Object.freeze({
   // of birth and was refused, and when, and whether the office (never the
   // date). Written and counted by "Record it"'s two doors; never public as a whole.
   player_born_refusal: "N1",
+  // db/188 (the re-dating design §4.1): what followed a corrected date of
+  // birth, one row per link, sheet or fixture it touched, and how the office
+  // settled each (its reason for leaving a link ended among them). The
+  // office's alone (born_followups()); never public as a whole.
+  player_born_change_item: "N1",
+  // db/190 (the re-dating design §5.2): which notices a corrected date of
+  // birth wrote, to whom (a guardian, one whose link it ended, the boy, a
+  // side's staff). Read by the notice's own door alone; never public as a whole.
+  player_born_notice: "N1",
 });
 
 /**
