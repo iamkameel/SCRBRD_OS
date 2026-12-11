@@ -129,6 +129,7 @@ Kameel, 11 Dec 2026, 13:15 SAST, from the board: "Accept all eight as recommende
 
 1. **May the away scorer hold the pen when no home-side scorer is there?** *Recommended: yes, when no home pen is held at the scheduled start, with no home approval; the home coach and director are told; he keeps the pen for the match, and a home scorer arriving keeps the check book.* It widens who writes another school's log, which AV-D4 kept closed, so it is asked. Without it, an away-only match goes to the coach or to paper.
    **Decided (D1):** yes, when no home pen is held at the scheduled start, with no home approval; the home coach and director are told; he keeps the pen for the match, and a home scorer arriving keeps the check book.
+   *Note (D1), decided by Kameel, 11 Dec 2026, 17:37, from the board:* "His reach ends when he hands the pen back". Once the away scorer hands the pen back to a home scorer, `scoring_away_pen_mine` and every reach it grants end for that match. He cannot take the pen again, even if the home pen lapses, unless he is appointed again. (Built in db/195: `match_away_pen.handed_back_at`, set by a trigger the moment the session passes from him to anyone else; proved in db/99 §171.)
 2. **Is the pre-match "one scorer" statement derived from what is on record, or declared by someone?** *Recommended: derived.* No tap, no migration, never stale.
    **Decided (D2):** derived.
 3. **May a second scorer join late?** *Recommended: yes, from the start of the next over; the comparison starts there and the record says "Two books from over 14".*

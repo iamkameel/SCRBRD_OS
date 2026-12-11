@@ -792,6 +792,11 @@ group("SM  The pen: the umpire never scores; the away scorer only when no home p
      penRefusal({ role: "scorer", side: "away", ...open, started: false }) === "not_started"
      && penRefusal({ role: "scorer", side: "away", ...open, logBegun: true }) === "log_begun"
      && penRefusal({ role: "scorer", side: "away", ...open, awayPen: "other" }) === "away_pen_taken");
+  ok("his reach ends when he hands the pen back (Kameel, 11 Dec, 17:37): never again, a lapsed home pen included",
+     penRefusal({ role: "scorer", side: "away", ...open, awayPen: "handed_back" }) === "away_pen_handed_back"
+     && penRefusal({ role: "scorer", side: "away", ...open, homePenHeld: true, awayPen: "handed_back" }) === "away_pen_handed_back");
+  ok("...unless he is appointed again, at the host (a home-side assignment)",
+     penRefusal({ role: "scorer", side: "home", ...open, awayPen: "handed_back" }) === null);
   ok("a parent (guardian) never holds the pen, at either side",
      penRefusal({ role: "guardian", side: "home", ...open }) === "no_capability"
      && penRefusal({ role: "guardian", side: "away", ...open }) === "no_capability");

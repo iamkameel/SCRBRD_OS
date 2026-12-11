@@ -25239,6 +25239,7 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 CREATE OR REPLACE FUNCTION _v195_seen(p_match uuid) RETURNS jsonb AS $$
   SELECT jsonb_build_object(
     'pen', (SELECT a.holder_id FROM match_away_pen a WHERE a.match_id = p_match),
+    'handed_back', (SELECT a.handed_back_at FROM match_away_pen a WHERE a.match_id = p_match),
     'audited', (SELECT count(*) FROM scoring_audit s WHERE s.match_id = p_match AND s.event = 'away_pen'),
     'notices', (SELECT string_agg(n.required_capability || ':' || coalesce(n.team_code, '-'), ',' ORDER BY n.required_capability)
                   FROM notification n WHERE n.subject_kind = 'match' AND n.subject_id = p_match
@@ -25268,6 +25269,14 @@ BEGIN
     VALUES (p_match, match_school(p_match), 'home', 'bat', p_by, now());
   END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The pen handed to another scorer, as scoring_claim_handover() leaves it
+-- (active, his, a new generation); then his lease lapses.
+CREATE OR REPLACE FUNCTION _v195_hand_to(p_match uuid, p_to uuid, p_device text) RETURNS void AS $$
+  UPDATE scoring_session SET state = 'active', holder_user_id = p_to, holder_device = p_device, epoch = epoch + 1,
+         lease_until = now() - interval '1 minute', handover_code = NULL, handover_to = NULL, updated_at = now()
+   WHERE match_id = p_match
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A person's assignment ended (an ended one is never reactivated).
 CREATE OR REPLACE FUNCTION _v195_end_role(p_person uuid) RETURNS void AS $$
@@ -61932,6 +61941,10 @@ $m130$;
   --              finishes nothing (scoring.finalise)
   --   (avd4)     nothing else of the home school opens to him: no scoring
   --              audit, no set-aside row but his own; his session is his
+  --   (handback) Kameel, 11 Dec, 17:37, "His reach ends when he hands the pen
+  --              back": probe A, he hands M6's pen back to a home scorer whose
+  --              lease then lapses: no claim, take-over, lease, ball, toss,
+  --              session read, nor the line's "yours"
   --   (ended)    his scorer appointment ended: the pen's doors close to him
   --   (line)     the "Scorers" line, derived: away only, then both (two
   --              books); home only; home on record · away not yet; nobody;
@@ -62130,6 +62143,38 @@ $m130$;
       '§171 (nolive): a match with a pen held, or not started, reads "no live score"');
     PERFORM _as((y->>'third')::uuid);
     PERFORM _assert(NOT match_no_live_score(M5), '§171 (nolive): a third school is answered of M5');
+
+    -- (handback) Kameel, 11 Dec 2026, 17:37: "His reach ends when he hands the pen back". Probe A: on M6 he
+    -- takes the pen, hands it back to a home scorer, whose lease then lapses: every door is shut to him.
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
+    SELECT * INTO r FROM scoring_claim(M6, 'v195-away');
+    PERFORM _assert(r.ok AND scoring_away_pen_mine(M6), format('§171 (handback): the away scorer did not take M6''s pen: %s %s', r.ok, r.reason));
+    PERFORM _v195_hand_to(M6, HOME, 'v195-home');
+    j := _v195_seen(M6);
+    PERFORM _assert((j->>'holder')::uuid = HOME AND j->>'handed_back' IS NOT NULL AND (j->>'pen')::uuid = AW,
+      format('§171 (handback): the pen handed back was not recorded as handed back: %s', j));
+    PERFORM _assert(NOT scoring_away_pen_mine(M6) AND NOT scoring_away_pen_may(M6)
+                    AND NOT scoring_pen_can('scoring.start', M6) AND NOT scoring_pen_can('scoring.edit', M6),
+      '§171 (handback): handed back, he is still the away pen of M6, or may take it again');
+    SELECT * INTO r FROM scoring_claim(M6, 'v195-away');
+    PERFORM _assert(NOT r.ok, format('§171 (handback): the home pen lapsed, he claimed M6 again: %s %s', r.ok, r.reason));
+    BEGIN SELECT * INTO r FROM scoring_takeover(M6, 'v195-away', 2); ok := coalesce(r.ok, false);
+    EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _assert(NOT ok, '§171 (handback): the home pen lapsed, he took M6 over');
+    BEGIN SELECT * INTO r FROM scoring_lease_check(M6, 'v195-away', NULL); ok := coalesce(r.holds, false) OR coalesce(r.found, false);
+    EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _assert(NOT ok, '§171 (handback): his lease check still answers of M6');
+    t := _v195_ball_try(M6, AW, 'v195-away', 2, 'v195-away:handback');
+    PERFORM _assert(t = 'refused', format('§171 (handback): his ball into M6 was %s', t));
+    BEGIN PERFORM * FROM scoring_away_pen_toss(M6, 'away', 'bowl'); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _assert(NOT ok, '§171 (handback): he recorded M6''s toss');
+    SELECT count(*) INTO n FROM scoring_session WHERE match_id = M6;
+    PERFORM _assert(n = 0, format('§171 (handback): he reads M6''s session (%s)', n));
+    SELECT * INTO r FROM match_scorers(M6);
+    PERFORM _assert(NOT r.away_pen_mine AND NOT r.may_take_pen, format('§171 (handback): his Scorers line says the pen is his, or his to take: %s', r));
+    PERFORM _as(HC);
+    SELECT * INTO r FROM match_scorers(M6);
+    PERFORM _assert(r.line = 'home_only', format('§171 (handback): M6, handed back, reads %s', r));
 
     -- (ended) His appointment ends mid-match: the away pen's doors close to him.
     PERFORM _v195_end_role(AW);

@@ -29,6 +29,10 @@
 --     scheduled or live, no pen held by anybody else (a session not idle,
 --     even with its lease lapsed: a home phone asleep is a pen held), and no
 --     ball in the log. No home approval, so nothing can block the start.
+--   * Until he hands it back (Kameel, 11 Dec 2026, 17:37: "His reach ends
+--     when he hands the pen back"): once the session passes to anyone else,
+--     his away pen and every reach it grants end for that match, a lapsed
+--     home pen after it included; only an appointment again gives him a pen.
 --   * For the match: scoring_claim()'s first away claim writes
 --     match_away_pen (one row a match). From then on he is the away pen of
 --     that match: his later claims, take-overs on another phone, the lease,
@@ -65,6 +69,8 @@
 --   scoring_pen_can(cap, m)         app_can() at the host, or the away pen
 --       (scoring.start and scoring.edit only)
 --   scoring_away_pen_toss(m, won_by, decision)  the toss, for the away pen
+--   trigger scoring_session_away_pen_hand_back  his reach ends when he hands
+--       the pen back (Kameel, 11 Dec 2026, 17:37): match_away_pen.handed_back_at
 --   match_scorers(m)                the "Scorers" line (D2), the books (one or
 --       two), and whether this caller may take the away pen; staff only
 --   match_no_live_score(m)          D5's boolean, to a reader of the fixture
@@ -149,8 +155,14 @@ CREATE TABLE IF NOT EXISTS match_away_pen (
   -- is re-resolved since reads as no away pen at all (it fails closed).
   away_school_id uuid NOT NULL REFERENCES school(id) ON DELETE CASCADE,
   holder_id      uuid NOT NULL REFERENCES app_user(id),
-  taken_at       timestamptz NOT NULL DEFAULT now()
+  taken_at       timestamptz NOT NULL DEFAULT now(),
+  -- When the pen passed from him to anyone else (Kameel, 11 Dec 2026, 17:37:
+  -- "His reach ends when he hands the pen back"): from then on he is not the
+  -- away pen of this match, and never takes it again. Written by the trigger
+  -- on scoring_session alone.
+  handed_back_at timestamptz
 );
+ALTER TABLE match_away_pen ADD COLUMN IF NOT EXISTS handed_back_at timestamptz;
 COMMENT ON TABLE match_away_pen IS
   'SCORER_MISSING.md D1 (db/195): the away side''s scorer who took the pen of a match because no home-side pen was held at its scheduled start. One row a match; he keeps it for the match. Written by scoring_away_pen_take() alone; read by the functions alone. Who it was is in scoring_audit (''away_pen''), under audit.read.';
 ALTER TABLE match_away_pen ENABLE ROW LEVEL SECURITY;
@@ -178,14 +190,15 @@ END $table$;
 -- credential (db/50 grants a credential no scoring.start): the away pen gets
 -- none (pad_resume_issue() is not widened), because what a credential reads
 -- is the host's alone and his pad would fold nothing; his pad scores signed
--- in, and a lapsed sign-in asks him to sign in again.
+-- in, and a lapsed sign-in asks him to sign in again. Once he hands the pen
+-- back (it passes to anyone else, handed_back_at), he is not, for good.
 CREATE OR REPLACE FUNCTION scoring_away_pen_mine(p_match uuid) RETURNS boolean AS $$
   SELECT coalesce((
     SELECT app_user_id() IS NOT NULL
            AND feature_enabled('check_book', m.school_id, NULL)
            AND coalesce(app_can('scoring.start', m.away_school_id, m.away_team_code, NULL, m.id), false)
       FROM match_away_pen a JOIN match m ON m.id = a.match_id AND m.away_school_id = a.away_school_id
-     WHERE a.match_id = p_match AND a.holder_id = app_user_id()), false)
+     WHERE a.match_id = p_match AND a.holder_id = app_user_id() AND a.handed_back_at IS NULL), false)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- May the caller take the away pen now (D1): check_book_may() says 'away'
@@ -193,17 +206,22 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- the switch on, not a host scorer, not under a pad credential); the
 -- scheduled start has come; the fixture is scheduled or live; nobody else
 -- holds a pen (any session not idle, its lease lapsed or not) or the away
--- pen; and no ball is in the log unless the away pen is already his.
+-- pen; and no ball is in the log unless the away pen is already his. An away
+-- pen once handed back is taken by nobody again (Kameel, 11 Dec, 17:37): a
+-- home pen that lapses afterwards is the host's to take over, and he scores
+-- again only if he is appointed again (at the host, as a stand-in, db/34).
 CREATE OR REPLACE FUNCTION scoring_away_pen_may(p_match uuid) RETURNS boolean AS $$
   SELECT coalesce((
     SELECT app_user_id() IS NOT NULL AND NOT app_pad_scoped()
            AND m.status IN ('scheduled', 'live')
            AND now() >= m.starts_at
            AND check_book_may(m.id) = 'away'
-           AND NOT EXISTS (SELECT 1 FROM match_away_pen a WHERE a.match_id = m.id AND a.holder_id <> app_user_id())
+           AND NOT EXISTS (SELECT 1 FROM match_away_pen a WHERE a.match_id = m.id
+                              AND (a.holder_id <> app_user_id() OR a.handed_back_at IS NOT NULL))
            AND NOT EXISTS (SELECT 1 FROM scoring_session s WHERE s.match_id = m.id AND s.state <> 'idle'
                               AND s.holder_user_id IS DISTINCT FROM app_user_id())
-           AND (EXISTS (SELECT 1 FROM match_away_pen a WHERE a.match_id = m.id AND a.holder_id = app_user_id())
+           AND (EXISTS (SELECT 1 FROM match_away_pen a WHERE a.match_id = m.id AND a.holder_id = app_user_id()
+                           AND a.handed_back_at IS NULL)
                 OR NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = m.id))
       FROM match m WHERE m.id = p_match), false)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -300,6 +318,26 @@ BEGIN
       DETAIL = 'The host recorded this match''s toss; the away pen does not overwrite it.';
   END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+
+-- His reach ends when he hands the pen back (Kameel, 11 Dec 2026, 17:37).
+-- The moment the session's holder becomes anyone but him (a handover he armed,
+-- a take-over of his lapsed lease, a claim after his release), his away pen
+-- is over for the match: scoring_away_pen_mine() is false from then on, and
+-- every door it opened closes with it (the pen's doors, the log's insert, the
+-- set-aside insert, his session's read, the toss). Never reopened here.
+CREATE OR REPLACE FUNCTION scoring_away_pen_hand_back() RETURNS trigger AS $$
+BEGIN
+  UPDATE match_away_pen a SET handed_back_at = now()
+   WHERE a.match_id = NEW.match_id AND a.handed_back_at IS NULL
+     AND NEW.holder_user_id IS NOT NULL AND a.holder_id <> NEW.holder_user_id;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION scoring_away_pen_hand_back() FROM PUBLIC;
+DROP TRIGGER IF EXISTS scoring_session_away_pen_hand_back ON scoring_session;
+CREATE TRIGGER scoring_session_away_pen_hand_back AFTER UPDATE ON scoring_session
+  FOR EACH ROW WHEN (NEW.holder_user_id IS DISTINCT FROM OLD.holder_user_id)
+  EXECUTE FUNCTION scoring_away_pen_hand_back();
 
 
 -- ══════════════════════════════════════════════════════════════════
@@ -450,7 +488,8 @@ BEGIN
   v_started := now() >= m.starts_at;
   v_held    := EXISTS (SELECT 1 FROM scoring_session s WHERE s.match_id = m.id AND s.state <> 'idle');
   v_balls   := EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = m.id);
-  v_away    := EXISTS (SELECT 1 FROM match_away_pen a WHERE a.match_id = m.id AND a.away_school_id = m.away_school_id);
+  v_away    := EXISTS (SELECT 1 FROM match_away_pen a WHERE a.match_id = m.id AND a.away_school_id = m.away_school_id
+                         AND a.handed_back_at IS NULL);
   v_duty    := EXISTS (SELECT 1 FROM match_official o WHERE o.match_id = m.id AND o.duty = 'scorer' AND NOT o.withdrawn);
   v_home    := v_duty OR (NOT v_away AND (v_held OR v_balls));
   SELECT b.side INTO v_check FROM match_check_book b WHERE b.match_id = m.id AND b.closed_at IS NULL;
@@ -534,6 +573,13 @@ BEGIN
   END LOOP;
   IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'scoring_claim(uuid,text)'::regprocedure) NOT LIKE '%scoring_away_pen_take(p_match)%' THEN
     RAISE EXCEPTION 'db/195: scoring_claim() does not ask scoring_away_pen_take()';
+  END IF;
+  -- His reach ends when he hands the pen back: the trigger that says so.
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'scoring_session'::regclass
+                    AND t.tgname = 'scoring_session_away_pen_hand_back' AND NOT t.tgisinternal)
+     OR NOT coalesce((SELECT x.prosecdef FROM pg_proc x WHERE x.oid = to_regprocedure('scoring_away_pen_hand_back()')), false)
+     OR has_function_privilege('public', to_regprocedure('scoring_away_pen_hand_back()'), 'EXECUTE') THEN
+    RAISE EXCEPTION 'db/195: the hand-back trigger on scoring_session is missing, or its function is not a definer kept from PUBLIC';
   END IF;
   -- The built policies stand beside the new ones.
   FOREACH n IN ARRAY ARRAY['ball_event.ball_event_insert', 'ball_event.ball_event_insert_away_pen',

@@ -729,13 +729,17 @@ export const RESULT_CONFIRMING_ROLES = Object.freeze(ROLES.filter(roleConfirmsRe
  * @param {boolean} [a.started]  the scheduled start has come
  * @param {boolean} [a.homePenHeld]  somebody else holds the pen (a session not idle)
  * @param {boolean} [a.logBegun]  a ball is in the log
- * @param {"mine" | "other" | null} [a.awayPen]  the away pen of this match, where one was taken
- * @returns {null | "no_capability" | "umpire_does_not_score" | "not_started" | "home_pen_held" | "log_begun" | "away_pen_taken"}
+ * @param {"mine" | "other" | "handed_back" | null} [a.awayPen]  the away pen of this match, where one was taken;
+ *   "handed_back": it passed from him to anyone else. Kameel, 11 Dec 2026, 17:37: "His reach ends when he
+ *   hands the pen back": he never takes it again, a lapsed home pen included, unless appointed again (at the
+ *   host, a home-side assignment, which this rule answers as side "home").
+ * @returns {null | "no_capability" | "umpire_does_not_score" | "not_started" | "home_pen_held" | "log_begun" | "away_pen_taken" | "away_pen_handed_back"}
  *   null: he may hold it (subject to the lease, as built)
  */
 export function penRefusal({ role, side, started = false, homePenHeld = false, logBegun = false, awayPen = null }) {
   if (!roleGrants(role, "scoring.start")) return role === "official" ? "umpire_does_not_score" : "no_capability";
   if (side === "home") return null;
+  if (awayPen === "handed_back") return "away_pen_handed_back";
   if (awayPen === "mine") return null;
   if (awayPen === "other") return "away_pen_taken";
   if (!started) return "not_started";
