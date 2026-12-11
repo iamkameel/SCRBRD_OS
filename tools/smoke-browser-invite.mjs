@@ -404,9 +404,15 @@ try {
     ok("she is signed in, before any link", (await a.page.evaluate(() => sessionStorage.getItem("scrbrd:invite"))) === null
        && (await tid(a.page, "join-link").count()) === 0, await text(a.page));
     ok("the coach's new link was read", !!TOK2);
+    // The tap opens a fresh page load: SCRBRD drops the session token on a reload (lib/api.js) and restores her
+    // saved shell, which is not the sign-in page, so the join page never draws. The token is kept all the same.
     await a.page.goto(`http://localhost:${WEB_PORT}/j/${TOK2}`, { waitUntil: "networkidle" });
-    await tid(a.page, "join-invite").waitFor({ timeout: 10000 }).catch(() => {});
+    await afterReads(a.page, 1500);
     ok("the token is kept though she was signed in", (await a.page.evaluate(() => sessionStorage.getItem("scrbrd:invite"))) === TOK2);
+    await click(a.page, "no-school-sign-in-again");
+    a.next = idToken(`walk-invite-aunt-${RUN}`, aunt, "Walk Aunt");
+    await a.page.locator('[data-testid="join-link-google"], [data-testid="google-button"]').first().click({ timeout: 8000 }).catch(() => {});
+    await tid(a.page, "join-invite").waitFor({ timeout: 10000 }).catch(() => {});
     ok("...and the join form has the school and the side", /Hilton College/.test(await tid(a.page, "join-invite").innerText().catch(() => "")) && /U16E/.test(await tid(a.page, "join-invite").innerText().catch(() => "")), await text(a.page));
     ok("no page errors", a.errors.length === 0, a.errors.join(" | "));
     await a.ctx.close();

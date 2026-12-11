@@ -4095,7 +4095,7 @@ the school and the side and opens sign-up with them filled in.
   for list-made links. The office can always end one; every other link keeps
   db/08's rule.
 
-Its proof is db/99 §176 (falsified five times) and `tools/smoke-invite.mjs`.
+Its proof is db/99 §176 (falsified six times) and `tools/smoke-invite.mjs`.
 
 To paste:
 

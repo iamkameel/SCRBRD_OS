@@ -62256,16 +62256,20 @@ $m130$;
   --             link that is the boy's only verified link, by End role and
   --             by the revoke; the coach, the team manager and the director
   --             of sport cannot, by either door; a link the office verified
-  --             itself, on a request through the same link, keeps db/08's rule
+  --             itself, on a request through the same link, keeps db/08's rule,
+  --             even with the coach's tap forged in access_log in the grant's
+  --             own transaction (log_restricted_read(), the application's)
   --   (body)    the door's five callers; the doors are the application's
   --
-  -- Falsified five times, each with this section alone and the break made
+  -- Falsified six times, each with this section alone and the break made
   -- inside its transaction:
   --   team_invite_open() answering the school's id too     → red at (open)
   --   team_invite_confirm() without its side check         → red at (confirm), 'not_on_side'
   --   team_invite_after_tag() a no-op (no pause)           → red at (flood)
   --   team_invite_made() answering false (the lift out)     → red at (lastlink), 'last_verified_link'
   --   team_invite_made() not asking for the coach's tap     → red at (lastlink), the office's own only link ended
+  --   team_invite_made() reading access_log again (the forge lifts it)
+  --                                                          → red at (lastlink), the office's own only link ended
   RAISE NOTICE '%', pg_temp._v_section('§176 Team invite links');
   PERFORM _v196_case('make');
   PERFORM _v196_case('who');
