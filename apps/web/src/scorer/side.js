@@ -172,3 +172,32 @@ export function offSide(squad) {
   const ids = new Set((squad ?? []).map((p) => (typeof p === "string" ? p : p?.id ?? p?.name)));
   return (id) => id != null && !ids.has(id);
 }
+
+// ── Who captains today (SEASON_ROLLOVER D4; db/194) ─────
+
+/**
+ * Each end's live sheet for the sheet: the boys who may captain (not the
+ * twelfth man, not withdrawn), in batting order, and the one marked. Pure, so
+ * it is proved under plain node (apps/web/test/scorer-side.test.mjs); captainSheet.jsx draws it.
+ * @param {any[] | null | undefined} rows  GET /api/read/match_squad rows
+ * @param {"home" | "away"} end
+ * @returns {{boys: {id: string, name: string}[], captain: string | null}}
+ */
+export function captainChoices(rows, end) {
+  const mine = (rows ?? []).filter((r) => r && r.side === end && r.withdrawn !== true && r.twelfth !== true);
+  const boys = [...mine]
+    .sort((a, b) => (a.batting_no ?? 99) - (b.batting_no ?? 99) || String(a.full_name).localeCompare(String(b.full_name)))
+    .map((r) => ({ id: r.player_id, name: r.full_name }));
+  return { boys, captain: mine.find((r) => r.captain === true)?.player_id ?? null };
+}
+
+/** The door's refusals, in the scorer's words. @type {Record<string, string>} */
+export const CAPTAIN_WORDS = Object.freeze({
+  not_permitted: "You can't mark this side's captain. Its own scorer or coach can.",
+  guardian_conflict: "A parent of the boy can't mark him captain. Another scorer or the coach can.",
+  match_complete: "The match is over, so its captain stands as it was.",
+  not_on_sheet: "He is no longer on this side's sheet. Open the sheet again.",
+  twelfth_man: "The twelfth man doesn't play, so he can't captain.",
+  not_eligible: "He can't be marked: his place on the sheet needs the coach's attention.",
+  no_such_side: "This side isn't one SCRBRD names.",
+});

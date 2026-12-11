@@ -48,6 +48,8 @@
  *   POST /api/ai/stats-magic, /api/ai/commentary
  *   GET/POST /api/matches/:id/publication      a side of a fixture on the public pages
  *   GET  /api/matches/:id/sheet                the team sheet, names and order, to its family (db/131)
+ *   GET  /api/matches/:id/captaincy            am I this match's captain of the day? the pupil's own answer (db/194)
+ *   POST /api/matches/:id/captain              the scorer's or coach's one tap: who captains an end today (db/194)
  *   GET  /api/matches/:id/ground-names         the big screen's one answer: sides and the public page's labels (db/153)
  *   GET/POST /api/schools/:id/listing          a school's matches on the public home page
  *   POST /api/schools/:id/listing/hold         the platform holds a school off it (db/179)
@@ -775,6 +777,9 @@ const MATCH_ROUTES = [
   // Naming the side. The two safeguarding triggers on match_squad fire here,
   // and had no way to fire at all before this route existed.
   [/^\/api\/matches\/([^/]+)\/squad$/,             "POST", squad.select],
+  // Who captains an end today (db/194, SEASON_ROLLOVER SR-6): the scorer's
+  // tap on the pad, through the one door the coach's save also calls.
+  [/^\/api\/matches\/([^/]+)\/captain$/,           "POST", squad.captain],
   // Whether a boy can play, said by his family or recorded by his coach.
   // NOT module-gated: a side is picked from availability, and a school that
   // could not collect it would be picking blind.
@@ -880,6 +885,10 @@ const MATCH_ROUTES = [
   // (db/131) decides who, per end, as the caller. Not module-gated, as the
   // fixture is not.
   [/^\/api\/matches\/([^/]+)\/sheet$/,             "GET",  sheet.read],
+  // The pupil's own question (db/194): is he this match's captain of the day,
+  // and as what. Answers about the caller alone; the captain's view of that
+  // fixture (SCRBRD-138 C2–C5) is drawn on it.
+  [/^\/api\/matches\/([^/]+)\/captaincy$/,         "GET",  sheet.captaincy],
   // The big screen's one answer (PUBLIC_BY_TERMS §2.5; Kameel, 12 Nov 2026,
   // 21:00; Fable's red-team, 13 Nov, B1): each side's flag and the labels
   // the public page would show, from ground_screen_names() (db/153) alone

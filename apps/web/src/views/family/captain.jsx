@@ -21,7 +21,7 @@ import { useLive } from "../../lib/live.js";
 import { careerAverage, childRate } from "../../lib/compare.js";
 import { oversOf } from "../../lib/matchCentre.js";
 import { endOf, fixturesOf, opponentOf } from "../../lib/family.js";
-import { bandLine, bandOfTeam, captaincyOf, currentSchoolSeason, ordinal, pitchWords, planLine, planOf, planRead, sheetOf, termsOf } from "../../lib/captain.js";
+import { bandLine, bandOfTeam, captaincyOf, currentSchoolSeason, fixtureCaptaincyOf, ordinal, pitchWords, planLine, planOf, planRead, sheetOf, termsOf } from "../../lib/captain.js";
 import { conditionsWords } from "../../scorer/conditionsLine.jsx";
 import { Action, Card, Line, whenOf } from "./parts.jsx";
 import { MatchCard } from "../../ui/matchCard.jsx";
@@ -39,6 +39,33 @@ export function useCaptaincy(me, role, season) {
   if (!me || !signedIn()) return { cap: null, loading: false };
   const label = season === undefined ? currentSchoolSeason(seasons) : season;
   return { cap: captaincyOf(honours, me, label), loading: l1 || l2 };
+}
+
+/**
+ * Is he the captain of THIS match (db/194; SEASON_ROLLOVER §6.3)? The
+ * fixture's Captain section and the Match Centre's Captain tab ask this, and
+ * not the season's honour: the server names the captain of the day (the
+ * sheet's mark, else the season's captain on the sheet, else its
+ * vice-captain) for the boy himself and nobody else. `me` null (a parent, a
+ * coach, the demonstration) never asks.
+ * @param {{id: string, school: string | null, team: string | null} | null} me
+ * @param {any} match
+ */
+export function useFixtureCaptaincy(me, match) {
+  const id = match?.id ?? null;
+  const end = me && match ? endOf(match, me) : null;
+  const [state, setState] = useState({ id: null, answer: null });
+  const ask = Boolean(me && id && signedIn());
+  useEffect(() => {
+    if (!ask) return undefined;
+    let cancelled = false;
+    api(`/api/matches/${id}/captaincy`)
+      .then((d) => { if (!cancelled) setState({ id, answer: d?.captaincy ?? null }); })
+      .catch(() => { if (!cancelled) setState({ id, answer: null }); });
+    return () => { cancelled = true; };
+  }, [ask, id]);
+  if (!ask) return { cap: null, loading: false };
+  return { cap: state.id === id ? fixtureCaptaincyOf(state.answer, end) : null, loading: state.id !== id };
 }
 
 /** The match's frozen playing conditions, as the events read hands them to every reader of the fixture (null: none). */
