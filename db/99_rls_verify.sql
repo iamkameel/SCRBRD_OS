@@ -26432,27 +26432,40 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- The route's statement (services/api/write/events-api.mjs, squadRoutes) for
 -- one boy, as the caller: the upsert with the batting number, the twelfth
--- man, the captain and the keeper. 'ok'; 'not_permitted' (42501, or no row
--- back); or the name of the constraint that refused it (23514, 23505). An
--- invoker: row security is the caller's.
+-- man and the keeper; and, since db/194, the captain through the one door
+-- the route calls (sheet_captain_set()), never in the upsert. 'ok';
+-- 'not_permitted' (42501, or no row back); the constraint that refused the
+-- row (23514, 23505); or the door's refusal. An invoker: row security is the
+-- caller's.
 CREATE OR REPLACE FUNCTION _v192_put(p_match uuid, p_player uuid, p_side text, p_no int,
                                      p_twelfth boolean, p_captain boolean, p_keeper boolean) RETURNS text AS $$
-DECLARE got uuid; c text;
+DECLARE got uuid; c text; d record;
 BEGIN
-  INSERT INTO match_squad (match_id, player_id, side, batting_no, twelfth, captain, keeper, withdrawn, selected_by, selected_at)
-  VALUES (p_match, p_player, p_side, p_no, p_twelfth, p_captain, p_keeper, false, app_user_id(), now())
+  INSERT INTO match_squad (match_id, player_id, side, batting_no, twelfth, keeper, withdrawn, selected_by, selected_at)
+  VALUES (p_match, p_player, p_side, p_no, p_twelfth, p_keeper, false, app_user_id(), now())
   ON CONFLICT (match_id, player_id) DO UPDATE
     SET side = excluded.side, batting_no = excluded.batting_no, twelfth = excluded.twelfth,
-        captain = excluded.captain, keeper = excluded.keeper, withdrawn = false,
+        keeper = excluded.keeper, withdrawn = false,
         selected_by = excluded.selected_by, selected_at = excluded.selected_at
   RETURNING player_id INTO got;
-  RETURN CASE WHEN got IS NULL THEN 'not_permitted' ELSE 'ok' END;
+  IF got IS NULL THEN RETURN 'not_permitted'; END IF;
+  IF p_captain THEN
+    SELECT * INTO d FROM sheet_captain_set(p_match, p_side, p_player);
+    IF NOT d.ok THEN RETURN d.reason; END IF;
+  END IF;
+  RETURN 'ok';
 EXCEPTION
   WHEN check_violation OR unique_violation THEN
     GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME;
     RETURN coalesce(nullif(c, ''), SQLERRM);
   WHEN insufficient_privilege THEN RETURN 'not_permitted';
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+
+-- The captain of one end, through the one door (db/194), as the caller:
+-- 'ok', or its refusal. NULL clears the end.
+CREATE OR REPLACE FUNCTION _v192_cap(p_match uuid, p_side text, p_player uuid) RETURNS text AS $$
+  SELECT CASE WHEN d.ok THEN 'ok' ELSE d.reason END FROM sheet_captain_set(p_match, p_side, p_player) d
+$$ LANGUAGE sql VOLATILE SET search_path = pg_catalog, public, pg_temp;
 
 -- The route's first step: the side as it stands withdrawn. As the caller; how
 -- many rows it reached.
@@ -26548,6 +26561,196 @@ CREATE OR REPLACE FUNCTION _v192_reach_diff(p_match uuid) RETURNS text AS $$
      EXCEPT SELECT 'lost:' || side || ':' || coalesce(batting_no::text, '-') || ':' || name FROM fixture_sheet(p_match))) d(x)
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 -- └── db/192 (section 170) helpers ──────────────────────────────────────
+
+-- ┌── db/194 (section 171): the sheet's captain mark gives that boy the captain's view for that fixture ──
+-- Everything below is invented for the proof, on a side of its own (21XI) so
+-- no other section's honours or sheets meet it: five Hilton 21XI boys (A to
+-- E) and one Westville 21XI boy (W), each nineteen (so no consent stands
+-- between them and a sheet); A holds the season's captaincy, B its
+-- vice-captaincy; A and C each with an account of their own (a verified self
+-- link); C's mother (a guardian, no other role) and B's mother (a guardian of
+-- B who also scores for Hilton); Hilton's 21XI coach and a Hilton scorer;
+-- Westville's 21XI coach and a Westville scorer. Three fixtures of the 21XI,
+-- home to Westville's 21XI: F1 and F2 the day after tomorrow (10:00 and
+-- 14:00: one season, whatever today is), F3 played yesterday (complete).
+-- Sheets: F1 home A 1, B 2, C 3, D twelfth, away W 1; F2 home A 1, B 2, C 3;
+-- F3 home A 1, C 2. Written as the owner.
+CREATE OR REPLACE FUNCTION _v194_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  ids jsonb := '{}'; k text; i int; p uuid; f1 uuid; f2 uuid; f3 uuid; v_season uuid; who text;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  FOR i, k IN SELECT * FROM (VALUES (1, 'a'), (2, 'b'), (3, 'c'), (4, 'd'), (5, 'e'), (6, 'w')) z(i, k) LOOP
+    INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+    VALUES (CASE WHEN k = 'w' THEN WES ELSE HIL END, '21XI', 'Verify OneNinetyFour ' || upper(k), upper(k), 1940 + i,
+            'batter', make_date(extract(year FROM sa_today())::int - 19, 3, i))
+    RETURNING id INTO p;
+    ids := ids || jsonb_build_object(k, p);
+  END LOOP;
+  ids := ids || _v71_people('v194', ARRAY[
+    ARRAY['pupil_a',  'selfaccess', HIL::text, '',     ids->>'a'],
+    ARRAY['pupil_c',  'selfaccess', HIL::text, '',     ids->>'c'],
+    ARRAY['hilcoach', 'coach',      HIL::text, '21XI', ''],
+    ARRAY['hilscorer','scorer',     HIL::text, '',     ''],
+    ARRAY['wescoach', 'coach',      WES::text, '21XI', ''],
+    ARRAY['wesscorer','scorer',     WES::text, '',     '']]);
+  FOREACH who IN ARRAY ARRAY['pupil_a', 'pupil_c'] LOOP
+    INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at)
+    SELECT a2.id, u.player_id, 'self', 'verified', '88888888-0000-0000-0000-00000000000c', now()
+      FROM role_assignment a2 JOIN app_user u ON u.id = a2.person_id
+     WHERE a2.person_id = (ids->>who)::uuid AND a2.role = 'selfaccess';
+  END LOOP;
+  ids := ids || jsonb_build_object('mother_c', _v175_guardian((ids->>'c')::uuid, 'v194c', 'granted'),
+                                   'mother_b', _v175_guardian((ids->>'b')::uuid, 'v194b', 'granted'));
+  -- B's mother also scores for Hilton: a parent with the pen.
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES ((ids->>'mother_b')::uuid, 'scorer', HIL);
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '21XI', WES, '21XI', 'Verify OneNinetyFour Westville',
+          ((sa_today() + 2)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO f1;
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '21XI', WES, '21XI', 'Verify OneNinetyFour Westville',
+          ((sa_today() + 2)::timestamp + time '14:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO f2;
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '21XI', WES, '21XI', 'Verify OneNinetyFour Westville',
+          ((sa_today() - 1)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'complete')
+  RETURNING id INTO f3;
+  INSERT INTO match_squad (match_id, player_id, side, batting_no, twelfth) VALUES
+    (f1, (ids->>'a')::uuid, 'home', 1, false), (f1, (ids->>'b')::uuid, 'home', 2, false), (f1, (ids->>'c')::uuid, 'home', 3, false),
+    (f1, (ids->>'d')::uuid, 'home', NULL, true), (f1, (ids->>'w')::uuid, 'away', 1, false),
+    (f2, (ids->>'a')::uuid, 'home', 1, false), (f2, (ids->>'b')::uuid, 'home', 2, false), (f2, (ids->>'c')::uuid, 'home', 3, false),
+    (f3, (ids->>'a')::uuid, 'home', 1, false), (f3, (ids->>'c')::uuid, 'home', 2, false);
+  -- The season's captaincies, in the fixtures' own season.
+  v_season := potm_season_of(f1);
+  INSERT INTO honour (player_id, kind, season_id, awarded_on) VALUES
+    ((ids->>'a')::uuid, 'captain', v_season, sa_today() - 30),
+    ((ids->>'b')::uuid, 'vice_captain', v_season, sa_today() - 30);
+  RETURN ids || jsonb_build_object('f1', f1, 'f2', f2, 'f3', f3, 'season', v_season);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- is_captain_on() and both is_captain_of()s are nobody's to call: the owner's
+-- answers, for the proof.
+CREATE OR REPLACE FUNCTION _v194_on(p_player uuid, p_match uuid) RETURNS boolean AS $$
+  SELECT is_captain_on(p_player, p_match)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v194_of(p_player uuid, p_team text, p_season uuid, p_match uuid) RETURNS boolean AS $$
+  SELECT CASE WHEN p_match IS NULL THEN is_captain_of(p_player, p_team, p_season)
+              ELSE is_captain_of(p_player, p_team, p_season, p_match) END
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- D14 with the mark (potm_nominators()): "surname:as" for one end. The owner's.
+CREATE OR REPLACE FUNCTION _v194_noms(p_match uuid, p_side text) RETURNS text AS $$
+  SELECT coalesce(string_agg(p.surname || ':' || k.nominated_as, ',' ORDER BY p.surname), '')
+    FROM potm_nominators(p_match, p_side) k JOIN player p ON p.id = k.player_id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The pupil app's question, as the caller: "side:kind" per end he captains.
+CREATE OR REPLACE FUNCTION _v194_mine(p_match uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(m.side || ':' || m.kind, ','), '') FROM sheet_captaincy_mine(p_match) m
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+-- The captain's nomination block, as the caller: "side:as:refusal" per row.
+CREATE OR REPLACE FUNCTION _v194_state(p_match uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(s.side || ':' || coalesce(s.nominated_as, '-') || ':' || coalesce(s.refusal, '-'), ','), '')
+    FROM captain_nomination_state(p_match) s
+$$ LANGUAGE sql VOLATILE SET search_path = pg_catalog, public, pg_temp;
+-- The captain's nomination, as the caller: its refusal ('ok' when written).
+CREATE OR REPLACE FUNCTION _v194_nominate(p_match uuid, p_nominee uuid) RETURNS text AS $$
+  SELECT CASE WHEN n.ok THEN 'ok' ELSE n.reason END
+    FROM captain_nominate(p_match, p_nominee,
+           jsonb_build_object('basis', 'batting_bowling', 'headSeq', 0, 'suggestions', '[]'::jsonb,
+                              'nominee', jsonb_build_object('playerId', p_nominee, 'figures', '0'))) n
+$$ LANGUAGE sql VOLATILE SET search_path = pg_catalog, public, pg_temp;
+-- One end's marks as stored, past row security, withdrawn rows included:
+-- "surname:C|-:live|withdrawn:by" per row, by surname, `by` the name of
+-- whoever marked him last ('-' never), "@" when the time is stamped. The owner's.
+CREATE OR REPLACE FUNCTION _v194_stored(p_match uuid, p_side text) RETURNS text AS $$
+  SELECT coalesce(string_agg(p.surname || ':' || CASE WHEN s.captain THEN 'C' ELSE '-' END
+                             || ':' || CASE WHEN s.withdrawn THEN 'withdrawn' ELSE 'live' END
+                             || ':' || coalesce(u.name, '-') || CASE WHEN s.captain_set_at IS NULL THEN '' ELSE '@' END,
+                             ',' ORDER BY p.surname), '')
+    FROM match_squad s JOIN player p ON p.id = s.player_id LEFT JOIN app_user u ON u.id = s.captain_set_by
+   WHERE s.match_id = p_match AND s.side = p_side
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The door's audit for one match: "from>to:as" per row, oldest first, each a
+-- surname or '-'. The owner's.
+CREATE OR REPLACE FUNCTION _v194_audit(p_match uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(coalesce(f.surname, '-') || '>' || coalesce(t.surname, '-') || ':' || (a.detail->>'as'), ',' ORDER BY a.id), '')
+    FROM scoring_audit a
+    LEFT JOIN player f ON f.id = (a.detail->>'from')::uuid
+    LEFT JOIN player t ON t.id = (a.detail->>'to')::uuid
+   WHERE a.match_id = p_match AND a.event = 'sheet_captain_set'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The coach's save as the route makes it (events-api.mjs squadRoutes.select,
+-- db/194), as the caller: the end's mark read; cleared through the door
+-- first when the save changes it; the side withdrawn; each boy upserted
+-- without the captain; the new captain marked through the door. `p_side`'s
+-- boys as [[id, batting_no or null, twelfth, captain]]. 'ok', the door's
+-- refusal, or the constraint that refused a row.
+CREATE OR REPLACE FUNCTION _v194_save(p_match uuid, p_side text, p_boys jsonb) RETURNS text AS $$
+DECLARE had uuid; want uuid; b jsonb; got uuid; c text; d record;
+BEGIN
+  SELECT (x->>0)::uuid INTO want FROM jsonb_array_elements(p_boys) x WHERE (x->>3)::boolean LIMIT 1;
+  SELECT q.player_id INTO had FROM match_squad q WHERE q.match_id = p_match AND q.side = p_side AND q.captain;
+  IF had IS NOT NULL AND had IS DISTINCT FROM want THEN
+    SELECT * INTO d FROM sheet_captain_set(p_match, p_side, NULL);
+    IF NOT d.ok THEN RETURN d.reason; END IF;
+  END IF;
+  UPDATE match_squad SET withdrawn = true WHERE match_id = p_match AND side = p_side AND NOT withdrawn;
+  FOR b IN SELECT x FROM jsonb_array_elements(p_boys) x LOOP
+    INSERT INTO match_squad (match_id, player_id, side, batting_no, twelfth, keeper, withdrawn, selected_by, selected_at)
+    VALUES (p_match, (b->>0)::uuid, p_side, (b->>1)::int, (b->>2)::boolean, false, false, app_user_id(), now())
+    ON CONFLICT (match_id, player_id) DO UPDATE
+      SET side = excluded.side, batting_no = excluded.batting_no, twelfth = excluded.twelfth, keeper = excluded.keeper,
+          withdrawn = false, selected_by = excluded.selected_by, selected_at = excluded.selected_at
+    RETURNING player_id INTO got;
+    IF got IS NULL THEN RETURN 'not_permitted'; END IF;
+  END LOOP;
+  IF want IS NOT NULL AND had IS DISTINCT FROM want THEN
+    SELECT * INTO d FROM sheet_captain_set(p_match, p_side, want);
+    IF NOT d.ok THEN RETURN d.reason; END IF;
+  END IF;
+  RETURN 'ok';
+EXCEPTION
+  WHEN check_violation OR unique_violation THEN
+    GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME;
+    RETURN coalesce(nullif(c, ''), SQLERRM);
+  WHEN insufficient_privilege THEN RETURN 'not_permitted';
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- A write of the mark past the door, as the caller: 'ok', 'none' (no row
+-- reached), 'not_permitted' (42501), or the constraint.
+CREATE OR REPLACE FUNCTION _v194_direct(p_match uuid, p_player uuid, p_captain boolean) RETURNS text AS $$
+DECLARE n int; c text;
+BEGIN
+  UPDATE match_squad SET captain = p_captain WHERE match_id = p_match AND player_id = p_player;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN CASE WHEN n = 0 THEN 'none' ELSE 'ok' END;
+EXCEPTION
+  WHEN check_violation OR unique_violation THEN
+    GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME;
+    RETURN coalesce(nullif(c, ''), SQLERRM);
+  WHEN insufficient_privilege THEN RETURN 'not_permitted';
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- An insert of a new boy already marked, past the door, as the caller.
+CREATE OR REPLACE FUNCTION _v194_direct_new(p_match uuid, p_player uuid) RETURNS text AS $$
+DECLARE got uuid; c text;
+BEGIN
+  INSERT INTO match_squad (match_id, player_id, side, batting_no, twelfth, captain, withdrawn, selected_by, selected_at)
+  VALUES (p_match, p_player, 'home', 4, false, true, false, app_user_id(), now())
+  RETURNING player_id INTO got;
+  RETURN CASE WHEN got IS NULL THEN 'none' ELSE 'ok' END;
+EXCEPTION
+  WHEN check_violation OR unique_violation THEN
+    GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME;
+    RETURN coalesce(nullif(c, ''), SQLERRM);
+  WHEN insufficient_privilege THEN RETURN 'not_permitted';
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- A boy taken off the sheet as db/180 and db/188 take him (withdrawn, the
+-- mark left on his row). The owner's, as their definers are.
+CREATE OR REPLACE FUNCTION _v194_withdraw(p_match uuid, p_player uuid) RETURNS void AS $$
+  UPDATE match_squad SET withdrawn = true WHERE match_id = p_match AND player_id = p_player
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/194 (section 171) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -61969,20 +62172,26 @@ $m130$;
   -- at most one of each per side per match among rows not withdrawn; no
   -- policy moves. Rows are _v192_stage()'s, invented; every write goes
   -- through the route's own statement (_v192_put, _v192_withdraw) unless it
-  -- says otherwise. What each label holds:
+  -- says otherwise. Since db/194 the captain has one writer,
+  -- sheet_captain_set(), which the route calls (_v192_put, _v192_cap) and
+  -- which moves the end's one mark rather than adding a second; a write of
+  -- the mark past it is refused (42501). §171 proves what the mark opens.
+  -- What each label holds:
   --   (coach)     Hilton's 1XI coach saves A (captain), B (keeper), C, and D
   --               as twelfth man, and reads the marks back
   --   (pupil)     A, by his own account, reads no team-mate's row or mark (at
   --               most his own; today match_squad_read gives him none)
-  --   (one)       a second captain, a second keeper: each refused by its
-  --               index, through the route's upsert and through an UPDATE,
-  --               and the sheet unchanged
-  --   (twelfth)   the twelfth man named captain, or keeper: refused by its
-  --               CHECK, both ways
+  --   (one)       a second captain is a move, never two: the door takes the
+  --               mark from A to E and back; a captain written past the door
+  --               is refused (db/194); a second keeper is refused by its
+  --               index, through the route's upsert and through an UPDATE;
+  --               the sheet unchanged
+  --   (twelfth)   the twelfth man named captain: refused by the door (and
+  --               past it, by db/194's trigger); keeper: by its CHECK
   --   (both)      one boy may captain and keep
   --   (resave)    the route's re-save: the side withdrawn, then written with
-  --               C as captain; A's row keeps its mark as history, withdrawn,
-  --               and is no second captain; one live captain
+  --               C as captain; the door clears A's mark on his withdrawn row
+  --               (one mark an end) and marks C; one live captain
   --   (away)      Westville's coach names his own captain and keeper on the
   --               away side: one of each a side, not a match
   --   (others)    Westville's coach, A's mother and A himself write no mark:
@@ -62001,16 +62210,15 @@ $m130$;
   --   (body)      the columns, the CHECKs, the indexes and the grants as
   --               db/192 wrote them; db/09's three policies untouched
   --
-  -- Falsified three times, each with this section alone and the break made
-  -- inside its transaction, as the owner:
-  --   match_squad_one_captain dropped     → red at (one): the second captain
+  -- Falsified three times (db/192), each with this section alone and the
+  -- break made inside its transaction, as the owner: the one-captain index
+  -- dropped (red at (one)); the twelfth-man CHECK dropped (red at
+  -- (twelfth)); fixture_sheet()'s "NOT s.withdrawn" taken out (red at
+  -- (family)). Restated for db/194's one writer and falsified again:
+  --   match_squad_one_keeper dropped      → red at (one): the second keeper
   --                                         written 'ok'
-  --   match_squad_captain_plays dropped   → red at (twelfth): the twelfth man
-  --                                         written captain (refused only by
-  --                                         the one-captain index, A's)
-  --   fixture_sheet() with its join's "NOT s.withdrawn" taken out
-  --                                       → red at (family): B's mother reads
-  --                                         A (a withdrawn captain) and D
+  --   db/194's trigger disabled           → red at (one): C marked past the
+  --                                         door, a second live captain
   DECLARE
     z    jsonb := _v192_stage();
     FX   uuid := (z->>'fx')::uuid;
@@ -62046,33 +62254,38 @@ $m130$;
     PERFORM _assert(_v192_reads(FX, 'away') = '', format('§170 (pupil): A reads %s of the away sheet', _v192_reads(FX, 'away')));
     PERFORM _as((z->>'hilcoach')::uuid);
 
-    -- (one)
+    -- (one) A second captain through the route is a move (db/194's door), never two.
     got := _v192_put(FX, E, 'home', 4, false, true, false);
-    PERFORM _assert(got = 'match_squad_one_captain', format('§170 (one): a second captain was written %s', got));
+    PERFORM _assert(got = 'ok' AND _v192_reads(FX, 'home') = 'A:--,B:-K,C:--,E:C-,D:--',
+      format('§170 (one): E named captain gave %s, the sheet %s', got, _v192_reads(FX, 'home')));
+    PERFORM _assert(_v192_cap(FX, 'home', A) = 'ok' AND _v192_reads(FX, 'home') = 'A:C-,B:-K,C:--,E:--,D:--',
+      format('§170 (one): the mark did not go back to A: %s', _v192_reads(FX, 'home')));
     got := _v192_put(FX, E, 'home', 4, false, false, true);
     PERFORM _assert(got = 'match_squad_one_keeper', format('§170 (one): a second keeper was written %s', got));
     got := _v192_mark(FX, C, true, false);
-    PERFORM _assert(got = 'match_squad_one_captain', format('§170 (one): C was marked a second captain: %s', got));
+    PERFORM _assert(got = 'not_permitted', format('§170 (one): C was marked captain past the door: %s', got));
     got := _v192_mark(FX, C, false, true);
     PERFORM _assert(got = 'match_squad_one_keeper', format('§170 (one): C was marked a second keeper: %s', got));
+    UPDATE match_squad SET withdrawn = true WHERE match_id = FX AND player_id = E;
     PERFORM _assert(_v192_reads(FX, 'home') = sheet, format('§170 (one): the sheet moved to %s', _v192_reads(FX, 'home')));
 
     -- (twelfth)
     got := _v192_put(FX, D, 'home', NULL, true, true, false);
-    PERFORM _assert(got = 'match_squad_captain_plays', format('§170 (twelfth): the twelfth man was written captain: %s', got));
+    PERFORM _assert(got = 'twelfth_man', format('§170 (twelfth): the twelfth man was written captain: %s', got));
     got := _v192_put(FX, D, 'home', NULL, true, false, true);
     PERFORM _assert(got = 'match_squad_keeper_plays', format('§170 (twelfth): the twelfth man was written keeper: %s', got));
-    PERFORM _assert(_v192_mark(FX, A, false, false) = 'ok' AND _v192_mark(FX, B, false, false) = 'ok', '§170 (twelfth): the coach could not clear the marks');
+    PERFORM _assert(_v192_cap(FX, 'home', NULL) = 'ok' AND _v192_mark(FX, A, false, false) = 'ok' AND _v192_mark(FX, B, false, false) = 'ok',
+      '§170 (twelfth): the coach could not clear the marks');
     got := _v192_mark(FX, D, true, false);
-    PERFORM _assert(got = 'match_squad_captain_plays', format('§170 (twelfth): the twelfth man was marked captain: %s', got));
+    PERFORM _assert(got = 'not_permitted', format('§170 (twelfth): the twelfth man was marked captain past the door: %s', got));
     got := _v192_mark(FX, D, false, true);
     PERFORM _assert(got = 'match_squad_keeper_plays', format('§170 (twelfth): the twelfth man was marked keeper: %s', got));
 
     -- (both)
-    got := _v192_mark(FX, B, true, true);
-    PERFORM _assert(got = 'ok', format('§170 (both): B could not captain and keep (%s)', got));
+    got := _v192_cap(FX, 'home', B);
+    PERFORM _assert(got = 'ok' AND _v192_mark(FX, B, true, true) = 'ok', format('§170 (both): B could not captain and keep (%s)', got));
     PERFORM _assert(_v192_reads(FX, 'home') = 'A:--,B:CK,C:--,D:--', format('§170 (both): the coach reads %s', _v192_reads(FX, 'home')));
-    PERFORM _assert(_v192_mark(FX, B, false, false) = 'ok' AND _v192_mark(FX, A, true, false) = 'ok' AND _v192_mark(FX, B, false, true) = 'ok',
+    PERFORM _assert(_v192_cap(FX, 'home', A) = 'ok' AND _v192_mark(FX, B, false, true) = 'ok',
       '§170 (both): the coach could not put A back as captain and B as keeper');
 
     -- (resave)
@@ -62082,7 +62295,7 @@ $m130$;
       PERFORM _assert(got = 'ok', format('§170 (resave): the coach could not save the new side with C as captain (%s)', got));
     END LOOP;
     PERFORM _assert(_v192_reads(FX, 'home') = 'C:C-,B:-K,E:--', format('§170 (resave): the coach reads %s', _v192_reads(FX, 'home')));
-    PERFORM _assert(_v192_stored(FX, 'home') = 'A:C-:withdrawn,B:-K:live,C:C-:live,D:--:withdrawn,E:--:live',
+    PERFORM _assert(_v192_stored(FX, 'home') = 'A:--:withdrawn,B:-K:live,C:C-:live,D:--:withdrawn,E:--:live',
       format('§170 (resave): the table holds %s', _v192_stored(FX, 'home')));
 
     -- (away)
@@ -62101,6 +62314,8 @@ $m130$;
       PERFORM _assert(got IN ('none', 'not_permitted'), format('§170 (others): %s took the captaincy off C: %s', k, got));
       got := _v192_mark(FX, B, true, true);
       PERFORM _assert(got IN ('none', 'not_permitted'), format('§170 (others): %s marked B: %s', k, got));
+      got := _v192_cap(FX, 'home', B);
+      PERFORM _assert(got = 'not_permitted', format('§170 (others): %s made B captain through the door: %s', k, got));
     END LOOP;
     PERFORM _as((z->>'mother_b')::uuid);
     got := _v192_mark(FX, B, true, false);
@@ -62179,6 +62394,310 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/192 (section 170) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§171 The sheet''s captain mark gives that boy the captain''s view for that fixture (db/194)');
+  -- ┌── db/194 (section 171) ─────────────────────────────────────────
+  -- ── 171. The captain of the day: the mark, one writer, one fixture ──
+  -- db/194 (SEASON_ROLLOVER SR-6, S5; Kameel, 11 Dec 2026: "now"). The
+  -- sheet's mark says who captains a side for ONE fixture: is_captain_on()
+  -- (the mark, else D14: the captain honour-holder on the sheet, else the
+  -- vice-captain on it) answers the pupil app's sheet_captaincy_mine() (the
+  -- 138 view of that fixture) and the Player-of-the-Match nominator. One
+  -- writer, sheet_captain_set(). Rows are _v194_stage()'s, invented. What
+  -- each label holds:
+  --   (before)    no mark: A (the season's captain, on the sheet) is F1's and
+  --               F2's captain of the day; B (vice-captain, beside him) and
+  --               C (nothing) are not; A's account is told so, C's is not
+  --   (scorer)    Hilton's scorer marks C on F1: one row marked, stamped with
+  --               the scorer and the time, one audit row (nobody > C, as the
+  --               scorer); marking him again changes and audits nothing
+  --   (reach)     the reach, exactly: C is F1's captain and not F2's; A is
+  --               F2's and no longer F1's; the fixture arm of is_captain_of()
+  --               agrees, fixture by fixture; the season's is_captain_of() is
+  --               A's and never C's (the season stays the honour's, and the
+  --               mark wrote no honour); C's account is told F1 and not F2,
+  --               A's F2 and not F1; the nominator is C on F1, A on F2
+  --   (nominate)  the nomination's doors: C reaches the nomination's own
+  --               gates on F1 (refused only 'not_verified': the match is not
+  --               played), A is refused 'captain_on_sheet' there; on F2, C
+  --               is 'not_captain' and A reaches the gates; the captain's
+  --               block reads the same
+  --   (unmark)    the scorer clears the end: C loses all of it, A has F1 back;
+  --               the clearing is audited; C's row keeps who marked him
+  --   (move)      the coach marks C, then B: the mark moves (one an end), C
+  --               loses F1, B has it as 'captain' though the season made him
+  --               vice-captain
+  --   (withdrawn) C marked, then taken off the sheet as db/180 and db/188
+  --               take a boy (the mark left on his withdrawn row): he loses
+  --               F1 and A has it; the coach's save that leaves him out with
+  --               nobody named clears the mark through the door
+  --   (save)      the coach's save as the route makes it: naming C captain
+  --               marks him; the same save again audits nothing; a save that
+  --               makes C the twelfth man and names D captain works (the old
+  --               mark cleared first) and C loses F1
+  --   (vice)      on F2 with A off the sheet and nobody marked: B, the
+  --               vice-captain, is the captain of the day
+  --   (guardian)  C's mother (a guardian, no other role) marks nobody, her
+  --               son or another; B's mother, who also scores for Hilton,
+  --               may mark C but never her own son (guardian_conflict)
+  --   (pupils)    A and C, by their own accounts, mark nobody, themselves
+  --               included
+  --   (away)      Westville's coach and scorer cannot mark Hilton's boys
+  --               (home end: not_permitted; their own end: not on it);
+  --               Hilton's coach and scorer cannot mark Westville's W; each
+  --               school marks its own end
+  --   (sheet)     the door marks only a boy live on that end's sheet: not the
+  --               twelfth man, not a boy off the sheet, not another end's boy
+  --   (complete)  F3 is played: its captain stands as it was
+  --   (past)      past the door, as the application: a mark set, cleared or
+  --               restamped by an UPDATE, or inserted on a new row, is
+  --               refused 42501, coach or not; one mark an end
+  --   (body)      the columns, the trigger, the index, the grants: the doors
+  --               the application's, the helpers nobody's; db/144's season
+  --               rule untouched; no public read gains the mark
+  --
+  -- Falsified four times, each with this section alone and the break made
+  -- inside its transaction, as the owner:
+  --   potm_nominators() without its mark arm (k)
+  --                                       → red at (reach): C is not F1's
+  --                                         captain of the day
+  --   sheet_captain_set() with its capability test taken out
+  --                                       → red at (guardian): C's mother
+  --                                         marks B
+  --   sheet_captain_set() asking the home end's school for either end
+  --                                       → red at (away): Hilton's coach
+  --                                         marks Westville's W
+  --   match_squad_02_captain_by_the_door disabled
+  --                                       → red at (past): the coach's UPDATE
+  --                                         marks C past the door
+  DECLARE
+    z   jsonb := _v194_stage();
+    F1  uuid := (z->>'f1')::uuid;
+    F2  uuid := (z->>'f2')::uuid;
+    F3  uuid := (z->>'f3')::uuid;
+    SEA uuid := (z->>'season')::uuid;
+    A   uuid := (z->>'a')::uuid;
+    B   uuid := (z->>'b')::uuid;
+    C   uuid := (z->>'c')::uuid;
+    D   uuid := (z->>'d')::uuid;
+    E   uuid := (z->>'e')::uuid;
+    W   uuid := (z->>'w')::uuid;
+    k   text;
+    got text;
+    n   int;
+  BEGIN
+    -- (before)
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v194_on(A, F1) AND _v194_on(A, F2) AND NOT _v194_on(B, F1) AND NOT _v194_on(C, F1),
+      '§171 (before): with no mark, the captain of the day is not the season''s captain on the sheet alone');
+    PERFORM _assert(_v194_noms(F1, 'home') = 'A:captain' AND _v194_noms(F1, 'away') = '',
+      format('§171 (before): F1''s nominators are %s / %s', _v194_noms(F1, 'home'), _v194_noms(F1, 'away')));
+    PERFORM _as((z->>'pupil_a')::uuid);
+    PERFORM _assert(_v194_mine(F1) = 'home:captain' AND _v194_mine(F2) = 'home:captain', format('§171 (before): A is told %s / %s', _v194_mine(F1), _v194_mine(F2)));
+    PERFORM _as((z->>'pupil_c')::uuid);
+    PERFORM _assert(_v194_mine(F1) = '' AND _v194_mine(F2) = '', format('§171 (before): C is told %s / %s', _v194_mine(F1), _v194_mine(F2)));
+
+    -- (scorer)
+    PERFORM _as((z->>'hilscorer')::uuid);
+    got := _v192_cap(F1, 'home', C);
+    PERFORM _assert(got = 'ok', format('§171 (scorer): Hilton''s scorer could not mark C: %s', got));
+    PERFORM _assert(_v194_stored(F1, 'home') = 'A:-:live:-,B:-:live:-,C:C:live:V194 Hilscorer@,D:-:live:-',
+      format('§171 (scorer): F1''s home end stores %s', _v194_stored(F1, 'home')));
+    PERFORM _assert(_v194_audit(F1) = '->C:scorer', format('§171 (scorer): the audit reads %s', _v194_audit(F1)));
+    PERFORM _assert((SELECT d.ok AND NOT d.changed FROM sheet_captain_set(F1, 'home', C) d) AND _v194_audit(F1) = '->C:scorer',
+      format('§171 (scorer): marking C again wrote %s', _v194_audit(F1)));
+
+    -- (reach)
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v194_on(C, F1), '§171 (reach): C is not F1''s captain of the day');
+    PERFORM _assert(NOT _v194_on(C, F2), '§171 (reach): C''s mark on F1 made him F2''s captain');
+    PERFORM _assert(NOT _v194_on(A, F1) AND _v194_on(A, F2), '§171 (reach): the honour-holder is still F1''s captain, or lost F2');
+    PERFORM _assert(_v194_of(C, '21XI', SEA, F1) AND NOT _v194_of(C, '21XI', SEA, F2) AND NOT _v194_of(A, '21XI', SEA, F1) AND _v194_of(A, '21XI', SEA, F2),
+      '§171 (reach): the fixture arm of is_captain_of() disagrees with the mark');
+    PERFORM _assert(NOT _v194_of(C, '21XI', SEA, NULL) AND _v194_of(A, '21XI', SEA, NULL),
+      '§171 (reach): the season''s is_captain_of() moved with the mark');
+    PERFORM _assert(NOT _v194_of(C, '20XI', SEA, F1), '§171 (reach): the fixture arm answered for another side''s code');
+    PERFORM _assert((SELECT count(*) FROM honour h WHERE h.player_id = C) = 0, '§171 (reach): the mark wrote an honour');
+    PERFORM _assert(_v194_noms(F1, 'home') = 'C:captain' AND _v194_noms(F2, 'home') = 'A:captain',
+      format('§171 (reach): the nominators are %s on F1 and %s on F2', _v194_noms(F1, 'home'), _v194_noms(F2, 'home')));
+    PERFORM _as((z->>'pupil_c')::uuid);
+    PERFORM _assert(_v194_mine(F1) = 'home:captain' AND _v194_mine(F2) = '' AND _v194_mine(F3) = '',
+      format('§171 (reach): C is told %s / %s / %s', _v194_mine(F1), _v194_mine(F2), _v194_mine(F3)));
+    PERFORM _as((z->>'pupil_a')::uuid);
+    PERFORM _assert(_v194_mine(F1) = '' AND _v194_mine(F2) = 'home:captain', format('§171 (reach): A is told %s / %s', _v194_mine(F1), _v194_mine(F2)));
+    -- Nobody else is told anything about either boy.
+    FOREACH k IN ARRAY ARRAY['hilcoach', 'hilscorer', 'mother_c', 'mother_b', 'wescoach'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v194_mine(F1) = '' AND _v194_mine(F2) = '', format('§171 (reach): %s is told %s / %s', k, _v194_mine(F1), _v194_mine(F2)));
+    END LOOP;
+
+    -- (nominate) The doors reach their own gates for the captain of the day only.
+    PERFORM _as((z->>'pupil_c')::uuid);
+    got := _v194_nominate(F1, B);
+    PERFORM _assert(got = 'not_verified', format('§171 (nominate): C on F1 answered %s', got));
+    PERFORM _assert(_v194_state(F1) = 'home:captain:not_verified', format('§171 (nominate): C''s block on F1 reads %s', _v194_state(F1)));
+    got := _v194_nominate(F2, B);
+    PERFORM _assert(got = 'not_captain', format('§171 (nominate): C on F2 answered %s', got));
+    PERFORM _assert(_v194_state(F2) = '', format('§171 (nominate): C''s block on F2 reads %s', _v194_state(F2)));
+    PERFORM _as((z->>'pupil_a')::uuid);
+    got := _v194_nominate(F1, B);
+    PERFORM _assert(got = 'captain_on_sheet', format('§171 (nominate): A beside the marked C answered %s', got));
+    got := _v194_nominate(F2, B);
+    PERFORM _assert(got = 'not_verified', format('§171 (nominate): A on F2 answered %s', got));
+
+    -- (unmark)
+    PERFORM _as((z->>'hilscorer')::uuid);
+    PERFORM _assert(_v192_cap(F1, 'home', NULL) = 'ok', '§171 (unmark): the scorer could not clear the end');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(NOT _v194_on(C, F1) AND _v194_on(A, F1) AND NOT _v194_of(C, '21XI', SEA, F1),
+      '§171 (unmark): C kept F1, or A did not have it back');
+    PERFORM _assert(_v194_audit(F1) = '->C:scorer,C>-:scorer', format('§171 (unmark): the audit reads %s', _v194_audit(F1)));
+    PERFORM _assert(_v194_stored(F1, 'home') = 'A:-:live:-,B:-:live:-,C:-:live:V194 Hilscorer@,D:-:live:-',
+      format('§171 (unmark): F1''s home end stores %s', _v194_stored(F1, 'home')));
+    PERFORM _as((z->>'pupil_c')::uuid);
+    PERFORM _assert(_v194_mine(F1) = '', format('§171 (unmark): C is still told %s', _v194_mine(F1)));
+    PERFORM _assert(_v194_nominate(F1, B) = 'not_captain', '§171 (unmark): C may still nominate on F1');
+
+    -- (move)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v192_cap(F1, 'home', C) = 'ok' AND _v192_cap(F1, 'home', B) = 'ok', '§171 (move): the coach could not mark C and then B');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v194_stored(F1, 'home') = 'A:-:live:-,B:C:live:V194 Hilcoach@,C:-:live:V194 Hilcoach@,D:-:live:-',
+      format('§171 (move): F1''s home end stores %s', _v194_stored(F1, 'home')));
+    PERFORM _assert(_v194_on(B, F1) AND NOT _v194_on(C, F1) AND NOT _v194_on(A, F1) AND _v194_noms(F1, 'home') = 'B:captain',
+      format('§171 (move): the captain of the day is %s', _v194_noms(F1, 'home')));
+    PERFORM _assert(_v194_audit(F1) = '->C:scorer,C>-:scorer,->C:coach,C>B:coach', format('§171 (move): the audit reads %s', _v194_audit(F1)));
+
+    -- (withdrawn) C marked, then taken off as a leaving or a re-dating takes him.
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v192_cap(F1, 'home', C) = 'ok', '§171 (withdrawn): the coach could not mark C');
+    PERFORM _v194_withdraw(F1, C);
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(NOT _v194_on(C, F1) AND _v194_on(A, F1) AND _v194_noms(F1, 'home') = 'A:captain',
+      format('§171 (withdrawn): withdrawn, C is still F1''s captain, or A is not (%s)', _v194_noms(F1, 'home')));
+    PERFORM _as((z->>'pupil_c')::uuid);
+    PERFORM _assert(_v194_mine(F1) = '', format('§171 (withdrawn): withdrawn, C is told %s', _v194_mine(F1)));
+    -- The coach's save that leaves him out, naming nobody: the mark goes through the door.
+    PERFORM _as((z->>'hilcoach')::uuid);
+    got := _v194_save(F1, 'home', jsonb_build_array(jsonb_build_array(A, 1, false, false), jsonb_build_array(B, 2, false, false),
+                                                    jsonb_build_array(D, NULL, true, false)));
+    PERFORM _assert(got = 'ok', format('§171 (withdrawn): the coach''s save without C answered %s', got));
+    PERFORM _assert(_v194_stored(F1, 'home') = 'A:-:live:-,B:-:live:V194 Hilcoach@,C:-:withdrawn:V194 Hilcoach@,D:-:live:-',
+      format('§171 (withdrawn): F1''s home end stores %s', _v194_stored(F1, 'home')));
+
+    -- (save) The coach's save as the route makes it.
+    got := _v194_save(F1, 'home', jsonb_build_array(jsonb_build_array(A, 1, false, false), jsonb_build_array(B, 2, false, false),
+                                                    jsonb_build_array(C, 3, false, true), jsonb_build_array(D, NULL, true, false)));
+    PERFORM _assert(got = 'ok' AND _v194_on(C, F1), format('§171 (save): naming C captain answered %s', got));
+    n := (SELECT count(*) FROM regexp_split_to_table(_v194_audit(F1), ','));
+    got := _v194_save(F1, 'home', jsonb_build_array(jsonb_build_array(A, 1, false, false), jsonb_build_array(B, 2, false, false),
+                                                    jsonb_build_array(C, 3, false, true), jsonb_build_array(D, NULL, true, false)));
+    PERFORM _assert(got = 'ok' AND _v194_on(C, F1) AND (SELECT count(*) FROM regexp_split_to_table(_v194_audit(F1), ',')) = n,
+      format('§171 (save): the same save again answered %s and audited %s', got, _v194_audit(F1)));
+    got := _v194_save(F1, 'home', jsonb_build_array(jsonb_build_array(A, 1, false, false), jsonb_build_array(B, 2, false, false),
+                                                    jsonb_build_array(D, 3, false, true), jsonb_build_array(C, NULL, true, false)));
+    PERFORM _assert(got = 'ok', format('§171 (save): C made twelfth man and D captain answered %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v194_on(D, F1) AND NOT _v194_on(C, F1) AND _v194_noms(F1, 'home') = 'D:captain',
+      format('§171 (save): F1''s captain of the day is %s', _v194_noms(F1, 'home')));
+
+    -- (vice) F2 with A off the sheet and nobody marked: the vice-captain leads.
+    PERFORM _v194_withdraw(F2, A);
+    PERFORM _assert(_v194_noms(F2, 'home') = 'B:vice_captain' AND _v194_on(B, F2) AND NOT _v194_on(A, F2),
+      format('§171 (vice): F2''s captain of the day is %s', _v194_noms(F2, 'home')));
+
+    -- (guardian)
+    PERFORM _as((z->>'mother_c')::uuid);
+    PERFORM _assert(_v192_cap(F2, 'home', C) = 'not_permitted', '§171 (guardian): C''s mother marked her son');
+    PERFORM _assert(_v192_cap(F2, 'home', B) = 'not_permitted', '§171 (guardian): C''s mother marked another boy');
+    PERFORM _assert(_v192_cap(F2, 'home', NULL) = 'not_permitted', '§171 (guardian): C''s mother cleared the end');
+    PERFORM _as((z->>'mother_b')::uuid);
+    PERFORM _assert(_v192_cap(F2, 'home', B) = 'guardian_conflict', '§171 (guardian): B''s mother, scoring, marked her own son');
+    PERFORM _assert(_v192_cap(F2, 'home', C) = 'ok', '§171 (guardian): B''s mother, scoring, could not mark another boy');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v194_noms(F2, 'home') = 'C:captain', format('§171 (guardian): F2''s captain of the day is %s', _v194_noms(F2, 'home')));
+
+    -- (pupils)
+    FOREACH k IN ARRAY ARRAY['pupil_a', 'pupil_c'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v192_cap(F2, 'home', A) = 'not_permitted' AND _v192_cap(F2, 'home', C) = 'not_permitted'
+                      AND _v192_cap(F2, 'home', NULL) = 'not_permitted', format('§171 (pupils): %s marked a captain', k));
+    END LOOP;
+
+    -- (away) Each school marks its own end, and only its own.
+    FOREACH k IN ARRAY ARRAY['wescoach', 'wesscorer'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v192_cap(F1, 'home', A) = 'not_permitted' AND _v192_cap(F1, 'home', NULL) = 'not_permitted',
+        format('§171 (away): %s marked Hilton''s end', k));
+      PERFORM _assert(_v192_cap(F1, 'away', A) = 'not_on_sheet', format('§171 (away): %s marked Hilton''s A on Westville''s end', k));
+    END LOOP;
+    PERFORM _as((z->>'wescoach')::uuid);
+    PERFORM _assert(_v192_cap(F1, 'away', W) = 'ok', '§171 (away): Westville''s coach could not mark his own W');
+    FOREACH k IN ARRAY ARRAY['hilcoach', 'hilscorer'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v192_cap(F1, 'away', W) = 'not_permitted' AND _v192_cap(F1, 'away', NULL) = 'not_permitted',
+        format('§171 (away): %s marked Westville''s end', k));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v194_noms(F1, 'away') = 'W:captain' AND _v194_noms(F1, 'home') = 'D:captain',
+      format('§171 (away): the ends read %s / %s', _v194_noms(F1, 'home'), _v194_noms(F1, 'away')));
+
+    -- (sheet)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v192_cap(F1, 'home', C) = 'twelfth_man', '§171 (sheet): the twelfth man was marked');
+    PERFORM _assert(_v192_cap(F1, 'home', E) = 'not_on_sheet', '§171 (sheet): a boy off the sheet was marked');
+    PERFORM _assert(_v192_cap(F2, 'home', A) = 'not_on_sheet', '§171 (sheet): a withdrawn boy was marked');
+    PERFORM _assert(_v192_cap(F1, 'home', W) = 'not_on_sheet', '§171 (sheet): the other end''s boy was marked on this one');
+    PERFORM _assert(_v192_cap(F1, 'both', C) = 'no_such_side', '§171 (sheet): an end that is neither was answered');
+
+    -- (complete)
+    PERFORM _assert(_v192_cap(F3, 'home', C) = 'match_complete' AND _v192_cap(F3, 'home', NULL) = 'match_complete',
+      '§171 (complete): a played match''s captain was changed');
+
+    -- (past) Past the door, as the application: refused, coach or not.
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v194_direct(F1, A, true) = 'not_permitted', format('§171 (past): the coach marked A past the door: %s', _v194_direct(F1, A, true)));
+    PERFORM _assert(_v194_direct(F1, D, false) = 'not_permitted', '§171 (past): the coach cleared D past the door');
+    PERFORM _assert(_v194_direct_new(F2, E) = 'not_permitted', '§171 (past): the coach put E on the sheet already marked');
+    BEGIN
+      UPDATE match_squad SET captain_set_by = app_user_id() WHERE match_id = F1 AND player_id = D;
+      PERFORM _assert(false, '§171 (past): the coach restamped D''s mark');
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM (SELECT q.match_id, q.side FROM match_squad q WHERE q.captain GROUP BY 1, 2 HAVING count(*) > 1) x),
+      '§171 (past): an end holds two marks');
+    PERFORM _assert(_v194_noms(F1, 'home') = 'D:captain', format('§171 (past): F1''s captain moved to %s', _v194_noms(F1, 'home')));
+
+    -- (body)
+    FOREACH k IN ARRAY ARRAY['sheet_captain_set(uuid,text,uuid)', 'sheet_captaincy_mine(uuid)',
+                             'captain_nominate(uuid,uuid,jsonb)', 'captain_nomination_state(uuid)'] LOOP
+      PERFORM _assert(has_function_privilege('scrbrd_app', k, 'EXECUTE') AND NOT has_function_privilege('public', k, 'EXECUTE'),
+        format('§171 (body): %s is not the application''s alone', k));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['is_captain_on(uuid,uuid)', 'is_captain_of(uuid,text,uuid,uuid)', 'is_captain_of(uuid,text,uuid)',
+                             'potm_nominators(uuid,text)', 'match_squad_captain_by_the_door()'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE') AND NOT has_function_privilege('public', k, 'EXECUTE'),
+        format('§171 (body): %s is callable', k));
+    END LOOP;
+    PERFORM _assert(EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'match_squad'::regclass
+                               AND t.tgname = 'match_squad_02_captain_by_the_door' AND t.tgenabled = 'O'),
+      '§171 (body): the door''s trigger is missing or disabled');
+    PERFORM _assert((SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'match_squad_one_mark_an_end')
+                    = 'CREATE UNIQUE INDEX match_squad_one_mark_an_end ON public.match_squad USING btree (match_id, side) WHERE captain',
+      '§171 (body): the one-mark-an-end index is not db/194''s');
+    PERFORM _assert(NOT has_column_privilege('public', 'match_squad', 'captain_set_by', 'SELECT')
+                    AND NOT has_column_privilege('public', 'match_squad', 'captain_set_at', 'SELECT'),
+      '§171 (body): PUBLIC reads who marked the captain');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.proname LIKE 'public\_%'
+                                   AND (p.prosrc ~ '\.(captain|captain_set_by|captain_set_at)\M' OR pg_get_function_result(p.oid) ~ '\mcaptain')),
+      '§171 (body): a public_*() read returns or reads the sheet''s captain');
+    PERFORM _assert((SELECT string_agg(policyname, ',' ORDER BY policyname) FROM pg_policies
+                      WHERE schemaname = 'public' AND tablename = 'match_squad' AND permissive = 'PERMISSIVE')
+                    = 'match_squad_insert,match_squad_read,match_squad_update', '§171 (body): match_squad''s policies moved');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/194 (section 171) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

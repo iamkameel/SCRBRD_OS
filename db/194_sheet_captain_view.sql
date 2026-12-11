@@ -379,8 +379,9 @@ BEGIN
   INSERT INTO scoring_audit (match_id, school_id, event, actor_id, detail)
   VALUES (p_match, v_school, 'sheet_captain_set', v_me,
           jsonb_build_object('side', p_side, 'from', v_prev, 'to', p_player,
-                             'as', CASE WHEN app_can('scoring.edit', v_school, v_team, coalesce(p_player, ZEROS), p_match)
-                                        THEN 'scorer' ELSE 'coach' END));
+                             -- by what right: the side's sheet (team.select), else the pen (scoring.edit)
+                             'as', CASE WHEN app_can('team.select', v_school, v_team, coalesce(p_player, ZEROS), p_match)
+                                        THEN 'coach' ELSE 'scorer' END));
   RETURN QUERY SELECT true, NULL::text, p_player, true;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION sheet_captain_set(uuid, text, uuid) IS

@@ -182,5 +182,6 @@
   "189_umpire_standing_family_reason.sql",
   "190_redating_slice3.sql",
   "191_away_side_availability.sql",
-  "192_team_sheet_captain_keeper.sql"
+  "192_team_sheet_captain_keeper.sql",
+  "194_sheet_captain_view.sql"
 ]
