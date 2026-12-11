@@ -139,7 +139,7 @@ const facts = {};
 /** One step: fn returns what was seen, or throws. Photographs `page`. */
 async function step(name, page, fn, { fact = null } = {}) {
   n += 1;
-  let ok = true, seen = "";
+  let ok = true, seen;
   try { seen = String((await fn()) ?? ""); } catch (e) { ok = false; seen = String(e?.message ?? e); }
   if (page) await page.screenshot({ path: join(OUT, `${String(n).padStart(2, "0")}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}.png`) }).catch(() => {});
   if (fact) { facts[fact] = `${ok ? "" : "NOT AS EXPECTED: "}${seen}`; console.log(`FACT ${fact} ${name} — ${squash(seen).slice(0, 400)}`); return; }
