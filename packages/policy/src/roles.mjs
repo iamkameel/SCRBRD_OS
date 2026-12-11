@@ -721,7 +721,7 @@ export const RESULT_CONFIRMING_ROLES = Object.freeze(ROLES.filter(roleConfirmsRe
  *
  * The rule in one place for the client and the tests; db/195's
  * scoring_away_pen_may() and scoring_claim() decide it in the database, and
- * db/99 §170 proves the two agree on each refusal named here.
+ * db/99 §171 proves the two agree on each refusal named here.
  *
  * @param {object} a
  * @param {string} a.role  the role of the assignment the caller acts under

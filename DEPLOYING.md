@@ -4097,7 +4097,7 @@ on Wed 16 Dec.
   pilot school before the next fixture; the photo reader off) is a switch for
   the platform to set in the app, not this file.
 
-Its proof is db/99 §170 (the away pen's refusals: before the start, a home
+Its proof is db/99 §171 (the away pen's refusals: before the start, a home
 pen held, the switch off, the umpire, a parent, a pupil, a spectator, a third
 school; the take, the notices, the toss, the write at the host, a home scorer
 arriving keeps the check book, nothing of AV-D4 opens, an ended appointment

@@ -4,7 +4,7 @@
 --
 -- HAND-WRITTEN. The design is docs/design/SCORER_MISSING.md (Opus, 11 Dec
 -- 2026), with Kameel's answer of 11 Dec 2026, 13:15 SAST, from the board:
--- "Accept all eight as recommended". Its proof is db/99 §170; its walk is
+-- "Accept all eight as recommended". Its proof is db/99 §171; its walk is
 -- tools/smoke-browser-scorer-missing.mjs.
 --
 -- WHAT NEEDS SCHEMA, AND WHY (the design's Q1, and two reads it implies).
@@ -220,8 +220,15 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- The claim's door (scoring_claim(), patched below): true when the caller is
 -- the away pen already, or may take it and now has. The first taking writes
 -- the row, audits it and tells the home coach and the home director. The
--- match row is locked while it decides, so two away scorers cannot both take
--- it; the claim that follows decides the session as it always has.
+-- claim that follows decides the session as it always has.
+-- THE ORDER OF THE LOCKS (the review of 11 Dec, Low: a home claim racing
+-- this one was answered 40P01, deadlock detected). The session row first,
+-- then the match row, the order a home claim takes them (its session, then
+-- the match's key, through its rows' foreign keys). A match with no session
+-- yet is given its idle row here, so both claims meet on that one row, and
+-- the claim's own insert stands aside for it (patched below): whoever comes
+-- second waits, then finds the pen held, lease_active. The match row is
+-- locked too, so two away scorers cannot both take it.
 CREATE OR REPLACE FUNCTION scoring_away_pen_take(p_match uuid) RETURNS boolean AS $$
 DECLARE
   m       match%ROWTYPE;
@@ -232,6 +239,9 @@ DECLARE
 BEGIN
   IF scoring_away_pen_mine(p_match) THEN RETURN true; END IF;
   IF NOT scoring_away_pen_may(p_match) THEN RETURN false; END IF;
+  INSERT INTO scoring_session (match_id, school_id) VALUES (p_match, match_school(p_match))
+  ON CONFLICT (match_id) DO NOTHING;
+  PERFORM 1 FROM scoring_session x WHERE x.match_id = p_match FOR UPDATE;
   SELECT * INTO m FROM match x WHERE x.id = p_match FOR UPDATE;
   IF NOT scoring_away_pen_may(p_match) THEN RETURN false; END IF;
   INSERT INTO match_away_pen (match_id, school_id, away_school_id, holder_id)
@@ -264,14 +274,18 @@ BEGIN
   RETURN true;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- The toss, for the away pen (or the away scorer who may take it): match_toss
--- is the generator's (tables.mjs: scoring.start at the host), so it is not
--- widened; this writes the same row the route writes, at the host, as
--- called by him. db/02's freeze trigger still refuses it once play started.
+-- The toss, for the away pen: match_toss is the generator's (tables.mjs:
+-- scoring.start at the host), so it is not widened; this writes the same row
+-- the route writes, at the host, as called by him. db/02's freeze trigger
+-- still refuses it once play started. He must hold the pen
+-- (scoring_away_pen_mine): an away scorer who only may take it is refused,
+-- as his pad sends its toss after its claim (the review of 11 Dec, Medium).
+-- A toss the host recorded is never overwritten: refused, the host's row
+-- standing. His own toss he may call again, as the host's scorer may his.
 CREATE OR REPLACE FUNCTION scoring_away_pen_toss(p_match uuid, p_won_by text, p_decision text)
 RETURNS TABLE (won_by text, decision text, bats_first text, called_at timestamptz) AS $$
 BEGIN
-  IF NOT (scoring_away_pen_mine(p_match) OR scoring_away_pen_may(p_match)) THEN
+  IF NOT scoring_away_pen_mine(p_match) THEN
     RAISE EXCEPTION 'not_permitted' USING ERRCODE = '42501';
   END IF;
   RETURN QUERY
@@ -279,17 +293,51 @@ BEGIN
   VALUES (p_match, match_school(p_match), p_won_by, p_decision, app_user_id(), now())
   ON CONFLICT (match_id) DO UPDATE
     SET won_by = excluded.won_by, decision = excluded.decision, called_by = excluded.called_by, called_at = excluded.called_at
+    WHERE t.called_by = app_user_id()
   RETURNING t.won_by, t.decision, bats_first(t.won_by, t.decision), t.called_at;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'toss_recorded' USING ERRCODE = '42501',
+      DETAIL = 'The host recorded this match''s toss; the away pen does not overwrite it.';
+  END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
 -- ══════════════════════════════════════════════════════════════════
 -- §3 · The doors the away pen passes (patched in place)
 -- ══════════════════════════════════════════════════════════════════
+-- The claim: the away pen's door beside scoring.start. An away scorer who
+-- could have taken the pen and finds it held (he lost the race at the start,
+-- or came after a home pen) is answered lease_active, as a home scorer is;
+-- anyone else, no_capability, as before.
 SELECT pg_temp._v195_patch('scoring_claim(uuid,text)',
-  'IF NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)',
+  'IF NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)
+    THEN RETURN QUERY SELECT false,''no_capability'',NULL::int; RETURN; END IF;',
   'IF NOT coalesce(app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match), false)
-     AND NOT scoring_away_pen_take(p_match)');
+     AND NOT scoring_away_pen_take(p_match)
+    THEN RETURN QUERY SELECT false,
+           CASE WHEN check_book_may(p_match) = ''away''
+                     AND EXISTS (SELECT 1 FROM scoring_session x WHERE x.match_id = p_match AND x.state <> ''idle''
+                                   AND x.holder_user_id IS DISTINCT FROM app_user_id())
+                THEN ''lease_active'' ELSE ''no_capability'' END,
+           NULL::int; RETURN; END IF;');
+-- Its first claim of a match: a row another claim made first (the away pen's
+-- idle row, or a second phone's claim) is read as it stands, as any held
+-- session is, never a unique_violation.
+SELECT pg_temp._v195_patch('scoring_claim(uuid,text)',
+  'VALUES (p_match, match_school(p_match), ''active'', 1, app_user_id(), p_device, now() + interval ''90 seconds'');
+    INSERT INTO scoring_audit (match_id, school_id, event, actor_id, epoch)
+    VALUES (p_match, match_school(p_match), ''claim'', app_user_id(), 1);
+    RETURN QUERY SELECT true, NULL::text, 1; RETURN;
+  END IF;',
+  'VALUES (p_match, match_school(p_match), ''active'', 1, app_user_id(), p_device, now() + interval ''90 seconds'')
+    ON CONFLICT (match_id) DO NOTHING;
+    IF FOUND THEN
+      INSERT INTO scoring_audit (match_id, school_id, event, actor_id, epoch)
+      VALUES (p_match, match_school(p_match), ''claim'', app_user_id(), 1);
+      RETURN QUERY SELECT true, NULL::text, 1; RETURN;
+    END IF;
+    SELECT * INTO s FROM scoring_session WHERE match_id = p_match FOR UPDATE;
+  END IF;');
 SELECT pg_temp._v195_patch('scoring_takeover(uuid,text,integer)',
   'app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)',
   'scoring_pen_can(''scoring.start'', p_match)');
@@ -461,7 +509,7 @@ BEGIN
   END LOOP;
 END $grants$;
 
--- The behaviour is asserted live in db/99 §170.
+-- The behaviour is asserted live in db/99 §171.
 DO $check$
 DECLARE f text; n text;
 BEGIN

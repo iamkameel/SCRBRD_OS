@@ -1506,11 +1506,12 @@ export function tossRoutes({ pool, secret }) {
             return { matchId: req.params.id, wonBy: p.won_by, decision: p.decision, batsFirst: p.bats_first, calledAt: p.called_at };
           }
           // SCORER_MISSING D1 (db/195): the away side's scorer holding the
-          // pen, or about to take it, records the toss through his own door;
+          // pen records the toss through his own door (never one who only may
+          // take it, and never over the host's toss: both 403);
           // match_toss's policies (the generator's) stay the host's.
           const { rows: ap } = await client.query(
             `select not coalesce(app_can('scoring.start', match_school($1), match_team($1), NULL, $1), false)
-                    and (scoring_away_pen_mine($1) or scoring_away_pen_may($1)) as away`, [req.params.id]);
+                    and scoring_away_pen_mine($1) as away`, [req.params.id]);
           if (ap[0]?.away) {
             const t = (await client.query(`select * from scoring_away_pen_toss($1, $2, $3)`, [req.params.id, wonBy, decision])).rows[0];
             return { matchId: req.params.id, wonBy: t.won_by, decision: t.decision, batsFirst: t.bats_first, calledAt: t.called_at };

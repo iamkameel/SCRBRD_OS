@@ -16,7 +16,9 @@
  *      is in over 2 when Westville's scorer keeps the check book: his pad
  *      waits ("joining from the start of over 3") and joins when the over
  *      ends, from the log; over 3 on both pads: "Two books from over 3 · 1
- *      over compared · Over 3 agrees".
+ *      over compared · Over 3 agrees". He leaves his pad and reopens it
+ *      (the review of 11 Dec): nothing of the log is sent again as his, and
+ *      over 4 is compared once.
  *   3  NO SCORER, THEN A STAND-IN (D5, the order). Two hours past the start
  *      and nothing scored: the coach reads "No one is scoring on SCRBRD ·
  *      keep the paper book"; the public page and the family read "No live
@@ -27,6 +29,9 @@
  *      log, and Hilton's coach and director are told, with no name.
  *   5  THE FLOORS on the new screens: 390 dark with reduced motion, 1366
  *      light; 44px taps, 12px type, no sideways scroll.
+ *   6  THE RACE (the review of 11 Dec): a home claim and the away pen's claim
+ *      at once, from two connections, each order, with and without a
+ *      session: never a deadlock; the second reads lease_active.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-scorer-missing.mjs
@@ -406,6 +411,9 @@ try {
   ok("his pad: the toss, 'one book, the match can start'", t4.shown && t4.words === "Only you are scoring today · one book. The match can start.", t4.words);
   await balls(W, ["4"]);
   ok("his ball is in Hilton's log, at Hilton", await until(W.page, async () => (await dbq(`select school_id from ball_event where match_id = $1 and kind = 'ball'`, [AWAY]))[0]?.school_id === HIL, 20000));
+  // His toss goes through his own door once he holds the pen (the review of 11 Dec: "may" alone is refused).
+  ok("his toss is recorded at Hilton, called by him", await until(W.page, async () => (await dbq(`select called_by from match_toss where match_id = $1`, [AWAY]))[0]?.called_by === wesId, 20000),
+     JSON.stringify(await dbq(`select school_id, called_by, won_by, decision from match_toss where match_id = $1`, [AWAY])));
   const [start] = await dbq(`select payload from ball_event where match_id = $1 and kind = 'innings_start' order by seq limit 1`, [AWAY]);
   const squadIds = JSON.stringify(start?.payload?.squad ?? start?.payload ?? null);
   ok("Hilton bats with Hilton's eleven, never his own school's boys", /aaaaaaaa-0000-0000-0000-000000000001/.test(squadIds) && !/bbbbbbbb-/.test(JSON.stringify(start?.payload?.squad ?? [])), squadIds.slice(0, 300));
@@ -418,6 +426,51 @@ try {
   const ump = await token(UMPIRE, "v195-ump-api");
   const umpClaim = await post(`/api/matches/${AWAY}/session/claim`, ump, { device: "v195-ump-api" });
   ok("the umpire may not take the pen", umpClaim.body?.ok !== true && umpClaim.body?.reason === "no_capability", JSON.stringify(umpClaim.body));
+
+  }
+  // ── 6 ──────────────────────────────────────────────────────────
+  // The review of 11 Dec (Low): a home claim and the away pen's claim at once were answered 40P01, deadlock
+  // detected. Two connections, as the application role, each in its own transaction: the first claims and
+  // holds its transaction open; the second claims, and must be waiting on a lock (a real race); the first
+  // commits. Each order, on a match with no session yet and on one whose session is idle. Never a deadlock:
+  // the first holds the pen, the second reads lease_active.
+  if (runs(6)) {
+  group("6 · The home pen and the away pen claim at once: never a deadlock; the second reads lease_active");
+  const [homeScorer] = await dbq(`SELECT id FROM app_user WHERE email = 'scorer@example.invalid'`);
+  const asApp = async (user, device) => {
+    const c = new pg.Client({ connectionString: appUrl() });
+    await c.connect();
+    await c.query("begin");
+    await c.query("select set_config('app.user_id', $1, true), set_config('app.device_id', $2, true)", [user, device]);
+    return c;
+  };
+  const claimOn = (c, m, device) => c.query("select ok, reason, epoch from scoring_claim($1, $2)", [m, device]).then((r) => r.rows[0], (e) => ({ error: e.code, message: e.message }));
+  for (const [firstSide, idle] of [["home", false], ["away", false], ["home", true], ["away", true]]) {
+    const m = randomUUID();
+    await fixture(m, "now() - interval '1 minute'");
+    if (idle) await dbq(`INSERT INTO scoring_session (match_id, school_id) VALUES ($1, $2)`, [m, HIL]);
+    const home = { c: await asApp(homeScorer.id, "v195-race-home"), device: "v195-race-home", user: homeScorer.id };
+    const away = { c: await asApp(wesId, "v195-race-away"), device: "v195-race-away", user: wesId };
+    const [first, second] = firstSide === "home" ? [home, away] : [away, home];
+    const label = `${firstSide} first, ${idle ? "an idle session" : "no session yet"}`;
+    const r1 = await claimOn(first.c, m, first.device);
+    const p2 = claimOn(second.c, m, second.device);
+    let waited = false;
+    for (let t = 0; t < 50 && !waited; t++) {
+      waited = (await dbq(`select count(*)::int n from pg_stat_activity where pid = $1 and wait_event_type = 'Lock'`, [second.c.processID]))[0].n === 1;
+      if (!waited) await new Promise((r) => setTimeout(r, 100));
+    }
+    await first.c.query(r1?.ok ? "commit" : "rollback");
+    const r2 = await p2;
+    await second.c.query(r2?.error ? "rollback" : "commit").catch(() => {});
+    await home.c.end(); await away.c.end();
+    const [s] = await dbq(`select holder_user_id, state from scoring_session where match_id = $1`, [m]);
+    const pen = (await dbq(`select holder_id from match_away_pen where match_id = $1`, [m]))[0]?.holder_id ?? null;
+    ok(`${label}: the second claim waited on the first (a real race)`, waited);
+    ok(`${label}: the first holds the pen`, r1?.ok === true && s?.state === "active" && s?.holder_user_id === first.user, JSON.stringify({ r1, s }));
+    ok(`${label}: the second reads lease_active, never a deadlock`, r2?.ok === false && r2?.reason === "lease_active", JSON.stringify(r2));
+    ok(`${label}: the away pen is recorded only where it was taken`, firstSide === "away" ? pen === wesId : pen === null, String(pen));
+  }
 
   }
   // ── 5 ──────────────────────────────────────────────────────────

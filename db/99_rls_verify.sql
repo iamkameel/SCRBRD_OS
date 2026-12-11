@@ -25177,7 +25177,7 @@ BEGIN
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- └── db/190 (section 169) ─────────────────────────────────────────────
 
--- ┌── db/195 (section 170). When a scorer is missing on match day
+-- ┌── db/195 (section 171). When a scorer is missing on match day
 -- (docs/design/SCORER_MISSING.md; Kameel, 11 Dec 2026, 13:15 SAST: "Accept
 -- all eight as recommended"). Invented, as the owner; every name a
 -- placeholder. Hilton 1XI v Westville 1XI fixtures, the check-book switch
@@ -25229,7 +25229,7 @@ BEGIN
   INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (m3, HIL, 'scorer', 'V195 Home', (ids->>'home')::uuid);
   INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
     (m1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), (m1, 'bbbbbbbb-0000-0000-0000-000000000001', 'away', 1);
-  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('check_book', HIL, true, 'db/99 §170: the check book, on for the proof')
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('check_book', HIL, true, 'db/99 §171: the check book, on for the proof')
   ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
   RETURN ids || jsonb_build_object('M1', m1, 'M2', m2, 'M3', m3, 'M5', m5, 'M6', m6, 'HIL', HIL, 'WES', WES);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -25248,14 +25248,26 @@ CREATE OR REPLACE FUNCTION _v195_seen(p_match uuid) RETURNS jsonb AS $$
     'holder', (SELECT s.holder_user_id FROM scoring_session s WHERE s.match_id = p_match),
     'balls', (SELECT count(*) FROM ball_event b WHERE b.match_id = p_match),
     'toss', (SELECT t.called_by FROM match_toss t WHERE t.match_id = p_match),
+    'tossed', (SELECT t.won_by || ':' || t.decision FROM match_toss t WHERE t.match_id = p_match),
     'school', (SELECT string_agg(DISTINCT b.school_id::text, ',') FROM ball_event b WHERE b.match_id = p_match))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- The switch at Hilton, as the platform would set it.
 CREATE OR REPLACE FUNCTION _v195_switch(p_on boolean) RETURNS void AS $$
-  UPDATE feature_grant SET granted = p_on, note = 'db/99 §170: the switch, ' || CASE WHEN p_on THEN 'on' ELSE 'off' END
+  UPDATE feature_grant SET granted = p_on, note = 'db/99 §171: the switch, ' || CASE WHEN p_on THEN 'on' ELSE 'off' END
    WHERE key = 'check_book' AND school_id = '11111111-1111-1111-1111-111111111111'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The host's toss, as its own door writes it (called by a host person), or
+-- none: the away pen's door never overwrites it.
+CREATE OR REPLACE FUNCTION _v195_host_toss(p_match uuid, p_by uuid) RETURNS void AS $$
+BEGIN
+  DELETE FROM match_toss WHERE match_id = p_match;
+  IF p_by IS NOT NULL THEN
+    INSERT INTO match_toss (match_id, school_id, won_by, decision, called_by, called_at)
+    VALUES (p_match, match_school(p_match), 'home', 'bat', p_by, now());
+  END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A person's assignment ended (an ended one is never reactivated).
 CREATE OR REPLACE FUNCTION _v195_end_role(p_person uuid) RETURNS void AS $$
@@ -25271,7 +25283,7 @@ BEGIN
   RETURN 'written';
 EXCEPTION WHEN insufficient_privilege THEN RETURN 'refused';
 END $$ LANGUAGE plpgsql;
--- └── db/195 (section 170) ─────────────────────────────────────────────
+-- └── db/195 (section 171) ─────────────────────────────────────────────
 
 
 
@@ -61897,11 +61909,11 @@ $m130$;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/190 (section 169) ─────────────────────────────────────────
 
-  -- ┌── db/195 (section 170) ─────────────────────────────────────────
-  RAISE NOTICE '%', pg_temp._v_section('§170 When a scorer is missing: the away pen, the Scorers line, no live score (db/195)');
+  -- ┌── db/195 (section 171) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§171 When a scorer is missing: the away pen, the Scorers line, no live score (db/195)');
   -- ── 170. When a scorer is missing on match day (docs/design/SCORER_MISSING.md) ──
   -- Rows are _v195_stage()'s, invented. What each label holds:
-  --   (refused)  D1's refusals: before the start, with a home pen held, with
+  --   (refused)  D1's refusals: before the start, with a home pen held (lease_active), with
   --              the switch off; the umpire, a parent, a pupil, a spectator
   --              and a third school's scorer never claim the pen nor write a
   --              ball; the home pen-holder is untouched
@@ -61909,7 +61921,9 @@ $m130$;
   --              home pen held: the claim, the away pen recorded and audited,
   --              the home coach and the home director told (no name); a
   --              second away scorer may not take it from him
-  --   (toss)     the away pen records the toss at the host; the umpire may not
+  --   (toss)     the away pen records the toss at the host; the umpire may not,
+  --              nor the away scorer who only may take the pen; the host's
+  --              toss is never overwritten by the away pen's door
   --   (write)    his ball is written into the host's log, at the host's
   --              school; the umpire's, the parent's and the pupil's are not
   --   (keeps)    a home scorer who arrives does not take the pen (the lease),
@@ -61954,70 +61968,83 @@ $m130$;
   BEGIN
     -- (refused) Before the start (M3), with a home pen held (M2), with the switch off (M6).
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
-    PERFORM _assert(NOT scoring_away_pen_may(M3), '§170 (refused): the away scorer may take the pen before the scheduled start');
-    PERFORM _assert(NOT scoring_away_pen_may(M2), '§170 (refused): the away scorer may take the pen while a home pen is held');
+    PERFORM _assert(NOT scoring_away_pen_may(M3), '§171 (refused): the away scorer may take the pen before the scheduled start');
+    PERFORM _assert(NOT scoring_away_pen_may(M2), '§171 (refused): the away scorer may take the pen while a home pen is held');
+    -- Refused as a home scorer is while the pen is held: lease_active (the review of 11 Dec: so is the race's loser).
     SELECT * INTO r FROM scoring_claim(M2, 'v195-away');
-    PERFORM _assert(NOT r.ok AND r.reason = 'no_capability', format('§170 (refused): the away scorer took M2''s pen while a home pen was held: %s %s', r.ok, r.reason));
+    PERFORM _assert(NOT r.ok AND r.reason = 'lease_active', format('§171 (refused): the away scorer took M2''s pen while a home pen was held: %s %s', r.ok, r.reason));
     PERFORM _assert((_v195_seen(M2)->>'holder')::uuid = (y->>'pen')::uuid AND _v195_seen(M2)->>'pen' IS NULL,
-      format('§170 (refused): M2''s home pen moved: %s', _v195_seen(M2)));
+      format('§171 (refused): M2''s home pen moved: %s', _v195_seen(M2)));
     PERFORM _v195_switch(false);
-    PERFORM _assert(NOT scoring_away_pen_may(M6), '§170 (refused): the switch off, the away scorer may still take the pen');
+    PERFORM _assert(NOT scoring_away_pen_may(M6), '§171 (refused): the switch off, the away scorer may still take the pen');
     SELECT * INTO r FROM scoring_claim(M6, 'v195-away');
-    PERFORM _assert(NOT r.ok AND r.reason = 'no_capability', format('§170 (refused): the switch off, the away scorer claimed: %s %s', r.ok, r.reason));
+    PERFORM _assert(NOT r.ok AND r.reason = 'no_capability', format('§171 (refused): the switch off, the away scorer claimed: %s %s', r.ok, r.reason));
     PERFORM _v195_switch(true);
     -- The umpire, a parent, a pupil, a spectator, a third school: no claim at M1, even with nothing held.
     FOREACH f IN ARRAY ARRAY[UMP::text, PAR::text, (y->>'pupil'), (y->>'spect'), (y->>'third')] LOOP
       PERFORM _as(f::uuid); PERFORM set_config('app.device_id', 'v195-other', true);
       SELECT * INTO r FROM scoring_claim(M1, 'v195-other');
       PERFORM _assert(NOT r.ok AND r.reason = 'no_capability' AND NOT scoring_away_pen_may(M1) AND NOT scoring_pen_can('scoring.edit', M1),
-        format('§170 (refused): %s claimed M1''s pen: %s %s', f, r.ok, r.reason));
+        format('§171 (refused): %s claimed M1''s pen: %s %s', f, r.ok, r.reason));
     END LOOP;
-    PERFORM _assert(_v195_seen(M1)->>'holder' IS NULL AND _v195_seen(M1)->>'pen' IS NULL, format('§170 (refused): somebody holds M1: %s', _v195_seen(M1)));
+    PERFORM _assert(_v195_seen(M1)->>'holder' IS NULL AND _v195_seen(M1)->>'pen' IS NULL, format('§171 (refused): somebody holds M1: %s', _v195_seen(M1)));
 
     -- (take)
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
-    PERFORM _assert(scoring_away_pen_may(M1), '§170 (take): the away scorer may not take M1''s pen at its start, nothing held');
+    PERFORM _assert(scoring_away_pen_may(M1), '§171 (take): the away scorer may not take M1''s pen at its start, nothing held');
+    -- (toss) Before he holds the pen, his door is shut: "may" alone records no toss (the review of 11 Dec, Medium).
+    BEGIN PERFORM * FROM scoring_away_pen_toss(M1, 'away', 'bowl'); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _assert(NOT ok AND _v195_seen(M1)->>'toss' IS NULL, format('§171 (toss): the away scorer who only may take the pen recorded the toss: %s', _v195_seen(M1)));
     -- His pad asks where the token stands before it claims: answered, nothing held, nothing changed.
     SELECT * INTO r FROM scoring_lease_check(M1, 'v195-away', NULL);
-    PERFORM _assert(NOT r.found AND NOT r.holds, format('§170 (take): the lease check before his claim answered %s', r));
+    PERFORM _assert(NOT r.found AND NOT r.holds, format('§171 (take): the lease check before his claim answered %s', r));
     SELECT * INTO r FROM scoring_claim(M1, 'v195-away');
-    PERFORM _assert(r.ok AND r.epoch = 1, format('§170 (take): the away scorer''s claim answered %s %s', r.ok, r.reason));
+    PERFORM _assert(r.ok AND r.epoch = 1, format('§171 (take): the away scorer''s claim answered %s %s', r.ok, r.reason));
     v_ep := r.epoch;
     j := _v195_seen(M1);
     PERFORM _assert((j->>'pen')::uuid = AW AND (j->>'holder')::uuid = AW AND (j->>'audited')::int = 1,
-      format('§170 (take): the away pen not recorded, held or audited: %s', j));
+      format('§171 (take): the away pen not recorded, held or audited: %s', j));
     PERFORM _assert(j->>'notices' = 'officiating.assign:-,team.select:1XI' AND (j->>'named')::int = 0,
-      format('§170 (take): the home coach and director were not told, or were told a name: %s', j));
+      format('§171 (take): the home coach and director were not told, or were told a name: %s', j));
     PERFORM _assert(scoring_away_pen_mine(M1) AND scoring_pen_can('scoring.edit', M1) AND NOT scoring_pen_can('scoring.correct', M1)
                     AND NOT scoring_pen_can('scoring.finalise', M1),
-      '§170 (take): the away pen reaches beyond scoring.start and scoring.edit');
+      '§171 (take): the away pen reaches beyond scoring.start and scoring.edit');
     -- He takes it again on the same phone (a reload): his.
     SELECT * INTO r FROM scoring_claim(M1, 'v195-away');
-    PERFORM _assert(r.ok, format('§170 (take): his own claim again answered %s %s', r.ok, r.reason));
+    PERFORM _assert(r.ok, format('§171 (take): his own claim again answered %s %s', r.ok, r.reason));
     v_ep := r.epoch;
     PERFORM _as(AW2); PERFORM set_config('app.device_id', 'v195-away2', true);
     SELECT * INTO r FROM scoring_claim(M1, 'v195-away2');
     PERFORM _assert(NOT r.ok AND NOT scoring_away_pen_may(M1) AND NOT scoring_away_pen_mine(M1),
-      format('§170 (take): a second away scorer took the pen from him: %s %s', r.ok, r.reason));
+      format('§171 (take): a second away scorer took the pen from him: %s %s', r.ok, r.reason));
 
     -- (toss)
     PERFORM _as(UMP); PERFORM set_config('app.device_id', 'v195-other', true);
     BEGIN PERFORM * FROM scoring_away_pen_toss(M1, 'home', 'bat'); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
-    PERFORM _assert(NOT ok, '§170 (toss): the umpire recorded the toss through the away pen''s door');
+    PERFORM _assert(NOT ok, '§171 (toss): the umpire recorded the toss through the away pen''s door');
+    -- The host's toss stands: the away pen never overwrites it (the review's probe: home "bat" became away "bowl").
+    PERFORM _v195_host_toss(M1, HC);
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
+    BEGIN PERFORM * FROM scoring_away_pen_toss(M1, 'away', 'bowl'); ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
+    PERFORM _assert(NOT ok AND _v195_seen(M1)->>'tossed' = 'home:bat' AND (_v195_seen(M1)->>'toss')::uuid = HC,
+      format('§171 (toss): the away pen overwrote the host''s toss: %s', _v195_seen(M1)));
+    PERFORM _v195_host_toss(M1, NULL);
+    SELECT * INTO r FROM scoring_away_pen_toss(M1, 'away', 'bowl');
+    PERFORM _assert(r.won_by = 'away' AND (_v195_seen(M1)->>'toss')::uuid = AW, format('§171 (toss): the away pen''s first toss answered %s', r));
+    -- His own he may call again before play, as the host's scorer may his.
     SELECT * INTO r FROM scoring_away_pen_toss(M1, 'home', 'bat');
-    PERFORM _assert(r.won_by = 'home' AND r.bats_first = 'home' AND (_v195_seen(M1)->>'toss')::uuid = AW,
-      format('§170 (toss): the away pen''s toss answered %s, recorded %s', r, _v195_seen(M1)));
+    PERFORM _assert(r.won_by = 'home' AND r.bats_first = 'home' AND (_v195_seen(M1)->>'toss')::uuid = AW AND _v195_seen(M1)->>'tossed' = 'home:bat',
+      format('§171 (toss): the away pen''s toss answered %s, recorded %s', r, _v195_seen(M1)));
 
     -- (write)
     t := _v195_ball_try(M1, AW, 'v195-away', v_ep, 'v195-away:1');
-    PERFORM _assert(t = 'written', format('§170 (write): the away pen''s ball was %s', t));
+    PERFORM _assert(t = 'written', format('§171 (write): the away pen''s ball was %s', t));
     PERFORM _assert((_v195_seen(M1)->>'balls')::int = 1 AND _v195_seen(M1)->>'school' = (y->>'HIL'),
-      format('§170 (write): the ball is not in the host''s log at the host: %s', _v195_seen(M1)));
+      format('§171 (write): the ball is not in the host''s log at the host: %s', _v195_seen(M1)));
     FOREACH f IN ARRAY ARRAY[UMP::text, PAR::text, (y->>'pupil'), AW2::text] LOOP
       PERFORM _as(f::uuid); PERFORM set_config('app.device_id', 'v195-away', true);
       t := _v195_ball_try(M1, f::uuid, 'v195-away', v_ep, 'v195-other:' || f);
-      PERFORM _assert(t = 'refused', format('§170 (write): %s wrote a ball into M1''s log (%s)', f, t));
+      PERFORM _assert(t = 'refused', format('§171 (write): %s wrote a ball into M1''s log (%s)', f, t));
     END LOOP;
     -- A ball from his phone that missed the pen is set aside as his own 'late' row; never a check row.
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
@@ -62029,91 +62056,91 @@ $m130$;
       ok := true;
     EXCEPTION WHEN insufficient_privilege OR check_violation THEN ok := false;
     END;
-    PERFORM _assert(NOT ok, '§170 (write): the away pen held a check row through his own door');
+    PERFORM _assert(NOT ok, '§171 (write): the away pen held a check row through his own door');
 
     -- (keeps) A home scorer arrives: the pen stays with the away scorer; the home scorer keeps the check book.
     PERFORM _as(HOME); PERFORM set_config('app.device_id', 'v195-home', true);
     SELECT * INTO r FROM scoring_claim(M1, 'v195-home');
-    PERFORM _assert(NOT r.ok AND r.reason = 'lease_active', format('§170 (keeps): the home scorer took the away pen: %s %s', r.ok, r.reason));
-    PERFORM _assert(check_book_may(M1) = 'home', format('§170 (keeps): the home scorer may keep the check book as %s', check_book_may(M1)));
+    PERFORM _assert(NOT r.ok AND r.reason = 'lease_active', format('§171 (keeps): the home scorer took the away pen: %s %s', r.ok, r.reason));
+    PERFORM _assert(check_book_may(M1) = 'home', format('§171 (keeps): the home scorer may keep the check book as %s', check_book_may(M1)));
     SELECT * INTO r FROM check_book_open(M1, 'v195-home');
-    PERFORM _assert(r.ok AND r.side = 'home', format('§170 (keeps): the home scorer did not open the check book: %s %s', r.ok, r.reason));
+    PERFORM _assert(r.ok AND r.side = 'home', format('§171 (keeps): the home scorer did not open the check book: %s %s', r.ok, r.reason));
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
     SELECT * INTO r FROM scoring_lease_check(M1, 'v195-away', v_ep);
-    PERFORM _assert(r.holds, format('§170 (keeps): the away pen''s lease does not answer: %s', r));
+    PERFORM _assert(r.holds, format('§171 (keeps): the away pen''s lease does not answer: %s', r));
     -- He is given no pad resume credential (db/50): what a credential reads is the host's alone.
     SELECT * INTO r FROM pad_resume_issue(M1, 'v195-away', '{}'::jsonb);
-    PERFORM _assert(NOT r.ok AND r.reason = 'no_capability', format('§170 (keeps): the away pen was given a pad credential: %s %s', r.ok, r.reason));
+    PERFORM _assert(NOT r.ok AND r.reason = 'no_capability', format('§171 (keeps): the away pen was given a pad credential: %s %s', r.ok, r.reason));
     PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', M1::text, true);
     ok := scoring_away_pen_mine(M1);
     PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
-    PERFORM _assert(NOT ok, '§170 (keeps): under a pad credential he is the away pen');
+    PERFORM _assert(NOT ok, '§171 (keeps): under a pad credential he is the away pen');
     SELECT count(*) INTO n FROM scoring_sides(M1);
-    PERFORM _assert(n = 2, format('§170 (keeps): the away pen reads %s of the two elevens'' players', n));
+    PERFORM _assert(n = 2, format('§171 (keeps): the away pen reads %s of the two elevens'' players', n));
     BEGIN SELECT * INTO r FROM match_finalise(M1); ok := coalesce(r.ok, false); EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
-    PERFORM _assert(NOT ok, '§170 (keeps): the away pen finished the match');
+    PERFORM _assert(NOT ok, '§171 (keeps): the away pen finished the match');
     SELECT check_book_party(M1) INTO t;
-    PERFORM _assert(t = 'pen', format('§170 (keeps): the away pen''s pad is %s, not the pen', t));
+    PERFORM _assert(t = 'pen', format('§171 (keeps): the away pen''s pad is %s, not the pen', t));
 
     -- (avd4)
     SELECT count(*) INTO n FROM scoring_audit WHERE match_id = M1;
-    PERFORM _assert(n = 0, format('§170 (avd4): the away pen reads %s rows of the host''s scoring audit', n));
+    PERFORM _assert(n = 0, format('§171 (avd4): the away pen reads %s rows of the host''s scoring audit', n));
     SELECT count(*) INTO n FROM ball_event_quarantine WHERE match_id = M1;
-    PERFORM _assert(n = 1, format('§170 (avd4): the away pen reads %s set-aside rows of M1 (his own one only)', n));
+    PERFORM _assert(n = 1, format('§171 (avd4): the away pen reads %s set-aside rows of M1 (his own one only)', n));
     SELECT count(*) INTO n FROM scoring_session WHERE match_id = M1;
-    PERFORM _assert(n = 1, format('§170 (avd4): the away pen does not read his own session (%s)', n));
+    PERFORM _assert(n = 1, format('§171 (avd4): the away pen does not read his own session (%s)', n));
     SELECT count(*) INTO n FROM scoring_session WHERE match_id = M2;
-    PERFORM _assert(n = 0, '§170 (avd4): the away pen reads another match''s session');
+    PERFORM _assert(n = 0, '§171 (avd4): the away pen reads another match''s session');
     PERFORM _as((y->>'third')::uuid);
     SELECT count(*) INTO n FROM scoring_session WHERE match_id = M1;
-    PERFORM _assert(n = 0, '§170 (avd4): a third school reads the away pen''s session');
+    PERFORM _assert(n = 0, '§171 (avd4): a third school reads the away pen''s session');
 
     -- (line) as the home coach, the umpire, the away scorer; nothing to a parent, a pupil, a spectator, a third school.
     PERFORM _as(HC);
     SELECT * INTO r FROM match_scorers(M1);
     PERFORM _assert(r.line = 'both' AND r.books = 'two' AND NOT r.may_take_pen AND NOT r.away_pen_mine,
-      format('§170 (line): M1 (the away pen, a home check book) reads %s', r));
+      format('§171 (line): M1 (the away pen, a home check book) reads %s', r));
     SELECT * INTO r FROM match_scorers(M2);
-    PERFORM _assert(r.line = 'home_only' AND r.books = 'one', format('§170 (line): M2 (a home pen, no away book) reads %s', r));
+    PERFORM _assert(r.line = 'home_only' AND r.books = 'one', format('§171 (line): M2 (a home pen, no away book) reads %s', r));
     SELECT * INTO r FROM match_scorers(M3);
-    PERFORM _assert(r.line = 'home_away_not_yet', format('§170 (line): M3 (a scorer appointed, an hour away) reads %s', r));
+    PERFORM _assert(r.line = 'home_away_not_yet', format('§171 (line): M3 (a scorer appointed, an hour away) reads %s', r));
     SELECT * INTO r FROM match_scorers(M5);
-    PERFORM _assert(r.line = 'nobody', format('§170 (line): M5 (started, nothing held) reads %s', r));
+    PERFORM _assert(r.line = 'nobody', format('§171 (line): M5 (started, nothing held) reads %s', r));
     PERFORM _as(UMP);
     SELECT * INTO r FROM match_scorers(M1);
-    PERFORM _assert(r.line = 'both' AND r.books = 'two', format('§170 (line): the umpire reads %s', r));
+    PERFORM _assert(r.line = 'both' AND r.books = 'two', format('§171 (line): the umpire reads %s', r));
     PERFORM _as(AW);
     SELECT * INTO r FROM match_scorers(M1);
-    PERFORM _assert(r.away_pen_mine AND NOT r.may_take_pen, format('§170 (line): the away pen reads %s', r));
+    PERFORM _assert(r.away_pen_mine AND NOT r.may_take_pen, format('§171 (line): the away pen reads %s', r));
     PERFORM _as(HOME); PERFORM set_config('app.device_id', 'v195-home', true);
     SELECT * INTO r FROM check_book_close(M1);
     PERFORM _as(HC);
     SELECT * INTO r FROM match_scorers(M1);
-    PERFORM _assert(r.line = 'away_only' AND r.books = 'two', format('§170 (line): M1, the home book closed, reads %s', r));
+    PERFORM _assert(r.line = 'away_only' AND r.books = 'two', format('§171 (line): M1, the home book closed, reads %s', r));
     FOREACH f IN ARRAY ARRAY[PAR::text, (y->>'pupil'), (y->>'spect'), (y->>'third')] LOOP
       PERFORM _as(f::uuid);
       SELECT count(*) INTO n FROM match_scorers(M1);
-      PERFORM _assert(n = 0, format('§170 (line): %s reads the Scorers line', f));
+      PERFORM _assert(n = 0, format('§171 (line): %s reads the Scorers line', f));
     END LOOP;
 
     -- (nolive)
     PERFORM _as(HC);
-    PERFORM _assert(match_no_live_score(M5), '§170 (nolive): two hours past the start, nothing scored, no pen: the coach is not told');
+    PERFORM _assert(match_no_live_score(M5), '§171 (nolive): two hours past the start, nothing scored, no pen: the coach is not told');
     PERFORM _assert(NOT match_no_live_score(M1) AND NOT match_no_live_score(M2) AND NOT match_no_live_score(M3),
-      '§170 (nolive): a match with a pen held, or not started, reads "no live score"');
+      '§171 (nolive): a match with a pen held, or not started, reads "no live score"');
     PERFORM _as((y->>'third')::uuid);
-    PERFORM _assert(NOT match_no_live_score(M5), '§170 (nolive): a third school is answered of M5');
+    PERFORM _assert(NOT match_no_live_score(M5), '§171 (nolive): a third school is answered of M5');
 
     -- (ended) His appointment ends mid-match: the away pen's doors close to him.
     PERFORM _v195_end_role(AW);
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
     PERFORM _assert(NOT scoring_away_pen_mine(M1) AND NOT scoring_pen_can('scoring.edit', M1),
-      '§170 (ended): his appointment ended, he is still the away pen');
+      '§171 (ended): his appointment ended, he is still the away pen');
     BEGIN SELECT * INTO r FROM scoring_lease_check(M1, 'v195-away', v_ep); ok := coalesce(r.holds, false);
     EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
-    PERFORM _assert(NOT ok, '§170 (ended): his appointment ended, his lease still answered');
+    PERFORM _assert(NOT ok, '§171 (ended): his appointment ended, his lease still answered');
     t := _v195_ball_try(M1, AW, 'v195-away', v_ep, 'v195-away:2');
-    PERFORM _assert(t = 'refused', format('§170 (ended): his appointment ended, his ball was %s', t));
+    PERFORM _assert(t = 'refused', format('§171 (ended): his appointment ended, his ball was %s', t));
 
     -- (body)
     FOREACH f IN ARRAY ARRAY['scoring_away_pen_mine(uuid)', 'scoring_away_pen_may(uuid)', 'scoring_pen_can(text,uuid)',
@@ -62122,14 +62149,14 @@ $m130$;
       SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
              AND NOT has_function_privilege('public', p.oid, 'EXECUTE')
         INTO ok FROM pg_proc p WHERE p.oid = f::regprocedure;
-      PERFORM _assert(ok, format('§170 (body): %s is not a pinned definer, or PUBLIC may call it', f));
+      PERFORM _assert(ok, format('§171 (body): %s is not a pinned definer, or PUBLIC may call it', f));
     END LOOP;
     BEGIN SELECT count(*) INTO n FROM match_away_pen; ok := true; EXCEPTION WHEN insufficient_privilege THEN ok := false; END;
-    PERFORM _assert(NOT ok, '§170 (body): the application reads match_away_pen');
+    PERFORM _assert(NOT ok, '§171 (body): the application reads match_away_pen');
   END;
   PERFORM set_config('app.user_id', '', true);
   PERFORM set_config('app.device_id', '', true);
-  -- └── db/195 (section 170) ─────────────────────────────────────────
+  -- └── db/195 (section 171) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

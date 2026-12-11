@@ -776,7 +776,7 @@ group("§11, said to the person rather than about them");
 // ── SCORER_MISSING (Kameel, 11 Dec 2026): who may hold the pen ──
 // D1 opens one door: the away side's scorer holds the pen when no home pen is
 // held at the scheduled start. Every refusal it keeps is asserted here, and
-// db/99 §170 proves the database refuses the same people for the same reasons.
+// db/99 §171 proves the database refuses the same people for the same reasons.
 group("SM  The pen: the umpire never scores; the away scorer only when no home pen is held");
 {
   const open = { started: true, homePenHeld: false, logBegun: false, awayPen: null };

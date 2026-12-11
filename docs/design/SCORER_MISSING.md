@@ -174,4 +174,4 @@ Built to the decisions above, for the match-day rehearsal of Wed 16 Dec. The ans
 
 **Not built here.** D7 is a switch the platform sets in the app (the by-hand importer on for each pilot school before the next fixture; the photo reader off). The director's readiness overview shows the S8 row, not the line itself. Staff other than the two scorers read "two books", not "from over 14".
 
-**Proof.** db/99 §170 (falsified four times); `packages/policy` `penRefusal()` and its separation tests (the umpire, the away scorer while a home pen is held, a parent, a pupil); `apps/web/test/scorers.test.mjs`; `services/api/write/check-book.test.mjs`; `tools/smoke-browser-scorer-missing.mjs`.
+**Proof.** db/99 §171 (falsified four times); `packages/policy` `penRefusal()` and its separation tests (the umpire, the away scorer while a home pen is held, a parent, a pupil); `apps/web/test/scorers.test.mjs`; `services/api/write/check-book.test.mjs`; `tools/smoke-browser-scorer-missing.mjs`.
