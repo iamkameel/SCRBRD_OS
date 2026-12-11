@@ -138,6 +138,22 @@ group("The set-up list (§2.7): each line opens its fix, and goes when it is tru
      eq([...setupLearned()], [setupKey("me", "A", "staff")]));
   forgetSetup();
   ok("forgetSetup forgets it all", setupLearned().size === 0);
+  {
+    // Ticks last across a reload: a fresh module copy reads what the last one stored; blocked storage still works.
+    const mem = new Map();
+    globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    const first = await import("../src/lib/setupList.js?persist1");
+    first.learnSetup("staff", "A", "me");
+    const second = await import("../src/lib/setupList.js?persist2");
+    ok("what a screen said survives a reload, per account and school", eq([...second.setupLearned()], [setupKey("me", "A", "staff")]));
+    second.forgetSetup();
+    ok("...and signing out clears the store too", mem.size === 0);
+    globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
+    const third = await import("../src/lib/setupList.js?persist3");
+    third.learnSetup("public", "A", "me");
+    ok("blocked storage: the list still works from memory", eq([...third.setupLearned()], [setupKey("me", "A", "public")]));
+    delete globalThis.localStorage;
+  }
   ok("signing out forgets it", /const handleSignOut = [\s\S]{0,300}forgetSetup\(\);/.test(src("../src/App.jsx")));
   const lib = src("../src/lib/setupList.js");
   ok("the set-up list makes no read of its own", !/^\s*import\s|api\(|useLive|useRows|fetch\(/m.test(lib.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));

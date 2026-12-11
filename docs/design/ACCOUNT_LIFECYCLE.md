@@ -10,7 +10,7 @@
 
 Also noted, not built in slice 2: the pupil workload-module warning from §2.3 ("His daily check-ins stop…") moves to slice 3.
 
-**Status:** for Kameel's review. Designed by Fable, 2026-10-07. Slice 1 (Disable and Enable on People) is built: #87, merged 2026-10-08. The rest is not built.
+**Status:** for Kameel's review. Designed by Fable, 2026-10-07. Slice 1 (Disable and Enable on People) is built: #87, merged 2026-10-08. Slice 2 (the reason, the preview, the notice) is built: db/90. Slice 3 (a child's links, and the reason for an ending) is built: db/109. Slice 4 (a pupil leaving, and coming back) is built: db/180, with what a family's link reaches after the child has left in db/187. Slices 5 to 7 are not recorded here as built.
 **Source:** `CLAUDE.md`; `docs/policy/PUBLIC_DATA.md`, `docs/policy/SIGNIN_PRIVACY_NOTICE.md`; `docs/AUTH_SPEC.md`,
 `docs/spec-rbac-reconciliation.md` (G1, W1, A1); `docs/design/SCRBRD-132_end_a_role.md`,
 `SCRBRD-140_signup_and_school_linking.md` (§3.3, §3.7, §3.8, §4), `STEP4_parent_pupil.md` (§3.3, §4, §9),
