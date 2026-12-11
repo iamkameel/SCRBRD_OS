@@ -1,6 +1,6 @@
 # Team invite links and QR codes
 
-**Status:** design for Kameel's review. Written 11 Dec 2026 (Opus). Nothing built.
+**Status:** decided. Kameel accepted all four questions as recommended on 11 Dec 2026 at 14:09 SAST, on the board: "Accept all four as recommended". Written 11 Dec 2026 (Opus). The back end is built (db/196, `services/api/write/team-invite-api.mjs`); the share screen and QR are next (Sonnet, §10).
 **Builds on:** `SCRBRD-140_signup_and_school_linking.md` §5–§6, db/81, db/92, db/168, db/169, db/174, `docs/policy/PUBLIC_DATA.md`.
 
 **Decided (Kameel, 11 Dec 2026):**
@@ -8,7 +8,13 @@
 - **D2** Automatic linking is on for the pilot school after that school's yes. This is db/174's six-condition match, switched on by the platform's grant of `family_list_links` for that school only.
 - **D3** **A link grants nothing by itself.** It opens sign-up with the school and team filled in. Linking to a child still needs db/174's full match, or one tap from the coach or office. A forwarded link exposes nothing.
 
-Everything below is **recommended, not decided**, until Kameel answers §8.
+**Decided (Kameel, 11 Dec 2026, 14:09 SAST: "Accept all four as recommended"):**
+- **D4 (Q1)** `team.invite` for `coach` and `teammanager` (own side), and for `schooladmin` and `directorofsport` (any side). No assistant coach.
+- **D5 (Q2)** The coach may **Confirm** a parent's request only when two things hold: it came through his own side's live link, and he picks a boy now on that side. The link is written verified by him, with consent pending as always, and the office is told, with **End link**. He cannot decline; "Send to the office" keeps declines, and their DSO notices, at one desk.
+- **D6 (Q3)** One link per side. It ends at season end, when withdrawn, or when its maker leaves, and a new one may be made at any time.
+- **D7 (Q4)** At 40 in 24 hours, with a bulk decline that sends one DSO notice.
+
+§1 to §7 below are as recommended, so now as decided.
 
 ---
 
@@ -97,7 +103,7 @@ A stranger cannot meet db/174's match: it needs the address Google verified for 
 
 **Opus:** the coach's confirm screen, which renders a boy of his side, and the review of the whole diff.
 
-## 8 · Questions for Kameel
+## 8 · Questions for Kameel (answered 11 Dec 2026: all four accepted as recommended; D4 to D7 above)
 
 - **Q1 · Who makes links?** *Recommendation:* `team.invite` for `coach` and `teammanager` (own side), and for `schooladmin` and `directorofsport` (any side). No assistant coach.
 - **Q2 · What is the coach's one tap?** Today only the office verifies a guardian link. *Recommendation:* the coach may **Confirm** a parent's request only when two things hold: it came through his own side's live link, and he picks a boy now on that side. The link is written verified by him, with consent pending as always, and the office is told, with **End link**. He cannot decline; "Send to the office" keeps declines, and their DSO notices, at one desk.

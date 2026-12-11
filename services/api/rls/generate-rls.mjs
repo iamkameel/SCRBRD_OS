@@ -575,6 +575,8 @@ export const ADDED_SINCE_01 = {
   "recognition.decide":          "145_recognition_decide.sql",
   // ── RECOGNITION R8 (db/146): Colours, the side's coach nominates (A17) ──
   "recognition.colours.nominate": "146_colours.sql",
+  // ── INVITE_LINKS Q1 (db/196): a side's join link, and Q2's confirm ──
+  "team.invite":                 "196_team_invite.sql",
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 
