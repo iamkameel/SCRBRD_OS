@@ -57,7 +57,7 @@ import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccou
 import { CheckBookSync, checkLine, differences, triggerBetween } from "../lib/checkBook.js";
 import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
 import { CheckBookLine, ConferCard } from "./checkBook.jsx";
-import { TossSheet } from "./toss.jsx";
+import { KnownStep, TossSheet } from "./toss.jsx";
 import { fixtureMatchWords, fixtureSidesWords, stepLine } from "../lib/matchSetup.js";
 import { humanWhen } from "../lib/format.js";
 import { areaWords } from "./field.js";
@@ -1599,10 +1599,14 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // carry the innings_start without it, and the outbox sends it first. With
   // no signal it waits there, not in a request that failed and was dropped.
   const answeringTossRef=useRef(false);
+  // Whether this phone asked the toss (the set-up's third step was drawn
+  // here), or the toss was already known to the server when the pad opened.
+  const tossAskedRef=useRef(false);
   const answerToss=async(toss)=>{
     const batsFirst=battingFirst(toss);
     if(!batsFirst||answeringTossRef.current)return;
     answeringTossRef.current=true;
+    tossAskedRef.current=true;
     try{
       tossRef.current={wonBy:toss.wonBy,decision:toss.decision,batsFirst};
       if(live){
@@ -2516,7 +2520,18 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // nothing to say. `end` is the batting or the bowling side of this innings.
   // A fixture's openers and opening bowler are the set-up's fourth step: the
   // toss sheet was its third, and its first two were read there (slice 21).
+  // A toss the server already knew was never asked here, so the steps it has
+  // are read above the fourth: the match, the sides and the toss.
   const setupStepFour=<p data-testid="setup-step-line" style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,lineHeight:1.4,color:T.content.secondary,margin:"0 0 12px"}}>{stepLine(3)}</p>;
+  const knownToss=fixtureSetup&&!tossAskedRef.current&&tossRef.current?tossRef.current:null;
+  const setupKnown=knownToss?(
+    <div data-testid="setup-known" style={{display:"grid",gap:"8px",margin:"0 0 12px"}}>
+      <KnownStep n={0} testid="setup-known-match">{fixtureMatchWords({home:nameSide(match?.team1),away:nameSide(match?.team2),format:match?.format??null,overs:match?.overs??null,
+        when:match?.startsAt?humanWhen(match.startsAt,match?.time??null):null})}</KnownStep>
+      <KnownStep n={1} testid="setup-known-sides">{fixtureSidesWords({home:nameSide(match?.team1),away:nameSide(match?.team2),homeCount:sideCounts?.home??null,awayCount:sideCounts?.away??null})}</KnownStep>
+      <KnownStep n={2} testid="setup-known-toss">{`${nameSide(knownToss.wonBy==="home"?match?.team1:match?.team2)} won the toss and chose to ${knownToss.decision}`}</KnownStep>
+    </div>
+  ):null;
   const sideLine=(end)=>{
     if(!sideSource||curIn!==0||!inn||isSuperOver(inn)||(inn.ballLog?.length??0)>0)return null;
     const home=fixtureEnd(end)==="home";
@@ -2708,7 +2723,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         teamKey={inn?.teamKey}
         twelfthMan={inn?.twelfthMan}
         typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
-        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup?<>{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
+        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup?<>{fixtureSetup&&setupKnown}{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
         onTimedOut={canTimeOut?recordTimedOut:null}
         resumable={resumeChoices({innings,events},curIn)}
         noteFor={soNotes?id=>soNotes.batters.get(id)??null:null} footer={isSuperOver(inn)?(soNoteWords??NOT_RECORDED_WORDS):null}

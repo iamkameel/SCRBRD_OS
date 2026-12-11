@@ -6,7 +6,8 @@ import { OpenersStep, SetupSteps, SetupToss, WhatToRecord } from "./matchSetup.j
 import { PracticeLabel, PilotLabel } from "./practiceLabel.jsx";
 import { PILOT_WORDS, listPilot, mayOfferLive, newPilotId, pilotCfg, pilotRecord, pilotSlots } from "../lib/pilot.js";
 import {
-  NEXT_WORDS, SETUP_STEPS, backWords, firstIndex, lastHasNames, lastMatchOf, lastMatchWords, sameAsLast, stepLine, withLastNames,
+  NEXT_WORDS, SETUP_STEPS, addLastNames, backWords, chosenNamesOnly, fillSameAsLast, firstIndex, fromLastOf, lastHasNames, lastMatchOf, lastMatchWords,
+  stepLine, unchosenToPositions,
 } from "../lib/matchSetup.js";
 import {
   CLASSES, DIVISIONS, MAX_OVERS, MAX_SQUAD, MIN_SQUAD, OVERS_PRESETS, WEATHER_ATTRIBUTION, WEATHER_CONDITIONS, WEATHER_SOURCE, WEATHER_UNAVAILABLE,
@@ -338,7 +339,8 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
 
   const up = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const setTeam = (i, patch) => setDraft((d) => ({ ...d, teams: d.teams.map((t, k) => (k === i ? { ...t, ...patch } : t)) }));
-  const setSquad = (i, players) => setDraft((d) => ({ ...d, fromLast: false, squads: d.squads.map((s, k) => (k === i ? players : s)) }));
+  // An edit keeps the side's fromLast: the names it came back with are still there (lib/matchSetup.js).
+  const setSquad = (i, players) => setDraft((d) => ({ ...d, squads: d.squads.map((s, k) => (k === i ? players : s)) }));
   const step = Math.min(Math.max(draft.step | 0, 0), SETUP_STEPS.length - 1);
   const go = (n) => up({ step: n });
 
@@ -413,14 +415,16 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
     started.current = true;
     if (live) {
       const id = newPilotId();
-      const slots = pilotSlots(draft);
+      // Belt and braces: a side still holding last time's names, unchosen,
+      // sends none of them (chosenNamesOnly), whatever the screens did.
+      const slots = chosenNamesOnly(pilotSlots(draft), draft);
       // The notice the scorer read said whether the names go (§3.6): they
       // go only if it said so, and only while the server says they may. A
       // match by position has no name, and the scorer who skipped the
       // names read no notice: its sides go as Home and Away (createBody).
       // Last time's names are here only if he tapped "Add last time's names"
       // under that notice (question 4): never brought back unasked.
-      onStart(pilotCfg(draft, { id, opener1, opener2, openBowler }, slots), pilotRecord(draft, id, slots, Date.now(), { namesMayGo: pilot?.names === true && typedAny }));
+      onStart(pilotCfg(draft, { id, opener1, opener2, openBowler }, slots), pilotRecord(draft, id, slots, Date.now(), { namesMayGo: pilot?.names === true && slots.names }));
       return;
     }
     const id = newPracticeId();
@@ -428,21 +432,30 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
   };
 
   // "Same as last match": steps 1 and 2 from the last match on this phone,
-  // never the toss or the openers. A Pilot Match comes back by position.
+  // never the toss or the openers. A Pilot Match comes back by position. The
+  // mode is fixed as drawn when tapped, so a pilot status arriving late does
+  // not turn a Practice Match full of last time's names into a live one.
   const fillFromLast = () => {
     if (!last) return;
-    setDraft((d) => ({ ...sameAsLast(d, last, { pilot: live }), fromLast: !live }));
+    setDraft((d) => fillSameAsLast(d, last, { live }));
     setPaste(["", ""]);
     setFilled(live ? "pilot" : "practice");
   };
-  const addLastNames = () => {
+  const putLastNames = () => {
     if (!last) return;
-    setDraft((d) => ({ ...withLastNames(d, last), fromLast: false }));
+    setDraft((d) => addLastNames(d, last));
     setFilled("names");
   };
-  // Chosen live after the names came back on their own: they go back to
-  // positions, so no name nobody chose under the notice is ever sent.
-  const chooseLive = () => setDraft((d) => ({ ...d, mode: "pilot", ...(d.fromLast ? { squads: d.squads.map((sq, k) => (hasTypedNames(sq) ? positionSquad(sideOf(k)) : sq)), fromLast: false } : {}) }));
+  // Live, however it became so (the scorer's tap, or the status arriving):
+  // a side whose names came back on their own goes back to positions, so no
+  // name nobody chose under the notice is ever sent.
+  const unchosen = fromLastOf(draft).some(Boolean);
+  useEffect(() => {
+    if (!live || !unchosen) return;
+    setDraft(unchosenToPositions);
+    setFilled((f) => (f === "practice" ? "pilot" : f));
+  }, [live, unchosen]);
+  const chooseLive = () => setDraft((d) => unchosenToPositions({ ...d, mode: "pilot" }));
   const offerLastNames = live && !!last && lastHasNames(last) && !typedAny;
 
   if (!ready) return <PracticePage title="Practice Match" onBack={onCancel}><p style={S.body()}>Opening…</p></PracticePage>;
@@ -590,7 +603,7 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
           )}
           {/* Question 4: last time's names come back to a Pilot Match only by this tap, under the notice. */}
           {offerLastNames && (
-            <button type="button" className="pressBtn" style={S.secondary()} data-testid="setup-last-names" onClick={addLastNames}>Add last time&apos;s names</button>
+            <button type="button" className="pressBtn" style={S.secondary()} data-testid="setup-last-names" onClick={putLastNames}>Add last time&apos;s names</button>
           )}
           {filled === "names" && <p role="status" data-testid="setup-last-names-said" style={S.note("ok")}>Last time&apos;s names are back. Change any before you go on.</p>}
           {/* Q5: no names needed. */}

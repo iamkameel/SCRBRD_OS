@@ -486,6 +486,22 @@ try {
     await phoneA.tap("setup-same-as-last");
     await phoneA.tap("practice-next");
     ok("Same as last match again: by position once more", (await phoneA.tid("practice-count-0").innerText()).trim() === "By position: Home No. 1 to 11");
+    // The review's race, walked (11 Dec): kept on this phone, Same as last
+    // match brings the names back; chosen live after, none of them may go.
+    await phoneA.tap("practice-back");
+    await phoneA.tap("pilot-choice-phone");
+    await phoneA.tap("setup-same-as-last");
+    await phoneA.tap("practice-next");
+    ok("practice, then Same as last match: last time's names are back, on this phone only",
+       anyName(await phoneA.text()) && / of 15 names$/.test((await phoneA.tid("practice-count-0").innerText()).trim()) && (await phoneA.label()).startsWith("Practice match"),
+       (await phoneA.label()));
+    await phoneA.tap("practice-back");
+    await phoneA.tap("pilot-choice-live");
+    await phoneA.tap("practice-next");
+    ok("...then Send live: back to positions, no name on the screen, and Add last time's names its own tap again",
+       (await phoneA.tid("practice-count-0").innerText()).trim() === "By position: Home No. 1 to 11"
+       && (await phoneA.tid("practice-count-1").innerText()).trim() === "By position: Away No. 1 to 11"
+       && !anyName(await phoneA.text()) && (await phoneA.has("setup-last-names")), (await phoneA.text()).slice(0, 400));
     await phoneA.tap("practice-next");
     ok("the toss is asked again, unanswered", (await phoneA.page.locator('[data-testid^="toss-"][aria-checked="true"]').count()) === 0);
     await tossAndOpen(phoneA, ["Home No. 1", "Home No. 2"], ["Away No. 1"]);

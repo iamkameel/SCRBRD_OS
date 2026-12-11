@@ -3,7 +3,8 @@ import { D, T } from "../design/tokens.js";
 import { INT_TEAMS } from "./teams.js";
 import { Btn, GS, Glass, Lbl } from "./ui.jsx";
 import { savedWords, lineUp } from "../lib/practice.js";
-import { NEXT_WORDS, demoCfg, firstIndex, rosterSquad, stepLine } from "../lib/matchSetup.js";
+import { NEXT_WORDS, backWords, demoCfg, firstIndex, rosterSquad, stepLine } from "../lib/matchSetup.js";
+import { Icon } from "../ui/icons.jsx";
 import { OpenersStep, SetupSteps, SetupToss, WhatToRecord, setupStyles } from "./matchSetup.jsx";
 import { SquadEditor, sideReady } from "./practice.jsx";
 
@@ -47,7 +48,8 @@ function PracticeEntry({offer,onStart,onList,onResume,onPilotList=null}){
           </div>
         </Glass>
       )}
-      <Btn variant={offer?"tonal":"primary"} size="lg" full data-testid="start-practice" onClick={onStart} sx={{borderRadius:D.md}}>
+      {/* Secondary always: the screen's one primary is the demonstration step's own Next (slice 21). */}
+      <Btn variant="tonal" size="lg" full data-testid="start-practice" onClick={onStart} sx={{borderRadius:D.md}}>
         Start Practice Match
       </Btn>
       <Btn variant="ghost" size="lg" full data-testid="practice-list-open" onClick={onList} sx={{borderRadius:D.md}}>
@@ -130,6 +132,12 @@ function SetupScreen({onStart,practice=null}){
           <p data-testid="demo-step-line" style={{...S.body(),textAlign:"center"}}>{stepLine(step)}</p>
         </div>
         <SetupSteps at={step} onGo={setStep}/>
+        {step>0&&(
+          <button type="button" className="pressBtn" data-testid="demo-back" onClick={()=>setStep(step-1)}
+            style={{...S.secondary(),justifySelf:"start",display:"inline-flex",alignItems:"center",gap:T.space.xs}}>
+            <Icon name="chevron-left"/>{backWords(step-1)}
+          </button>
+        )}
         {step===0&&(
           <>
             <section style={S.card()} aria-labelledby="demo-sides-h">

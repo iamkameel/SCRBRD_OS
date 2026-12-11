@@ -9,10 +9,10 @@
  *      The setup's numbers and the fixture's rule (battingFirst) agree on
  *      who bats for every answer.
  *   C  GOLDEN: for a fixed set of answers, the opening events from the new
- *      flow equal today's (scorer/opening.js openingEvents), for the
- *      demonstration (its config built as setup.jsx built it before slice
- *      21), a Practice Match by position, one with typed names, a Pilot
- *      Match, and a fixture (its first innings_start, firstInningsSides).
+ *      flow equal the ones origin/main's code wrote, frozen in
+ *      match-setup.golden.json: the demonstration, a Practice Match by
+ *      position, one with typed names, a Pilot Match, and a fixture (its
+ *      first innings_start, firstInningsSides).
  *   D  "Same as last match": steps 1 and 2 from the last match on this
  *      phone, never the toss or the openers. A Practice Match gets last
  *      time's names back; a Pilot Match comes back BY POSITION, and no name
@@ -23,6 +23,8 @@
  *
  *   node apps/web/test/match-setup.test.mjs
  */
+import { readFileSync } from "node:fs";
+
 const disk = new Map();
 const ls = {};
 for (const [k, f] of Object.entries({
@@ -32,6 +34,9 @@ for (const [k, f] of Object.entries({
 })) Object.defineProperty(ls, k, { value: f, enumerable: false });
 globalThis.localStorage = /** @type {any} */ (ls);
 globalThis.fetch = async () => { throw new Error("no network in this suite"); };
+// Slot ids made deterministic, as they were when the golden file was frozen.
+let seq = 0;
+Object.defineProperty(globalThis.crypto, "randomUUID", { value: () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`, configurable: true });
 
 const practice = await import("../src/lib/practice.js");
 const P = await import("../src/lib/pilot.js");
@@ -82,78 +87,53 @@ group("B. The toss is never filled in");
   ok("...one on its toss is asked it again", practice.draftFromV1({ ...v1, step: 4 }).toss === null && practice.draftFromV1({ ...v1, step: 4 }).step === 2);
 }
 
-group("C. Golden: the same answers open the same events");
+group("C. Golden: the same answers open the events origin/main's code opened");
 {
-  // ── The demonstration, its config as setup.jsx built it before slice 21 ──
-  // Step 1 Australia v India, 20 overs, full; "Auto-pick XI" on both (the
-  // first eleven in roster order, the twelfth as twelfth man); the toss; then
-  // the first two of the batting side's order and the first bowler.
-  const before = (/** @type {string} */ t1, /** @type {string} */ t2, /** @type {number} */ toss, /** @type {number} */ bat, /** @type {string[]} */ picks) => {
-    const auto = (/** @type {string} */ k) => INT_TEAMS[k].players.slice(0, 11).map((/** @type {any} */ p) => p.name);
-    const tw = (/** @type {string} */ k) => INT_TEAMS[k].players[11]?.name || null;
-    const order1 = auto(t1), order2 = auto(t2), twelfth1 = tw(t1), twelfth2 = tw(t2);
-    const first = bat === 0 ? toss : 1 - toss;
-    const [opener1, opener2, openBowler] = picks;
-    return {
-      team1: t1, team2: t2, overs: 20, toss, bat, captureProfile: "full",
-      squad1: first === 0 ? order1 : order2, squad2: first === 0 ? order2 : order1,
-      twelfth1: first === 0 ? twelfth1 : twelfth2, twelfth2: first === 0 ? twelfth2 : twelfth1,
-      teamKey1: first === 0 ? t1 : t2, teamKey2: first === 0 ? t2 : t1,
-      opener1, opener2, openBowler,
-    };
+  // Frozen from origin/main's code (dd53b412) for all five paths, before
+  // slice 21 touched them: match-setup.golden.json. The branch's own flow
+  // builds each path's config from the same answers; its events must equal
+  // the frozen ones. Slot ids are made deterministic on both sides.
+  const golden = JSON.parse(readFileSync(new URL("./match-setup.golden.json", import.meta.url), "utf8")).events;
+  const key = (/** @type {string} */ path, /** @type {any} */ a) => `${path}:${a.wonBy}-${a.decision}`;
+  const against = (/** @type {string} */ path, /** @type {any} */ a, /** @type {any} */ events) => {
+    const want = golden[key(path, a)];
+    ok(`${path}, ${a.wonBy} won and chose to ${a.decision}: the opening events origin/main wrote`,
+       !!want && sameEvents(events, want), JSON.stringify(timeless(events)).slice(0, 300));
   };
+  ok("the frozen file holds all five paths, four answers each", Object.keys(golden).length === 20);
+
+  // ── The demonstration: its sides from the roster, the toss as answered ──
   for (const a of ANSWERS) {
     const { toss, bat } = /** @type {{toss: number, bat: number}} */ (M.tossIndex(a));
-    const first = M.firstIndex({ toss, bat });
+    const first = /** @type {number} */ (M.firstIndex({ toss, bat }));
     const keys = ["Australia", "India"];
     const squads = keys.map((k) => M.rosterSquad(INT_TEAMS[k]));
     const xi = squads.map((sq) => practice.lineUp(sq).xi);
-    const picks = [xi[/** @type {number} */ (first)][0], xi[/** @type {number} */ (first)][1], xi[1 - /** @type {number} */ (first)][7]];
-    const old = before(keys[0], keys[1], toss, bat, picks);
-    const now = M.demoCfg({ team1: keys[0], team2: keys[1], overs: 20, toss, bat, captureProfile: "full", squads, opener1: picks[0], opener2: picks[1], openBowler: picks[2] });
-    ok(`the demonstration, ${a.wonBy} ${a.decision}: the config is today's`, same(now, old), JSON.stringify(now).slice(0, 300));
-    ok(`...and so are its opening events`, sameEvents(openingEvents(now, { intTeams: INT_TEAMS }), openingEvents(old, { intTeams: INT_TEAMS })));
+    const cfg = M.demoCfg({ team1: keys[0], team2: keys[1], overs: 20, toss, bat, captureProfile: "full", squads, opener1: xi[first][0], opener2: xi[first][1], openBowler: xi[1 - first][7] });
+    against("demonstration", a, openingEvents(cfg, { intTeams: INT_TEAMS }));
   }
 
   // ── A Practice Match: by position, and with typed names ──
   const HOME = Array.from({ length: 11 }, (_, i) => `Alpha ${i + 1}`);
   const AWAY = HOME.map((n) => n.replace("Alpha", "Bravo"));
   const base = { ...practice.blankDraft(), teams: [{ school: "Hilton", division: "U13", cls: "B" }, { school: "Kearsney", division: "U13", cls: "B" }], overs: 20 };
-  for (const [label, squads] of /** @type {const} */ ([["by position", [[], []]], ["with typed names", [practice.addNames([], HOME), practice.addNames([], AWAY)]]])) {
+  for (const [path, squads] of /** @type {const} */ ([["practice-by-position", [[], []]], ["practice-typed", [practice.addNames([], HOME), practice.addNames([], AWAY)]]])) {
     for (const a of ANSWERS) {
-      const { toss, bat } = M.tossIndex(a);
-      // Today's setup kept the toss as the index of the winner and 0 to bat.
-      const todays = { ...base, squads, toss: a.wonBy === "home" ? 0 : 1, bat: a.decision === "bat" ? 0 : 1 };
-      const nows = { ...base, squads, toss, bat };
+      const d = { ...base, squads, ...M.tossIndex(a) };
       const lu = practice.playingSquads(squads).map(practice.lineUp);
-      const f = /** @type {number} */ (M.firstIndex(nows));
-      const pick = { id: "practice-golden", opener1: lu[f].xi[0], opener2: lu[f].xi[1], openBowler: lu[1 - f].xi[0] };
-      ok(`a Practice Match ${label}, ${a.wonBy} ${a.decision}: the same opening events`,
-         sameEvents(openingEvents(practice.practiceCfg(nows, pick)), openingEvents(practice.practiceCfg(todays, pick))));
+      const f = /** @type {number} */ (M.firstIndex(d));
+      against(path, a, openingEvents(practice.practiceCfg(d, { id: "practice-golden", opener1: lu[f].xi[0], opener2: lu[f].xi[1], openBowler: lu[1 - f].xi[0] })));
     }
-  }
-  {
-    const lu = practice.playingSquads([[], []]).map(practice.lineUp);
-    const cfg = practice.practiceCfg({ ...base, squads: [[], []], ...M.tossIndex({ wonBy: "away", decision: "bowl" }) },
-      { id: "practice-golden", opener1: lu[0].xi[0], opener2: lu[0].xi[1], openBowler: lu[1].xi[0] });
-    const [o1, o2] = openingEvents(cfg);
-    ok("...by position: Hilton bat first, Home No. 1 and 2 open, Away No. 1 bowls",
-       o1[0].battingTeam === "Hilton U13B" && o1[1].striker === "Home No. 1" && o1[1].nonStriker === "Home No. 2" && o1[2].bowler === "Away No. 1" && o2[0].battingTeam === "Kearsney U13B");
   }
 
   // ── A Pilot Match ──
-  {
-    const draft = { ...base, squads: [practice.addNames([], HOME), []] };
-    const slots = P.pilotSlots(draft);
-    for (const a of ANSWERS) {
-      const nows = { ...draft, ...M.tossIndex(a) };
-      const todays = { ...draft, toss: a.wonBy === "home" ? 0 : 1, bat: a.decision === "bat" ? 0 : 1 };
-      const lu = practice.playingSquads(draft.squads).map(practice.lineUp);
-      const f = /** @type {number} */ (M.firstIndex(nows));
-      const pick = { id: "pilot-00000000-0000-4000-8000-000000000000", opener1: lu[f].xi[0], opener2: lu[f].xi[1], openBowler: lu[1 - f].xi[0] };
-      ok(`a Pilot Match, ${a.wonBy} ${a.decision}: the same opening events`,
-         sameEvents(openingEvents(P.pilotCfg(nows, pick, slots)), openingEvents(P.pilotCfg(todays, pick, slots))));
-    }
+  for (const a of ANSWERS) {
+    seq = 0;
+    const d = { ...base, squads: [practice.addNames([], HOME), []], ...M.tossIndex(a) };
+    const slots = P.pilotSlots(d);
+    const lu = practice.playingSquads(d.squads).map(practice.lineUp);
+    const f = /** @type {number} */ (M.firstIndex(d));
+    against("pilot", a, openingEvents(P.pilotCfg(d, { id: "pilot-00000000-0000-4000-8000-000000000000", opener1: lu[f].xi[0], opener2: lu[f].xi[1], openBowler: lu[1 - f].xi[0] }, slots)));
   }
 
   // ── A school fixture: the toss sheet's answer opens the innings by the rule it always has ──
@@ -161,9 +141,7 @@ group("C. Golden: the same answers open the same events");
     const fixture = { team1: "HIL 1XI", team2: "Kearsney College", teamKey1: "HIL 1XI", teamKey2: "Kearsney College" };
     const homeSquad = [{ id: "p1", name: "T Bekker" }, { id: "p2", name: "S Naidoo" }];
     for (const a of ANSWERS) {
-      const open = inningsStart({ ...firstInningsSides({ batsFirst: /** @type {any} */ (battingFirst(a)), fixture, homeSquad, awaySquad: null }), overs: 20, captureProfile: "quick" });
-      const bats = battingFirst(a) === "home" ? "HIL 1XI" : "Kearsney College";
-      ok(`a fixture, ${a.wonBy} ${a.decision}: the side the answer put in opens the innings`, open.battingTeam === bats, open.battingTeam);
+      against("fixture", a, [[inningsStart({ ...firstInningsSides({ batsFirst: /** @type {any} */ (battingFirst(a)), fixture, homeSquad, awaySquad: null }), overs: 20, captureProfile: "quick" })]]);
     }
   }
 }
@@ -209,6 +187,53 @@ group("D. Same as last match");
     const slots = P.pilotSlots(started);
     const rec = P.pilotRecord(started, "pilot-00000000-0000-4000-8000-000000000002", slots, 1794400000000, { namesMayGo: true });
     ok("...and only then are they offered to SCRBRD (where the server says names may go)", P.namesBody(rec).rows.some((r) => r.name === "Qa Canarytest"));
+  }
+
+  // The race (the review's HIGH, 11 Dec): the pilot status arrives up to 4s
+  // late, so the set-up first draws as a Practice Match, and "Same as last
+  // match" tapped then brings back names. Nothing may send them.
+  {
+    const SERVER_SAYS_NAMES = true;
+    const sendable = (/** @type {any} */ d, /** @type {string} */ id) => {
+      const slots = M.chosenNamesOnly(P.pilotSlots(d), d);
+      const rec = P.pilotRecord(d, id, slots, 1794400000000, { namesMayGo: SERVER_SAYS_NAMES && slots.names });
+      return { rec, text: JSON.stringify([P.createBody(rec, { sidesMayGo: rec.pilot.namesMayGo }), P.namesBody(rec)]) };
+    };
+    const noName = (/** @type {string} */ t) => !HOME.concat(AWAY).some((n) => t.includes(n));
+    const early = M.fillSameAsLast(fresh, lastPractice, { live: false });
+    ok("tapped while drawn as a Practice Match: last time's names, the mode fixed as practice, both sides flagged",
+       early.mode === "practice" && same(M.fromLastOf(early), [true, true]) && same(early.squads[0].map((p) => p.name), HOME));
+    ok("...so the status arriving after (mode ?? \"pilot\") does not make it live", (early.mode ?? "pilot") !== "pilot");
+    const live = M.unchosenToPositions({ ...early, mode: "pilot" });
+    ok("chosen live after: both sides back to positions, their flags cleared",
+       live.squads.every((sq) => sq.every(practice.isPosition)) && same(M.fromLastOf(live), [false, false]));
+    {
+      const { rec, text } = sendable({ ...live, ...M.tossIndex({ wonBy: "home", decision: "bat" }) }, "pilot-00000000-0000-4000-8000-000000000011");
+      ok("...and nothing that could be sent holds a name", !rec.pilot.namesMayGo && P.namesBody(rec).rows.length === 0 && noName(text), text.slice(0, 300));
+    }
+    // Belt and braces: the screens failed to put them back, and the match went live with them.
+    {
+      const { rec, text } = sendable({ ...early, mode: "pilot", ...M.tossIndex({ wonBy: "home", decision: "bat" }) }, "pilot-00000000-0000-4000-8000-000000000012");
+      ok("the send path refuses a flagged side's names even so: no name in the roster, namesMayGo off",
+         !rec.pilot.namesMayGo && P.namesBody(rec).rows.length === 0 && noName(text), text.slice(0, 300));
+    }
+    // An edit to one side keeps the other's flag (the review: setSquad cleared both).
+    {
+      const edited = { ...early, squads: [practice.addNames(practice.removeAt(early.squads[0], 0), ["Zulu New"]), early.squads[1]] };
+      ok("an edit to one side leaves both flags", same(M.fromLastOf(edited), [true, true]));
+      const { rec, text } = sendable({ ...edited, mode: "pilot", ...M.tossIndex({ wonBy: "away", decision: "bowl" }) }, "pilot-00000000-0000-4000-8000-000000000013");
+      ok("...so neither side's names go, the edited one included", P.namesBody(rec).rows.length === 0 && noName(text) && !text.includes("Zulu New"), text.slice(0, 300));
+    }
+    // One side chosen, the other not: only the chosen side's names may go.
+    {
+      const half = { ...M.addLastNames(early, lastPractice), fromLast: [false, true] };
+      const { rec } = sendable({ ...half, mode: "pilot", ...M.tossIndex({ wonBy: "home", decision: "bat" }) }, "pilot-00000000-0000-4000-8000-000000000014");
+      const rows = P.namesBody(rec).rows.map((r) => r.name);
+      ok("one side flagged, the other chosen: only the chosen side's names are offered", rec.pilot.namesMayGo && rows.includes("Qa Canarytest") && !rows.some((n) => AWAY.includes(n)), rows.join(","));
+    }
+    ok("\"Add last time's names\" clears both flags", same(M.fromLastOf(M.addLastNames(early, lastPractice)), [false, false]));
+    ok("tapped while live: by position, nothing flagged", same(M.fromLastOf(M.fillSameAsLast(fresh, lastPractice, { live: true })), [false, false]) && M.fillSameAsLast(fresh, lastPractice, { live: true }).mode === "pilot");
+    ok("a draft kept with the old single flag reads it for both sides", same(M.fromLastOf({ fromLast: true }), [true, true]) && same(M.fromLastOf({}), [false, false]));
   }
 
   // A Pilot Match on this phone as last time: its record, then past its names' date.

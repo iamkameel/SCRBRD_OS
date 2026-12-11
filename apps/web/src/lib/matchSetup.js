@@ -17,7 +17,7 @@
  *
  * Pure: no React, no storage, no clock.
  */
-import { lineUp, positionSquad, practiceTeamName } from "./practice.js";
+import { hasTypedNames, lineUp, positionSquad, practiceTeamName } from "./practice.js";
 import { positionWords } from "./pilotWire.js";
 
 /** The four steps, in their order. */
@@ -187,6 +187,79 @@ export function sameAsLast(draft, rec, { pilot = false } = {}) {
 /** The squads with last time's names put back: the Pilot Match's own tap. @param {any} draft @param {any} rec */
 export function withLastNames(draft, rec) {
   return { ...draft, squads: lastSquads(rec) };
+}
+
+// ── A name reaches the server only when a scorer chooses it (2 Dec) ──
+//
+// `fromLast` is kept per side: [home, away], true while that side holds
+// last time's names brought back by "Same as last match" and not chosen by
+// "Add last time's names". An edit to a side does not clear it (the names
+// it came with are still there); only "Add last time's names" does, or the
+// side going back to positions. A draft kept before this had one boolean.
+
+/** Each side's flag, [home, away]. @param {any} draft @returns {[boolean, boolean]} */
+export function fromLastOf(draft) {
+  const f = draft?.fromLast;
+  if (Array.isArray(f)) return [f[0] === true, f[1] === true];
+  return [f === true, f === true];
+}
+
+/**
+ * "Same as last match", tapped: steps 1 and 2 filled (sameAsLast), the
+ * match's mode fixed as it was when tapped, and each side flagged that came
+ * back with names. Fixing the mode closes the window in which the pilot
+ * status is still on its way: a setup drawn as a Practice Match stays one
+ * until the scorer himself chooses Send live.
+ * @param {any} draft @param {any} rec @param {{live?: boolean}} [o]
+ */
+export function fillSameAsLast(draft, rec, { live = false } = {}) {
+  const next = sameAsLast(draft, rec, { pilot: live });
+  if (next === draft) return draft;
+  return {
+    ...next,
+    mode: live ? "pilot" : "practice",
+    fromLast: /** @type {[boolean, boolean]} */ (live ? [false, false] : next.squads.map((/** @type {any[]} */ sq) => hasTypedNames(sq))),
+  };
+}
+
+/** "Add last time's names": the names put back, and chosen. @param {any} draft @param {any} rec */
+export function addLastNames(draft, rec) {
+  return { ...withLastNames(draft, rec), fromLast: [false, false] };
+}
+
+/**
+ * The match is going live: every side whose names came back unchosen goes
+ * back to positions, and its flag with them. Called whenever the setup is
+ * live with a side flagged, however it became live (the scorer's tap, or the
+ * pilot status arriving late).
+ * @param {any} draft
+ */
+export function unchosenToPositions(draft) {
+  const f = fromLastOf(draft);
+  if (!f[0] && !f[1]) return draft;
+  return {
+    ...draft,
+    squads: draft.squads.map((/** @type {any[]} */ sq, /** @type {number} */ k) => (f[k] && hasTypedNames(sq) ? positionSquad(k === 0 ? "home" : "away") : sq)),
+    fromLast: [false, false],
+  };
+}
+
+/**
+ * The send path's own check, belt and braces: the roster as it may reach the
+ * server. A side still flagged keeps no name (its slots become positions),
+ * whatever the screens did. `names` says whether any chosen name is left.
+ * @param {{slots: any[], roster: {slots: Record<string, any>, teams: any}}} p  lib/pilot.js pilotSlots(draft)
+ * @param {any} draft
+ */
+export function chosenNamesOnly(p, draft) {
+  const f = fromLastOf(draft);
+  /** @type {Record<string, any>} */
+  const slots = {};
+  for (const [id, s] of Object.entries(p.roster.slots)) {
+    const refuse = s.name && f[s.side === "away" ? 1 : 0];
+    slots[id] = refuse ? { side: s.side, list_no: s.list_no, name: null, position: true } : s;
+  }
+  return { slots: p.slots, roster: { ...p.roster, slots }, names: Object.values(slots).some((s) => !!s.name) };
 }
 
 /** "Hilton U13B v Kearsney U13B · 20 overs": what "Same as last match" brings back. @param {any} rec */
