@@ -723,14 +723,13 @@ export const RESULT_CONFIRMING_ROLES = Object.freeze(ROLES.filter(roleConfirmsRe
  * scoring_away_pen_may() and scoring_claim() decide it in the database, and
  * db/99 §170 proves the two agree on each refusal named here.
  *
- * @param {{
- *   role: string,                        the role of the assignment the caller acts under
- *   side: "home" | "away",               the school that assignment is at, of the fixture's two
- *   started?: boolean,                   the scheduled start has come
- *   homePenHeld?: boolean,               somebody else holds the pen (a session not idle)
- *   logBegun?: boolean,                  a ball is in the log
- *   awayPen?: "mine" | "other" | null,   the away pen of this match, where one was taken
- * }} a
+ * @param {object} a
+ * @param {string} a.role  the role of the assignment the caller acts under
+ * @param {"home" | "away"} a.side  the school that assignment is at, of the fixture's two
+ * @param {boolean} [a.started]  the scheduled start has come
+ * @param {boolean} [a.homePenHeld]  somebody else holds the pen (a session not idle)
+ * @param {boolean} [a.logBegun]  a ball is in the log
+ * @param {"mine" | "other" | null} [a.awayPen]  the away pen of this match, where one was taken
  * @returns {null | "no_capability" | "umpire_does_not_score" | "not_started" | "home_pen_held" | "log_begun" | "away_pen_taken"}
  *   null: he may hold it (subject to the lease, as built)
  */

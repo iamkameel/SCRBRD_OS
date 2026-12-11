@@ -481,7 +481,7 @@ const fakePool = {
       // The match's frozen playing conditions (SCRBRD-114, db/61): this one has none.
       if (/public_match_conditions/.test(text)) return { rows: [] };
       // SCORER_MISSING D5 (db/195): no live score, the one boolean; this one is being scored.
-      if (/match_no_live_score/.test(text)) return { rows: [{ x: seen.noLive === true }] };
+      if (/match_no_live_score/.test(text)) return { rows: [{ x: false }] };
       // The result (SCRBRD-114 phase 3a, db/69), as structure, and a published competition's table.
       if (/public_match_result/.test(text)) return { rows: served ? [{ outcome: "home_win", margin_kind: "runs", margin: 12, decided_by: "play",
         winner_side: "home", play_outcome: "home_win", play_winner_side: "home", play_margin_kind: "runs", play_margin: 12,

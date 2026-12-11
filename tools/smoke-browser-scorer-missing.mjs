@@ -25,6 +25,8 @@
  *   4  THE AWAY PEN (D1). Nobody holds Hilton's pen at the start: Westville's
  *      scorer is offered "Take the pen", scores the first ball into Hilton's
  *      log, and Hilton's coach and director are told, with no name.
+ *   5  THE FLOORS on the new screens: 390 dark with reduced motion, 1366
+ *      light; 44px taps, 12px type, no sideways scroll.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-scorer-missing.mjs
@@ -54,6 +56,7 @@ const ONE = randomUUID();    // 1: one scorer, start to result
 const LATE = randomUUID();   // 2: a late second scorer
 const NONE = randomUUID();   // 3: no scorer, then a stand-in
 const AWAY = randomUUID();   // 4: the away pen
+const FLOOR = randomUUID();  // 5: the screen floors, on a fixture nobody holds
 const STAMP = Date.now().toString(36);
 const WES_SCORER = `v195.wes.scorer.${STAMP}@example.invalid`;
 const HIL_SCORER2 = `v195.hil.scorer2.${STAMP}@example.invalid`;
@@ -76,8 +79,9 @@ await fixture(ONE, "now() - interval '1 minute'");
 await fixture(LATE, "now() - interval '1 minute'");
 await fixture(NONE, "now() - interval '2 hours'");
 await fixture(AWAY, "now() - interval '1 minute'");
+await fixture(FLOOR, "now() - interval '1 minute'");
 await dbq(`UPDATE match SET overs = 5 WHERE id = $1`, [LATE]);
-for (const m of [ONE, LATE, NONE, AWAY]) {
+for (const m of [ONE, LATE, NONE, AWAY, FLOOR]) {
   await dbq(`INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
     ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), ($1, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2),
     ($1, 'aaaaaaaa-0000-0000-0000-000000000003', 'home', 3),
@@ -134,8 +138,8 @@ const get = async (path, tok) => { const r = await fetch(`${API}${path}`, { head
 const post = async (path, tok, body = {}) => { const r = await fetch(`${API}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tok}` }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
 
 /** One phone, signed in by email (dev login), with its own storage and console trap. */
-async function phone(email, label, viewport = null) {
-  const ctx = await browser.newContext(viewport ? { viewport } : {});
+async function phone(email, label, opts = null) {
+  const ctx = await browser.newContext(opts ?? {});
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -164,6 +168,20 @@ async function phone(email, label, viewport = null) {
   return { ctx, page, errors, click, label, text: () => page.$eval("body", (el) => el.innerText).catch(() => "") };
 }
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+/**
+ * The floors on one element and everything in it: no text under 12px, nothing tapped under 44px, and (for the page)
+ * no sideways scroll. Measured as drawn. @returns {Promise<{small: string[], tiny: string[], wide: boolean, found: boolean}>}
+ */
+const floors = (page, testid) => page.evaluate((id) => {
+  const el = document.querySelector(`[data-testid="${id}"]`);
+  if (!el) return { small: [], tiny: [], wide: false, found: false };
+  const all = [el, ...el.querySelectorAll("*")];
+  const small = all.filter((n) => n.childNodes && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())
+    && parseFloat(getComputedStyle(n).fontSize) < 12).map((n) => `${n.tagName}:${getComputedStyle(n).fontSize}`);
+  const tiny = all.filter((n) => n.matches("button, a, [role=button]")).filter((n) => { const r = n.getBoundingClientRect(); return r.height < 44 || r.width < 44; })
+    .map((n) => `${n.tagName}:${Math.round(n.getBoundingClientRect().width)}x${Math.round(n.getBoundingClientRect().height)}`);
+  return { small, tiny, wide: document.documentElement.scrollWidth > window.innerWidth + 1, found: true };
+}, testid);
 
 /** Clear what the pad asks before it takes a delivery: the bowler, the batters, an over's end, the next innings. */
 async function clearBlockers(who) {
@@ -224,6 +242,8 @@ async function openFixture(who, m, how = "score") {
 async function toss(who) {
   const shown = await until(who.page, async () => (await tid(who.page, "toss-sheet").count()) > 0, 15000);
   const words = ((await tid(who.page, "toss-scorers").first().innerText({ timeout: 1000 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+  const f = await floors(who.page, "toss-scorers");
+  ok(`${who.label}: the Scorers line above the toss keeps the type floor`, !f.found || f.small.length === 0, JSON.stringify(f));
   await tid(who.page, "toss-won-home").click({ timeout: 3000 }).catch(() => {});
   await tid(who.page, "toss-decision-bat").click({ timeout: 3000 }).catch(() => {});
   await tid(who.page, "toss-confirm").click({ timeout: 3000 }).catch(() => {});
@@ -248,6 +268,9 @@ try {
   ok("his line: 'One scorer · no check book'", await waitLine(A, /One scorer · no check book/, 35000), await line(A));
   await balls(A, ["1", "1", "1", "1", "1", "1"]);
   ok("two innings of one over each, every ball in the log", await until(A.page, async () => (await inLog(ONE)) === 12, 25000), String(await inLog(ONE)));
+  // db/171: the pad's end screen puts the pen down once everything is sent; then the coach finishes.
+  ok("the pad puts the pen down at its end screen", await until(A.page, async () => (await dbq(`select state from scoring_session where match_id = $1`, [ONE]))[0]?.state === "idle", 30000),
+     JSON.stringify(await dbq(`select state from scoring_session where match_id = $1`, [ONE])));
   const fin = await post(`/api/matches/${ONE}/finalise`, coach);
   ok("the coach finishes it (D4: the finish only ends scoring)", fin.status === 200 && (fin.body?.state === "finished" || fin.body?.ok === true), JSON.stringify(fin));
   U = await phone(UMPIRE, "umpire");
@@ -351,6 +374,28 @@ try {
   const ump = await token(UMPIRE, "v195-ump-api");
   const umpClaim = await post(`/api/matches/${AWAY}/session/claim`, ump, { device: "v195-ump-api" });
   ok("the umpire may not take the pen", umpClaim.body?.ok !== true && umpClaim.body?.reason === "no_capability", JSON.stringify(umpClaim.body));
+
+  // ── 5 ──────────────────────────────────────────────────────────
+  group("5 · The floors: 390 and 1366, both themes, reduced motion");
+  for (const [label, opts] of [["390, dark, reduced motion", { viewport: { width: 390, height: 844 }, colorScheme: "dark", reducedMotion: "reduce" }],
+                               ["1366, light", { viewport: { width: 1366, height: 900 }, colorScheme: "light" }]]) {
+    const P = await phone(WES_SCORER, `away scorer at ${label}`, opts);
+    await P.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+    await afterReads(P.page, 1500);
+    await tid(P.page, `mc-open-${FLOOR}`).first().click({ timeout: 8000 }).catch(() => {});
+    await afterReads(P.page, 2500);
+    ok(`${label}: Take the pen is offered`, await until(P.page, async () => /Take the pen/.test(await tid(P.page, "mc-enter-scoring").first().innerText({ timeout: 1000 }).catch(() => "")), 15000));
+    const b = await floors(P.page, "mc-enter-scoring"), why = await floors(P.page, "mc-take-pen-why");
+    const h = await tid(P.page, "mc-enter-scoring").first().boundingBox().catch(() => null);
+    ok(`${label}: the button is 44px or more, its words 12px or more`, (h?.height ?? 0) >= 44 && b.small.length === 0, JSON.stringify({ h, b }));
+    ok(`${label}: the reason beside it is 12px or more`, why.found && why.small.length === 0, JSON.stringify(why));
+    ok(`${label}: no sideways scroll`, !b.wide, JSON.stringify(b));
+    const scheme = await P.page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const motion = await P.page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+    ok(`${label}: drawn in the device's theme${opts.reducedMotion ? ", motion reduced" : ""}`, scheme === opts.colorScheme && motion === (opts.reducedMotion === "reduce"));
+    ok(`${label}: no console errors`, P.errors.length === 0, P.errors.slice(0, 3).join(" | "));
+    await P.ctx.close().catch(() => {});
+  }
 
   for (const w of [A, H, W, S, U, F]) if (w) ok(`no console errors on the ${w.label}'s phone`, w.errors.length === 0, w.errors.slice(0, 3).join(" | "));
 } catch (e) {

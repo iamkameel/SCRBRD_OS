@@ -153,3 +153,25 @@ Kameel, 11 Dec 2026, 13:15 SAST, from the board: "Accept all eight as recommende
 - **A3.** Who holds `user.role.assign` with `app_may_grant('scorer')` at a pilot school on a Saturday (the office, the director of sport); the S8 row names that role.
 - **A4.** Where an appointed umpire is on SCRBRD but refused `you_wrote_this_log` and no other umpire is, the director may confirm and acknowledge in one (db/182 says so only for "no umpire on SCRBRD").
 - **A5.** The importer accepts a card with totals and no batting or bowling rows.
+
+---
+
+## 8 · As built (PR #479, 11 Dec 2026)
+
+Built to the decisions above, for the match-day rehearsal of Wed 16 Dec. The answers to §7:
+
+- **A1** yes: the check pad starts from the log (D3). **A2**: the umpire reads the line through `GET /api/matches/:id/scorers` (db/195 `match_scorers()` answers the appointed umpire), not through the duty roster's reads. **A3**: the office or the director of sport (`user.role.assign` with `app_may_grant('scorer')`); the S8 row says "Ask the office to appoint a scorer for this fixture". **A4** and **A5** are unchanged and untested here: confirmed by reading db/182 and the importer only.
+
+**db/195** (`db/195_scorer_missing.sql`). What needed schema, and why:
+
+- D1, the away pen: `match_away_pen` (one row a match, who took the pen; "he keeps it for the match" needs it remembered), `scoring_away_pen_mine/may/take()`, `scoring_pen_can()` and `scoring_away_pen_toss()`; one test patched in each session function (`app_can()` at the host becomes `scoring_pen_can()`), and three permissive policies beside the built ones (the log's insert, the set-aside insert, his own session's read). `match_toss` is the generator's and is not widened: the toss goes through its own definer.
+- D2, the line, is derived as decided, but who keeps the check book is readable by its keeper alone and whether a pen is held by the host's readers alone, so the line is a definer (`match_scorers()`): no tap, no table, never stale. The design said "no migration"; the read needs one function, nothing stored.
+- D5, "No live score", turns on "no pen held", which neither the public nor a family may read: `match_no_live_score()` answers the one boolean.
+
+**The API.** `GET /api/matches/:id/scorers` (the line, the books, whether the caller may take the away pen); the toss route's away-pen door; `books` on the official read; `no_live_score` on the fixture read; `noLiveScore` on the public header; the check book's overs read compares a late book from where it joined (`fromSeq` on each of its events) and says when the check book stopped.
+
+**The screens.** The "Scorers" line above the toss on the pen's pad ("Only you are scoring today · one book. The match can start."), under the duty roster's scoring slot, and in the coach's "The day"; "Scorers' books: one book" (or two) on the umpire's confirm sheet and the director's acknowledgement; the coach's S8 row names the stand-in path and, from the start with no pen held, "No one is scoring on SCRBRD · keep the paper book"; "No live score for this match" on the match card the public page and the family screens draw; "Take the pen" for the away scorer (the one door into the pad, CRI-1.4); the late check pad waits for the over in play to end and joins from the next; the pen's line "One scorer from over 31 · check book stopped".
+
+**Not built here.** D7 is a switch the platform sets in the app (the by-hand importer on for each pilot school before the next fixture; the photo reader off). The director's readiness overview shows the S8 row, not the line itself. Staff other than the two scorers read "two books", not "from over 14".
+
+**Proof.** db/99 §170 (falsified three times); `packages/policy` `penRefusal()` and its separation tests (the umpire, the away scorer while a home pen is held, a parent, a pupil); `apps/web/test/scorers.test.mjs`; `services/api/write/check-book.test.mjs`; `tools/smoke-browser-scorer-missing.mjs`.
