@@ -3900,9 +3900,12 @@ names the captain and the wicketkeeper for the day. Saving is publishing
   names-and-order sheet, db/131) is not changed and does not carry the marks.
 - **The API** (same PR): `POST /api/matches/:id/squad` takes `captain` and
   `keeper` on a player and refuses two captains (`one_captain`), two keepers
-  (`one_keeper`) or a twelfth man named either
-  (`twelfth_man_cannot_captain_or_keep`); the `match_squad` read returns the
-  two columns.
+  (`one_keeper`), a twelfth man named either
+  (`twelfth_man_cannot_captain_or_keep`), or a captain or keeper that is not
+  true or false; the `match_squad` read returns the two columns. Two saves of
+  one side are serialised (a transaction-scoped advisory lock on the match and
+  side, taken before the side is withdrawn), so neither lands half over the
+  other; what is left of a race (409) is said as one.
 
 Its proof is db/99 §170 (a coach of the side names a captain and a keeper and
 re-saves; two captains, two keepers, the twelfth man named captain or keeper,
@@ -3924,7 +3927,7 @@ To paste:
   sheet. The API's start-up check refuses to run ahead of it:
   `services/api/expected-migrations.json` lists 192.
 
-Not pasted yet.
+Not pasted yet. Hash: `sha256 119e7a3d…`.
 <!-- ── end db/192 ── -->
 
 ### 5 · Cloud Run, the first time

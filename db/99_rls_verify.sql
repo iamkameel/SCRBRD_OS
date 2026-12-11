@@ -60436,6 +60436,8 @@ $m130$;
   -- says otherwise. What each label holds:
   --   (coach)     Hilton's 1XI coach saves A (captain), B (keeper), C, and D
   --               as twelfth man, and reads the marks back
+  --   (pupil)     A, by his own account, reads no team-mate's row or mark (at
+  --               most his own; today match_squad_read gives him none)
   --   (one)       a second captain, a second keeper: each refused by its
   --               index, through the route's upsert and through an UPDATE,
   --               and the sheet unchanged
@@ -60486,6 +60488,17 @@ $m130$;
     END LOOP;
     sheet := _v192_reads(FX, 'home');
     PERFORM _assert(sheet = 'A:C-,B:-K,C:--,D:--', format('§170 (coach): Hilton''s coach reads %s', sheet));
+    -- (pupil) A himself, by his own account: never a team-mate's row or mark.
+    -- match_squad_read reaches no row for a pupil's own account today, his
+    -- own included (his sheet reaches him through fixture_sheet(), names and
+    -- order, with no mark), and db/192 changes no policy: so the most he may
+    -- read is his own row, and what he does read is none.
+    PERFORM _as((z->>'pupil')::uuid);
+    PERFORM _assert((SELECT bool_and(s.player_id = A) IS NOT FALSE FROM match_squad s WHERE s.match_id = FX),
+      '§170 (pupil): A reads a team-mate''s row of the sheet');
+    PERFORM _assert(_v192_reads(FX, 'home') IN ('', 'A:C-'), format('§170 (pupil): A reads %s of the home sheet, more than his own row', _v192_reads(FX, 'home')));
+    PERFORM _assert(_v192_reads(FX, 'away') = '', format('§170 (pupil): A reads %s of the away sheet', _v192_reads(FX, 'away')));
+    PERFORM _as((z->>'hilcoach')::uuid);
 
     -- (one)
     got := _v192_put(FX, E, 'home', 4, false, true, false);

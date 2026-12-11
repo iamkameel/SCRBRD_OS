@@ -5,7 +5,7 @@
 // Invented names only.
 import {
   AWAY_AVAILABILITY_WORDS, FIND_LIMIT, RESERVE_GROUPS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, boyNamed, candidates, checkDraft, draftFrom, drop,
-  emptyDraft, findOthers, move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth,
+  emptyDraft, findOthers, move, RACE_WORDS, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth,
 } from "../src/lib/pickSide.js";
 
 let pass = 0, fail = 0;
@@ -146,13 +146,15 @@ const rw = refusalWords({ status: 400, code: "not_eligible", detail: age }, boys
 ok("the trigger's words are kept whole, beside the boy, and say nothing was saved", rw.boyId === "p3" && rw.words === `${age}. Nothing was saved.`, rw);
 ok("a sentence that starts lower case is capitalised", refusalWords({ status: 400, code: "not_eligible", detail: "cannot select B Khumalo: not registered" }, boys).words.startsWith("Cannot select B Khumalo"));
 for (const code of ["side_must_be_home_or_away", "players_required", "duplicate_player", "batting_no_must_be_1_to_11", "duplicate_batting_no", "twelfth_man_has_no_batting_no", "not_permitted",
-  "one_captain", "one_keeper", "twelfth_man_cannot_captain_or_keep"]) {
+  "one_captain", "one_keeper", "twelfth_man_cannot_captain_or_keep", "captain_must_be_true_or_false", "keeper_must_be_true_or_false"]) {
   const w = refusalWords({ status: code === "not_permitted" ? 403 : 400, code }, boys);
   ok(`${code} is a sentence, not the code`, w.words === REFUSAL_WORDS[code] && !w.words.includes("_") && /\.$/.test(w.words) && w.boyId === null, w);
 }
-ok("the race between two coaches (409) is the duplicate-number sentence", refusalWords({ status: 409, code: "duplicate_batting_no" }, boys).words === REFUSAL_WORDS.duplicate_batting_no);
-ok("the race over the captain or the keeper (409) is said in words", refusalWords({ status: 409, code: "one_captain" }, boys).words === "A side has one captain. Nothing was saved."
-  && refusalWords({ status: 409, code: "one_keeper" }, boys).words === "A side has one wicketkeeper. Nothing was saved.");
+for (const code of ["duplicate_batting_no", "one_captain", "one_keeper"]) {
+  ok(`a race (409 ${code}) is said as a race, not as a fault in his sheet`, refusalWords({ status: 409, code }, boys).words === RACE_WORDS
+    && RACE_WORDS === "Someone else saved this side at the same moment. Nothing of yours was saved; open it again to see what stands.");
+}
+ok("two captains in one sheet (400) is the one-captain sentence", refusalWords({ status: 400, code: "one_captain" }, boys).words === "A side has one captain. Nothing was saved.");
 ok("an unnamed code says what the server said", /The server said teapot/.test(refusalWords({ status: 418, code: "teapot" }, boys).words));
 ok("no answer is not 'nothing was saved'", !/Nothing was saved/.test(refusalWords(null, boys).words) && /may not have been saved/.test(refusalWords(null, boys).words));
 

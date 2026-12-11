@@ -1296,6 +1296,77 @@ export function correctionRoutes({ pool, secret }) {
 }
 
 /**
+ * The squad route's refusals that need no database, in its codes, in the
+ * order it asks them; null when the body is a sheet it may try to write.
+ * Pure, so it is proved under plain node (squad-route.test.mjs).
+ * @param {unknown} side @param {unknown} players @returns {string | null}
+ */
+export function checkSquadBody(side, players) {
+  if (side !== "home" && side !== "away") return "side_must_be_home_or_away";
+  if (!Array.isArray(players) || !players.length) return "players_required";
+  const ids = players.map((/** @type {any} */ p) => p?.playerId);
+  if (ids.some((id) => !id)) return "player_id_required";
+  if (new Set(ids).size !== ids.length) return "duplicate_player";
+  // captain and keeper are true or false, or absent: anything else is a
+  // client that means something this route cannot read, never "false".
+  for (const k of ["captain", "keeper"]) {
+    if (players.some((/** @type {any} */ p) => p?.[k] !== undefined && typeof p?.[k] !== "boolean")) return `${k}_must_be_true_or_false`;
+  }
+
+  // The batting order. Checked here as well as in the database because
+  // the constraint violation names a column and an index; a coach needs
+  // to be told which position is doubled up, before anything is written.
+  const orders = [];
+  for (const p of players) {
+    if (p?.battingNo == null) continue;    // a reserve, or not placed yet
+    const n = Number(p.battingNo);
+    if (!Number.isInteger(n) || n < 1 || n > 11) return "batting_no_must_be_1_to_11";
+    orders.push(n);
+  }
+  if (new Set(orders).size !== orders.length) return "duplicate_batting_no";
+  // A twelfth man does not bat. Naming one at number six is a mis-tick
+  // rather than a plan, and it is cheaper to refuse than to explain later
+  // why the scorecard has twelve names in the order.
+  if (players.some((p) => p?.twelfth === true && p?.battingNo != null)) {
+    return "twelfth_man_has_no_batting_no";
+  }
+  // The captain and the keeper for the day (db/192): each a boy on this
+  // sheet, one of each at most, and never the twelfth man, who does not
+  // play. The database holds the same rule (two CHECKs and two partial
+  // unique indexes); said here first so a coach is told in words.
+  if (players.filter((p) => p?.captain === true).length > 1) return "one_captain";
+  if (players.filter((p) => p?.keeper === true).length > 1) return "one_keeper";
+  if (players.some((p) => p?.twelfth === true && (p?.captain === true || p?.keeper === true))) {
+    return "twelfth_man_cannot_captain_or_keep";
+  }
+  return null;
+}
+
+/**
+ * A database refusal from the squad route, as the route answers it. Pure, so
+ * the mapping is proved under plain node (squad-route.test.mjs).
+ * @param {any} e @returns {{status: number, body: Record<string, unknown>}}
+ */
+export function squadRefusal(e) {
+  // db/192's two CHECKs: the twelfth man named captain or keeper. The check
+  // before the write says it first; this is a caller past it.
+  if (e?.code === "23514" && /^match_squad_(captain|keeper)_plays$/.test(e.constraint ?? "")) {
+    return { status: 400, body: { error: "twelfth_man_cannot_captain_or_keep" } };
+  }
+  // 23514 is one of the two triggers. Its message names the player and
+  // says why, which is the only useful thing to put in front of a coach.
+  if (e?.code === "23514") return { status: 400, body: { error: "not_eligible", detail: e.message } };
+  // 23505: a unique index. The checks before the write catch a doubled number,
+  // captain or keeper within one request; the advisory lock serialises two
+  // saves of one side; this is what is left of a race, said as one (409).
+  if (e?.code === "23505" && e.constraint === "match_squad_one_captain") return { status: 409, body: { error: "one_captain" } };
+  if (e?.code === "23505" && e.constraint === "match_squad_one_keeper") return { status: 409, body: { error: "one_keeper" } };
+  if (e?.code === "23505") return { status: 409, body: { error: "duplicate_batting_no" } };
+  const status = e?.code === "42501" ? 403 : (e?.status || 500);
+  return { status, body: { error: e?.code === "42501" ? "not_permitted" : (e?.message || "error") } };
+}
+
+/**
  * Naming the side, which is where the safeguarding checks actually live.
  *
  * `match_squad` carries two BEFORE triggers — age eligibility and registration
@@ -1325,38 +1396,9 @@ export function squadRoutes({ pool, secret }) {
       try {
         const side = req.body?.side;
         const players = req.body?.players;
-        if (side !== "home" && side !== "away") throw err("side_must_be_home_or_away");
-        if (!Array.isArray(players) || !players.length) throw err("players_required");
-        const ids = players.map((p) => p?.playerId);
-        if (ids.some((id) => !id)) throw err("player_id_required");
-        if (new Set(ids).size !== ids.length) throw err("duplicate_player");
-
-        // The batting order. Checked here as well as in the database because
-        // the constraint violation names a column and an index; a coach needs
-        // to be told which position is doubled up, before anything is written.
-        const orders = [];
-        for (const p of players) {
-          if (p?.battingNo == null) continue;          // a reserve, or not placed yet
-          const n = Number(p.battingNo);
-          if (!Number.isInteger(n) || n < 1 || n > 11) throw err("batting_no_must_be_1_to_11");
-          orders.push(n);
-        }
-        if (new Set(orders).size !== orders.length) throw err("duplicate_batting_no");
-        // A twelfth man does not bat. Naming one at number six is a mis-tick
-        // rather than a plan, and it is cheaper to refuse than to explain later
-        // why the scorecard has twelve names in the order.
-        if (players.some((p) => p?.twelfth === true && p?.battingNo != null)) {
-          throw err("twelfth_man_has_no_batting_no");
-        }
-        // The captain and the keeper for the day (db/192): each a boy on this
-        // sheet, one of each at most, and never the twelfth man, who does not
-        // play. The database holds the same rule (two CHECKs and two partial
-        // unique indexes); said here first so a coach is told in words.
-        if (players.filter((p) => p?.captain === true).length > 1) throw err("one_captain");
-        if (players.filter((p) => p?.keeper === true).length > 1) throw err("one_keeper");
-        if (players.some((p) => p?.twelfth === true && (p?.captain === true || p?.keeper === true))) {
-          throw err("twelfth_man_cannot_captain_or_keep");
-        }
+        const refused = checkSquadBody(side, players);
+        if (refused) throw err(refused);
+        const ids = players.map((/** @type {any} */ p) => p.playerId);
 
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
           // The caller's right to name this side, asked first and for every
@@ -1398,6 +1440,13 @@ export function squadRoutes({ pool, secret }) {
           }
           if (gate?.ok !== true) throw err("not_permitted", 403);
 
+          // One save of one side at a time. Two coaches saving the same side at
+          // once each withdrew the side and wrote their own, and the two sheets
+          // could interleave (one's captain left on the other's side). The lock
+          // is this match and side's, held to the end of the transaction, so
+          // the second save waits and then replaces the first whole.
+          await client.query(`select pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))`, [req.params.id, side]);
+
           // Withdraw the side as it stands. UPDATE rather than DELETE, and the
           // triggers let a withdrawal through unconditionally — a player who
           // became ineligible AFTER selection has to be removable, or the check
@@ -1433,23 +1482,8 @@ export function squadRoutes({ pool, secret }) {
         });
         res.json(out);
       } catch (/** @type {any} */ e) {
-        // db/192's two CHECKs: the twelfth man named captain or keeper. The
-        // check above says it first; this is the race, or a caller past it.
-        if (e.code === "23514" && /^match_squad_(captain|keeper)_plays$/.test(e.constraint ?? "")) {
-          return res.status(400).json({ error: "twelfth_man_cannot_captain_or_keep" });
-        }
-        // 23514 is one of the two triggers. Its message names the player and
-        // says why, which is the only useful thing to put in front of a coach.
-        if (e.code === "23514") return res.status(400).json({ error: "not_eligible", detail: e.message });
-        // 23505 on the batting-order index: two boys at the same position. The
-        // check above catches this for a single request; this catches the race
-        // between two coaches naming the same side at once.
-        // db/192's one-a-side indexes answer the same race for the captain and the keeper.
-        if (e.code === "23505" && e.constraint === "match_squad_one_captain") return res.status(409).json({ error: "one_captain" });
-        if (e.code === "23505" && e.constraint === "match_squad_one_keeper") return res.status(409).json({ error: "one_keeper" });
-        if (e.code === "23505") return res.status(409).json({ error: "duplicate_batting_no" });
-        const status = e.code === "42501" ? 403 : (e.status || 500);
-        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+        const r = squadRefusal(e);
+        res.status(r.status).json(r.body);
       }
     },
   };

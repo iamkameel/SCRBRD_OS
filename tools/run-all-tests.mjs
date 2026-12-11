@@ -590,6 +590,9 @@ const SUITES = [
   // stripped without a decoder, and the private store's two backends.
   ["page-image", "services/api/io/page-image.test.mjs"],
   ["write",    "services/api/write/write.test.mjs"],
+  // The squad route's checks before the database and its answers to a
+  // database refusal (checkSquadBody, squadRefusal), db/192's among them.
+  ["squad-route", "services/api/write/squad-route.test.mjs"],
   // The planner's drafts through the fixture route's own validation (SCRBRD-123).
   ["planner-drafts", "services/api/write/planner-drafts.test.mjs"],
   // SCRBRD-060: a knockout's bracket from the published draw, its fixtures and results.

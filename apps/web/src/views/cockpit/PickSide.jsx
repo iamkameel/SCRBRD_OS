@@ -80,6 +80,8 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState(/** @type {string | null} */ (null));
+  // A control to focus once the list is drawn again: an Up that reached the top hands focus to Down.
+  const [focusTo, setFocusTo] = useState(/** @type {string | null} */ (null));
   // A drag in progress: whose row, and the place in the order it would land at.
   const [drag, setDrag] = useState(/** @type {{id: string, to: number} | null} */ (null));
   const q = useMemo(() => ({ matchId: match.id }), [match.id]);
@@ -115,6 +117,12 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   }, [loadAgain, wantsLoad, teamCode]);
 
   useEffect(() => {
+    if (!focusTo) return;
+    /** @type {HTMLElement | null | undefined} */ (panel.current?.querySelector(`[data-testid="${focusTo}"]`))?.focus();
+    setFocusTo(null);
+  }, [focusTo]);
+
+  useEffect(() => {
     if (!focusId) return;
     /** @type {HTMLElement | null | undefined} */ (panel.current?.querySelector(`[data-testid="pick-xi-${focusId}"]`))?.focus();
     setFocusId(null);
@@ -125,7 +133,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     const onKey = (/** @type {KeyboardEvent} */ e) => {
       if (e.key === "Escape") { e.stopPropagation(); onClose(); return; }
       if (e.key !== "Tab" || !panel.current) return;
-      const f = [...panel.current.querySelectorAll("button:not([disabled]), select, input")];
+      const f = [...panel.current.querySelectorAll("button:not([disabled]), select:not([disabled]), input:not([disabled])")];
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
       if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); /** @type {HTMLElement} */ (last).focus(); }
@@ -160,34 +168,67 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     setFinding(false); setQuery(""); setFocusId(id);
   };
 
-  /** The place in the order the pointer is over: how many of the other rows' middles are above it. */
-  const placeAt = (/** @type {string} */ id, /** @type {number} */ y) => {
-    let n = 0;
-    for (const other of draft.xi) {
-      if (other === id) continue;
-      const r = rows.current.get(other)?.getBoundingClientRect();
-      if (r && r.top + r.height / 2 < y) n++;
-    }
-    return n;
-  };
-  const dragProps = (/** @type {string} */ id) => ({
-    onPointerDown: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      setDrag({ id, to: draft.xi.indexOf(id) });
-    },
-    onPointerMove: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
-      if (drag?.id !== id) return;
+  // The drag. Its moves, its release and its cancel are heard on the window
+  // while it lasts, not on the handle: the row is moved in the list as the
+  // pointer passes, and a moved element loses its pointer capture, so a handle
+  // that listened for itself heard nothing after the first place. The order
+  // and the place it would land at are read from refs, so a listener added
+  // once sees each move. Escape puts the row back where it was.
+  const xiNow = useRef(draft.xi);
+  xiNow.current = draft.xi;
+  const dragNow = useRef(/** @type {{id: string, to: number} | null} */ (null));
+  const draggingId = drag?.id ?? null;
+  useEffect(() => {
+    if (!draggingId) return undefined;
+    const id = draggingId;
+    const finish = (/** @type {boolean} */ keep) => {
+      const d = dragNow.current;
+      dragNow.current = null;
+      setDrag(null);
+      if (keep && d) { setSaid(null); setDraft((x) => move(x, d.id, d.to)); }
+    };
+    const onMove = (/** @type {PointerEvent} */ e) => {
       // Near the list's top or foot the list scrolls a step, so a boy can be carried past the fold.
       const box = body.current?.getBoundingClientRect();
       if (box && e.clientY < box.top + 56) body.current?.scrollBy(0, -24);
       else if (box && e.clientY > box.bottom - 56) body.current?.scrollBy(0, 24);
-      const to = placeAt(id, e.clientY);
-      if (to !== drag.to) setDrag({ id, to });
+      let to = 0;
+      for (const other of xiNow.current) {
+        if (other === id) continue;
+        const r = rows.current.get(other)?.getBoundingClientRect();
+        if (r && r.top + r.height / 2 < e.clientY) to++;
+      }
+      if (dragNow.current && to !== dragNow.current.to) { dragNow.current = { id, to }; setDrag({ id, to }); }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    // Captured, and stopped, so the dialog's own Escape (close) does not also run.
+    const onKey = (/** @type {KeyboardEvent} */ e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [draggingId]);
+  const dragProps = (/** @type {string} */ id) => ({
+    onPointerDown: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
+      if (e.button !== 0 || dragNow.current) return;
+      e.preventDefault();
+      // Captured so a pointer that leaves the window is still heard; the window's listeners carry the drag.
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the window still hears it */ }
+      dragNow.current = { id, to: draft.xi.indexOf(id) };
+      setDrag(dragNow.current);
     },
-    onPointerUp: () => { if (drag?.id === id) { const to = drag.to; setDrag(null); edit((d) => move(d, id, to)); } },
-    onPointerCancel: () => setDrag(null),
+    // Moving the row in the list takes the capture away; take it back while the pointer is still down.
+    onLostPointerCapture: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
+      if (dragNow.current?.id !== id || !e.currentTarget.isConnected) return;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* released: the window heard pointerup */ }
+    },
   });
 
   async function save() {
@@ -297,9 +338,9 @@ export function PickSide({ match, gate, onClose, onSaved }) {
                         </div>
                         <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
                           <button type="button" data-testid={`pick-up-${id}`} className="os-state" aria-label={`Move ${b.name} up`} disabled={at <= 0 || !!drag}
-                            onClick={() => edit((d) => moveBy(d, id, -1))} style={btn()}>Up</button>
+                            onClick={() => { edit((d) => moveBy(d, id, -1)); if (at === 1) setFocusTo(`pick-down-${id}`); }} style={btn()}>Up</button>
                           <button type="button" data-testid={`pick-down-${id}`} className="os-state" aria-label={`Move ${b.name} down`} disabled={at >= draft.xi.length - 1 || !!drag}
-                            onClick={() => edit((d) => moveBy(d, id, 1))} style={btn()}>Down</button>
+                            onClick={() => { edit((d) => moveBy(d, id, 1)); if (at === draft.xi.length - 2) setFocusTo(`pick-up-${id}`); }} style={btn()}>Down</button>
                           <button type="button" data-testid={`pick-xi-${id}`} className="os-state" aria-pressed={true} aria-label={`${b.name} is in the XI: take him out`}
                             onClick={() => edit((d) => drop(d, id))} style={btn()}>Take out</button>
                         </div>

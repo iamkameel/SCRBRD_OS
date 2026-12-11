@@ -224,6 +224,10 @@ try {
   ok("...and the team sheet read returns them",
      back.find((r) => r.player_id === XI.whitfield)?.captain === true && back.find((r) => r.player_id === XI.bekker)?.keeper === true
      && back.filter((r) => r.captain).length === 1 && back.filter((r) => r.keeper).length === 1, JSON.stringify(back));
+  ok("captain or keeper sent as anything but true or false is refused, not read as false",
+     (await pick(open.id, coach1, "home", [{ ...sheet[0], captain: "yes" }, sheet[1], sheet[2], sheet[3]])).body?.error === "captain_must_be_true_or_false"
+     && (await pick(open.id, coach1, "home", [sheet[0], { ...sheet[1], keeper: 1 }, sheet[2], sheet[3]])).body?.error === "keeper_must_be_true_or_false"
+     && (await marks(open.id)) === want);
   const both = await pick(open.id, coach1, "home", [{ playerId: XI.whitfield, battingNo: 1, captain: true, keeper: true }, ...sheet.slice(1).map(({ keeper, ...x }) => x)]);
   ok("one boy may captain and keep", both.status === 200 && (await marks(open.id)) === "Whitfield:1:C:K,Bekker:2,Naidoo:3,Pillay:-:12th", await marks(open.id));
   const keep = await pick(open.id, coach1, "home", sheet);
@@ -256,6 +260,22 @@ try {
   } finally {
     await bypass.end().catch(() => {});
   }
+
+  // Two saves of the same side at once (two coaches, or one coach's double tap):
+  // each must land whole, one after the other, never a mix of the two sheets.
+  const sheetA = [{ playerId: XI.whitfield, battingNo: 1, captain: true }, { playerId: XI.bekker, battingNo: 2, keeper: true }, { playerId: XI.naidoo, battingNo: 3 }];
+  const sheetB = [{ playerId: XI.naidoo, battingNo: 1, captain: true, keeper: true }, { playerId: XI.pillay, battingNo: 2 }];
+  const wantA = "Whitfield:1:C,Bekker:2:K,Naidoo:3", wantB = "Naidoo:1:C:K,Pillay:2";
+  const races = [];
+  for (let i = 0; i < 6; i++) {
+    const [ra, rb] = await Promise.all([pick(open.id, coach1, "home", i % 2 ? sheetB : sheetA), pick(open.id, coach1, "home", i % 2 ? sheetA : sheetB)]);
+    const got = await marks(open.id);
+    races.push(`${ra.status}/${rb.status} ${got}`);
+  }
+  ok("two saves of one side at once: both are answered 200 and the side stands as one of them whole, never a mix",
+     races.every((r) => r.startsWith("200/200 ") && [wantA, wantB].includes(r.slice(8))), races.join(" | "));
+  await pick(open.id, coach1, "home", sheet);
+  ok("...and a save after them stands as saved", (await marks(open.id)) === want, await marks(open.id));
 
   for (const [who, tok] of [["Westville's coach", wesCoach], ["a parent", mum], ["the pupil himself", pupil]]) {
     const r = await pick(open.id, tok, "home", [{ playerId: XI.pillay, battingNo: 1, captain: true, keeper: true }]);

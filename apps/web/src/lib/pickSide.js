@@ -276,8 +276,18 @@ export const REFUSAL_WORDS = Object.freeze({
   one_captain: "A side has one captain. Nothing was saved.",
   one_keeper: "A side has one wicketkeeper. Nothing was saved.",
   twelfth_man_cannot_captain_or_keep: "The twelfth man does not play, so he cannot captain or keep. Nothing was saved.",
+  captain_must_be_true_or_false: "The server could not read who captains. Close this, open it again, and nothing has been saved.",
+  keeper_must_be_true_or_false: "The server could not read who keeps wicket. Close this, open it again, and nothing has been saved.",
   not_permitted: "You are not allowed to name this side. Nothing was saved.",
 });
+
+/**
+ * A 409 is a race, whatever index it names: another save of this side landed
+ * at the same moment (the route serialises saves of one side, so this is what
+ * is left of it). Said as what happened, never as "a side has one captain",
+ * which would tell the coach his own sheet was wrong.
+ */
+export const RACE_WORDS = "Someone else saved this side at the same moment. Nothing of yours was saved; open it again to see what stands.";
 
 /** Capitalised, and ended with a full stop if the database's sentence has none. @param {string} s */
 const sentence = (s) => { const t = s.trim(); return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? "" : "."}` : t; };
@@ -315,6 +325,7 @@ export function refusalWords(e, boys) {
     const words = sentence(String(e?.detail ?? "")) || "The database would not accept this side.";
     return { words: `${words} Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
   }
+  if (e?.status === 409) return { words: RACE_WORDS, boyId: null };
   if (code && /** @type {Record<string, string>} */ (REFUSAL_WORDS)[code]) return { words: /** @type {Record<string, string>} */ (REFUSAL_WORDS)[code], boyId: null };
   if (e?.status) return { words: `The side was not saved. The server said ${code || `HTTP ${e.status}`}.`, boyId: null };
   return { words: "Could not reach the server, so the side may not have been saved. Close this and look at the Coach tab to see what stands.", boyId: null };

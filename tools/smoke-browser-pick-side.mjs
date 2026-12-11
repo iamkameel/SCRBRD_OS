@@ -178,14 +178,16 @@ const side = async (match) => (await q(
 /** The batting order as drawn: each XI row's id and number. */
 const drawn = (page) => page.$$eval('[data-testid="pick-order"] li[data-picked="xi"]', (els) => els.map((e) => `${e.getAttribute("data-testid").replace("pick-", "")}@${e.getAttribute("data-no")}`));
 /** Drags one row of the order by its handle to the vertical middle of another's, with the mouse. */
-async function dragTo(page, id, ontoId) {
+async function dragTo(page, id, ontoId, { at = 4, escape = false } = {}) {
   await tid(page, `pick-${ontoId}`).scrollIntoViewIfNeeded().catch(() => {});
   const h = await tid(page, `pick-drag-${id}`).boundingBox();
   const t = await tid(page, `pick-${ontoId}`).boundingBox();
   if (!h || !t) return false;
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
   await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2 + ((t.y + 4) - (h.y + h.height / 2)) * i / 8);
+  const y = at < 1 ? t.y + t.height * at : t.y + at;
+  for (let i = 1; i <= 8; i++) await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2 + (y - (h.y + h.height / 2)) * i / 8);
+  if (escape) await page.keyboard.press("Escape");
   await page.mouse.up();
   await page.waitForTimeout(200);
   return true;
@@ -280,6 +282,20 @@ try {
   ok("dragged by his handle, number 2 bats at 1 and number 1 at 2", afterDrag[0] === `${boy["02"]}@1` && afterDrag[1] === `${boy["01"]}@2` && afterDrag[10] === `${boy["11"]}@11`, afterDrag.join(" "));
   await dragTo(c.page, boy["01"], boy["02"]);
   ok("...and dragged back", (await drawn(c.page))[0] === `${boy["01"]}@1` && (await drawn(c.page))[1] === `${boy["02"]}@2`, (await drawn(c.page)).join(" "));
+  // A long drag: the row is moved in the list several times on the way, which
+  // takes its handle's pointer capture away; the drag must carry on regardless.
+  await dragTo(c.page, boy["01"], boy["05"], { at: 0.75 });
+  const long = await drawn(c.page);
+  ok("dragged four places, number 1 lands at 5 and the four close up above him", long.slice(0, 6).join(" ") === [boy["02"], boy["03"], boy["04"], boy["05"], boy["01"], boy["06"]].map((x, i) => `${x}@${i + 1}`).join(" "), long.join(" "));
+  ok("...and the drag is over: Save, Up and Down can be used", !(await tid(c.page, "pick-side-save").isDisabled()) && !(await tid(c.page, `pick-up-${boy["01"]}`).isDisabled())
+    && !(await tid(c.page, `pick-down-${boy["01"]}`).isDisabled()) && await c.page.locator('[data-testid^="pick-up-"]:disabled').count() === 1);
+  await dragTo(c.page, boy["01"], boy["02"], { escape: true });
+  ok("Escape during a drag puts the row back, and the dialog stays open", JSON.stringify(await drawn(c.page)) === JSON.stringify(long) && await tid(c.page, "pick-side").count() === 1
+    && !(await tid(c.page, "pick-side-save").isDisabled()), (await drawn(c.page)).join(" "));
+  for (let i = 0; i < 4; i++) await tid(c.page, `pick-up-${boy["01"]}`).click();
+  ok("tapped Up to the top, he is number 1 again, and focus moves to his Down (his Up is spent)", (await drawn(c.page))[0] === `${boy["01"]}@1`
+    && await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `pick-down-${boy["01"]}`, await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")));
+  ok("...and the order is the one he started with", (await drawn(c.page)).map((x) => x.split("@")[0]).join() === Array.from({ length: 11 }, (_, i) => boy[num(i + 1)]).join());
   for (let i = 0; i < 10; i++) await tid(c.page, `pick-up-${boy["11"]}`).click({ timeout: 3000 }).catch(() => {});
   ok("Up is disabled at the top, Down at the foot", await tid(c.page, `pick-up-${boy["11"]}`).isDisabled() && await tid(c.page, `pick-down-${boy["10"]}`).isDisabled());
   for (let i = 0; i < 9; i++) await tid(c.page, `pick-down-${boy["01"]}`).click();
