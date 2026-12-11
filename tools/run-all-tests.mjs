@@ -281,6 +281,10 @@ const SUITES = [
   // events of the same shape as one with typed names, and no position or
   // name leaves the phone in a Pilot Match's.
   ["positions", "apps/web/test/positions.test.mjs"],
+  // One way to set up a match (redesign slice 21): the steps' words, the toss
+  // never filled in, the same opening events for the same answers on every
+  // path, and "Same as last match" bringing no name to a Pilot Match unasked.
+  ["match-setup", "apps/web/test/match-setup.test.mjs"],
   // A panel that throws is a quiet card in its place, logs its name and the
   // message once, and resets on "Try again" (ui/ErrorBoundary.jsx); same transform.
   ["error-boundary", "apps/web/test/error-boundary.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

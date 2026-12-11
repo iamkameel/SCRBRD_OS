@@ -58,6 +58,8 @@ import { CheckBookSync, checkLine, differences, triggerBetween } from "../lib/ch
 import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
 import { CheckBookLine, ConferCard } from "./checkBook.jsx";
 import { TossSheet } from "./toss.jsx";
+import { fixtureMatchWords, fixtureSidesWords, stepLine } from "../lib/matchSetup.js";
+import { humanWhen } from "../lib/format.js";
 import { areaWords } from "./field.js";
 import { deliveryOf } from "./delivery.js";
 import { fmtOv, isOut } from "./format.js";
@@ -601,6 +603,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const homeSquadRef = useRef(null);
   // The away side's, only where its coach named one the scorer may read.
   const awaySquadRef = useRef(null);
+  // How many of each side the server gave the pad, for the set-up's second
+  // step, read and not asked (redesign slice 21): drawn, so state, not a ref.
+  const [sideCounts, setSideCounts] = useState(null);
   const tossRef = useRef(null);
   // Where each end's squad came from (scorer/side.js), for the one line the
   // openers' and opening bowler's sheets say it in, and for whether a name
@@ -1082,6 +1087,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           askedRef.current = askedOf(row, askedRef.current);
           homeSquadRef.current = sides?.home.squad ?? null;
           awaySquadRef.current = sides?.away.squad ?? null;
+          setSideCounts({ home: sides?.home.squad?.length ?? null, away: sides?.away.squad?.length ?? null });
           if (sides) setSideSource(sideSourceOf(sides));
           tossRef.current = toss;
           const openId = newEventId(deviceIdRef.current, id ?? "local");
@@ -1509,6 +1515,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // undo will not walk past (undo.mjs FOUNDATION), so a declaration made
   // between the striker and the non-striker would pin the striker in place.
   const canDeclare=!!inn?.battingTeam&&(inn?.ballLog?.length??0)===0&&(inn?.batsmen?.length??0)===0;
+  // A school fixture's set-up (redesign slice 21, question 1): how much to
+  // record leaves it. Runs first at one tap, and Pro mode is the fixture's
+  // own switch, set by its coach (db/170), so the openers' sheet of its first
+  // innings declares nothing. Its openers are the set-up's fourth step.
+  const fixtureSetup=fixtureLive&&curIn===0&&!!inn&&!isSuperOver(inn)&&(inn.ballLog?.length??0)===0;
+  const offerDeclare=canDeclare&&!fixtureSetup;
   const declareCapture=(captureProfile)=>{
     if(!canDeclare||captureProfile===inn.declaredProfile)return;
     emit(inningsStart({
@@ -1550,7 +1562,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   };
   const PROFILE_WORD={full:"Full",standard:"Standard",quick:"Basic Scoring"};
   const declaredWords=inn?.declaredProfile?`This innings is declared ${PROFILE_WORD[inn.declaredProfile]}`:"This innings has no declaration";
-  const basicHint=canDeclare
+  const basicHint=offerDeclare
     ?`One tap a ball: runs, extras and wickets. Off, the pad asks the shot and where it went first. ${declaredWords}; the openers sheet declares it.`
     :`One tap a ball: runs, extras and wickets. Off, the pad asks the shot and where it went first. ${declaredWords}; switching changes only how the pad asks.`;
 
@@ -2502,6 +2514,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // first innings is being set up — the openers and the opening bowler — and
   // only for an end the server gave the pad; an end typed as it comes in has
   // nothing to say. `end` is the batting or the bowling side of this innings.
+  // A fixture's openers and opening bowler are the set-up's fourth step: the
+  // toss sheet was its third, and its first two were read there (slice 21).
+  const setupStepFour=<p data-testid="setup-step-line" style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,lineHeight:1.4,color:T.content.secondary,margin:"0 0 12px"}}>{stepLine(3)}</p>;
   const sideLine=(end)=>{
     if(!sideSource||curIn!==0||!inn||isSuperOver(inn)||(inn.ballLog?.length??0)>0)return null;
     const home=fixtureEnd(end)==="home";
@@ -2555,6 +2570,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(modal==="toss")return (
       <TossSheet
         home={nameSide(match?.team1)} away={nameSide(match?.team2)}
+        // A fixture's first two steps are known, and read, not asked (slice 21).
+        known={fixtureLive?{
+          match:fixtureMatchWords({home:nameSide(match?.team1),away:nameSide(match?.team2),format:match?.format??null,overs:match?.overs??null,
+            when:match?.startsAt?humanWhen(match.startsAt,match?.time??null):null}),
+          sides:fixtureSidesWords({home:nameSide(match?.team1),away:nameSide(match?.team2),homeCount:sideCounts?.home??null,awayCount:sideCounts?.away??null}),
+        }:null}
         onConfirm={answerToss}
         onClose={()=>setModal(null)}/>
     );
@@ -2687,7 +2708,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         teamKey={inn?.teamKey}
         twelfthMan={inn?.twelfthMan}
         typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
-        header={(()=>{const line=sideLine("batting");return line||canDeclare?<>{line}{canDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
+        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup?<>{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
         onTimedOut={canTimeOut?recordTimedOut:null}
         resumable={resumeChoices({innings,events},curIn)}
         noteFor={soNotes?id=>soNotes.batters.get(id)??null:null} footer={isSuperOver(inn)?(soNoteWords??NOT_RECORDED_WORDS):null}
@@ -2705,7 +2726,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       const lastBowler=inn?.bowlers.find(b=>b.id===modalCtx?.lastBowlerId);
       return (
         <NewOverSheet
-          ovNum={0} inn={inn} header={sideLine("bowling")}
+          ovNum={0} inn={inn} header={fixtureSetup?<>{setupStepFour}{sideLine("bowling")}</>:sideLine("bowling")}
           prevBowlers={inn?.bowlers||[]}
           bowlingSquad={inn?.bowlingSquad||[]}
           bowlingTeamKey={inn?.bowlingTeamKey}

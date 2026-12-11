@@ -303,7 +303,8 @@ group("F. The sandbox: nothing reaches sync, nothing shows in a normal list");
   // match in progress on Now with its label; it names no player (apps/web/test/scorer-day.test.mjs, browser-scorer-home G).
   // ...and the scoring block (views/ScoringBlock.jsx, experience pass slice 1): the same rows the home reads,
   // for an account with no school, on this phone only, with no player named (browser-first-score).
-  ok("only the scorer's own modules import the practice store", readers.length > 0 && readers.every((r) => /\/scorer\//.test(r) || /\/lib\/(practice(Export)?|pilot)\.js$/.test(r)
+  // ...and lib/matchSetup.js (redesign slice 21), the scorer's own set-up flow: pure, it reads no store.
+  ok("only the scorer's own modules import the practice store", readers.length > 0 && readers.every((r) => /\/scorer\//.test(r) || /\/lib\/(practice(Export)?|pilot|matchSetup)\.js$/.test(r)
     || /\/views\/(ScorerHomeView|ScoringBlock)\.jsx$/.test(r)), readers.join(", "));
   const persistReaders = [];
   const walk2 = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) {
