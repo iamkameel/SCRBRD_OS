@@ -143,6 +143,7 @@ import { pilotRoutes } from "./write/pilot-api.mjs";
 import { followRoutes } from "./write/follow-api.mjs";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168).
 import { pupilClaimRoutes } from "./write/pupil-claim-api.mjs";
+import { teamInviteRoutes, JOIN_HEADERS } from "./write/team-invite-api.mjs";
 // "Allow his own sign-in" (SCRBRD-140 honesty model, Migration B; db/169).
 import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
 // Practice Match's live weather hint, from Google (2026-10-02): a hint, never
@@ -584,6 +585,9 @@ const staffRegister = registerRoutes({ pool, secret: SECRET });
 // The family list (db/174, SCRBRD-140 Migration C): the office's, read and written through db/174's functions.
 const familyList = familyRegisterRoutes({ pool, secret: SECRET });
 const pupilClaims = pupilClaimRoutes({ pool, secret: SECRET });
+// Team invite links (db/196, INVITE_LINKS.md). The join read is signed out,
+// behind its own per-address limiter, and kept nowhere (JOIN_HEADERS).
+const invites = teamInviteRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
 const ownSignin = pupilSigninRoutes({ pool, secret: SECRET });
 // Sign-up with Google (SCRBRD-140 phase 1, db/81). Google's keys for
 // scrbrd-os; FIREBASE_TEST_KEYS (the walk's own key) is refused in
@@ -653,6 +657,9 @@ NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(familyList.list);
+NO_STORE_ROUTES.add(invites.list);
+NO_STORE_ROUTES.add(invites.requests);
+NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(ownSignin.state);
 // The key is read once, here, and goes nowhere but Google's header. Unset,
@@ -1059,6 +1066,18 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/register-claim$/,                   "POST", staffRegister.claim],
   // The family list (db/174): the office uploads and reads it; a parent's
   // request (POST /api/requests with `born`) is what claims a row.
+  // Team invite links (db/196). /api/join/:token is signed out.
+  [/^\/api\/invites$/,                              "POST", invites.make],
+  [/^\/api\/invites\/([^/]+)\/renew$/,              "POST", invites.renew],
+  [/^\/api\/invites\/([^/]+)\/withdraw$/,           "POST", invites.withdraw],
+  [/^\/api\/invites\/([^/]+)\/resume$/,             "POST", invites.resume],
+  [/^\/api\/invites\/([^/]+)\/requests$/,           "GET",  invites.requests],
+  [/^\/api\/invites\/([^/]+)\/decline$/,            "POST", invites.decline],
+  [/^\/api\/schools\/([^/]+)\/invites$/,            "GET",  invites.list],
+  [/^\/api\/requests\/([^/]+)\/confirm$/,           "POST", invites.confirm],
+  [/^\/api\/join\/([A-Za-z0-9_-]{1,64})$/,           "GET",  invites.open],
+  [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/school$/,   "GET",  invites.join],
+  [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "GET",  familyList.list],
   [/^\/api\/family-list\/rows\/([0-9a-f-]{36})\/withdraw$/, "POST", familyList.withdraw],
@@ -1879,7 +1898,7 @@ const server = createServer(async (req, res) => {
       // A second capture group (/competitions/:id/plans/:planId, SCRBRD-123)
       // is `sub`; every other route has one group, or none.
       const request = { params: { id: m[1], ...(m[2] !== undefined ? { sub: m[2] } : {}) },
-                        query: Object.fromEntries(url.searchParams), body, headers: req.headers };
+                        query: Object.fromEntries(url.searchParams), body, headers: req.headers, socket: req.socket };
 
       // THE ANSWER LEAVES AFTER THE HANDLER RESOLVES — see shim(). For a
       // write, that is after withPrincipal() has committed, so a 200 on the
@@ -1889,6 +1908,8 @@ const server = createServer(async (req, res) => {
       // A read kept nowhere (the big screen's one answer, db/153): set before
       // the answer is written, as the read path's readIsNoStore() is.
       if (NO_STORE_ROUTES.has(handler)) res.setHeader("cache-control", "no-store");
+      // A team link's signed-out read (db/196): noindex, no-store, no referrer.
+      if (handler === invites.open) for (const [k, v] of Object.entries(JOIN_HEADERS)) res.setHeader(k, v);
 
       // A RETRY WRITES ONCE. A write that carries an Idempotency-Key header
       // is answered from its receipt (db/15_request_replay.sql) when the same

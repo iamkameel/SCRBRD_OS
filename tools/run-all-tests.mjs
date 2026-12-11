@@ -552,6 +552,7 @@ const SUITES = [
   ["roster-leave", "services/api/write/roster-leave.test.mjs"],
   ["player-leave", "apps/web/test/player-leave.test.mjs"],
   ["family-register-api", "services/api/write/family-register-api.test.mjs"],
+  ["team-invite-api", "services/api/write/team-invite-api.test.mjs"],
   // EXPERIENCE_PASS Q8 (db/160): the follow list's routes, as the caller and
   // nobody else; its Today is the public list kept to his schools.
   ["follow-api", "services/api/write/follow-api.test.mjs"],

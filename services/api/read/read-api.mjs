@@ -2604,6 +2604,9 @@ export const READ_QUERIES = {
                   -- db/174: why the family list did not link it, for the office of its school only
                   -- (family_register_line() answers NULL to anybody else, the asker included).
                   family_register_line(r.id) as family_line,
+                  -- db/196: the team link it came through, "via the U14A link, made 3 Dec 2026",
+                  -- for whoever may decide it and its own asker (team_invite_via()).
+                  r.invite_id, team_invite_via(r.id) as via_link,
                   r.person_id = app_user_id() as mine,
                   (r.state = 'pending'
                    and app_can('user.role.assign', r.school_id, '*', '00000000-0000-0000-0000-000000000000'::uuid,

@@ -116,8 +116,8 @@ DECLARE
   f text;
   -- each function: the md5 of the body it replaces (whitespace folded), and of its own
   want CONSTANT jsonb := '{
-    "role_request_declined_notice()":        ["17c70a0ade4c45c646965e3c06657f9b", "MINE_DECLINED"],
-    "role_request_player_declined_notice()": ["465916547e0e01765a94d78368940567", "MINE_PLAYER"]
+    "role_request_declined_notice()":        ["17c70a0ade4c45c646965e3c06657f9b", "a88b6251e735628a7d9551d7ad883eff"],
+    "role_request_player_declined_notice()": ["465916547e0e01765a94d78368940567", "f1139f3bb742c03d80b9d4657c4208e4"]
   }';
 BEGIN
   IF to_regprocedure('role_request_grant_as(uuid,uuid,text,uuid,text)') IS NULL
@@ -434,7 +434,8 @@ REVOKE ALL ON FUNCTION team_invite_issue(uuid,text) FROM PUBLIC;
 /**
  * Make a side's link (Q1). (ok, reason, invite_id, token, ends_on):
  *   not_signed_in · not_permitted (also for a school that is no school, and
- *   a side of another school) · team_invalid · no_such_side (no boy and no
+ *   a side of another school) · team_invalid (not a code the roster takes,
+ *   db/09's player_team_code_known) · no_such_side (no boy and no
  *   staff of that side at the school) · no_season (no current school season
  *   to end it on) · already_live (the side has a live or paused link: its id
  *   comes back, and Make a new link is team_invite_renew()).
@@ -446,7 +447,8 @@ RETURNS TABLE (ok boolean, reason text, invite_id uuid, token text, ends_on date
 DECLARE v_me uuid := app_user_id(); v_team text := upper(btrim(coalesce(p_team, ''))); i team_invite%ROWTYPE; v_old uuid;
 BEGIN
   IF v_me IS NULL THEN RETURN QUERY SELECT false, 'not_signed_in'::text, NULL::uuid, NULL::text, NULL::date; RETURN; END IF;
-  IF v_team !~ '^[A-Z0-9]{2,8}$' THEN RETURN QUERY SELECT false, 'team_invalid'::text, NULL::uuid, NULL::text, NULL::date; RETURN; END IF;
+  -- A side's code as the roster knows it (db/09's player_team_code_known).
+  IF v_team !~ '^(U(9|10|11|12|13|14|15|16|17|18|19)[A-F]?|([1-9]|1[0-9]|20)XI)$' THEN RETURN QUERY SELECT false, 'team_invalid'::text, NULL::uuid, NULL::text, NULL::date; RETURN; END IF;
   IF app_pad_scoped() OR p_school IS NULL
      OR NOT app_can('team.invite', p_school, v_team, '00000000-0000-0000-0000-000000000000'::uuid, NULL::uuid)
      OR NOT team_invite_may_for(v_me, p_school, v_team)

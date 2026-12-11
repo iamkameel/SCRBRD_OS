@@ -19177,8 +19177,9 @@ BEGIN
   ELSIF p_case = 'door' THEN
     -- (door) db/92's foot check as it now stands: the one grant door has
     -- these callers by name and no other, and the application calls none.
+    -- db/196 made team_invite_confirm() the fifth (INVITE_LINKS Q2).
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date), '
-                                          || 'pupil_signin_after_yes(uuid,text), register_claim(uuid)',
+                                          || 'pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
       format('§149 (door): the door''s callers are %s', _v174_door_callers()));
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'role_request_grant_as(uuid,uuid,text,uuid,text)', 'EXECUTE'),
       '§149 (door): the application may call role_request_grant_as()');
@@ -26389,6 +26390,351 @@ BEGIN
   PERFORM set_config('app.user_id', '', true);
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- └── db/181 (section 156) ─────────────────────────────────────────────
+
+-- ┌── db/196 (section 176): team invite links ───────────────────────────
+-- Helpers, as the owner unless marked. Every name and address is invented;
+-- every date relative to the school's day. Each case stages its own people
+-- (p_tag keeps them apart), and its own two sides of Hilton's: S, the
+-- link's, and S2, another. §174's helpers stage the Google accounts.
+
+-- A member of Hilton's staff holding p_role, at p_team (NULL: school-wide).
+CREATE OR REPLACE FUNCTION _v196_staff(p_tag text, p_role text, p_team text) RETURNS uuid AS $$
+DECLARE u uuid;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role)
+  VALUES ('11111111-1111-1111-1111-111111111111', 'v196.' || p_tag || '@example.invalid', 'V196 ' || initcap(replace(p_tag, '.', ' ')), p_role)
+  RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from)
+  VALUES (u, p_role, '11111111-1111-1111-1111-111111111111', p_team, sa_today() - 30);
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A Hilton boy of 14 on p_team.
+CREATE OR REPLACE FUNCTION _v196_boy(p_tag text, p_team text) RETURNS uuid AS $$
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'Verify Oneninesix ' || initcap(p_tag), 'Oneninesix', 196, 'batter',
+          (sa_today() - make_interval(years => 14, days => 50))::date)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A link, past row security: "state|withdrawn_why|paused" and its parts.
+CREATE OR REPLACE FUNCTION _v196_link(p_invite uuid) RETURNS text AS $$
+  SELECT team_invite_state(i.id) || '|' || coalesce(i.withdrawn_why, '-') || '|' || (i.paused_at IS NOT NULL)::text
+    FROM team_invite i WHERE i.id = p_invite
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v196_ends(p_invite uuid, p_on date) RETURNS void AS $$
+  UPDATE team_invite SET ends_on = p_on WHERE id = p_invite
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v196_ends_on(p_invite uuid) RETURNS date AS $$
+  SELECT ends_on FROM team_invite WHERE id = p_invite
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A request's link, past row security ('-' for none).
+CREATE OR REPLACE FUNCTION _v196_tagged(p_request uuid) RETURNS text AS $$
+  SELECT coalesce(invite_id::text, '-') FROM role_request WHERE id = p_request
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- p_n waiting guardian requests through a link, filed by p_n fresh accounts
+-- in the last hours, as the owner writes them (the tag's own door is proved
+-- once, at the 40th).
+CREATE OR REPLACE FUNCTION _v196_flood(p_tag text, p_invite uuid, p_n integer) RETURNS void AS $$
+DECLARE k integer; u uuid;
+BEGIN
+  FOR k IN 1 .. p_n LOOP
+    INSERT INTO app_user (school_id, email, name, role)
+    VALUES (NULL, 'v196.' || p_tag || '.' || k || '@example.invalid', 'V196 Flood ' || k, 'none') RETURNING id INTO u;
+    INSERT INTO role_request (person_id, role, school_id, invite_id, requested_at)
+    VALUES (u, 'guardian', '11111111-1111-1111-1111-111111111111', p_invite, now() - interval '2 hours');
+  END LOOP;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The waiting requests through a link, as the owner counts them.
+CREATE OR REPLACE FUNCTION _v196_waiting(p_invite uuid) RETURNS integer AS $$
+  SELECT count(*)::int FROM role_request WHERE invite_id = p_invite AND state = 'pending'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A function's declared result, as the catalogue says it.
+CREATE OR REPLACE FUNCTION _v196_result(p_fn text) RETURNS text AS $$
+  SELECT pg_get_function_result(p_fn::regprocedure)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One case of §176, run as the caller (scrbrd_app, under each person's
+-- session in turn). Each case stages its own people and raises on its first
+-- failure.
+CREATE OR REPLACE FUNCTION _v196_case(p_case text) RETURNS void AS $$
+DECLARE
+  HIL   uuid := '11111111-1111-1111-1111-111111111111';
+  OWNER uuid := '88888888-0000-0000-0000-000000000022';   -- the owner's key (superadmin)
+  T     text := 'v196' || p_case;
+  -- The case's own side, and another, none of them the seed's.
+  S     text := (jsonb_build_object('make', 'U10C', 'who', 'U11C', 'open', 'U12C', 'tag', 'U13C', 'confirm', 'U15C',
+                                    'ended', 'U17C', 'flood', 'U18C', 'bulk', 'U19C', 'body', 'U9C'))->>p_case;
+  S2    text := replace(S, 'C', 'D');
+  COACH uuid; TM uuid; ASST uuid; OTHER uuid; OFFICE uuid; DOS uuid;
+  BOY   uuid; BOY14 uuid;
+  U     uuid; U2 uuid;
+  Q     uuid; Q2 uuid;
+  INV   uuid; INV2 uuid;
+  TOK   text;
+  r     record;
+  v     text;
+  n     integer;
+BEGIN
+  COACH := _v196_staff(T || '.coach', 'coach', S);
+  TM    := _v196_staff(T || '.tm', 'teammanager', S);
+  ASST  := _v196_staff(T || '.asst', 'assistantcoach', S);
+  OTHER := _v196_staff(T || '.other', 'coach', S2);
+  OFFICE := _v174_office(T);
+  DOS   := _v196_staff(T || '.dos', 'directorofsport', NULL);
+  BOY   := _v196_boy(T || 'a', S);
+  BOY14 := _v196_boy(T || 'b', S2);
+
+  -- Every case starts from the coach's own link for his side.
+  PERFORM _as(COACH);
+  SELECT * INTO r FROM team_invite_make(HIL, lower(S));
+  PERFORM _assert(r.ok AND r.token ~ '^[A-Za-z0-9_-]{22}$' AND r.ends_on = (SELECT s.ends_on FROM season s WHERE s.level = 'school' AND sa_today() BETWEEN s.starts_on AND s.ends_on),
+    format('§176 (%s): the coach could not make his side''s link: %s', p_case, row_to_json(r)));
+  INV := r.invite_id; TOK := r.token;
+
+  IF p_case = 'make' THEN
+    -- One per side: a second make is refused with the live one's id; the
+    -- team manager of the side meets the same; renew withdraws and reissues.
+    SELECT * INTO r FROM team_invite_make(HIL, S);
+    PERFORM _assert(NOT r.ok AND r.reason = 'already_live' AND r.invite_id = INV, format('§176 (make): a second link: %s', row_to_json(r)));
+    PERFORM _as(TM);
+    SELECT * INTO r FROM team_invite_make(HIL, S);
+    PERFORM _assert(NOT r.ok AND r.reason = 'already_live', format('§176 (make): the team manager: %s', row_to_json(r)));
+    SELECT * INTO r FROM team_invite_renew(INV);
+    PERFORM _assert(r.ok AND r.token <> TOK AND _v196_link(INV) = 'withdrawn|remade|false' AND _v196_link(r.invite_id) = 'live|-|false',
+      format('§176 (make): the team manager''s renew: %s / %s', row_to_json(r), _v196_link(INV)));
+    PERFORM _assert((SELECT o.state FROM team_invite_open(TOK) o) = 'ended', '§176 (make): the old URL still opens');
+    -- The office and the director of sport, any side; a side the school does not have is refused.
+    PERFORM _as(OFFICE);
+    SELECT * INTO r FROM team_invite_make(HIL, S2);
+    PERFORM _assert(r.ok, format('§176 (make): the office for another side: %s', row_to_json(r)));
+    SELECT * INTO r FROM team_invite_make(HIL, 'U19F');
+    PERFORM _assert(NOT r.ok AND r.reason = 'no_such_side', format('§176 (make): a side Hilton does not have: %s', row_to_json(r)));
+    PERFORM _as(DOS);
+    SELECT * INTO r FROM team_invite_make(HIL, S2);
+    PERFORM _assert(NOT r.ok AND r.reason = 'already_live', format('§176 (make): the director of sport: %s', row_to_json(r)));
+    -- The list: the coach his side, the office every side; the assistant nothing.
+    PERFORM _as(COACH);
+    PERFORM _assert((SELECT string_agg(l.team_code || ':' || l.state, ',' ORDER BY l.team_code, l.made_at) FROM team_invite_list(HIL) l)
+                    LIKE S || ':%' AND NOT EXISTS (SELECT 1 FROM team_invite_list(HIL) l WHERE l.team_code = S2),
+      '§176 (make): the coach reads another side''s link');
+    PERFORM _as(ASST);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM team_invite_list(HIL)), '§176 (make): the assistant coach reads a link');
+
+  ELSIF p_case = 'who' THEN
+    -- Q1's refusals: the assistant coach; a coach of another side; the
+    -- owner's key; a parent; nobody signed in.
+    PERFORM _as(ASST);
+    SELECT * INTO r FROM team_invite_make(HIL, S);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§176 (who): the assistant coach made a link: %s', row_to_json(r)));
+    SELECT * INTO r FROM team_invite_renew(INV);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§176 (who): the assistant coach renewed it: %s', row_to_json(r)));
+    PERFORM _as(OTHER);
+    SELECT * INTO r FROM team_invite_make(HIL, S);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§176 (who): the other side''s coach made the link: %s', row_to_json(r)));
+    SELECT * INTO r FROM team_invite_withdraw(INV);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§176 (who): the other side''s coach stopped the link: %s', row_to_json(r)));
+    PERFORM _as(OWNER);
+    SELECT * INTO r FROM team_invite_make(HIL, S2);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§176 (who): the owner''s key made a link: %s', row_to_json(r)));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM team_invite_list(HIL)), '§176 (who): the owner''s key reads the links');
+    PERFORM set_config('app.user_id', '', true);
+    SELECT * INTO r FROM team_invite_make(HIL, S2);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_signed_in', '§176 (who): nobody made a link');
+    -- The application reads and writes the table only through its doors.
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'team_invite', 'SELECT') AND NOT has_function_privilege('scrbrd_app', 'team_invite_state(uuid)', 'EXECUTE'),
+      '§176 (who): the application reads the table or the internal state');
+
+  ELSIF p_case = 'open' THEN
+    -- Signed out: the school's name and the side, and nothing else.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v196_result('team_invite_open(text)') = 'TABLE(state text, school_name text, team_code text)',
+      format('§176 (open): the signed-out read answers %s', _v196_result('team_invite_open(text)')));
+    SELECT * INTO r FROM team_invite_open(TOK);
+    PERFORM _assert(r.state = 'live' AND r.school_name = (SELECT name FROM public_schools() WHERE id = HIL) AND r.team_code = S,
+      format('§176 (open): %s', row_to_json(r)));
+    PERFORM _assert(row_to_json(r)::text !~* ('coach|' || COACH::text || '|' || INV::text || '|' || HIL::text),
+      '§176 (open): the read names the maker, the link or the school''s id');
+    -- An unknown token, a malformed one and an ended one read alike: nothing.
+    FOR v IN SELECT unnest(ARRAY['AAAAAAAAAAAAAAAAAAAAAA', 'short', ''' OR 1=1 --', NULL]) LOOP
+      SELECT * INTO r FROM team_invite_open(v);
+      PERFORM _assert(r.state = 'ended' AND r.school_name IS NULL AND r.team_code IS NULL, format('§176 (open): %s reads %s', v, row_to_json(r)));
+    END LOOP;
+    -- Signed out, the prefill answers nothing at all.
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM team_invite_join(TOK)), '§176 (open): the prefill answered signed out');
+    PERFORM _as(_v174_google(T || '.mum'));
+    PERFORM _assert((SELECT j.school_id FROM team_invite_join(TOK) j) = HIL, '§176 (open): the signed-in prefill has no school');
+
+  ELSIF p_case = 'tag' THEN
+    U := _v174_google(T || '.mum'); U2 := _v174_google(T || '.other');
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id, note) VALUES (U, 'guardian', HIL, 'my son') RETURNING id INTO Q;
+    v := team_invite_tag_request(Q, TOK);   -- its own statement: the read after it sees its write
+    PERFORM _assert(v = 'tagged' AND _v196_tagged(Q) = INV::text, '§176 (tag): her request was not tagged');
+    PERFORM _assert(team_invite_tag_request(Q, TOK) = 'untagged', '§176 (tag): a request tagged twice');
+    -- Another account's request is never tagged by her; her own written
+    -- directly with a link is filed untagged (the frozen column).
+    PERFORM _as(U2);
+    INSERT INTO role_request (person_id, role, school_id, invite_id) VALUES (U2, 'guardian', HIL, INV) RETURNING id INTO Q2;
+    PERFORM _assert(_v196_tagged(Q2) = '-', '§176 (tag): the application wrote invite_id itself');
+    PERFORM _as(U);
+    PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'untagged' AND _v196_tagged(Q2) = '-', '§176 (tag): she tagged another''s request');
+    PERFORM _as(U2);
+    UPDATE role_request SET state = 'withdrawn', invite_id = INV WHERE id = Q2;
+    PERFORM _assert(_v196_tagged(Q2) = '-', '§176 (tag): the requester''s withdrawal wrote invite_id');
+    -- The office's line names the link; the coach cannot read the request.
+    PERFORM _as(OFFICE);
+    PERFORM _assert(team_invite_via(Q) LIKE 'via the ' || S || ' link, made %', format('§176 (tag): the office reads %s', team_invite_via(Q)));
+    PERFORM _as(COACH);
+    PERFORM _assert(team_invite_via(Q) IS NULL AND NOT EXISTS (SELECT 1 FROM role_request WHERE id = Q),
+      '§176 (tag): the coach reads the request itself');
+    PERFORM _assert((SELECT count(*) FROM team_invite_requests(INV) x WHERE x.request_id = Q AND x.note = 'my son') = 1,
+      '§176 (tag): the coach does not see her waiting through his link');
+    PERFORM _as(TM);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM team_invite_requests(INV)), '§176 (tag): the team manager reads the waiting parents');
+
+  ELSIF p_case = 'confirm' THEN
+    U := _v174_google(T || '.mum');
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'guardian', HIL) RETURNING id INTO Q;
+    PERFORM team_invite_tag_request(Q, TOK);
+    -- Refused: a boy not on the side; the other side's coach; the team
+    -- manager; the assistant coach; the coach's decline.
+    PERFORM _as(COACH);
+    SELECT * INTO r FROM team_invite_confirm(Q, BOY14);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_on_side', format('§176 (confirm): a boy of another side: %s', row_to_json(r)));
+    FOREACH U2 IN ARRAY ARRAY[OTHER, TM, ASST] LOOP
+      PERFORM _as(U2);
+      SELECT * INTO r FROM team_invite_confirm(Q, BOY);
+      PERFORM _assert(NOT r.ok AND r.reason IN ('not_permitted', 'not_through_link'), format('§176 (confirm): %s confirmed: %s', U2, row_to_json(r)));
+    END LOOP;
+    PERFORM _as(COACH);
+    SELECT * INTO r FROM decide_role_request(Q, false, 'no', NULL, NULL);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted' AND split_part(_v174_req(Q), ':', 1) = 'pending',
+      format('§176 (confirm): the coach declined: %s', row_to_json(r)));
+    SELECT * INTO r FROM team_invite_decline_since(INV, now() - interval '1 day');
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', format('§176 (confirm): the coach bulk-declined: %s', row_to_json(r)));
+    -- The coach's tap: verified by him, consent pending; the office told.
+    n := _v92_notices(HIL, 'Linked by a coach through a team link');
+    SELECT * INTO r FROM team_invite_confirm(Q, BOY);
+    PERFORM _assert(r.ok, format('§176 (confirm): the coach''s tap: %s', row_to_json(r)));
+    PERFORM _assert(_v174_link(U, BOY) = 'verified|pending|' || COACH::text, format('§176 (confirm): the link reads %s', _v174_link(U, BOY)));
+    PERFORM _assert(_v92_notices(HIL, 'Linked by a coach through a team link') = n + 1, '§176 (confirm): the office was not told');
+    PERFORM _assert(_v92_log('team_invite.confirm', BOY) = 1, '§176 (confirm): the act is not on the record');
+    SELECT * INTO r FROM team_invite_confirm(Q, BOY);
+    PERFORM _assert(NOT r.ok AND r.reason = 'already_decided', format('§176 (confirm): twice: %s', row_to_json(r)));
+    -- A request that came through no link.
+    U2 := _v174_google(T || '.plain');
+    PERFORM _as(U2);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U2, 'guardian', HIL) RETURNING id INTO Q2;
+    PERFORM _as(COACH);
+    SELECT * INTO r FROM team_invite_confirm(Q2, BOY);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_through_link', format('§176 (confirm): no link: %s', row_to_json(r)));
+
+  ELSIF p_case = 'ended' THEN
+    -- Withdrawn, expired, its maker gone: the URL reads ended, nothing is
+    -- tagged through it, and a request tagged while it lived is the office's.
+    U := _v174_google(T || '.mum');
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'guardian', HIL) RETURNING id INTO Q;
+    PERFORM team_invite_tag_request(Q, TOK);
+    -- (expired)
+    PERFORM _v196_ends(INV, sa_today() - 1);
+    PERFORM _assert((SELECT o.state FROM team_invite_open(TOK) o) = 'ended', '§176 (ended): an expired link opens');
+    PERFORM _as(COACH);
+    SELECT * INTO r FROM team_invite_confirm(Q, BOY);
+    PERFORM _assert(NOT r.ok AND r.reason = 'link_not_live', format('§176 (ended): confirmed through an expired link: %s', row_to_json(r)));
+    PERFORM _v196_ends(INV, sa_today() + 5);
+    -- (maker left)
+    PERFORM _v174_leaves(COACH);
+    PERFORM _assert((SELECT o.state FROM team_invite_open(TOK) o) = 'ended' AND _v196_link(INV) = 'ended|-|false',
+      format('§176 (ended): the maker left and it reads %s', _v196_link(INV)));
+    PERFORM _as(TM);
+    SELECT * INTO r FROM team_invite_make(HIL, S);
+    PERFORM _assert(r.ok AND _v196_link(INV) = 'withdrawn|maker_left|false', format('§176 (ended): made over a departed maker''s: %s / %s', row_to_json(r), _v196_link(INV)));
+    -- (withdrawn) the team manager's own link, stopped by the office.
+    INV2 := r.invite_id; TOK := r.token;
+    PERFORM _as(OFFICE);
+    SELECT * INTO r FROM team_invite_withdraw(INV2);
+    PERFORM _assert(r.ok AND _v196_link(INV2) = 'withdrawn|withdrawn|false', format('§176 (ended): the office''s stop: %s', row_to_json(r)));
+    SELECT * INTO r FROM team_invite_withdraw(INV2);
+    PERFORM _assert(NOT r.ok AND r.reason = 'already_withdrawn', '§176 (ended): stopped twice');
+    U2 := _v174_google(T || '.late');
+    PERFORM _as(U2);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U2, 'guardian', HIL) RETURNING id INTO Q2;
+    PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'untagged' AND _v196_tagged(Q2) = '-', '§176 (ended): tagged through a stopped link');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT o.state || coalesce(o.school_name, '-') FROM team_invite_open(TOK) o) = 'ended-', '§176 (ended): a stopped link opens');
+
+  ELSIF p_case = 'flood' THEN
+    -- 39 through it in the last hours; the 40th pauses it and the maker and
+    -- the office are told; the 41st is filed untagged; resumed, it counts again.
+    PERFORM _v196_flood(T, INV, 39);
+    n := _v92_notices(HIL, 'A team link was paused');
+    U := _v174_google(T || '.forty');
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'guardian', HIL) RETURNING id INTO Q;
+    v := team_invite_tag_request(Q, TOK);
+    PERFORM _assert(v = 'tagged' AND _v196_link(INV) = 'paused|-|true',
+      format('§176 (flood): the 40th left it %s', _v196_link(INV)));
+    PERFORM _assert(_v92_notices(HIL, 'A team link was paused') = n + 2, format('§176 (flood): %s notices, not the office''s and the maker''s', _v92_notices(HIL, 'A team link was paused') - n));
+    U2 := _v174_google(T || '.fortyone');
+    PERFORM _as(U2);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U2, 'guardian', HIL) RETURNING id INTO Q2;
+    PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'paused' AND _v196_tagged(Q2) = '-', '§176 (flood): the 41st was tagged');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT o.state || coalesce(o.school_name, '-') FROM team_invite_open(TOK) o) = 'paused-', '§176 (flood): a paused link names its school');
+    PERFORM _as(COACH);
+    SELECT * INTO r FROM team_invite_confirm(Q, BOY);
+    PERFORM _assert(NOT r.ok AND r.reason = 'link_not_live', format('§176 (flood): confirmed through a paused link: %s', row_to_json(r)));
+    PERFORM _as(ASST);
+    SELECT * INTO r FROM team_invite_resume(INV);
+    PERFORM _assert(NOT r.ok AND r.reason = 'not_permitted', '§176 (flood): the assistant coach resumed it');
+    PERFORM _as(OFFICE);
+    SELECT * INTO r FROM team_invite_resume(INV);
+    PERFORM _assert(r.ok AND _v196_link(INV) = 'live|-|false', format('§176 (flood): the office''s resume: %s', row_to_json(r)));
+    PERFORM _as(U2);
+    PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'tagged', '§176 (flood): resumed, the 41st is still refused');
+
+  ELSIF p_case = 'bulk' THEN
+    -- The office declines everything through the link since this morning:
+    -- one DSO notice for all, none per request; db/93's cooldown still runs.
+    PERFORM _v196_flood(T, INV, 5);
+    U := _v174_google(T || '.pupil');
+    PERFORM _as(U);
+    PERFORM _assert((SELECT c.ok FROM pupil_claim_send(HIL, 'Verify Pupil', S, NULL) c), '§176 (bulk): his claim was not sent');
+    PERFORM _assert(team_invite_tag_claim(TOK) = 'tagged', '§176 (bulk): his claim was not tagged');
+    n := _v92_notices(HIL, 'A parent claim was declined');
+    PERFORM _as(OFFICE);
+    SELECT * INTO r FROM team_invite_decline_since(INV, now() - interval '1 day');
+    PERFORM _assert(r.ok AND r.requests = 5 AND r.claims = 1, format('§176 (bulk): %s', row_to_json(r)));
+    PERFORM _assert(_v196_waiting(INV) = 0, '§176 (bulk): a request through it still waits');
+    PERFORM _assert(_v92_notices(HIL, 'A parent claim was declined') = n, '§176 (bulk): a notice per request');
+    PERFORM _assert(_v92_notices(HIL, 'Requests from one team link were declined') = 1
+                    AND (_v92_notice(HIL, 'Requests from one team link were declined')).body LIKE '6 requests that came through one team link were declined together%'
+                    AND (_v92_notice(HIL, 'Requests from one team link were declined')).required_capability = 'safeguarding.concern.read',
+      '§176 (bulk): not one no-name notice to the DSOs');
+    -- A decline by hand afterwards still tells the DSO.
+    U2 := _v174_google(T || '.after');
+    PERFORM _as(U2);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U2, 'guardian', HIL) RETURNING id INTO Q2;
+    PERFORM _as(OFFICE);
+    PERFORM decide_role_request(Q2, false, 'no', NULL, NULL);
+    PERFORM _assert(_v92_notices(HIL, 'A parent claim was declined') = n + 1, '§176 (bulk): the hand decline after it told nobody');
+
+  ELSIF p_case = 'body' THEN
+    PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date), '
+                                          || 'pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
+      format('§176 (body): the door''s callers are %s', _v174_door_callers()));
+    FOR v IN SELECT unnest(ARRAY['team_invite_make(uuid,text)', 'team_invite_open(text)', 'team_invite_confirm(uuid,uuid)',
+                                 'team_invite_decline_since(uuid,timestamptz)', 'team_invite_tag_request(uuid,text)']) LOOP
+      PERFORM _assert(has_function_privilege('scrbrd_app', v::regprocedure, 'EXECUTE') AND NOT has_function_privilege('public', v::regprocedure, 'EXECUTE'),
+        format('§176 (body): %s is not the application''s alone', v));
+    END LOOP;
+  ELSE
+    RAISE EXCEPTION '§176: no case %', p_case;
+  END IF;
+  PERFORM set_config('app.user_id', '', true);
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/196 (section 176) ─────────────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -61800,6 +62146,50 @@ $m130$;
   PERFORM _v190_case('body');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/190 (section 169) ─────────────────────────────────────────
+
+  -- ┌── db/196 (section 176) ─────────────────────────────────────────
+  -- ── 176. Team invite links: who makes one, what it opens, the coach's tap ──
+  -- db/196 (INVITE_LINKS.md, Kameel 11 Dec 2026). Each case is _v196_case()'s:
+  --   (make)    the coach makes his side's link (22 characters, ending at
+  --             season end); one per side; the team manager renews it, the old
+  --             URL reads ended; the office and the director, any side; a side
+  --             the school does not have; the list per holder
+  --   (who)     refused: the assistant coach, another side's coach, the
+  --             owner's key, nobody; the table is the doors' alone
+  --   (open)    signed out: the school's name and the side, nothing else; an
+  --             unknown, malformed or ended token reads alike
+  --   (tag)     her request tagged once; the application cannot write the
+  --             column; the office's line names the link; the coach reads the
+  --             waiting parent through his link and not the request itself
+  --   (confirm) refused: a boy of another side, another side's coach, the team
+  --             manager, the assistant, the coach's decline (either door), a
+  --             request through no link; the coach's tap: verified by him,
+  --             consent pending, the office told, on the record
+  --   (ended)   expired, its maker gone, stopped: ended to the URL, nothing
+  --             tagged, a request tagged while it lived is the office's
+  --   (flood)   the 40th pauses it and two notices go; the 41st is filed
+  --             untagged; a paused link names nothing and is not confirmed
+  --             through; the office resumes it
+  --   (bulk)    the office declines six through it: one no-name DSO notice,
+  --             none per request; a hand decline afterwards still tells
+  --   (body)    the door's five callers; the doors are the application's
+  --
+  -- Falsified three times, each with this section alone and the break made
+  -- inside its transaction:
+  --   team_invite_open() answering the school's id too     → red at (open)
+  --   team_invite_confirm() without its side check         → red at (confirm), 'not_on_side'
+  --   team_invite_after_tag() a no-op (no pause)           → red at (flood)
+  RAISE NOTICE '%', pg_temp._v_section('§176 Team invite links');
+  PERFORM _v196_case('make');
+  PERFORM _v196_case('who');
+  PERFORM _v196_case('open');
+  PERFORM _v196_case('tag');
+  PERFORM _v196_case('confirm');
+  PERFORM _v196_case('ended');
+  PERFORM _v196_case('flood');
+  PERFORM _v196_case('bulk');
+  PERFORM _v196_case('body');
+  -- └── db/196 (section 176) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
