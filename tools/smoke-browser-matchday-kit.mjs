@@ -374,6 +374,8 @@ try {
   // (b) and (d) again, now the match is live
   await noticeLink("once live");
   await step("the captain's view once the match is live", cap.page, async () => {
+    // He is still on the fixture's page: Home, then Matches, so the list is drawn (and read) afresh.
+    await go(cap, "myhome");
     await go(cap, "mymatches");
     const row = tid(cap.page, `live-row-${M}`);
     need(await until(() => row.count()), "this fixture under Live now in his Matches");
