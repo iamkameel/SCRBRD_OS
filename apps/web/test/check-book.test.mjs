@@ -2,7 +2,7 @@
 // words the two pads say about the books, and when a difference waived for the
 // umpires comes up again.
 //   node apps/web/test/check-book.test.mjs
-import { adoptedIds, checkFromOf, checkLine, differences, flaggedWords, joinsLate, triggerBetween } from "../src/lib/checkBook.js";
+import { adoptedIds, checkFromOf, checkLine, differences, flaggedWords, joinsLate, triggerBetween, otherDrinks, MOMENT_WORDS } from "../src/lib/checkBook.js";
 import { padLogFrom } from "@scrbrd/sync";
 
 let pass = 0, fail = 0;
@@ -45,6 +45,17 @@ ok("a wicket brings them up", triggerBetween(before, [...before, { id: "b", kind
 ok("play stopped brings them up", triggerBetween(before, [...before, { id: "c", kind: "play_stopped" }]) === "stoppage");
 ok("a run does not", triggerBetween(before, [...before, { id: "d", kind: "ball", type: "run", value: 4 }]) === null);
 ok("nothing new, nothing", triggerBetween(before, before) === null);
+// Drinks (11 Dec 2026): the pad's own Drinks writes a `drinks` event; the
+// other pad's is read as a count from the overs route.
+ok("drinks on this pad brings them up", triggerBetween(before, [...before, { id: "e", kind: "drinks" }]) === "drinks");
+ok("...and its flag says Drinks", MOMENT_WORDS.drinks === "Drinks" && MOMENT_WORDS.dismissal === "Wicket" && MOMENT_WORDS.stoppage === "Play stopped");
+ok("the first answer only sets the mark: opening a pad mid-match raises nothing",
+   JSON.stringify(otherDrinks(null, { drinks: { pen: 1, check: 1 } }, "pen")) === JSON.stringify({ now: 1, fresh: false }));
+ok("the other book's count grows: a new break, on the pen's pad", otherDrinks(0, { drinks: { pen: 0, check: 1 } }, "pen").fresh === true);
+ok("...and on the check pad, from the pen's book", otherDrinks(0, { drinks: { pen: 1, check: 0 } }, "check").fresh === true);
+ok("this pad's own count growing is not the other's", otherDrinks(0, { drinks: { pen: 1, check: 0 } }, "pen").fresh === false);
+ok("an undone drinks (the count falls) is no break, and lowers the mark", JSON.stringify(otherDrinks(2, { drinks: { pen: 1, check: 1 } }, "check")) === JSON.stringify({ now: 1, fresh: false }));
+ok("an answer with no count keeps the mark", JSON.stringify(otherDrinks(3, { overs: [] }, "pen")) === JSON.stringify({ now: 3, fresh: false }));
 
 // SCORER_MISSING D3, the review of 11 Dec (High): a late check pad reloaded.
 // He took the log through over 2 (15 events, seq 1-15) and scored over 3 (6

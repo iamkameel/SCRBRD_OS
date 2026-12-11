@@ -921,6 +921,12 @@ function inningsFolder(ctx = {}, carried = 0) {
         break;
       // ── end SCRBRD-130 R1 ──
 
+      // SECOND_SCORER: the drinks break is a marker for the scorers and the
+      // umpires. It changes no figure, limit or state: a log with it folds
+      // to exactly what the log without it folds to.
+      case KIND.DRINKS:
+        break;
+
       case KIND.BALL: {
         const type = ev.type ?? BALL_TYPE.RUN;
         const v = ev.value ?? 0;

@@ -12,7 +12,8 @@
  * It also carries the words the two pads say about the books (Kameel, 2 Dec
  * 2026, 23:25): the line at each over's end, the differences waived for the
  * umpires, and when they come up again (a drinks break, a dismissal, play
- * stopped). Pure helpers, proved under node (apps/web/test/check-book.test.mjs).
+ * stopped: on this pad from its own log, and drinks from the other pad's book
+ * too). Pure helpers, proved under node (apps/web/test/check-book.test.mjs).
  */
 import { SyncEngine, indexedDbStorage } from "@scrbrd/sync";
 import { api, signedIn } from "./api.js";
@@ -269,19 +270,42 @@ export function flaggedWords(r) {
 
 /**
  * Which moment, if any, the pad's own log has just reached that brings the
- * waived differences up again: a wicket, or play stopped. Compared between the
- * log as last seen and as now; drinks is the pad menu's own tap.
+ * waived differences up again: play stopped, drinks (the `drinks` event the
+ * pad menu's Drinks writes, 11 Dec 2026) or a wicket. Compared between the
+ * log as last seen and as now, so it works with no signal.
  * @param {any[]} before  the current innings' events, last look
  * @param {any[]} after   the current innings' events, now
- * @returns {"dismissal" | "stoppage" | null}
+ * @returns {"dismissal" | "stoppage" | "drinks" | null}
  */
 export function triggerBetween(before, after) {
   const seen = new Set((before ?? []).map((e) => e?.id));
   const fresh = (after ?? []).filter((e) => e?.id && !seen.has(e.id));
   if (fresh.some((e) => e.kind === "play_stopped")) return "stoppage";
+  if (fresh.some((e) => e.kind === "drinks")) return "drinks";
   if (fresh.some((e) => (e.kind ?? "ball") === "ball" && (e.type === "W" || (e.dismissal != null && e.dismissed != null)))) return "dismissal";
   return null;
 }
+
+/**
+ * Drinks marked on the OTHER pad since the last look (11 Dec 2026): the
+ * break is the match's, so either scorer's tap brings the waived
+ * differences up on both phones. GET /check-book/overs answers how many
+ * drinks each book holds (`drinks: {pen, check}`), never where or whose
+ * phone; a count that grows is a new break. The first answer only sets the
+ * mark (null before it), so opening a pad mid-match raises nothing.
+ * @param {number | null} seen   the other book's count at the last look
+ * @param {any} r                GET /check-book/overs
+ * @param {"pen" | "check"} party  this pad's book
+ * @returns {{now: number | null, fresh: boolean}}
+ */
+export function otherDrinks(seen, r, party) {
+  const n = r?.drinks?.[party === "pen" ? "check" : "pen"];
+  if (!Number.isInteger(n)) return { now: seen, fresh: false };
+  return { now: n, fresh: seen != null && n > seen };
+}
+
+/** The flag's lead words for each moment. @type {Readonly<Record<string, string>>} */
+export const MOMENT_WORDS = Object.freeze({ dismissal: "Wicket", stoppage: "Play stopped", drinks: "Drinks" });
 
 // The server's doors are lib/checkBookApi.js, in their own module so a page
 // that only offers the door (the match page) never pulls the outbox in.

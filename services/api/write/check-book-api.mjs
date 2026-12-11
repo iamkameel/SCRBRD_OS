@@ -20,7 +20,8 @@
  *   POST /api/matches/:id/check-book/open              keep it, from this device
  *   POST /api/matches/:id/check-book/close
  *   GET  /api/matches/:id/check-book/sides             both elevens (Q2), logged
- *   GET  /api/matches/:id/check-book/overs             each over: agree | differ, and the confer rows
+ *   GET  /api/matches/:id/check-book/overs             each over: agree | differ, the confer rows, and
+ *                                                      how many drinks breaks each book holds
  *   POST /api/matches/:id/check-book/settle            {innings, over, outcome, trigger}
  *   GET  /api/matches/:id/scorers                      the "Scorers" line (SCORER_MISSING, db/195)
  *
@@ -30,7 +31,7 @@
  * SQL never folds. Nothing about a difference is stored: agree and differ are
  * derived each time, so a correction is read at the next look.
  */
-import { fromRow } from "@scrbrd/scoring";
+import { fromRow, voidedIds, KIND } from "@scrbrd/scoring";
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { checkBatch, columnsFor, vocabularyRefusal, valueRefusal, FINGERPRINT_OF, EVENT_COLUMNS, matchFoldContext, heldColumns } from "./events-api.mjs";
 import { slotted, facts, ballLabel, nextLabel, deliveryWords } from "./second-account.mjs";
@@ -263,6 +264,20 @@ export function checkStopped(cmp, open, books) {
   return null;
 }
 
+/**
+ * How many drinks breaks a book holds (11 Dec 2026): its `drinks` events that
+ * still count, an undone one not. The break is the match's, so a pad learns
+ * of the other scorer's tap from this count growing and brings the waived
+ * differences up then (Kameel, 2 Dec 2026, 23:25: "at the next drinks
+ * break"). A count, never a place, a time or an event's key: nothing of the
+ * other book's balls, nor which phone tapped.
+ * @param {any[]} events
+ */
+export function drinksCount(events) {
+  const undone = voidedIds(events);
+  return events.filter((e) => e?.kind === KIND.DRINKS && !(e.id != null && undone.has(e.id))).length;
+}
+
 // ── Routes ─────────────────────────────────────────────────────────
 
 /** @param {RouteDeps} deps */
@@ -307,7 +322,7 @@ export function checkBookRoutes({ pool, secret }) {
       for (const r of rows) out[r.side]?.push({ id: r.player_id, name: r.name, batHand: r.bat_hand });
       return { matchId: req.params.id, home: out.home, away: out.away };
     }),
-    // GET /matches/:id/check-book/overs → {party, overs, current, waiting, flags, open}
+    // GET /matches/:id/check-book/overs → {party, overs, current, waiting, flags, open, drinks: {pen, check}}
     overs: handle(async (req, client) => {
       const id = req.params.id;
       const { rows: st } = await client.query(`select * from check_book_state($1)`, [id]);
@@ -332,6 +347,7 @@ export function checkBookRoutes({ pool, secret }) {
       const { rows: flags } = await client.query(`select * from check_book_flags($1)`, [id]);
       // `fromSeq`: where a late book started (null from ball one), so his pad on another phone keeps it.
       return { matchId: id, party, open: st[0]?.open === true, side: st[0]?.side ?? null, books: held.length ? 2 : 1, ...cmp, fromSeq,
+        drinks: { pen: drinksCount(pen), check: drinksCount(check) },
         flags: flags.map((/** @type {any} */ f) => ({ innings: f.innings, over: f.over_no, outcome: f.outcome, trigger: f.trigger, by: f.party, at: f.at,
           pen: f.pen_word ?? null, check: f.check_word ?? null })),
         stopped: party === "pen" ? checkStopped(cmp, st[0]?.open === true, held.length ? 2 : 1) : null };
