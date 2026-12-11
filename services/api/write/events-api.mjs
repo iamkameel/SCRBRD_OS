@@ -25,6 +25,7 @@
  * Mirrors MatchSession.append() from scoring-session.mjs, against SQL.
  */
 import { runAsPrincipal, who } from "../auth/auth-db.mjs";
+import { CLAIM_WAIT } from "./replay.mjs";
 import { toRow, fromRow, normaliseDismissal, MatchFold, lawsRefusal, REFUSAL, REFUSAL_TEXT,
          PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf } from "@scrbrd/scoring";
 import { safeErr } from "../log-safe.mjs";
@@ -1362,6 +1363,10 @@ export function squadRefusal(e) {
   if (e?.code === "23505" && e.constraint === "match_squad_one_captain") return { status: 409, body: { error: "one_captain" } };
   if (e?.code === "23505" && e.constraint === "match_squad_one_keeper") return { status: 409, body: { error: "one_keeper" } };
   if (e?.code === "23505") return { status: 409, body: { error: "duplicate_batting_no" } };
+  // 55P03: the wait for the side's save lock ran past lock_timeout (another
+  // save of this side held it). Nothing was written, so the same 409 as the
+  // race: the coach opens it again and sees what stands.
+  if (e?.code === "55P03") return { status: 409, body: { error: "squad_save_in_flight" } };
   const status = e?.code === "42501" ? 403 : (e?.status || 500);
   return { status, body: { error: e?.code === "42501" ? "not_permitted" : (e?.message || "error") } };
 }
@@ -1444,8 +1449,15 @@ export function squadRoutes({ pool, secret }) {
           // once each withdrew the side and wrote their own, and the two sheets
           // could interleave (one's captain left on the other's side). The lock
           // is this match and side's, held to the end of the transaction, so
-          // the second save waits and then replaces the first whole.
-          await client.query(`select pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))`, [req.params.id, side]);
+          // the second save waits and then replaces the first whole. The wait
+          // is bounded as replay.mjs bounds its claim (CLAIM_WAIT), and put
+          // back at once so nothing after it inherits it; past it the save is
+          // refused as a race (squadRefusal, 55P03 → 409). The key is prefixed
+          // so it cannot meet another feature's lock on the same text.
+          const { rows: [was] } = await client.query(`select current_setting('lock_timeout') as v`);
+          await client.query(`select set_config('lock_timeout', $1, true)`, [CLAIM_WAIT]);
+          await client.query(`select pg_advisory_xact_lock(hashtextextended('match_squad:' || $1::text || ':' || $2::text, 0))`, [req.params.id, side]);
+          await client.query(`select set_config('lock_timeout', $1, true)`, [was.v]);
 
           // Withdraw the side as it stands. UPDATE rather than DELETE, and the
           // triggers let a withdrawal through unconditionally — a player who

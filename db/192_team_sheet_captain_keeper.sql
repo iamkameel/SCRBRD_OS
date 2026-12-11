@@ -176,6 +176,15 @@ RETURNS TABLE (side text, batting_no smallint, twelfth boolean, name text, capta
    ORDER BY CASE s.side WHEN 'home' THEN 0 ELSE 1 END, s.twelfth, s.batting_no NULLS LAST, p.full_name
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- Made again, it would belong to whoever pasted it (the guard asks only that
+-- the paster be a member of match_squad's owner). A definer runs as its
+-- owner, so it is handed back to the table's owner, as db/131 made it.
+DO $owner$
+BEGIN
+  EXECUTE format('ALTER FUNCTION fixture_sheet(uuid) OWNER TO %I',
+                 (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'match_squad'));
+END $owner$;
+
 COMMENT ON FUNCTION fixture_sheet(uuid) IS
   'REACH R-H (db/131; STEP4 Q10, Kameel 27 Sep 2026; 4 Nov 2026; db/192, Kameel 11 Dec 2026): a fixture''s team sheet as names and order — side, batting_no, twelfth, name, and captain and keeper (the family''s "(c)" and "(wk)": "yes they should"); never a player_id — for each end whose live sheet holds a boy whose family (a live, verified link) or who himself is the caller, or to the side''s staff (an unnamed assignment, not a pupil''s, with player.profile.read there). Saved = shown, Kameel''s decision of 4 Nov 2026: match_squad has no publish step, so the sheet reaches the families when the coach saves it, as it reaches the pupils. A spectator, a team-mate off the sheet and a named enquiry grant read nothing.';
 
@@ -240,16 +249,19 @@ BEGIN
        IS DISTINCT FROM 'CREATE UNIQUE INDEX match_squad_one_keeper ON public.match_squad USING btree (match_id, side) WHERE (keeper AND (NOT withdrawn))' THEN
     RAISE EXCEPTION 'db/192: the one-a-side indexes are missing or are not this file''s';
   END IF;
-  -- fixture_sheet(): this file's body, its six columns, a pinned definer the application alone may call.
+  -- fixture_sheet(): this file's body, its six columns, a pinned definer owned
+  -- by match_squad's owner, the application alone may call.
   IF (SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) FROM pg_proc p WHERE p.oid = to_regprocedure('fixture_sheet(uuid)'))
        IS DISTINCT FROM '338e35d887058fe25bae4da40d993383'
      OR (SELECT pg_get_function_result(p.oid) FROM pg_proc p WHERE p.oid = to_regprocedure('fixture_sheet(uuid)'))
        IS DISTINCT FROM 'TABLE(side text, batting_no smallint, twelfth boolean, name text, captain boolean, keeper boolean)'
      OR NOT coalesce((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
                         FROM pg_proc p WHERE p.oid = to_regprocedure('fixture_sheet(uuid)')), false)
+     OR (SELECT p.proowner FROM pg_proc p WHERE p.oid = to_regprocedure('fixture_sheet(uuid)'))
+       IS DISTINCT FROM (SELECT c2.relowner FROM pg_class c2 WHERE c2.oid = 'match_squad'::regclass)
      OR has_function_privilege('public', 'fixture_sheet(uuid)', 'EXECUTE')
      OR NOT has_function_privilege('scrbrd_app', 'fixture_sheet(uuid)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'db/192: fixture_sheet() is not this file''s six-column pinned definer for the application alone';
+    RAISE EXCEPTION 'db/192: fixture_sheet() is not this file''s six-column pinned definer, owned by match_squad''s owner, for the application alone';
   END IF;
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
     IF to_regrole(r) IS NOT NULL AND has_function_privilege(r, 'fixture_sheet(uuid)', 'EXECUTE') THEN

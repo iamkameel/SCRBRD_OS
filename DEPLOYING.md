@@ -3943,7 +3943,7 @@ To paste:
   sheet. The API's start-up check refuses to run ahead of it:
   `services/api/expected-migrations.json` lists 192.
 
-Not pasted yet. Hash: `sha256 06cfeae3…`.
+Not pasted yet. Hash: `sha256 058d2025…`.
 <!-- ── end db/192 ── -->
 
 ### 5 · Cloud Run, the first time

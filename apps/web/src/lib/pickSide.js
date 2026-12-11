@@ -276,8 +276,8 @@ export const REFUSAL_WORDS = Object.freeze({
   one_captain: "A side has one captain. Nothing was saved.",
   one_keeper: "A side has one wicketkeeper. Nothing was saved.",
   twelfth_man_cannot_captain_or_keep: "The twelfth man does not play, so he cannot captain or keep. Nothing was saved.",
-  captain_must_be_true_or_false: "The server could not read who captains. Close this, open it again, and nothing has been saved.",
-  keeper_must_be_true_or_false: "The server could not read who keeps wicket. Close this, open it again, and nothing has been saved.",
+  captain_must_be_true_or_false: "The server could not read who captains. Nothing was saved. Close this and open it again.",
+  keeper_must_be_true_or_false: "The server could not read who keeps wicket. Nothing was saved. Close this and open it again.",
   not_permitted: "You are not allowed to name this side. Nothing was saved.",
 });
 

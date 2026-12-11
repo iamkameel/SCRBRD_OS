@@ -53,6 +53,7 @@ ok("...and so does a 23514 naming some other constraint", squadRefusal(pgErr("23
 ok("the one-captain index is one_captain, 409", is(squadRefusal(pgErr("23505", "match_squad_one_captain")), { status: 409, body: { error: "one_captain" } }));
 ok("the one-keeper index is one_keeper, 409", is(squadRefusal(pgErr("23505", "match_squad_one_keeper")), { status: 409, body: { error: "one_keeper" } }));
 ok("the batting-order index is duplicate_batting_no, 409", is(squadRefusal(pgErr("23505", "match_squad_batting_order")), { status: 409, body: { error: "duplicate_batting_no" } }));
+ok("a lock_timeout on the side's save lock is the race, 409", is(squadRefusal(pgErr("55P03", undefined, "canceling statement due to lock timeout")), { status: 409, body: { error: "squad_save_in_flight" } }));
 ok("42501 is not_permitted, 403, and says nothing else", is(squadRefusal(pgErr("42501", undefined, "new row violates row-level security policy")), { status: 403, body: { error: "not_permitted" } }));
 ok("the route's own refusal keeps its status and code", is(squadRefusal(Object.assign(new Error("one_captain"), { status: 400 })), { status: 400, body: { error: "one_captain" } }));
 ok("anything else is a 500", squadRefusal(new Error("boom")).status === 500);
