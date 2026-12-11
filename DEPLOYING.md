@@ -4059,6 +4059,67 @@ To paste:
 Not pasted yet. Hash: `sha256 5eab48b1…`.
 <!-- ── end db/191 ── -->
 
+<!-- ── db/195: when a scorer is missing on match day ── -->
+#### When a scorer is missing on match day (db/195)
+
+`db/195_scorer_missing.sql` (branch claude/wip-scorer-missing-1211, PR #479).
+The design is `docs/design/SCORER_MISSING.md`; Kameel, 11 Dec 2026, 13:15
+SAST: "Accept all eight as recommended". Needed for the match-day rehearsal
+on Wed 16 Dec.
+
+- **The away pen (D1).** The away side's scorer (his own school's scorer
+  appointment over the fixture, the check-book switch on at the host, as
+  `check_book_may()` answers `'away'`) may take the pen when no home-side pen
+  is held at the scheduled start (no session held by anybody else, no ball in
+  the log), with no home approval, and keeps it for the match. New:
+  `match_away_pen` (one row a match; RLS on, not the application's to read),
+  `scoring_away_pen_mine/may/take()`, `scoring_pen_can()`,
+  `scoring_away_pen_toss()`. Patched in place, one test each
+  (`app_can()` → `scoring_pen_can()`): `scoring_claim` (through
+  `scoring_away_pen_take()`), `scoring_lease_check`, `scoring_release`,
+  `scoring_takeover`, `scoring_arm_handover`, `pad_resume_issue`,
+  `pad_resume_reclaim`, `pad_resume_toss`, `match_conditions_fix`,
+  `scoring_sides`. Three permissive policies added beside the built ones
+  (`ball_event_insert_away_pen`, `quarantine_insert_away_pen`,
+  `session_read_away_pen`); the built ones and db/50's pad guards do not
+  move. The log stays the host's. The home coach (team.select) and director
+  (officiating.assign) are told in the app, with no name. The away pen never
+  finishes, corrects, forces a release or decides a set-aside ball.
+- **The "Scorers" line (D2) and no live score (D5).** `match_scorers()` says
+  the derived line, the books (one or two) and whether the caller may take the
+  away pen, to the fixture's staff and its umpire only;
+  `match_no_live_score()` the one boolean, to a reader of the fixture.
+- **What the schema does not do.** Nothing is declared or stored about a
+  missing scorer; the stand-in (db/34), the coach scoring and finishing (D4),
+  the importer (D6, D8) are as built. D7 (the by-hand importer on for every
+  pilot school before the next fixture; the photo reader off) is a switch for
+  the platform to set in the app, not this file.
+
+Its proof is db/99 §170 (the away pen's refusals: before the start, a home
+pen held, the switch off, the umpire, a parent, a pupil, a spectator, a third
+school; the take, the notices, the toss, the write at the host, a home scorer
+arriving keeps the check book, nothing of AV-D4 opens, an ended appointment
+closes his doors; the line for each case and nobody else; no live score),
+falsified three times; `tools/smoke-browser-scorer-missing.mjs` walks it.
+
+To paste:
+
+- **After db/183** (the guard refuses without it). It does not depend on
+  db/188 to db/194.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). It takes the locks of `ball_event`,
+  `ball_event_quarantine` and `scoring_session` for a moment to add one policy
+  each (ten-second `lock_timeout`: a paste that waits longer changes nothing
+  and is run again). **Not while a match is being scored.** It can be pasted
+  again: each patch leaves a body already this file's as it is, and a body
+  holding its needle other than once stops the paste and names it.
+- **Before the API of the same PR.** The API asks `match_scorers()`,
+  `match_no_live_score()` and `scoring_away_pen_toss()`; its start-up check
+  refuses to run ahead of it: `services/api/expected-migrations.json` lists 195.
+
+Not pasted yet. Hash: `sha256 HASH195…`.
+<!-- ── end db/195 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
