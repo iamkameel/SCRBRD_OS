@@ -109,3 +109,21 @@ A stranger cannot meet db/174's match: it needs the address Google verified for 
 - **Q2 · What is the coach's one tap?** Today only the office verifies a guardian link. *Recommendation:* the coach may **Confirm** a parent's request only when two things hold: it came through his own side's live link, and he picks a boy now on that side. The link is written verified by him, with consent pending as always, and the office is told, with **End link**. He cannot decline; "Send to the office" keeps declines, and their DSO notices, at one desk.
 - **Q3 · How long does a link live?** *Recommendation:* one link per side. It ends at season end, when withdrawn, or when its maker leaves, and a new one may be made at any time.
 - **Q4 · When does a flood pause a link?** *Recommendation:* at 40 in 24 hours, with a bulk decline that sends one DSO notice.
+
+## 9 · As built, and what waits
+
+The back end is db/196 and `services/api/write/team-invite-api.mjs` (proof: db/99 §176, `tools/smoke-invite.mjs`). Where the build had to choose:
+- **The confirmer is the coach** (D5 names him): a `coach` assignment at the link's side. The team manager makes and shares links (D4) and does not confirm. The office decides in Requests as before.
+- **A paused link** reads "paused" to the signed-out page, with no school or side. It tags nothing, and nothing is confirmed through it. The 40th request in the window pauses it; the 41st is filed untagged. Resuming starts the window again.
+- **The bulk decline** covers every waiting `guardian` or `player` request through the link since the time given, and every pupil claim through it still with the office. One no-name DSO notice goes for all of them. db/93's cooldown still runs for each parent declined.
+- **Tagging a pupil's claim** happens after `pupil_claim_send()`, so a family-list recognition's notice does not name the link. A parent's request is tagged before the list runs, as §7 says.
+- **Waits for Kameel:** End link on a coach-confirmed link that is a minor's **last** verified link. db/08's last-link rule refuses it. db/174 lifted that rule for list-made links only (25 Nov). Lifting it for coach-made links is a decision, not a build step.
+
+## 10 · API, for the share screen (Sonnet)
+
+Every route answers `{ error, detail }` on a refusal, and `detail` is the sentence to show.
+- `POST /api/invites { schoolId, teamCode }` → `{ id, token, endsOn }`. 409 `already_live` carries `id`: show that link, with **Make a new link**.
+- `POST /api/invites/:id/renew` → `{ id, token, endsOn }` (Make a new link). `POST /api/invites/:id/withdraw` (Stop this link). `POST /api/invites/:id/resume` (a paused link).
+- `GET /api/schools/:schoolId/invites` → `{ rows: [{ id, teamCode, token, state: live|paused|ended|withdrawn, madeBy, mine, madeAt, endsOn, withdrawnWhy, pausedAt, requests, waiting, claims, follows }] }`: each side the caller may hold. `token` is null once withdrawn. The URL is `https://<app>/j/<token>`; the QR is `qrPath()` of that URL.
+- `GET /api/invites/:id/requests` → the parents waiting (`{ id, name, email, note, requestedAt }`). Then `POST /api/requests/:id/confirm { playerId }` (the coach's tap, a boy now on his side). `POST /api/invites/:id/decline { since }` (the office's bulk decline) → `{ requests, claims }`.
+- `GET /api/join/:token` (signed out) → `{ state: "live", schoolName, teamCode }`, or `{ state: "ended" | "paused", words }`. `GET /api/join/:token/school` (signed in) adds `schoolId` for the form's prefill. `POST /api/join/:token/follow` counts "I just want to follow matches". `POST /api/requests` and `POST /api/pupil/claim` take `invite: <token>` and answer `invite: tagged|paused|untagged`. The Requests read (`role_requests`) gains `invite_id` and `via_link` ("via the U14A link, made 3 Dec 2026").

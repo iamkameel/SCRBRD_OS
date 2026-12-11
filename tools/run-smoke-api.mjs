@@ -272,6 +272,8 @@ const WALKS = [
   // birth, a wrong date answered as no match and marked for the office, the
   // switch off linking nothing, a departed uploader's row linking nobody.
   "family-register",
+  // Team invite links (db/196): make, the signed-out read, the coach's tap, the flood.
+  "invite",
   "kit",
   "passport",
   "web",

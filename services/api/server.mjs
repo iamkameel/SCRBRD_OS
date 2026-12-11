@@ -1734,6 +1734,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,
+  // Team invite links (db/196): the side's holders at the school only, never a
+  // platform-wide key or a support hour (team_invite_may_for()); the join read
+  // names a school and a side, never a child.
+  invites.list, invites.requests, invites.open, invites.join,
 ]);
 // Decided, not forgotten: a GET route in neither stops the server at boot,
 // so the first walk that starts it says which. Neither set may hold
