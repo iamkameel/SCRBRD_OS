@@ -4138,12 +4138,14 @@ Kameel, 11 Dec 2026, on the board card "The captain mark on a team sheet:
 give that boy the captain's view for that match now, or after the pilot?":
 "now". It changes who reads a child's data, so read it whole.
 
-- **What it opens.** The captain's view of ONE fixture (SCRBRD-138 C2, the
-  fixture's Captain section; C3–C5, the Match Centre's Captain tab) is drawn
-  for that fixture's captain of the day: the sheet's live mark on his end;
-  else the season's captain honour-holder on the sheet; else its
-  vice-captain (§6.3; RECOGNITION D14). The same boy is the
-  Player-of-the-Match nominator. A mark on F1 opens F1 and no other fixture,
+- **What it opens.** Where an end's sheet holds a live mark, the captain's
+  view of THAT fixture (SCRBRD-138 C2, the fixture's Captain section; C3–C5,
+  the Match Centre's Captain tab) is the marked boy's alone: the season's
+  captain and vice-captain lose it for that fixture. Where no mark stands,
+  the view is 138's season gate as built (captain or vice-captain of the
+  side, sheet or no sheet), so a fixture picked on paper loses nothing. The
+  Player-of-the-Match nominator is `is_captain_on()`'s boy: the mark, else
+  D14 on the sheet (§6.3; RECOGNITION D14). A mark on F1 opens F1 and no other fixture,
   and not the season: the Home card (C1) and `career_by_season`'s captain arm
   stay the honour's alone, so a boy marked for a day reads no team-mate's
   season figures. The view itself reads nothing a team-mate cannot (138 §0).
@@ -4177,13 +4179,13 @@ give that boy the captain's view for that match now, or after the pilot?":
   (the pad's one tap, "Captains today" in the pad's menu);
   `GET /api/matches/:id/captaincy` (the pupil app's gate for C2–C5).
 
-Its proof is db/99 §171 (the reach exactly: the marked boy is F1's captain
+Its proof is db/99 §171 (the reach exactly: a fixture with no sheet keeps 138's view; the marked boy is F1's captain
 and not F2's, the honour-holder loses F1 and keeps F2, the season's
 `is_captain_of()` never moves; unmarked, moved, withdrawn, each takes it
 away; the coach's save through the door, twelfth man and all; the
 vice-captain when neither; a guardian marks nobody and a scoring parent
 never her own son; pupils mark nobody; each school only its own end; a
-played match's captain stands; past the door, refused), falsified four
+played match's captain stands; past the door, refused), falsified five
 times, and §170 restated for the one writer.
 
 To paste:
@@ -4197,7 +4199,7 @@ To paste:
   start-up check refuses to run ahead of it (`services/api/expected-migrations.json`
   lists 194).
 
-Not pasted yet. Hash: `sha256 d8f5c3c8…`.
+Not pasted yet. Hash: `sha256 37b12a18…`.
 <!-- ── end db/194 ── -->
 
 ### 5 · Cloud Run, the first time

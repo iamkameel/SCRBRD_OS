@@ -26574,12 +26574,12 @@ $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 -- home to Westville's 16XI: F1 and F2 the day after tomorrow (10:00 and
 -- 14:00: one season, whatever today is), F3 played yesterday (complete).
 -- Sheets: F1 home A 1, B 2, C 3, D twelfth, away W 1; F2 home A 1, B 2, C 3;
--- F3 home A 1, C 2. Written as the owner.
+-- F3 home A 1, C 2; F4 (the same day, 16:00) none. Written as the owner.
 CREATE OR REPLACE FUNCTION _v194_stage() RETURNS jsonb AS $$
 DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
   WES uuid := '22222222-2222-2222-2222-222222222222';
-  ids jsonb := '{}'; k text; i int; p uuid; f1 uuid; f2 uuid; f3 uuid; v_season uuid; who text;
+  ids jsonb := '{}'; k text; i int; p uuid; f1 uuid; f2 uuid; f3 uuid; f4 uuid; v_season uuid; who text;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
   FOR i, k IN SELECT * FROM (VALUES (1, 'a'), (2, 'b'), (3, 'c'), (4, 'd'), (5, 'e'), (6, 'w')) z(i, k) LOOP
@@ -26618,6 +26618,11 @@ BEGIN
   VALUES (HIL, '16XI', WES, '16XI', 'Verify OneNinetyFour Westville',
           ((sa_today() - 1)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'complete')
   RETURNING id INTO f3;
+  -- F4: the same day, no sheet named at either end (picked on paper).
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneNinetyFour Westville',
+          ((sa_today() + 2)::timestamp + time '16:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO f4;
   INSERT INTO match_squad (match_id, player_id, side, batting_no, twelfth) VALUES
     (f1, (ids->>'a')::uuid, 'home', 1, false), (f1, (ids->>'b')::uuid, 'home', 2, false), (f1, (ids->>'c')::uuid, 'home', 3, false),
     (f1, (ids->>'d')::uuid, 'home', NULL, true), (f1, (ids->>'w')::uuid, 'away', 1, false),
@@ -26628,7 +26633,7 @@ BEGIN
   INSERT INTO honour (player_id, kind, season_id, awarded_on) VALUES
     ((ids->>'a')::uuid, 'captain', v_season, sa_today() - 30),
     ((ids->>'b')::uuid, 'vice_captain', v_season, sa_today() - 30);
-  RETURN ids || jsonb_build_object('f1', f1, 'f2', f2, 'f3', f3, 'season', v_season);
+  RETURN ids || jsonb_build_object('f1', f1, 'f2', f2, 'f3', f3, 'f4', f4, 'season', v_season);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- is_captain_on() and both is_captain_of()s are nobody's to call: the owner's
@@ -62413,7 +62418,10 @@ $m130$;
   -- each label holds:
   --   (before)    no mark: A (the season's captain, on the sheet) is F1's and
   --               F2's captain of the day; B (vice-captain, beside him) and
-  --               C (nothing) are not; A's account is told so, C's is not
+  --               C (nothing) are not; A's account is told so, C's is not.
+  --               With no mark the view is 138's season gate, sheet or no
+  --               sheet: A is told F4 (no sheet at all), C is not; nobody
+  --               nominates on F4 (D14 needs the sheet)
   --   (scorer)    Hilton's scorer marks C on F1: one row marked, stamped with
   --               the scorer and the time, one audit row (nobody > C, as the
   --               scorer); marking him again changes and audits nothing
@@ -62462,7 +62470,7 @@ $m130$;
   --               the application's, the helpers nobody's; db/144's season
   --               rule untouched; no public read gains the mark
   --
-  -- Falsified four times, each with this section alone and the break made
+  -- Falsified five times, each with this section alone and the break made
   -- inside its transaction, as the owner:
   --   potm_nominators() without its mark arm (k)
   --                                       → red at (reach): C is not F1's
@@ -62480,11 +62488,16 @@ $m130$;
   --                                       → red at (past): the coach's UPDATE
   --                                         marks A past the door (caught only
   --                                         by the one-captain index)
+  --   sheet_captaincy_mine() without "no live mark on that end"
+  --                                       → red at (reach): A, the season's
+  --                                         captain, is still told F1, where
+  --                                         C is marked
   DECLARE
     z   jsonb := _v194_stage();
     F1  uuid := (z->>'f1')::uuid;
     F2  uuid := (z->>'f2')::uuid;
     F3  uuid := (z->>'f3')::uuid;
+    F4  uuid := (z->>'f4')::uuid;
     SEA uuid := (z->>'season')::uuid;
     A   uuid := (z->>'a')::uuid;
     B   uuid := (z->>'b')::uuid;
@@ -62504,8 +62517,11 @@ $m130$;
       format('§171 (before): F1''s nominators are %s / %s', _v194_noms(F1, 'home'), _v194_noms(F1, 'away')));
     PERFORM _as((z->>'pupil_a')::uuid);
     PERFORM _assert(_v194_mine(F1) = 'home:captain' AND _v194_mine(F2) = 'home:captain', format('§171 (before): A is told %s / %s', _v194_mine(F1), _v194_mine(F2)));
+    PERFORM _assert(_v194_mine(F4) = 'home:captain', format('§171 (before): A is told %s of the fixture with no sheet', _v194_mine(F4)));
     PERFORM _as((z->>'pupil_c')::uuid);
-    PERFORM _assert(_v194_mine(F1) = '' AND _v194_mine(F2) = '', format('§171 (before): C is told %s / %s', _v194_mine(F1), _v194_mine(F2)));
+    PERFORM _assert(_v194_mine(F1) = '' AND _v194_mine(F2) = '' AND _v194_mine(F4) = '', format('§171 (before): C is told %s / %s / %s', _v194_mine(F1), _v194_mine(F2), _v194_mine(F4)));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v194_noms(F4, 'home') = '' AND NOT _v194_on(A, F4), '§171 (before): a fixture with no sheet has a nominator');
 
     -- (scorer)
     PERFORM _as((z->>'hilscorer')::uuid);

@@ -448,7 +448,7 @@ try {
                               from match_squad where match_id = $1 and captain`, [NAMED]);
   ok("one tap: Verify Side 05 is the side's captain, marked by the scorer", marked.length === 1 && marked[0].player_id === boy["05"] && marked[0].by_scorer === true, JSON.stringify(marked));
   ok("...the pad says it in words beside his name, not colour alone",
-     (await page.locator(`[data-testid="captain-choice"][data-id="${boy["05"]}"] [data-testid="captain-mark"]`).innerText().catch(() => "")).trim() === "Captain (c)");
+     (await page.locator(`[data-testid="captain-choice"][data-id="${boy["05"]}"] [data-testid="captain-mark"]`).textContent().catch(() => "")).trim() === "Captain (c)");
   const aud = await dbq(`select detail from scoring_audit where match_id = $1 and event = 'sheet_captain_set' order by id`, [NAMED]);
   ok("...and audited, as the scorer", aud.length === 1 && aud[0].detail.to === boy["05"] && aud[0].detail.as === "scorer", JSON.stringify(aud));
   await page.locator(`[data-testid="captain-choice"][data-id="${boy["05"]}"]`).click({ timeout: 4000 });

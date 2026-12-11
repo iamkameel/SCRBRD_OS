@@ -15,14 +15,17 @@
 -- WHAT IT CHANGES, AND WHO READS WHAT AFTER IT. db/192's mark fed no
 -- permission. After this file it says who captains a side FOR ONE FIXTURE:
 --   * the captain's view of that fixture (SCRBRD-138 C2, the fixture's
---     Captain section; C3–C5, the Match Centre's Captain tab) is drawn for
---     the boy is_captain_on() names, and for nobody else on his side, through
+--     Captain section; C3–C5, the Match Centre's Captain tab), through
 --     sheet_captaincy_mine() (the pupil app's one question: "am I the captain
---     of this match?"). §6.3: the sheet's mark; else D14's rule (the season's
---     captain honour-holder on the sheet; else the vice-captain on it); else
---     nobody;
---   * the Player-of-the-Match nominator (RECOGNITION D14, D16) is the same
---     boy: potm_nominators() reads the mark first.
+--     of this match?"): where the end's sheet holds a live mark, the marked
+--     boy's alone, and nobody else's on his side; where it holds none, 138's
+--     season gate as built (the season's captain or vice-captain of the side,
+--     sheet or no sheet: see §7 for why);
+--   * the Player-of-the-Match nominator (RECOGNITION D14, D16) is
+--     is_captain_on()'s boy: the mark, else D14 on the sheet (the captain
+--     honour-holder on it, else the vice-captain); potm_nominators() reads
+--     the mark first. Where a mark stands, the view and the seat are the
+--     same boy's.
 -- The view opens no read (138 §0, §3.1: every element is one a team-mate
 -- already reads); the season's reads stay the season honour's alone: the
 -- Home card (138 C1) and career_by_season's captain arm (read-api.mjs
@@ -82,8 +85,9 @@
 --   + sheet_captaincy_mine(match)  the pupil app's gate: for the caller as
 --       himself (recognition_self_players(): a live, school-verified self
 --       link; never a pad's credential or a support hour), each end of the
---       match whose captain of the day he is, and as what (captain |
---       vice_captain). Nothing about anybody else.
+--       match whose captain's view is his, and as what (captain |
+--       vice_captain): the mark, exclusive where it stands; else 138's
+--       season gate. Nothing about anybody else.
 --
 -- WHAT DOES NOT MOVE. No policy, no role, no capability (roles.mjs, app_can(),
 -- db/01, db/09 untouched); fixture_sheet() (db/192) is not re-made; no
@@ -393,21 +397,40 @@ COMMENT ON FUNCTION sheet_captain_set(uuid, text, uuid) IS
 -- ══════════════════════════════════════════════════════════════════
 -- For the caller as himself only (a live, school-verified self link; never
 -- a pad's credential, never a support hour): each end of the match whose
--- captain of the day he is, and as what. The 138 view of that fixture (C2,
+-- captain's view is his, and as what. The 138 view of that fixture (C2,
 -- C3–C5) is drawn on this and nothing else; it answers nothing about any
 -- other boy, and nothing for a parent, a coach or a team-mate.
+--   * Where that end's sheet holds a live mark, the view is the marked boy's
+--     alone, as 'captain': the season's captain and vice-captain lose it for
+--     that fixture (§6.3, D4).
+--   * Where it holds none, the view is as SCRBRD-138 built it (§1.2's five
+--     tests, now asked here rather than on the phone): the season's captain
+--     or vice-captain of that end's side, in the fixture's season, on that
+--     side today, at its school — sheet or no sheet. A fixture scored from a
+--     paper book, or not yet picked, keeps the view it had; nothing it shows
+--     is a read a team-mate lacks (138 §0), so the fallback widens nothing.
+-- The nominator is not this: is_captain_on() (the mark, else D14 on the
+-- sheet) decides who nominates.
 CREATE OR REPLACE FUNCTION sheet_captaincy_mine(p_match uuid) RETURNS TABLE (side text, kind text) AS $$
-  SELECT x.side, k.nominated_as
-    FROM match m
-   CROSS JOIN LATERAL (VALUES ('home', m.school_id), ('away', m.away_school_id)) AS x(side, school)
-   CROSS JOIN LATERAL potm_nominators(m.id, x.side) k
-    JOIN player p ON p.id = k.player_id AND p.school_id = x.school
-   WHERE m.id = p_match AND x.school IS NOT NULL
-     AND k.player_id = ANY (recognition_self_players())
-   ORDER BY CASE x.side WHEN 'home' THEN 0 ELSE 1 END
+  WITH e AS (
+    SELECT x.side, x.school, x.team, potm_season_of(m.id) AS season
+      FROM match m
+     CROSS JOIN LATERAL (VALUES ('home', m.school_id, m.team_code), ('away', m.away_school_id, m.away_team_code)) AS x(side, school, team)
+     WHERE m.id = p_match AND x.school IS NOT NULL),
+  me AS (SELECT unnest(recognition_self_players()) AS id),
+  marked AS (
+    SELECT e.side, q.player_id FROM e
+      JOIN match_squad q ON q.match_id = p_match AND q.side = e.side AND q.captain AND NOT q.withdrawn
+      JOIN player p ON p.id = q.player_id AND p.school_id = e.school)
+  SELECT e.side, 'captain'::text FROM e JOIN marked k ON k.side = e.side JOIN me ON me.id = k.player_id
+  UNION ALL
+  SELECT e.side, CASE WHEN captaincy_holds(me.id, e.team, e.season, 'captain') THEN 'captain' ELSE 'vice_captain' END
+    FROM e CROSS JOIN me JOIN player p ON p.id = me.id AND p.school_id = e.school
+   WHERE NOT EXISTS (SELECT 1 FROM marked k WHERE k.side = e.side)
+     AND e.season IS NOT NULL AND is_captain_of(me.id, e.team, e.season)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION sheet_captaincy_mine(uuid) IS
-  'db/194 (SCRBRD-138 C2–C5 by the fixture; SEASON_ROLLOVER §6.3): for the caller as himself, each end of this match whose captain of the day he is (is_captain_on()) and as what. Nothing about anyone else.';
+  'db/194 (SCRBRD-138 C2–C5 by the fixture; SEASON_ROLLOVER §6.3): for the caller as himself, each end of this match whose captain''s view is his — the marked boy alone where the end''s sheet holds a live mark; else 138''s season gate (captain or vice-captain of that side, this season, his side today). Nothing about anyone else.';
 
 
 -- ══════════════════════════════════════════════════════════════════
