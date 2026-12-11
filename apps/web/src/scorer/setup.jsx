@@ -4,7 +4,7 @@ import { INT_TEAMS } from "./teams.js";
 import { Btn, GS, Glass, Lbl } from "./ui.jsx";
 import { savedWords, lineUp } from "../lib/practice.js";
 import { NEXT_WORDS, demoCfg, firstIndex, rosterSquad, stepLine } from "../lib/matchSetup.js";
-import { OpenersStep, SetupSteps, SetupToss, WhatToRecord, setupStyles as S } from "./matchSetup.jsx";
+import { OpenersStep, SetupSteps, SetupToss, WhatToRecord, setupStyles } from "./matchSetup.jsx";
 import { SquadEditor, sideReady } from "./practice.jsx";
 
 /**
@@ -79,6 +79,7 @@ const pickStyle = (on) => ({
   background: on ? T.surface.overlay : T.surface.interactive, border: `${on ? 2 : 1}px solid ${on ? T.content.primary : T.line.strong}`,
 });
 const DEMO_OVERS = [10, 20, 40, 50];
+const S = setupStyles;
 
 /** The demonstration's sides that may bowl, from its roster; a name it does not know may. @param {string} key @param {string[]} xi */
 const bowlersOf = (key, xi) => xi.filter((n) => INT_TEAMS[key]?.players.find((p) => p.name === n)?.bowl !== false);
