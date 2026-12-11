@@ -26462,7 +26462,7 @@ DECLARE
   T     text := 'v196' || p_case;
   -- The case's own side, and another, none of them the seed's.
   S     text := (jsonb_build_object('make', 'U10C', 'who', 'U11C', 'open', 'U12C', 'tag', 'U13C', 'confirm', 'U15C',
-                                    'ended', 'U17C', 'flood', 'U18C', 'bulk', 'U19C', 'body', 'U9C'))->>p_case;
+                                    'ended', 'U17C', 'flood', 'U18C', 'bulk', 'U19C', 'body', 'U9C', 'lastlink', 'U14C'))->>p_case;
   S2    text := replace(S, 'C', 'D');
   COACH uuid; TM uuid; ASST uuid; OTHER uuid; OFFICE uuid; DOS uuid;
   BOY   uuid; BOY14 uuid;
@@ -26719,6 +26719,70 @@ BEGIN
     PERFORM _as(OFFICE);
     PERFORM decide_role_request(Q2, false, 'no', NULL, NULL);
     PERFORM _assert(_v92_notices(HIL, 'A parent claim was declined') = n + 1, '§176 (bulk): the hand decline after it told nobody');
+
+  ELSIF p_case = 'lastlink' THEN
+    -- Kameel, 11 Dec 2026, 15:41 SAST: "Coach only; and lift the last-link
+    -- rule for coach-confirmed links". A link the side's coach confirmed
+    -- through his link may always be ended by the office, by either door,
+    -- even as the boy's only verified link. A link the office verified itself,
+    -- on a request that came through the same link, keeps db/08's rule. Nobody
+    -- but the office ends either.
+    U := _v174_google(T || '.mum');
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'guardian', HIL) RETURNING id INTO Q;
+    PERFORM _assert(team_invite_tag_request(Q, TOK) = 'tagged', '§176 (lastlink): her request was not tagged');
+    PERFORM _as(COACH);
+    PERFORM _assert((SELECT c.ok FROM team_invite_confirm(Q, BOY) c), '§176 (lastlink): the coach''s tap failed');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_link(U, BOY) = 'verified|pending|' || COACH::text, format('§176 (lastlink): the link reads %s', _v174_link(U, BOY)));
+    -- Not the office: the coach who confirmed it, the team manager, the
+    -- director of sport. Either door, and the link stands.
+    FOREACH U2 IN ARRAY ARRAY[COACH, TM, DOS] LOOP
+      PERFORM _as(U2);
+      SELECT e.reason INTO v FROM role_assignment_end((_v92_assignment(U, 'guardian', HIL)).id, 'Verify 196: confirmed in error.') e;
+      PERFORM _assert(v = 'not_permitted', format('§176 (lastlink): %s ended the link: %s', U2, coalesce(v, 'ok')));
+      SELECT x.reason INTO v FROM guardian_link_revoke(_v174_link_id(U, BOY), 'office', 'Verify 196: confirmed in error.') x;
+      PERFORM _assert(v = 'not_permitted', format('§176 (lastlink): %s revoked the link: %s', U2, coalesce(v, 'ok')));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_link(U, BOY) = 'verified|pending|' || COACH::text, format('§176 (lastlink): a refusal moved the link: %s', _v174_link(U, BOY)));
+    -- The office ends it with End role: his only verified link.
+    PERFORM _as(OFFICE);
+    SELECT coalesce(e.reason, 'ok') INTO v FROM role_assignment_end((_v92_assignment(U, 'guardian', HIL)).id, 'Verify 196: confirmed in error.') e;
+    PERFORM _assert(v = 'ok', format('§176 (lastlink): the office could not end the coach-confirmed only link: %s', v));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_link(U, BOY) = '' AND _v92_held(U, HIL) = '', format('§176 (lastlink): the ended link stands: %s', _v174_link(U, BOY)));
+    -- And with the revoke, another family's, another boy's only link.
+    BOY14 := _v196_boy(T || 'c', S);
+    U2 := _v174_google(T || '.dad');
+    PERFORM _as(U2);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U2, 'guardian', HIL) RETURNING id INTO Q2;
+    PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'tagged', '§176 (lastlink): his request was not tagged');
+    PERFORM _as(COACH);
+    PERFORM _assert((SELECT c.ok FROM team_invite_confirm(Q2, BOY14) c), '§176 (lastlink): the coach''s second tap failed');
+    PERFORM _as(OFFICE);
+    SELECT coalesce(x.reason, 'ok') INTO v FROM guardian_link_revoke(_v174_link_id(U2, BOY14), 'office', 'Verify 196: confirmed in error.') x;
+    PERFORM _assert(v = 'ok', format('§176 (lastlink): the office could not revoke the coach-confirmed only link: %s', v));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_link(U2, BOY14) = '', format('§176 (lastlink): the revoked link stands: %s', _v174_link(U2, BOY14)));
+    -- A link the office verified itself, on a request through the same link:
+    -- the boy's only verified link, refused by both doors (db/08).
+    BOY14 := _v196_boy(T || 'd', S);
+    U := _v174_google(T || '.aunt');
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'guardian', HIL) RETURNING id INTO Q;
+    PERFORM _assert(team_invite_tag_request(Q, TOK) = 'tagged', '§176 (lastlink): her request was not tagged');
+    PERFORM _as(OFFICE);
+    PERFORM _assert((SELECT d.ok FROM decide_role_request(Q, true, NULL, BOY14, NULL) d), '§176 (lastlink): the office''s hand grant failed');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_link(U, BOY14) = 'verified|pending|' || OFFICE::text, format('§176 (lastlink): the office''s link reads %s', _v174_link(U, BOY14)));
+    PERFORM _as(OFFICE);
+    SELECT e.reason INTO v FROM role_assignment_end((_v92_assignment(U, 'guardian', HIL)).id, 'Verify 196: verified by hand.') e;
+    PERFORM _assert(v = 'last_verified_link', format('§176 (lastlink): the office''s own only link was ended: %s', coalesce(v, 'ok')));
+    SELECT x.reason INTO v FROM guardian_link_revoke(_v174_link_id(U, BOY14), 'office', 'Verify 196: verified by hand.') x;
+    PERFORM _assert(v = 'last_verified_link', format('§176 (lastlink): the office''s own only link was revoked: %s', coalesce(v, 'ok')));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_link(U, BOY14) = 'verified|pending|' || OFFICE::text, format('§176 (lastlink): a refused ending moved the link: %s', _v174_link(U, BOY14)));
 
   ELSIF p_case = 'body' THEN
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date), '
@@ -62172,13 +62236,21 @@ $m130$;
   --             through; the office resumes it
   --   (bulk)    the office declines six through it: one no-name DSO notice,
   --             none per request; a hand decline afterwards still tells
+  --   (lastlink) Kameel, 11 Dec 2026: "lift the last-link rule for
+  --             coach-confirmed links". The office ends a coach-confirmed
+  --             link that is the boy's only verified link, by End role and
+  --             by the revoke; the coach, the team manager and the director
+  --             of sport cannot, by either door; a link the office verified
+  --             itself, on a request through the same link, keeps db/08's rule
   --   (body)    the door's five callers; the doors are the application's
   --
-  -- Falsified three times, each with this section alone and the break made
+  -- Falsified five times, each with this section alone and the break made
   -- inside its transaction:
   --   team_invite_open() answering the school's id too     → red at (open)
   --   team_invite_confirm() without its side check         → red at (confirm), 'not_on_side'
   --   team_invite_after_tag() a no-op (no pause)           → red at (flood)
+  --   team_invite_made() answering false (the lift out)     → red at (lastlink), 'last_verified_link'
+  --   team_invite_made() not asking for the coach's tap     → red at (lastlink), the office's own only link ended
   RAISE NOTICE '%', pg_temp._v_section('§176 Team invite links');
   PERFORM _v196_case('make');
   PERFORM _v196_case('who');
@@ -62188,6 +62260,7 @@ $m130$;
   PERFORM _v196_case('ended');
   PERFORM _v196_case('flood');
   PERFORM _v196_case('bulk');
+  PERFORM _v196_case('lastlink');
   PERFORM _v196_case('body');
   -- └── db/196 (section 176) ─────────────────────────────────────────
 

@@ -84,6 +84,11 @@
 --     md5-guarded.
 --   ~ the one grant door's callers (db/92 §8, db/174 §11): five by name now,
 --     team_invite_confirm() the fifth. Asserted in §6.
+--   + team_invite_made(assignment, player)   internal: was this child's link
+--     on this assignment confirmed by the side's coach through a link?
+--   ~ role_assignment_end() (db/77) and guardian_link_revoke() (db/109), as
+--     db/174 left them: their last-link test leaves out a coach-confirmed
+--     link (§5c). md5-guarded (db/174's body, or this file's).
 -- No row is inserted, changed or deleted but the capability's. Nothing is
 -- dropped.
 --
@@ -91,10 +96,14 @@
 -- door, and decide_role_request() refuses him (no user.role.assign). He
 -- never touches a pupil's claim or a `player` request: his confirm is for a
 -- parent's `guardian` request alone. The team manager makes links (Q1) and
--- does not confirm: Q2 names the coach. End link on a coach-confirmed link
--- that is a minor's last verified link meets db/08's last-link rule, which
--- db/174 lifted for list-made links only; that waits for Kameel (the design's
--- §9).
+-- does not confirm: Q2 names the coach. It requeues no request when a
+-- coach-confirmed link is ended.
+--
+-- THE LAST-LINK RULE (Kameel, 11 Dec 2026, 15:41 SAST: "Coach only; and lift
+-- the last-link rule for coach-confirmed links"). db/08's rule refuses ending
+-- a minor's last verified guardian link; db/174 lifted it for list-made
+-- links. §5c lifts it the same way for a link the coach confirmed through a
+-- team link, so the office can always end one (the design's §9).
 --
 -- TO PASTE: after db/174 (the guard refuses without it), as the schema owner
 -- (the file refuses any other role), as one run (the SQL Editor's single
@@ -922,6 +931,72 @@ END $edits$;
 
 
 -- ══════════════════════════════════════════════════════════════════
+--  5c · Ending a link the coach confirmed (Kameel, 11 Dec 2026)
+-- ══════════════════════════════════════════════════════════════════
+-- "Coach only; and lift the last-link rule for coach-confirmed links"
+-- (Kameel, 11 Dec 2026, 15:41 SAST, on the board). db/08's last-link rule
+-- refuses ending a guardian link that is a minor's only verified link;
+-- db/174 §8b lifted it for a link the family list made. A link the side's
+-- coach confirmed through a team link (team_invite_confirm()) may now always
+-- be ended by the office too, the same way: the last-link test of each door
+-- that ends a link leaves it out. Every other link keeps db/08's rule,
+-- including one the office granted by hand on a request that came through a
+-- link. Nothing else about ending moves: no request is requeued.
+--
+-- "Coach-confirmed" is asked per child, as db/174 asks "list-made": the
+-- request the grant door wrote this assignment and this child onto came
+-- through a link, and the coach's tap is on the record for it, written in
+-- the same transaction as the grant (access_log 'team_invite.confirm' naming
+-- the boy, the link and the request, by the decider, at the decision's own
+-- time). The application cannot write a granted request; a log row it could
+-- write later never carries the grant's transaction time.
+CREATE OR REPLACE FUNCTION team_invite_made(p_assignment uuid, p_player uuid) RETURNS boolean AS $$
+  SELECT p_assignment IS NOT NULL AND p_player IS NOT NULL AND EXISTS (
+    SELECT 1 FROM role_request q
+      JOIN access_log l ON l.resource = 'team_invite.confirm'
+                       AND l.record_ids @> ARRAY[p_player, q.invite_id, q.id]
+                       AND l.person_id = q.decided_by AND l.occurred_at = q.decided_at
+                       AND l.school_id = q.school_id
+     WHERE q.assignment_id = p_assignment AND q.player_id = p_player
+       AND q.role = 'guardian' AND q.state = 'granted' AND q.invite_id IS NOT NULL)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION team_invite_made(uuid,uuid) FROM PUBLIC;
+
+-- The two doors that end a link, re-emitted from their bodies in place as
+-- db/174 left them (md5-guarded: db/174's body, or this file's), each with
+-- one edit to its last-link test, and checked in §6 to differ by it alone.
+-- role_assignment_end() (db/77) and guardian_link_revoke() (db/109).
+DROP TABLE IF EXISTS _db196_ends;
+CREATE TEMP TABLE _db196_ends (fn text, was_md5 text, mine_md5 text, a text, a2 text);
+INSERT INTO _db196_ends VALUES
+  ('role_assignment_end(uuid,text)', 'd168ec7fe5d37f81a751673c7fa83075', 'a2a6d33d2d4aee9ef8f0fd23ef6f4f01',
+   '       AND NOT family_register_made(a.id, g.player_id)' || chr(10) || '     LIMIT 1;',
+   '       AND NOT family_register_made(a.id, g.player_id)' || chr(10)
+     || '       -- db/196: a link the side''s coach confirmed through a team link may always be ended (Kameel, 11 Dec 2026).' || chr(10)
+     || '       AND NOT team_invite_made(a.id, g.player_id)' || chr(10) || '     LIMIT 1;'),
+  ('guardian_link_revoke(uuid,text,text)', 'aa238fc2a451a4ad36e36a6c17c87c69', 'bde180f6573ffa3e451f4a80f6ddf661',
+   '     AND NOT family_register_made(g.assignment_id, g.player_id) THEN',
+   '     AND NOT family_register_made(g.assignment_id, g.player_id)' || chr(10)
+     || '     -- db/196: a link the side''s coach confirmed through a team link may always be ended (Kameel, 11 Dec 2026).' || chr(10)
+     || '     AND NOT team_invite_made(g.assignment_id, g.player_id) THEN');
+DO $ends$
+DECLARE e record; v_src text;
+BEGIN
+  FOR e IN SELECT * FROM _db196_ends LOOP
+    v_src := (SELECT prosrc FROM pg_proc WHERE oid = e.fn::regprocedure);
+    CONTINUE WHEN md5(v_src) = e.mine_md5;   -- a second paste
+    IF md5(v_src) IS DISTINCT FROM e.was_md5 THEN
+      RAISE EXCEPTION 'db/196: % is neither the body db/174 left nor this file''s (md5 %); read what changed it before pasting', e.fn, md5(v_src);
+    END IF;
+    IF (length(v_src) - length(replace(v_src, e.a, ''))) / length(e.a) <> 1 THEN
+      RAISE EXCEPTION 'db/196: % does not hold db/174''s last-link test once', e.fn;
+    END IF;
+    EXECUTE replace(pg_get_functiondef(e.fn::regprocedure), e.a, e.a2);
+  END LOOP;
+END $ends$;
+
+
+-- ══════════════════════════════════════════════════════════════════
 --  6 · Who may call what, and what this file promised
 -- ══════════════════════════════════════════════════════════════════
 DO $grants$
@@ -939,7 +1014,7 @@ BEGIN
                           'team_invite_window_count(uuid)', 'team_invite_log(text,uuid,uuid[])',
                           'team_invite_notice(uuid,text,text,boolean)', 'team_invite_quiet_for(uuid)', 'team_invite_words(uuid)',
                           'team_invite_retire(uuid,text,text)', 'team_invite_issue(uuid,text)', 'team_invite_after_tag(uuid)',
-                          'role_request_invite_frozen()'];
+                          'role_request_invite_frozen()', 'team_invite_made(uuid,uuid)'];
   FOREACH f IN ARRAY v_all LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f::regprocedure);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -980,7 +1055,8 @@ BEGIN
                                'team_invite_window_count(uuid)', 'team_invite_log(text,uuid,uuid[])',
                                'team_invite_notice(uuid,text,text,boolean)', 'team_invite_quiet_for(uuid)', 'team_invite_words(uuid)',
                                'team_invite_retire(uuid,text,text)', 'team_invite_issue(uuid,text)', 'team_invite_after_tag(uuid)',
-                               'role_request_declined_notice()', 'role_request_player_declined_notice()']) LOOP
+                               'role_request_declined_notice()', 'role_request_player_declined_notice()',
+                               'team_invite_made(uuid,uuid)']) LOOP
     IF NOT coalesce((SELECT x.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(x.proconfig, '{}'))
                        FROM pg_proc x WHERE x.oid = f::regprocedure), false) THEN
       RAISE EXCEPTION 'db/196: % is missing, not a definer, or does not pin its search_path', f;
@@ -995,7 +1071,8 @@ BEGIN
   END IF;
   -- The internal functions are not the application's.
   FOR f IN SELECT unnest(ARRAY['team_invite_may_for(uuid,uuid,text)', 'team_invite_state(uuid)', 'team_invite_retire(uuid,text,text)',
-                               'team_invite_issue(uuid,text)', 'team_invite_notice(uuid,text,text,boolean)', 'team_invite_log(text,uuid,uuid[])']) LOOP
+                               'team_invite_issue(uuid,text)', 'team_invite_notice(uuid,text,text,boolean)', 'team_invite_log(text,uuid,uuid[])',
+                               'team_invite_made(uuid,uuid)']) LOOP
     IF has_function_privilege('scrbrd_app', f::regprocedure, 'EXECUTE') THEN
       RAISE EXCEPTION 'db/196: the application may call %', f;
     END IF;
@@ -1008,6 +1085,14 @@ BEGIN
     IF v IS DISTINCT FROM (CASE f WHEN 'role_request_declined_notice()' THEN '17c70a0ade4c45c646965e3c06657f9b'
                                   ELSE '465916547e0e01765a94d78368940567' END) THEN
       RAISE EXCEPTION 'db/196: % is not the body it replaced with the one edit (md5 %)', f, v;
+    END IF;
+  END LOOP;
+  -- §5c: role_assignment_end() and guardian_link_revoke(), each with the
+  -- one edit taken back out, are the bodies db/174 left.
+  FOR f, v IN SELECT e.fn, md5(replace((SELECT prosrc FROM pg_proc WHERE oid = e.fn::regprocedure), e.a2, e.a)) = e.was_md5
+                FROM _db196_ends e LOOP
+    IF v IS DISTINCT FROM 'true' THEN
+      RAISE EXCEPTION 'db/196: % is not the body db/174 left with §5c''s one edit', f;
     END IF;
   END LOOP;
   -- ONE DOOR (db/92 §8, db/174 §11, as it stands now): five callers by name.
@@ -1034,4 +1119,5 @@ BEGIN
 END $check$;
 
 DROP TABLE IF EXISTS _db196_edits;
+DROP TABLE IF EXISTS _db196_ends;
 RESET lock_timeout;

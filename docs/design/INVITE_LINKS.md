@@ -117,7 +117,7 @@ The back end is db/196 and `services/api/write/team-invite-api.mjs` (proof: db/9
 - **A paused link** reads "paused" to the signed-out page, with no school or side. It tags nothing, and nothing is confirmed through it. The 40th request in the window pauses it; the 41st is filed untagged. Resuming starts the window again.
 - **The bulk decline** covers every waiting `guardian` or `player` request through the link since the time given, and every pupil claim through it still with the office. One no-name DSO notice goes for all of them. db/93's cooldown still runs for each parent declined.
 - **Tagging a pupil's claim** happens after `pupil_claim_send()`, so a family-list recognition's notice does not name the link. A parent's request is tagged before the list runs, as §7 says.
-- **Waits for Kameel:** End link on a coach-confirmed link that is a minor's **last** verified link. db/08's last-link rule refuses it. db/174 lifted that rule for list-made links only (25 Nov). Lifting it for coach-made links is a decision, not a build step.
+- **Decided (Kameel, 11 Dec 2026, 15:41 SAST, on the board):** "Coach only; and lift the last-link rule for coach-confirmed links". The coach-only confirm is as built above. db/08's last-link rule refuses ending a guardian link that is a minor's **last** verified link. db/174 lifted that rule for list-made links (25 Nov). db/196 §5c lifts it the same way for a link the side's coach confirmed through a team link, so the office can always end such a link, by End role or by the revoke. A link the office verified itself, even on a request that came through a link, keeps db/08's rule. Nobody but the office ends either. Proof: db/99 §176 (lastlink).
 
 ## 10 · API, for the share screen (Sonnet)
 

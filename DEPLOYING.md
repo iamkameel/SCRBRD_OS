@@ -4086,11 +4086,14 @@ the school and the side and opens sign-up with them filled in.
   notice for all. db/93's cooldown rule still runs for every decline.
 - **The one grant door** has five callers now; `team_invite_confirm()` is the
   fifth (asserted in the file and in db/99 §149 and §176).
-- **Not built (waits for Kameel).** End link on a coach-confirmed link that is
-  a minor's last verified link meets db/08's last-link rule (db/174 lifted it
-  for list-made links only).
+- **The last-link rule** (Kameel, 11 Dec 2026, 15:41 SAST: "Coach only; and
+  lift the last-link rule for coach-confirmed links"). `role_assignment_end()`
+  and `guardian_link_revoke()`, as db/174 left them, re-emitted md5-guarded:
+  their last-link test leaves out a link the coach confirmed through a team
+  link (`team_invite_made()`), as db/174 did for list-made links. The office
+  can always end one; every other link keeps db/08's rule.
 
-Its proof is db/99 §176 (falsified three times) and `tools/smoke-invite.mjs`.
+Its proof is db/99 §176 (falsified five times) and `tools/smoke-invite.mjs`.
 
 To paste:
 
@@ -4104,7 +4107,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 196; the API refuses to start ahead of it.
 
-Not pasted yet. Hash: `sha256 e6a486c8…`.
+Not pasted yet. Hash: `sha256 8e2a0e5d…`.
 <!-- ── end db/196 ── -->
 
 ### 5 · Cloud Run, the first time
