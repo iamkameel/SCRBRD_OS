@@ -52,7 +52,7 @@
  *                             pen) and scorer1.kea@ (the check book), appointed
  *                             by dos.wes; the office links the umpire's and the
  *                             home scorer's duties (duty_link())
- *   a lift                    WES 1XI number 2's parent drives (her declaration,
+ *   two lifts                 WES 1XI number 2's parent drives there and home (her declaration,
  *                             and a contact on her son's card if he had none);
  *                             the parents of numbers 1 and 3 ask for seats; she
  *                             accepts both (lift_driver_declare(),
@@ -264,6 +264,7 @@ DECLARE
   seats uuid[] := '{}';
   meet  timestamptz;
   marks text := '';
+  leg   text;
 BEGIN
   -- ── 3 · The fixture, as POST /api/fixtures inserts it (the director of sport) ──
 ${actAs(id("dosW"))}
@@ -410,7 +411,7 @@ ${actAs(`${q(WES.office)}::uuid`).replace(/^/gm, "  ")}
     IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The office could not link the % duty: %. Nothing was changed.', st, r.reason; END IF;
   END LOOP;
 
-  -- ── 10 · A lift: number 2's parent drives numbers 1 and 3 ──
+  -- ── 10 · Lifts: number 2's parent drives numbers 1 and 3, there and home ──
   who := (kit->'g'->'home2'->>'parent')::uuid;
 ${actAs("who")}
   c := (kit->>'contact')::uuid;
@@ -424,20 +425,29 @@ ${actAs("who")}
     SELECT * INTO r FROM lift_driver_declare(${q(WES.id)}, 'Silver hatchback (demo)', 'DEMO 002', 4, true, true, true, true, true, c);
     IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driving parent could not declare: %. Nothing was changed.', r.reason; END IF;
   END IF;
-  SELECT mt.starts_at - least(interval '45 minutes', (mt.starts_at - now()) / 2) INTO meet FROM match mt WHERE mt.id = m;
-  SELECT * INTO r FROM lift_offer_create(m, 'out', 3, 'school', meet, 'From the junior school gate (demo).');
-  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driving parent could not offer the lift: %. Nothing was changed.', r.reason; END IF;
-  offer := r.offer_id;
-  FOREACH st IN ARRAY ARRAY['home1', 'home3'] LOOP
-    who := (kit->'g'->st->>'parent')::uuid;
-${actAs("who").replace(/^/gm, "  ")}
-    SELECT * INTO r FROM lift_seat_request(offer, (kit->'g'->st->>'boy')::uuid);
-    IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A parent (%) could not ask for a seat: %. Nothing was changed.', st, r.reason; END IF;
-    seats := seats || r.seat_id;
+  -- Two lifts: there (meeting before the start) and home (after the close of play,
+  -- fixture_ends_at(), db/133), each with a seat for numbers 1 and 3.
+  FOREACH leg IN ARRAY ARRAY['out', 'back'] LOOP
+${actAs("(kit->'g'->'home2'->>'parent')::uuid").replace(/^/gm, "  ")}
+    SELECT CASE leg WHEN 'out' THEN mt.starts_at - least(interval '45 minutes', (mt.starts_at - now()) / 2)
+                    ELSE fixture_ends_at(mt.starts_at, mt.sport, mt.format, mt.overs) + interval '15 minutes' END
+      INTO meet FROM match mt WHERE mt.id = m;
+    SELECT * INTO r FROM lift_offer_create(m, leg, 3, CASE leg WHEN 'out' THEN 'school' ELSE 'ground' END, meet,
+                                           CASE leg WHEN 'out' THEN 'From the junior school gate (demo).' ELSE 'From the pavilion after play (demo).' END);
+    IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driving parent could not offer the lift %: %. Nothing was changed.', leg, r.reason; END IF;
+    offer := r.offer_id;
+    seats := '{}';
+    FOREACH st IN ARRAY ARRAY['home1', 'home3'] LOOP
+      who := (kit->'g'->st->>'parent')::uuid;
+${actAs("who").replace(/^/gm, "    ")}
+      SELECT * INTO r FROM lift_seat_request(offer, (kit->'g'->st->>'boy')::uuid);
+      IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'A parent (%) could not ask for a seat %: %. Nothing was changed.', st, leg, r.reason; END IF;
+      seats := seats || r.seat_id;
+    END LOOP;
+${actAs("(kit->'g'->'home2'->>'parent')::uuid").replace(/^/gm, "  ")}
+    SELECT * INTO r FROM lift_seat_accept(seats);
+    IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driving parent could not accept the seats %: %. Nothing was changed.', leg, r.reason; END IF;
   END LOOP;
-${actAs("(kit->'g'->'home2'->>'parent')::uuid")}
-  SELECT * INTO r FROM lift_seat_accept(seats);
-  IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'The driving parent could not accept the seats: %. Nothing was changed.', r.reason; END IF;
 
   -- ── 11 · The minibus and its driver (POST /api/vehicles, POST /api/matches/:id/trip) ──
 ${actAs(id("transportW"))}
@@ -490,8 +500,8 @@ ${castExtraCheck()}
    WHERE a.role = 'guardian' AND s.consent_state = 'granted' AND s.consent_version = ${q(TERMS)}
      AND s.player_id IN (SELECT (x.value->>'boy')::uuid FROM jsonb_each(kit->'g') x);
   n := jsonb_array_length(kit->'boys'->'home') + jsonb_array_length(kit->'boys'->'away') - 2;
-  IF m IS NULL OR sq <> 22 OR av <> n OR avn < 2 OR du <> 3 OR li <> 2 OR pu <> 2 OR pr <> 1 OR gc <> 1 OR tr <> 1 OR cb <> 1 OR ag <> 5 THEN
-    RAISE EXCEPTION 'The match day is incomplete (fixture %, % of 22 named, % of % answered, % duties of 3, % of 2 seats, % of 2 sides published, pitch %, ground %, minibus %, check book %, % of 5 parents agreed). Rolled back.',
+  IF m IS NULL OR sq <> 22 OR av <> n OR avn < 2 OR du <> 3 OR li <> 4 OR pu <> 2 OR pr <> 1 OR gc <> 1 OR tr <> 1 OR cb <> 1 OR ag <> 5 THEN
+    RAISE EXCEPTION 'The match day is incomplete (fixture %, % of 22 named, % of % answered, % duties of 3, % of 4 seats, % of 2 sides published, pitch %, ground %, minibus %, check book %, % of 5 parents agreed). Rolled back.',
       m, sq, av, n, du, li, pu, pr, gc, tr, cb, ag;
   END IF;
   RAISE NOTICE 'Captain and keeper: %', current_setting('demo.marks', true);
