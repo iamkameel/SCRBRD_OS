@@ -4077,9 +4077,11 @@ on Wed 16 Dec.
   `scoring_away_pen_toss()`. Patched in place, one test each
   (`app_can()` → `scoring_pen_can()`): `scoring_claim` (through
   `scoring_away_pen_take()`), `scoring_lease_check`, `scoring_release`,
-  `scoring_takeover`, `scoring_arm_handover`, `pad_resume_issue`,
-  `pad_resume_reclaim`, `pad_resume_toss`, `match_conditions_fix`,
-  `scoring_sides`. Three permissive policies added beside the built ones
+  `scoring_takeover`, `scoring_arm_handover`, `match_conditions_fix`,
+  `scoring_sides`; `scoring_lease_check` also answers the away scorer about
+  to take the pen (his pad asks it before it claims). The away pen is given
+  no pad resume credential (db/50 is not widened: what a credential reads is
+  the host's alone); his pad scores signed in. Three permissive policies added beside the built ones
   (`ball_event_insert_away_pen`, `quarantine_insert_away_pen`,
   `session_read_away_pen`); the built ones and db/50's pad guards do not
   move. The log stays the host's. The home coach (team.select) and director
@@ -4100,7 +4102,7 @@ pen held, the switch off, the umpire, a parent, a pupil, a spectator, a third
 school; the take, the notices, the toss, the write at the host, a home scorer
 arriving keeps the check book, nothing of AV-D4 opens, an ended appointment
 closes his doors; the line for each case and nobody else; no live score),
-falsified three times; `tools/smoke-browser-scorer-missing.mjs` walks it.
+falsified four times; `tools/smoke-browser-scorer-missing.mjs` walks it.
 
 To paste:
 
@@ -4117,7 +4119,7 @@ To paste:
   `match_no_live_score()` and `scoring_away_pen_toss()`; its start-up check
   refuses to run ahead of it: `services/api/expected-migrations.json` lists 195.
 
-Not pasted yet. Hash: `sha256 HASH195…`.
+Not pasted yet. Hash: `sha256 4b1f14b8…`.
 <!-- ── end db/195 ── -->
 
 ### 5 · Cloud Run, the first time

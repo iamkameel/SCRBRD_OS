@@ -164,7 +164,7 @@ Built to the decisions above, for the match-day rehearsal of Wed 16 Dec. The ans
 
 **db/195** (`db/195_scorer_missing.sql`). What needed schema, and why:
 
-- D1, the away pen: `match_away_pen` (one row a match, who took the pen; "he keeps it for the match" needs it remembered), `scoring_away_pen_mine/may/take()`, `scoring_pen_can()` and `scoring_away_pen_toss()`; one test patched in each session function (`app_can()` at the host becomes `scoring_pen_can()`), and three permissive policies beside the built ones (the log's insert, the set-aside insert, his own session's read). `match_toss` is the generator's and is not widened: the toss goes through its own definer.
+- D1, the away pen: `match_away_pen` (one row a match, who took the pen; "he keeps it for the match" needs it remembered), `scoring_away_pen_mine/may/take()`, `scoring_pen_can()` and `scoring_away_pen_toss()`; one test patched in each session function (`app_can()` at the host becomes `scoring_pen_can()`; not the pad resume, which the away pen does not get), and three permissive policies beside the built ones (the log's insert, the set-aside insert, his own session's read). `match_toss` is the generator's and is not widened: the toss goes through its own definer.
 - D2, the line, is derived as decided, but who keeps the check book is readable by its keeper alone and whether a pen is held by the host's readers alone, so the line is a definer (`match_scorers()`): no tap, no table, never stale. The design said "no migration"; the read needs one function, nothing stored.
 - D5, "No live score", turns on "no pen held", which neither the public nor a family may read: `match_no_live_score()` answers the one boolean.
 
@@ -174,4 +174,4 @@ Built to the decisions above, for the match-day rehearsal of Wed 16 Dec. The ans
 
 **Not built here.** D7 is a switch the platform sets in the app (the by-hand importer on for each pilot school before the next fixture; the photo reader off). The director's readiness overview shows the S8 row, not the line itself. Staff other than the two scorers read "two books", not "from over 14".
 
-**Proof.** db/99 §170 (falsified three times); `packages/policy` `penRefusal()` and its separation tests (the umpire, the away scorer while a home pen is held, a parent, a pupil); `apps/web/test/scorers.test.mjs`; `services/api/write/check-book.test.mjs`; `tools/smoke-browser-scorer-missing.mjs`.
+**Proof.** db/99 §170 (falsified four times); `packages/policy` `penRefusal()` and its separation tests (the umpire, the away scorer while a home pen is held, a parent, a pupil); `apps/web/test/scorers.test.mjs`; `services/api/write/check-book.test.mjs`; `tools/smoke-browser-scorer-missing.mjs`.
