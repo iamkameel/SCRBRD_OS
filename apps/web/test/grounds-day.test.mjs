@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fixturesAt, groundStatus, clashesOn, nextAfter, closuresOn, lastPitchReport } from "../src/lib/groundsDay.js";
+import { onGround, fixturesAt, groundStatus, clashesOn, nextAfter, closuresOn, lastPitchReport } from "../src/lib/groundsDay.js";
 
 const g = { id: "g1", name: "Oval" };
 const at = (iso, extra = {}) => ({ id: iso, venue: "Oval", startsAt: iso, status: "upcoming", calledOff: false, ...extra });
@@ -14,9 +14,39 @@ test("a ground with a closure over the day is Closed, one with a fixture is In u
   assert.equal(groundStatus(g, { day: DAY, matches: [], closures: [] }).word, "Free");
 });
 
-test("called-off and finished fixtures are not on the ground", () => {
+test("called-off and finished fixtures are not on the ground's schedule", () => {
   const m = [at("2026-12-16T09:00:00Z", { calledOff: true }), at("2026-12-16T10:00:00Z", { status: "complete" })];
   assert.equal(fixturesAt(g, m).length, 0);
+});
+
+test("a finished match today still reads In use today, but is not next or in the schedule", () => {
+  const m = [at("2026-12-16T05:00:00Z", { status: "complete" })];
+  assert.equal(groundStatus(g, { day: DAY, matches: m, closures: [] }).word, "In use today");
+  assert.equal(fixturesAt(g, m).length, 0);
+  assert.equal(nextAfter(g, [at("2026-12-17T05:00:00Z", { status: "complete" })], DAY), null);
+  assert.equal(fixturesAt(g, [at("2026-12-16T05:00:00Z", { calledOff: true })], { includeComplete: true }).length, 0);
+});
+
+test("two schools' same-named grounds are not mixed: by id, else by name and school", () => {
+  const a = { id: "ga", name: "Main Oval", school_id: "s1" };
+  const b = { id: "gb", name: "Main Oval", school_id: "s2" };
+  const byId = at("2026-12-16T09:00:00Z", { venue: "Main Oval", groundId: "gb", schoolId: "s1" });
+  assert.equal(onGround(a, byId), false);
+  assert.equal(onGround(b, byId), true);
+  const byName = at("2026-12-16T09:00:00Z", { venue: "Main Oval", schoolId: "s2" });
+  assert.equal(onGround(a, byName), false);
+  assert.equal(onGround(b, byName), true);
+  assert.equal(groundStatus(a, { day: DAY, matches: [byName], closures: [] }).word, "Free");
+});
+
+test("a fixture that starts before a closure but runs into it is flagged", () => {
+  const m = [at("2026-12-16T06:00:00Z", { overs: 20 })]; // rough end 06:00 + 190 min
+  const c = [{ from: "2026-12-16T08:00:00Z", to: "2026-12-16T12:00:00Z", reason: "Rolling" }];
+  const out = clashesOn(g, { day: DAY, matches: m, closures: c });
+  assert.equal(out.length, 1);
+  assert.match(out[0], /may run into a closure.*Rolling/);
+  const far = [{ from: "2026-12-16T10:00:00Z", to: "2026-12-16T12:00:00Z", reason: "Rolling" }];
+  assert.deepEqual(clashesOn(g, { day: DAY, matches: m, closures: far }), []);
 });
 
 test("a fixture on another ground is not this ground's", () => {
