@@ -61848,6 +61848,616 @@ $m130$;
   --               PUBLIC; the trigger function is a pinned definer
   --
   -- Falsified four times, each with this section alone and the break made
+  -- inside its transaction:
+  --   availability_side_school() answering the host alone (the route's old
+  --     match_school())                          → red at (away boy), 'wrong_school'
+  --   db/39's and db/65's host anchors put back on the six policies
+  --                                              → red at (away boy), 'not_permitted'
+  --   db/133's availability_ask_again() put back → red at (moved): the away
+  --     boy's notices written at Hilton's 16XI, naming Westville
+  --   db/08's trigger body put back              → red at (third): the policy
+  --     still refuses the boy written at his own school (no side, no anchor),
+  --     but as 'not_permitted', not the route's 'wrong_school'
+  DECLARE
+    z    jsonb := _v191_stage();
+    FX   uuid := (z->>'fx')::uuid;
+    FN   uuid := (z->>'fn')::uuid;
+    HB   uuid := (z->>'hb')::uuid;
+    AB   uuid := (z->>'ab')::uuid;
+    TB   uuid := (z->>'tb')::uuid;
+    FI   uuid := (z->>'fi')::uuid;
+    H15  uuid := (z->>'h15')::uuid;
+    k    text;
+    t    text[];
+    f    text;
+    got  text;
+  BEGIN
+    -- (away boy)
+    PERFORM _as((z->>'pupil')::uuid);
+    got := _v191_declare(FX, AB, 'available');
+    PERFORM _assert(got = 'ok', format('§167 (away boy): he could not answer for his own side''s away fixture (%s)', got));
+    PERFORM _assert(_v191_reads(FX, AB) = '1/0', format('§167 (away boy): he reads %s of his own answer', _v191_reads(FX, AB)));
+    got := _v191_declare(FX, AB, 'doubtful');
+    PERFORM _assert(got = 'ok', format('§167 (away boy): he could not answer again (%s)', got));
+    PERFORM _assert(_v191_reads(FX, AB) = '1/1', format('§167 (away boy): after answering again he reads %s', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_stored(FX, AB) = '22222222-2222-2222-2222-222222222222/1',
+      format('§167 (away boy): his answer is stored as %s, not at Westville with one replaced', _v191_stored(FX, AB)));
+
+    -- (home), before the home boy's answer is read by anybody else
+    PERFORM _as((z->>'hilcoach')::uuid);
+    got := _v191_declare(FX, HB, 'available');
+    PERFORM _assert(got = 'ok', format('§167 (home): Hilton''s coach could not answer for his own boy (%s)', got));
+    PERFORM _assert(_v191_reads(FX, HB) = '1/0', format('§167 (home): Hilton''s coach reads %s of his own boy', _v191_reads(FX, HB)));
+    PERFORM _assert(_v191_stored(FX, HB) = '11111111-1111-1111-1111-111111111111/0',
+      format('§167 (home): the home boy''s answer is stored as %s', _v191_stored(FX, HB)));
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (home): Hilton''s coach reads %s of the away boy''s answers', _v191_reads(FX, AB)));
+    got := _v191_declare(FX, AB, 'unavailable');
+    PERFORM _assert(got = 'not_permitted', format('§167 (home): Hilton''s coach answered for the away boy (%s)', got));
+    PERFORM _assert(_v191_stored(FX, AB) = '22222222-2222-2222-2222-222222222222/1', '§167 (home): the away boy''s answer moved');
+
+    -- (away boy), the other side
+    PERFORM _as((z->>'pupil')::uuid);
+    PERFORM _assert(_v191_reads(FX, HB) = '0/0', format('§167 (away boy): he reads %s of the home boy''s answer', _v191_reads(FX, HB)));
+
+    -- (mother)
+    PERFORM _as((z->>'mother')::uuid);
+    got := _v191_declare(FX, AB, 'unavailable');
+    PERFORM _assert(got = 'ok', format('§167 (mother): the away boy''s mother could not answer for him (%s)', got));
+    PERFORM _assert(_v191_reads(FX, AB) = '1/2', format('§167 (mother): she reads %s of her son''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_reads(FX, HB) = '0/0', format('§167 (mother): she reads %s of the home boy''s answer', _v191_reads(FX, HB)));
+    PERFORM _assert(_v191_declare(FX, HB, 'unavailable') = 'not_permitted', '§167 (mother): she answered for the home boy');
+    PERFORM _as((z->>'hmother')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (mother): the home boy''s mother reads %s of the away boy''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_declare(FX, AB, 'unavailable') = 'not_permitted', '§167 (mother): the home boy''s mother answered for the away boy');
+
+    -- (away)
+    PERFORM _as((z->>'wescoach')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '1/2', format('§167 (away): Westville''s coach reads %s of his own boy''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert((SELECT a.status FROM match_availability a WHERE a.match_id = FX AND a.player_id = AB) = 'unavailable',
+      '§167 (away): Westville''s coach reads another answer than the boy''s mother gave');
+    got := _v191_declare(FX, AB, 'available');
+    PERFORM _assert(got = 'ok', format('§167 (away): Westville''s coach could not answer for his own boy (%s)', got));
+    PERFORM _assert(_v191_reads(FX, HB) = '0/0', format('§167 (away): Westville''s coach reads %s of the home boy''s answer', _v191_reads(FX, HB)));
+    got := _v191_declare(FX, HB, 'unavailable');
+    PERFORM _assert(got = 'not_permitted', format('§167 (away): Westville''s coach answered for the home boy (%s)', got));
+    PERFORM _assert(_v191_stored(FX, HB) = '11111111-1111-1111-1111-111111111111/0', '§167 (away): the home boy''s answer moved');
+
+    -- (home), again: the away boy's answers, three of them replaced now, still none of his
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (home): Hilton''s coach reads %s of the away boy''s answers', _v191_reads(FX, AB)));
+
+    -- (scope)
+    PERFORM _as((z->>'wes15')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '0/0', format('§167 (scope): Westville''s 15XI coach reads %s of the 16XI''s answers', _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_declare(FX, AB, 'doubtful') = 'not_permitted', '§167 (scope): Westville''s 15XI coach answered for a 16XI boy');
+
+    -- (staff)
+    PERFORM _as((z->>'hildos')::uuid);
+    PERFORM _assert(_v191_reads(FX, HB) = '1/0' AND _v191_reads(FX, AB) = '0/0',
+      format('§167 (staff): Hilton''s director reads %s of his boy and %s of the away boy', _v191_reads(FX, HB), _v191_reads(FX, AB)));
+    PERFORM _assert(_v191_declare(FX, AB, 'doubtful') = 'not_permitted', '§167 (staff): Hilton''s director answered for the away boy');
+    PERFORM _as((z->>'wesdos')::uuid);
+    PERFORM _assert(_v191_reads(FX, AB) = '1/3' AND _v191_reads(FX, HB) = '0/0',
+      format('§167 (staff): Westville''s director reads %s of his boy and %s of the home boy', _v191_reads(FX, AB), _v191_reads(FX, HB)));
+
+    -- (moved)
+    PERFORM _v191_move(FX);
+    t := _v191_asked(FX, AB);
+    PERFORM _assert(cardinality(t) = 2 AND (SELECT bool_and(x LIKE '22222222-2222-2222-2222-222222222222/16XI/%'
+                                                           AND x LIKE '%''s fixture v Hilton College 16XI is now %'
+                                                           AND x NOT LIKE '%Westville%') FROM unnest(t) x),
+      format('§167 (moved): the away boy''s notices: %s', t));
+    t := _v191_asked(FX, HB);
+    PERFORM _assert(cardinality(t) = 2 AND (SELECT bool_and(x LIKE '11111111-1111-1111-1111-111111111111/16XI/%'
+                                                           AND x LIKE '%''s fixture v Westville Boys'' High 16XI is now %') FROM unnest(t) x),
+      format('§167 (moved): the home boy''s notices: %s', t));
+    FOREACH k IN ARRAY ARRAY['mother', 'wescoach'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v191_asked_read(FX, AB) = 1, format('§167 (moved): %s reads %s notices about the away boy', k, _v191_asked_read(FX, AB)));
+      PERFORM _assert(_v191_asked_read(FX, HB) = 0, format('§167 (moved): %s reads a notice about the home boy', k));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['hilcoach', 'hmother'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v191_asked_read(FX, AB) = 0, format('§167 (moved): %s reads a notice about the away boy', k));
+      PERFORM _assert(_v191_asked_read(FX, HB) = 1, format('§167 (moved): %s reads %s notices about the home boy', k, _v191_asked_read(FX, HB)));
+    END LOOP;
+
+    -- (third)
+    PERFORM _as((z->>'tmother')::uuid);
+    got := _v191_declare(FX, TB, 'available');
+    PERFORM _assert(got = 'wrong_school', format('§167 (third): the third school''s boy''s mother answered %s for Hilton v Westville', got));
+    FOREACH k IN ARRAY ARRAY['hilcoach', 'wescoach'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      got := _v191_declare(FX, TB, 'available');
+      PERFORM _assert(got = 'wrong_school', format('§167 (third): %s answered %s for the third school''s boy', k, got));
+      FOREACH f IN ARRAY ARRAY[z->>'third', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'] LOOP
+        got := _v191_write(FX, TB, f::uuid);
+        PERFORM _assert(got = 'wrong_school', format('§167 (third): %s wrote the third school''s boy at %s: %s', k, f, got));
+      END LOOP;
+    END LOOP;
+    PERFORM _assert(_v191_stored(FX, TB) = 'none/0', format('§167 (third): the third school''s boy has an answer: %s', _v191_stored(FX, TB)));
+    PERFORM _as((z->>'tmother')::uuid);
+    PERFORM _assert(_v191_reads(FX, HB) = '0/0' AND _v191_reads(FX, AB) = '0/0',
+      format('§167 (third): the third boy''s mother reads %s of the home boy and %s of the away boy', _v191_reads(FX, HB), _v191_reads(FX, AB)));
+
+    -- (one school)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    got := _v191_declare(FI, H15, 'available');
+    PERFORM _assert(got = 'ok', format('§167 (one school): Hilton''s 16XI coach could not answer for the 15XI boy (%s)', got));
+    PERFORM _assert(_v191_stored(FI, H15) = '11111111-1111-1111-1111-111111111111/0',
+      format('§167 (one school): the 15XI boy''s answer is stored as %s', _v191_stored(FI, H15)));
+    PERFORM _assert(_v191_reads(FI, H15) = '1/0', format('§167 (one school): Hilton''s 16XI coach reads %s', _v191_reads(FI, H15)));
+    PERFORM _as((z->>'hildos')::uuid);
+    PERFORM _assert(_v191_reads(FI, H15) = '1/0', format('§167 (one school): Hilton''s director reads %s', _v191_reads(FI, H15)));
+    PERFORM _as((z->>'hil15')::uuid);
+    PERFORM _assert(_v191_reads(FI, H15) = '0/0', format('§167 (one school): Hilton''s 15XI coach reads %s (the host side anchors, as before)', _v191_reads(FI, H15)));
+    FOREACH k IN ARRAY ARRAY['wescoach', 'wesdos'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v191_reads(FI, H15) = '0/0', format('§167 (one school): %s reads %s', k, _v191_reads(FI, H15)));
+      got := _v191_declare(FI, H15, 'unavailable');
+      PERFORM _assert(got = 'not_permitted', format('§167 (one school): %s answered %s', k, got));
+    END LOOP;
+
+    -- (no away)
+    FOREACH k IN ARRAY ARRAY['mother', 'wescoach'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      got := _v191_declare(FN, AB, 'available');
+      PERFORM _assert(got = 'wrong_school', format('§167 (no away): %s answered %s for a fixture with no away school', k, got));
+      got := _v191_write(FN, AB, '22222222-2222-2222-2222-222222222222');
+      PERFORM _assert(got = 'wrong_school', format('§167 (no away): %s wrote %s at Westville for a fixture with no away school', k, got));
+    END LOOP;
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v191_declare(FN, HB, 'available') = 'ok', '§167 (no away): Hilton''s coach could not answer for his own boy');
+    PERFORM _assert(_v191_stored(FN, AB) = 'none/0', '§167 (no away): the Westville boy has an answer');
+
+    -- (body)
+    FOREACH f IN ARRAY ARRAY['match_side_school(uuid,uuid)', 'match_side_team(uuid,uuid)', 'availability_side_school(uuid,uuid)'] LOOP
+      PERFORM _assert((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                         AND NOT has_function_privilege('public', p.oid, 'EXECUTE')
+                         AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = f::regprocedure),
+        format('§167 (body): %s is not a pinned definer the application alone may call', f));
+    END LOOP;
+    PERFORM _assert((SELECT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(p.proconfig, '{}'))
+                       FROM pg_proc p WHERE p.oid = 'availability_player_belongs()'::regprocedure),
+      '§167 (body): availability_player_belongs() is not a pinned definer');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/191 (section 167) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§168 Re-dating a boy, slice 2: what follows a corrected date of birth (db/188)');
+  -- ┌── db/188 (section 168) ─────────────────────────────────────────
+  -- ── 168. What follows a corrected date of birth (db/188; REDATING.md §4, Kameel 2 Dec 2026 "All as recommended") ──
+  -- After main's §163 to §166 (db/187, db/189). Each case
+  -- stages its own boys (as the owner) and runs as scrbrd_app under each
+  -- person's session (_v188_case, an invoker). REDATING.md §4.3's proofs:
+  --   (tick)     1: seen_required for 16 to 18, and for 18 within 60 days,
+  --              with no tick; taken with one, and recorded; none asked for
+  --              14 to 15, nor of a boy 18 already; an unknown tick refused;
+  --              the three-argument door not the application's
+  --   (older)    2: having left, his link's end is the corrected
+  --              greatest(left_on, majority_on()) at once, its ending row
+  --              keeps its kind, one link_moved item; re-dated an adult, it
+  --              has ended and his mother reaches him no more
+  --   (younger)  3: the link unchanged, one link_to_reopen item; his mother
+  --              reads nothing of him until the tap, then does; §9 Q2: under
+  --              an older terms version, reopened, her terms are due
+  --   (tap)      4: each of the five refusals (and a pad, a settled item, a
+  --              moved link's item: not_permitted); an office mother refused
+  --              for her own son (both doors) and allowed for another boy
+  --   (settle)   "Leave it ended" (db/109's door for a live link, its
+  --              last-link refusal passed on) and "Seen" only where no act waits
+  --   (undo)     5: older then back: the link stays ended, his sign-in closed,
+  --              the item link_to_reopen; the tap opens him on her yes (§9 Q2)
+  --   (list)     6: born_links_to_review() lists the moved link until settled
+  --   (sheet)    7: a coming U14A row withdrawn, a played one untouched and
+  --              listed, a U16A row untouched; links first on the list
+  --   (feb29)    8: a boy re-dated to 29 February 2008, on 28 February and on
+  --              1 March 2026 (the clock pinned): the tick, the moved link,
+  --              his own sign-in, back, the tap
+  --   (confirm)  9: confirm-only, an unconfirmed adult date opens no sign-in;
+  --              the pilot school's does; confirmed, or the office's own
+  --              correction, it does; the application cannot switch it
+  --   (owner)    10: the owner's write: the same items, recorded as 'owner'
+  --   (readers)  11: no parent, pupil, coach, director, pad, platform-wide key
+  --              or other school reads an item; the table nobody's
+  --   (body)     grants and bodies
+  -- Broken by hand (4 Dec 2026), each went red for its own reason:
+  --   the after-step without its links           → (older) red: the link reads its old end
+  --   the after-step ignoring a waiting item      → (tap) red: corrected twice, the list reads nothing
+  --   the after-step without its sheets           → (sheet) red: the sheets read named, named, named
+  --   the door without seen_required              → (tick) red: 16 to 18 with no tick answers t
+  --   yes_stands without the reopen's exception   → (undo) red: after the tap, not in force
+  --   the gate on majority_on() alone             → (confirm) red: an unconfirmed adult date opens him
+  --   the list without the office's test          → (readers) red: a coach reads the items
+  --   the tap without own_child                   → (tap) red: the office mother is answered ok
+  --   the tap without superseded                  → (tap) red: the first item is answered ok
+  --   the tap keeping an old version's terms      → (younger) red: the link reads granted
+  --   the tap reopening a passed end              → (tap) red: the passed end is answered ok
+  PERFORM _v188_case('tick');
+  PERFORM _v188_case('older');
+  PERFORM _v188_case('younger');
+  PERFORM _v188_case('tap');
+  PERFORM _v188_case('settle');
+  PERFORM _v188_case('undo');
+  PERFORM _v188_case('list');
+  PERFORM _v188_case('sheet');
+  PERFORM _v188_case('feb29');
+  PERFORM _v188_case('confirm');
+  PERFORM _v188_case('owner');
+  PERFORM _v188_case('readers');
+  PERFORM _v188_case('body');
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/188 (section 168) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§169 Re-dating a boy, slice 3: who is told, the preview, limits held (db/190)');
+  -- ┌── db/190 (section 169) ─────────────────────────────────────────
+  -- ── 169. Who is told of a corrected date of birth, the office's preview, and bowling limits held (db/190; REDATING.md §5, §9 Q3) ──
+  -- After main's §163 to §166 (db/187, db/189). Each case
+  -- stages its own boys (as the owner, through §168's helpers) and runs as
+  -- scrbrd_app under each person's session (_v190_case, an invoker).
+  -- REDATING.md §5.3's proofs:
+  --   (told)    each notice reaches exactly its reader: his mother and he
+  --             read theirs, in §5.2's words; a mother who has not agreed
+  --             the terms has hers held; no coach, director, other parent,
+  --             office, other school, owner's key or pad reads either; no
+  --             notice carries a year, the reason or who; his sign-in closed
+  --             by it, he is told it waits for a parent's yes, and not else
+  --   (ended)   the ended link's notice is readable after the link has ended,
+  --             in its own words, and names no other child of hers
+  --   (sheet)   taken off a coming sheet, the side's staff are told and the
+  --             sheet says so until he is picked again; no 1XI coach,
+  --             parent, mother, pupil, other school or pad reads it; the
+  --             side's words never say a date changed
+  --   (limits)  §9 Q3: older across a band, the limits hold, read by a
+  --             reader of his load and by nobody else; corrected again, one
+  --             hold of the date they were read by; tighter at once; the
+  --             tap; younger, nothing holds
+  --   (preview) the office's alone (not_permitted to seven others, own_child
+  --             to his mother at the office); it leaves nothing behind; what
+  --             it says equals what the save does, older and younger; the
+  --             door's refusals and "unchanged" said as the door says them
+  --   (family)  the day of his corrected date to his agreed guardian and to
+  --             him, to nobody else
+  --   (duty)    a duty held by his closed account reads so to the office,
+  --             to nobody else, and not once he is open
+  --   (body)    grants, the closed table, the door, the trigger's order, the
+  --             two replaced bodies
+  -- Broken by hand (9 Dec 2026), each went red for its own reason:
+  --   a guardian's notice carrying his date        → (told) red: his mother reads "…on his record (2010-06-09)…"
+  --   notification_born_change dropped              → (told) red: he reads nothing
+  --   the ended link's words as the plain ones      → (ended) red: she reads "If the date on his record is wrong…"
+  --   no side notice for a withdrawn sheet row       → (sheet) red: the notices are for boy,guardian
+  --   born_sheet_taken_off() without its roster gate → (sheet) red: the 1XI coach reads the sheet's line
+  --   the follow-through writing no hold             → (limits) red: the holds read nothing
+  --   born_limits_band() ignoring the hold           → (limits) red: held, the owner reads open|-|-
+  --   born_item_superseded() without limits_held     → (limits) red: corrected again, two holds listed
+  --   the preview kept (no rollback)                 → (preview) red: it left 2|3|3|2006-06-09 behind
+  --   born_corrected_on() without its gate           → (family) red: the mother who has not agreed reads the day
+  --   duty_signin_closed() without user.role.assign  → (duty) red: the 1XI coach reads it
+  --   (after the red-team, 9 Dec 2026; the cases notold to grants, and limits and sheet again)
+  --   an ended link counted ended by the correction  → (notold) red: the notices are for guardian_ended
+  --   the side notice to the fixture's own school    → (away) red: the side notices go to Hilton's U14A
+  --   the after-step passing over no left-ended link → (leftended) red: a second link_to_reopen
+  --   an unconfirmed date shortening at once         → (confirmonly) red: the link reads link_moved, she is told it ended
+  --   the tick's test as db/188 wrote it             → (tick) red: an adult re-dated older answers t
+  --   a stray EXECUTE on adult_on()                  → (grants) red: adult_on(uuid)>v190_stand_in_api
+  --   the follow-through silent with no record       → (record) red: written
+  --   the tap's own-child test on a live link only   → (ownever) red: her tap answered t
+  --   the held band to load readers only             → (limits) red: held, the owner reads open|-|-
+  --   the taken-off names without lift_cuts_ok()     → (sheet) red: the owner's key reads the sheet's line
+  PERFORM _v190_case('told');
+  PERFORM _v190_case('ended');
+  PERFORM _v190_case('sheet');
+  PERFORM _v190_case('limits');
+  PERFORM _v190_case('preview');
+  PERFORM _v190_case('family');
+  PERFORM _v190_case('duty');
+  PERFORM _v190_case('notold');
+  PERFORM _v190_case('away');
+  PERFORM _v190_case('leftended');
+  PERFORM _v190_case('confirmonly');
+  PERFORM _v190_case('twostep');
+  PERFORM _v190_case('ownever');
+  PERFORM _v190_case('officemother');
+  PERFORM _v190_case('record');
+  PERFORM _v190_case('grants');
+  PERFORM _v190_case('body');
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/190 (section 169) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§170 The team sheet names its captain and its keeper (db/192)');
+  -- ┌── db/192 (section 170) ─────────────────────────────────────────
+  -- ── 170. A captain and a keeper: boys on that side's sheet, one of each ──
+  -- db/192: two columns on the boy's own sheet row; never the twelfth man;
+  -- at most one of each per side per match among rows not withdrawn; no
+  -- policy moves. Rows are _v192_stage()'s, invented; every write goes
+  -- through the route's own statement (_v192_put, _v192_withdraw) unless it
+  -- says otherwise. Since db/194 the captain has one writer,
+  -- sheet_captain_set(), which the route calls (_v192_put, _v192_cap) and
+  -- which moves the end's one mark rather than adding a second; a write of
+  -- the mark past it is refused (42501). §171 proves what the mark opens.
+  -- What each label holds:
+  --   (coach)     Hilton's 1XI coach saves A (captain), B (keeper), C, and D
+  --               as twelfth man, and reads the marks back
+  --   (pupil)     A, by his own account, reads no team-mate's row or mark (at
+  --               most his own; today match_squad_read gives him none)
+  --   (one)       a second captain is a move, never two: the door takes the
+  --               mark from A to E and back; a captain written past the door
+  --               is refused (db/194); a second keeper is refused by its
+  --               index, through the route's upsert and through an UPDATE;
+  --               the sheet unchanged
+  --   (twelfth)   the twelfth man named captain: refused by the door (and
+  --               past it, by db/194's trigger); keeper: by its CHECK
+  --   (both)      one boy may captain and keep
+  --   (resave)    the route's re-save: the side withdrawn, then written with
+  --               C as captain; the door clears A's mark on his withdrawn row
+  --               (one mark an end) and marks C; one live captain
+  --   (away)      Westville's coach names his own captain and keeper on the
+  --               away side: one of each a side, not a match
+  --   (others)    Westville's coach, A's mother and A himself write no mark:
+  --               not by the route, not by an UPDATE; the sheet unchanged
+  --   (readers)   who reads the marks is who read the row: the side's coach
+  --               the whole home sheet, A's mother and A his own row alone,
+  --               Westville's coach none of the home side; and Hilton's
+  --               coach none of the away side
+  --   (family)    fixture_sheet() (Kameel, 11 Dec 2026: "yes they should"):
+  --               a mother reads (c) and (wk) beside the boys of the side she
+  --               already read, home or away, and her son withdrawn, none;
+  --               each side's coach the same; for every one of them, and
+  --               another family, the rows are db/131's, row for row
+  --   (public)    signed out, nothing; PUBLIC and the API roles may not call
+  --               it; no public_*() read returns or reads either mark
+  --   (body)      the columns, the CHECKs, the indexes and the grants as
+  --               db/192 wrote them; db/09's three policies untouched
+  --
+  -- Falsified three times (db/192), each with this section alone and the
+  -- break made inside its transaction, as the owner: the one-captain index
+  -- dropped (red at (one)); the twelfth-man CHECK dropped (red at
+  -- (twelfth)); fixture_sheet()'s "NOT s.withdrawn" taken out (red at
+  -- (family)). Restated for db/194's one writer and falsified again:
+  --   match_squad_one_keeper dropped      → red at (one): the second keeper
+  --                                         written 'ok'
+  --   db/194's trigger disabled           → red at (one): C marked past the
+  --                                         door (refused only by the index)
+  DECLARE
+    z    jsonb := _v192_stage();
+    FX   uuid := (z->>'fx')::uuid;
+    A    uuid := (z->>'a')::uuid;
+    B    uuid := (z->>'b')::uuid;
+    C    uuid := (z->>'c')::uuid;
+    D    uuid := (z->>'d')::uuid;
+    E    uuid := (z->>'e')::uuid;
+    W    uuid := (z->>'w')::uuid;
+    k    text;
+    got  text;
+    sheet text;
+  BEGIN
+    -- (coach)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v192_withdraw(FX, 'home') = 0, '§170 (coach): the home side had a sheet before the coach saved one');
+    FOR got IN SELECT _v192_put(FX, x.p, 'home', x.n, x.t, x.c, x.k)
+                 FROM (VALUES (A, 1, false, true, false), (B, 2, false, false, true), (C, 3, false, false, false),
+                              (D, NULL::int, true, false, false)) AS x(p, n, t, c, k) LOOP
+      PERFORM _assert(got = 'ok', format('§170 (coach): Hilton''s coach could not save his side (%s)', got));
+    END LOOP;
+    sheet := _v192_reads(FX, 'home');
+    PERFORM _assert(sheet = 'A:C-,B:-K,C:--,D:--', format('§170 (coach): Hilton''s coach reads %s', sheet));
+    -- (pupil) A himself, by his own account: never a team-mate's row or mark.
+    -- match_squad_read reaches no row for a pupil's own account today, his
+    -- own included (his sheet reaches him through fixture_sheet(), names and
+    -- order, with no mark), and db/192 changes no policy: so the most he may
+    -- read is his own row, and what he does read is none.
+    PERFORM _as((z->>'pupil')::uuid);
+    PERFORM _assert((SELECT bool_and(s.player_id = A) IS NOT FALSE FROM match_squad s WHERE s.match_id = FX),
+      '§170 (pupil): A reads a team-mate''s row of the sheet');
+    PERFORM _assert(_v192_reads(FX, 'home') IN ('', 'A:C-'), format('§170 (pupil): A reads %s of the home sheet, more than his own row', _v192_reads(FX, 'home')));
+    PERFORM _assert(_v192_reads(FX, 'away') = '', format('§170 (pupil): A reads %s of the away sheet', _v192_reads(FX, 'away')));
+    PERFORM _as((z->>'hilcoach')::uuid);
+
+    -- (one) A second captain through the route is a move (db/194's door), never two.
+    got := _v192_put(FX, E, 'home', 4, false, true, false);
+    PERFORM _assert(got = 'ok' AND _v192_reads(FX, 'home') = 'A:--,B:-K,C:--,E:C-,D:--',
+      format('§170 (one): E named captain gave %s, the sheet %s', got, _v192_reads(FX, 'home')));
+    got := _v192_cap(FX, 'home', A);
+    PERFORM _assert(got = 'ok' AND _v192_reads(FX, 'home') = 'A:C-,B:-K,C:--,E:--,D:--',
+      format('§170 (one): the mark did not go back to A: %s', _v192_reads(FX, 'home')));
+    got := _v192_put(FX, E, 'home', 4, false, false, true);
+    PERFORM _assert(got = 'match_squad_one_keeper', format('§170 (one): a second keeper was written %s', got));
+    got := _v192_mark(FX, C, true, false);
+    PERFORM _assert(got = 'not_permitted', format('§170 (one): C was marked captain past the door: %s', got));
+    got := _v192_mark(FX, C, false, true);
+    PERFORM _assert(got = 'match_squad_one_keeper', format('§170 (one): C was marked a second keeper: %s', got));
+    UPDATE match_squad SET withdrawn = true WHERE match_id = FX AND player_id = E;
+    PERFORM _assert(_v192_reads(FX, 'home') = sheet, format('§170 (one): the sheet moved to %s', _v192_reads(FX, 'home')));
+
+    -- (twelfth)
+    got := _v192_put(FX, D, 'home', NULL, true, true, false);
+    PERFORM _assert(got = 'twelfth_man', format('§170 (twelfth): the twelfth man was written captain: %s', got));
+    got := _v192_put(FX, D, 'home', NULL, true, false, true);
+    PERFORM _assert(got = 'match_squad_keeper_plays', format('§170 (twelfth): the twelfth man was written keeper: %s', got));
+    PERFORM _assert(_v192_cap(FX, 'home', NULL) = 'ok' AND _v192_mark(FX, A, false, false) = 'ok' AND _v192_mark(FX, B, false, false) = 'ok',
+      '§170 (twelfth): the coach could not clear the marks');
+    got := _v192_mark(FX, D, true, false);
+    PERFORM _assert(got = 'not_permitted', format('§170 (twelfth): the twelfth man was marked captain past the door: %s', got));
+    got := _v192_mark(FX, D, false, true);
+    PERFORM _assert(got = 'match_squad_keeper_plays', format('§170 (twelfth): the twelfth man was marked keeper: %s', got));
+
+    -- (both)
+    got := _v192_cap(FX, 'home', B);
+    PERFORM _assert(got = 'ok' AND _v192_mark(FX, B, true, true) = 'ok', format('§170 (both): B could not captain and keep (%s)', got));
+    PERFORM _assert(_v192_reads(FX, 'home') = 'A:--,B:CK,C:--,D:--', format('§170 (both): the coach reads %s', _v192_reads(FX, 'home')));
+    PERFORM _assert(_v192_cap(FX, 'home', A) = 'ok' AND _v192_mark(FX, B, false, true) = 'ok',
+      '§170 (both): the coach could not put A back as captain and B as keeper');
+
+    -- (resave)
+    PERFORM _assert(_v192_withdraw(FX, 'home') = 4, '§170 (resave): the route did not withdraw the four rows that stood');
+    FOR got IN SELECT _v192_put(FX, x.p, 'home', x.n, x.t, x.c, x.k)
+                 FROM (VALUES (C, 1, false, true, false), (B, 2, false, false, true), (E, 3, false, false, false)) AS x(p, n, t, c, k) LOOP
+      PERFORM _assert(got = 'ok', format('§170 (resave): the coach could not save the new side with C as captain (%s)', got));
+    END LOOP;
+    PERFORM _assert(_v192_reads(FX, 'home') = 'C:C-,B:-K,E:--', format('§170 (resave): the coach reads %s', _v192_reads(FX, 'home')));
+    PERFORM _assert(_v192_stored(FX, 'home') = 'A:--:withdrawn,B:-K:live,C:C-:live,D:--:withdrawn,E:--:live',
+      format('§170 (resave): the table holds %s', _v192_stored(FX, 'home')));
+
+    -- (away)
+    PERFORM _as((z->>'wescoach')::uuid);
+    got := _v192_put(FX, W, 'away', 1, false, true, true);
+    PERFORM _assert(got = 'ok', format('§170 (away): Westville''s coach could not name his own captain and keeper (%s)', got));
+    PERFORM _assert(_v192_reads(FX, 'away') = 'W:CK', format('§170 (away): Westville''s coach reads %s', _v192_reads(FX, 'away')));
+
+    -- (others)
+    sheet := _v192_stored(FX, 'home');
+    FOREACH k IN ARRAY ARRAY['wescoach', 'mother_a', 'pupil'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      got := _v192_put(FX, A, 'home', 4, false, true, false);
+      PERFORM _assert(got = 'not_permitted', format('§170 (others): %s put A on the home sheet as captain: %s', k, got));
+      got := _v192_mark(FX, C, false, false);
+      PERFORM _assert(got IN ('none', 'not_permitted'), format('§170 (others): %s took the captaincy off C: %s', k, got));
+      got := _v192_mark(FX, B, true, true);
+      PERFORM _assert(got IN ('none', 'not_permitted'), format('§170 (others): %s marked B: %s', k, got));
+      got := _v192_cap(FX, 'home', B);
+      PERFORM _assert(got = 'not_permitted', format('§170 (others): %s made B captain through the door: %s', k, got));
+    END LOOP;
+    PERFORM _as((z->>'mother_b')::uuid);
+    got := _v192_mark(FX, B, true, false);
+    PERFORM _assert(got IN ('none', 'not_permitted'), format('§170 (others): B''s mother made her son captain: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v192_stored(FX, 'home') = sheet, format('§170 (others): the home sheet moved to %s', _v192_stored(FX, 'home')));
+
+    -- (readers)
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v192_reads(FX, 'home') = 'C:C-,B:-K,E:--', format('§170 (readers): Hilton''s coach reads %s of his side', _v192_reads(FX, 'home')));
+    PERFORM _assert(_v192_reads(FX, 'away') = '', format('§170 (readers): Hilton''s coach reads %s of the away side', _v192_reads(FX, 'away')));
+    PERFORM _as((z->>'mother_b')::uuid);
+    PERFORM _assert(_v192_reads(FX, 'home') = 'B:-K', format('§170 (readers): B''s mother reads %s', _v192_reads(FX, 'home')));
+    PERFORM _as((z->>'mother_c')::uuid);
+    PERFORM _assert(_v192_reads(FX, 'home') = 'C:C-', format('§170 (readers): C''s mother reads %s', _v192_reads(FX, 'home')));
+    PERFORM _as((z->>'mother_a')::uuid);
+    PERFORM _assert(_v192_reads(FX, 'home') = '', format('§170 (readers): A''s mother, his row withdrawn, reads %s', _v192_reads(FX, 'home')));
+    PERFORM _as((z->>'wescoach')::uuid);
+    PERFORM _assert(_v192_reads(FX, 'home') = '', format('§170 (readers): Westville''s coach reads %s of the home side', _v192_reads(FX, 'home')));
+    PERFORM _as((z->>'mother_w')::uuid);
+    PERFORM _assert(_v192_reads(FX, 'away') = 'W:CK' AND _v192_reads(FX, 'home') = '',
+      format('§170 (readers): W''s mother reads %s of the away side and %s of the home', _v192_reads(FX, 'away'), _v192_reads(FX, 'home')));
+
+    -- (family) fixture_sheet(), the family's sheet: (c) and (wk) beside the
+    -- boys it already gave each reader, both sides, and nowhere else.
+    PERFORM _as((z->>'mother_b')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'home:1:C:C-,home:2:B:-K,home:3:E:--', format('§170 (family): B''s mother reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'mother_w')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'away:1:W:CK', format('§170 (family): W''s mother reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'mother_a')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = '', format('§170 (family): A''s mother, her son withdrawn, reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'hilcoach')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'home:1:C:C-,home:2:B:-K,home:3:E:--', format('§170 (family): Hilton''s coach reads %s', _v192_sheet(FX)));
+    PERFORM _as((z->>'wescoach')::uuid);
+    PERFORM _assert(_v192_sheet(FX) = 'away:1:W:CK', format('§170 (family): Westville''s coach reads %s', _v192_sheet(FX)));
+    -- ...and the reach is db/131's, row for row, for every reader here and one from nowhere.
+    FOREACH k IN ARRAY ARRAY['hilcoach', 'wescoach', 'mother_a', 'mother_b', 'mother_c', 'mother_d', 'mother_e', 'mother_w', 'pupil'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v192_reach_diff(FX) = '', format('§170 (family): %s reads other rows than db/131 gave: %s', k, _v192_reach_diff(FX)));
+    END LOOP;
+    PERFORM _as('88888888-0000-0000-0000-000000000005');
+    PERFORM _assert(_v192_sheet(FX) = '' AND _v192_reach_diff(FX) = '', format('§170 (family): another family reads %s', _v192_sheet(FX)));
+    -- (public) signed out, nothing; no public read and no API role gains the marks.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v192_sheet(FX) = '', format('§170 (public): signed out, the sheet reads %s', _v192_sheet(FX)));
+    PERFORM _assert(NOT has_function_privilege('public', 'fixture_sheet(uuid)', 'EXECUTE')
+                    AND NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon', 'authenticated', 'service_role')
+                                       AND has_function_privilege(r.oid, 'fixture_sheet(uuid)', 'EXECUTE')),
+      '§170 (public): PUBLIC or a managed host''s API role may call fixture_sheet()');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.proname LIKE 'public\_%'
+                                   AND (p.prosrc ~ '\.(captain|keeper)\M' OR pg_get_function_result(p.oid) ~ '\m(captain|keeper)\M')),
+      '§170 (public): a public_*() read returns or reads the sheet''s captain or keeper');
+
+    -- (body)
+    PERFORM set_config('app.user_id', '', true);
+    FOREACH k IN ARRAY ARRAY['captain', 'keeper'] LOOP
+      PERFORM _assert((SELECT a.atttypid = 'boolean'::regtype AND a.attnotnull FROM pg_attribute a
+                        WHERE a.attrelid = 'match_squad'::regclass AND a.attname = k AND NOT a.attisdropped),
+        format('§170 (body): match_squad.%s is not a NOT NULL boolean', k));
+      PERFORM _assert(has_column_privilege('scrbrd_app', 'match_squad', k, 'UPDATE')
+                      AND NOT has_column_privilege('public', 'match_squad', k, 'SELECT')
+                      AND NOT has_column_privilege('public', 'match_squad', k, 'UPDATE'),
+        format('§170 (body): match_squad.%s is not the application''s alone', k));
+    END LOOP;
+    PERFORM _assert((SELECT string_agg(conname || '=' || pg_get_constraintdef(oid), ';' ORDER BY conname) FROM pg_constraint
+                      WHERE conrelid = 'match_squad'::regclass AND conname IN ('match_squad_captain_plays', 'match_squad_keeper_plays'))
+                    = 'match_squad_captain_plays=CHECK ((NOT (captain AND twelfth)));match_squad_keeper_plays=CHECK ((NOT (keeper AND twelfth)))',
+      '§170 (body): the twelfth-man checks are not db/192''s');
+    PERFORM _assert((SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'match_squad'
+                        AND indexdef IN ('CREATE UNIQUE INDEX match_squad_one_captain ON public.match_squad USING btree (match_id, side) WHERE (captain AND (NOT withdrawn))',
+                                         'CREATE UNIQUE INDEX match_squad_one_keeper ON public.match_squad USING btree (match_id, side) WHERE (keeper AND (NOT withdrawn))')) = 2,
+      '§170 (body): the one-a-side indexes are not db/192''s');
+    PERFORM _assert((SELECT string_agg(policyname, ',' ORDER BY policyname) FROM pg_policies
+                      WHERE schemaname = 'public' AND tablename = 'match_squad' AND permissive = 'PERMISSIVE')
+                    = 'match_squad_insert,match_squad_read,match_squad_update', '§170 (body): match_squad''s policies moved');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/192 (section 170) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§171 The sheet''s captain mark gives that boy the captain''s view for that fixture (db/194)');
+  -- ┌── db/194 (section 171) ─────────────────────────────────────────
+  -- ── 171. The captain of the day: the mark, one writer, one fixture ──
+  -- db/194 (SEASON_ROLLOVER SR-6, S5; Kameel, 11 Dec 2026: "now"). The
+  -- sheet's mark says who captains a side for ONE fixture: is_captain_on()
+  -- (the mark, else D14: the captain honour-holder on the sheet, else the
+  -- vice-captain on it) answers the pupil app's sheet_captaincy_mine() (the
+  -- 138 view of that fixture) and the Player-of-the-Match nominator. One
+  -- writer, sheet_captain_set(). Rows are _v194_stage()'s, invented. What
+  -- each label holds:
+  --   (before)    no mark: A (the season's captain, on the sheet) is F1's and
+  --               F2's captain of the day; B (vice-captain, beside him) and
+  --               C (nothing) are not; A's account is told so, C's is not
+  --   (scorer)    Hilton's scorer marks C on F1: one row marked, stamped with
+  --               the scorer and the time, one audit row (nobody > C, as the
+  --               scorer); marking him again changes and audits nothing
+  --   (reach)     the reach, exactly: C is F1's captain and not F2's; A is
+  --               F2's and no longer F1's; the fixture arm of is_captain_of()
+  --               agrees, fixture by fixture; the season's is_captain_of() is
+  --               A's and never C's (the season stays the honour's, and the
+  --               mark wrote no honour); C's account is told F1 and not F2,
+  --               A's F2 and not F1; the nominator is C on F1, A on F2
+  --   (nominate)  the nomination's doors: C reaches the nomination's own
+  --               gates on F1 (refused only 'not_verified': the match is not
+  --               played), A is refused 'captain_on_sheet' there; on F2, C
+  --               is 'not_captain' and A reaches the gates; the captain's
+  --               block reads the same
+  --   (unmark)    the scorer clears the end: C loses all of it, A has F1 back;
+  --               the clearing is audited; C's row keeps who marked him
+  --   (move)      the coach marks C, then B: the mark moves (one an end), C
+  --               loses F1, B has it as 'captain' though the season made him
+  --               vice-captain
+  --   (withdrawn) C marked, then taken off the sheet as db/180 and db/188
+  --               take a boy (the mark left on his withdrawn row): he loses
+  --               F1 and A has it; the coach's save that leaves him out with
+  --               nobody named clears the mark through the door
+  --   (save)      the coach's save as the route makes it: naming C captain
+  --               marks him; the same save again audits nothing; a save that
+  --               makes C the twelfth man and names D captain works (the old
+  --               mark cleared first) and C loses F1
+  --   (vice)      on F2 with A off the sheet and nobody marked: B, the
+  --               vice-captain, is the captain of the day
+  --   (guardian)  C's mother (a guardian, no other role) marks nobody, her
+  --               son or another; B's mother, who also scores for Hilton,
+  --               may mark C but never her own son (guardian_conflict)
+  --   (pupils)    A and C, by their own accounts, mark nobody, themselves
+  --               included
+  --   (away)      Westville's coach and scorer cannot mark Hilton's boys
+  --               (home end: not_permitted; their own end: not on it);
+  --               Hilton's coach and scorer cannot mark Westville's W; each
+  --               school marks its own end
+  --   (sheet)     the door marks only a boy live on that end's sheet: not the
+  --               twelfth man, not a boy off the sheet, not another end's boy
+  --   (complete)  F3 is played: its captain stands as it was
+  --   (past)      past the door, as the application: a mark set, cleared or
+  --               restamped by an UPDATE, or inserted on a new row, is
+  --               refused 42501, coach or not; one mark an end
+  --   (body)      the columns, the trigger, the index, the grants: the doors
+  --               the application's, the helpers nobody's; db/144's season
+  --               rule untouched; no public read gains the mark
+  --
+  -- Falsified four times, each with this section alone and the break made
   -- inside its transaction, as the owner:
   --   potm_nominators() without its mark arm (k)
   --                                       → red at (reach): C is not F1's
