@@ -26563,15 +26563,15 @@ $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 -- └── db/192 (section 170) helpers ──────────────────────────────────────
 
 -- ┌── db/194 (section 171): the sheet's captain mark gives that boy the captain's view for that fixture ──
--- Everything below is invented for the proof, on a side of its own (21XI) so
--- no other section's honours or sheets meet it: five Hilton 21XI boys (A to
--- E) and one Westville 21XI boy (W), each nineteen (so no consent stands
+-- Everything below is invented for the proof, on a side of its own (16XI) so
+-- no other section's honours or sheets meet it: five Hilton 16XI boys (A to
+-- E) and one Westville 16XI boy (W), each nineteen (so no consent stands
 -- between them and a sheet); A holds the season's captaincy, B its
 -- vice-captaincy; A and C each with an account of their own (a verified self
 -- link); C's mother (a guardian, no other role) and B's mother (a guardian of
--- B who also scores for Hilton); Hilton's 21XI coach and a Hilton scorer;
--- Westville's 21XI coach and a Westville scorer. Three fixtures of the 21XI,
--- home to Westville's 21XI: F1 and F2 the day after tomorrow (10:00 and
+-- B who also scores for Hilton); Hilton's 16XI coach and a Hilton scorer;
+-- Westville's 16XI coach and a Westville scorer. Three fixtures of the 16XI,
+-- home to Westville's 16XI: F1 and F2 the day after tomorrow (10:00 and
 -- 14:00: one season, whatever today is), F3 played yesterday (complete).
 -- Sheets: F1 home A 1, B 2, C 3, D twelfth, away W 1; F2 home A 1, B 2, C 3;
 -- F3 home A 1, C 2. Written as the owner.
@@ -26584,7 +26584,7 @@ BEGIN
   PERFORM set_config('app.user_id', '', true);
   FOR i, k IN SELECT * FROM (VALUES (1, 'a'), (2, 'b'), (3, 'c'), (4, 'd'), (5, 'e'), (6, 'w')) z(i, k) LOOP
     INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
-    VALUES (CASE WHEN k = 'w' THEN WES ELSE HIL END, '21XI', 'Verify OneNinetyFour ' || upper(k), upper(k), 1940 + i,
+    VALUES (CASE WHEN k = 'w' THEN WES ELSE HIL END, '16XI', 'Verify OneNinetyFour ' || upper(k), upper(k), 1940 + i,
             'batter', make_date(extract(year FROM sa_today())::int - 19, 3, i))
     RETURNING id INTO p;
     ids := ids || jsonb_build_object(k, p);
@@ -26592,9 +26592,9 @@ BEGIN
   ids := ids || _v71_people('v194', ARRAY[
     ARRAY['pupil_a',  'selfaccess', HIL::text, '',     ids->>'a'],
     ARRAY['pupil_c',  'selfaccess', HIL::text, '',     ids->>'c'],
-    ARRAY['hilcoach', 'coach',      HIL::text, '21XI', ''],
+    ARRAY['hilcoach', 'coach',      HIL::text, '16XI', ''],
     ARRAY['hilscorer','scorer',     HIL::text, '',     ''],
-    ARRAY['wescoach', 'coach',      WES::text, '21XI', ''],
+    ARRAY['wescoach', 'coach',      WES::text, '16XI', ''],
     ARRAY['wesscorer','scorer',     WES::text, '',     '']]);
   FOREACH who IN ARRAY ARRAY['pupil_a', 'pupil_c'] LOOP
     INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at)
@@ -26607,15 +26607,15 @@ BEGIN
   -- B's mother also scores for Hilton: a parent with the pen.
   INSERT INTO role_assignment (person_id, role, school_id) VALUES ((ids->>'mother_b')::uuid, 'scorer', HIL);
   INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-  VALUES (HIL, '21XI', WES, '21XI', 'Verify OneNinetyFour Westville',
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneNinetyFour Westville',
           ((sa_today() + 2)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
   RETURNING id INTO f1;
   INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-  VALUES (HIL, '21XI', WES, '21XI', 'Verify OneNinetyFour Westville',
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneNinetyFour Westville',
           ((sa_today() + 2)::timestamp + time '14:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
   RETURNING id INTO f2;
   INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-  VALUES (HIL, '21XI', WES, '21XI', 'Verify OneNinetyFour Westville',
+  VALUES (HIL, '16XI', WES, '16XI', 'Verify OneNinetyFour Westville',
           ((sa_today() - 1)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'complete')
   RETURNING id INTO f3;
   INSERT INTO match_squad (match_id, player_id, side, batting_no, twelfth) VALUES
@@ -62258,7 +62258,8 @@ $m130$;
     got := _v192_put(FX, E, 'home', 4, false, true, false);
     PERFORM _assert(got = 'ok' AND _v192_reads(FX, 'home') = 'A:--,B:-K,C:--,E:C-,D:--',
       format('§170 (one): E named captain gave %s, the sheet %s', got, _v192_reads(FX, 'home')));
-    PERFORM _assert(_v192_cap(FX, 'home', A) = 'ok' AND _v192_reads(FX, 'home') = 'A:C-,B:-K,C:--,E:--,D:--',
+    got := _v192_cap(FX, 'home', A);
+    PERFORM _assert(got = 'ok' AND _v192_reads(FX, 'home') = 'A:C-,B:-K,C:--,E:--,D:--',
       format('§170 (one): the mark did not go back to A: %s', _v192_reads(FX, 'home')));
     got := _v192_put(FX, E, 'home', 4, false, false, true);
     PERFORM _assert(got = 'match_squad_one_keeper', format('§170 (one): a second keeper was written %s', got));
@@ -62504,7 +62505,8 @@ $m130$;
     PERFORM _assert(_v194_stored(F1, 'home') = 'A:-:live:-,B:-:live:-,C:C:live:V194 Hilscorer@,D:-:live:-',
       format('§171 (scorer): F1''s home end stores %s', _v194_stored(F1, 'home')));
     PERFORM _assert(_v194_audit(F1) = '->C:scorer', format('§171 (scorer): the audit reads %s', _v194_audit(F1)));
-    PERFORM _assert((SELECT d.ok AND NOT d.changed FROM sheet_captain_set(F1, 'home', C) d) AND _v194_audit(F1) = '->C:scorer',
+    got := (SELECT CASE WHEN d.ok AND NOT d.changed THEN 'same' ELSE coalesce(d.reason, 'changed') END FROM sheet_captain_set(F1, 'home', C) d);
+    PERFORM _assert(got = 'same' AND _v194_audit(F1) = '->C:scorer',
       format('§171 (scorer): marking C again wrote %s', _v194_audit(F1)));
 
     -- (reach)
@@ -62512,9 +62514,9 @@ $m130$;
     PERFORM _assert(_v194_on(C, F1), '§171 (reach): C is not F1''s captain of the day');
     PERFORM _assert(NOT _v194_on(C, F2), '§171 (reach): C''s mark on F1 made him F2''s captain');
     PERFORM _assert(NOT _v194_on(A, F1) AND _v194_on(A, F2), '§171 (reach): the honour-holder is still F1''s captain, or lost F2');
-    PERFORM _assert(_v194_of(C, '21XI', SEA, F1) AND NOT _v194_of(C, '21XI', SEA, F2) AND NOT _v194_of(A, '21XI', SEA, F1) AND _v194_of(A, '21XI', SEA, F2),
+    PERFORM _assert(_v194_of(C, '16XI', SEA, F1) AND NOT _v194_of(C, '16XI', SEA, F2) AND NOT _v194_of(A, '16XI', SEA, F1) AND _v194_of(A, '16XI', SEA, F2),
       '§171 (reach): the fixture arm of is_captain_of() disagrees with the mark');
-    PERFORM _assert(NOT _v194_of(C, '21XI', SEA, NULL) AND _v194_of(A, '21XI', SEA, NULL),
+    PERFORM _assert(NOT _v194_of(C, '16XI', SEA, NULL) AND _v194_of(A, '16XI', SEA, NULL),
       '§171 (reach): the season''s is_captain_of() moved with the mark');
     PERFORM _assert(NOT _v194_of(C, '20XI', SEA, F1), '§171 (reach): the fixture arm answered for another side''s code');
     PERFORM _assert((SELECT count(*) FROM honour h WHERE h.player_id = C) = 0, '§171 (reach): the mark wrote an honour');
@@ -62549,7 +62551,7 @@ $m130$;
     PERFORM _as((z->>'hilscorer')::uuid);
     PERFORM _assert(_v192_cap(F1, 'home', NULL) = 'ok', '§171 (unmark): the scorer could not clear the end');
     PERFORM set_config('app.user_id', '', true);
-    PERFORM _assert(NOT _v194_on(C, F1) AND _v194_on(A, F1) AND NOT _v194_of(C, '21XI', SEA, F1),
+    PERFORM _assert(NOT _v194_on(C, F1) AND _v194_on(A, F1) AND NOT _v194_of(C, '16XI', SEA, F1),
       '§171 (unmark): C kept F1, or A did not have it back');
     PERFORM _assert(_v194_audit(F1) = '->C:scorer,C>-:scorer', format('§171 (unmark): the audit reads %s', _v194_audit(F1)));
     PERFORM _assert(_v194_stored(F1, 'home') = 'A:-:live:-,B:-:live:-,C:-:live:V194 Hilscorer@,D:-:live:-',
@@ -62660,7 +62662,7 @@ $m130$;
     PERFORM _assert(_v194_direct(F1, D, false) = 'not_permitted', '§171 (past): the coach cleared D past the door');
     PERFORM _assert(_v194_direct_new(F2, E) = 'not_permitted', '§171 (past): the coach put E on the sheet already marked');
     BEGIN
-      UPDATE match_squad SET captain_set_by = app_user_id() WHERE match_id = F1 AND player_id = D;
+      UPDATE match_squad SET captain_set_at = captain_set_at - interval '1 day' WHERE match_id = F1 AND player_id = D;
       PERFORM _assert(false, '§171 (past): the coach restamped D''s mark');
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;

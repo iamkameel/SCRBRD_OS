@@ -113,9 +113,9 @@ $$ LANGUAGE sql STABLE;
 DROP TABLE IF EXISTS pg_temp._v194_bodies;
 CREATE TEMP TABLE _v194_bodies (fn text PRIMARY KEY, was text, mine text, file text);
 INSERT INTO _v194_bodies VALUES
-  ('potm_nominators(uuid,text)',          '95b804f65399738610dc9c9a4b702d9b', 'MINE_NOMINATORS', 'db/144'),
-  ('captain_nominate(uuid,uuid,jsonb)',   '32d743ea3fec194f97aeddb30ce13402', 'MINE_NOMINATE',   'db/150'),
-  ('captain_nomination_state(uuid)',      '2f8a8ab49eb0f0283dae43e1aa7b0ea7', 'MINE_STATE',      'db/144');
+  ('potm_nominators(uuid,text)',          '95b804f65399738610dc9c9a4b702d9b', 'a95b4e747314e5274d3fc763798f8a06', 'db/144'),
+  ('captain_nominate(uuid,uuid,jsonb)',   '32d743ea3fec194f97aeddb30ce13402', '5bc935fbf644bccef77085fed965d300',   'db/150'),
+  ('captain_nomination_state(uuid)',      '2f8a8ab49eb0f0283dae43e1aa7b0ea7', '825c3257a3e7ef0f093e2cf364779ac0',      'db/144');
 
 DO $guard$
 DECLARE r record; v text; c text;
