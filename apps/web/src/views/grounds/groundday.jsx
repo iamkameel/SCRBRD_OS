@@ -48,9 +48,9 @@ export function StatusWord({ status, id }) {
 /** "Sat 19 Dec, 09:00 · Hilton v Kearsney". @param {any} m */
 export const fixtureLine = (m) => `${dayWords(saDate(m.startsAt))}, ${saClock(m.startsAt) ?? "—"} · ${sidesLine(m)}`;
 
-const H = { fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", marginBottom: "10px" };
-const P = { fontFamily: D.body, fontSize: "14px", color: D.textPrimary, margin: 0, lineHeight: 1.45 };
-const ROW = { padding: "8px 0", borderBottom: `1px solid ${D.border}` };
+const H = () => ({ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", marginBottom: "10px" });
+const P = () => ({ fontFamily: D.body, fontSize: "14px", color: D.textPrimary, margin: 0, lineHeight: 1.45 });
+const ROW = () => ({ padding: "8px 0", borderBottom: `1px solid ${D.border}` });
 
 /**
  * A ground's page, the part every reader may have: its schedule, its last pitch report and its closures.
@@ -65,29 +65,29 @@ export function GroundPageCard({ ground, matches, closures, reports, day }) {
   return (
     <div data-testid="ground-page" style={{ display: "grid", gridTemplateColumns: "var(--g-2,1fr 1fr)", gap: "12px", marginBottom: "14px" }}>
       <Card sx={{ padding: "14px 16px" }} data-testid="ground-schedule">
-        <div style={H}>SCHEDULE <StatusWord status={status} id={ground.id}/></div>
+        <div style={H()}>SCHEDULE <StatusWord status={status} id={ground.id}/></div>
         {upcoming.length === 0
-          ? <p style={P}>Nothing is scheduled here.</p>
-          : upcoming.map((m) => <div key={m.id} style={ROW}><p style={P} data-testid="ground-fixture">{fixtureLine(m)}</p></div>)}
+          ? <p style={P()}>Nothing is scheduled here.</p>
+          : upcoming.map((m) => <div key={m.id} style={ROW()}><p style={P()} data-testid="ground-fixture">{fixtureLine(m)}</p></div>)}
       </Card>
       <Card sx={{ padding: "14px 16px" }} data-testid="ground-last-report">
-        <div style={H}>LAST PITCH REPORT</div>
+        <div style={H()}>LAST PITCH REPORT</div>
         {words
           ? <>
-              <p style={P}>{words}</p>
-              <p style={{ ...P, fontSize: "12px", color: D.textMuted, marginTop: "6px" }}>
+              <p style={P()}>{words}</p>
+              <p style={{ ...P(), fontSize: "12px", color: D.textMuted, marginTop: "6px" }}>
                 Filed {dayWords(saDate(last.report.reportedAt))} for {last.match ? fixtureLine(last.match) : "a fixture here"}.
               </p>
             </>
-          : <p style={P}>No pitch report has been filed for this ground.</p>}
+          : <p style={P()}>No pitch report has been filed for this ground.</p>}
       </Card>
       <Card sx={{ padding: "14px 16px", gridColumn: "1 / -1" }} data-testid="ground-closures">
-        <div style={H}>CLOSURES</div>
+        <div style={H()}>CLOSURES</div>
         {shut.length === 0
-          ? <p style={P}>The ground is not closed.</p>
+          ? <p style={P()}>The ground is not closed.</p>
           : shut.map((c) => (
-              <div key={c.id} style={ROW}>
-                <p style={P}><Icon name="ground"/> {closureWords(c)}: {c.reason}</p>
+              <div key={c.id} style={ROW()}>
+                <p style={P()}><Icon name="ground"/> {closureWords(c)}: {c.reason}</p>
               </div>))}
       </Card>
     </div>
