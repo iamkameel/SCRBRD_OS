@@ -157,6 +157,42 @@ export function lateStart(events, derive, ctx = {}) {
   return { waiting, over: inn?.complete ? 1 : Math.floor(balls / 6) + (waiting ? 2 : 1), innings: inn?.complete ? last + 1 : last, fromSeq };
 }
 
+/**
+ * A check pad with nothing of this match saved on this phone joins late (D3)
+ * only when its keeper keeps no book on the server yet. A keeper from ball
+ * one who opens on a fresh phone (his rows already held) is not a late
+ * joiner: never a later start, never the log's balls taken as his. `overs`
+ * is the overs read's answer (lib/checkBookApi.js checkBookOvers), or null
+ * where it could not be read (then the log decides, as before).
+ * @param {any} overs
+ */
+export function joinsLate(overs) {
+  return !(overs?.party === "check" && overs?.books === 2);
+}
+
+/**
+ * What a late check pad saves beside its log (the review of 11 Dec, High):
+ * where it joined (`fromSeq`) and how many of each innings' events are the
+ * log's own (`has`), so a reload never offers them to the outbox as his.
+ * @param {any[][]} log  the pad's log as taken from the server (padLogFrom)
+ * @param {number} fromSeq
+ */
+export function checkFromOf(log, fromSeq) {
+  return { fromSeq, has: (log ?? []).map((evs) => (evs ?? []).length) };
+}
+
+/**
+ * The ids in a saved late check log that are the server's log, never his:
+ * the first `has[i]` events of each innings. None for a book from ball one.
+ * @param {{events?: any[][], checkFrom?: {fromSeq: number, has: number[]}} | null | undefined} saved
+ * @returns {string[]}
+ */
+export function adoptedIds(saved) {
+  const c = saved?.checkFrom;
+  if (!c || !Number.isInteger(c.fromSeq) || !Array.isArray(c.has)) return [];
+  return (saved?.events ?? []).flatMap((evs, i) => (evs ?? []).slice(0, c.has[i] ?? 0).map((e) => e?.id).filter(Boolean));
+}
+
 // ── The words (pure) ──────────────────────────────────────────────
 
 /** The moments a waived difference comes up again (Kameel, 23:25). */

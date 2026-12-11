@@ -325,6 +325,26 @@ try {
   ok("the check book reads the same", await waitLine(W, /Two books from over 3 · 1 over compared · Over 3 agrees/), await line(W));
   const held = await dbq(`select body->>'fromSeq' as f from ball_event_quarantine where match_id = $1 and kind = 'check'`, [LATE]);
   ok("his check rows carry where he joined (fromSeq), every one of them", held.length >= 6 && held.every((r) => Number(r.f) >= 12), JSON.stringify(held));
+  // The review of 11 Dec (High): his pad reopened — its saved log, a fresh outbox — never sends the log's
+  // events as his. They were sent again as check rows: the book counted twice (base + held), "differ" falsely.
+  const checkN = async () => (await dbq(`select count(*)::int as n from ball_event_quarantine where match_id = $1 and kind = 'check'`, [LATE]))[0].n;
+  const mine = await checkN();
+  await tid(W.page, "exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
+  await afterReads(W.page, 1500);
+  ok("he leaves his pad and reopens his check book", await openFixture(W, LATE, "open")
+     && await tid(W.page, "mc-keep-check-book").first().click({ timeout: 8000 }).then(() => true, () => false), (await W.text()).slice(0, 300));
+  ok("...his book as he left it, from his saved log (3 overs)", await until(W.page, async () => /, 3(\.0)? overs/.test(await board(W)), 20000), await board(W));
+  ok("...never waiting to join again", (await tid(W.page, "check-join-wait").count()) === 0);
+  await W.page.waitForTimeout(6000);   // the outbox's first flush, and a retry
+  ok("...and nothing of the log is sent again as his (his rows still his six)", (await checkN()) === mine, `${await checkN()} rows, ${mine} before`);
+  await balls(H, ["2", "1", "2", "1", "2", "1"]);
+  await balls(W, ["2", "1", "2", "1", "2", "1"]);
+  ok("over 4 is compared once, and agrees: 'Two books from over 3 · 2 overs compared · Over 4 agrees'",
+     await waitLine(H, /Two books from over 3 · 2 overs compared · Over 4 agrees/), await line(H));
+  ok("...on his pad too", await waitLine(W, /Two books from over 3 · 2 overs compared · Over 4 agrees/), await line(W));
+  ok("...his rows twelve, each his own, each from where he joined", (await checkN()) === mine + 6
+     && (await dbq(`select count(*)::int as n from ball_event_quarantine where match_id = $1 and kind = 'check' and (body->>'fromSeq')::int >= 12`, [LATE]))[0].n === mine + 6,
+     String(await checkN()));
 
   }
   // ── 3 ──────────────────────────────────────────────────────────

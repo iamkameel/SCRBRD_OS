@@ -330,7 +330,8 @@ export function checkBookRoutes({ pool, secret }) {
       const check = [...base, ...held.map((/** @type {any} */ h) => fromRow({ ...heldColumns(id, h.body, { lenient: true }), idempotency_key: String(h.idempotency_key ?? h.body?.idempotencyKey ?? "").replace(/^check:/, "") }))];
       const cmp = oneBookBefore(compareOvers({ mine: party === "pen" ? pen : check, other: party === "pen" ? check : pen, ctx }), base, ctx);
       const { rows: flags } = await client.query(`select * from check_book_flags($1)`, [id]);
-      return { matchId: id, party, open: st[0]?.open === true, side: st[0]?.side ?? null, books: held.length ? 2 : 1, ...cmp,
+      // `fromSeq`: where a late book started (null from ball one), so his pad on another phone keeps it.
+      return { matchId: id, party, open: st[0]?.open === true, side: st[0]?.side ?? null, books: held.length ? 2 : 1, ...cmp, fromSeq,
         flags: flags.map((/** @type {any} */ f) => ({ innings: f.innings, over: f.over_no, outcome: f.outcome, trigger: f.trigger, by: f.party, at: f.at,
           pen: f.pen_word ?? null, check: f.check_word ?? null })),
         stopped: party === "pen" ? checkStopped(cmp, st[0]?.open === true, held.length ? 2 : 1) : null };

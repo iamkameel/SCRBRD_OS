@@ -54,7 +54,7 @@ import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
-import { CheckBookSync, checkLine, differences, lateStart, rememberJoin, triggerBetween } from "../lib/checkBook.js";
+import { CheckBookSync, adoptedIds, checkFromOf, checkLine, differences, joinsLate, lateStart, rememberJoin, triggerBetween } from "../lib/checkBook.js";
 import { padScorersWords } from "../lib/scorers.js";
 import { readScorers } from "../ui/scorersLine.jsx";
 
@@ -598,6 +598,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // cleared (SCRBRD-079), saved with the log so a reload does not queue a
   // finished match again.
   const serverHasRef = useRef(null);
+  // SCORER_MISSING D3: a late check book's start, saved with its log (lib/checkBook.js
+  // checkFromOf): where it joined, and how many of each innings' events are the log's.
+  const checkFromRef = useRef(null);
   // A toss answered before the outbox opened; queued as soon as it does.
   const pendingTossRef = useRef(null);
   // Resolves when hydration has put the saved (or server's) log on the pad;
@@ -1043,6 +1046,16 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           saved.events.forEach((evs, i) => (evs ?? []).slice(0, saved.serverHas[i] ?? 0)
             .forEach(e => e?.id && serverKnownRef.current.add(e.id)));
         }
+        // SCORER_MISSING D3: a late check book's saved log begins with the
+        // server's own events. Known to be there and marked sent once the
+        // outbox opens, so a reload never offers them as his (the review of
+        // 11 Dec: they were sent again as check rows, the book counted twice).
+        if (checkBook && Number.isInteger(saved.checkFrom?.fromSeq)) {
+          checkFromRef.current = saved.checkFrom;
+          for (const k of adoptedIds(saved)) { serverKnownRef.current.add(k); adoptedRef.current.push(k); }
+          rememberJoin(id, saved.checkFrom.fromSeq);
+          if (syncRef.current && "fromSeq" in syncRef.current) syncRef.current.fromSeq = saved.checkFrom.fromSeq;
+        }
         eventsRef.current = saved.events;
         // Where each end's side came from, as saved; a log saved before it
         // was kept asks the server, when there is one to ask.
@@ -1071,7 +1084,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         // scores on from the start of the next over, never mid-over: while an
         // over is in play he waits for it to end. Those events are the log's
         // own and are never sent; his book is compared from there.
-        if (fixtureLive && checkBook && id) {
+        // A keeper whose book the server already holds (from ball one, on
+        // another phone) is not a late joiner: he never takes the log.
+        const held = fixtureLive && checkBook && id ? await checkBookOvers(id).catch(() => null) : null;
+        if (cancelled) return;
+        if (held && !joinsLate(held) && Number.isInteger(held.fromSeq)) {
+          rememberJoin(id, held.fromSeq);
+          if (syncRef.current && "fromSeq" in syncRef.current) syncRef.current.fromSeq = held.fromSeq;
+        }
+        if (fixtureLive && checkBook && id && joinsLate(held)) {
           let srv = await liveLog(resume.cfg), at = srv?.length ? lateStart(srv, deriveInnings, scoringCtxRef.current) : null;
           for (;;) {
             if (!at?.waiting) break;
@@ -1084,10 +1105,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           if (cancelled) return;
           setJoinWait(null);
           if (at && srv?.length) {
-            for (const e of srv) if (e?.id) serverKnownRef.current.add(e.id);
+            // The log's own events: known to the server, and marked sent in
+            // the check outbox once it opens (as the pen's adopted log is).
+            for (const e of srv) if (e?.id) { serverKnownRef.current.add(e.id); adoptedRef.current.push(e.id); }
             rememberJoin(id, at.fromSeq);
             if (syncRef.current && "fromSeq" in syncRef.current) syncRef.current.fromSeq = at.fromSeq;
             const log = padLogFrom(srv);
+            checkFromRef.current = checkFromOf(log, at.fromSeq);
             eventsRef.current = log;
             setEvents(log);
             setCurIn(resumeAt(log, scoringCtxRef.current));
@@ -1214,6 +1238,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         if (stopped || !engine) return;
         await hydration.current.promise;
         if (stopped) return;
+        // A late book: the log's events it took are never his to send (D3).
+        if (Number.isInteger(checkFromRef.current?.fromSeq)) cb.fromSeq = checkFromRef.current.fromSeq;
+        if (adoptedRef.current.length) { await engine.markSent(adoptedRef.current); adoptedRef.current = []; }
+        if (stopped) return;
         setOutboxReady((n) => n + 1);
         engine.sync().catch(() => {});
       })();
@@ -1308,6 +1336,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       if (!(await gate).every(Boolean)) return;
       const snapshot = { events, curIn, cfg: match,
         ...(serverHasRef.current ? { serverHas: serverHasRef.current } : {}),
+        // A late check book's start (D3): where it joined, and how much of the log is the server's.
+        ...(checkBook && checkFromRef.current ? { checkFrom: checkFromRef.current } : {}),
         // The playing conditions the log is folded under (SCRBRD-114), for a
         // reload with no session to ask.
         ...(foldRef.current ? { fold: foldRef.current } : {}),

@@ -304,6 +304,37 @@ try {
   ok("no send from A is marked", A.sends.length > 0 && A.sends.every((s) => (s.events ?? []).every((e) => !("book" in e))));
   ok("no second-account notice was raised", (await dbq(`select count(*)::int n from notification where subject_id = $1 and title like 'Second account%'`, [MATCH]))[0].n === 0);
 
+  group("1b · B's book on a fresh phone: a keeper from ball one is never a late joiner (SCORER_MISSING D3, the review of 11 Dec)");
+  const keepBook = async (who) => {
+    await who.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+    await afterReads(who.page, 1500);
+    await who.page.locator(`[data-testid="mc-open-${MATCH}"]`).first().click({ timeout: 5000 }).catch(() => {});
+    await afterReads(who.page, 2500);
+    await until(who.page, async () => (await tid(who.page, "mc-keep-check-book").count()) > 0, 15000);
+    const got = await tid(who.page, "mc-keep-check-book").first().click({ timeout: 4000 }).then(() => true, () => false);
+    await afterReads(who.page, 3000);
+    return got;
+  };
+  const bookDevice = async () => (await dbq(`select device_id from match_check_book where match_id = $1 and closed_at is null`, [MATCH]))[0]?.device_id ?? null;
+  const rows1 = (await checkRows()).length;
+  const dev1 = await bookDevice();
+  const B2 = await phone(WES_SCORER, "check, fresh phone");
+  ok("B opens his check book on a fresh phone", await keepBook(B2), (await B2.text()).slice(0, 300));
+  await B2.page.waitForTimeout(4000);
+  ok("...it never waits to join from a later over", (await tid(B2.page, "check-join-wait").count()) === 0);
+  ok("...nor takes a late start: his book is from ball one",
+     (await B2.page.evaluate((m) => { try { return localStorage.getItem(`scrbrd.checkFrom.${m}`); } catch { return "unreadable"; } }, MATCH)) === null);
+  ok("...nor sends the log as his: his rows as they were, none from a later over", (await checkRows()).length === rows1
+     && (await dbq(`select count(*)::int n from ball_event_quarantine where match_id = $1 and kind = 'check' and body ? 'fromSeq'`, [MATCH]))[0].n === 0,
+     `${(await checkRows()).length} rows, ${rows1} before`);
+  await B2.ctx.close();
+  // His own phone takes the book back, from its saved log.
+  await tid(B.page, "exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
+  await afterReads(B.page, 1500);
+  ok("B takes his book back on his own phone", (await keepBook(B)) && (await bookDevice()) === dev1, `${await bookDevice()} (was ${dev1})`);
+  await clearBlockers(B);
+  ok("...and reads Over 1 · books agree again", await waitLine(B, /Over 1 · books agree/), await line(B));
+
   group("2 · Over 2: 1.3 differs; the line on both pads; each opens the card; settled by both; B corrects his own book");
   await clearBlockers(A);
   const yBefore = await keysY(A);
