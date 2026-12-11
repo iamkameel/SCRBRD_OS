@@ -9,6 +9,7 @@ import { checkLine, lateStart } from "../src/lib/checkBook.js";
 import { cardModel } from "../src/lib/matchCard.js";
 import { ruleS8 } from "../src/lib/signals.js";
 import { deriveInnings } from "@scrbrd/scoring";
+import { asPublicMatch } from "../src/public/publicLog.js";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {boolean} c @param {any} [d] */
@@ -67,6 +68,9 @@ const fixture = { id: "m1", status: "upcoming", date: "2026-12-16", time: "10:00
 ok("an hour after the start, no ball, no pen: 'No live score for this match', never why",
    cardModel({ match: { ...fixture, noLiveScore: true } }).sentence.text === NO_LIVE_SCORE && NO_LIVE_SCORE === "No live score for this match");
 ok("...and before it, the start as before", cardModel({ match: fixture }).sentence.text === "Starts at 10:00 · The Oval");
+ok("the public page's match carries the server's boolean, and nothing else of why",
+   asPublicMatch({ id: "m", status: "scheduled", noLiveScore: true }).noLiveScore === true && asPublicMatch({ id: "m", status: "scheduled" }).noLiveScore === false
+   && cardModel({ match: asPublicMatch({ id: "m", status: "scheduled", noLiveScore: true, startsAt: "2026-12-16T08:00:00.000Z" }) }).sentence.text === NO_LIVE_SCORE);
 ok("a live match is never 'no live score', whatever the flag", cardModel({ match: { ...fixture, status: "live", noLiveScore: true } }).sentence.text !== NO_LIVE_SCORE);
 
 // ── The coach's S8 row: the stand-in path, then the paper book ──

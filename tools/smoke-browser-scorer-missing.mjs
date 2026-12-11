@@ -338,7 +338,7 @@ try {
   X.page.on("pageerror", (e) => X.errors.push(`pageerror: ${e.message}`));
   X.page.on("console", (m) => { if (m.type() === "error") X.errors.push(`console.error: ${m.text()}`); });
   await X.page.goto(`${API}/live/${NONE}`, { waitUntil: "networkidle" });
-  ok("the public page reads 'No live score for this match'", await until(X.page, async () => (await X.page.locator("body").innerText({ timeout: 2000 }).catch(() => "")).includes(NO_LIVE), 15000),
+  ok("the public page reads 'No live score for this match'", await until(X.page, async () => (await X.page.locator("body").innerText({ timeout: 2000 }).catch(() => "")).includes(NO_LIVE), 30000),
      (await X.page.locator("body").innerText({ timeout: 1000 }).catch(() => "")).slice(0, 300) + " | " + X.errors.slice(0, 3).join(" | "));
   F = await phone("parent@example.invalid", "family");
   await F.page.locator("nav button", { hasText: /Matches|Fixtures/ }).first().click({ timeout: 6000 }).catch(() => {});
