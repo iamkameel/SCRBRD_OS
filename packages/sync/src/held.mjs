@@ -379,6 +379,7 @@ export function describeEvent(ev, inn, find) {
     // SCRBRD-130 R1: rain.
     case "play_stopped": return `Play stopped — ${String(ev.reason ?? "rain").replace(/_/g, " ")}`;
     case "play_resumed": return "Play resumed";
+    case "drinks": return "Drinks";   // SECOND_SCORER
     case "innings_end": return `End of the innings${ev.reason ? ` (${String(ev.reason).replace(/_/g, " ")})` : ""}`;
     case "innings_start": return `Start of the innings — ${ev.battingTeam ?? "?"} batting`;
     case "void": {
