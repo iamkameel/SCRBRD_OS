@@ -1344,6 +1344,30 @@ export function checkSquadBody(side, players) {
 }
 
 /**
+ * sheet_captain_set()'s refusals (db/194), as the routes answer them: who may
+ * not (403), a match already over (409), and a boy the door cannot mark (400).
+ * @type {Record<string, number>}
+ */
+export const CAPTAIN_STATUS = Object.freeze({
+  not_permitted: 403, guardian_conflict: 403, match_complete: 409,
+  no_such_side: 400, not_on_sheet: 400, twelfth_man: 400, not_eligible: 400,
+});
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The pad's one tap (POST /matches/:id/captain): which end, and the boy, or
+ * null to clear the end. Pure, so the words are proved under plain node.
+ * @param {any} body @returns {string | null}
+ */
+export function checkCaptainBody(body) {
+  if (body?.side !== "home" && body?.side !== "away") return "side_must_be_home_or_away";
+  if (!Object.hasOwn(body ?? {}, "playerId")) return "player_id_required";
+  if (body.playerId !== null && (typeof body.playerId !== "string" || !UUID_RE.test(body.playerId))) return "player_id_must_be_an_id_or_null";
+  return null;
+}
+
+/**
  * A database refusal from the squad route, as the route answers it. Pure, so
  * the mapping is proved under plain node (squad-route.test.mjs).
  * @param {any} e @returns {{status: number, body: Record<string, unknown>}}
@@ -1459,6 +1483,27 @@ export function squadRoutes({ pool, secret }) {
           await client.query(`select pg_advisory_xact_lock(hashtextextended('match_squad:' || $1::text || ':' || $2::text, 0))`, [req.params.id, side]);
           await client.query(`select set_config('lock_timeout', $1, true)`, [was.v]);
 
+          // THE CAPTAIN HAS ONE WRITER (db/194, SEASON_ROLLOVER SR-6): the
+          // mark gives that boy the captain's view of this match, so it is
+          // written by sheet_captain_set() alone — this save and the scorer's
+          // tap on the pad meet in the same door, under the same lock, with
+          // the same audit row. The rows below never name the column (the
+          // database refuses a write of it from anywhere else, 42501). The
+          // end's one mark (withdrawn rows included) is read first: when the
+          // save changes it, it is cleared before the side is written, so the
+          // old captain may come back as the twelfth man or not at all, and
+          // the new one is marked once his row is on the sheet. A save that
+          // keeps the captain calls nothing and audits nothing.
+          const want = players.find((/** @type {any} */ p) => p.captain === true)?.playerId ?? null;
+          const { rows: [mark] } = await client.query(
+            `select player_id from match_squad where match_id = $1 and side = $2 and captain`, [req.params.id, side]);
+          const had = mark?.player_id ?? null;
+          const door = async (/** @type {string | null} */ who) => {
+            const d = (await client.query(`select * from sheet_captain_set($1, $2, $3)`, [req.params.id, side, who])).rows[0];
+            if (!d?.ok) throw err(d?.reason ?? "not_permitted", CAPTAIN_STATUS[d?.reason] ?? 403);
+          };
+          if (had !== want && had !== null) await door(null);
+
           // Withdraw the side as it stands. UPDATE rather than DELETE, and the
           // triggers let a withdrawal through unconditionally — a player who
           // became ineligible AFTER selection has to be removable, or the check
@@ -1472,17 +1517,17 @@ export function squadRoutes({ pool, secret }) {
           for (const p of players) {
             const r = await client.query(
               `insert into match_squad
-                 (match_id, player_id, side, batting_no, twelfth, captain, keeper, withdrawn, selected_by, selected_at)
-               values ($1, $2, $3, $4, $5, $6, $7, false, app_user_id(), now())
+                 (match_id, player_id, side, batting_no, twelfth, keeper, withdrawn, selected_by, selected_at)
+               values ($1, $2, $3, $4, $5, $6, false, app_user_id(), now())
                on conflict (match_id, player_id) do update
                  set side = excluded.side, batting_no = excluded.batting_no,
-                     twelfth = excluded.twelfth, captain = excluded.captain, keeper = excluded.keeper,
+                     twelfth = excluded.twelfth, keeper = excluded.keeper,
                      withdrawn = false,
                      selected_by = excluded.selected_by, selected_at = excluded.selected_at
                returning player_id`,
               [req.params.id, p.playerId, side,
                p.battingNo == null ? null : Number(p.battingNo), p.twelfth === true,
-               p.captain === true, p.keeper === true]);
+               p.keeper === true]);
             // An INSERT's command tag always carries a count; pg's type allows
             // null only for commands that have none.
             written += /** @type {number} */ (r.rowCount);
@@ -1490,12 +1535,39 @@ export function squadRoutes({ pool, secret }) {
           // Zero rows with no error means the policy refused every insert.
           // Reported as a refusal rather than a success with nothing in it.
           if (written === 0) throw err("not_permitted", 403);
+          // The captain the sheet names, now that his row stands (db/194).
+          if (want !== null && had !== want) await door(want);
           return { matchId: req.params.id, side, selected: written };
         });
         res.json(out);
       } catch (/** @type {any} */ e) {
         const r = squadRefusal(e);
         res.status(r.status).json(r.body);
+      }
+    },
+
+    // POST /matches/:id/captain { side, playerId | null } → { matchId, side, captain, changed }
+    //
+    // The scorer's one tap on the pad (SEASON_ROLLOVER §6.2, D4): who captains
+    // this end today. The same door as the coach's save, and nothing else:
+    // sheet_captain_set() asks scoring.edit or team.select at that end, the
+    // boy live on its sheet and not the twelfth man, the match not yet over,
+    // and never a guardian of the boy; it writes scoring_audit. The mark
+    // opens that boy's captain's view of this match, and nothing more.
+    captain: async (req, res) => {
+      try {
+        const refused = checkCaptainBody(req.body);
+        if (refused) throw err(refused);
+        if (!UUID_RE.test(String(req.params.id ?? ""))) throw err("no_such_side", 404);
+        const { side, playerId } = req.body;
+        const out = await runAsPrincipal(pool, secret, who(req), async (client) => {
+          const d = (await client.query(`select * from sheet_captain_set($1, $2, $3)`, [req.params.id, side, playerId])).rows[0];
+          if (!d?.ok) throw err(d?.reason ?? "not_permitted", CAPTAIN_STATUS[d?.reason] ?? 403);
+          return { matchId: req.params.id, side, captain: d.captain ?? null, changed: d.changed === true };
+        });
+        res.json(out);
+      } catch (/** @type {any} */ e) {
+        res.status(e?.status || (e?.code === "42501" ? 403 : 500)).json({ error: e?.status ? e.message : (e?.code === "42501" ? "not_permitted" : "error") });
       }
     },
   };

@@ -25,7 +25,7 @@ import { MatchCard } from "../../ui/matchCard.jsx";
 import { openWords } from "../../lib/matchCard.js";
 import { AvailabilityBlock, Back, BusCard, Card, Line, StateChip, TeamSheetLine, Title, WeatherLine, setForOf, whenOf } from "./parts.jsx";
 import { useFold } from "./useFold.js";
-import { CaptainSection, useCaptaincy } from "./captain.jsx";
+import { CaptainSection, useFixtureCaptaincy } from "./captain.jsx";
 import { FixturePlan } from "./plan.jsx";
 import { backTo, pageName, useCameFrom } from "../../lib/backStack.js";
 // SCRBRD-124 (db/70): lifts to this fixture, where a family or a pupil asks for a seat.
@@ -209,9 +209,10 @@ function Umpires({ match, role }) {
  */
 export function FixtureDetail({ match, child, role, self = false, onBack, backLabel = pageName("fixtures") }) {
   // SCRBRD-138: a captain's section, only for the pupil himself and only while
-  // his own honour passes the gate for this fixture's season. Everyone else
+  // the view of this fixture is his (db/194: the marked boy alone where the
+  // sheet holds a mark, else the season's captain or vice-captain). Everyone else
   // sees the fixture exactly as it was.
-  const { cap } = useCaptaincy(self ? child : null, role, match.season ?? null);
+  const { cap } = useFixtureCaptaincy(self ? child : null, match);
   const maps = match.venue ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(match.venue)}` : null;
   const postponed = match.status === "postponed";
   return (
@@ -260,8 +261,8 @@ export function FixtureDetail({ match, child, role, self = false, onBack, backLa
 
 /** P4 · The match, live or past: the Match Centre in family mode (G13). */
 export function MatchFor({ match, child, role, self = false, matches, onBack, backLabel = pageName("fixtures") }) {
-  // SCRBRD-138: the Captain tab, for the pupil himself while his honour passes the gate.
-  const { cap } = useCaptaincy(self ? child : null, role, match.season ?? null);
+  // SCRBRD-138: the Captain tab, for the pupil himself while he is this match's captain of the day (db/194).
+  const { cap } = useFixtureCaptaincy(self ? child : null, match);
   return (
     <MatchView match={match} role={role} onClose={onBack} matches={matches}
       focus={[child.id]} focusLabel={self ? "You" : "Your child"} backLabel={backLabel}

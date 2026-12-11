@@ -69,6 +69,28 @@ export function captaincyOf(honours, me, season) {
   return h ? { kind: h.kind, label: CAPTAIN_LABEL[h.kind] } : null;
 }
 
+/**
+ * Is he the captain of THIS match (SEASON_ROLLOVER §6.3, SR-6; db/194)? The
+ * fixture's Captain section (C2) and the Match Centre's Captain tab (C3–C5)
+ * are drawn for the captain of the day, and the server alone says who that is:
+ * GET /api/matches/:id/captaincy answers for him as himself — the marked
+ * boy alone where his end's sheet holds a mark, else 138's season gate (the
+ * captain or vice-captain of his side this season) — and nothing about
+ * anybody else. A mark on one fixture opens
+ * that fixture and no other, and not the season: the Home card (C1) stays the
+ * honour's (captaincyOf above).
+ *
+ * Fails closed: an answer that is not his own end of this match, or a kind
+ * that does not lead a side, is no view.
+ * @param {{side?: string, kind?: string} | null | undefined} answer  the read's `captaincy`
+ * @param {"home" | "away" | null} end  his end of the match
+ * @returns {{kind: string, label: string} | null}
+ */
+export function fixtureCaptaincyOf(answer, end) {
+  if (!answer || !end || answer.side !== end || !Object.hasOwn(CAPTAIN_LABEL, answer.kind ?? "")) return null;
+  return { kind: /** @type {string} */ (answer.kind), label: CAPTAIN_LABEL[/** @type {"captain" | "vice_captain"} */ (answer.kind)] };
+}
+
 // ── His side, and the fixture's innings ────────────────
 
 /**

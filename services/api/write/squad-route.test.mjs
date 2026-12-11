@@ -4,7 +4,7 @@
  * db/192's captain and keeper among them. No database: the errors are made
  * here in pg's own shape (code, constraint, message). Invented ids only.
  */
-import { checkSquadBody, squadRefusal } from "./events-api.mjs";
+import { CAPTAIN_STATUS, checkCaptainBody, checkSquadBody, squadRefusal } from "./events-api.mjs";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = "") => {
@@ -57,6 +57,20 @@ ok("a lock_timeout on the side's save lock is the race, 409", is(squadRefusal(pg
 ok("42501 is not_permitted, 403, and says nothing else", is(squadRefusal(pgErr("42501", undefined, "new row violates row-level security policy")), { status: 403, body: { error: "not_permitted" } }));
 ok("the route's own refusal keeps its status and code", is(squadRefusal(Object.assign(new Error("one_captain"), { status: 400 })), { status: 400, body: { error: "one_captain" } }));
 ok("anything else is a 500", squadRefusal(new Error("boom")).status === 500);
+
+group("The pad's one tap (POST /matches/:id/captain, db/194): the body, before the door");
+{
+  const ID = "0b8e8c1e-1d3a-4c55-9a6f-2a7e3a3f0c11";
+  ok("a side and a boy pass", checkCaptainBody({ side: "home", playerId: ID }) === null);
+  ok("a side and null (clear the end) pass", checkCaptainBody({ side: "away", playerId: null }) === null);
+  ok("no side, or a side that is neither end", checkCaptainBody({ playerId: ID }) === "side_must_be_home_or_away" && checkCaptainBody({ side: "both", playerId: ID }) === "side_must_be_home_or_away");
+  ok("no playerId at all is not a clear: it must be said", checkCaptainBody({ side: "home" }) === "player_id_required");
+  ok("a playerId that is not an id", ["p1", 7, "", {}, true].every((v) => checkCaptainBody({ side: "home", playerId: v }) === "player_id_must_be_an_id_or_null"));
+  ok("no body", checkCaptainBody(undefined) === "side_must_be_home_or_away");
+  ok("the door's refusals: who may not is 403, a match over is 409, a boy it cannot mark is 400",
+     CAPTAIN_STATUS.not_permitted === 403 && CAPTAIN_STATUS.guardian_conflict === 403 && CAPTAIN_STATUS.match_complete === 409
+     && ["no_such_side", "not_on_sheet", "twelfth_man", "not_eligible"].every((k) => CAPTAIN_STATUS[k] === 400));
+}
 
 console.log(`\n${"─".repeat(52)}\nSQUAD ROUTE SUITE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

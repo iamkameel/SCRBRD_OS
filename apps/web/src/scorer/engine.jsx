@@ -80,6 +80,7 @@ import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { hapticTick } from "./haptic.js";
 import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
+import { CaptainSheet } from "./captainSheet.jsx";
 import { openingEvents } from "./opening.js";
 
 /** " — WICKET: Stumped" after a wide or a no-ball that carries a wicket (Law 22.9, 21.17), else nothing; a free hit's save says so. */
@@ -2552,6 +2553,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onConfirm={reviseInnings}/>
     );
 
+    if(modal==="captains"&&fixtureLive)return (
+      <CaptainSheet matchId={resume.cfg.matchId}
+        home={nameSide(match?.team1)||"Home"} away={nameSide(match?.team2)||"Away"}
+        onClose={()=>setModal(null)}/>
+    );
+
     if(modal==="toss")return (
       <TossSheet
         home={nameSide(match?.team1)} away={nameSide(match?.team2)}
@@ -3173,6 +3180,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                   hint="Approach, shot and the exact point, with the scorecards beside the pad."
                   onClick={()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();}}/>
               </MenuSection>
+              {/* SEASON_ROLLOVER D4 (db/194): who captains each side today, one
+                  tap a side, through the same door as the coach's sheet. A real
+                  fixture only, and the pen's pad, not the check book's. */}
+              {fixtureLive&&!checkBook&&(
+                <MenuSection title="This match">
+                  <MenuItem testid="pad-captains" label="Captains today" hint="Who captains each side in this match. It shows on the team sheet as (c)."
+                    onClick={()=>{close();setModal("captains");}}/>
+                </MenuSection>
+              )}
               <MenuSection title="This innings">
                 {/* SCRBRD-130 R1: rain stops play; the pad waits for Resume. */}
                 {inn&&!inn.complete&&!stopped&&!isSuperOver(inn)&&(
