@@ -775,7 +775,10 @@ const NO_DB = ["", "scorer", "persist", "a11y"];
 // each panel that fell over (6 Nov 2026). It runs on a seeded database, but a
 // sweep of every account is the better part of an hour, so it is run before a
 // demo or after a big paste, not in every verify; PANEL_SWEEP_ACCOUNTS narrows it.
-const BY_HAND = ["demo-cast", "browser-panel-sweep"];
+//
+// browser-matchday-kit: the match-day kit on a database of your own, one
+// browser per role (docs/pilot/MATCH_DAY_REHEARSAL.md). By hand, never in CI.
+const BY_HAND = ["demo-cast", "browser-panel-sweep", "browser-matchday-kit"];
 
 const onDisk = readdirSync("tools")
   .filter((f) => /^smoke.*\.mjs$/.test(f))

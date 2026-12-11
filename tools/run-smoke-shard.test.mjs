@@ -34,7 +34,7 @@ const onDisk = readdirSync(join(ROOT, "tools"))
 // The walks the runner accounts for but never runs: NO_DB ("" is smoke.mjs)
 // and BY_HAND in tools/run-smoke-api.mjs. Anything else on disk must be in
 // exactly one of the two sets below.
-const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep"];
+const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep", "browser-matchday-kit"];
 
 /** @type {{ api: string[], browser: string[] }} */
 const sets = { api: [], browser: [] };
