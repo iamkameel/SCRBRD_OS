@@ -29,6 +29,10 @@ It needs the demo cast first (`SOLO_TEST.md`, "Before you start": `demo-players-
 - for a start that is past or under 20 minutes away;
 - when Westville Main is booked then (the error names the fixture in the way; give another `--at`).
 
+The paste makes one lasting change as the owner, outside the fixture: `GRANT scrbrd_app TO current_user` (matchday.mjs, about lines 172 to 178; cast-extra.mjs, about lines 108 to 114, for the standalone paste). It is needed because every write then runs under `SET LOCAL ROLE scrbrd_app`, and the owner may only drop to that role once it holds the grant. It is skipped if already held, and it is not rolled back with the fixture.
+
+`tools/demo/local-330.mjs` is for a database on your own machine only: it writes a stand-in for `demo-players-330.sql`. The match-day kit needs two files first: `demo-players-330.sql` (file 10 on the demo copy kit, not in the repository; on a local database, `node tools/demo/local-330.mjs <out.sql>` stands in for it) and `demo-cast.sql` (file 11 on the kit, or `node tools/demo-cast.mjs demo-cast.sql`).
+
 The last table it prints is the summary: the fixture's id and start, the match page's address, and each role's sign-in. Keep it open on the day.
 
 What one paste makes, each act signed in as the person whose job it is, through the app's own function or statement:

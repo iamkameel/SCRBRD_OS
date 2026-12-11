@@ -27,6 +27,9 @@ export const SCHOOLS = [
   { key: "wes", code: "WES", id: "22222222-2222-2222-2222-222222222222", office: "88888888-0000-0000-0000-00000000000d" },
   { key: "kea", code: "KEA", id: "33333333-3333-3333-3333-333333333333", office: "88888888-0000-0000-0000-0000000000ea" },
 ];
+// The 12 active cast accounts matchday.mjs's guard requires (its PEOPLE, less groundstaff.wes, which is made here).
+const CAST_NEEDED = ["dos.wes", "dos.kea", "principal.wes", "coach.wes.1xi", "coach.kea.1xi", "manager.wes.1xi", "manager.kea.1xi",
+  "scorer1.wes", "scorer1.kea", "official.wes", "transport.wes", "driver.wes"];
 export const MARK = "Demo cast for the match-day rehearsal (docs/pilot/MATCH_DAY_REHEARSAL.md)";
 
 const JOBS = [
@@ -95,9 +98,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM app_user WHERE email NOT LIKE '%@example.invalid') THEN
     RAISE EXCEPTION 'This database holds a real person''s account, so it is not the demo copy. Nothing was changed.';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM app_user WHERE email = 'dos.kea@example.invalid')
-     OR NOT EXISTS (SELECT 1 FROM app_user WHERE email = 'principal.wes@example.invalid') THEN
-    RAISE EXCEPTION 'The demo cast is not here (tools/demo-cast.mjs). Nothing was changed.';
+  IF (SELECT count(*) FROM player WHERE id::text LIKE 'de300000-0000-4000-8000-%') <> 330 THEN
+    RAISE EXCEPTION 'The 330 demo players are not here (demo-players-330.sql). This is not the demo copy, or it is not loaded. Nothing was changed.';
+  END IF;
+  IF (SELECT count(*) FROM app_user WHERE email IN (${CAST_NEEDED.map((l) => `'${l}@example.invalid'`).join(", ")}) AND active) <> ${CAST_NEEDED.length} THEN
+    RAISE EXCEPTION 'The demo cast is not here (tools/demo-cast.mjs: the directors, the 1XI coaches and managers, the scorers, the umpire, transport). Paste it first. Nothing was changed.';
   END IF;
 END $demo_only$;
 DO $grant$
