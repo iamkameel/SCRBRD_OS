@@ -426,6 +426,37 @@ try {
   ok("...and still offers no typed bowler until asked", await page.locator('input[aria-label="Bowler name"]').count() === 0 && await wayOutClosed());
   await exitScorer();
 
+  // ══ D (db/194) ═════════════════════════════════════════════════════════
+  // SEASON_ROLLOVER D4: the scorer marks who captains each side today, one tap
+  // on the pad, through the same door as the coach's sheet (sheet_captain_set()).
+  group("D. Captains today: one tap on the pad marks the side's captain, a tap again clears it");
+  ok("the named fixture opens on the pad again", await openFixture("Verify Named XI"));
+  await tid("pad-menu").click({ timeout: 4000 }).catch(() => {});
+  await tap("pad-captains");
+  await page.waitForSelector('[data-testid="captain-sheet"] [data-testid="captain-choice"]', { timeout: 6000 }).catch(() => {});
+  const homeRows = await page.$$eval('[data-testid="captain-end-home"] [data-testid="captain-choice"]', (els) => els.map((e) => e.getAttribute("data-id")));
+  ok("the home end offers the eleven the coach named, in his order, not the twelfth man",
+     JSON.stringify(homeRows) === JSON.stringify(order.map((k) => boy[k])), JSON.stringify(homeRows));
+  ok("...the away end, with no side named, offers nobody and says so",
+     await page.locator('[data-testid="captain-end-away"] [data-testid="captain-choice"]').count() === 0
+     && /No side named/.test(await tid("captain-end-away").first().innerText()));
+  const rowBox = await page.locator(`[data-testid="captain-choice"][data-id="${boy["05"]}"]`).boundingBox();
+  ok("...each row a 56px tap", rowBox && rowBox.height >= 56, JSON.stringify(rowBox));
+  await page.locator(`[data-testid="captain-choice"][data-id="${boy["05"]}"]`).click({ timeout: 4000 });
+  await page.waitForSelector(`[data-testid="captain-choice"][data-id="${boy["05"]}"][aria-pressed="true"]`, { timeout: 6000 }).catch(() => {});
+  const marked = await dbq(`select player_id, captain_set_by = (select id from app_user where email = 'scorer@example.invalid') as by_scorer
+                              from match_squad where match_id = $1 and captain`, [NAMED]);
+  ok("one tap: Verify Side 05 is the side's captain, marked by the scorer", marked.length === 1 && marked[0].player_id === boy["05"] && marked[0].by_scorer === true, JSON.stringify(marked));
+  ok("...the pad says it in words beside his name, not colour alone",
+     (await page.locator(`[data-testid="captain-choice"][data-id="${boy["05"]}"] [data-testid="captain-mark"]`).innerText().catch(() => "")).trim() === "Captain (c)");
+  const aud = await dbq(`select detail from scoring_audit where match_id = $1 and event = 'sheet_captain_set' order by id`, [NAMED]);
+  ok("...and audited, as the scorer", aud.length === 1 && aud[0].detail.to === boy["05"] && aud[0].detail.as === "scorer", JSON.stringify(aud));
+  await page.locator(`[data-testid="captain-choice"][data-id="${boy["05"]}"]`).click({ timeout: 4000 });
+  await page.waitForSelector(`[data-testid="captain-choice"][data-id="${boy["05"]}"][aria-pressed="false"]`, { timeout: 6000 }).catch(() => {});
+  ok("a tap again clears the end", (await dbq(`select count(*)::int as n from match_squad where match_id = $1 and captain`, [NAMED]))[0].n === 0);
+  await tap("captain-sheet-done");
+  await exitScorer();
+
   ok("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {
   ok(`the browser walk threw: ${e.message?.slice(0, 160)}`, false);

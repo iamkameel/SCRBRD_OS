@@ -1115,6 +1115,50 @@ try {
     await q(`update honour set withdrawn_at = now(), withdrawn_reason = 'the walk: withdrawn' where id = $1`, [kept.id]);
   }
 
+  // SEASON_ROLLOVER SR-6 (db/194; Kameel, 11 Dec 2026: "now"): the sheet's mark
+  // names the captain of THAT fixture. It gives the marked boy the fixture's
+  // section and the match's tab for that fixture alone, and takes them from
+  // the honour-holder for that fixture; the Home card stays the honour's.
+  group("The sheet's captain mark: that boy's view of that fixture, and only that one (db/194)");
+  {
+    const capH = (await q(`insert into honour (player_id, kind, season_id) values ($1, 'captain', $2) returning id`, [PILLAY, SEASON.id]))[0].id;
+    const login = async (email, device) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, deviceId: device }) })).json()).token;
+    const coachT = await login("coach@example.invalid", "pupil-mark-coach");
+    const mateT = await login(MATE_EMAIL, "pupil-mark-mate");
+    const mark = async (token, match, playerId) => {
+      const res = await fetch(`${API}/api/matches/${match}/captain`, { method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ side: "home", playerId }) });
+      return { status: res.status, body: await res.json().catch(() => ({})) };
+    };
+    const asks = async (token, match) => (await (await fetch(`${API}/api/matches/${match}/captaincy`, { headers: { authorization: `Bearer ${token}` } })).json()).captaincy;
+    try {
+      const self = await mark(mateT, DAY, WHITFIELD);
+      ok("a pupil cannot mark himself captain (403)", self.status === 403 && self.body.error === "not_permitted", JSON.stringify(self));
+      const m = await mark(coachT, DAY, WHITFIELD);
+      ok("the coach marks J Whitfield captain of tomorrow's fixture, through the one door", m.status === 200 && m.body.captain === WHITFIELD && m.body.changed === true, JSON.stringify(m));
+      const audit = (await q(`select detail from scoring_audit where match_id = $1 and event = 'sheet_captain_set' order by id desc limit 1`, [DAY]))[0]?.detail;
+      ok("...the mark is audited: nobody to him, by the coach", audit?.to === WHITFIELD && audit?.from === null && audit?.as === "coach", JSON.stringify(audit));
+      ok("...he is told he captains tomorrow's fixture, and not the live one", JSON.stringify(await asks(mateT, DAY)) === JSON.stringify({ side: "home", kind: "captain" })
+         && (await asks(mateT, FIELD)) === null);
+      const mate = await surfaces(MATE_EMAIL);
+      ok("J Whitfield, marked: the section on that fixture, no tab on the other match, no Home card (the season is the honour's)",
+         mate.signedIn && mate.section && !mate.tab && !mate.card, JSON.stringify(mate));
+      const capt = await surfaces("pillay@example.invalid");
+      ok("R Pillay, the season's captain: his Home card and the live match's tab, but not tomorrow's section, where another boy is marked",
+         capt.signedIn && capt.card && capt.tab && !capt.section, JSON.stringify(capt));
+      ok("no scoping refusals and no page errors in either sitting", mate.errors === 0 && capt.errors === 0 && mate.refusals === 0 && capt.refusals === 0, JSON.stringify({ mate, capt }));
+      const u = await mark(coachT, DAY, null);
+      ok("the coach clears the mark", u.status === 200 && u.body.captain === null && u.body.changed === true, JSON.stringify(u));
+      const after = await surfaces(MATE_EMAIL);
+      ok("unmarked, J Whitfield has no section, no tab, no card", after.signedIn && !after.section && !after.tab && !after.card, JSON.stringify(after));
+      ok("...and R Pillay has tomorrow's section back", (await surfaces("pillay@example.invalid")).section);
+    } finally {
+      await q(`update match_squad set captain = false where match_id = $1 and captain`, [DAY]);
+      await q(`update honour set withdrawn_at = now(), withdrawn_reason = 'the walk: withdrawn' where id = $1`, [capH]);
+    }
+  }
+
   group("Reduced motion: the captain's tab does not animate");
   const keptAgain = (await q(`insert into honour (player_id, kind, season_id) values ($1, 'captain', $2) returning id`, [PILLAY, SEASON.id]))[0].id;
   {
