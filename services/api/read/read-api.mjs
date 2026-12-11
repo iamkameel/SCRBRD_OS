@@ -3993,7 +3993,9 @@ export const READ_QUERIES = {
   // spectator, who should see the score without also receiving a list of
   // children by name and school.
   match_squad: {
-    text: `select s.match_id, s.player_id, s.side, s.batting_no, s.twelfth, p.full_name
+    // captain and keeper (db/192): the day's captain and wicketkeeper, on the
+    // boy's own row, so they reach exactly the readers the row reaches.
+    text: `select s.match_id, s.player_id, s.side, s.batting_no, s.twelfth, s.captain, s.keeper, p.full_name
              from match_squad s
              join player p on p.id = s.player_id
             where s.match_id = $1

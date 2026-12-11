@@ -3876,6 +3876,57 @@ To paste:
 Not pasted yet. Hash: `sha256 5eab48b1…`.
 <!-- ── end db/191 ── -->
 
+<!-- ── db/192: the team sheet names its captain and its keeper ── -->
+#### The team sheet names its captain and its keeper (db/192)
+
+`db/192_team_sheet_captain_keeper.sql` (branch claude/wip-s29-picksheet-1211).
+Stitch slice 29, "Pick the side": a coach picks the XI, sets the order, and
+names the captain and the wicketkeeper for the day. Saving is publishing
+(Kameel, 4 Nov): there is no separate publish step.
+
+- **What.** Two columns on `match_squad`, `captain` and `keeper` (NOT NULL
+  booleans, default false), on the boy's own sheet row, so a captain or a
+  keeper is always a boy on that side's sheet for that match. Two CHECKs
+  (`match_squad_captain_plays`, `match_squad_keeper_plays`): never the twelfth
+  man. Two partial unique indexes (`match_squad_one_captain`,
+  `match_squad_one_keeper`, on `(match_id, side)` where set and not
+  withdrawn): at most one of each per side per match. One boy may be both.
+- **Who reads what.** Nobody new: the columns sit on rows whose readers are
+  exactly those of `match_squad_read` (player.profile.read about the boy, at
+  his side). No policy, function, trigger, grant or role changes; PUBLIC and a
+  managed host's API roles hold nothing on the two columns. The day's
+  captaincy feeds no permission: not `app_can()`, not `is_captain_of()`
+  (db/144), not Player of the Match. `fixture_sheet()` (the family's
+  names-and-order sheet, db/131) is not changed and does not carry the marks.
+- **The API** (same PR): `POST /api/matches/:id/squad` takes `captain` and
+  `keeper` on a player and refuses two captains (`one_captain`), two keepers
+  (`one_keeper`) or a twelfth man named either
+  (`twelfth_man_cannot_captain_or_keep`); the `match_squad` read returns the
+  two columns.
+
+Its proof is db/99 §170 (a coach of the side names a captain and a keeper and
+re-saves; two captains, two keepers, the twelfth man named captain or keeper,
+each refused by the database; a withdrawn captain is history, not a second
+captain; another school's coach, a parent and a pupil write nothing; who reads
+the marks is who read the row), falsified once, and `tools/smoke-squad.mjs`'s
+captain-and-keeper group.
+
+To paste:
+
+- **After db/00, db/09 and db/84** (the guard refuses without them). It does
+  not depend on db/188 to db/191.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). It takes `match_squad`'s lock for a moment
+  (ten-second `lock_timeout`: a paste that waits longer changes nothing and is
+  run again). Safe at any time, match day included. It can be pasted again.
+- **Before the API of the same PR.** The route writes the two columns, which
+  the old schema does not have: an API ahead of it would fail every team
+  sheet. The API's start-up check refuses to run ahead of it:
+  `services/api/expected-migrations.json` lists 192.
+
+Not pasted yet.
+<!-- ── end db/192 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -1156,7 +1156,7 @@ export function asLink(r) {
 /** One name on a fixture's team sheet, as the reader's policy returns it. */
 function asSquadLine(r) {
   return { matchId: r.match_id, playerId: r.player_id, side: r.side, battingNo: r.batting_no ?? null,
-           twelfth: r.twelfth === true, name: r.full_name, live: true };
+           twelfth: r.twelfth === true, captain: r.captain === true, keeper: r.keeper === true, name: r.full_name, live: true };
 }
 
 function asInjury(r) {

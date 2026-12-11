@@ -1320,7 +1320,7 @@ export function correctionRoutes({ pool, secret }) {
 export function squadRoutes({ pool, secret }) {
   const err = (/** @type {string} */ code, status = 400) => Object.assign(new Error(code), { status });
   return {
-    // POST /matches/:id/squad { side, players: [{ playerId, battingNo?, twelfth? }] }
+    // POST /matches/:id/squad { side, players: [{ playerId, battingNo?, twelfth?, captain?, keeper? }] }
     select: async (req, res) => {
       try {
         const side = req.body?.side;
@@ -1347,6 +1347,15 @@ export function squadRoutes({ pool, secret }) {
         // why the scorecard has twelve names in the order.
         if (players.some((p) => p?.twelfth === true && p?.battingNo != null)) {
           throw err("twelfth_man_has_no_batting_no");
+        }
+        // The captain and the keeper for the day (db/192): each a boy on this
+        // sheet, one of each at most, and never the twelfth man, who does not
+        // play. The database holds the same rule (two CHECKs and two partial
+        // unique indexes); said here first so a coach is told in words.
+        if (players.filter((p) => p?.captain === true).length > 1) throw err("one_captain");
+        if (players.filter((p) => p?.keeper === true).length > 1) throw err("one_keeper");
+        if (players.some((p) => p?.twelfth === true && (p?.captain === true || p?.keeper === true))) {
+          throw err("twelfth_man_cannot_captain_or_keep");
         }
 
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
@@ -1402,15 +1411,17 @@ export function squadRoutes({ pool, secret }) {
           for (const p of players) {
             const r = await client.query(
               `insert into match_squad
-                 (match_id, player_id, side, batting_no, twelfth, withdrawn, selected_by, selected_at)
-               values ($1, $2, $3, $4, $5, false, app_user_id(), now())
+                 (match_id, player_id, side, batting_no, twelfth, captain, keeper, withdrawn, selected_by, selected_at)
+               values ($1, $2, $3, $4, $5, $6, $7, false, app_user_id(), now())
                on conflict (match_id, player_id) do update
                  set side = excluded.side, batting_no = excluded.batting_no,
-                     twelfth = excluded.twelfth, withdrawn = false,
+                     twelfth = excluded.twelfth, captain = excluded.captain, keeper = excluded.keeper,
+                     withdrawn = false,
                      selected_by = excluded.selected_by, selected_at = excluded.selected_at
                returning player_id`,
               [req.params.id, p.playerId, side,
-               p.battingNo == null ? null : Number(p.battingNo), p.twelfth === true]);
+               p.battingNo == null ? null : Number(p.battingNo), p.twelfth === true,
+               p.captain === true, p.keeper === true]);
             // An INSERT's command tag always carries a count; pg's type allows
             // null only for commands that have none.
             written += /** @type {number} */ (r.rowCount);
@@ -1422,12 +1433,20 @@ export function squadRoutes({ pool, secret }) {
         });
         res.json(out);
       } catch (/** @type {any} */ e) {
+        // db/192's two CHECKs: the twelfth man named captain or keeper. The
+        // check above says it first; this is the race, or a caller past it.
+        if (e.code === "23514" && /^match_squad_(captain|keeper)_plays$/.test(e.constraint ?? "")) {
+          return res.status(400).json({ error: "twelfth_man_cannot_captain_or_keep" });
+        }
         // 23514 is one of the two triggers. Its message names the player and
         // says why, which is the only useful thing to put in front of a coach.
         if (e.code === "23514") return res.status(400).json({ error: "not_eligible", detail: e.message });
         // 23505 on the batting-order index: two boys at the same position. The
         // check above catches this for a single request; this catches the race
         // between two coaches naming the same side at once.
+        // db/192's one-a-side indexes answer the same race for the captain and the keeper.
+        if (e.code === "23505" && e.constraint === "match_squad_one_captain") return res.status(409).json({ error: "one_captain" });
+        if (e.code === "23505" && e.constraint === "match_squad_one_keeper") return res.status(409).json({ error: "one_keeper" });
         if (e.code === "23505") return res.status(409).json({ error: "duplicate_batting_no" });
         const status = e.code === "42501" ? 403 : (e.status || 500);
         res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });

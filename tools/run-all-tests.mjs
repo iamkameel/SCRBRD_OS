@@ -353,9 +353,10 @@ const SUITES = [
   // the same as nothing; no reason, no note, no "done".
   ["todo", "apps/web/test/todo.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["home-lead", "apps/web/test/home-lead.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
-  // Pick the side (lib/pickSide.js): the draft and its numbers, the twelfth man,
-  // the route's three pre-write checks in its own codes, the codes as sentences,
-  // and which boy a trigger's message names.
+  // Pick the side (lib/pickSide.js, Stitch slice 29): the order is the list
+  // (moved by drag or by Up and Down), captain and keeper from the XI, the
+  // twelfth man, what is sent, the balance as counts, the reserves by their
+  // answer, the route's codes as sentences, and which boy a trigger names.
   ["pick-side", "apps/web/test/pick-side.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The side the live scorer scores (scorer/side.js): the side the coach named
   // when there is one — withdrawn rows and the twelfth left out, in batting
