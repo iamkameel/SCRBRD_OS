@@ -942,7 +942,9 @@ function asRoleRequest(r) {
            requestedAt: r.requested_at, decidedAt: r.decided_at, decidedNote: r.decided_note, decidedBy: r.decided_by_name,
            mine: r.mine === true, decidable: r.decidable === true, askedUnverified: r.asked_unverified === true,
            // db/174: the office's line on a request the family list did not link (a code; never her typed date).
-           familyLine: r.family_line ?? null, live: true };
+           familyLine: r.family_line ?? null,
+           // db/196: the team link it came through, in the server's words ("via the U14A link, made 3 Dec 2026"); null if none.
+           inviteId: r.invite_id ?? null, viaLink: r.via_link ?? null, live: true };
 }
 // db/158 (Q22): a request to add a school. The asker's own, or every one for
 // the platform. `state` is as read: "lapsed" after ninety days unanswered.

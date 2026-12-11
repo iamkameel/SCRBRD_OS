@@ -4059,6 +4059,59 @@ To paste:
 Not pasted yet. Hash: `sha256 5eab48b1…`.
 <!-- ── end db/191 ── -->
 
+<!-- ── db/196: team invite links ── -->
+#### Team invite links: a side's link, the coach's tap, the flood pause (db/196)
+
+`db/196_team_invite.sql` (branch claude/wip-invite-links-1211, PR #483).
+`docs/design/INVITE_LINKS.md`, on Kameel's accept-all of 11 Dec 2026, 14:09
+SAST (Q1 to Q4 as recommended). A link grants nothing by itself (D3): it names
+the school and the side and opens sign-up with them filled in.
+
+- **New.** The capability `team.invite` (coach and team manager for their own
+  side, school admin and director of sport for any side; the owner's derived
+  bundle holds the name and the row check refuses it). The table
+  `team_invite` (functions only: RLS on, no policy, no privilege), one live
+  link per side, ending at season end, on withdrawal, or when its maker
+  leaves; `team_invite_quiet` (the bulk decline's, emptied in its own
+  transaction). Columns `role_request.invite_id` and `pupil_claim.invite_id`,
+  written by the tagging functions alone (trigger `role_request_invite_frozen`).
+  Fourteen doors for `scrbrd_app`: make, renew, withdraw, resume, list, the
+  signed-out token read (state, school name, side, nothing else), the
+  signed-in prefill, tag a request, tag a claim, count a follow, the parents
+  waiting, the coach's confirm (Q2), the office's bulk decline (Q4), the
+  Requests line.
+- **Re-emitted, md5-guarded.** `role_request_declined_notice()` (db/93) and
+  `role_request_player_declined_notice()` (db/174): the per-request DSO notice
+  is skipped for a request the bulk decline is declining, which sends one
+  notice for all. db/93's cooldown rule still runs for every decline.
+- **The one grant door** has five callers now; `team_invite_confirm()` is the
+  fifth (asserted in the file and in db/99 §149 and §176).
+- **The last-link rule** (Kameel, 11 Dec 2026, 15:41 SAST: "Coach only; and
+  lift the last-link rule for coach-confirmed links"). `role_assignment_end()`
+  and `guardian_link_revoke()`, as db/174 left them, re-emitted md5-guarded:
+  their last-link test leaves out a link the coach confirmed through a team
+  link (`team_invite_made()`, which reads `team_invite_confirmation`: written
+  by `team_invite_confirm()` alone, closed to the application), as db/174 did
+  for list-made links. The office can always end one; every other link keeps
+  db/08's rule.
+
+Its proof is db/99 §176 (falsified six times) and `tools/smoke-invite.mjs`.
+
+To paste:
+
+- **After db/174, db/180 and db/93** (the guard refuses without them). It does
+  not depend on db/192 to db/195.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). It adds a nullable column to
+  `role_request` and `pupil_claim` (ten-second `lock_timeout`: a paste that
+  waits longer changes nothing and is run again). Safe at any time. It can be
+  pasted again.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 196; the API refuses to start ahead of it.
+
+Not pasted yet. Hash: `sha256 c7f7dd4b…`.
+<!-- ── end db/196 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

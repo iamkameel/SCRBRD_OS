@@ -272,6 +272,8 @@ const WALKS = [
   // birth, a wrong date answered as no match and marked for the office, the
   // switch off linking nothing, a departed uploader's row linking nobody.
   "family-register",
+  // Team invite links (db/196): make, the signed-out read, the coach's tap, the flood.
+  "invite",
   "kit",
   "passport",
   "web",
@@ -373,6 +375,8 @@ const WALKS = [
 const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-dossier", "browser-handover", "browser-handover-offline", "browser-innings-end", "browser-quarantine", "browser-drs", "browser-dismissals", "browser-discipline", "browser-support", "browser-seasons", "browser-rulebook", "browser-duties", "browser-fixture-create", "browser-held", "browser-toss", "browser-offline-undo", "browser-dayof",
   // SCRBRD-082 / SCRBRD-084: the Post-Match Report and the Season Awards tab.
   "browser-report", "browser-awards", "browser-grounds",
+  // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
+  "browser-invite",
   // RECOGNITION R6 (db/142): Player of the Match on the staff sheet — the
   // suggestions with their figures, none chosen; a guardian's own boy cannot
   // be chosen; the confirm sheet's words; the side told, nobody alone; a

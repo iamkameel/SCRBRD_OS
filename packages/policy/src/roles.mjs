@@ -234,6 +234,8 @@ const BUNDLES = {
     // director of sport cannot appoint their own supervisor.
     "user.role.assign",
     ...READ_TEAM, "school.read", "user.read", "user.invite",
+    // INVITE_LINKS Q1 (db/196): any side's link at his school.
+    "team.invite",
     "team.manage", "team.training.run", "team.select", "fixture.create", "fixture.update", "fixture.cancel",
     "player.profile.manage", "player.performance.read", "player.development.read",
     "player.note.read", "player.note.write",
@@ -265,6 +267,8 @@ const BUNDLES = {
     // configuring the institution — and it can only ever take something away.
     "school.feature.manage",
     ...READ_TEAM, "school.read", "school.manage", "user.read", "user.invite", "user.role.assign",
+    // INVITE_LINKS Q1 (db/196): any side's link at the school.
+    "team.invite",
     "team.manage", "team.training.run", "fixture.create", "fixture.update", "fixture.cancel",
     "sponsorship.read", "sponsorship.manage",
     "player.profile.manage", "player.pii.read", "player.biometric.read",
@@ -345,6 +349,9 @@ const BUNDLES = {
     // RECOGNITION A17 (db/146, R8): he nominates a boy of his side for
     // Colours; the director of sport or the principal decides (D9).
     "recognition.colours.nominate",
+    // INVITE_LINKS Q1 and Q2 (db/196): his own side's link, and the one-tap
+    // confirm of a parent who came through it and named a boy now on it.
+    "team.invite",
   ],
   assistantcoach: ["player.workload.read",
     "player.workload.write", "wellness.read",
@@ -362,6 +369,9 @@ const BUNDLES = {
   teammanager: [
     "availability.read", "availability.declare",
     ...READ_TEAM, "team.select",
+    // INVITE_LINKS Q1 (db/196): his own side's link. Not Q2's confirm, which
+    // is the coach's (the database's row check).
+    "team.invite",
     // GA-I26a (Kameel, 15 Oct): he runs the session — its plan and its
     // register — and not the library, the kit or the calendar (team.manage).
     "team.training.run", "medical.status.read", "medical.nature.read",

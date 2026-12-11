@@ -124,6 +124,8 @@ const PupilMe           = view(() => import("./views/family/pupil.jsx"),      "P
 // The older role-tile sign-up (OnboardingFlow) is retired (EXPERIENCE_PASS
 // Q13, 13 Nov 2026): one door, Google or a code, then the no-school home.
 const NoSchool         = view(() => import("./auth/NoSchool.jsx"),           "NoSchool");
+// A team's invite link (/j/<token>, INVITE_LINKS.md): the signed-out page that names the school and the side.
+const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "JoinLink");
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
 
@@ -222,6 +224,14 @@ export default function SCRBRD_OS() {
   // (Kameel, 15 Nov: a shared link asks before it follows, one tap, for
   // everyone). Read once, it leaves the address on sign-in.
   const [followAsk, setFollowAsk] = useState(() => followAsked());
+  // /j/<token>: a team's invite link. Shown in place of the sign-in page until it hands over. The token is kept at boot
+  // whatever the state of sign-in (lib/invites.js keepToken's key; not imported: the entry has a ceiling), so a parent
+  // already signed in still reaches the join form with it; the form asks the server what it means.
+  const [onJoinLink, setOnJoinLink] = useState(() => {
+    const m = /^\/j\/([A-Za-z0-9_-]{22})\/?$/.exec(window.location.pathname);
+    if (m) { try { sessionStorage.setItem("scrbrd:invite", m[1]); } catch { /* no storage: the form is the ordinary one */ } }
+    return !!m;
+  });
   const [role,      setRole]      = useState("superadmin");
   const [userName,  setUserName]  = useState("Super Admin");
   // The page, the section a link named on it (GA-I30: "the ground schedule", not just "Logistics"), and the trail
@@ -711,6 +721,11 @@ export default function SCRBRD_OS() {
   }, [appState, role]);
 
   // ── Auth screens ──
+  if (appState === "login" && onJoinLink) return (
+    <><style>{GLOBAL_CSS}</style>
+      <Suspense fallback={<Loading what="the link"/>}><JoinLink onLogin={handleLogin} onLeave={() => setOnJoinLink(false)}/></Suspense>
+    </>
+  );
   if (appState === "login") return (
     <><style>{GLOBAL_CSS}</style>
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
