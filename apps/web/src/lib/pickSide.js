@@ -214,7 +214,7 @@ export const pickedWords = (d) => `${d.xi.length} of ${SIDE_SIZE} picked`;
  * @param {string[]} xi @param {Map<string, {role: string | null, bowl: string | null}>} boys
  * @returns {{pace: number, spin: number, unknown: number}}
  */
-export function balance(xi, boys) {
+export function bowlingBalance(xi, boys) {
   const out = { pace: 0, spin: 0, unknown: 0 };
   for (const id of xi) {
     const b = boys.get(id);

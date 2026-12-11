@@ -8,7 +8,7 @@ import { cockpitGate, saTime, shortDate } from "../../lib/cockpit.js";
 import { sidesOf, tossWords } from "../../lib/matchCentre.js";
 import { loadChipOfRow } from "../../lib/loadChip.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
-import { AWAY_AVAILABILITY_WORDS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balance, balanceWords, candidates, checkDraft, draftFrom, drop, emptyDraft, findOthers,
+import { AWAY_AVAILABILITY_WORDS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, candidates, checkDraft, draftFrom, drop, emptyDraft, findOthers,
   move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth } from "../../lib/pickSide.js";
 
 /**
@@ -349,7 +349,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
                     <span style={{ color: T.content.secondary }}>Twelfth man: </span>{twelfth ? twelfth.name : "none named"}
                   </p>
                   <p data-testid="pick-balance" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
-                    <span style={{ color: T.content.secondary }}>Bowling: </span>{balanceWords(balance(draft.xi, byId))}
+                    <span style={{ color: T.content.secondary }}>Bowling: </span>{balanceWords(bowlingBalance(draft.xi, byId))}
                   </p>
                 </section>
 

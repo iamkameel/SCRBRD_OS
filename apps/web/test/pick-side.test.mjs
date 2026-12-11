@@ -4,7 +4,7 @@
 // in words, and which boy a trigger's message is about. No DOM, no network.
 // Invented names only.
 import {
-  AWAY_AVAILABILITY_WORDS, FIND_LIMIT, RESERVE_GROUPS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balance, balanceWords, boyNamed, candidates, checkDraft, draftFrom, drop,
+  AWAY_AVAILABILITY_WORDS, FIND_LIMIT, RESERVE_GROUPS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, boyNamed, candidates, checkDraft, draftFrom, drop,
   emptyDraft, findOthers, move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth,
 } from "../src/lib/pickSide.js";
 
@@ -96,12 +96,12 @@ const kit = new Map([
   ["p4", { role: "batter", bowl: "F" }], ["p5", { role: "keeper", bowl: null }], ["p6", { role: "allrounder", bowl: null }],
   ["p7", { role: "bowler", bowl: "F" }], ["p8", { role: "bowler", bowl: "M" }], ["p9", { role: "allrounder", bowl: "S" }],
 ]);
-const bal = balance(["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"], kit);
+const bal = bowlingBalance(["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"], kit);
 ok("bowlers and all-rounders only: F and M are pace, S is spin; a batter who bowls a bit is not counted", is(bal, { pace: 4, spin: 2, unknown: 1 }), bal);
 ok("in words: 4 pace · 2 spin, and the one whose style is not recorded", balanceWords(bal) === "4 pace · 2 spin · 1 bowler's style not recorded");
 ok("4 pace · 2 spin, exactly, when every style is known", balanceWords({ pace: 4, spin: 2, unknown: 0 }) === "4 pace · 2 spin");
-ok("nobody picked: 0 pace · 0 spin", balanceWords(balance([], kit)) === "0 pace · 0 spin");
-ok("a boy the list does not know is not counted", is(balance(["zz"], kit), { pace: 0, spin: 0, unknown: 0 }));
+ok("nobody picked: 0 pace · 0 spin", balanceWords(bowlingBalance([], kit)) === "0 pace · 0 spin");
+ok("a boy the list does not know is not counted", is(bowlingBalance(["zz"], kit), { pace: 0, spin: 0, unknown: 0 }));
 
 console.log("\nF3. The reserves, by their answer");
 const pool = [
