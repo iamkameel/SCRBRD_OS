@@ -283,7 +283,10 @@ try {
                                           // db/190: which notices a corrected date of birth wrote, and to whom, never public;
                                           // written by the follow-through and the confirm step, read only through
                                           // born_notice_is_mine() (the notice's own door) and the preview.
-                                          "player_born_notice"]);
+                                          "player_born_notice",
+                                          // db/196: the team links, the bulk decline's ledger and the coach's confirm record:
+                                          // RLS on, nothing granted to scrbrd_app, read and written by db/196's definers alone.
+                                          "team_invite", "team_invite_quiet", "team_invite_confirmation"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

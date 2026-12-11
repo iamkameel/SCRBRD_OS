@@ -4090,8 +4090,10 @@ the school and the side and opens sign-up with them filled in.
   lift the last-link rule for coach-confirmed links"). `role_assignment_end()`
   and `guardian_link_revoke()`, as db/174 left them, re-emitted md5-guarded:
   their last-link test leaves out a link the coach confirmed through a team
-  link (`team_invite_made()`), as db/174 did for list-made links. The office
-  can always end one; every other link keeps db/08's rule.
+  link (`team_invite_made()`, which reads `team_invite_confirmation`: written
+  by `team_invite_confirm()` alone, closed to the application), as db/174 did
+  for list-made links. The office can always end one; every other link keeps
+  db/08's rule.
 
 Its proof is db/99 §176 (falsified five times) and `tools/smoke-invite.mjs`.
 
@@ -4107,7 +4109,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 196; the API refuses to start ahead of it.
 
-Not pasted yet. Hash: `sha256 8e2a0e5d…`.
+Not pasted yet. Hash: `sha256 c7f7dd4b…`.
 <!-- ── end db/196 ── -->
 
 ### 5 · Cloud Run, the first time

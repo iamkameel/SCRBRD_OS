@@ -396,6 +396,9 @@ export const NEVER_PUBLIC = Object.freeze({
   // birth wrote, to whom (a guardian, one whose link it ended, the boy, a
   // side's staff). Read by the notice's own door alone; never public as a whole.
   player_born_notice: "N1",
+  // db/196 §5c: which guardian link the side's coach confirmed through a team
+  // link, for which boy. team_invite_confirm()'s alone; never public as a whole.
+  team_invite_confirmation: "N4",
 });
 
 /**
