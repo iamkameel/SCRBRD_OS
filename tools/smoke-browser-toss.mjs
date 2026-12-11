@@ -196,6 +196,13 @@ try {
   await exitScorer();
   ok("the fixture opens on the pad", await openFixture("Kearsney"));
   ok("the pad asks who won the toss", await tid("toss-sheet").count() === 1);
+  // Slice 21: a fixture asks two steps only. Its match and its sides are read, not asked.
+  ok("...as the set-up's third step, its first two read, not asked",
+     /Step 3 of 4 · The toss/.test(await tid("setup-step-line").first().innerText().catch(() => ""))
+     && / v Kearsney College/.test(await tid("setup-known-match").innerText().catch(() => ""))
+     && (await tid("setup-known-sides").count()) === 1
+     && (await page.locator('[data-testid="toss-sheet"] input, [data-testid="toss-sheet"] select, [data-testid="toss-sheet"] textarea').count()) === 0,
+     await tid("toss-sheet").innerText().catch(() => ""));
   ok("...with nothing chosen for the scorer", await page.locator('[data-testid^="toss-"][aria-checked="true"]').count() === 0);
   ok("...and the innings cannot be opened on half an answer",
      await page.locator('[data-testid="toss-confirm"][disabled]').count() === 1);
@@ -213,10 +220,12 @@ try {
   ok("half an answer still opens nothing", await page.locator('[data-testid="toss-confirm"][disabled]').count() === 1);
   await tap("toss-decision-bat");
   const confirmText = (await tid("toss-confirm").first().innerText()).trim();
-  ok("the answer is read back before it is used: Kearsney College to bat", /Kearsney College to bat/i.test(confirmText), confirmText);
+  ok("the answer is read back before it is used: Kearsney College bat first", /Kearsney College bat first/.test(confirmText), confirmText);
   await tap("toss-confirm");
   await afterReads(page, 3000);
   ok("the sheet is gone", await tid("toss-sheet").count() === 0);
+  ok("...and the openers are the set-up's fourth step", /Step 4 of 4 · The openers/.test(await tid("setup-step-line").first().innerText().catch(() => "")), await text());
+  ok("...where a fixture declares nothing: what to record is its coach's switch", await page.locator('[role="dialog"] [data-testid="capture-profile-picker"]').count() === 0);
 
   const pad2 = await padOpen(KEARSNEY);
   if (DEBUG) console.log("[debug] pad innings_start:", JSON.stringify(pad2)?.slice(0, 600));

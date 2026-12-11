@@ -1,0 +1,2162 @@
+{
+ "from": "origin/main dd53b412",
+ "note": "Opening events origin/main's code wrote, frozen for match-setup.test.mjs group C.",
+ "events": {
+  "demonstration:home-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Australia",
+     "bowlingTeam": "India",
+     "teamKey": "Australia",
+     "bowlingTeamKey": "India",
+     "squad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa"
+     ],
+     "bowlingSquad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav",
+      "Rishabh Pant",
+      "Axar Patel",
+      "Yashasvi Jaiswal",
+      "Arshdeep Singh"
+     ],
+     "twelfthMan": "Cameron Green",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "David Warner",
+     "nonStriker": "Usman Khawaja"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Jasprit Bumrah"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "India",
+     "bowlingTeam": "Australia",
+     "teamKey": "India",
+     "bowlingTeamKey": "Australia",
+     "squad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav"
+     ],
+     "bowlingSquad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa",
+      "Cameron Green",
+      "Marcus Stoinis",
+      "Matthew Wade",
+      "Nathan Lyon"
+     ],
+     "twelfthMan": "Rishabh Pant",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "demonstration:home-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "India",
+     "bowlingTeam": "Australia",
+     "teamKey": "India",
+     "bowlingTeamKey": "Australia",
+     "squad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav"
+     ],
+     "bowlingSquad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa",
+      "Cameron Green",
+      "Marcus Stoinis",
+      "Matthew Wade",
+      "Nathan Lyon"
+     ],
+     "twelfthMan": "Rishabh Pant",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Rohit Sharma",
+     "nonStriker": "Shubman Gill"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Pat Cummins"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Australia",
+     "bowlingTeam": "India",
+     "teamKey": "Australia",
+     "bowlingTeamKey": "India",
+     "squad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa"
+     ],
+     "bowlingSquad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav",
+      "Rishabh Pant",
+      "Axar Patel",
+      "Yashasvi Jaiswal",
+      "Arshdeep Singh"
+     ],
+     "twelfthMan": "Cameron Green",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "demonstration:away-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "India",
+     "bowlingTeam": "Australia",
+     "teamKey": "India",
+     "bowlingTeamKey": "Australia",
+     "squad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav"
+     ],
+     "bowlingSquad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa",
+      "Cameron Green",
+      "Marcus Stoinis",
+      "Matthew Wade",
+      "Nathan Lyon"
+     ],
+     "twelfthMan": "Rishabh Pant",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Rohit Sharma",
+     "nonStriker": "Shubman Gill"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Pat Cummins"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Australia",
+     "bowlingTeam": "India",
+     "teamKey": "Australia",
+     "bowlingTeamKey": "India",
+     "squad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa"
+     ],
+     "bowlingSquad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav",
+      "Rishabh Pant",
+      "Axar Patel",
+      "Yashasvi Jaiswal",
+      "Arshdeep Singh"
+     ],
+     "twelfthMan": "Cameron Green",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "demonstration:away-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Australia",
+     "bowlingTeam": "India",
+     "teamKey": "Australia",
+     "bowlingTeamKey": "India",
+     "squad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa"
+     ],
+     "bowlingSquad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav",
+      "Rishabh Pant",
+      "Axar Patel",
+      "Yashasvi Jaiswal",
+      "Arshdeep Singh"
+     ],
+     "twelfthMan": "Cameron Green",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "David Warner",
+     "nonStriker": "Usman Khawaja"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Jasprit Bumrah"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "India",
+     "bowlingTeam": "Australia",
+     "teamKey": "India",
+     "bowlingTeamKey": "Australia",
+     "squad": [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Jasprit Bumrah",
+      "Mohammed Shami",
+      "Mohammed Siraj",
+      "Kuldeep Yadav"
+     ],
+     "bowlingSquad": [
+      "David Warner",
+      "Usman Khawaja",
+      "Marnus Labuschagne",
+      "Steve Smith",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Alex Carey",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Josh Hazlewood",
+      "Adam Zampa",
+      "Cameron Green",
+      "Marcus Stoinis",
+      "Matthew Wade",
+      "Nathan Lyon"
+     ],
+     "twelfthMan": "Rishabh Pant",
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-by-position:home-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "bowlingSquad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Home No. 1",
+     "nonStriker": "Home No. 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Away No. 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "bowlingSquad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-by-position:home-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "bowlingSquad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Away No. 1",
+     "nonStriker": "Away No. 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Home No. 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "bowlingSquad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-by-position:away-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "bowlingSquad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Away No. 1",
+     "nonStriker": "Away No. 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Home No. 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "bowlingSquad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-by-position:away-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "bowlingSquad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Home No. 1",
+     "nonStriker": "Home No. 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Away No. 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Away No. 1",
+      "Away No. 2",
+      "Away No. 3",
+      "Away No. 4",
+      "Away No. 5",
+      "Away No. 6",
+      "Away No. 7",
+      "Away No. 8",
+      "Away No. 9",
+      "Away No. 10",
+      "Away No. 11"
+     ],
+     "bowlingSquad": [
+      "Home No. 1",
+      "Home No. 2",
+      "Home No. 3",
+      "Home No. 4",
+      "Home No. 5",
+      "Home No. 6",
+      "Home No. 7",
+      "Home No. 8",
+      "Home No. 9",
+      "Home No. 10",
+      "Home No. 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-typed:home-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "bowlingSquad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Alpha 1",
+     "nonStriker": "Alpha 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Bravo 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "bowlingSquad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-typed:home-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "bowlingSquad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Bravo 1",
+     "nonStriker": "Bravo 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Alpha 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "bowlingSquad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-typed:away-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "bowlingSquad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Bravo 1",
+     "nonStriker": "Bravo 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Alpha 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "bowlingSquad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "practice-typed:away-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "bowlingSquad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "Alpha 1",
+     "nonStriker": "Alpha 2"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "Bravo 1"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      "Bravo 1",
+      "Bravo 2",
+      "Bravo 3",
+      "Bravo 4",
+      "Bravo 5",
+      "Bravo 6",
+      "Bravo 7",
+      "Bravo 8",
+      "Bravo 9",
+      "Bravo 10",
+      "Bravo 11"
+     ],
+     "bowlingSquad": [
+      "Alpha 1",
+      "Alpha 2",
+      "Alpha 3",
+      "Alpha 4",
+      "Alpha 5",
+      "Alpha 6",
+      "Alpha 7",
+      "Alpha 8",
+      "Alpha 9",
+      "Alpha 10",
+      "Alpha 11"
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "pilot:home-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "00000000-0000-4000-8000-000000000001",
+     "nonStriker": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "00000000-0000-4000-8000-000000000012"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "pilot:home-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "00000000-0000-4000-8000-000000000012",
+     "nonStriker": "00000000-0000-4000-8000-000000000013"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "00000000-0000-4000-8000-000000000001"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "pilot:away-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "00000000-0000-4000-8000-000000000012",
+     "nonStriker": "00000000-0000-4000-8000-000000000013"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "00000000-0000-4000-8000-000000000001"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "pilot:away-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Hilton U13B",
+     "bowlingTeam": "Kearsney U13B",
+     "teamKey": "Hilton U13B",
+     "bowlingTeamKey": "Kearsney U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    },
+    {
+     "kind": "batters",
+     "innings": 0,
+     "striker": "00000000-0000-4000-8000-000000000001",
+     "nonStriker": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "kind": "bowler",
+     "innings": 0,
+     "bowler": "00000000-0000-4000-8000-000000000012"
+    }
+   ],
+   [
+    {
+     "kind": "innings_start",
+     "innings": 1,
+     "battingTeam": "Kearsney U13B",
+     "bowlingTeam": "Hilton U13B",
+     "teamKey": "Kearsney U13B",
+     "bowlingTeamKey": "Hilton U13B",
+     "squad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000012",
+       "name": "Away No. 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "name": "Away No. 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "name": "Away No. 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "name": "Away No. 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "name": "Away No. 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000017",
+       "name": "Away No. 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "name": "Away No. 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "name": "Away No. 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "name": "Away No. 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "name": "Away No. 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "name": "Away No. 11"
+      }
+     ],
+     "bowlingSquad": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "name": "Alpha 1"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000002",
+       "name": "Alpha 2"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000003",
+       "name": "Alpha 3"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000004",
+       "name": "Alpha 4"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000005",
+       "name": "Alpha 5"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000006",
+       "name": "Alpha 6"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000007",
+       "name": "Alpha 7"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "name": "Alpha 8"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000009",
+       "name": "Alpha 9"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000010",
+       "name": "Alpha 10"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "name": "Alpha 11"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "full"
+    }
+   ]
+  ],
+  "fixture:home-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "HIL 1XI",
+     "bowlingTeam": "Kearsney College",
+     "teamKey": "HIL 1XI",
+     "bowlingTeamKey": "Kearsney College",
+     "squad": [
+      {
+       "id": "p1",
+       "name": "T Bekker"
+      },
+      {
+       "id": "p2",
+       "name": "S Naidoo"
+      }
+     ],
+     "bowlingSquad": [],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "quick"
+    }
+   ]
+  ],
+  "fixture:home-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney College",
+     "bowlingTeam": "HIL 1XI",
+     "teamKey": "Kearsney College",
+     "bowlingTeamKey": "HIL 1XI",
+     "squad": [],
+     "bowlingSquad": [
+      {
+       "id": "p1",
+       "name": "T Bekker"
+      },
+      {
+       "id": "p2",
+       "name": "S Naidoo"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "quick"
+    }
+   ]
+  ],
+  "fixture:away-bat": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "Kearsney College",
+     "bowlingTeam": "HIL 1XI",
+     "teamKey": "Kearsney College",
+     "bowlingTeamKey": "HIL 1XI",
+     "squad": [],
+     "bowlingSquad": [
+      {
+       "id": "p1",
+       "name": "T Bekker"
+      },
+      {
+       "id": "p2",
+       "name": "S Naidoo"
+      }
+     ],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "quick"
+    }
+   ]
+  ],
+  "fixture:away-bowl": [
+   [
+    {
+     "kind": "innings_start",
+     "innings": 0,
+     "battingTeam": "HIL 1XI",
+     "bowlingTeam": "Kearsney College",
+     "teamKey": "HIL 1XI",
+     "bowlingTeamKey": "Kearsney College",
+     "squad": [
+      {
+       "id": "p1",
+       "name": "T Bekker"
+      },
+      {
+       "id": "p2",
+       "name": "S Naidoo"
+      }
+     ],
+     "bowlingSquad": [],
+     "twelfthMan": null,
+     "overs": 20,
+     "target": null,
+     "captureProfile": "quick"
+    }
+   ]
+  ]
+ }
+}
