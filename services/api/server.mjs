@@ -1690,6 +1690,9 @@ const NOT_PLATFORM_LOGGED = new Set([
   pupilClaims.state,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
+  // Am I this match's captain of the day (db/194): the caller about himself,
+  // through his own verified self link (never a support hour); no other child.
+  sheet.captaincy,
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,

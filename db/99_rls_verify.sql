@@ -31392,10 +31392,15 @@ BEGIN
     -- credential never reads the elevens through it (§158 (pad) holds the
     -- check book shut to one besides). Ids, names and batting hands of one
     -- fixture's two elevens, today or live, every read logged.
+    -- sheet_captain_set (db/194, SEASON_ROLLOVER §6.2): the scorer's tap
+    -- asks scoring.edit at the end it marks, a pad-scoped session included
+    -- as the design says; under pad scope app_can() answers only the
+    -- credential's own match, so a pad marks a captain of that match and
+    -- nothing else, and the door writes only that end's mark and its audit.
     PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,'
                              || 'match_playing_conditions,match_result_readable,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
                              || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
-                             || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
+                             || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_fixture_driver_only',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
 
     -- ── Issued to the phone that holds the token, and only then ──
