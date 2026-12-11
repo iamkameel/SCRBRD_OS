@@ -671,6 +671,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // scheduled start, and keeps it for the match. The server says when (match_scorers: may_take_pen, away_pen_mine).
   const scorersRead = useScorers(match.id, checkAsk && !opensScorer && checkMay?.may === "away");
   const takesPen = !opensScorer && !!onOpenScorer && (scorersRead?.mayTakePen === true || scorersRead?.awayPenMine === true);
+  // The one door into the pad (CRI-1.4): the caller's own assignment, or the server's word that the away pen is his.
+  const opensPen = opensScorer || takesPen;
   const keepCheck = async () => {
     setCheckError(null);
     try {
@@ -721,7 +723,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
             Nothing else on this page opens the pad, claims the match or calls a scoring route. On the coach's page
             (question 7) it is narrower still: "Open scorer", only where he is the one scoring (scoresItHere), and
             quiet, since his page's lead is the Coach tab. */}
-        {opensScorer && (
+        {opensPen && (
           <button type="button" onClick={() => onOpenScorer(match)} className="pressBtn os-state" data-testid="mc-enter-scoring"
             style={staff
               ? { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
@@ -730,15 +732,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
               : { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
                 background: T.brand.green, color: T.surface.canvas,
                 border: "none", borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
-            <Icon name="pencil"/> {staff ? "Open scorer" : "Enter scoring"}
-          </button>
-        )}
-        {takesPen && (
-          <button type="button" onClick={() => onOpenScorer(match)} className="pressBtn os-state" data-testid="mc-take-pen"
-            style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
-              background: T.brand.green, color: T.surface.canvas,
-              border: "none", borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
-            <Icon name="pencil"/> {scorersRead?.awayPenMine ? "Open the pen" : "Take the pen"}
+            <Icon name="pencil"/> {opensScorer ? (staff ? "Open scorer" : "Enter scoring") : scorersRead?.awayPenMine ? "Open the pen" : "Take the pen"}
           </button>
         )}
         {takesPen && !scorersRead?.awayPenMine && (

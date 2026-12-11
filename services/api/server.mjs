@@ -1683,6 +1683,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   pupilClaims.state,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
+  // The "Scorers" line (db/195): which side scores, one book or two; no child, no name.
+  checkBook.scorers,
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,
