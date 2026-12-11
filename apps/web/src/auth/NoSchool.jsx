@@ -19,6 +19,8 @@ import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { useNotifications } from "../lib/notifications.js";
 import { linkWords } from "../lib/linkWords.js";
+// A team's invite link (INVITE_LINKS.md): the token kept across the Google redirect, and the words for a link that has ended.
+import { dropToken, keptToken } from "../lib/invites.js";
 
 // "Start a match", what this phone holds, and the last match's plain record
 // (views/ScoringBlock.jsx): fetched with the screen, in a chunk of its own.
@@ -140,11 +142,13 @@ function HelpLine() {
  * with what they typed into the search.
  * @param {{ schools: { id: string, name: string }[], onSent: () => void, onJoined?: () => Promise<void>, post?: typeof api, kindFirst?: string | null, onAskSchool?: ((typed: string) => void) | null }} p
  */
-export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = null, onAskSchool = null, onClaimed = null, onFollowed = null }) {
-  const [schoolId, setSchoolId] = useState(schools.length === 1 ? schools[0].id : null);
+export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = null, onAskSchool = null, onClaimed = null, onFollowed = null, invite = null }) {
+  // `invite`: a live team link this account came through ({ token, schoolId, schoolName, teamCode }). It fills in the school
+  // and, for a pupil, the side; it grants nothing (D3): the request below is the ordinary one, tagged with the link.
+  const [schoolId, setSchoolId] = useState(invite?.schoolId ?? (schools.length === 1 ? schools[0].id : null));
   const [q, setQ] = useState("");
   const [kind, setKind] = useState(kindFirst === "parent" ? "parent" : null);
-  const [form, setForm] = useState({ role: "", extra: "", child: "", relationship: "", year: "", adult: "", name: "", pyear: "", born: "", pborn: "" });
+  const [form, setForm] = useState({ role: "", extra: "", child: "", relationship: "", year: "", adult: "", name: "", pyear: invite?.teamCode ?? "", born: "", pborn: "" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [sent, setSent] = useState(null);
@@ -156,8 +160,9 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setProblem(""); };
 
   // A single school is not a choice (as the earlier sign-up flow already knew).
-  useEffect(() => { if (schools.length === 1) setSchoolId(schools[0].id); }, [schools]);
-  const school = schools.find((s) => s.id === schoolId) ?? null;
+  useEffect(() => { if (schools.length === 1 && !invite) setSchoolId(schools[0].id); }, [schools, invite]);
+  const school = schools.find((s) => s.id === schoolId) ?? (invite && invite.schoolId === schoolId ? { id: invite.schoolId, name: invite.schoolName } : null);
+  const via = invite ? { invite: invite.token } : {};
 
   // Before any role is offered to somebody who works at the school, ask the register.
   useEffect(() => {
@@ -191,7 +196,8 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
     if (!r.ok) { setProblem(r.problem); return; }
     setBusy(true); setProblem("");
     try {
-      const out = await post("/api/requests", { method: "POST", body: r.body });
+      const out = await post("/api/requests", { method: "POST", body: { ...r.body, ...via } });
+      if (invite) dropToken();
       // db/174: the family list linked her (or let a pupil of 18 in) at once.
       setSent({ kind, school: school?.name ?? "", linked: familyWords(out?.family) });
       onSent?.();
@@ -206,7 +212,8 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
     if (!c.ok) { setProblem(c.problem); return; }
     setBusy(true); setProblem("");
     try {
-      await post("/api/pupil/claim", { method: "POST", body: c.body });
+      await post("/api/pupil/claim", { method: "POST", body: { ...c.body, ...via } });
+      if (invite) dropToken();
       setBusy(false);
       onClaimed?.();
       return;
@@ -219,6 +226,8 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
     if (!schoolId) { setProblem("Choose your school first."); return; }
     setBusy(true); setProblem("");
     try {
+      // The link's own count of follows names nobody (INVITE_LINKS.md §4); a miss here never stops the follow.
+      if (invite) { await post(`/api/join/${invite.token}/follow`, { method: "POST" }).catch(() => {}); dropToken(); }
       const r = await post("/api/follows", { method: "POST", body: { schoolId } });
       setSent({ kind: "followed", school: r?.school?.name ?? school?.name ?? "" });
       onFollowed?.();
@@ -266,10 +275,11 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
       {/* 1 · The school */}
       <div role="group" aria-labelledby="join-school-h" style={{ marginBottom: "18px" }}>
         <div id="join-school-h" style={{ fontFamily: FONT.head, fontSize: "13px", fontWeight: 700, color: T.content.primary, marginBottom: "8px" }}>1 · Your school</div>
-        {schools.length === 0 && <div style={text(14)}>No schools are on SCRBRD yet.</div>}
-        {schools.length === 0 && onAskSchool && <AskSchoolLink onAsk={() => onAskSchool("")}/>}
-        {schools.length === 1 && <div data-testid="join-only-school" style={text(14, T.content.primary)}>{schools[0].name}</div>}
-        {schools.length > 1 && <>
+        {invite && <div data-testid="join-invite" style={text(14, T.content.primary)}>{invite.schoolName} · {invite.teamCode}<div style={text(13)}>You came through this team's link. It only fills in the school; the school still decides.</div></div>}
+        {!invite && schools.length === 0 && <div style={text(14)}>No schools are on SCRBRD yet.</div>}
+        {!invite && schools.length === 0 && onAskSchool && <AskSchoolLink onAsk={() => onAskSchool("")}/>}
+        {!invite && schools.length === 1 && <div data-testid="join-only-school" style={text(14, T.content.primary)}>{schools[0].name}</div>}
+        {!invite && schools.length > 1 && <>
           {schools.length > 6 && (
             <Field label="Search schools">{(id) => <input id={id} value={q} onChange={(e) => setQ(e.target.value)} style={input()} autoComplete="off" data-testid="join-school-search"/>}</Field>
           )}
@@ -280,7 +290,7 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
           </div>
         </>}
         {/* Q22: a school not on SCRBRD is not a dead end. */}
-        {schools.length > 0 && !(schools.length > 1 && shown.length === 0) && onAskSchool && (
+        {!invite && schools.length > 0 && !(schools.length > 1 && shown.length === 0) && onAskSchool && (
           <div style={{ ...text(13), marginTop: "6px" }}>Not in the list? <AskSchoolLink testId="join-school-missing" onAsk={() => onAskSchool(q.trim())}>Ask SCRBRD to add your school</AskSchoolLink></div>
         )}
       </div>
@@ -289,7 +299,8 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
       {schoolId && (
         <div role="group" aria-labelledby="join-kind-h" style={{ marginBottom: "18px" }}>
           <div id="join-kind-h" style={{ fontFamily: FONT.head, fontSize: "13px", fontWeight: 700, color: T.content.primary, marginBottom: "8px" }}>2 · Who you are</div>
-          {KINDS.map((k) => <Choice key={k.id} on={kind === k.id} title={k.label} hint={k.hint} data-testid={`join-kind-${k.id}`} onClick={() => { setKind(k.id); setProblem(""); }}/>)}
+          {(invite ? KINDS.filter((k) => k.id !== "staff") : KINDS).map((k) => <Choice key={k.id} on={kind === k.id} title={k.label} hint={k.hint} data-testid={`join-kind-${k.id}`} onClick={() => { setKind(k.id); setProblem(""); }}/>)}
+          {invite && <div data-testid="join-invite-staff" style={text(13)}>Staff? Join from the school's page, not from a team's link.</div>}
         </div>
       )}
 
@@ -464,6 +475,20 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   const linkLines = linkWords(linksRead.rows, Date.now()).filter((l) => l.kind !== "pending");
   const [askSchool, setAskSchool] = useState(null);
   const [schools, setSchools] = useState(null);
+  // A team's invite link this person came through (kept across the Google redirect): live, or the plain words it ended in.
+  // undefined = asking or none kept; a live one fills the join form in, an ended one says so once.
+  const [invite, setInvite] = useState(/** @type {any} */ (undefined));
+  useEffect(() => {
+    const t = keptToken();
+    if (!t || !signedIn()) return undefined;
+    let off = false;
+    api(`/api/join/${t}/school`).then((r) => {
+      if (off) return;
+      if (r?.state === "live") setInvite({ token: t, schoolId: r.schoolId, schoolName: r.schoolName, teamCode: r.teamCode });
+      else { dropToken(); setInvite({ ended: r?.words ?? "This link has ended. Ask your coach for a new one." }); }
+    }).catch(() => { /* the ordinary form: the link only ever filled it in */ });
+    return () => { off = true; };
+  }, []);
   const me = profile()?.user;
   const live = signedIn();
   const followed = useFollowed();
@@ -577,8 +602,9 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         {/* ...and after Now otherwise (§2.2). */}
         {!(followed.live || followed.ask) && <FollowedSchools followed={followed} onAskView={askView} viewAsk={viewAsk}/>}
 
+        {invite?.ended && <div role="status" data-testid="join-invite-ended" style={{ ...card(), ...text(14, T.content.primary) }}>{invite.ended}</div>}
         {schools === null ? <div style={text(14)}>Loading the schools…</div>
-          : <JoinSchool schools={schools} onSent={() => setNudge((n) => n + 1)} onJoined={onJoined} kindFirst={kindFirst} onAskSchool={(typed) => setAskSchool(typed)}
+          : <JoinSchool key={invite?.token ?? "ordinary"} invite={invite?.token ? invite : null} schools={schools} onSent={() => setNudge((n) => n + 1)} onJoined={onJoined} kindFirst={kindFirst} onAskSchool={(typed) => setAskSchool(typed)}
               onClaimed={() => { setPupil(undefined); setPupilNonce((n) => n + 1); }} onFollowed={() => followed.reload()}/>}
         {askSchool !== null && <AskSchool key={askSchool} startName={askSchool} onSent={() => setNudge((n) => n + 1)} onClose={() => setAskSchool(null)}/>}
 

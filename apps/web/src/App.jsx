@@ -124,6 +124,8 @@ const PupilMe           = view(() => import("./views/family/pupil.jsx"),      "P
 // The older role-tile sign-up (OnboardingFlow) is retired (EXPERIENCE_PASS
 // Q13, 13 Nov 2026): one door, Google or a code, then the no-school home.
 const NoSchool         = view(() => import("./auth/NoSchool.jsx"),           "NoSchool");
+// A team's invite link (/j/<token>, INVITE_LINKS.md): the signed-out page that names the school and the side.
+const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "JoinLink");
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
 
@@ -222,6 +224,8 @@ export default function SCRBRD_OS() {
   // (Kameel, 15 Nov: a shared link asks before it follows, one tap, for
   // everyone). Read once, it leaves the address on sign-in.
   const [followAsk, setFollowAsk] = useState(() => followAsked());
+  // /j/<token>: a team's invite link, tapped signed out. Shown in place of the sign-in page until it hands over.
+  const [onJoinLink, setOnJoinLink] = useState(() => /^\/j\/[A-Za-z0-9_-]{22}\/?$/.test(window.location.pathname));
   const [role,      setRole]      = useState("superadmin");
   const [userName,  setUserName]  = useState("Super Admin");
   // The page, the section a link named on it (GA-I30: "the ground schedule", not just "Logistics"), and the trail
@@ -711,6 +715,11 @@ export default function SCRBRD_OS() {
   }, [appState, role]);
 
   // ── Auth screens ──
+  if (appState === "login" && onJoinLink) return (
+    <><style>{GLOBAL_CSS}</style>
+      <Suspense fallback={<Loading what="the link"/>}><JoinLink onLogin={handleLogin} onLeave={() => setOnJoinLink(false)}/></Suspense>
+    </>
+  );
   if (appState === "login") return (
     <><style>{GLOBAL_CSS}</style>
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to

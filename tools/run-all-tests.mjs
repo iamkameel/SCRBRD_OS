@@ -149,6 +149,8 @@ const SUITES = [
   ["pad-point", "apps/web/test/pad-point.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // A tap on the field places the ball and presses nothing that replaces it (11 Nov 2026).
   ["follow-through", "apps/web/test/follow-through.test.mjs"],
+  // Team invite links (INVITE_LINKS.md): the address, the share text, the kept token, the side's link.
+  ["invite-links-ui", "apps/web/test/invites.test.mjs"],
   // The pad's half of the Laws audit (28 Oct 2026): the run out's end on every
   // run out, whose the runs were, obstruction, the free-hit note, runs not a
   // boundary, a Two-Day's four innings.
