@@ -32,6 +32,8 @@
  *   6  THE RACE (the review of 11 Dec): a home claim and the away pen's claim
  *      at once, from two connections, each order, with and without a
  *      session: never a deadlock; the second reads lease_active.
+ *   7  A KEEPER FROM BALL ONE ON A FRESH PHONE (the review of 11 Dec): he
+ *      opens his book mid-over on another phone and is never a late joiner.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-scorer-missing.mjs
@@ -333,6 +335,8 @@ try {
   // The review of 11 Dec (High): his pad reopened — its saved log, a fresh outbox — never sends the log's
   // events as his. They were sent again as check rows: the book counted twice (base + held), "differ" falsely.
   const checkN = async () => (await dbq(`select count(*)::int as n from ball_event_quarantine where match_id = $1 and kind = 'check'`, [LATE]))[0].n;
+  await clearBlockers(W);   // the over's end: his next bowler named, as he would before leaving
+  await W.page.waitForTimeout(3000);
   const mine = await checkN();
   await tid(W.page, "exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
   await afterReads(W.page, 1500);
@@ -347,9 +351,14 @@ try {
   ok("over 4 is compared once, and agrees: 'Two books from over 3 · 2 overs compared · Over 4 agrees'",
      await waitLine(H, /Two books from over 3 · 2 overs compared · Over 4 agrees/), await line(H));
   ok("...on his pad too", await waitLine(W, /Two books from over 3 · 2 overs compared · Over 4 agrees/), await line(W));
-  ok("...his rows twelve, each his own, each from where he joined", (await checkN()) === mine + 6
-     && (await dbq(`select count(*)::int as n from ball_event_quarantine where match_id = $1 and kind = 'check' and (body->>'fromSeq')::int >= 12`, [LATE]))[0].n === mine + 6,
-     String(await checkN()));
+  // The double count was the log's own events held again as his: none is, and every row says where he joined.
+  const twice = (await dbq(`select count(*)::int as n from ball_event_quarantine q join ball_event b
+                              on b.match_id = q.match_id and b.idempotency_key = substr(q.idempotency_key, 7)
+                             where q.match_id = $1 and q.kind = 'check'`, [LATE]))[0].n;
+  ok("...no event of the log is held as his (the book counted once), each row from where he joined",
+     twice === 0 && (await checkN()) >= mine + 6
+     && (await dbq(`select count(*)::int as n from ball_event_quarantine where match_id = $1 and kind = 'check' and (body->>'fromSeq')::int >= 12`, [LATE]))[0].n === await checkN(),
+     `${twice} of the log's, ${await checkN()} rows, ${mine} before over 4`);
 
   }
   // ── 3 ──────────────────────────────────────────────────────────
@@ -472,6 +481,48 @@ try {
     ok(`${label}: the away pen is recorded only where it was taken`, firstSide === "away" ? pen === wesId : pen === null, String(pen));
   }
 
+  }
+  // ── 7 ──────────────────────────────────────────────────────────
+  // The review of 11 Dec (High): a keeper whose book the server holds from ball one, opening it on a fresh
+  // phone mid-over, is not a late joiner: no wait for the over to end, no late start, nothing sent from one.
+  if (runs(7)) {
+  group("7 · A keeper from ball one on a fresh phone is never a late joiner");
+  const BALL1 = randomUUID();
+  await fixture(BALL1, "now() - interval '1 minute'");
+  await dbq(`UPDATE match SET overs = 5 WHERE id = $1`, [BALL1]);
+  await dbq(`INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
+    ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), ($1, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2),
+    ($1, 'aaaaaaaa-0000-0000-0000-000000000003', 'home', 3),
+    ($1, 'bbbbbbbb-0000-0000-0000-000000000001', 'away', 1), ($1, 'bbbbbbbb-0000-0000-0000-000000000002', 'away', 2)`, [BALL1]);
+  await dbq(`INSERT INTO match_toss (match_id, school_id, won_by, decision, called_at) VALUES ($1, $2, 'home', 'bat', now())`, [BALL1, HIL]);
+  const P7 = await phone(HIL_SCORER2, "pen 7");
+  ok("Hilton's scorer holds the pen", (await openFixture(P7, BALL1))
+     && await until(P7.page, async () => (await dbq(`select 1 from scoring_session where match_id = $1 and state = 'active'`, [BALL1])).length === 1));
+  const K7 = await phone(WES_SCORER, "check 7");
+  ok("Westville's scorer keeps the check book from ball one", (await openFixture(K7, BALL1, "open"))
+     && await until(K7.page, async () => (await tid(K7.page, "mc-keep-check-book").count()) > 0, 15000)
+     && await tid(K7.page, "mc-keep-check-book").first().click({ timeout: 4000 }).then(() => true, () => false));
+  await afterReads(K7.page, 2500);
+  ok("...his pad never waits to join (nothing bowled yet)", (await tid(K7.page, "check-join-wait").count()) === 0);
+  await balls(P7, ["1", "1"]);
+  await balls(K7, ["1", "1"]);
+  const rows7 = async () => dbq(`select (body ? 'fromSeq') as late from ball_event_quarantine where match_id = $1 and kind = 'check'`, [BALL1]);
+  ok("his two balls are held as his book, from ball one", await until(K7.page, async () => (await rows7()).length >= 2, 20000)
+     && (await rows7()).every((r) => !r.late), JSON.stringify(await rows7()));
+  await balls(P7, ["1"]);   // the over in play: a late joiner would wait for it to end
+  await K7.ctx.close();
+  const K7b = await phone(WES_SCORER, "check 7, fresh phone");
+  ok("he opens his check book on a fresh phone, mid-over", (await openFixture(K7b, BALL1, "open"))
+     && await until(K7b.page, async () => (await tid(K7b.page, "mc-keep-check-book").count()) > 0, 15000)
+     && await tid(K7b.page, "mc-keep-check-book").first().click({ timeout: 4000 }).then(() => true, () => false));
+  await afterReads(K7b.page, 3000);
+  await K7b.page.waitForTimeout(4000);
+  ok("...it never waits for the over in play to end (he is not a late joiner)", (await tid(K7b.page, "check-join-wait").count()) === 0,
+     (await K7b.text()).slice(0, 200));
+  ok("...nor takes a late start", (await K7b.page.evaluate((m) => { try { return localStorage.getItem(`scrbrd.checkFrom.${m}`); } catch { return "unreadable"; } }, BALL1)) === null);
+  ok("...nor sends anything as from a later over", (await rows7()).every((r) => !r.late), JSON.stringify(await rows7()));
+  await K7b.ctx.close();
+  await P7.ctx.close();
   }
   // ── 5 ──────────────────────────────────────────────────────────
   if (runs(5)) {

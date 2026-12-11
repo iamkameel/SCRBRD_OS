@@ -4109,8 +4109,9 @@ Its proof is db/99 §171 (the away pen's refusals: before the start, a home
 pen held, the switch off, the umpire, a parent, a pupil, a spectator, a third
 school; the take, the notices, the toss, the write at the host, a home scorer
 arriving keeps the check book, nothing of AV-D4 opens, an ended appointment
-closes his doors; the line for each case and nobody else; no live score),
-falsified four times; `tools/smoke-browser-scorer-missing.mjs` walks it.
+closes his doors; his reach ends when he hands the pen back, probe A; the
+line for each case and nobody else; no live score), falsified five times;
+the race of a home claim and the away pen's (walk group 6); `tools/smoke-browser-scorer-missing.mjs` walks it.
 
 To paste:
 
@@ -4127,7 +4128,7 @@ To paste:
   `match_no_live_score()` and `scoring_away_pen_toss()`; its start-up check
   refuses to run ahead of it: `services/api/expected-migrations.json` lists 195.
 
-Not pasted yet. Hash: `sha256 4b1f14b8…`.
+Not pasted yet. Hash: `sha256 45e64845331b823783f67f3c3722494e1a5898d4a43d782703549721afedff0c`.
 <!-- ── end db/195 ── -->
 
 ### 5 · Cloud Run, the first time

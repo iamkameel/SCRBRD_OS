@@ -61958,6 +61958,7 @@ $m130$;
   --   scoring_away_pen_mine() without his scoring.start     → (keeps) red: under a pad credential he is the away pen
   --   the ball_event_insert_away_pen policy dropped         → (write) red: the away pen's ball was refused
   --   pad_resume_issue() asking scoring_pen_can()           → (keeps) red: the away pen was given a pad credential
+  --   scoring_away_pen_mine() without handed_back_at IS NULL → (handback) red: handed back, he is still the away pen of M6 (11 Dec)
   DECLARE
     y     jsonb := _v195_stage();
     M1    uuid := (y->>'M1')::uuid;

@@ -143,6 +143,34 @@ BEGIN
   EXECUTE replace(pg_get_functiondef(p_fn::regprocedure), p_needle, p_repl);
 END $$ LANGUAGE plpgsql;
 
+-- Each body this file patches is the one the file before it left, or this
+-- file's own (a second paste): the folded md5, as db/188 guards (the review
+-- of 11 Dec). Checked again at the end, each then this file's.
+CREATE OR REPLACE FUNCTION pg_temp._v195_fold(p_fn text) RETURNS text AS $$
+  SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) FROM pg_proc p WHERE p.oid = to_regprocedure(p_fn)
+$$ LANGUAGE sql STABLE;
+DROP TABLE IF EXISTS pg_temp._v195_bodies;
+CREATE TEMP TABLE _v195_bodies (fn text PRIMARY KEY, was text, mine text, file text);
+INSERT INTO _v195_bodies VALUES
+  ('scoring_claim(uuid,text)',                             '0232098222e37ae95038df4275919532', 'bcbcfebf4ec5f602a47951713a6a39cc', 'db/133'),
+  ('scoring_takeover(uuid,text,integer)',                  '5fc8557d772fec006045ba78324ca486', '5d2975d3442c2bcb9e71a411af3891ee', 'db/132'),
+  ('scoring_release(uuid,text,integer,integer)',           'bc0fb81672446cf4824ab135d17683f6', '1a2eda596e8fed17feff6ffe82ffec0e', 'db/171'),
+  ('scoring_arm_handover(uuid,text,integer,boolean,uuid)', '13d75a78c0009ac09769fc299a5c4355', '9c698c0aaebb43ce6cf84dc22f05d33d', 'db/50'),
+  ('scoring_lease_check(uuid,text,integer)',               'be2771f4c1439edc201f792c70d9c3e3', '50f3924b4e75a43f2fae44cac65a2ed0', 'db/132'),
+  ('match_conditions_fix(uuid)',                           'd50b8dbe2d1df6dd16b62873ba9a5ebf', 'db642bf279d126e1daa610599e8de320', 'db/61'),
+  ('scoring_sides(uuid)',                                  '6afaf63de0f7886078b08995f8bf9056', '1d1d7f0e20a756a721deb2ed68fc2bb7', 'db/183');
+DO $bodies$
+DECLARE r record; v text;
+BEGIN
+  FOR r IN SELECT * FROM _v195_bodies LOOP
+    v := pg_temp._v195_fold(r.fn);
+    IF v IS NULL OR v NOT IN (r.was, r.mine) THEN
+      RAISE EXCEPTION 'db/195: % is neither %''s nor this file''s (md5 % of its folded body); look before replacing it',
+        r.fn, r.file, v;
+    END IF;
+  END LOOP;
+END $bodies$;
+
 
 -- ══════════════════════════════════════════════════════════════════
 -- §1 · Who holds the away pen of a match
@@ -574,6 +602,12 @@ BEGIN
   IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'scoring_claim(uuid,text)'::regprocedure) NOT LIKE '%scoring_away_pen_take(p_match)%' THEN
     RAISE EXCEPTION 'db/195: scoring_claim() does not ask scoring_away_pen_take()';
   END IF;
+  -- Each patched body is this file's now.
+  FOR f, n IN SELECT b.fn, b.mine FROM _v195_bodies b LOOP
+    IF pg_temp._v195_fold(f) IS DISTINCT FROM n THEN
+      RAISE EXCEPTION 'db/195: % is not this file''s after the paste (md5 %)', f, pg_temp._v195_fold(f);
+    END IF;
+  END LOOP;
   -- His reach ends when he hands the pen back: the trigger that says so.
   IF NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'scoring_session'::regclass
                     AND t.tgname = 'scoring_session_away_pen_hand_back' AND NOT t.tgisinternal)
@@ -592,5 +626,10 @@ BEGIN
     END IF;
   END LOOP;
 END $check$;
+
+-- Nothing of the paste's own is left behind.
+DROP FUNCTION IF EXISTS pg_temp._v195_patch(text, text, text);
+DROP FUNCTION IF EXISTS pg_temp._v195_fold(text);
+DROP TABLE IF EXISTS pg_temp._v195_bodies;
 
 RESET lock_timeout;
