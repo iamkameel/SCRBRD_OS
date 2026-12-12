@@ -1,8 +1,11 @@
-// Pick the side's plain parts (lib/pickSide.js): the draft, the checks the route
-// makes before it writes, the route's codes in words, and which boy a trigger's
-// message is about. No DOM, no network. Invented names only.
+// Pick the side's plain parts (lib/pickSide.js, Stitch slice 29): the draft
+// (the order is the list; captain and keeper from the XI; the twelfth man),
+// what is sent, the balance, the reserves by their answer, the route's codes
+// in words, and which boy a trigger's message is about. No DOM, no network.
+// Invented names only.
 import {
-  AWAY_AVAILABILITY_WORDS, FIND_LIMIT, SIDE_SIZE, findOthers, boyNamed, candidates, checkDraft, draftFoot, draftFrom, drop, emptyDraft, freeNo, payload, pick, refusalWords, REFUSAL_WORDS, setNo, setTwelfth,
+  AWAY_AVAILABILITY_WORDS, FIND_LIMIT, RESERVE_GROUPS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, boyNamed, candidates, checkDraft, draftFrom, drop,
+  emptyDraft, findOthers, move, RACE_WORDS, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth,
 } from "../src/lib/pickSide.js";
 
 let pass = 0, fail = 0;
@@ -11,60 +14,111 @@ const is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const ids = Array.from({ length: 13 }, (_, i) => `p${i + 1}`);
 
-console.log("A. The draft");
+console.log("A. The draft: the order is the list");
 let d = emptyDraft();
 for (const id of ids.slice(0, 3)) d = pick(d, id);
-ok("a boy picked takes the lowest free number", is(d.xi.map((x) => x.no), [1, 2, 3]), d);
-d = drop(d, "p2");
-d = pick(d, "p4");
-ok("a number let go is the next one given", is(d.xi.map((x) => [x.id, x.no]), [["p1", 1], ["p3", 3], ["p4", 2]]), d);
+ok("a boy picked goes to the foot of the order", is(d.xi, ["p1", "p2", "p3"]), d);
 ok("picking him twice changes nothing", pick(d, "p1") === d);
+d = drop(d, "p2");
+ok("a boy taken out leaves the order, the rest close up", is(d.xi, ["p1", "p3"]));
 let full = emptyDraft();
 for (const id of ids.slice(0, 11)) full = pick(full, id);
-ok("eleven fill the XI, numbered 1 to 11", full.xi.length === SIDE_SIZE && freeNo(full) === null && is(full.xi.map((x) => x.no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
+ok("eleven fill the XI", full.xi.length === SIDE_SIZE);
+ok("11 of 11 picked", pickedWords(full) === "11 of 11 picked" && pickedWords(emptyDraft()) === "0 of 11 picked" && pickedWords(d) === "2 of 11 picked");
 ok("a twelfth boy is not taken into the XI", pick(full, "p12") === full);
 
-console.log("\nB. The twelfth man");
+console.log("\nB. Moving a boy, by drag or by tap");
+ok("dragged from 1 to 4, the others close up", is(move(full, "p1", 3).xi.slice(0, 5), ["p2", "p3", "p4", "p1", "p5"]));
+ok("dragged from 11 to the top", is(move(full, "p11", 0).xi.slice(0, 3), ["p11", "p1", "p2"]) && move(full, "p11", 0).xi.length === 11);
+ok("dragged past either end, he stops at it", move(full, "p5", 99).xi.at(-1) === "p5" && move(full, "p5", -4).xi[0] === "p5");
+ok("dropped where he was, nothing changes", move(full, "p5", 4) === full);
+ok("a boy not in the XI cannot be moved", move(full, "p12", 0) === full);
+ok("Up is one place up, Down one place down", is(moveBy(full, "p3", -1).xi.slice(0, 3), ["p1", "p3", "p2"]) && is(moveBy(full, "p3", 1).xi.slice(1, 4), ["p2", "p4", "p3"]));
+ok("Up at the top and Down at the foot change nothing", moveBy(full, "p1", -1) === full && moveBy(full, "p11", 1) === full);
+ok("a tap and a drag to the same place make the same order", is(moveBy(moveBy(full, "p4", -1), "p4", -1).xi, move(full, "p4", 1).xi));
+
+console.log("\nC. The captain and the keeper: players on the sheet");
+let r = setKeeper(setCaptain(full, "p1"), "p5");
+ok("named from the XI", r.captain === "p1" && r.keeper === "p5");
+ok("a boy not in the XI is never named captain or keeper", setCaptain(full, "p12") === full && setKeeper(full, "p12") === full);
+ok("the captain may keep", (() => { const k = setKeeper(setCaptain(full, "p3"), "p3"); return k.captain === "p3" && k.keeper === "p3"; })());
+ok("one of each: naming another replaces him", setCaptain(r, "p2").captain === "p2" && setKeeper(r, "p6").keeper === "p6");
+ok("null unnames", setCaptain(r, null).captain === null && setKeeper(r, null).keeper === null);
+const out = drop(r, "p1");
+ok("taken out of the XI, he no longer captains", out.captain === null && out.keeper === "p5");
+const tw = setTwelfth(r, "p5");
+ok("made twelfth man, he leaves the XI and no longer keeps", tw.twelfth === "p5" && !tw.xi.includes("p5") && tw.keeper === null && tw.captain === "p1");
+ok("moving him keeps his honour", move(r, "p1", 6).captain === "p1");
+
+console.log("\nD. The twelfth man");
 let t = setTwelfth(full, "p12");
 ok("he is named, and the XI is untouched", t.twelfth === "p12" && t.xi.length === 11);
 t = setTwelfth(t, "p5");
-ok("naming a boy from the XI takes him out of it, and the old twelfth is unnamed", t.twelfth === "p5" && t.xi.length === 10 && !t.xi.some((x) => x.id === "p5"), t);
+ok("naming a boy from the XI takes him out of it, and the old twelfth is unnamed", t.twelfth === "p5" && t.xi.length === 10 && !t.xi.includes("p5"), t);
 t = pick(t, "p5");
-ok("picking the twelfth for the XI frees the twelfth's place", t.twelfth === null && t.xi.some((x) => x.id === "p5"));
-ok("naming the same twelfth again clears it", setTwelfth(setTwelfth(full, "p12"), "p12").twelfth === null);
+ok("picking the twelfth for the XI frees the twelfth's place", t.twelfth === null && t.xi.includes("p5"));
+ok("naming the same twelfth again clears it, and so does null", setTwelfth(setTwelfth(full, "p12"), "p12").twelfth === null && setTwelfth(setTwelfth(full, "p12"), null).twelfth === null);
 
-console.log("\nC. What is sent");
-const swapped = payload(setNo(setNo(full, "p1", 11), "p11", 1));
-ok("in batting order", is(swapped.slice(0, 2), [{ playerId: "p11", battingNo: 1 }, { playerId: "p2", battingNo: 2 }]), swapped);
-const withTwelfth = payload({ ...full, twelfth: "p12" });
-ok("the twelfth is last and carries twelfth: true and no battingNo", is(withTwelfth.at(-1), { playerId: "p12", twelfth: true }) && withTwelfth.length === 12);
-ok("a boy whose number was cleared is sent without one", is(payload(setNo(pick(emptyDraft(), "p1"), "p1", null)), [{ playerId: "p1" }]));
+console.log("\nE. What is sent");
+const sent = payload(setTwelfth(setKeeper(setCaptain(move(full, "p11", 0), "p2"), "p6"), "p12"));
+ok("in batting order, each at his place", is(sent.slice(0, 2), [{ playerId: "p11", battingNo: 1 }, { playerId: "p1", battingNo: 2 }]) && sent[10].battingNo === 11, sent);
+ok("the captain and the keeper marked, nobody else", is(sent.find((x) => x.playerId === "p2"), { playerId: "p2", battingNo: 3, captain: true })
+  && is(sent.find((x) => x.playerId === "p6"), { playerId: "p6", battingNo: 7, keeper: true })
+  && sent.filter((x) => x.captain).length === 1 && sent.filter((x) => x.keeper).length === 1, sent);
+ok("the twelfth is last, twelfth: true, no number, never captain or keeper", is(sent.at(-1), { playerId: "p12", twelfth: true }) && sent.length === 12);
+const both = payload(setKeeper(setCaptain(full, "p4"), "p4"));
+ok("a captain who keeps carries both", is(both[3], { playerId: "p4", battingNo: 4, captain: true, keeper: true }));
+ok("no two boys ever share a number", new Set(sent.filter((x) => x.battingNo).map((x) => x.battingNo)).size === 11);
 
-console.log("\nD. What is checked before anything is sent (the route's own codes)");
+console.log("\nF0. What is checked before anything is sent");
 ok("an empty side is players_required", checkDraft(emptyDraft()).code === "players_required");
 ok("a twelfth man alone is a side the route accepts", checkDraft(setTwelfth(emptyDraft(), "p1")).code === null);
-ok("eleven different numbers pass", checkDraft(full).code === null);
-const c = checkDraft(setNo(full, "p3", 1));
-ok("two boys on one number is duplicate_batting_no, naming both boys", c.code === "duplicate_batting_no" && is(Object.keys(c.byBoy).sort(), ["p1", "p3"]), c);
-ok("a number outside 1 to 11 is batting_no_must_be_1_to_11",
-  checkDraft(setNo(full, "p3", 12)).code === "batting_no_must_be_1_to_11" && checkDraft(setNo(full, "p3", 0)).code === "batting_no_must_be_1_to_11" && checkDraft(setNo(full, "p3", 2.5)).code === "batting_no_must_be_1_to_11");
-ok("reserves with no number never collide", checkDraft(setNo(setNo(full, "p1", null), "p2", null)).code === null);
+ok("eleven pass", checkDraft(full).code === null);
+ok("more than eleven (an old sheet) is too_many, said in words", checkDraft({ ...full, xi: [...full.xi, "p12"] }).code === "too_many" && /more than eleven/.test(REFUSAL_WORDS.too_many));
 
-console.log("\nE. The sheet that stands");
+console.log("\nF1. The sheet that stands");
 const squad = [
-  { playerId: "p3", side: "home", battingNo: 2, twelfth: false, name: "B Dummy Three" },
-  { playerId: "p1", side: "home", battingNo: 1, twelfth: false, name: "A Dummy One" },
+  { playerId: "p3", side: "home", battingNo: 2, twelfth: false, captain: true, keeper: false, name: "B Dummy Three" },
+  { playerId: "p1", side: "home", battingNo: 1, twelfth: false, captain: false, keeper: true, name: "A Dummy One" },
+  { playerId: "p4", side: "home", battingNo: null, twelfth: false, name: "C Dummy Four" },
   { playerId: "p9", side: "home", battingNo: null, twelfth: true, name: "I Dummy Nine" },
-  { playerId: "p7", side: "away", battingNo: 1, twelfth: false, name: "Their Boy" },
+  { playerId: "p7", side: "away", battingNo: 1, twelfth: false, captain: true, name: "Their Boy" },
 ];
 const from = draftFrom(squad, "home");
-ok("our end only, in batting order, the twelfth apart", is(from, { xi: [{ id: "p1", no: 1 }, { id: "p3", no: 2 }], twelfth: "p9" }), from);
-ok("an end with no sheet is an empty draft", draftFrom(squad, "away").twelfth === null && draftFrom(null, "home").xi.length === 0);
-ok("the foot says how many and who is twelfth", draftFoot(from, { p9: "I Dummy Nine" }) === "2 in the XI · twelfth man: I Dummy Nine" && draftFoot(emptyDraft(), {}) === "0 in the XI");
+ok("our end only, in batting order (a boy at no number after the numbered), the twelfth apart, its captain and keeper",
+  is(from, { xi: ["p1", "p3", "p4"], twelfth: "p9", captain: "p3", keeper: "p1" }), from);
+ok("an end with no sheet is an empty draft", is(draftFrom(squad, "away"), { xi: ["p7"], twelfth: null, captain: "p7", keeper: null }) && is(draftFrom(null, "home"), emptyDraft()));
+ok("saved again, the boy at no number is numbered", is(payload(from).map((x) => x.battingNo ?? null), [1, 2, 3, null]));
+
+console.log("\nF2. The balance, as counts");
+const kit = new Map([
+  ["p1", { role: "bowler", bowl: "F" }], ["p2", { role: "allrounder", bowl: "M" }], ["p3", { role: "bowler", bowl: "S" }],
+  ["p4", { role: "batter", bowl: "F" }], ["p5", { role: "keeper", bowl: null }], ["p6", { role: "allrounder", bowl: null }],
+  ["p7", { role: "bowler", bowl: "F" }], ["p8", { role: "bowler", bowl: "M" }], ["p9", { role: "allrounder", bowl: "S" }],
+]);
+const bal = bowlingBalance(["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"], kit);
+ok("bowlers and all-rounders only: F and M are pace, S is spin; a batter who bowls a bit is not counted", is(bal, { pace: 4, spin: 2, unknown: 1 }), bal);
+ok("in words: 4 pace · 2 spin, and the one whose style is not recorded", balanceWords(bal) === "4 pace · 2 spin · 1 bowler's style not recorded");
+ok("4 pace · 2 spin, exactly, when every style is known", balanceWords({ pace: 4, spin: 2, unknown: 0 }) === "4 pace · 2 spin");
+ok("nobody picked: 0 pace · 0 spin", balanceWords(bowlingBalance([], kit)) === "0 pace · 0 spin");
+ok("a boy the list does not know is not counted", is(bowlingBalance(["zz"], kit), { pace: 0, spin: 0, unknown: 0 }));
+
+console.log("\nF3. The reserves, by their answer");
+const pool = [
+  { id: "a", name: "A", state: "available" }, { id: "b", name: "B", state: "unavailable" }, { id: "c", name: "C", state: "unanswered" },
+  { id: "e", name: "E", state: "doubtful" }, { id: "f", name: "F", state: "restricted" }, { id: "g", name: "G", state: null },
+  { id: "h", name: "H", state: "needs_reconfirming" }, { id: "i", name: "I", state: "available" }, { id: "x", name: "X", state: "available" },
+];
+const grouped = reserveGroups(pool, { xi: ["x"], twelfth: "i", captain: null, keeper: null });
+ok("said yes first, then doubtful, asked again, no answer, said no, restricted, not shown", is(grouped.map((g) => g.heading), ["Said yes", "Doubtful", "Asked again", "No answer yet", "Said no", "Restricted", "Availability not shown"]), grouped);
+ok("the XI and the twelfth are not reserves", is(grouped.flatMap((g) => g.boys.map((b) => b.id)).sort(), ["a", "b", "c", "e", "f", "g", "h"]));
+ok("a group with nobody in it is not drawn", reserveGroups([{ id: "a", name: "A", state: "available" }], emptyDraft()).length === 1);
+ok("seven groups, each with a heading in words", RESERVE_GROUPS.length === 7 && RESERVE_GROUPS.every((g) => /^[A-Z][a-z ]+$/.test(g.heading)));
+ok("the save says it publishes, and to whom", /^Saving publishes the sheet: the boys on it, their families and the side's staff see the names and the order\.$/.test(SAVE_IS_PUBLISH_WORDS));
 
 console.log("\nF. Who can be picked");
 const players = [
-  { id: "p3", name: "B Dummy Three", school: "S", team: "U14A" }, { id: "p1", name: "A Dummy One", school: "S", team: "U14A" },
+  { id: "p3", name: "B Dummy Three", school: "S", team: "U14A", role: "bowler", bowlStyle: "S" }, { id: "p1", name: "A Dummy One", school: "S", team: "U14A" },
   { id: "p2", name: "Z Other Team", school: "S", team: "1XI" }, { id: "p5", name: "Y Other School", school: "T", team: "U14A" },
 ];
 const readiness = [
@@ -72,9 +126,10 @@ const readiness = [
   { playerId: "p3", declaredStatus: "available", clinicallyRestricted: true, returnDate: "2026-10-20" },
 ];
 const who = candidates(players, readiness, squad, { school: "S", teamCode: "U14A", end: "home", may: { status: true } });
-ok("the team's boys, by name, and a boy picked from elsewhere stays", is(who.map((w) => w.id), ["p1", "p3", "p9"]), who);
+ok("the team's boys, by name, and a boy picked from elsewhere stays", is(who.map((w) => w.id), ["p1", "p3", "p4", "p9"]), who);
 ok("each with this fixture's word; restricted, and back, to a reader of the status tier",
-  who[0].words === "unavailable" && who[1].words === "restricted" && who[1].back === "2026-10-20" && who[2].words === null, who);
+  who[0].words === "unavailable" && who[1].words === "restricted" && who[1].back === "2026-10-20" && who[3].words === null, who);
+ok("each carries his role and bowling style for the balance, and null where the roster has none", who[1].role === "bowler" && who[1].bowl === "S" && who[0].role === null && who[0].bowl === null);
 const blind = candidates(players, readiness, squad, { school: "S", teamCode: "U14A", end: "home", may: { status: false } });
 ok("a reader without the tier gets the family's word and no date", blind[1].words === "available" && blind[1].back === null, blind);
 ok("with no readiness read there are no words, and still the boys", candidates(players, null, null, { school: "S", teamCode: "U14A", end: "home", may: { status: true } }).every((w) => w.words === null));
@@ -87,14 +142,19 @@ ok("the registration trigger names him", boyNamed("cannot select B Khumalo: not 
 ok("the dob trigger names him", boyNamed("cannot select B Khumalo for a U13A match: no date of birth on record, so eligibility cannot be checked", boys) === "p3");
 ok("the longest name wins", boyNamed("T Bekkers is 15 on 1 January", boys) === "p2");
 ok("a message that names nobody names nobody", boyNamed("cannot check eligibility for a U17 fixture: bands above U16 are representative cricket", boys) === null);
-const r = refusalWords({ status: 400, code: "not_eligible", detail: age }, boys);
-ok("the trigger's words are kept whole, beside the boy, and say nothing was saved", r.boyId === "p3" && r.words === `${age}. Nothing was saved.`, r);
+const rw = refusalWords({ status: 400, code: "not_eligible", detail: age }, boys);
+ok("the trigger's words are kept whole, beside the boy, and say nothing was saved", rw.boyId === "p3" && rw.words === `${age}. Nothing was saved.`, rw);
 ok("a sentence that starts lower case is capitalised", refusalWords({ status: 400, code: "not_eligible", detail: "cannot select B Khumalo: not registered" }, boys).words.startsWith("Cannot select B Khumalo"));
-for (const code of ["side_must_be_home_or_away", "players_required", "duplicate_player", "batting_no_must_be_1_to_11", "duplicate_batting_no", "twelfth_man_has_no_batting_no", "not_permitted"]) {
+for (const code of ["side_must_be_home_or_away", "players_required", "duplicate_player", "batting_no_must_be_1_to_11", "duplicate_batting_no", "twelfth_man_has_no_batting_no", "not_permitted",
+  "one_captain", "one_keeper", "twelfth_man_cannot_captain_or_keep", "captain_must_be_true_or_false", "keeper_must_be_true_or_false"]) {
   const w = refusalWords({ status: code === "not_permitted" ? 403 : 400, code }, boys);
   ok(`${code} is a sentence, not the code`, w.words === REFUSAL_WORDS[code] && !w.words.includes("_") && /\.$/.test(w.words) && w.boyId === null, w);
 }
-ok("the race between two coaches (409) is the duplicate-number sentence", refusalWords({ status: 409, code: "duplicate_batting_no" }, boys).words === REFUSAL_WORDS.duplicate_batting_no);
+for (const code of ["duplicate_batting_no", "one_captain", "one_keeper"]) {
+  ok(`a race (409 ${code}) is said as a race, not as a fault in his sheet`, refusalWords({ status: 409, code }, boys).words === RACE_WORDS
+    && RACE_WORDS === "Someone else saved this side at the same moment. Nothing of yours was saved; open it again to see what stands.");
+}
+ok("two captains in one sheet (400) is the one-captain sentence", refusalWords({ status: 400, code: "one_captain" }, boys).words === "A side has one captain. Nothing was saved.");
 ok("an unnamed code says what the server said", /The server said teapot/.test(refusalWords({ status: 418, code: "teapot" }, boys).words));
 ok("no answer is not 'nothing was saved'", !/Nothing was saved/.test(refusalWords(null, boys).words) && /may not have been saved/.test(refusalWords(null, boys).words));
 

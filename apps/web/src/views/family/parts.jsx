@@ -439,13 +439,23 @@ export function isHisRow(r, child, mine) {
 }
 
 /**
+ * A name on the side's sheet as the family reads it: the name, then "(c)" for
+ * the day's captain, "(wk)" for its wicketkeeper (db/192; Kameel, 11 Dec 2026:
+ * "yes they should"), and "(12th)" for the twelfth man. Only what the sheet
+ * read returned for that boy; never drawn on a public page.
+ * @param {{name: string, captain?: boolean, keeper?: boolean, twelfth?: boolean}} r
+ */
+export const sheetName = (r) => `${r.name}${r.captain ? " (c)" : ""}${r.keeper ? " (wk)" : ""}${r.twelfth ? " (12th)" : ""}`;
+
+/**
  * The side's sheet (P3, S3): every name on it, in batting order, under the
  * child's own line (REACH R-H, db/131; STEP4 Q10, Kameel 27 Sep 2026: "the
  * named players and their order — names only, no profiles, ages or photos").
  *
  * GET /api/matches/:id/sheet answers, as the reader, the end of the fixture
  * whose sheet holds a boy he may read: her child's, or his own. The rows are
- * a name, a place and a twelfth-man mark, and nothing else — no id, no age,
+ * a name, a place, a twelfth-man mark and the day's captain and keeper (db/192),
+ * and nothing else — no id, no age,
  * no fitness, no answer (K3, db/55: a child's medical needs are not in
  * general view). Signed in only: the demonstration draws the line alone, and
  * no public page draws this. A sheet not out yet, a read that failed and a
@@ -485,7 +495,7 @@ function SideSheet({ match, child, mine = null, self = false }) {
             <span style={{ minWidth: "2ch", textAlign: "right", color: T.content.secondary, fontVariantNumeric: "tabular-nums" }}>
               {r.battingNo ?? ""}
             </span>
-            <span>{r.name}{r.twelfth ? " (12th)" : ""}{his ? <span style={{ fontWeight: 400, color: T.content.secondary }}>{self ? " · you" : " · your child"}</span> : null}</span>
+            <span>{sheetName(r)}{his ? <span style={{ fontWeight: 400, color: T.content.secondary }}>{self ? " · you" : " · your child"}</span> : null}</span>
           </li>
         );
       })}

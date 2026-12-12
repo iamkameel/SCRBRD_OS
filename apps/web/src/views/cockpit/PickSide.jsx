@@ -1,27 +1,43 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { T, inkOn } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { readLive } from "../../lib/live.js";
 import { profile } from "../../lib/session.js";
-import { cockpitGate, shortDate } from "../../lib/cockpit.js";
-import { sidesOf } from "../../lib/matchCentre.js";
+import { cockpitGate, saTime, shortDate } from "../../lib/cockpit.js";
+import { sidesOf, tossWords } from "../../lib/matchCentre.js";
 import { takenOffWords } from "@scrbrd/policy/date-of-birth";
 import { loadChipOfRow } from "../../lib/loadChip.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
-import { AWAY_AVAILABILITY_WORDS, SIDE_SIZE, candidates, checkDraft, draftFoot, draftFrom, drop, emptyDraft, findOthers, payload, pick, refusalWords, REFUSAL_WORDS, setNo, setTwelfth } from "../../lib/pickSide.js";
+import { AWAY_AVAILABILITY_WORDS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, candidates, checkDraft, draftFrom, drop, emptyDraft, findOthers,
+  move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth } from "../../lib/pickSide.js";
 
 /**
- * PICK THE SIDE: the coach names the XI for a fixture, with a batting order and
- * an optional twelfth man. Offered, on a fixture still to be played, to the one
- * assignment that holds `team.select` for that side (cockpitGate's `panels.select`:
- * by capability, never by title) from the Match Centre's Match Details and from
- * the Coach tab's side panel.
+ * PICK THE SIDE (Stitch slice 29): the coach picks eleven from those who said
+ * yes, sets the batting order, names the day's captain and wicketkeeper and a
+ * twelfth man if he wants one, and saves the team sheet. Saving is publishing
+ * (Kameel, 4 Nov): the saved sheet is what stands, and it reaches whoever the
+ * sheet reaches today and nobody new. Offered, on a fixture still to be
+ * played, to the one assignment that holds `team.select` for that side
+ * (cockpitGate's `panels.select`: by capability, never by title) from the
+ * Match Centre's Match Details and from the Coach tab's side panel.
  *
- * IT DECIDES NOTHING. One call, POST /api/matches/:id/squad, and the database's
- * two triggers answer for age and registration. A refusal names the boy and the
- * reason in the trigger's own words and is drawn beside him; the route is one
- * transaction, so the side as it stood is untouched. Duplicate numbers are said
- * before anything is sent (lib/pickSide.js checkDraft), in the route's sentences.
+ * WHAT IT DRAWS: the fixture and "11 of 11 picked"; the toss, once the scorer
+ * has recorded it (the fixture read's own toss: this screen records none);
+ * the order, where a boy's batting number is his place, moved by drag (the
+ * handle) or by a tap on Up or Down (the single-pointer way, and the
+ * keyboard's); the captain and keeper, chosen from the XI; the twelfth man;
+ * the bowling as counts ("4 pace · 2 spin", from the roster's style and role,
+ * nothing guessed); the reserves, grouped by the answer given for this
+ * fixture; and one filled button, "Save the team sheet". No rating, no win
+ * chance, no injury: a restricted boy shows the status word and the day he is
+ * back, never why (D4).
+ *
+ * IT DECIDES NOTHING. One call, POST /api/matches/:id/squad, and the database
+ * answers for age and registration (two triggers) and for one captain, one
+ * keeper and never the twelfth (db/192). A trigger's refusal names the boy and
+ * the reason in its own words and is drawn beside him; the route is one
+ * transaction, so the side as it stood is untouched.
  *
  * It shows what the app already reads: the team (`players`), the sheet that
  * stands (`match_squad`) and this fixture's answers (`readiness`, where the
@@ -31,27 +47,29 @@ import { AWAY_AVAILABILITY_WORDS, SIDE_SIZE, candidates, checkDraft, draftFoot, 
  * player.workload.read (`panels.load`), each pace bowler's week is one chip
  * beside his name (ui/loadChip.jsx), from the `workload` read the Coach tab
  * already makes, narrowed to the fixture's team; the decided sentence sits once
- * under the list. A restricted boy keeps his status line and has no chip. A
+ * under the lists. A restricted boy keeps his status line and has no chip. A
  * reader without the load read makes no such request and sees no chip.
  *
- * PLAYING UP: the list is the fixture team's own boys, his side first, and a
- * quiet "Add a boy from other sides" (question 16, Kameel, 19 Nov: "his side
- * first, the rest under 'Other sides'") finds any other boy of the SAME SCHOOL in the `players`
- * read the list already uses (lib/pickSide.js findOthers; no new read) and puts
- * him in the draft marked "from U13A". Whether he may play up is the database's
- * answer, shown beside him like any other refusal.
+ * PLAYING UP: "Add a boy from other sides" (question 16, Kameel, 19 Nov) finds
+ * any other boy of the SAME SCHOOL in the `players` read the list already uses
+ * (lib/pickSide.js findOthers; no new read) and puts him in the order marked
+ * "from U13A". Whether he may play up is the database's answer.
  *
- * AWAY SIDE: `readiness` answers for the fixture's home team only, and no other
- * read gives the away end's answers, so for an away coach nothing is read and
- * one line says availability shows for the home side only for now.
+ * AWAY SIDE: `readiness` answers for the fixture's home team only, so for an
+ * away coach nothing is read and one line says availability shows for the
+ * home side only for now; his reserves are under "Availability not shown".
  *
- * A dialog: Escape closes it, focus moves in and Tab stays inside, and focus
- * returns to the button that opened it. Nothing animates.
+ * A dialog, drawn on the page's body: Escape closes it, focus moves in and Tab
+ * stays inside, and focus returns to the button that opened it. Nothing
+ * animates: a dragged row takes its new place as the pointer passes, with no
+ * transition.
  *
  * @param {{match: any, gate: {end: "home" | "away", school: string, teamCode: string | null, panels: {status: boolean, side: boolean, load?: boolean}}, onClose: () => void, onSaved?: () => void}} p
  */
 export function PickSide({ match, gate, onClose, onSaved }) {
   const panel = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const rows = useRef(/** @type {Map<string, HTMLLIElement>} */ (new Map()));
+  const body = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [read, setRead] = useState(/** @type {{players: any[] | null, squad: any[] | null, readiness: any[] | null, workload: any[] | null} | null} */ (null));
   // The load read, asked again on "Try again" (slice 19); the rest of the sheet stands meanwhile.
   const [loadAgain, setLoadAgain] = useState(0);
@@ -63,6 +81,10 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState(/** @type {string | null} */ (null));
+  // A control to focus once the list is drawn again: an Up that reached the top hands focus to Down.
+  const [focusTo, setFocusTo] = useState(/** @type {string | null} */ (null));
+  // A drag in progress: whose row, and the place in the order it would land at.
+  const [drag, setDrag] = useState(/** @type {{id: string, to: number} | null} */ (null));
   const q = useMemo(() => ({ matchId: match.id }), [match.id]);
   // db/190 (the re-dating design §5.1): a boy a corrected date of birth took
   // off this sheet, still off it: "Rohan Pillay was taken off this sheet.
@@ -107,8 +129,14 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   }, [loadAgain, wantsLoad, teamCode]);
 
   useEffect(() => {
+    if (!focusTo) return;
+    /** @type {HTMLElement | null | undefined} */ (panel.current?.querySelector(`[data-testid="${focusTo}"]`))?.focus();
+    setFocusTo(null);
+  }, [focusTo]);
+
+  useEffect(() => {
     if (!focusId) return;
-    panel.current?.querySelector(`[data-testid="pick-xi-${focusId}"]`)?.focus();
+    /** @type {HTMLElement | null | undefined} */ (panel.current?.querySelector(`[data-testid="pick-xi-${focusId}"]`))?.focus();
     setFocusId(null);
   }, [focusId, added]);
 
@@ -117,7 +145,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     const onKey = (/** @type {KeyboardEvent} */ e) => {
       if (e.key === "Escape") { e.stopPropagation(); onClose(); return; }
       if (e.key !== "Tab" || !panel.current) return;
-      const f = [...panel.current.querySelectorAll("button:not([disabled]), select, input")];
+      const f = [...panel.current.querySelectorAll("button:not([disabled]), select:not([disabled]), input:not([disabled])")];
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
       if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); /** @type {HTMLElement} */ (last).focus(); }
@@ -130,7 +158,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   const boys = useMemo(() => read?.players == null ? []
     : candidates(read.players, read.readiness, read.squad, { school: gate.school, teamCode: gate.teamCode, end: gate.end, may: { status: gate.panels.status === true }, added }),
   [read, gate.school, gate.teamCode, gate.end, gate.panels.status, added]);
-  const names = useMemo(() => new Map(boys.map((b) => [b.id, b.name])), [boys]);
+  const byId = useMemo(() => new Map(boys.map((b) => [b.id, b])), [boys]);
   // Each pace bowler's chip, by his id; none unless this reader's grant asked for the load.
   const chips = useMemo(() => new Map(wantsLoad ? (read?.workload ?? []).map((w) => [w.playerId, loadChipOfRow(w)]).filter(([, c]) => c) : []),
     [wantsLoad, read]);
@@ -139,6 +167,11 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     [read, query, gate.school, gate.teamCode, boys]);
   const check = checkDraft(draft);
   const full = draft.xi.length >= SIDE_SIZE;
+  // While a row is dragged the order is drawn as it would land; it is kept on release.
+  const shown = drag ? move(draft, drag.id, drag.to) : draft;
+  const reserves = reserveGroups(boys, draft);
+  const twelfth = draft.twelfth ? byId.get(draft.twelfth) ?? null : null;
+  const nameOf = (/** @type {string} */ id) => byId.get(id)?.name ?? "a boy";
   const edit = (/** @type {(d: typeof draft) => typeof draft} */ f) => { setSaid(null); setDraft(f); };
   /** Adds a boy from another team to the list, and to the XI if there is room. The database still decides whether he may play. */
   const addOther = (/** @type {string} */ id) => {
@@ -146,6 +179,69 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     edit((d) => pick(d, id));
     setFinding(false); setQuery(""); setFocusId(id);
   };
+
+  // The drag. Its moves, its release and its cancel are heard on the window
+  // while it lasts, not on the handle: the row is moved in the list as the
+  // pointer passes, and a moved element loses its pointer capture, so a handle
+  // that listened for itself heard nothing after the first place. The order
+  // and the place it would land at are read from refs, so a listener added
+  // once sees each move. Escape puts the row back where it was.
+  const xiNow = useRef(draft.xi);
+  xiNow.current = draft.xi;
+  const dragNow = useRef(/** @type {{id: string, to: number} | null} */ (null));
+  const draggingId = drag?.id ?? null;
+  useEffect(() => {
+    if (!draggingId) return undefined;
+    const id = draggingId;
+    const finish = (/** @type {boolean} */ keep) => {
+      const d = dragNow.current;
+      dragNow.current = null;
+      setDrag(null);
+      if (keep && d) { setSaid(null); setDraft((x) => move(x, d.id, d.to)); }
+    };
+    const onMove = (/** @type {PointerEvent} */ e) => {
+      // Near the list's top or foot the list scrolls a step, so a boy can be carried past the fold.
+      const box = body.current?.getBoundingClientRect();
+      if (box && e.clientY < box.top + 56) body.current?.scrollBy(0, -24);
+      else if (box && e.clientY > box.bottom - 56) body.current?.scrollBy(0, 24);
+      let to = 0;
+      for (const other of xiNow.current) {
+        if (other === id) continue;
+        const r = rows.current.get(other)?.getBoundingClientRect();
+        if (r && r.top + r.height / 2 < e.clientY) to++;
+      }
+      if (dragNow.current && to !== dragNow.current.to) { dragNow.current = { id, to }; setDrag({ id, to }); }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    // Captured, and stopped, so the dialog's own Escape (close) does not also run.
+    const onKey = (/** @type {KeyboardEvent} */ e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [draggingId]);
+  const dragProps = (/** @type {string} */ id) => ({
+    onPointerDown: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
+      if (e.button !== 0 || dragNow.current) return;
+      e.preventDefault();
+      // Captured so a pointer that leaves the window is still heard; the window's listeners carry the drag.
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the window still hears it */ }
+      dragNow.current = { id, to: draft.xi.indexOf(id) };
+      setDrag(dragNow.current);
+    },
+    // Moving the row in the list takes the capture away; take it back while the pointer is still down.
+    onLostPointerCapture: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
+      if (dragNow.current?.id !== id || !e.currentTarget.isConnected) return;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* released: the window heard pointerup */ }
+    },
+  });
 
   async function save() {
     if (saving) return;
@@ -162,37 +258,66 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   }
 
   const title = draftFrom(read?.squad, gate.end).xi.length ? "Change the side" : "Pick the side";
+  const when = [shortDate(match.startsAt ?? match.date), saTime(match.startsAt)].filter(Boolean).join(", ");
+  const toss = tossWords(match);
+  const ready = read != null && read.players != null;
+  // Beside the boy: the reason alone. "Nothing was saved" is said once, at the foot.
+  const noteOf = (/** @type {string} */ id) => (said?.boyId === id ? said.words.replace(" Nothing was saved.", "") : null);
 
-  return (
+  /** A boy's name line: his name, where he is from, his answer, his load, and the day's honours. */
+  const nameLine = (/** @type {any} */ b) => (
+    <div style={{ display: "flex", gap: `${T.space.xs} ${T.space.sm}`, flexWrap: "wrap", alignItems: "baseline", minWidth: 0 }}>
+      <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{b.name}</span>
+      {draft.captain === b.id && <span data-testid={`pick-is-captain-${b.id}`} style={tag()}>Captain</span>}
+      {draft.keeper === b.id && <span data-testid={`pick-is-keeper-${b.id}`} style={tag()}>Keeper</span>}
+      {b.from && <span data-testid={`pick-from-${b.id}`} style={quiet()}>from {b.from}</span>}
+      {b.from && wantsReadiness && !b.words && <span data-testid={`pick-nostate-${b.id}`} style={quiet()}>availability not shown</span>}
+      {b.words && <span data-testid={`pick-state-${b.id}`} style={quiet()}>{b.words}{b.back ? ` · back ${shortDate(b.back)}` : ""}</span>}
+      {b.state !== "restricted" && <LoadChip chip={chips.get(b.id) ?? null} testid={`pick-load-${b.id}`}/>}
+    </div>
+  );
+  const note = (/** @type {string} */ id) => {
+    const n = noteOf(id);
+    return n ? <p data-testid={`pick-note-${id}`} style={{ ...T.role.body, fontSize: "14px", margin: 0, color: T.semantic.criticalText }}>{n}</p> : null;
+  };
+  const rowStyle = (/** @type {boolean} */ on, /** @type {boolean} */ bad) => ({ border: `1px solid ${bad ? T.semantic.criticalText : on ? T.line.strong : T.line.normal}`,
+    borderRadius: T.radius.lg, background: on ? T.surface.raised : "transparent", padding: T.space.md, display: "grid", gap: T.space.sm });
+
+  // Drawn on the page's body, so no panel it is opened from (the Match
+  // Details inspector, the Coach tab) can clip it or sit above it.
+  return createPortal(
     <div data-testid="pick-side-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={{ position: "fixed", inset: 0, background: T.glass.scrim, zIndex: 1000, display: "flex", justifyContent: "flex-end" }}>
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="pick-side-title" tabIndex={-1} data-testid="pick-side"
-        style={{ background: T.surface.base, color: T.content.primary, width: "100%", maxWidth: "520px", height: "100%", boxSizing: "border-box",
+        style={{ background: T.surface.base, color: T.content.primary, width: "100%", maxWidth: "960px", height: "100%", boxSizing: "border-box",
           borderLeft: `1px solid ${T.line.normal}`, outline: "none", display: "flex", flexDirection: "column" }}>
         <div style={{ padding: T.space.lg, display: "grid", gap: T.space.sm, borderBottom: `1px solid ${T.line.normal}` }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: T.space.md }}>
             <h2 id="pick-side-title" style={{ ...T.role.title.md, margin: 0, color: T.content.primary }}>{title}</h2>
             <button type="button" data-testid="pick-side-close" className="os-state" onClick={onClose} style={btn()}>Close</button>
           </div>
-          <p style={quiet()}>
-            {sides.home.full} v {sides.away.full}. Pick up to {SIDE_SIZE}, give each a batting number, and name a twelfth man if you want one.
-            The database checks each boy's age and registration when you save.
+          <p data-testid="pick-fixture" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
+            {sides.home.full} v {sides.away.full}{when ? ` · ${when}` : ""}
           </p>
+          <div style={{ display: "flex", gap: `${T.space.xs} ${T.space.lg}`, flexWrap: "wrap", alignItems: "baseline" }}>
+            <p data-testid="pick-count" aria-live="polite" style={{ ...T.role.figure.md, margin: 0, color: T.content.primary }}>{pickedWords(draft)}</p>
+            {toss && <p data-testid="pick-toss" style={quiet()}>{toss}.</p>}
+          </div>
           {takenOff.map((t) => (
             <p key={t.playerId} role="status" data-testid={`pick-taken-off-${t.playerId}`}
               style={{ ...quiet(), color: T.content.primary, fontWeight: 600 }}>{takenOffWords(t.fullName)}</p>
           ))}
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", padding: T.space.lg, display: "grid", alignContent: "start", gap: T.space.sm }}>
+        <div ref={body} style={{ flex: 1, overflowY: "auto", padding: T.space.lg, display: "grid", alignContent: "start", gap: T.space.lg }}>
           {read == null && <p data-testid="pick-side-loading" style={quiet()}>Reading the team…</p>}
           {read != null && read.players == null && <p data-testid="pick-side-unread" style={quiet()}>The team could not be read just now. Nothing has been changed.</p>}
-          {read != null && read.players != null && boys.length === 0 && <p style={quiet()}>There is nobody on this team's list to pick from.</p>}
-          {read != null && read.players != null && wantsReadiness && read.readiness == null && (
+          {ready && boys.length === 0 && <p style={quiet()}>There is nobody on this team's list to pick from.</p>}
+          {ready && wantsReadiness && read.readiness == null && (
             <p style={quiet()}>Who has said they are available could not be read just now. That is not the same as everyone being free.</p>
           )}
-          {read != null && read.players != null && awayBlind && <p data-testid="pick-side-away-note" style={quiet()}>{AWAY_AVAILABILITY_WORDS}</p>}
-          {read != null && read.players != null && wantsLoad && read.workload == null && (
+          {ready && awayBlind && <p data-testid="pick-side-away-note" style={quiet()}>{AWAY_AVAILABILITY_WORDS}</p>}
+          {ready && wantsLoad && read.workload == null && (
             <div style={{ display: "flex", gap: T.space.sm, alignItems: "center", flexWrap: "wrap" }}>
               <p data-testid="pick-load-failed" style={quiet()}>The week's load did not load.</p>
               <button type="button" data-testid="pick-load-retry" className="os-state" onClick={() => setLoadAgain((n) => n + 1)} style={btn()}>Try again</button>
@@ -200,101 +325,169 @@ export function PickSide({ match, gate, onClose, onSaved }) {
           )}
 
           {boys.length > 0 && (
-            <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.sm }}>
-              {boys.map((b) => {
-                const x = draft.xi.find((r) => r.id === b.id);
-                const twelfth = draft.twelfth === b.id;
-                const code = check.byBoy[b.id];
-                // Beside the boy: the reason alone. "Nothing was saved" is said once, at the foot.
-                const note = said?.boyId === b.id ? said.words.replace(" Nothing was saved.", "") : code ? REFUSAL_WORDS[/** @type {keyof typeof REFUSAL_WORDS} */ (code)].replace(" Nothing was saved.", "") : null;
-                return (
-                  <li key={b.id} data-testid={`pick-${b.id}`} data-picked={x ? "xi" : twelfth ? "twelfth" : "no"} data-state={b.state ?? "unknown"}
-                    style={{ border: `1px solid ${note ? T.semantic.criticalText : x || twelfth ? T.line.strong : T.line.normal}`, borderRadius: T.radius.lg,
-                      background: x || twelfth ? T.surface.raised : "transparent", padding: T.space.md, display: "grid", gap: T.space.sm }}>
-                    <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "baseline" }}>
-                      <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{b.name}</span>
-                      {b.from && <span data-testid={`pick-from-${b.id}`} style={quiet()}>from {b.from}</span>}
-                      {b.from && wantsReadiness && !b.words && <span data-testid={`pick-nostate-${b.id}`} style={quiet()}>availability not shown</span>}
-                      {b.words &&<span data-testid={`pick-state-${b.id}`} style={quiet()}>{b.words}{b.back ? ` · back ${shortDate(b.back)}` : ""}</span>}
-                      {b.state !== "restricted" && <LoadChip chip={chips.get(b.id) ?? null} testid={`pick-load-${b.id}`}/>}
+            <div style={{ display: "grid", gap: T.space.xl, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "start" }}>
+              <section aria-labelledby="pick-order-title" style={{ display: "grid", gap: T.space.sm, minWidth: 0 }}>
+                <h3 id="pick-order-title" style={heading()}>Batting order</h3>
+                {draft.xi.length === 0
+                  ? <p data-testid="pick-order-empty" style={quiet()}>Nobody picked yet. Pick from the reserves; the first picked bats at 1.</p>
+                  : <p style={quiet()}>Drag a boy by his handle, or use Up and Down. His place is his batting number.</p>}
+                <ol data-testid="pick-order" style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.sm }}>
+                  {shown.xi.map((id, i) => {
+                    const b = byId.get(id) ?? { id, name: nameOf(id), state: null };
+                    const at = draft.xi.indexOf(id);
+                    const dragging = drag?.id === id;
+                    return (
+                      <li key={id} ref={(el) => { if (el) rows.current.set(id, el); else rows.current.delete(id); }}
+                        data-testid={`pick-${id}`} data-picked="xi" data-no={i + 1} data-state={b.state ?? "unknown"}
+                        style={{ ...rowStyle(true, !!noteOf(id)), ...(dragging ? { borderStyle: "dashed", borderColor: T.content.secondary } : {}) }}>
+                        <div style={{ display: "flex", gap: T.space.sm, alignItems: "center", minWidth: 0 }}>
+                          <div aria-hidden="true" data-testid={`pick-drag-${id}`} title="Drag to move" {...dragProps(id)}
+                            style={{ width: "44px", height: "44px", flex: "0 0 auto", display: "grid", placeItems: "center", cursor: dragging ? "grabbing" : "grab",
+                              touchAction: "none", color: T.content.secondary, borderRadius: T.radius.md, border: `1px solid ${T.line.normal}`, userSelect: "none" }}>
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                              {[3, 8, 13].flatMap((y) => [5, 11].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5"/>))}
+                            </svg>
+                          </div>
+                          <span data-testid={`pick-no-${id}`} aria-label={`Bats at ${i + 1}`}
+                            style={{ ...T.role.figure.md, minWidth: "2ch", textAlign: "right", color: T.content.primary }}>{i + 1}</span>
+                          {nameLine(b)}
+                        </div>
+                        <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
+                          <button type="button" data-testid={`pick-up-${id}`} className="os-state" aria-label={`Move ${b.name} up`} disabled={at <= 0 || !!drag}
+                            onClick={() => { edit((d) => moveBy(d, id, -1)); if (at === 1) setFocusTo(`pick-down-${id}`); }} style={btn()}>Up</button>
+                          <button type="button" data-testid={`pick-down-${id}`} className="os-state" aria-label={`Move ${b.name} down`} disabled={at >= draft.xi.length - 1 || !!drag}
+                            onClick={() => { edit((d) => moveBy(d, id, 1)); if (at === draft.xi.length - 2) setFocusTo(`pick-up-${id}`); }} style={btn()}>Down</button>
+                          <button type="button" data-testid={`pick-xi-${id}`} className="os-state" aria-pressed={true} aria-label={`${b.name} is in the XI: take him out`}
+                            onClick={() => edit((d) => drop(d, id))} style={btn()}>Take out</button>
+                        </div>
+                        {note(id)}
+                      </li>
+                    );
+                  })}
+                  {twelfth && (
+                    <li key={twelfth.id} data-testid={`pick-${twelfth.id}`} data-picked="twelfth" data-state={twelfth.state ?? "unknown"} style={rowStyle(true, !!noteOf(twelfth.id))}>
+                      <div style={{ display: "flex", gap: T.space.sm, alignItems: "center", minWidth: 0 }}>
+                        <span style={{ ...T.role.figure.sm, minWidth: "44px", textAlign: "center", color: T.content.secondary }}>12th</span>
+                        {nameLine(twelfth)}
+                      </div>
+                      <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
+                        <button type="button" data-testid={`pick-xi-${twelfth.id}`} className="os-state" aria-pressed={false} disabled={full}
+                          onClick={() => edit((d) => pick(d, twelfth.id))} style={btn()}>Pick for the XI</button>
+                        <button type="button" data-testid={`pick-twelfth-${twelfth.id}`} className="os-state" aria-pressed={true}
+                          onClick={() => edit((d) => setTwelfth(d, null))} style={toggle(true)}>Twelfth man</button>
+                      </div>
+                      {note(twelfth.id)}
+                    </li>
+                  )}
+                </ol>
+              </section>
+
+              <div style={{ display: "grid", gap: T.space.lg, minWidth: 0 }}>
+                <section aria-labelledby="pick-roles-title" data-testid="pick-roles"
+                  style={{ display: "grid", gap: T.space.md, padding: T.space.md, borderRadius: T.radius.lg, border: `1px solid ${T.line.normal}`, background: T.surface.raised }}>
+                  <h3 id="pick-roles-title" style={heading()}>On the day</h3>
+                  <label style={field()}>
+                    Captain
+                    <select data-testid="pick-captain" value={draft.captain ?? ""} disabled={!draft.xi.length}
+                      onChange={(e) => edit((d) => setCaptain(d, e.target.value || null))} style={select()}>
+                      <option value="">Not named</option>
+                      {draft.xi.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
+                    </select>
+                  </label>
+                  <label style={field()}>
+                    Wicketkeeper
+                    <select data-testid="pick-keeper" value={draft.keeper ?? ""} disabled={!draft.xi.length}
+                      onChange={(e) => edit((d) => setKeeper(d, e.target.value || null))} style={select()}>
+                      <option value="">Not named</option>
+                      {draft.xi.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
+                    </select>
+                  </label>
+                  <p data-testid="pick-twelfth-name" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
+                    <span style={{ color: T.content.secondary }}>Twelfth man: </span>{twelfth ? twelfth.name : "none named"}
+                  </p>
+                  <p data-testid="pick-balance" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
+                    <span style={{ color: T.content.secondary }}>Bowling: </span>{balanceWords(bowlingBalance(draft.xi, byId))}
+                  </p>
+                </section>
+
+                <section aria-labelledby="pick-reserves-title" data-testid="pick-reserves" style={{ display: "grid", gap: T.space.md }}>
+                  <h3 id="pick-reserves-title" style={heading()}>Reserves</h3>
+                  {reserves.length === 0 && <p style={quiet()}>Everyone on the list is in the side.</p>}
+                  {reserves.map((g) => (
+                    <div key={g.key} data-testid={`pick-group-${g.key}`} style={{ display: "grid", gap: T.space.sm }}>
+                      <h4 style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, margin: 0, color: T.content.secondary }}>{g.heading} · {g.boys.length}</h4>
+                      <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.sm }}>
+                        {g.boys.map((b) => (
+                          <li key={b.id} data-testid={`pick-${b.id}`} data-picked="no" data-state={b.state ?? "unknown"} style={rowStyle(false, !!noteOf(b.id))}>
+                            {nameLine(b)}
+                            <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
+                              <button type="button" data-testid={`pick-xi-${b.id}`} className="os-state" aria-pressed={false} disabled={full}
+                                onClick={() => edit((d) => pick(d, b.id))} style={btn()}>Pick</button>
+                              <button type="button" data-testid={`pick-twelfth-${b.id}`} className="os-state" aria-pressed={false}
+                                onClick={() => edit((d) => setTwelfth(d, b.id))} style={toggle(false)}>Twelfth man</button>
+                            </div>
+                            {note(b.id)}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                    <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
-                      <button type="button" data-testid={`pick-xi-${b.id}`} className="os-state" aria-pressed={!!x}
-                        disabled={!x && full} onClick={() => edit((d) => (x ? drop(d, b.id) : pick(d, b.id)))} style={toggle(!!x)}>
-                        {x ? "In the XI" : "Pick"}
+                  ))}
+                </section>
+
+                {ready && gate.teamCode && (
+                  <div data-testid="pick-other" style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${T.line.normal}` }}>
+                    {!finding ? (
+                      <button type="button" data-testid="pick-other-open" className="os-state" onClick={() => setFinding(true)} style={{ ...btn(), justifySelf: "start" }}>
+                        Add a boy from other sides
                       </button>
-                      {x && (
-                        <label style={{ ...quiet(), display: "inline-flex", alignItems: "center", gap: T.space.xs }}>
-                          Bats at
-                          <select data-testid={`pick-no-${b.id}`} aria-label={`Batting number for ${b.name}`} value={x.no ?? ""}
-                            onChange={(e) => edit((d) => setNo(d, b.id, e.target.value === "" ? null : Number(e.target.value)))} style={select()}>
-                            <option value="">none</option>
-                            {Array.from({ length: SIDE_SIZE }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-                          </select>
+                    ) : (
+                      <>
+                        <label style={{ ...quiet(), display: "grid", gap: T.space.xs }}>
+                          Find a boy on your other sides
+                          <input type="search" data-testid="pick-other-search" value={query} autoFocus autoComplete="off" onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Type part of his name" style={{ ...select(), width: "100%", minWidth: 0 }}/>
                         </label>
-                      )}
-                      <button type="button" data-testid={`pick-twelfth-${b.id}`} className="os-state" aria-pressed={twelfth}
-                        onClick={() => edit((d) => setTwelfth(d, b.id))} style={toggle(twelfth)}>
-                        Twelfth man
-                      </button>
-                    </div>
-                    {note && <p data-testid={`pick-note-${b.id}`} style={{ ...T.role.body, fontSize: "14px", margin: 0, color: T.semantic.criticalText }}>{note}</p>}
-                  </li>
-                );
-              })}
-            </ul>
+                        {query.trim() !== "" && found.rows.length === 0 && <p data-testid="pick-other-none" style={quiet()}>Nobody on your other sides matches that.</p>}
+                        {found.rows.length > 0 && (
+                          <ul data-testid="pick-other-results" style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.xs }}>
+                            {found.rows.map((r) => (
+                              <li key={r.id}>
+                                <button type="button" data-testid={`pick-other-add-${r.id}`} className="os-state" onClick={() => addOther(r.id)}
+                                  style={{ ...btn(), width: "100%", textAlign: "left", display: "flex", justifyContent: "space-between", gap: T.space.sm }}>
+                                  <span>{r.name}</span><span style={{ fontWeight: 400 }}>{r.team ? `from ${r.team}` : "no team"}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {found.more > 0 && <p style={quiet()}>{found.more} more match. Type more of his name to narrow the list.</p>}
+                        <button type="button" data-testid="pick-other-cancel" className="os-state" onClick={() => { setFinding(false); setQuery(""); }} style={{ ...btn(), justifySelf: "start" }}>
+                          Cancel
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
 
           {anyChip && <LoadSentence testid="pick-load-sentence"/>}
-
-          {read != null && read.players != null && gate.teamCode && (
-            <div data-testid="pick-other" style={{ display: "grid", gap: T.space.sm, marginTop: T.space.md, paddingTop: T.space.md, borderTop: `1px solid ${T.line.normal}` }}>
-              {!finding ? (
-                <button type="button" data-testid="pick-other-open" className="os-state" onClick={() => setFinding(true)} style={{ ...btn(), justifySelf: "start" }}>
-                  Add a boy from other sides
-                </button>
-              ) : (
-                <>
-                  <label style={{ ...quiet(), display: "grid", gap: T.space.xs }}>
-                    Find a boy on your other sides
-                    <input type="search" data-testid="pick-other-search" value={query} autoFocus autoComplete="off" onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Type part of his name" style={{ ...select(), width: "100%", minWidth: 0 }}/>
-                  </label>
-                  {query.trim() !== "" && found.rows.length === 0 && <p data-testid="pick-other-none" style={quiet()}>Nobody on your other sides matches that.</p>}
-                  {found.rows.length > 0 && (
-                    <ul data-testid="pick-other-results" style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.xs }}>
-                      {found.rows.map((r) => (
-                        <li key={r.id}>
-                          <button type="button" data-testid={`pick-other-add-${r.id}`} className="os-state" onClick={() => addOther(r.id)}
-                            style={{ ...btn(), width: "100%", textAlign: "left", display: "flex", justifyContent: "space-between", gap: T.space.sm }}>
-                            <span>{r.name}</span><span style={{ fontWeight: 400 }}>{r.team ? `from ${r.team}` : "no team"}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {found.more > 0 && <p style={quiet()}>{found.more} more match. Type more of his name to narrow the list.</p>}
-                  <button type="button" data-testid="pick-other-cancel" className="os-state" onClick={() => { setFinding(false); setQuery(""); }} style={{ ...btn(), justifySelf: "start" }}>
-                    Cancel
-                  </button>
-                </>
-              )}
-            </div>
-          )}
         </div>
 
         <div style={{ padding: T.space.lg, display: "grid", gap: T.space.sm, borderTop: `1px solid ${T.line.normal}` }}>
           <p data-testid="pick-side-foot" style={quiet()}>
-            {draftFoot(draft, names)}{full ? ". The XI is full: take a boy out to pick another" : ""}
+            {pickedWords(draft)}{full ? ". The XI is full: take a boy out to pick another" : ""}. {SAVE_IS_PUBLISH_WORDS}
           </p>
           {said && <p role="alert" data-testid="pick-side-said" style={{ ...T.role.body, fontSize: "14px", margin: 0, color: T.semantic.criticalText }}>{said.words}</p>}
-          <button type="button" data-testid="pick-side-save" className="os-state" disabled={saving || read?.players == null} onClick={save}
+          <button type="button" data-testid="pick-side-save" className="os-state" disabled={saving || read?.players == null || !!drag} onClick={save}
             style={{ ...btn(), background: T.content.primary, color: inkOn(T.content.primary), border: "none", opacity: saving ? 0.7 : 1 }}>
-            {saving ? "Saving…" : "Save the side"}
+            {saving ? "Saving…" : "Save the team sheet"}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -324,7 +517,11 @@ export function PickSideEntry({ match }) {
 const quiet = () => ({ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 });
 const btn = () => ({ minHeight: "44px", padding: `0 ${T.space.lg}`, background: "transparent", color: T.content.primary,
   border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 });
-const toggle = (/** @type {boolean} */ on) => ({ ...btn(), minWidth: "44px", border: `1px solid ${on ? T.content.primary : T.line.strong}`,
-  background: on ? T.content.primary : "transparent", color: on ? inkOn(T.content.primary) : T.content.primary });
+// A pressed toggle is drawn with a strong edge and the raised surface, never filled: the one filled button is the save.
+const toggle = (/** @type {boolean} */ on) => ({ ...btn(), minWidth: "44px", border: `${on ? 2 : 1}px solid ${on ? T.content.primary : T.line.strong}`,
+  background: on ? T.surface.interactive : "transparent", color: T.content.primary });
+const heading = () => ({ ...T.role.label, margin: 0, color: T.content.secondary });
+const tag = () => ({ ...T.role.label, padding: "2px 8px", borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, color: T.content.primary });
+const field = () => ({ ...T.role.body, fontSize: "14px", color: T.content.secondary, display: "grid", gap: T.space.xs });
 const select = () => ({ minHeight: "44px", minWidth: "72px", padding: "0 10px", boxSizing: /** @type {const} */ ("border-box"), background: T.surface.base, color: T.content.primary,
   border: `1px solid ${T.content.tertiary}`, borderRadius: T.radius.md, fontFamily: T.type.body, fontSize: T.role.control.fontSize });

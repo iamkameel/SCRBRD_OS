@@ -6,18 +6,22 @@
  * its two triggers; this drives the screen and holds it to them, with the
  * seed's invented people and boys made up for the walk:
  *
- *   1. THE COACH of the U14A names an XI with a batting order and a twelfth man.
- *      The Coach tab said "No sheet has been published"; he picks eleven (the
- *      twelfth boy is refused a place by the screen itself), swaps two numbers
- *      through a clash the screen names, names a twelfth, saves. The database
- *      holds the side in that order, and the Coach tab shows it WITHOUT a reload
- *      (a marker on window survives). Each boy's answer for the day is beside him;
- *      the reason a family gave is nowhere on the screen.
+ *   1. THE COACH of the U14A names an XI with a batting order, a captain, a
+ *      keeper and a twelfth man (Stitch slice 29). The Coach tab said "No sheet
+ *      has been published"; the dialog shows the fixture and "0 of 11 picked",
+ *      and the reserves grouped by their answer, yes first; he picks eleven
+ *      (the twelfth boy is refused a place by the screen itself), drags number
+ *      11 to the top and taps number 2 Down to the foot, names a captain and a
+ *      keeper, sees the bowling as counts, names a twelfth, saves the team
+ *      sheet. The database holds the side in that order with its marks, and the
+ *      Coach tab shows it WITHOUT a reload (a marker on window survives). Each
+ *      boy's answer for the day is beside him; the reason a family gave is
+ *      nowhere on the screen.
  *   2. MATCH DETAILS offers the same screen, and shows the side that stands.
  *   3. A BOY TOO OLD for the age group is refused with the trigger's own words
  *      beside him; nothing is saved and the old side stands, row for row.
- *   4. DUPLICATE BATTING NUMBERS are said before anything is sent: no request
- *      reaches /squad, and the database is unchanged.
+ *   4. THE ORDER IS THE LIST: Up and Down move a boy one place, no two boys
+ *      ever share a number, and nothing reaches /squad until Save.
  *   5. A good change is saved from Match Details and is on the Coach tab.
  *   6. A COACH OF ANOTHER TEAM, and A PARENT, are offered nothing, and a forced
  *      post to the route is a 403 with the side untouched; signed out, a 401.
@@ -30,6 +34,9 @@
  *      school's boy is never offered.
  *   9. THE AWAY SIDE: the picker makes no readiness read for the away end and
  *      says in one line that availability shows for the home side only.
+ *  10. THE TOSS, once the scorer has recorded it, is one line under the count;
+ *      the screen records none. With PICK_SHOTS=<dir>, the coach's dialog is
+ *      photographed at 1366 and 390 in both themes.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-pick-side.mjs
@@ -56,6 +63,7 @@ const U14_COACH = "88888888-0000-0000-0000-00000000000b";   // T Ndlovu, coach o
 const WES = "22222222-2222-2222-2222-222222222222";
 const GUARDIAN ="88888888-0000-0000-0000-0000000000f5";
 const PRIVATE = "A private reason the family gave";
+const SHOTS = process.env.PICK_SHOTS || null;
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(d).slice(0, 300)}`); } };
@@ -163,10 +171,27 @@ async function dialog(page) {
   await page.waitForSelector('[data-testid="pick-side"] [data-testid^="pick-xi-"]', { timeout: 8000 }).catch(() => {});
   return (await tid(page, "pick-side").count()) === 1;
 }
-/** The live side in the database: [name, battingNo, twelfth], in order. */
+/** The live side in the database: [name, battingNo, twelfth, and |C, |K where he captains or keeps], in order. */
 const side = async (match) => (await q(
-  `select p.full_name as n, s.batting_no as no, s.twelfth as t from match_squad s join player p on p.id = s.player_id
-    where s.match_id = $1 and not s.withdrawn order by s.twelfth, s.batting_no, p.full_name`, [match])).map((r) => `${r.n}|${r.no}|${r.t}`);
+  `select p.full_name as n, s.batting_no as no, s.twelfth as t, s.captain as c, s.keeper as k from match_squad s join player p on p.id = s.player_id
+    where s.match_id = $1 and not s.withdrawn order by s.twelfth, s.batting_no, p.full_name`, [match])).map((r) => `${r.n}|${r.no}|${r.t}${r.c ? "|C" : ""}${r.k ? "|K" : ""}`);
+/** The batting order as drawn: each XI row's id and number. */
+const drawn = (page) => page.$$eval('[data-testid="pick-order"] li[data-picked="xi"]', (els) => els.map((e) => `${e.getAttribute("data-testid").replace("pick-", "")}@${e.getAttribute("data-no")}`));
+/** Drags one row of the order by its handle to the vertical middle of another's, with the mouse. */
+async function dragTo(page, id, ontoId, { at = 4, escape = false } = {}) {
+  await tid(page, `pick-${ontoId}`).scrollIntoViewIfNeeded().catch(() => {});
+  const h = await tid(page, `pick-drag-${id}`).boundingBox();
+  const t = await tid(page, `pick-${ontoId}`).boundingBox();
+  if (!h || !t) return false;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  const y = at < 1 ? t.y + t.height * at : t.y + at;
+  for (let i = 1; i <= 8; i++) await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2 + (y - (h.y + h.height / 2)) * i / 8);
+  if (escape) await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  return true;
+}
 /** Text under 12px and controls under 44px inside one block, as drawn. */
 async function floors(page, root) {
   return page.$eval(`[data-testid="${root}"]`, (el) => {
@@ -229,6 +254,13 @@ try {
   ok("the dialog opens with the team", await dialog(c.page));
   ok("...fourteen boys, by name", await c.page.locator('[data-testid="pick-side"] li').count() === 14);
   ok("...titled Pick the side", (await c.page.locator("#pick-side-title").innerText()).trim() === "Pick the side");
+  ok("...with the fixture and 0 of 11 picked", /Verify Pick XI/.test(await inner(c.page, "pick-fixture")) && (await inner(c.page, "pick-count")).trim() === "0 of 11 picked");
+  ok("...no toss yet, and none to record here", await tid(c.page, "pick-toss").count() === 0 && !/toss/i.test(await inner(c.page, "pick-side")));
+  const groups = await c.page.$$eval('[data-testid^="pick-group-"]', (els) => els.map((e) => e.getAttribute("data-testid").replace("pick-group-", "")));
+  ok("the reserves are grouped by their answer, yes first", groups.join(",") === "available,unanswered,unavailable", groups.join(","));
+  ok("...the boy who said yes under Said yes, the boy who said no under Said no", await tid(c.page, "pick-group-available").locator(`[data-testid="pick-${boy["02"]}"]`).count() === 1
+    && await tid(c.page, "pick-group-unavailable").locator(`[data-testid="pick-${boy["01"]}"]`).count() === 1 && /^Said yes · 1/.test(await inner(c.page, "pick-group-available")));
+  ok("no rating, no win chance, no injury on the screen", !/OVR|win|%|injur|hamstring|strain/i.test(await inner(c.page, "pick-side")));
   const dlg0 = await text(c.page);
   ok("each boy's answer for the day is beside him", /unavailable/.test(await inner(c.page, `pick-state-${boy["01"]}`)) && /^available/.test(await inner(c.page, `pick-state-${boy["02"]}`)) && /no answer/.test(await inner(c.page, `pick-state-${boy["03"]}`)));
   ok("the reason a family gave is nowhere on the screen", !dlg0.includes(PRIVATE) && !/funeral|family/i.test(await inner(c.page, "pick-side")));
@@ -237,17 +269,56 @@ try {
 
   for (let i = 1; i <= 11; i++) await tid(c.page, `pick-xi-${boy[num(i)]}`).click();
   ok("eleven are in the XI, numbered 1 to 11 as picked", await c.page.locator('[data-testid="pick-side"] li[data-picked="xi"]').count() === 11
-    && (await tid(c.page, `pick-no-${boy["11"]}`).inputValue()) === "11" && (await tid(c.page, `pick-no-${boy["01"]}`).inputValue()) === "1");
+    && (await tid(c.page, `pick-${boy["11"]}`).getAttribute("data-no")) === "11" && (await tid(c.page, `pick-${boy["01"]}`).getAttribute("data-no")) === "1");
+  ok("...and the count says 11 of 11 picked", (await inner(c.page, "pick-count")).trim() === "11 of 11 picked");
   ok("the twelfth boy cannot be added to a full XI", await tid(c.page, `pick-xi-${boy["12"]}`).isDisabled());
-  ok("...and the foot says the XI is full", /11 in the XI\. The XI is full/.test(await inner(c.page, "pick-side-foot")));
-  // Swap numbers 1 and 11: the first move clashes, and the screen says so beside both boys.
-  await tid(c.page, `pick-no-${boy["01"]}`).selectOption("11");
-  ok("a clash is named beside both boys before anything is sent", /same batting number/.test(await inner(c.page, `pick-note-${boy["01"]}`)) && /same batting number/.test(await inner(c.page, `pick-note-${boy["11"]}`)));
-  await tid(c.page, `pick-no-${boy["11"]}`).selectOption("1");
-  ok("...and when it is put right the words go", await tid(c.page, `pick-note-${boy["01"]}`).count() === 0 && await tid(c.page, `pick-note-${boy["11"]}`).count() === 0);
+  ok("...and the foot says the XI is full", /11 of 11 picked\. The XI is full/.test(await inner(c.page, "pick-side-foot")));
+  // A drag: number 2 by his handle onto number 1, and back. Then the long moves by taps:
+  // number 11 Up to the top, and Pick 01 (pushed to 2) Down to the foot.
+  c.posts.length = 0;
+  ok("the drag handle is there for each boy in the order, 44px square", await c.page.$$eval('[data-testid^="pick-drag-"]', (els) => els.length === 11 && els.every((e) => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+  await dragTo(c.page, boy["02"], boy["01"]);
+  const afterDrag = await drawn(c.page);
+  ok("dragged by his handle, number 2 bats at 1 and number 1 at 2", afterDrag[0] === `${boy["02"]}@1` && afterDrag[1] === `${boy["01"]}@2` && afterDrag[10] === `${boy["11"]}@11`, afterDrag.join(" "));
+  await dragTo(c.page, boy["01"], boy["02"]);
+  ok("...and dragged back", (await drawn(c.page))[0] === `${boy["01"]}@1` && (await drawn(c.page))[1] === `${boy["02"]}@2`, (await drawn(c.page)).join(" "));
+  // A long drag: the row is moved in the list several times on the way, which
+  // takes its handle's pointer capture away; the drag must carry on regardless.
+  // A taller window for it, so both rows are on screen at once without scrolling.
+  await c.page.setViewportSize({ width: 1280, height: 1400 });
+  await tid(c.page, `pick-${boy["01"]}`).scrollIntoViewIfNeeded().catch(() => {});
+  await dragTo(c.page, boy["01"], boy["05"], { at: 0.75 });
+  const long = await drawn(c.page);
+  ok("dragged four places, number 1 lands at 5 and the four close up above him", long.slice(0, 6).join(" ") === [boy["02"], boy["03"], boy["04"], boy["05"], boy["01"], boy["06"]].map((x, i) => `${x}@${i + 1}`).join(" "),
+    `${long.map((x) => { const [id, n] = x.split("@"); return `${Object.keys(boy).find((k) => boy[k] === id)}@${n}`; }).join(" ")} · save ${await tid(c.page, "pick-side-save").isDisabled() ? "disabled" : "enabled"}`);
+  ok("...and the drag is over: Save, Up and Down can be used", !(await tid(c.page, "pick-side-save").isDisabled()) && !(await tid(c.page, `pick-up-${boy["01"]}`).isDisabled())
+    && !(await tid(c.page, `pick-down-${boy["01"]}`).isDisabled()) && await c.page.locator('[data-testid^="pick-up-"]:disabled').count() === 1);
+  await dragTo(c.page, boy["01"], boy["02"], { escape: true });
+  ok("Escape during a drag puts the row back, and the dialog stays open", JSON.stringify(await drawn(c.page)) === JSON.stringify(long) && await tid(c.page, "pick-side").count() === 1
+    && !(await tid(c.page, "pick-side-save").isDisabled()), (await drawn(c.page)).join(" "));
+  await c.page.setViewportSize({ width: 1280, height: 900 });
+  for (let i = 0; i < 4; i++) await tid(c.page, `pick-up-${boy["01"]}`).click({ timeout: 4000 }).catch(() => {});
+  ok("tapped Up to the top, he is number 1 again, and focus moves to his Down (his Up is spent)", (await drawn(c.page))[0] === `${boy["01"]}@1`
+    && await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `pick-down-${boy["01"]}`, await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")));
+  ok("...and the order is the one he started with", (await drawn(c.page)).map((x) => x.split("@")[0]).join() === Array.from({ length: 11 }, (_, i) => boy[num(i + 1)]).join());
+  for (let i = 0; i < 10; i++) await tid(c.page, `pick-up-${boy["11"]}`).click({ timeout: 3000 }).catch(() => {});
+  ok("Up is disabled at the top, Down at the foot", await tid(c.page, `pick-up-${boy["11"]}`).isDisabled() && await tid(c.page, `pick-down-${boy["10"]}`).isDisabled());
+  for (let i = 0; i < 9; i++) await tid(c.page, `pick-down-${boy["01"]}`).click();
+  const afterTaps = await drawn(c.page);
+  ok("tapped Up ten times and Down nine, number 11 bats at 1 and Pick 01 at 11: the single-pointer way does what a drag does", afterTaps[0] === `${boy["11"]}@1` && afterTaps[10] === `${boy["01"]}@11` && afterTaps[1] === `${boy["02"]}@2`, afterTaps.join(" "));
+  ok("no two boys share a number", new Set(afterTaps.map((x) => x.split("@")[1])).size === 11);
+  ok("...and nothing was sent while he moved", c.posts.length === 0);
+  await tid(c.page, "pick-captain").selectOption(boy["05"]);
+  await tid(c.page, "pick-keeper").selectOption(boy["07"]);
+  ok("a captain and a keeper are named from the XI, and marked beside them", await tid(c.page, `pick-is-captain-${boy["05"]}`).count() === 1 && await tid(c.page, `pick-is-keeper-${boy["07"]}`).count() === 1
+    && await c.page.locator('[data-testid^="pick-is-captain-"]').count() === 1 && await c.page.locator('[data-testid^="pick-is-keeper-"]').count() === 1);
+  ok("...the choices are the XI alone", (await tid(c.page, "pick-captain").locator("option").count()) === 12 && (await tid(c.page, "pick-keeper").locator("option").count()) === 12);
+  ok("the bowling is said as counts", /^Bowling: \d+ pace · \d+ spin/.test((await inner(c.page, "pick-balance")).trim()), await inner(c.page, "pick-balance"));
   await tid(c.page, `pick-twelfth-${boy["12"]}`).click();
-  ok("a twelfth man is named", (await tid(c.page, `pick-twelfth-${boy["12"]}`).getAttribute("aria-pressed")) === "true"
-    && /twelfth man: Verify Pick 12/.test(await inner(c.page, "pick-side-foot")));
+  ok("a twelfth man is named, after the order", (await tid(c.page, `pick-twelfth-${boy["12"]}`).getAttribute("aria-pressed")) === "true"
+    && (await tid(c.page, `pick-${boy["12"]}`).getAttribute("data-picked")) === "twelfth" && /Twelfth man: Verify Pick 12/.test(await inner(c.page, "pick-twelfth-name")));
+  ok("one filled button: Save the team sheet, and it says saving publishes", (await inner(c.page, "pick-side-save")).trim() === "Save the team sheet"
+    && /Saving publishes the sheet/.test(await inner(c.page, "pick-side-foot")));
   // After a save the Coach tab asks its reads again (useCockpit's reload) and
   // keeps showing the old side until the last of them answers: the sheet's
   // readiness, then a matchups and a matchup_coverage read for each of the
@@ -263,9 +334,9 @@ try {
   for (let i = 0; i < 150 && !(reloadReads.some((x) => x.startsWith("readiness")) && reloadReads.filter((x) => x.startsWith("matchup_coverage")).length >= 11); i++) await c.page.waitForTimeout(100);
   c.page.off("response", onAnswer);
   ok("saved: the dialog closes", await tid(c.page, "pick-side").count() === 0);
-  const want1 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => `Verify Pick ${num(i)}|${i === 1 ? 11 : i === 11 ? 1 : i}|false`);
+  const want1 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => `Verify Pick ${num(i)}|${i === 1 ? 11 : i === 11 ? 1 : i}|false${i === 5 ? "|C" : ""}${i === 7 ? "|K" : ""}`);
   const have1 = await side(M);
-  ok("the database holds the side in that order, with the twelfth and no number for him",
+  ok("the database holds the side in that order, its captain and keeper, the twelfth with no number",
     have1.length === 12 && have1[0] === "Verify Pick 11|1|false" && have1[10] === "Verify Pick 01|11|false" && have1[11] === "Verify Pick 12|null|true"
     && want1.every((w) => have1.includes(w)), have1.join(" ; "));
   await afterReads(c.page, 800);
@@ -290,13 +361,14 @@ try {
   ok("it opens", await dialog(d.page));
   ok("the title says Change the side, and the side that stands is shown", /^Change the side$/.test((await d.page.locator("#pick-side-title").innerText()).trim())
     && await d.page.locator('[data-testid="pick-side"] li[data-picked="xi"]').count() === 11 && (await tid(d.page, `pick-twelfth-${boy["12"]}`).getAttribute("aria-pressed")) === "true");
-  ok("...each boy at the number the database holds", (await tid(d.page, `pick-no-${boy["11"]}`).inputValue()) === "1" && (await tid(d.page, `pick-no-${boy["01"]}`).inputValue()) === "11" && (await tid(d.page, `pick-no-${boy["07"]}`).inputValue()) === "7");
+  ok("...each boy at the number the database holds", (await tid(d.page, `pick-${boy["11"]}`).getAttribute("data-no")) === "1" && (await tid(d.page, `pick-${boy["01"]}`).getAttribute("data-no")) === "11" && (await tid(d.page, `pick-${boy["07"]}`).getAttribute("data-no")) === "7");
+  ok("...with its captain and keeper", (await tid(d.page, "pick-captain").inputValue()) === boy["05"] && (await tid(d.page, "pick-keeper").inputValue()) === boy["07"]);
 
   group("3. A boy too old for the age group is refused in the trigger's words, beside him");
   const before = await side(M);
-  await tid(d.page, `pick-xi-${boy["03"]}`).click();                 // number 3 is freed
-  await tid(d.page, `pick-xi-${boy.old}`).click();                   // the twenty-year-old takes it
-  ok("he is in the draft at number 3", (await tid(d.page, `pick-no-${boy.old}`).inputValue()) === "3");
+  await tid(d.page, `pick-xi-${boy["03"]}`).click();                 // a place is freed
+  await tid(d.page, `pick-xi-${boy.old}`).click();                   // the twenty-year-old takes it, at the foot
+  ok("he is in the draft at number 11", (await tid(d.page, `pick-${boy.old}`).getAttribute("data-no")) === "11");
   d.posts.length = 0;
   await tid(d.page, "pick-side-save").click();
   await afterReads(d.page, 1200);
@@ -312,29 +384,33 @@ try {
   await tid(d.page, `pick-xi-${boy.old}`).click();
   ok("taking him out clears the words", await d.page.locator('[data-testid^="pick-note-"]').count() === 0 && await tid(d.page, "pick-side-said").count() === 0);
 
-  group("4. Duplicate batting numbers are refused before anything is sent");
-  await tid(d.page, `pick-no-${boy["04"]}`).selectOption("5");
-  ok("both boys on number 5 are named", /same batting number/.test(await inner(d.page, `pick-note-${boy["04"]}`)) && /same batting number/.test(await inner(d.page, `pick-note-${boy["05"]}`)));
+  group("4. The order is the list: Up and Down move a boy one place, and nothing is sent until Save");
   d.posts.length = 0;
-  await tid(d.page, "pick-side-save").click();
-  await afterReads(d.page, 800);
-  ok("the foot says it in the route's words", /Two boys have the same batting number\. Each number goes to one boy\. Nothing was saved\./.test(await inner(d.page, "pick-side-said")));
+  const was4 = await drawn(d.page);
+  await tid(d.page, `pick-up-${boy["05"]}`).click();
+  const up4 = await drawn(d.page);
+  ok("Up: Pick 05 takes the place above, the boy there takes his", up4.indexOf(`${boy["05"]}@3`) >= 0 && up4.indexOf(`${boy["04"]}@4`) >= 0, up4.join(" "));
+  await tid(d.page, `pick-down-${boy["05"]}`).click();
+  ok("Down puts him back", JSON.stringify(await drawn(d.page)) === JSON.stringify(was4));
+  ok("...he keeps the captaincy as he moves", await tid(d.page, `pick-is-captain-${boy["05"]}`).count() === 1);
+  ok("no two boys ever share a number", new Set((await drawn(d.page)).map((x) => x.split("@")[1])).size === (await drawn(d.page)).length);
   ok("no request reached the squad route", d.posts.length === 0, d.posts.join(" | "));
   ok("the database is unchanged", JSON.stringify(await side(M)) === JSON.stringify(before));
   const f2 = await floors(d.page, "pick-side");
-  ok(`with words beside the boys: nothing under 12px (${f2.small.length}), nothing under 44px (${f2.tiny.length})`, !f2.small.length && !f2.tiny.length, [...f2.small, ...f2.tiny].slice(0, 4).join(" · "));
+  ok(`with the order drawn: nothing under 12px (${f2.small.length}), nothing under 44px (${f2.tiny.length})`, !f2.small.length && !f2.tiny.length, [...f2.small, ...f2.tiny].slice(0, 4).join(" · "));
 
   group("5. A good change, saved from Match Details, is on the Coach tab");
-  await tid(d.page, `pick-no-${boy["04"]}`).selectOption("4");
-  await tid(d.page, `pick-xi-${boy["13"]}`).click();                  // takes the number 3 left free
-  ok("the new boy takes the free number", (await tid(d.page, `pick-no-${boy["13"]}`).inputValue()) === "3");
+  await tid(d.page, `pick-xi-${boy["13"]}`).click();                  // to the foot of the order
+  ok("the new boy goes to the foot of the order", (await tid(d.page, `pick-${boy["13"]}`).getAttribute("data-no")) === "11");
   d.posts.length = 0;
   await tid(d.page, "pick-side-save").click();
   await d.page.waitForFunction(() => !document.querySelector('[data-testid="pick-side"]'), null, { timeout: 8000 }).catch(() => {});
   ok("saved: it closes, and Match Details says so", await tid(d.page, "pick-side").count() === 0 && /The side was saved/.test(await inner(d.page, "pick-side-entry-saved")));
   ok("focus came back to the button that opened it", await d.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "pick-side-entry");
   const now = await side(M);
-  ok("the database: Pick 03 is out and Pick 13 is in at number 3", now.length === 12 && !now.some((s) => s.startsWith("Verify Pick 03|")) && now.includes("Verify Pick 13|3|false") && now.includes("Verify Pick 12|null|true"), now.join(" ; "));
+  ok("the database: Pick 03 is out and Pick 13 is in at number 11, the rest closed up", now.length === 12 && !now.some((s) => s.startsWith("Verify Pick 03|")) && now.includes("Verify Pick 13|11|false")
+    && now.includes("Verify Pick 01|10|false") && now.includes("Verify Pick 04|3|false") && now.includes("Verify Pick 12|null|true"), now.join(" ; "));
+  ok("...the captain and the keeper kept, at their new places", now.includes("Verify Pick 05|4|false|C") && now.includes("Verify Pick 07|6|false|K"), now.join(" ; "));
   ok("...the dropped boy is withdrawn, not deleted", (await q(`select count(*)::int n from match_squad where match_id = $1 and player_id = $2 and withdrawn`, [M, boy["03"]]))[0].n === 1);
   await d.page.keyboard.press("Escape").catch(() => {});
   await openMatch(d.page, M);
@@ -392,6 +468,7 @@ try {
   ok(`the Coach tab, with the new button: nothing under 12px (${fp0.small.length}), nothing under 44px (${fp0.tiny.length}), nothing wider (${fp0.wide})`, !fp0.small.length && !fp0.tiny.length && !fp0.wide, [...fp0.small, ...fp0.tiny].slice(0, 4).join(" · "));
   await tid(ph.page, "pick-side-open").click();
   ok("the dialog opens on a phone, and shows the side that stands", await dialog(ph.page) && await ph.page.locator('[data-testid="pick-side"] li[data-picked="xi"]').count() === 11);
+  ok("...with its captain and keeper", (await tid(ph.page, "pick-captain").inputValue()) === boy["05"] && (await tid(ph.page, "pick-keeper").inputValue()) === boy["07"]);
   const fp = await floors(ph.page, "pick-side");
   ok(`the dialog: nothing under 12px (${fp.small.length}), nothing tapped under 44px (${fp.tiny.length}), nothing wider than the screen (${fp.wide})`, !fp.small.length && !fp.tiny.length && !fp.wide, [...fp.small, ...fp.tiny].slice(0, 4).join(" · "));
   ok("Daylight draws it on a light page", /rgb\((2[0-9]{2}|1[89][0-9]), /.test(fp.bg), fp.bg);
@@ -543,6 +620,35 @@ try {
   await dialog(homeCoach.page);
   ok("the home coach is not told availability is missing", await tid(homeCoach.page, "pick-side-away-note").count() === 0);
   await homeCoach.ctx.close();
+
+  group("10. The toss, once the scorer has recorded it; and the coach's shots");
+  await q(`insert into match_toss (match_id, school_id, won_by, decision) values ($1, $2, 'home', 'bat')`, [M, HIL]);
+  for (const [w, h, theme] of [[1366, 900, "floodlit"], [1366, 900, "daylight"], [390, 844, "floodlit"], [390, 844, "daylight"]]) {
+    const v = await open({ width: w, height: h, theme });
+    await signIn(v.page, "u14coach@example.invalid");
+    await go(v.page, "matches");
+    await tid(v.page, `match-card-${M}`).click({ position: { x: 14, y: 14 } });
+    await afterReads(v.page, 800);
+    await tid(v.page, "pick-side-entry").click();
+    await dialog(v.page);
+    const toss = (await inner(v.page, "pick-toss")).trim();
+    ok(`${w} ${theme}: the toss is one line, in words`, /^.+ won the toss and chose to bat\.$/.test(toss), toss);
+    const fv = await floors(v.page, "pick-side");
+    ok(`${w} ${theme}: nothing under 12px (${fv.small.length}), nothing tapped under 44px (${fv.tiny.length}), nothing wider (${fv.wide})`, !fv.small.length && !fv.tiny.length && !fv.wide, [...fv.small, ...fv.tiny].slice(0, 4).join(" · "));
+    if (w > 1000) ok(`${w}: the order and the reserves stand side by side`, await v.page.evaluate(() => {
+      const a = document.querySelector('[data-testid="pick-order"]')?.getBoundingClientRect(), b = document.querySelector('[data-testid="pick-reserves"]')?.getBoundingClientRect();
+      return !!a && !!b && b.left >= a.right;
+    }));
+    if (SHOTS) {
+      await v.page.screenshot({ path: `${SHOTS}/pick-side-${w}-${theme}.png` });
+      if (w < 500) {
+        await tid(v.page, "pick-reserves").scrollIntoViewIfNeeded().catch(() => {});
+        await v.page.screenshot({ path: `${SHOTS}/pick-side-${w}-${theme}-reserves.png` });
+      }
+    }
+    ok(`${w} ${theme}: no page errors`, v.errors.length === 0, v.errors.join(" | "));
+    await v.ctx.close();
+  }
 
   ok("the API raised nothing unexpected",!apiErr.join("").match(/Unhandled|TypeError|ReferenceError/), apiErr.join("").slice(0, 300));
 } catch (e) {
