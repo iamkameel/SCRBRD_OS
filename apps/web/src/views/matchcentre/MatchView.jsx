@@ -18,6 +18,7 @@ import { ScorecardTab } from "./scorecard.jsx";
 import { HeaderScores, StatusLine } from "./scores.jsx";
 import { liveSuperOverLine, matchInningsOf, superOverCommentary } from "../../lib/superOver.js";
 import { Quiet } from "./bits.jsx";
+import { RetryBtn } from "../family/parts.jsx";
 import { ConfirmResultPanel, ConfirmScorecardPrompt, OnwardLinks, PreTossCard, RevisionBanner } from "./fulltime.jsx";
 import { OfficialLine, OfficialPanel, useOfficial } from "./official.jsx";
 import { SettleBooks } from "./settleBooks.jsx";
@@ -834,8 +835,12 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
       <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0}
         style={{ outline: "none" }}>
-        {log.loading ? <Quiet>Loading the match…</Quiet>
-          : log.error ? <Quiet>Couldn't load this match ({log.error}). This is not the same as there being nothing.</Quiet>
+        {log.loading ? <Quiet>Reading the match…</Quiet>
+          : log.error ? <Quiet testid="mc-load-error">Couldn't load this match. Check your signal, then try again.
+            <span style={{ display: "grid", gap: T.space.sm, marginTop: T.space.sm }}>
+              <RetryBtn onRetry={log.refresh} testid="mc-load-retry"/>
+              <details style={{ fontSize: "12px" }}><summary style={{ cursor: "pointer", minHeight: "44px", display: "flex", alignItems: "center" }}>Details</summary><span data-testid="mc-load-code">{log.error}</span></details>
+            </span></Quiet>
           // One boundary per tab's panel, keyed on the tab: a panel that
           // throws is a card in its own place, and the header, the tab bar
           // and the other five tabs stay.

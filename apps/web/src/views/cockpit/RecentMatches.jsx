@@ -112,7 +112,7 @@ function SideCard({ side, named, onNav }) {
                   <li key={match.id} data-testid={`recent-match-${match.id}`} data-result={l.result ?? ""} data-ours={l.ours ?? ""} data-theirs={l.theirs ?? ""}>
                     <MatchCard size="row" last={i === n - 1} match={match} ownEnd={gate.end} fold={fold} resultSaid={resultSaidOf(rows[i]?.route)}
                       statusTestid="recent-result"
-                      line={!l.resultRead ? "The result could not be read just now. That is not the same as there being none."
+                      line={!l.resultRead ? "Couldn't load the result just now. Nothing is missing; try again shortly."
                         : l.ours == null && l.theirs == null ? "No innings on the log." : null}
                       lineTestid={!l.resultRead ? "recent-unread" : "recent-totals"}
                       action={{ label: openWords(match, gate.end), aria: `Open the match against ${opp}`, testid: `recent-open-${match.id}`, onClick: () => open(match.id) }}>
@@ -191,7 +191,7 @@ function LastMatchRead({ side, role, onNav }) {
         <MatchCard size="card" match={match} ownEnd={gate.end} statusTestid="day-last-result"
           fold={rows[0]?.innings?.length ? { innings: rows[0].innings, result: null } : null}
           resultSaid={resultSaidOf(rows[0]?.route)}
-          line={w?.result == null ? "The result could not be read just now. That is not the same as there being none." : null} lineTestid="day-last-unread"
+          line={w?.result == null ? "Couldn't load the result just now. Nothing is missing; try again shortly." : null} lineTestid="day-last-unread"
           action={{ label: openWords(match, gate.end), aria: `Open the match against ${them}`, testid: "day-last-open", onClick: () => { requestResult(match.id); onNav("matches"); } }}>
           {w?.top && <p data-testid="day-last-top" style={quiet()}>{w.top}</p>}
           {w?.best && <p data-testid="day-last-best" style={quiet()}>{w.best}</p>}

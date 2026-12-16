@@ -3,6 +3,7 @@ import { refusedWords } from "@scrbrd/policy/words";
 import { D, T, inkOn } from "../design/tokens.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { api, signedIn } from "../lib/api.js";
+import { RetryBtn } from "./family/parts.jsx";
 
 /**
  * Colours, on the Management screen (docs/design/RECOGNITION_design.md A17,
@@ -99,7 +100,8 @@ export function ColoursPanel({ role, players }) {
         The side&apos;s coach nominates; the director of sport or the principal decides. Nobody is told about a nomination,
         so a boy never learns he was nominated and not chosen.
       </p>
-      {state.error && <p data-testid="colours-error" role="alert" style={{ ...note(), color: D.roseText }}>The nominations could not be read — the server did not answer. This is not the same as there being none.</p>}
+      {state.error && <p data-testid="colours-error" role="alert" style={{ ...note(), color: D.roseText }}>Couldn't load the nominations. Nothing is missing; check your signal and try again.</p>}
+      {state.error && <RetryBtn onRetry={reload} testid="colours-retry"/>}
       {canNominate && <Nominate sides={state.sides} players={players} onDone={reload}/>}
       {toDecide.length > 0 && (
         <section aria-labelledby="colours-decide-h" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>

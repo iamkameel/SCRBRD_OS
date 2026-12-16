@@ -132,7 +132,7 @@ const ScorerApp  = lazy(loadScorer);
 function Loading({ what }) {
   return (
     <div role="status" data-testid="view-loading" style={{padding:"24px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>
-      Loading {what}…
+      Reading {what}…
     </div>
   );
 }
@@ -917,7 +917,7 @@ export default function SCRBRD_OS() {
                 nav, the top bar and this <main> stay. Inside the Suspense so
                 a view whose chunk fails to load is caught too. ViewChange
                 says which view has loaded and moves focus here (above). */}
-            <Suspense fallback={<Loading what={shown}/>}>
+            <Suspense fallback={<Loading what={NAV_META[shown]?.label ?? "this page"}/>}>
               <ViewChange page={shown} title={NAV_META[shown]?.label ?? page}/>
               <ErrorBoundary key={page} name={NAV_META[page]?.label ?? "page"}>
                 {/* Today, Matches, Team, School and Platform (EXPERIENCE_PASS §1.3): the home's sections over the screen, each section the

@@ -136,7 +136,7 @@ export function NoneOr({ read, what, none, onRetry, testid }) {
 export function Unread({ what, onRetry = null }) {
   return (
     <>
-      <Line quiet>Couldn't load {what} just now. This is not the same as there being none.</Line>
+      <Line quiet>Couldn't load {what} just now. Nothing is missing; check your signal and try again.</Line>
       {onRetry && <RetryBtn onRetry={onRetry}/>}
     </>
   );

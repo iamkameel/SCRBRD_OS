@@ -240,7 +240,7 @@ export function BookBus({ role, matches, trips, vehicles, loading, readError, on
       {first && <p role="status" data-testid="transport-book-loading" style={dNote()}>Reading the fleet and the trips…</p>}
       {!first && readError && (
         <p role="alert" data-testid="transport-book-unread" style={dNote(true)}>
-          The fleet or the trips could not be read, so a trip cannot be booked now. This is not the same as there being none. Reload the page and try again.
+          Couldn't load the fleet or the trips, so a trip can't be booked now. Nothing is missing; reload the page and try again.
         </p>
       )}
 

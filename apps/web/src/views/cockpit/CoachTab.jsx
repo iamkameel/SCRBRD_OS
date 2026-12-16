@@ -76,7 +76,7 @@ const btn = () => ({ minHeight: "44px", padding: `0 ${T.space.lg}`, background: 
   border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 });
 
 /** A panel's line when its read did not answer: said, never a blank that reads as "nothing". */
-const Unread = ({ what }) => <p style={quiet()}>{what} could not be read just now. That is not the same as there being nothing.</p>;
+const Unread = ({ what }) => <p style={quiet()}>{what} couldn't be read just now. Nothing is missing; try again shortly.</p>;
 
 export function CoachTab({ match, role, innings, result, commentary, overs, phone, staff, terms, shownRuns, venueLine, eventCount, initialDrawer = false, weather = null,
   head = null, okAt = null, log = null, setTab = null, onNav = null, onNavProfile = null, onOpenDuties = null }) {

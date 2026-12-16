@@ -221,7 +221,7 @@ function AuditLog() {
             style={{...field,cursor:"pointer",color:D.textSecondary}}>Clear</button>
         )}
       </div>
-      {state.error&&<p data-testid="audit-error" style={{...note,color:D.roseText}}>The audit log could not be read — the server did not answer. This is not the same as there being nothing on it.</p>}
+      {state.error&&<p data-testid="audit-error" style={{...note,color:D.roseText}}>Couldn't load the audit log. Nothing is missing; check your signal and try again.</p>}
       {!state.error&&!state.loading&&state.rows.length===0&&(
         <p data-testid="audit-none" style={note}>Nothing on the audit log{kind||from||to?" for this filter":""}.</p>
       )}
@@ -268,7 +268,7 @@ function GroundDuties({ role }) {
   const filed = new Set(reports.rows.map((r)=>r.matchId));
   const note = {margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted};
   if (fixtures.loading) return <p style={note}>Loading…</p>;
-  if (fixtures.error) return <p style={{...note,color:D.roseText}}>The fixtures could not be read — the server did not answer. This is not the same as there being none.</p>;
+  if (fixtures.error) return <p style={{...note,color:D.roseText}}>Couldn't load the fixtures. Nothing is missing; check your signal and try again.</p>;
   if (!duties.length) return <p data-testid="ground-duties-none" style={note}>No fixtures are coming up at your grounds.</p>;
   return (
     <div data-testid="ground-duties" style={{display:"flex",flexDirection:"column",gap:"10px"}}>
