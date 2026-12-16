@@ -1,6 +1,6 @@
 # A parent who hasn't answered: the design
 
-**Status:** draft for Kameel, 16 Dec 2026. Nothing here is built.
+**Status:** decided by Kameel, 16 Dec 2026 (see Decisions below). Nothing here is built.
 **The case (Kameel, 11 Dec):** a parent has not answered availability and missed the notices. The boy agreed with the coach that he is playing. He arranged transport, the school bus or a team-mate's family's car, and told his parent by word of mouth. The parent has confirmed nothing in SCRBRD. What happens?
 **Read against:** `origin/main` at db/192, including db/191.
 
@@ -75,3 +75,26 @@
 8. **"Call the parent": whose numbers?** *Recommend:* the boy's active emergency contacts, through `player.emergency.read`, which the coach and team manager already hold. Each opening logged. No new reader.
 9. **The bus: a passenger list, or a parent's yes per trip?** *Recommend:* **Not here.** The school runs the bus and the DSO clears it (K6); the school's own forms stand. Raise it if a school asks.
 10. **Is a parent who never answers a safeguarding signal?** *Recommend:* **No automatic signal.** The route to the DSO stays a person's act (`safeguarding_concern_raise()`, SAFEGUARDING_DSO §3); a worried team manager raises a concern.
+
+---
+
+## Decisions (Kameel, 16 Dec 2026)
+
+Recorded as decided. Where Kameel differed from the recommendation, it says so.
+
+1. **Which options do we build?** Decided: build (c) now ("Call the parent" in the queue, no migration), then (b) reminders next. On (a), see Q2. *The recommendation's "(a) never" is superseded by Q2.*
+2. **May a staff member ever record a parent's consent to a lift for her?** Decided: **YES.** *This differs from the recommendation, which was No.* A staff member may record a parent's phone "yes" for a lift, within Q3's limits. Kameel confirmed it in chat: "Allowed with limits".
+3. **If (a), its limits?** Decided, as recommended: team manager only; a number already on record, never one the boy gives; one lift; never a car where he is the only other boy (§4.2 item 3); the driver still accepts; the guardian told at once and able to withdraw; the DSO sees every record; refused on match day so the undo has time to work.
+4. **Reminders: when, and to whom?** Decided, as recommended: 72 and 24 hours before the start, to parents with a live, verified link and agreed terms; never to the boy.
+5. **The one-tap answer: lock screen or app?** Decided, as recommended: in the app; the push stays a pointer.
+6. **Is the parent told when the boy or the coach answers for her child?** Decided, as recommended: yes, one medium notice per guardian: who answered, what, and "Change it".
+7. **Does their answer still clear her to-do?** Decided, as recommended: yes, their answer still clears her to-do.
+8. **"Call the parent": whose numbers?** Decided, as recommended: the boy's active emergency contacts via `player.emergency.read`, each opening logged, no new reader.
+9. **The bus: a passenger list, or a parent's yes per trip?** Decided, as recommended: not here; the school's own bus forms stand.
+10. **Is a parent who never answers a safeguarding signal?** Decided, as recommended: no automatic signal; a person raises a concern with the DSO.
+
+## Build order
+
+1. **(c) first** (Opus): "Call the parent" in the queue. No migration.
+2. **(b) together with Q6's notice** (Opus): the 72 and 24 hour reminders and the one medium notice per guardian. One migration.
+3. **(a) with the Q3 limits** (Opus): a staff member records a parent's phone "yes" for one lift. A migration. A Fable red-team before it is pasted, because a staff member asserting a parent's consent touches a child's safety.
