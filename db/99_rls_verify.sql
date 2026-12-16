@@ -25295,6 +25295,11 @@ CREATE OR REPLACE FUNCTION _v195_hand_to(p_match uuid, p_to uuid, p_device text)
    WHERE match_id = p_match
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- A fixture's status set as the owner would (the over case undoes it).
+CREATE OR REPLACE FUNCTION _v195_status(p_match uuid, p_status text) RETURNS void AS $$
+  UPDATE match SET status = p_status WHERE id = p_match
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- A person's assignment ended (an ended one is never reactivated).
 CREATE OR REPLACE FUNCTION _v195_end_role(p_person uuid) RETURNS void AS $$
   UPDATE role_assignment SET active = false WHERE person_id = p_person AND active
@@ -31323,10 +31328,24 @@ BEGIN
     -- credential never reads the elevens through it (§158 (pad) holds the
     -- check book shut to one besides). Ids, names and batting hands of one
     -- fixture's two elevens, today or live, every read logged.
-    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,'
-                             || 'match_playing_conditions,match_result_readable,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
-                             || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_claim,'
-                             || 'scoring_claim_handover,scoring_lease_check,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
+    -- scoring_away_pen_mine (db/195, SCORER_MISSING D1): scoring.start at the
+    -- away school over the fixture, asked only of the away pen's own row;
+    -- app_can() refuses scoring.start to a credential (db/50's guard), and the
+    -- away pen is issued none, so under pad scope it is false (§172).
+    -- scoring_pen_can (db/195): app_can() at the host, exactly as the session
+    -- functions asked it before, or scoring_away_pen_mine() above for
+    -- scoring.start and scoring.edit only: under pad scope it answers as
+    -- app_can() does, never more.
+    -- match_scorers (db/195, D2): refused outright under pad scope before it
+    -- asks (`OR app_pad_scoped()`); the derived line, the books and two
+    -- booleans about the caller's own away pen, no boy, no row, no write.
+    -- match_no_live_score (db/195, D5): fixture.read at either end, a family's
+    -- own ends, or the public page served; one boolean (no ball, no pen, an
+    -- hour past the start), the same for every reader, nothing about anyone.
+    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
+                             || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
+                             || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
+                             || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,trip_fixture_driver_only',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
 
     -- ── Issued to the phone that holds the token, and only then ──
@@ -62341,6 +62360,8 @@ $m130$;
   --              back": probe A, he hands M6's pen back to a home scorer whose
   --              lease then lapses: no claim, take-over, lease, ball, toss,
   --              session read, nor the line's "yours"
+  --   (over)     M1 finished, called off or postponed: he is not the away pen,
+  --              and reads no session of it (each status undone after)
   --   (ended)    his scorer appointment ended: the pen's doors close to him
   --   (line)     the "Scorers" line, derived: away only, then both (two
   --              books); home only; home on record · away not yet; nobody;
@@ -62572,6 +62593,22 @@ $m130$;
     PERFORM _as(HC);
     SELECT * INTO r FROM match_scorers(M6);
     PERFORM _assert(r.line = 'home_only', format('§172 (handback): M6, handed back, reads %s', r));
+
+    -- (over) Once M1 is finished, called off or postponed he is nobody's pen: no session read, no elevens.
+    -- Each status is set and undone in its own block; the pen is his again after.
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
+    FOREACH t IN ARRAY ARRAY['complete', 'abandoned', 'postponed'] LOOP
+      BEGIN
+        PERFORM _v195_status(M1, t);
+        ok := scoring_away_pen_mine(M1) OR scoring_pen_can('scoring.edit', M1);
+        SELECT count(*) INTO n FROM scoring_session WHERE match_id = M1;
+        RAISE EXCEPTION 'v195 over: undo' USING ERRCODE = 'P0195';
+      EXCEPTION WHEN SQLSTATE 'P0195' THEN NULL;
+      END;
+      PERFORM _assert(NOT ok, format('§172 (over): M1 %s, he is still the away pen', t));
+      PERFORM _assert(n = 0, format('§172 (over): M1 %s, he reads its session (%s)', t, n));
+    END LOOP;
+    PERFORM _assert(scoring_away_pen_mine(M1), '§172 (over): M1 live again, the pen is not his');
 
     -- (ended) His appointment ends mid-match: the away pen's doors close to him.
     PERFORM _v195_end_role(AW);

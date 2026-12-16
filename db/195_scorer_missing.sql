@@ -219,10 +219,14 @@ END $table$;
 -- none (pad_resume_issue() is not widened), because what a credential reads
 -- is the host's alone and his pad would fold nothing; his pad scores signed
 -- in, and a lapsed sign-in asks him to sign in again. Once he hands the pen
--- back (it passes to anyone else, handed_back_at), he is not, for good.
+-- back (it passes to anyone else, handed_back_at), he is not, for good. Only
+-- while the fixture is scheduled or live: once it is finished, called off or
+-- postponed he is nobody's pen, so neither the elevens (scoring_sides) nor
+-- the session's read stay open to him after the match.
 CREATE OR REPLACE FUNCTION scoring_away_pen_mine(p_match uuid) RETURNS boolean AS $$
   SELECT coalesce((
     SELECT app_user_id() IS NOT NULL
+           AND m.status IN ('scheduled', 'live')
            AND feature_enabled('check_book', m.school_id, NULL)
            AND coalesce(app_can('scoring.start', m.away_school_id, m.away_team_code, NULL, m.id), false)
       FROM match_away_pen a JOIN match m ON m.id = a.match_id AND m.away_school_id = a.away_school_id
