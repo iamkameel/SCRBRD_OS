@@ -57,6 +57,9 @@ const button = (primary) => ({
  */
 export function PadOpening({ cfg, failed = false, onRetry = null, onExit = null, backTo = null }) {
   const w = openingWords(cfg, failed);
+  // The way out in words, its accessible name starting with them (as ExitKey does).
+  const outWords = backTo ? `Back to ${backTo}` : "Back";
+  const outName = `${outWords}: leave the scorer`;
   return (
     <div data-testid="pad-opening" data-state={failed ? "failed" : "opening"}
       style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
@@ -71,7 +74,7 @@ export function PadOpening({ cfg, failed = false, onRetry = null, onExit = null,
             {onRetry && <button type="button" className="pressBtn os-state" data-testid="pad-opening-retry" onClick={onRetry}
               style={button(true)}>Try again</button>}
             {onExit && <button type="button" className="pressBtn os-state" data-testid="pad-opening-exit" onClick={onExit}
-              aria-label={`${backTo || "Back"}: leave the scorer`} style={button(false)}>{backTo ? `Back to ${backTo}` : "Back"}</button>}
+              aria-label={outName} style={button(false)}>{outWords}</button>}
           </div>
         )}
       </div>

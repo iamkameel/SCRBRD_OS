@@ -240,7 +240,7 @@ group("B2. When it could not open");
   ok("it says so in plain words", /Hilton 1XI v Kearsney 1XI did not open\./.test(html) && /The pad could not read this match\. Try again, or go back\./.test(html), html);
   ok("...in the same polite live region", /role="status"[^>]*data-testid="pad-opening-words"[\s\S]*did not open/.test(html));
   ok("Try again and Back, each 44px", /data-testid="pad-opening-retry"[^>]*style="[^"]*min-height:44px[^"]*"[^>]*>Try again</.test(html)
-     && /data-testid="pad-opening-exit"[^>]*aria-label="Today: leave the scorer"[^>]*style="[^"]*min-height:44px[^"]*"[^>]*>Back to Today</.test(html), html);
+     && /data-testid="pad-opening-exit"[^>]*aria-label="Back to Today: leave the scorer"[^>]*style="[^"]*min-height:44px[^"]*"[^>]*>Back to Today</.test(html), html);
   const d = drive(PadOpening, { cfg, failed: true, onRetry: () => { tried++; }, onExit: () => { left++; } });
   d.tap("pad-opening-retry"); d.tap("pad-opening-exit");
   ok("each does what it says", tried === 1 && left === 1);
