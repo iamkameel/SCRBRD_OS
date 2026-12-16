@@ -74,16 +74,21 @@ export const relationWords = (r) => (r && Object.hasOwn(RELATION_WORDS, r) ? REL
 
 /**
  * A number as international digits (for wa.me and tel:), South Africa's +27 where it is written locally: "082 000
- * 0005" is 27820000005, "+27 82 000 0005" is 27820000005, "0027 82…" is 2782…. Null when there are no digits.
+ * 0005" is 27820000005, "+27 82 000 0005" is 27820000005, "0027 82…" is 2782…, nine bare digits "820000005" are
+ * 27820000005, and the trunk 0 typed after the country code ("+27 082 000 0005") is dropped. Null when there are no
+ * digits.
  * @param {string | null | undefined} phone
  */
 export function internationalDigits(phone) {
   const raw = String(phone ?? "").trim();
-  const digits = raw.replace(/[^0-9]/g, "");
+  let digits = raw.replace(/[^0-9]/g, "");
   if (!digits) return null;
-  if (raw.startsWith("+")) return digits;
-  if (digits.startsWith("00")) return digits.slice(2);
-  if (digits.startsWith("0")) return `27${digits.slice(1)}`;
+  if (!raw.startsWith("+")) {
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    else if (digits.startsWith("0")) digits = `27${digits.slice(1)}`;
+    else if (digits.length === 9) digits = `27${digits}`;
+  }
+  if (digits.startsWith("270")) digits = `27${digits.slice(3)}`;
   return digits;
 }
 
@@ -125,14 +130,16 @@ export const AFTER_WORDS = "Ask them to answer in SCRBRD so the team sheet is ri
 /**
  * The message an SMS or WhatsApp opens with, editable before it is sent, written as the coach to the boy's own
  * parent (Kameel, 16 Dec): "Hi, it's Sipho (U15A, Hilton). Is Thabo available for v Kearsney College, Sat 19 Dec?
- * Please answer in SCRBRD so the team sheet is right." The boy's FIRST name only: never a surname, never health,
- * never anything else. A piece the server did not give is left out, never guessed.
+ * Please answer in SCRBRD so the team sheet is right." The names are the server's, used as given and never split
+ * here: the name he goes by, else his first name, else (where that is only an initial) the name on record
+ * (contacts-api.mjs callName). Never a surname column, never health, never anything else. A piece the server did not
+ * give is left out, never guessed.
  * @param {{sender?: string | null, team?: string | null, school?: string | null, boyFirst?: string | null, fixture: Parameters<typeof contactFixtureWords>[0]}} o
  */
 export function contactMessage({ sender, team, school, boyFirst, fixture }) {
   const where = [team, schoolShort(school)].filter(Boolean).join(", ");
   const hi = sender ? `Hi, it's ${sender}${where ? ` (${where})` : ""}.` : `Hi${where ? `, from ${where}` : ""}.`;
-  const first = String(boyFirst ?? "").trim().split(/\s+/)[0] || "your son";
+  const first = String(boyFirst ?? "").trim() || "your son";
   return `${hi} Is ${first} available for ${contactFixtureWords(fixture)}? Please answer in SCRBRD so the team sheet is right.`;
 }
 

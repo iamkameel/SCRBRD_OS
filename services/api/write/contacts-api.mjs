@@ -15,7 +15,7 @@
  * and the session; the request supplies neither.
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
-import { SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
+import { roleGrants } from "@scrbrd/policy/roles";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -109,7 +109,8 @@ export function contactRoutes({ pool, secret }) {
 //                says which Saturday
 //   resource     contact_parent              the sheet opened
 //                contact_parent.<channel>    a Call, SMS, WhatsApp or copy tap
-//   fields       the numbers that came back (phone, phone_alt) and the why:
+//   fields       the columns that came back (name, relationship, phone, and
+//                phone_alt where one is stored) and the why:
 //                availability_unanswered
 //   occurred_at  when
 // A column name and a fixed word, never free text and never a number itself,
@@ -137,8 +138,14 @@ const NIL = "00000000-0000-0000-0000-000000000000";
  */
 async function boyAndFixture(client, playerId, matchId) {
   const { rows: [r] } = await client.query(
-    `select p.id as player_id, p.full_name, p.school_id, p.team_code,
+    `select p.id as player_id, p.full_name, p.known_as, p.school_id, p.team_code,
             app_can('player.emergency.read', p.school_id, p.team_code, p.id, $3::uuid) as may,
+            -- Not the owner's key, a platform-wide reader, a support session or a
+            -- pad: db/70 lift_cuts_ok()'s own test, written out because that
+            -- function is not the application role's to call (the taken-off
+            -- list, db/190, refuses the same readers).
+            (app_user_id() is not null and app_support_access_id(p.school_id) is null
+             and not app_is_platform_wide() and not coalesce(app_pad_scoped(), false)) as cuts_ok,
             m.id as match_id, m.starts_at,
             (m.school_id = p.school_id and m.team_code is not distinct from p.team_code)
               or (m.away_school_id = p.school_id and m.away_team_code is not distinct from p.team_code) as side_ok,
@@ -151,41 +158,64 @@ async function boyAndFixture(client, playerId, matchId) {
       where p.id = $1::uuid`,
     [playerId, matchId, NIL]);
   if (!r) return null;
-  // ON HIS SIDE, NOT AS HIS FAMILY. app_can() above answers the read's own
-  // question, and a guardian holds player.emergency.read for her own child, so
-  // it is true for her too. This door is the side's staff's (PARENT_UNANSWERED
-  // Q8): the caller must also hold the capability through an assignment that is
-  // not a family's (guardian, selfaccess, enquiry) and that reaches the boy's
-  // school and team, live today. It only narrows: app_can() must still say yes.
+  // HIS SIDE'S STAFF, EXACTLY AS THE SCREEN OFFERS IT (lib/contactParent.js
+  // mayContactParents). app_can() above answers the read's own question, and a
+  // guardian holds player.emergency.read for her own child, and the director,
+  // the office, the physio and the owner's key hold it school- or
+  // platform-wide: all true there. This door is the side's (PARENT_UNANSWERED
+  // Q8): the caller must also hold a coach, assistant coach or team manager
+  // assignment at the boy's school, for his team (never a null team), naming
+  // no fixture and no person, live today on the SA clock, and not suspended
+  // (assignment_suspended(), db/34, as app_can() asks). It only narrows:
+  // app_can() must still say yes.
   const { rows: mine } = await client.query(
-    `select a.role, a.school_id, a.team_code, a.fixture_id
+    `select a.role, a.school_id, a.team_code, a.fixture_id,
+            (select count(*) from assignment_subject g where g.assignment_id = a.id)::int as subjects
        from role_assignment a
       where a.person_id = app_user_id() and a.active
-        and (a.valid_from  is null or a.valid_from  <= current_date)
-        and (a.valid_until is null or a.valid_until >  current_date)
-        and (a.expires_at  is null or a.expires_at  >  now())`);
-  r.staff = sideStaff(mine, { school: r.school_id, team: r.team_code, match: matchId });
+        and (a.valid_from  is null or a.valid_from  <= sa_today())
+        and (a.valid_until is null or a.valid_until >  sa_today())
+        and (a.expires_at  is null or a.expires_at  >  now())
+        and not assignment_suspended(a.id)`);
+  r.staff = r.cuts_ok === true && sideStaff(mine, { school: r.school_id, team: r.team_code });
   return r;
 }
 
+/** The roles that run one side, and the only ones this door is for. */
+export const SIDE_STAFF_ROLES = Object.freeze(["coach", "assistantcoach", "teammanager"]);
+
 /**
- * Does one of these assignments hold player.emergency.read as staff (not as
- * family) at this boy's school and team? Pure.
- * @param {any[]} assignments  {role, school_id, team_code, fixture_id}
- * @param {{school: string, team: string | null, match: string}} at
+ * Is one of these live, unsuspended assignments a side-staff role at this
+ * boy's school, for his team, naming no fixture and no person? Pure: the
+ * screen's test (mayContactParents), on the server's rows.
+ * @param {any[]} assignments  {role, school_id, team_code, fixture_id, subjects}
+ * @param {{school: string, team: string | null}} at
  */
 export function sideStaff(assignments, at) {
-  return (assignments ?? []).some((a) => !!a && !SUBJECT_SCOPED_ROLES.includes(a.role) && roleGrants(a.role, "player.emergency.read")
-    && (a.school_id == null || a.school_id === at.school)
-    && (a.team_code == null || a.team_code === at.team)
-    && (a.fixture_id == null || a.fixture_id === at.match));
+  if (!at?.school || !at.team) return false;
+  return (assignments ?? []).some((a) => !!a && SIDE_STAFF_ROLES.includes(a.role) && roleGrants(a.role, "player.emergency.read")
+    && a.school_id === at.school && a.team_code != null && a.team_code === at.team
+    && a.fixture_id == null && (Number(a.subjects) || 0) === 0);
 }
 
-/** The first word of a name, or null. @param {unknown} name */
-export const firstWord = (name) => {
-  const w = String(name ?? "").trim().split(/\s+/)[0];
-  return w ? w : null;
-};
+/** One letter, with or without its full stop: "R", "R.". */
+const INITIAL = /^\p{L}\.?$/u;
+
+/**
+ * The name a message calls someone by: the name he goes by where one is
+ * stored; else the first word of the stored name, unless that word is only an
+ * initial ("R Pillay"), when the whole stored name is used. Never a surname
+ * column. Null when there is no name at all.
+ * @param {unknown} knownAs @param {unknown} fullName
+ */
+export function callName(knownAs, fullName) {
+  const known = String(knownAs ?? "").trim();
+  if (known) return known;
+  const full = String(fullName ?? "").trim().replace(/\s+/g, " ");
+  if (!full) return null;
+  const first = full.split(" ")[0];
+  return INITIAL.test(first) ? full : first;
+}
 
 /**
  * Refuse unless this caller may read this boy's numbers for this fixture.
@@ -218,13 +248,14 @@ export async function contactParentOpen(client, playerId, matchId) {
       where c.player_id = $1::uuid and c.active
       order by c.priority`, [playerId]);
   const { rows: [me] } = await client.query(`select name from app_user where id = app_user_id()`);
-  const disclosed = ["phone", "phone_alt"].filter((f) => contacts.some((c) => c[f] != null));
+  // What came back, by column: a contact's name and relationship, and each number that is stored.
+  const disclosed = ["name", "relationship", "phone", "phone_alt"].filter((f) => contacts.some((c) => c[f] != null && c[f] !== ""));
   await client.query(`select log_restricted_read($1, $2::uuid[], $3::text[], $4::uuid)`,
     ["contact_parent", [playerId, matchId], [...disclosed, CONTACT_WHY], r.school_id]);
   return {
-    boy: { id: r.player_id, name: r.full_name, firstName: firstWord(r.full_name) },
+    boy: { id: r.player_id, name: r.full_name, firstName: callName(r.known_as, r.full_name) },
     fixture: { id: r.match_id, startsAt: r.starts_at, opponent: r.opponent ?? null, team: r.team_code ?? null, school: r.school_name ?? null },
-    sender: { firstName: firstWord(me?.name) },
+    sender: { firstName: callName(null, me?.name) },
     contacts: contacts.map((c) => ({ priority: c.priority, name: c.name, relationship: c.relationship,
                                      phone: c.phone, phoneAlt: c.phone_alt ?? null })),
   };

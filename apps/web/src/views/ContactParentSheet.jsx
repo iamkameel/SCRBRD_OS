@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api, ApiError } from "../lib/api.js";
 import { AFTER_WORDS, REFUSAL_WORDS, contactMessage, relationWords, sheetLead, smsHref, telHref, whatsappHref } from "../lib/contactParent.js";
@@ -73,7 +73,10 @@ function BoyContacts({ matchId, boy, onBack }) {
     return () => { live = false; };
   }, [path]);
   /** Logs one tap, best effort: the call goes ahead whatever the log answers. @param {string} channel @param {string} which */
-  const logTap = (channel, which) => { api(path, { method: "POST", body: { channel, which } }).catch(() => {}); };
+  const logTap = (channel, which) => { api(path, { method: "POST", body: { channel, which }, keepalive: true }).catch(() => {}); };
+  // Focus follows the choice: once his contacts are drawn, the lead line is where a keyboard or screen reader is.
+  const leadRef = useRef(/** @type {HTMLParagraphElement | null} */ (null));
+  useEffect(() => { if (read.state === "ok") leadRef.current?.focus(); }, [read.state]);
 
   const back = onBack && (
     <button type="button" className="os-state" data-testid="contact-parent-back" onClick={onBack} style={{ ...pillStyle(), justifySelf: "start" }}>
@@ -90,7 +93,7 @@ function BoyContacts({ matchId, boy, onBack }) {
   return (
     <>
       {back}
-      <p data-testid="contact-parent-lead" style={{ ...lineStyle(), color: T.content.primary, fontWeight: 600, overflowWrap: "anywhere" }}>{sheetLead(name, d?.fixture ?? {})}</p>
+      <p ref={leadRef} tabIndex={-1} data-testid="contact-parent-lead" style={{ outline: "none", ...lineStyle(), color: T.content.primary, fontWeight: 600, overflowWrap: "anywhere" }}>{sheetLead(name, d?.fixture ?? {})}</p>
       {contacts.length === 0
         ? <p data-testid="contact-parent-none" style={lineStyle()}>No number is on record for {name}. The office keeps his emergency contacts.</p>
         : (
@@ -133,7 +136,8 @@ function NumberLine({ phone, which, message, onTap }) {
         {tel && <a href={tel} data-testid="contact-parent-call" onClick={() => onTap("call", which)} style={pill}>Call</a>}
         {sms && <a href={sms} data-testid="contact-parent-sms" onClick={() => onTap("sms", which)} style={pill}>SMS</a>}
         {wa && <a href={wa} target="_blank" rel="noopener noreferrer" data-testid="contact-parent-whatsapp" onClick={() => onTap("whatsapp", which)} style={pill}>WhatsApp</a>}
-        <button type="button" className="os-state" data-testid="contact-parent-copy" onClick={copy} style={pill}>{copied ? "Copied" : "Copy number"}</button>
+        <button type="button" className="os-state" data-testid="contact-parent-copy" onClick={copy} style={pill}>Copy number</button>
+        {copied && <span role="status" data-testid="contact-parent-copied" style={{ ...T.role.body, color: T.content.secondary, alignSelf: "center" }}>Copied</span>}
       </div>
     </div>
   );

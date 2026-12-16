@@ -609,8 +609,11 @@ const training = trainingRoutes({ pool, secret: SECRET });
 const publication = publicationRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const sheet = sheetRoutes({ pool, secret: SECRET });
 const groundNames = groundNamesRoutes({ pool, secret: SECRET, initials: PUBLIC_INITIALS });
-/** Pattern routes answered with Cache-Control: no-store. */
-const NO_STORE_ROUTES = new Set([groundNames.read]);
+/**
+ * Pattern routes answered with Cache-Control: no-store. "Contact the parent"
+ * answers a boy's emergency numbers: no browser or proxy keeps them.
+ */
+const NO_STORE_ROUTES = new Set([groundNames.read, contactParent.open]);
 const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 // The platform's two public switches (db/179): the pages, and one school's hold.
 const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,

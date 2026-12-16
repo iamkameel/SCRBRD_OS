@@ -551,6 +551,7 @@ try {
         await s.page.locator(`[data-testid="contact-parent-boy"][data-player="${PILLAY}"]`).click();
         await s.page.waitForSelector('[data-testid="contact-parent-lead"]', { timeout: 10000 }).catch(() => {});
         const lead = await inner(s.page, "contact-parent-lead");
+        ok("...focus moves to the lead line once his contacts are drawn", await s.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "contact-parent-lead");
         ok(`the sheet's words: '{Name} hasn't answered for v QA Kearsney XI, {day}. Contact a parent:' ('${lead}')`, /^.+ hasn't answered for v QA Kearsney XI, \w{3} \d{1,2} \w{3}\. Contact a parent:$/.test(lead), lead);
         const numbers = await tid(s.page, "contact-parent-number").allInnerTexts();
         ok("his live numbers, as text", numbers.includes("+27 82 000 0005") && numbers.includes("+27 31 000 0055"), numbers);
@@ -578,6 +579,14 @@ try {
         ok("the server refuses a parent (her own boy too) and a pupil: 403, whatever the screen draws",
            (await call(`/api/matches/${A}/contact-parent/${BEKKER}`, { token: mumTok })).status === 403
            && (await call(`/api/matches/${A}/contact-parent/${PILLAY}`, { token: pupilTok })).status === 403);
+        const dirTok = await login("sarah@example.invalid");
+        ok("...and the director of sport, who holds the numbers school-wide: 403 here, the door is the side's",
+           (await call(`/api/matches/${A}/contact-parent/${PILLAY}`, { token: dirTok })).status === 403);
+        const raw = await fetch(`${API}/api/matches/${A}/contact-parent/${PILLAY}`, { headers: { authorization: `Bearer ${coachTok}` } });
+        ok("the numbers are answered with Cache-Control: no-store", raw.status === 200 && raw.headers.get("cache-control") === "no-store", `${raw.status} ${raw.headers.get("cache-control")}`);
+        const fieldsNow = (await q(`select fields from access_log where person_id = $1 and resource = 'contact_parent' order by occurred_at desc limit 1`, [coachId]))[0]?.fields ?? [];
+        ok("...and that opening is logged too, naming the columns that came back: name, relationship, phone; no phone_alt where none is stored",
+           ["name", "relationship", "phone", "availability_unanswered"].every((f) => fieldsNow.includes(f)) && !fieldsNow.includes("phone_alt"), JSON.stringify(fieldsNow));
         ok("...and a fixture his side does not play: 404", (await call(`/api/matches/${B}/contact-parent/${PILLAY}`, { token: coachTok })).status === 404);
         ok("...and a boy who has answered: 409", (await call(`/api/matches/${A}/contact-parent/${xi[1]}`, { token: coachTok })).status === 409);
       }
