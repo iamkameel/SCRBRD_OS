@@ -825,8 +825,10 @@ try {
       }
       await sq.ctx.close();
     }
-    // An away week (Kameel, 9 Dec: "Hide the chips"): the side's next fixture is at Westville, whose
-    // readiness answers for the host's team, so Squad draws no chip at all and one quiet line instead.
+    // An away week: the side's next fixture is at Westville. Its readiness answered for the host's team alone, so
+    // Squad drew no chip and one quiet line (Kameel, 9 Dec: "Hide the chips", no chip before his status is known).
+    // It answers for each side's own boys now (the match-day walk, 16 Dec 2026), so an away week draws the chips
+    // as a home week does, a restricted boy by his status line, and never before the readiness has answered.
     {
       const AWAYDAY = (await q(`insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
                                 select $1, '1XI', $2, '1XI', 'Hilton College 1XI', starts_at - interval '30 minutes', 'cricket', 'T20', 20, 'scheduled'
@@ -838,14 +840,20 @@ try {
         aw.asked.length = 0;                       // the Home's own reads are not Squad's
         await go(aw.page, "squad");
         await tid(aw.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
-        await tid(aw.page, "squad-load-elsewhere").waitFor({ timeout: 8000 }).catch(() => {});
+        await aw.page.waitForFunction(() => document.querySelector('[data-testid^="squad-load-"][data-word]'), null, { timeout: 8000 }).catch(() => {});
         await afterReads(aw.page, 800);
-        ok("AWAY WEEK: Squad draws no load chip and no status line", await aw.page.$$eval('[data-testid^="squad-load-"][data-word], [data-testid^="squad-load-status-"]', (e) => e.length) === 0);
-        ok("...one quiet line in their place: \"The week's load is on the Coach tab.\"", (await inner(aw.page, "squad-load-elsewhere")).trim() === "The week's load is on the Coach tab.", await inner(aw.page, "squad-load-elsewhere"));
+        const gotAway = await aw.page.$$eval('[data-testid^="squad-load-"][data-word]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("squad-load-", ""), text: e.innerText.trim() })));
+        ok(`AWAY WEEK: Squad draws the same chips as a home week, on ${s19.team.length} cards`, s19.team.length >= 1 && gotAway.length === s19.team.length
+           && s19.team.every((x) => gotAway.find((y) => y.id === x.id)?.text === x.text), JSON.stringify({ want: s19.team, got: gotAway }));
+        ok("...and no quiet line in their place", await tid(aw.page, "squad-load-elsewhere").count() === 0);
+        const stAway = await aw.page.$$eval('[data-testid^="squad-load-status-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("squad-load-status-", ""), text: e.innerText.trim() })));
         const bekkerCard = await inner(aw.page, `squad-row-${BEKKER}`);
-        ok("...T Bekker, restricted, is never shown with a load word", bekkerCard !== "" && !/no load|rested|too little to say|light|steady|rising|spike/i.test(bekkerCard), bekkerCard);
-        ok("...and no decided sentence (there is no list of chips)", !(await text(aw.page)).includes(LOAD_SENTENCE));
-        ok("...and Squad asked for neither the week's load nor a readiness (review, 9 Dec)", !aw.asked.some((r) => /^(workload|readiness)\b/.test(r)), aw.asked.filter((r) => /^(workload|readiness)\b/.test(r)).join());
+        ok(`...T Bekker, restricted, reads "${stAway.find((x) => x.id === BEKKER)?.text}" and is never shown with a load word`,
+           stAway.find((x) => x.id === BEKKER)?.text === `Restricted · back ${s19.back[BEKKER]}` && !gotAway.some((y) => y.id === BEKKER)
+           && bekkerCard !== "" && !/no load|rested|too little to say|light|steady|rising|spike/i.test(bekkerCard), bekkerCard);
+        ok("...and the decided sentence once under the cards", await tid(aw.page, "squad-load-sentence").count() === 1);
+        ok("...Squad read the away fixture's readiness, and the side's week", aw.asked.includes(`readiness?matchId=${AWAYDAY}`)
+           && aw.asked.some((r) => /^workload\b/.test(r) && /teamCode=1XI/.test(r)), aw.asked.filter((r) => /^(workload|readiness)\b/.test(r)).join());
         if (SHOTS) { await tid(aw.page, "squad-load-elsewhere").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
         await aw.ctx.close();
       } finally {
