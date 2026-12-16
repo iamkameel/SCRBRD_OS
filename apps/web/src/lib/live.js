@@ -54,7 +54,7 @@ function asMatch(r) {
     // Whether the fixture has a ground at all, which a reader who may not read
     // the ground's row (no facility.read: a scorer) cannot tell from `venue`.
     hasGround: typeof r.has_ground === "boolean" ? r.has_ground : null,
-    groundId: null,
+    groundId: r.ground_id ?? null,
     date: saDate(r.starts_at),
     // The day and the HH:MM of the kickoff on the SA clock (lib/saTime.js):
     // starts_at is a timestamptz and arrives in UTC ("…T12:30:00.000Z"), so a

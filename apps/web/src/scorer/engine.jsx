@@ -17,7 +17,7 @@ import { SuperOverOffer, SuperOverSheet } from "./superOverSheet.jsx";
 import { resumeAt } from "./superOverFlow.js";
 import { SideNameContext, nameInnings, sideNamer } from "./sideNames.js";
 // SCRBRD-130 R1: rain — play stopped and resumed, the innings cut short.
-import { playStopped as playStoppedEvent, playResumed as playResumedEvent, INNINGS_END_REASON } from "@scrbrd/scoring";
+import { playStopped as playStoppedEvent, playResumed as playResumedEvent, drinks as drinksEvent, INNINGS_END_REASON } from "@scrbrd/scoring";
 import { StopSheet, RainBanner, ResumeSheet, RainEndSheet } from "./rainSheet.jsx";
 import { ConditionsLine, bowlerCapWords } from "./conditionsLine.jsx";
 import { D, T, inkOn } from "../design/tokens.js";
@@ -54,10 +54,12 @@ import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
-import { CheckBookSync, checkLine, differences, triggerBetween } from "../lib/checkBook.js";
+import { CheckBookSync, checkLine, differences, triggerBetween, otherDrinks, MOMENT_WORDS } from "../lib/checkBook.js";
 import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
 import { CheckBookLine, ConferCard } from "./checkBook.jsx";
-import { TossSheet } from "./toss.jsx";
+import { KnownStep, TossSheet } from "./toss.jsx";
+import { fixtureMatchWords, fixtureSidesWords, stepLine } from "../lib/matchSetup.js";
+import { humanWhen } from "../lib/format.js";
 import { areaWords } from "./field.js";
 import { deliveryOf } from "./delivery.js";
 import { fmtOv, isOut } from "./format.js";
@@ -602,6 +604,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const homeSquadRef = useRef(null);
   // The away side's, only where its coach named one the scorer may read.
   const awaySquadRef = useRef(null);
+  // How many of each side the server gave the pad, for the set-up's second
+  // step, read and not asked (redesign slice 21): drawn, so state, not a ref.
+  const [sideCounts, setSideCounts] = useState(null);
   const tossRef = useRef(null);
   // Where each end's squad came from (scorer/side.js), for the one line the
   // openers' and opening bowler's sheets say it in, and for whether a name
@@ -890,15 +895,25 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // says so at the over's end, and the card opens on the scorer's tap.
   const[bookRead,setBookRead]=useState(null);
   const[confer,setConfer]=useState(null);           // {mode: "over"|"umpires", trigger}
-  const[umpiresDue,setUmpiresDue]=useState(null);   // a wicket or a stoppage since: "dismissal" | "stoppage" | null
+  const[umpiresDue,setUmpiresDue]=useState(null);   // a wicket, a stoppage or drinks since: "dismissal" | "stoppage" | "drinks" | null
   const[conferBusy,setConferBusy]=useState(null);
   const[conferError,setConferError]=useState(null);
   const conferSeenRef=useRef(new Set());
   const bookOffRef=useRef(0);                        // a refusal: ask again only after a while
+  const otherDrinksRef=useRef(null);                 // the other book's drinks count at the last look (11 Dec)
   const bookParty=checkBook?"check":(fixtureLive&&attached?"pen":null);
   const askBooks=async()=>{
     if(!bookParty||!matchId||!signedIn()||Date.now()<bookOffRef.current)return;
-    try{const r=await checkBookOvers(matchId);setBookRead(r);bookOffRef.current=0;}
+    try{
+      const r=await checkBookOvers(matchId);setBookRead(r);bookOffRef.current=0;
+      // Drinks marked on the other pad: the break is the match's, so the
+      // waived differences come up on this pad too (Kameel, 23:25). A moment
+      // this pad already has due (its own wicket, say) stands: a count read
+      // late never replaces what the scorer saw happen.
+      const d=otherDrinks(otherDrinksRef.current,r,bookParty);
+      otherDrinksRef.current=d.now;
+      if(d.fresh&&differences(r).some((x)=>x.status==="waived"))setUmpiresDue((u)=>u??"drinks");
+    }
     catch(e){if(e?.status===403){setBookRead(null);bookOffRef.current=Date.now()+120000;}}
   };
   useEffect(()=>{
@@ -921,9 +936,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const bookFlagged=!!bookParty&&bookDiffs.some((d)=>d.status==="waived");
   const bookLine0=bookParty?checkLine(bookRead,{party:bookParty,pending:padStatus?.pending??0,offline:padStatus?.online===false,
     stopped:checkBook&&padStatus?.halted?padStatus.reason:null}):null;
-  // A wicket or a stoppage since: the flag says to take them to the umpires now.
+  // A wicket, a stoppage or drinks since: the flag says to take them to the umpires now.
   const bookLine=bookLine0&&umpiresDue&&bookLine0.flagged
-    ?{...bookLine0,flagged:`${umpiresDue==="dismissal"?"Wicket":"Play stopped"}: take to the umpires · ${bookLine0.flagged}`}:bookLine0;
+    ?{...bookLine0,flagged:`${MOMENT_WORDS[umpiresDue]??"Break"}: take to the umpires · ${bookLine0.flagged}`}:bookLine0;
   useEffect(()=>{if(umpiresDue&&!bookFlagged)setUmpiresDue(null);},[umpiresDue,bookFlagged]);
   // An over waits on this scorer: nobody has said anything of it, or the
   // other scorer has said settled and this one has not (F6).
@@ -939,7 +954,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const open=bookDiffs.find(waitsOnMe);
     if(open)setConfer({mode:"over",trigger:"over_end",key:open.key});else openUmpires(umpiresDue??"over_end");
   };
-  // A wicket or play stopped on this pad brings the waived ones up again.
+  // A wicket, play stopped or drinks on this pad brings the waived ones up again.
   const trigSeenRef=useRef(null);
   useEffect(()=>{
     const now=events?.[curIn]??[];
@@ -1083,6 +1098,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           askedRef.current = askedOf(row, askedRef.current);
           homeSquadRef.current = sides?.home.squad ?? null;
           awaySquadRef.current = sides?.away.squad ?? null;
+          setSideCounts({ home: sides?.home.squad?.length ?? null, away: sides?.away.squad?.length ?? null });
           if (sides) setSideSource(sideSourceOf(sides));
           tossRef.current = toss;
           const openId = newEventId(deviceIdRef.current, id ?? "local");
@@ -1510,6 +1526,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // undo will not walk past (undo.mjs FOUNDATION), so a declaration made
   // between the striker and the non-striker would pin the striker in place.
   const canDeclare=!!inn?.battingTeam&&(inn?.ballLog?.length??0)===0&&(inn?.batsmen?.length??0)===0;
+  // A school fixture's set-up (redesign slice 21, question 1): how much to
+  // record leaves it. Runs first at one tap, and Pro mode is the fixture's
+  // own switch, set by its coach (db/170), so the openers' sheet of its first
+  // innings declares nothing. Its openers are the set-up's fourth step.
+  const fixtureSetup=fixtureLive&&curIn===0&&!!inn&&!isSuperOver(inn)&&(inn.ballLog?.length??0)===0;
+  const offerDeclare=canDeclare&&!fixtureSetup;
   const declareCapture=(captureProfile)=>{
     if(!canDeclare||captureProfile===inn.declaredProfile)return;
     emit(inningsStart({
@@ -1551,7 +1573,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   };
   const PROFILE_WORD={full:"Full",standard:"Standard",quick:"Basic Scoring"};
   const declaredWords=inn?.declaredProfile?`This innings is declared ${PROFILE_WORD[inn.declaredProfile]}`:"This innings has no declaration";
-  const basicHint=canDeclare
+  const basicHint=offerDeclare
     ?`One tap a ball: runs, extras and wickets. Off, the pad asks the shot and where it went first. ${declaredWords}; the openers sheet declares it.`
     :`One tap a ball: runs, extras and wickets. Off, the pad asks the shot and where it went first. ${declaredWords}; switching changes only how the pad asks.`;
 
@@ -1588,10 +1610,14 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // carry the innings_start without it, and the outbox sends it first. With
   // no signal it waits there, not in a request that failed and was dropped.
   const answeringTossRef=useRef(false);
+  // Whether this phone asked the toss (the set-up's third step was drawn
+  // here), or the toss was already known to the server when the pad opened.
+  const tossAskedRef=useRef(false);
   const answerToss=async(toss)=>{
     const batsFirst=battingFirst(toss);
     if(!batsFirst||answeringTossRef.current)return;
     answeringTossRef.current=true;
+    tossAskedRef.current=true;
     try{
       tossRef.current={wonBy:toss.wonBy,decision:toss.decision,batsFirst};
       if(live){
@@ -2395,6 +2421,18 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // asked of the Laws first, as the server asks it.
   const stopped=inn?.stopped??null;
   const asks=(ev)=>padLock||lawsRefusal({innings,events},{...ev,innings:curIn})!=null;
+  // SECOND_SCORER, 11 Dec 2026: Drinks is one tap, a `drinks` event at the
+  // place the log has reached. It changes no figure and locks no key: the
+  // next ball is play going on. Asked of the Laws first, as the server asks
+  // it. With differences left for the umpires, this is the break Kameel
+  // named (23:25): the flag says so on both pads, and on this one, the
+  // scorer's own tap, the card opens with them.
+  const markDrinks=()=>{
+    const ev=drinksEvent({innings:curIn});
+    if(asks(ev))return;
+    emit(ev);
+    if(bookFlagged){setUmpiresDue("drinks");openUmpires("drinks");}
+  };
   const stopPlay=({reason,note})=>{
     const ev=playStoppedEvent({innings:curIn,reason,note});
     if(asks(ev))return;
@@ -2503,6 +2541,20 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // first innings is being set up — the openers and the opening bowler — and
   // only for an end the server gave the pad; an end typed as it comes in has
   // nothing to say. `end` is the batting or the bowling side of this innings.
+  // A fixture's openers and opening bowler are the set-up's fourth step: the
+  // toss sheet was its third, and its first two were read there (slice 21).
+  // A toss the server already knew was never asked here, so the steps it has
+  // are read above the fourth: the match, the sides and the toss.
+  const setupStepFour=<p data-testid="setup-step-line" style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,lineHeight:1.4,color:T.content.secondary,margin:"0 0 12px"}}>{stepLine(3)}</p>;
+  const knownToss=fixtureSetup&&!tossAskedRef.current&&tossRef.current?tossRef.current:null;
+  const setupKnown=knownToss?(
+    <div data-testid="setup-known" style={{display:"grid",gap:"8px",margin:"0 0 12px"}}>
+      <KnownStep n={0} testid="setup-known-match">{fixtureMatchWords({home:nameSide(match?.team1),away:nameSide(match?.team2),format:match?.format??null,overs:match?.overs??null,
+        when:match?.startsAt?humanWhen(match.startsAt,match?.time??null):null})}</KnownStep>
+      <KnownStep n={1} testid="setup-known-sides">{fixtureSidesWords({home:nameSide(match?.team1),away:nameSide(match?.team2),homeCount:sideCounts?.home??null,awayCount:sideCounts?.away??null})}</KnownStep>
+      <KnownStep n={2} testid="setup-known-toss">{`${nameSide(knownToss.wonBy==="home"?match?.team1:match?.team2)} won the toss and chose to ${knownToss.decision}`}</KnownStep>
+    </div>
+  ):null;
   const sideLine=(end)=>{
     if(!sideSource||curIn!==0||!inn||isSuperOver(inn)||(inn.ballLog?.length??0)>0)return null;
     const home=fixtureEnd(end)==="home";
@@ -2562,6 +2614,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(modal==="toss")return (
       <TossSheet
         home={nameSide(match?.team1)} away={nameSide(match?.team2)}
+        // A fixture's first two steps are known, and read, not asked (slice 21).
+        known={fixtureLive?{
+          match:fixtureMatchWords({home:nameSide(match?.team1),away:nameSide(match?.team2),format:match?.format??null,overs:match?.overs??null,
+            when:match?.startsAt?humanWhen(match.startsAt,match?.time??null):null}),
+          sides:fixtureSidesWords({home:nameSide(match?.team1),away:nameSide(match?.team2),homeCount:sideCounts?.home??null,awayCount:sideCounts?.away??null}),
+        }:null}
         onConfirm={answerToss}
         onClose={()=>setModal(null)}/>
     );
@@ -2694,7 +2752,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         teamKey={inn?.teamKey}
         twelfthMan={inn?.twelfthMan}
         typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
-        header={(()=>{const line=sideLine("batting");return line||canDeclare?<>{line}{canDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
+        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup?<>{fixtureSetup&&setupKnown}{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
         onTimedOut={canTimeOut?recordTimedOut:null}
         resumable={resumeChoices({innings,events},curIn)}
         noteFor={soNotes?id=>soNotes.batters.get(id)??null:null} footer={isSuperOver(inn)?(soNoteWords??NOT_RECORDED_WORDS):null}
@@ -2712,7 +2770,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       const lastBowler=inn?.bowlers.find(b=>b.id===modalCtx?.lastBowlerId);
       return (
         <NewOverSheet
-          ovNum={0} inn={inn} header={sideLine("bowling")}
+          ovNum={0} inn={inn} header={fixtureSetup?<>{setupStepFour}{sideLine("bowling")}</>:sideLine("bowling")}
           prevBowlers={inn?.bowlers||[]}
           bowlingSquad={inn?.bowlingSquad||[]}
           bowlingTeamKey={inn?.bowlingTeamKey}
@@ -3195,12 +3253,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                   <MenuItem testid="pad-play-stopped" label="Play stopped" hint="Rain, bad light or a wet ground. No ball until play resumes."
                     onClick={()=>{close();setModal("stop");}}/>
                 )}
-                {/* SECOND_SCORER (Kameel, 23:25): drinks brings the differences
-                    left for the umpires up on this pad. It writes no event. */}
-                {bookFlagged&&(
-                  <MenuItem testid="pad-drinks" label="Drinks: the differences for the umpires"
-                    hint="The overs the two books still differ on, to settle with the umpires. Scoring carries on."
-                    onClick={()=>{close();openUmpires("drinks");}}/>
+                {/* SECOND_SCORER (Kameel, 23:25; the marker 11 Dec): Drinks
+                    marks the break in the book, and brings the differences
+                    left for the umpires up on both pads. Not in a Pilot
+                    Match, whose closed list of events has no drinks. */}
+                {inn&&!inn.complete&&!inn.sealed&&!stopped&&!isSuperOver(inn)&&!pilotMode&&(
+                  <MenuItem testid="pad-drinks" label="Drinks"
+                    hint={bookFlagged?"Marks the drinks break. The differences left for the umpires come up, to settle with them. Scoring carries on."
+                      :"Marks the drinks break in the book. Scoring carries on after it."}
+                    onClick={()=>{close();markDrinks();}}/>
                 )}
                 {stopped&&(
                   <MenuItem testid="pad-play-resume" label="Resume play" hint="With the umpires' overs, and in the chase their target."

@@ -430,6 +430,7 @@ export const READ_QUERIES = {
                   bats_first(t.won_by, t.decision) as bats_first,
                   t.called_at as toss_at,
                   g.name as ground,
+                  m.ground_id as ground_id,
                   -- WHETHER a ground is set, apart from its name: the ground
                   -- row is read under facility.read, which a scorer does not
                   -- hold, so for him the name is null on every fixture. The

@@ -46,6 +46,8 @@ import { saClock, saDate } from "../lib/saTime.js";
 import { Badge, Btn, Card, EmptyState, Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { clashesOn, closuresOn, groundStatus, nextAfter } from "../lib/groundsDay.js";
+import { StatusWord, closureWords, fixtureLine, useGroundClosures } from "./grounds/groundday.jsx";
 
 // HH:MM and the day of an instant on the SA clock (lib/saTime.js), or an em
 // dash: the same clock asMatch's own `time` field uses, so a fixture's
@@ -271,13 +273,49 @@ function QuickPitchForm({ matchId, role, onSaved }) {
   );
 }
 
-function GroundskeeperDayView({ role }) {
+/**
+ * The groundkeeper's day (Stitch slice 32): today's grounds, each with its status word, the fixtures on it today,
+ * the next fixture after today, and what collides (a fixture in a closure; two within four hours). The pitch-report
+ * form is the same one as before, on each fixture. A fixture shows its sides and time only.
+ * @param {{ role: string, onOpenGround?: ((id: string) => void) | null }} p
+ */
+function GroundskeeperDayView({ role, onOpenGround = null }) {
   const [nonce, setNonce] = useState(0);
   const { rows: MATCHES, live, loading, error } = useLive("matches", role, nonce);
+  const { rows: GROUNDS } = useLive("grounds", role, nonce);
+  const closureRead = useGroundClosures(GROUNDS, nonce);
   const [openId, setOpenId] = useState(null);
-  const todayStr = dateStr(today);
+  const todayStr = dateStr(new Date());
   const todays = MATCHES.filter((m) => m.date === todayStr)
     .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
+  const closuresOf = (g) => closureRead.byGround[g.id] ?? [];
+  // A ground is on today's list when a fixture is on it today or a closure touches the day.
+  const named = GROUNDS.filter((g) => todays.some((m) => m.venue === g.name) || closuresOn(closuresOf(g), todayStr).length);
+  const strays = todays.filter((m) => !GROUNDS.some((g) => g.name === m.venue));
+
+  const fixtureCard = (m) => (
+    <Card key={m.id} data-testid="gk-fixture" data-match-id={m.id} sx={{ padding: "16px", marginBottom: "12px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "10px" }}>
+        <div>
+          <div style={{ fontFamily: D.mono, fontSize: "20px", fontWeight: 700, color: D.textPrimary }}>{m.time ?? "—"}</div>
+          <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textPrimary, marginTop: "2px" }}>
+            {sidesLine(m)}
+          </div>
+        </div>
+        {m.format && <Badge color={D.indigo}>{m.format}</Badge>}
+      </div>
+      <div style={{ fontFamily: D.body, fontSize: "14px", color: D.textSecondary, marginBottom: "12px" }}>
+        <Icon name="map-pin"/> {m.venue || "Ground not recorded"}
+      </div>
+      {openId === m.id ? (
+        <QuickPitchForm matchId={m.id} role={role} onSaved={() => {}}/>
+      ) : (
+        <Btn size="lg" variant="tonal" data-testid="gk-open-pitch-form" onClick={() => setOpenId(m.id)}>
+          File pitch report
+        </Btn>
+      )}
+    </Card>
+  );
 
   return (
     <div className="os-page" data-testid="dayof-groundskeeper" style={{ maxWidth: "480px" }}>
@@ -292,34 +330,44 @@ function GroundskeeperDayView({ role }) {
 
       {loading && <EmptyState loading what="today's matches"/>}
       {!loading && error && <EmptyState error={error} what="today's matches" onRetry={() => setNonce((n) => n + 1)}/>}
-      {!loading && !error && live && todays.length === 0 && (
+      {!loading && !error && live && todays.length === 0 && named.length === 0 && (
         <EmptyState icon="ground" message="No fixtures at your grounds today."/>
       )}
 
-      {todays.map((m) => (
-        <Card key={m.id} data-testid="gk-fixture" data-match-id={m.id} sx={{ padding: "16px", marginBottom: "12px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "10px" }}>
-            <div>
-              <div style={{ fontFamily: D.mono, fontSize: "20px", fontWeight: 700, color: D.textPrimary }}>{m.time ?? "—"}</div>
-              <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textPrimary, marginTop: "2px" }}>
-                {sidesLine(m)}
-              </div>
+      {named.map((g) => {
+        const ctx = { day: todayStr, matches: MATCHES, closures: closuresOf(g) };
+        const status = groundStatus(g, ctx);
+        const next = nextAfter(g, MATCHES, todayStr);
+        const clashes = clashesOn(g, ctx);
+        const shut = closuresOn(ctx.closures, todayStr);
+        return (
+          <section key={g.id} data-testid="gk-ground" data-ground-id={g.id} aria-label={g.name} style={{ marginBottom: "20px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "8px" }}>
+              <h2 style={{ fontFamily: D.head, fontSize: "16px", fontWeight: 800, color: D.textPrimary, margin: 0 }}>{g.name}</h2>
+              <StatusWord status={status} id={g.id}/>
             </div>
-            {m.format && <Badge color={D.indigo}>{m.format}</Badge>}
-          </div>
-          <div style={{ fontFamily: D.body, fontSize: "14px", color: D.textSecondary, marginBottom: "12px" }}>
-            <Icon name="map-pin"/> {m.venue || "Ground not recorded"}
-          </div>
+            {shut.map((c) => (
+              <p key={c.id} data-testid="gk-closure" style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary, margin: "0 0 8px" }}>
+                Closed {closureWords(c)}: {c.reason}
+              </p>
+            ))}
+            {clashes.map((c) => (
+              <p key={c} role="status" data-testid="gk-clash" style={{ fontFamily: D.body, fontSize: "14px", color: textOn(D.amber), margin: "0 0 8px" }}>
+                <Icon name="flame"/> {c}
+              </p>
+            ))}
+            {todays.filter((m) => m.venue === g.name).map(fixtureCard)}
+            <p data-testid="gk-next" style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted, margin: "0 0 8px" }}>
+              {next ? `Next here: ${fixtureLine(next)}` : "Nothing after today is scheduled here."}
+            </p>
+            {onOpenGround && (
+              <Btn size="lg" variant="ghost" data-testid="gk-open-ground" onClick={() => onOpenGround(g.id)}>Open {g.name}</Btn>
+            )}
+          </section>
+        );
+      })}
 
-          {openId === m.id ? (
-            <QuickPitchForm matchId={m.id} role={role} onSaved={() => {}}/>
-          ) : (
-            <Btn size="lg" variant="tonal" data-testid="gk-open-pitch-form" onClick={() => setOpenId(m.id)}>
-              File pitch report
-            </Btn>
-          )}
-        </Card>
-      ))}
+      {strays.map(fixtureCard)}
     </div>
   );
 }

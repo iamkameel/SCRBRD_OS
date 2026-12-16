@@ -1,6 +1,6 @@
 # SCRBRD-140 phase 2 — The school staff register: the design
 
-**Status:** decided (Kameel, 2026-10-13: "yes to all"; every call as recommended). Merged as #134 on 2026-10-14. Nothing built; building starts after the pilot.
+**Status:** decided (Kameel, 2026-10-13: "yes to all"; every call as recommended). Merged as #134 on 2026-10-14. Built: db/92 (the school staff register).
 
 Phase 1 of SCRBRD-140 is built and shipped
 (`db/81_signup_google.sql`; the parent doc's status line, line 3, still says "nothing here is

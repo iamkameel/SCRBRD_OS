@@ -372,7 +372,7 @@ const WALKS = [
 // the last ball and a closed innings was never exercised end to end.
 const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-dossier", "browser-handover", "browser-handover-offline", "browser-innings-end", "browser-quarantine", "browser-drs", "browser-dismissals", "browser-discipline", "browser-support", "browser-seasons", "browser-rulebook", "browser-duties", "browser-fixture-create", "browser-held", "browser-toss", "browser-offline-undo", "browser-dayof",
   // SCRBRD-082 / SCRBRD-084: the Post-Match Report and the Season Awards tab.
-  "browser-report", "browser-awards",
+  "browser-report", "browser-awards", "browser-grounds",
   // RECOGNITION R6 (db/142): Player of the Match on the staff sheet — the
   // suggestions with their figures, none chosen; a guardian's own boy cannot
   // be chosen; the confirm sheet's words; the side told, nobody alone; a
@@ -775,7 +775,10 @@ const NO_DB = ["", "scorer", "persist", "a11y"];
 // each panel that fell over (6 Nov 2026). It runs on a seeded database, but a
 // sweep of every account is the better part of an hour, so it is run before a
 // demo or after a big paste, not in every verify; PANEL_SWEEP_ACCOUNTS narrows it.
-const BY_HAND = ["demo-cast", "browser-panel-sweep"];
+//
+// browser-matchday-kit: the match-day kit on a database of your own, one
+// browser per role (docs/pilot/MATCH_DAY_REHEARSAL.md). By hand, never in CI.
+const BY_HAND = ["demo-cast", "browser-panel-sweep", "browser-matchday-kit"];
 
 const onDisk = readdirSync("tools")
   .filter((f) => /^smoke.*\.mjs$/.test(f))

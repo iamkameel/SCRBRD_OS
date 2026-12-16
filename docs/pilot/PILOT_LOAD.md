@@ -93,7 +93,7 @@ fixtures.
 | 5 | Players: dry run, then commit | Kameel, with the office beside him reading the report. The office signs in and uses Settings → Import: Download the template, choose the file, Check, then Import (offered only after a clean Check of that file). The route needs `player.profile.manage`, which the office and the owner hold | Settings → Import; the recipe below is the same two calls by hand, if the screen is not up | 5 min | The commit answers `committed: true, inserted: <rows>`. Squad shows every side. `GET /api/export/players` gives the same count in `x-scrbrd-rows` |
 | 6 | Staff | The office (`user.role.assign`; it grants coach, assistantcoach, teammanager, scorer, official and more). Kameel or the principal does the roles the checker lists as "office cannot grant" | Settings → People → Enrol a person, one per `staff.csv` line, with the role and side. No code yet | about 1 min a line | People lists each person with role and side. A coach who is also a parent is one account with two roles |
 | 7 | Guardians: dry run, then commit | Kameel, with the office beside him, on the office's own sign-in: the route needs exactly what Settings → People needs for one guardian (`user.role.assign` at the school, and may grant `guardian`). Kameel decided on 3 Oct that the office vouches for every link in the file | `POST /api/import/guardians`, the step 5 recipe with `guardians.csv`. Each row is `enrol_person()` under the office's identity: the link is written verified by the office, with the family's consent still pending. One email for two boys is one account with two links. A boy not found, or two boys of one name, is an error on that line, never a guess; so is one email under two names, an email that is another person's account or a pupil's, and any relationship but `parent`. Sending the file again changes nothing | 5 min | The commit answers `committed: true`. People shows each guardian against each child |
-| 8 | Grounds | The office or Kameel (`facility.manage` at the school). No screen yet (gap 4) | `POST /api/grounds {schoolId, name, surface?, parentId?}`, one call per ground, the step 5 token. A pitch on a field names the field as `parentId`. The same name twice at the school is refused (409) | 2 min | `GET /api/read/grounds` lists them; Fields lists them, and the fixture form offers them |
+| 8 | Grounds | The office or Kameel (`facility.manage` at the school). The route is built; the Grounds screen is not on main yet (PR #480 is coming, gap 4) | `POST /api/grounds {schoolId, name, surface?, parentId?}`, one call per ground, the step 5 token. A pitch on a field names the field as `parentId`. The same name twice at the school is refused (409) | 2 min | `GET /api/read/grounds` lists them; Fields lists them, and the fixture form offers them |
 | 9 | Fixtures | The office or the director of sport (`fixture.create`) | Calendar → Add fixture (`POST /api/fixtures`): side, date and time, opponent (typed, or the school if it is on SCRBRD), ground, format | about 1 min each | Calendar shows each fixture; an opposing school on SCRBRD sees it too |
 | 10 | Check the result | The DSO | The DSO reads People and Squad as a second pair of eyes: no stranger linked to a child, no adult in a team role the school did not list | 10 min | The DSO says so in writing (an email to Kameel) |
 | 11 | Ways in, **in the week of 12 October** | The office: codes for coaches, scorers and parents. Kameel: codes for the principal, director of sport, DSO and office, which nobody below the owner may issue (db/81) | People → issue code (`POST /api/auth/invite`), handed over in person or by phone, never by email. Or Google sign-in, with the office confirming each claim on Claims (Kameel for leadership) | 1 min each | The person reaches their own screen |
@@ -152,8 +152,8 @@ These steps have no screen or route today. Nothing here builds one.
    Linking adults to children in bulk is a safeguarding decision (SCRBRD-140 D5), so
    it is Kameel's call. Staff could instead wait for the SCRBRD-140 phase 2 register,
    which `staff.csv`'s columns already match.
-4. **Built 3 Oct as a route** (`POST /api/grounds`, `tools/smoke-grounds.mjs`); Add ground on
-   Fields is still to come. The proposal as it stood: **Creating a ground.** Proposed shape: `POST /api/grounds {schoolId, name, surface?,
+4. **Built 3 Oct as a route** (`POST /api/grounds`, `tools/smoke-grounds.mjs`); the Grounds
+   screen (Add ground) is not on main yet: PR #480 is coming. The proposal as it stood: **Creating a ground.** Proposed shape: `POST /api/grounds {schoolId, name, surface?,
    parentId?}` under `facility.manage`, with Add ground on Fields. The table's policy
    is already there.
 5. **Built 3 Oct** (`services/api/write/public-name-api.mjs`, `views/publicname.jsx`, `tools/smoke-public-name.mjs`): the parent's switch under Family → Consents, the office's record and the never-public mark on the player's profile, and the names-off switches on Settings → School. The proposal as it stood: **Public-name consent and the never-public mark.** `public_name_consent_set()` and
@@ -166,3 +166,19 @@ These steps have no screen or route today. Nothing here builds one.
 7. **Built 3 Oct:** Staff now reads the role assignments, as People does (`apps/web/src/lib/staff.js`). The problem as it stood: **The Staff screen** reads the old `staff` and `coach` tables, which nothing writes,
    so it will be empty for the pilot school. People shows everyone. Proposed shape:
    point Staff at the role assignments, or retire it in favour of People.
+
+## Decisions of 11 December 2026 (Kameel)
+
+- **Do we set the pilot school up for them:** "Yes, we set it up for them", with the note "but also ensure we have a self-serve screen."
+- **Automatic linking:** on for the pilot school, after its yes. Kameel answered "1 yes" to "Should automatic linking be on for the pilot school? It still needs their yes, and I'd ask the office for the one export."
+- **Email:** Postmark, with no child's name in any email.
+- **The opponent:** both schools on SCRBRD. Kameel's note: "whether or not there is an away team scorer - all data scored will be relevant for both the home and away teams. there might be for some reason that only one scorer will be available on a match day. we need to also state in the pre-match if one scorer is not available and that should not block the match from starting. Both scorers not available should have it's no set of questions and scenarios posed."
+
+## Onboarding a pilot school, step by step
+
+1. **Our set-up:** bootstrap, sides, grounds, the first office person.
+2. **The school's yes** to automatic linking.
+3. **One export** from the school: boys, parents' emails, dates of birth.
+4. **The staff register** (SCRBRD-140 phase 2).
+5. **Parents sign themselves up with Google.**
+6. **The read-only readiness check** on production before the first match: `tools/demo/matchday-check.mjs` (PR #478; not on main when this was written).

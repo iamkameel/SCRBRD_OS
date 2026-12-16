@@ -139,6 +139,30 @@ Brought in 2026-09-27 (Kameel), with cost still a constraint:
 When a task spans two tiers, give it to the higher one. When unsure, give it to
 Opus.
 
+### Choosing the tier by the task
+
+Added 2026-12-11 (Kameel: "Design doesnt always require fable, you need to
+approach this with better and great knowledge and understanding of the project
+and task at hand"; and, on these five rules, "yes"). Spend for the outcome,
+with less wastage:
+
+1. **Tier by what a mistake would cost, not by the work's label.** Fable only
+   when a wrong model is expensive to unwind and no existing design settles
+   it. Opus for designs that compose rules already decided, and for code on
+   scoring, policy, schema, a child's data or complex screens. Sonnet for
+   anything with a clear spec: screens over an existing API, demo tooling,
+   scripts, records, the Build Board. Haiku for read-only maps, only when the
+   ground is unknown to the lead.
+2. **Fresh and small beats resumed and big.** A follow-up (merge main, a nit, a
+   re-run) goes to a new agent with a tight brief, or the lead does it; a
+   builder whose context has grown large is not resumed for a small job.
+3. **The lead coordinates; it does not build.** Board changes, pages and other
+   build work go to Sonnet with a spec, so they do not grow the lead's context.
+4. **Reviews are sized to the diff:** Opus for schema, policy, a child's data
+   and complex screens; Sonnet for docs, styling and tooling. A re-review reads
+   only the delta since the last one.
+5. **The Build Board is updated at each sweep,** not after every event.
+
 ### Haiku's standing steps in the workflow
 
 Added 2026-10-07 (Kameel): Haiku is part of every build, not an occasional

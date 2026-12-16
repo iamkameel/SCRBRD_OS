@@ -143,7 +143,7 @@ export const REFUSAL = Object.freeze({
   PLAY_STOPPED:           "play_stopped",           // play in an innings while play is stopped
   PLAY_ALREADY_STOPPED:   "play_already_stopped",   // a stop while one is open
   PLAY_NOT_STOPPED:       "play_not_stopped",       // a resumption with no stop open
-  STOP_OUTSIDE_INNINGS:   "stop_outside_innings",   // a stop or resumption in an innings not open
+  STOP_OUTSIDE_INNINGS:   "stop_outside_innings",   // a stop, a resumption or drinks in an innings not open
   REVISION_BELOW_BOWLED:  "revision_below_bowled",  // overs fewer than the whole overs the over in progress needs
   PAR_WITHOUT_TARGET:     "par_without_target",     // a par for an innings with no target
   // ── end SCRBRD-130 R1 ──
@@ -292,6 +292,13 @@ export function lawsRefusal(match, ev) {
 
   // ── SCRBRD-130 R1: interruptions (design §2.4) ──
   if (ev?.kind === KIND.PLAY_STOPPED || ev?.kind === KIND.PLAY_RESUMED) return interruptionRefusal(inn, ev.kind);
+  // SECOND_SCORER: drinks is taken in an innings in play — started, neither
+  // sealed nor over — and not while play is stopped (the stop is the break).
+  if (ev?.kind === KIND.DRINKS) {
+    // Not in a super over: nobody takes drinks in one over (the pad hides it).
+    if (inn?.battingTeam == null || inn.sealed || inn.complete || inn.superOver != null) return REFUSAL.STOP_OUTSIDE_INNINGS;
+    return inn.stopped != null ? REFUSAL.PLAY_STOPPED : null;
+  }
   if (inn?.stopped != null) {
     // Nothing is bowled, nobody retires, no bowler comes on and no penalty
     // is awarded while play is stopped; the innings closes only as a
@@ -565,7 +572,8 @@ function penaltyRefusal(innings, log, ev, edition) {
   const side = reason == null ? null : PENALTY_REASON_SIDE[reason];
   if (side != null && side === toFielding) return REFUSAL.PENALTY_REASON_SIDE;
   if (reason === PENALTY_REASON.SHORT_RUNNING) {
-    const events = log ?? [];
+    // Drinks between the ball and its award is not the event it follows.
+    const events = (log ?? []).filter((e) => e.kind !== KIND.DRINKS);
     const prev = events[lastUndoableIndex(events)];
     return prev?.kind === KIND.BALL && (prev.value ?? 0) === 0 ? null : REFUSAL.SHORT_RUN_UNMATCHED;
   }

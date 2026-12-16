@@ -47,6 +47,8 @@ const DOCS = [
   "docs/pilot/REHEARSAL.md",
   // The solo test on the demo copy (Kameel, 7 October): every screen, one person.
   "docs/pilot/SOLO_TEST.md",
+  // One script per role for the 16 December match-day rehearsal.
+  "docs/pilot/MATCH_DAY_SCRIPTS.md",
 ];
 
 /**

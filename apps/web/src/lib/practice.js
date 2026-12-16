@@ -513,16 +513,33 @@ const DRAFT_KEY = "practice:draft";
 /** The draft of a setup that chose "Send live to SCRBRD" (phase 2): its own prefix. */
 const PILOT_DRAFT_KEY = "pilot:draft";
 
-/** The setup before it is started: blank. */
+/**
+ * The setup before it is started: blank. Its `step` is one of the four
+ * (lib/matchSetup.js SETUP_STEPS). Nothing about the toss is filled in (Q12,
+ * redesign slice 21): `toss` and `bat` stay null until the scorer answers.
+ */
 export function blankDraft() {
   return {
-    v: 1, step: 0, overs: 20, oversCustom: false, oversText: "20", venue: { name: "", lat: null, lon: null, accuracy_m: null },
+    v: 2, step: 0, overs: 20, oversCustom: false, oversText: "20", venue: { name: "", lat: null, lon: null, accuracy_m: null },
     weather: { condition: null, playable: true, observation: null },
     captureProfile: "full",
     teams: [{ school: "", division: "", cls: "" }, { school: "", division: "", cls: "" }],
     squads: [[], []],
-    toss: 0, bat: 0,
+    toss: null, bat: null,
   };
+}
+
+/**
+ * A draft kept before slice 21 had six steps (the match, the teams, each
+ * squad, the toss, the openers) and a toss filled in from the start. It
+ * reopens on the step that now holds where it stood, and its toss is asked
+ * again unless it had been answered (it had gone on to the openers).
+ * @param {any} d
+ */
+export function draftFromV1(d) {
+  const step = [0, 0, 1, 1, 2, 3][d.step | 0] ?? 0;
+  const answered = (d.step | 0) >= 5;
+  return { ...d, v: 2, step, toss: answered ? d.toss : null, bat: answered ? d.bat : null };
 }
 
 /**
@@ -538,7 +555,8 @@ export async function saveDraft(d) {
 }
 export async function loadDraft() {
   const d = (await getRecord(PILOT_DRAFT_KEY)) ?? (await getRecord(DRAFT_KEY));
-  return d && d.v === 1 && Array.isArray(d.teams) && Array.isArray(d.squads) ? d : null;
+  if (!d || !Array.isArray(d.teams) || !Array.isArray(d.squads)) return null;
+  return d.v === 2 ? d : d.v === 1 ? draftFromV1(d) : null;
 }
 export async function clearDraft() { await deleteRecord(PILOT_DRAFT_KEY); return deleteRecord(DRAFT_KEY); }
 
