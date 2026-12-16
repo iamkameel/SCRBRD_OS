@@ -42079,7 +42079,11 @@ $v49$;
                                  WHERE p.polrelid IN ('ball_event'::regclass, 'scoring_session'::regclass,
                                                       'ball_event_quarantine'::regclass, 'scoring_audit'::regclass)
                                    AND p.polname <> 'ball_event_read'
-                                   AND concat(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%away\_%'),
+                                   -- db/195 (SCORER_MISSING D1): the away pen's three policies name one
+                                   -- away thing, the pen itself (scoring_away_pen_mine(), proved in §172);
+                                   -- any other mention of the away side still fails here.
+                                   AND replace(concat(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)),
+                                               'scoring_away_pen_mine(', '') LIKE '%away\_%'),
       '§75 (text): a write or a pad table''s policy names the away side');
     -- ball_event_live is db/152's owner's view, which states the away branch
     -- itself once a match; §126 holds it to the policy row for row.
@@ -62368,7 +62372,7 @@ $m130$;
   --              session read, nor the line's "yours"
   --   (release)  C5 (awaiting Kameel's call): he puts M5's pen down himself,
   --              nobody taking it: handed back, and he may not take it again
-  --   (over)     M1 finished, called off or postponed: he is not the away pen,
+  --   (over)     M1 finished or called off: he is not the away pen,
   --              and reads no session of it (each status undone after)
   --   (ended)    his scorer appointment ended: the pen's doors close to him
   --   (line)     the "Scorers" line, derived: away only, then both (two
@@ -62384,6 +62388,7 @@ $m130$;
   --   the ball_event_insert_away_pen policy dropped         → (write) red: the away pen's ball was refused
   --   pad_resume_issue() asking scoring_pen_can()           → (keeps) red: the away pen was given a pad credential
   --   scoring_away_pen_mine() without handed_back_at IS NULL → (handback) red: handed back, he is still the away pen of M6 (11 Dec)
+  --   scoring_away_pen_mine() without the status test       → (over) red: M1 complete, he is still the away pen (16 Dec)
   DECLARE
     y     jsonb := _v195_stage();
     M1    uuid := (y->>'M1')::uuid;
@@ -62618,10 +62623,10 @@ $m130$;
     SELECT * INTO r FROM scoring_claim(M5, 'v195-away');
     PERFORM _assert(NOT r.ok, format('§172 (release): nobody holding it, he claimed M5 again: %s %s', r.ok, r.reason));
 
-    -- (over) Once M1 is finished, called off or postponed he is nobody's pen: no session read, no elevens.
-    -- Each status is set and undone in its own block; the pen is his again after.
+    -- (over) Once M1 is finished or called off he is nobody's pen: no session read, no elevens. (A live
+    -- fixture is never postponed.) Each status is set and undone in its own block; the pen is his again after.
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
-    FOREACH t IN ARRAY ARRAY['complete', 'abandoned', 'postponed'] LOOP
+    FOREACH t IN ARRAY ARRAY['complete', 'abandoned'] LOOP
       BEGIN
         PERFORM _v195_status(M1, t);
         ok := scoring_away_pen_mine(M1) OR scoring_pen_can('scoring.edit', M1);
