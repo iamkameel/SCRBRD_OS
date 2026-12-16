@@ -320,7 +320,7 @@ try {
     const line = (await tid(s.page, "home-injury").innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
     const homeNow = await inner(s.page, "pupil-home");
     ok("his open injury: one line under his name, 'Injured', with the return date where there is one",
-       own.length > 0 ? /^Injured( · back \w{3} \d{1,2} \w{3})?\b/.test(line) : await tid(s.page, "home-injury").count() === 0, [own.length, line]);
+       own.length > 0 ? /^Injured( · back \w{3} \d{1,2} \w{3}( \d{4})?)?\b/.test(line) : await tid(s.page, "home-injury").count() === 0, [own.length, line]);
     ok("...and no diagnosis on Home: not the injury's name, anywhere on it",
        own.every((r) => !r.injury_type || !new RegExp(String(r.injury_type).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(homeNow)) && !/hamstring|strain|Grade 2/i.test(homeNow), homeNow.match(/hamstring|strain|Grade 2/i)?.[0]);
     const reads = asked.filter((u) => u.includes("/api/read/")).map((u) => u.replace(/^.*\/api\/read\//, ""));

@@ -99,8 +99,11 @@ export const FINALISE_TIMEOUT_MS = 45000;
  * text that is sent. Without it the header is the in-memory token, built
  * before the first await — signOut() relies on that to send its last request
  * with the token it is about to forget.
+ *
+ * `keepalive` lets the request outlive the page that sent it (a log written as
+ * a tap hands the phone to its dialler or to WhatsApp). Off unless asked.
  */
-export async function api(path, { method = "GET", body, timeoutMs, authorize } = {}) {
+export async function api(path, { method = "GET", body, timeoutMs, authorize, keepalive = false } = {}) {
   // A pad's signed request (padKey.js) keeps the ten seconds it always had.
   if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
   // A write makes every shared read stale: the screen that wrote re-reads
@@ -110,14 +113,14 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize } =
   const writes = method !== "GET";
   if (writes) forgetReads();
   try {
-    return await request(path, method, body, timeoutMs, authorize);
+    return await request(path, method, body, timeoutMs, authorize, keepalive);
   } finally {
     if (writes) forgetReads();
   }
 }
 
-/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize */
-async function request(path, method, body, timeoutMs, authorize) {
+/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] */
+async function request(path, method, body, timeoutMs, authorize, keepalive = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
@@ -131,6 +134,7 @@ async function request(path, method, body, timeoutMs, authorize) {
       },
       body: text,
       signal: ctl.signal,
+      ...(keepalive ? { keepalive: true } : {}),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) {
