@@ -26,11 +26,11 @@ Steps marked S need a fixture on a server. Production has no seed, and its roste
 
 The coach steps are not rehearsed with a real save. **Pick the side** lists the team's real boys, and **Save the team sheet** writes them to the real fixture. A practice match has no side to pick. So look, and do not save.
 
-☐ Coach's phone: **Matches**, tap the fixture's card. Under **Match Details** you should see **Pick the side**. Tap it, read the list, tap **Close**. Never tap **Save the team sheet**. No button means this account does not hold that side: log it.
+☐ Coach's phone: **Matches**, tap the fixture's card, then **Match details**. You should see **Pick the side**. Tap it, read the list, tap **Close**. Never tap **Save the team sheet**. No button means this account does not hold that side: log it.
 
 ## 4. Toss, openers, an over, a wicket, undo (P)
 
-☐ **Matches**, **Open SCRBRD Scorer**, **Start Practice Match**. Choose Custom overs, 2. Type two made-up teams and eleven made-up names each ("Test Batter 1").
+☐ **Matches**, **Practice match**, **Start Practice Match**. Choose Custom overs, 2. Type two made-up teams and eleven made-up names each ("Test Batter 1").
 
 ☐ At **The toss** pick a winner, then **Bat**. Name the openers and the **Opening bowler**. The pad shows the practice label "Practice match · kept on this phone".
 
@@ -56,7 +56,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ## 7. The ground display (S, or pre-toss on the real fixture)
 
-☐ On a phone, open the fixture's **Match Details**. Under **Public page** tap **Publish** for the home side. A Ground display section shows a link and QR code. Publishing is public: use the real fixture only if you accept that, answer nothing at the toss, and tap **Withdraw** afterwards unless you leave it until 14 October. The page names no boy while no family consent is recorded. If it names one, tap **Withdraw** and log it.
+☐ On a phone, open the fixture's **Match details**. Under **Public page** tap **Publish** for the home side. A Ground display section shows a link and QR code. Publishing is public: use the real fixture only if you accept that, answer nothing at the toss, and tap **Withdraw** afterwards unless you leave it until 14 October. The page names no boy while no family consent is recorded. If it names one, tap **Withdraw** and log it.
 
 ☐ Open the link on the TV. Choose **Floodlit**, then **Daylight**, and the 12-second or 24-second setting, and tick **Reduce motion** once. Reopen the new link each time. See **Before the toss**, readable from the back of the room.
 

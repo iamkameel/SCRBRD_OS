@@ -45,12 +45,12 @@ These are roles, not names. The numbers for each role are on the printed card ea
 2. Each scorer opens `https://scrbrd.onrender.com/app` on their own phone (the home page at `https://scrbrd.onrender.com` has a **Log in** link to it). They tap **Continue with Google**, or type their email and the code from Kameel in **Sign-in code** and tap **Sign In**. A code works once and expires, so phone Kameel for a fresh one on the morning if it was used.
 3. If the screen says **Waiting for your school office**, the office has not linked that account yet. Ask the school office.
 4. Tap **Matches** (in the menu, or on the bottom bar of a phone). The fixture must be listed. While it is upcoming its button reads **Start scoring**; once live it reads **Resume scoring**. If there is no button, that account is not offered scoring: tell the school office.
-5. Rehearse on a practice match, not the real fixture: **Open SCRBRD Scorer**, then **Start Practice Match**. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted.
+5. Rehearse on a practice match, not the real fixture: **Practice match** on Matches, then **Start Practice Match**. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted.
 6. **Do not** score balls on the real fixture before the match.
 
 ### Pavilion screen
 
-1. Someone who may publish Westville Boys' High School's side (the director of sport or the office) taps the fixture's card on Matches to open **Match Details**. Under **Public page** they tap **Publish** for the home side. If Westville Boys' High School is the away side, the home school publishes its own side.
+1. Someone who may publish Westville Boys' High School's side (the director of sport or the office) taps the fixture's card on Matches, then **Match details**. Under **Public page** they tap **Publish** for the home side. If Westville Boys' High School is the away side, the home school publishes its own side.
 2. A **Ground display** section appears with a link and a QR code. Choose **Floodlit** or **Daylight**, **Normal (12 s)** or **Long (24 s)**, and tick **Reduce motion** if wanted. The choices travel in the link.
 3. Open that link in the pavilion screen's browser: [match link from Matches]. Nobody signs in on it and nothing on it can be pressed.
 4. Before the toss it shows **Before the toss** and "The board opens with the first ball."
@@ -176,8 +176,8 @@ Another school's boy's details, a name on the pavilion screen where a position s
 ## After the match
 
 1. After the second innings the scorer's screen says **Match Complete**. The scorer stays until the pill says **Sent**, moving to where there is signal if needed.
-2. During play only the pad's own end of the second innings marks the match complete (Kameel, 30 Oct 2026). Nobody records the result anywhere else (**Match Details**, the office) until both phones say **Sent**. A pad that still had balls when a result was recorded sends them **For review** when it next has signal, and lists them; they never go into the finished scorebook.
-3. In the Match Centre tap **Open v** and the other side, then **Scorecard**, and compare with the umpires' book.
+2. During play only the pad's own end of the second innings marks the match complete (Kameel, 30 Oct 2026). Nobody records the result anywhere else (**Match details**, the office) until both phones say **Sent**. A pad that still had balls when a result was recorded sends them **For review** when it next has signal, and lists them; they never go into the finished scorebook.
+3. In the Match Centre tap the fixture's card, then **Scorecard**, and compare with the umpires' book.
 4. The public page is at the link in the **Public page** panel: [match link from Matches]. Only players whose family has consented are named; everyone else is shown by position.
 5. To take the public page down, tap **Withdraw** in the same panel.
 6. The result is made official in two steps (Kameel, 2–3 Dec 2026). The match's appointed umpire confirms it in the Match Centre, and it is published as **Provisional**: the public keeps that word until the school's director of sport acknowledges it. The director then has 48 hours from the end of the match to acknowledge it or query it. After 48 hours staff read **Pending**, the public still reads **Provisional**, and the director gets one reminder a day, sent between 08:00 and 20:00, until nothing is outstanding. A scorer never confirms; a scorer scores.
