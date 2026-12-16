@@ -25295,6 +25295,12 @@ CREATE OR REPLACE FUNCTION _v195_hand_to(p_match uuid, p_to uuid, p_device text)
    WHERE match_id = p_match
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- A fixture moved to midnight today, as the owner would (the release case:
+-- M5's two hours past may be yesterday just after midnight).
+CREATE OR REPLACE FUNCTION _v195_today(p_match uuid) RETURNS void AS $$
+  UPDATE match SET starts_at = (sa_today()::timestamp) AT TIME ZONE 'Africa/Johannesburg' WHERE id = p_match
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- A fixture's status set as the owner would (the over case undoes it).
 CREATE OR REPLACE FUNCTION _v195_status(p_match uuid, p_status text) RETURNS void AS $$
   UPDATE match SET status = p_status WHERE id = p_match
@@ -62360,6 +62366,8 @@ $m130$;
   --              back": probe A, he hands M6's pen back to a home scorer whose
   --              lease then lapses: no claim, take-over, lease, ball, toss,
   --              session read, nor the line's "yours"
+  --   (release)  C5 (awaiting Kameel's call): he puts M5's pen down himself,
+  --              nobody taking it: handed back, and he may not take it again
   --   (over)     M1 finished, called off or postponed: he is not the away pen,
   --              and reads no session of it (each status undone after)
   --   (ended)    his scorer appointment ended: the pen's doors close to him
@@ -62593,6 +62601,22 @@ $m130$;
     PERFORM _as(HC);
     SELECT * INTO r FROM match_scorers(M6);
     PERFORM _assert(r.line = 'home_only', format('§172 (handback): M6, handed back, reads %s', r));
+
+    -- (release) C5 (awaiting Kameel's call): on M5 he takes the pen and puts it down himself, with
+    -- nobody taking it after him: handed back, as a pass to another person is, and never his again.
+    PERFORM _v195_today(M5);
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
+    SELECT * INTO r FROM scoring_claim(M5, 'v195-away');
+    PERFORM _assert(r.ok AND scoring_away_pen_mine(M5), format('§172 (release): the away scorer did not take M5''s pen: %s %s', r.ok, r.reason));
+    SELECT * INTO r FROM scoring_release(M5, 'v195-away', r.epoch, 0);
+    PERFORM _assert(r.ok, format('§172 (release): he could not put M5''s pen down: %s %s', r.ok, r.reason));
+    j := _v195_seen(M5);
+    PERFORM _assert(j->>'holder' IS NULL AND j->>'handed_back' IS NOT NULL AND (j->>'pen')::uuid = AW,
+      format('§172 (release): the pen he put down himself was not recorded as handed back: %s', j));
+    PERFORM _assert(NOT scoring_away_pen_mine(M5) AND NOT scoring_away_pen_may(M5) AND NOT scoring_pen_can('scoring.start', M5),
+      '§172 (release): put down, he is still the away pen of M5, or may take it again');
+    SELECT * INTO r FROM scoring_claim(M5, 'v195-away');
+    PERFORM _assert(NOT r.ok, format('§172 (release): nobody holding it, he claimed M5 again: %s %s', r.ok, r.reason));
 
     -- (over) Once M1 is finished, called off or postponed he is nobody's pen: no session read, no elevens.
     -- Each status is set and undone in its own block; the pen is his again after.
