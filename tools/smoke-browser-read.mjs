@@ -234,7 +234,8 @@ try {
   {
     const line = (await ptid("home-injury").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
     ok("his open injury on her Home: 'Injured', with the return date, no diagnosis",
-       /^Injured( · back \w{3} \d{1,2} \w{3})?$/.test(line.replace(/\s*Health$/, "")) && !/hamstring|strain|grade/i.test(home), line);
+       // humanDay() adds the year to a date outside this one (mid-December, his return is in January).
+       /^Injured( · back \w{3} \d{1,2} \w{3}( \d{4})?)?$/.test(line.replace(/\s*Health$/, "")) && !/hamstring|strain|grade/i.test(home), line);
     ok("...read from `injury_status`, and the Home never asks for the clinical `injuries` read",
        parentAsked.includes("injury_status") && !parentAsked.includes("injuries"), parentAsked.join());
   }
