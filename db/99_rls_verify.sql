@@ -26591,6 +26591,16 @@ CREATE OR REPLACE FUNCTION _v196_boy(p_tag text, p_team text) RETURNS uuid AS $$
           (sa_today() - make_interval(years => 14, days => 50))::date)
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- (hasguardian) A guardian's link to a boy ended today, or her guardian role
+-- made inactive with the link left verified, as the owner.
+CREATE OR REPLACE FUNCTION _v196_link_ended(p_guardian uuid, p_boy uuid) RETURNS void AS $$
+  UPDATE assignment_subject g SET valid_until = sa_today()
+    FROM role_assignment a
+   WHERE a.id = g.assignment_id AND a.person_id = p_guardian AND a.role = 'guardian' AND g.player_id = p_boy
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v196_role_off(p_guardian uuid) RETURNS void AS $$
+  UPDATE role_assignment SET active = false WHERE person_id = p_guardian AND role = 'guardian' AND active
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A link, past row security: "state|withdrawn_why|paused" and its parts.
 CREATE OR REPLACE FUNCTION _v196_link(p_invite uuid) RETURNS text AS $$
   SELECT team_invite_state(i.id) || '|' || coalesce(i.withdrawn_why, '-') || '|' || (i.paused_at IS NOT NULL)::text
@@ -27007,6 +27017,21 @@ BEGIN
     SELECT * INTO r FROM team_invite_confirm(Q2, BOY14);
     PERFORM _assert(r.ok, format('§176 (hasguardian): a pending link alone stopped the coach''s tap: %s', row_to_json(r)));
     PERFORM set_config('app.user_id', '', true);
+    -- A verified link that has ended, and a verified link on a guardian role
+    -- no longer active, do not count either: the coach's tap stands for each.
+    FOREACH v IN ARRAY ARRAY['ended', 'inactive'] LOOP
+      BOY14 := _v196_boy(T || v, S);
+      U2 := _v175_guardian(BOY14, T || v || 'old', 'granted');
+      IF v = 'ended' THEN PERFORM _v196_link_ended(U2, BOY14); ELSE PERFORM _v196_role_off(U2); END IF;
+      U := _v174_google(T || '.' || v);
+      PERFORM _as(U);
+      INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'guardian', HIL) RETURNING id INTO Q2;
+      PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'tagged', format('§176 (hasguardian): the %s case''s request was not tagged', v));
+      PERFORM _as(COACH);
+      SELECT * INTO r FROM team_invite_confirm(Q2, BOY14);
+      PERFORM _assert(r.ok, format('§176 (hasguardian): a %s link stopped the coach''s tap: %s', v, row_to_json(r)));
+      PERFORM set_config('app.user_id', '', true);
+    END LOOP;
 
   ELSIF p_case = 'body' THEN
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date), '
@@ -62873,8 +62898,9 @@ $m130$;
   --             own transaction (log_restricted_read(), the application's)
   --   (hasguardian) Kameel, 16 Dec 2026: a boy with a verified, live
   --             guardian link is refused the coach's tap (has_guardian), the
-  --             request waits and the office links by hand; a pending link
-  --             alone does not stop the tap
+  --             request waits and the office links by hand; a pending link,
+  --             an ended one, or one on a guardian role no longer active,
+  --             does not stop the tap
   --   (body)    the door's five callers; the doors are the application's
   --
   -- Falsified six times, each with this section alone and the break made
