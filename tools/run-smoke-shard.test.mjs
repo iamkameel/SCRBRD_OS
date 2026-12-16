@@ -121,7 +121,13 @@ console.log("\nlive from the pad");
 console.log("\nthe match day, end to end");
 {
   const src = readFileSync(join(ROOT, "tools", "smoke-browser-matchday-kit.mjs"), "utf8");
-  check("smoke-browser-matchday-kit sets no status in SQL", !/\bset\s+status\b/i.test(src));
+  // Exactly one write of its own: the cast's fixture moved forty days out of the kit's way (starts_at, nothing else).
+  // The rest is the kit's, the cast's and the 330's own files, and every act after them is a person's in the app.
+  const writes = [...src.matchAll(/\b(insert\s+into|update\s+\w+\s+set|delete\s+from|truncate|alter\s+table|drop\s+\w+)\b[^`]*/gi)].map((m) => m[0]);
+  check("smoke-browser-matchday-kit holds exactly one write statement", writes.length === 1, writes.join(" | "));
+  check("...the cast's fixture moved: update match set starts_at, and nothing else",
+    /^update\s+match\s+set\s+starts_at\s*=\s*starts_at\s*\+\s*interval\s+'40 days'\s+where\s+ground_id\s*=\s*\$1\s+and\s+starts_at\s*>/i.test(writes[0] ?? ""), writes[0]);
+  check("...so it sets no status in SQL", !/\bset\s+status\b/i.test(src));
   check("...and writes no ball (no insert into ball_event)", !/\binsert\s+into\s+ball_event/i.test(src));
   check("...and is in the browser set, run in CI", sets.browser.includes("browser-matchday-kit"));
 }

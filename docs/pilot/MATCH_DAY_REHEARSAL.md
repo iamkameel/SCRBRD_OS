@@ -82,7 +82,7 @@ Sign in with the address, the code left blank. Use a private window, or another 
 
 "Walked" means `tools/smoke-browser-matchday-kit.mjs` drove that line in a browser on 11 December.
 
-Checked in CI since 16 December: the whole day, rows 0 to 36 of `MATCH_DAY_SCRIPTS.md` on one fixture the kit makes, every role in a browser of its own, runs after every change as `tools/smoke-browser-matchday-kit.mjs` (the Browser walks check; by hand, `--out <dir>` keeps a screenshot a step).
+Checked in CI since 16 December, by `tools/smoke-browser-matchday-kit.mjs` (the Browser walks check), on one fixture the kit makes, every role in a browser of its own. It does each role's act in the order of `MATCH_DAY_SCRIPTS.md` rows 0 to 36, thinly, one or two checks an act. What the kit has already made is read, not redone: the ground's condition and pitch report, the umpire named, Ready for the day, the lifts and the minibus. Where the scripts' row 29 gives the umpire Confirm result, the walk has the coach confirm the result first (the app offers that to the home side's coach, director of sport or sports administrator), and the umpire then confirms the official result. After 23:33 South African time the fixture is the next day's, and the walk skips the check book, which is a fixture's only on its own day. By hand, `--out <dir>` keeps a screenshot a step.
 
 1. **Fixture.** dos.wes: the fixture is on his Match Centre (the kit made it). dos.kea: the same fixture, from the away end. Coach.wes.1xi: his Match day card on Today (walked).
 2. **Ground staff.** groundstaff.wes: the ground's condition and today's pitch report, already filed; change either to rehearse.

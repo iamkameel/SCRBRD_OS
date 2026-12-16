@@ -100,7 +100,7 @@ const GROUND = "ffffffff-0000-0000-0000-000000000002";   // Westville Main
 const WES = "22222222-2222-2222-2222-222222222222";
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 800 };
-const BOY = /\b(?:WES|KEA) Boy \d{3}\b/;                    // tools/demo/local-330.mjs names every boy so
+const BOY = /\bBoy \d{3}\b/;                                // tools/demo/local-330.mjs names every boy "WES Boy 001" and so on
 const RUNS = [1, 0, 4, 0, 1, 2];                             // the first innings: 8 runs, no wicket
 const em = (local) => `${local}@example.invalid`;
 const AHEAD = 22 * 60e3;          // the kit refuses a start under 20 minutes away (tools/demo/matchday.mjs)
@@ -150,17 +150,17 @@ const nowMs = async () => (await q(`select (extract(epoch from now()) * 1000)::f
 const saDay = (ms) => new Date(ms + SA).toISOString().slice(0, 10);
 const saClock = (ms) => new Date(ms + SA).toISOString().slice(11, 16);
 const dayStart = (ms) => Date.parse(`${saDay(ms)}T00:00:00Z`) - SA;
-let NOW = await nowMs();
-const LAST = dayStart(NOW) + DAY - AHEAD - 5 * MIN;      // the last moment a start today is still AHEAD: 23:33
-if (NOW > LAST) {
-  // Too late in the day for a fixture ahead today: wait for the new day (at most 27 minutes, about two runs in a hundred),
-  // as smoke-browser-listing.mjs waits out its last ten minutes. Nothing is judged in the meantime.
-  console.log(`  the clock: ${saClock(NOW)} in Johannesburg, too late for today's fixture; waiting for midnight`);
-  await new Promise((r) => setTimeout(r, dayStart(NOW) + DAY - NOW + 5000));
-  NOW = await nowMs();
-}
+const NOW = await nowMs();
+// LATE: after 23:33 no start 22 minutes ahead is left today, so the fixture is tomorrow at 01:00 and every browser's
+// clock reads 00:05 that day (as smoke-browser-cockpit.mjs does). The server keeps its clock and its day, and the
+// check book is a fixture's only on its own day until play (db/183 check_book_may): in the late window the walk skips
+// Keep the check book and the umpire's settling of it, and says so. Nothing else changes.
+const LATE = NOW > dayStart(NOW) + DAY - AHEAD - 5 * MIN || !!process.env.MATCHDAY_FORCE_LATE;
 // Ahead by AHEAD, on a five-minute mark, and not before 01:00: the minibus leaves an hour before, on the same day.
-const START = Math.max(Math.ceil((NOW + AHEAD) / (5 * MIN)) * 5 * MIN, dayStart(NOW) + 60 * MIN);
+const START = LATE ? dayStart(NOW) + DAY + 60 * MIN : Math.max(Math.ceil((NOW + AHEAD) / (5 * MIN)) * 5 * MIN, dayStart(NOW) + 60 * MIN);
+/** A late run's browsers: 00:05 on the fixture's day, or now if that is later. */
+const browserNow = () => Math.max(Date.now(), dayStart(START) + 5 * MIN);
+if (LATE) console.log(`  the clock: ${saClock(NOW)} in Johannesburg is too late for a fixture today: tomorrow at 01:00, the browsers at 00:05; the check book is skipped (the server's day is not the fixture's)`);
 console.log(`  the clock: the fixture ${saDay(START)} ${saClock(START)}, Johannesburg (now ${saClock(NOW)})`);
 await node("tools/demo/matchday.mjs", [join(tmp, "md.sql"), "--at", saClock(START), "--date", saDay(START), "--overs", "1"]);
 const results = await owner.query(readFileSync(join(tmp, "md.sql"), "utf8"));
@@ -238,7 +238,8 @@ const opened = [];
 
 /** A person in a browser of his own, signed in through the sign-in screen, the code left blank. */
 async function person(email, { size = PHONE } = {}) {
-  const ctx = await browser.newContext({ viewport: size, ...(size === PHONE ? { isMobile: true, hasTouch: true } : {}) });
+  const ctx = await browser.newContext({ viewport: size, timezoneId: "Africa/Johannesburg", ...(size === PHONE ? { isMobile: true, hasTouch: true } : {}) });
+  if (LATE) await ctx.clock.install({ time: browserNow() });
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -256,12 +257,14 @@ async function person(email, { size = PHONE } = {}) {
 }
 /** Signed out, as anybody: a page of its own. */
 async function stranger(path, init = "") {
-  const ctx = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, timezoneId: "Africa/Johannesburg" });
+  if (LATE) await ctx.clock.install({ time: browserNow() });
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
   const bodies = [], errors = [];
-  page.on("response", (r) => { if (new URL(r.url()).pathname.startsWith("/api/public/")) bodies.push(r.text().catch(() => "")); });
+  // Everything the page receives, the shell, its scripts and every read, not only /api/public/.
+  page.on("response", (r) => { if (!["image", "font", "media"].includes(r.request().resourceType())) bodies.push(r.text().catch(() => "")); });
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(`window.__SCRBRD_LIVE_MS__ = 1000; window.__SCRBRD_SOON_MS__ = 2000; ${init}`);
   const res = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
@@ -303,11 +306,17 @@ async function act(name, p, fn) {
   }
   await snap(p, name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40));
 }
-/** The public rule: no boy's name on the page, nor in anything the page received. */
+/**
+ * The public rule: no boy's name on the page, nor in anything the page received; and the page draws a batter's line,
+ * by position ("Batter"), so "no name" is said of a page that has a batter on it, not of an empty one.
+ */
 async function nameless(pub) {
   const got = (await Promise.all(pub.bodies)).join("\n");
   const page = await text(pub.page);
-  return { ok: got.length > 0 && !BOY.test(page) && !BOY.test(got), said: (BOY.exec(page) ?? BOY.exec(got) ?? [""])[0] };
+  const named = [...HOME, ...AWAY].map((b) => b.name).filter((n) => page.includes(n) || got.includes(n));
+  const loose = BOY.exec(page) ?? BOY.exec(got);
+  const batter = /\bBatter\b/.test(page);
+  return { ok: batter && got.length > 0 && named.length === 0 && !loose, said: `batter line ${batter ? "drawn" : "NOT drawn"}; ${[...named, loose?.[0]].filter(Boolean).join(", ") || "no name"}` };
 }
 
 // ── The pad (as tools/smoke-browser-live-from-pad.mjs and the kit's first walk clear it) ──
@@ -315,6 +324,7 @@ const balls = async () => q(`select innings, kind, ball_type from ball_event whe
 const legal = (rows, inn) => rows.filter((r) => r.innings === inn && r.kind === "ball" && !["Wd", "Nb"].includes(r.ball_type)).length;
 /** Until the pad asks nothing more: the toss, the openers, a bowler, a batter. True when the keys are free. */
 async function padReady(page) {
+  let typed = 0;
   for (let i = 0; i < 20; i++) {
     if (await tid(page, "innings-review").count()) return true;
     const dialog = (await page.locator('[role="dialog"]').count()) > 0;
@@ -327,6 +337,15 @@ async function padReady(page) {
     }
     const bowler = page.locator('[data-testid="bowler-choice"]:not([disabled])');
     if (await bowler.count()) { await bowler.first().click({ timeout: 2000 }).catch(() => {}); await afterReads(page, 400); continue; }
+    // A side the pad cannot read is typed as it comes in (a late run: the away side's names come only with the check book).
+    const bowlerName = page.locator("input[aria-label='Bowler name']");
+    if (dialog && await bowlerName.count() && /Nobody listed/.test(t)) {
+      await bowlerName.first().fill("K Bowler");
+      await page.locator("button:not([disabled])", { hasText: /^Go$/ }).first().click({ timeout: 3000 }).catch(() => {});
+      await afterReads(page, 400); continue;
+    }
+    const batterName = page.locator('input[aria-label="Player name"]');
+    if (await batterName.count()) { await batterName.first().fill(`K Batter ${++typed}`); await batterName.first().press("Enter"); await afterReads(page, 400); continue; }
     if (dialog && /Available to Bat|Batting Order|Opening/i.test(t)) {
       const pick = page.locator('[role="dialog"] button:not([disabled])', { hasText: /^\s*\d+\s*\n?\s*[A-Z]/ }).first();
       if (await pick.count()) { await pick.click({ timeout: 1500 }).catch(() => {}); await afterReads(page, 400); continue; }
@@ -385,7 +404,8 @@ try {
   group("2 · Ground staff: the fixture on his day screen");
   const ground = await person(em("groundstaff.wes"));
   await act("the ground staff's day", ground, async () => {
-    ok("groundstaff.wes: Westville v Kearsney on his day screen", await until(async () => /Kearsney/.test(await text(ground.page))), squash(await text(ground.page)).slice(0, 300));
+    ok("groundstaff.wes: this fixture on his day screen, with the pitch-report form",
+      await until(() => ground.page.locator(`[data-testid="gk-fixture"][data-match-id="${M}"]`).count()), squash(await text(ground.page)).slice(0, 300));
   });
   await close(ground);
 
@@ -431,9 +451,15 @@ try {
   // services/api/read/read-api.mjs `readiness`. Reported, not asserted.)
   const coachK = await person(em("coach.kea.1xi"), { size: LAPTOP });
   await act("Kearsney's coach", coachK, async () => {
+    await go(coachK, "squad");
+    if (await tid(coachK.page, "squad-team-1XI").count()) await tid(coachK.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
+    const missing = await until(async () => { const t = await text(coachK.page); const m = AWAY.filter((b) => !t.includes(b.name)); return m.length ? null : []; });
+    const page = await text(coachK.page);
+    ok("coach.kea.1xi: his own eleven, by name, on his Team page", !!missing, `missing: ${AWAY.filter((b) => !page.includes(b.name)).map((b) => b.name).join(", ")}`);
+    ok("...and no Westville boy among them", !/WES Boy \d{3}/.test(await text(coachK.page)));
     await openMatch(coachK);
-    ok("coach.kea.1xi: the fixture's page, from the away end", /Kearsney College 1XI/.test(await inner(coachK.page, "mc-title")), await inner(coachK.page, "mc-title"));
-    ok("...and no Westville boy anywhere on it", !/WES Boy \d{3}/.test(await text(coachK.page)));
+    ok("the fixture's page, from the away end", /Kearsney College 1XI/.test(await inner(coachK.page, "mc-title")), await inner(coachK.page, "mc-title"));
+    ok("...and no Westville boy on it", !/WES Boy \d{3}/.test(await text(coachK.page)));
   });
   await close(coachK);
 
@@ -497,6 +523,8 @@ try {
     await seen(parentK.page, "fixture-detail");
     ok(`parent.166: his son named at Kearsney's end ("${await inner(parentK.page, "teamsheet-line")}")`,
       await until(async () => /named, batting 1\b/.test(await inner(parentK.page, "teamsheet-line"))), await inner(parentK.page, "teamsheet-line"));
+    ok(`...the side's sheet names his son (${K1.name})`, await until(async () => (await inner(parentK.page, "fixture-teamsheet")).includes(K1.name)),
+      await inner(parentK.page, "fixture-teamsheet"));
     ok("...and no Westville boy on his page", !/WES Boy \d{3}/.test(await text(parentK.page)), (/WES Boy \d{3}/.exec(await text(parentK.page)) ?? [""])[0]);
     const players = await apiAs(KEA_PARENT, "/api/read/players");
     ok("...nor in his players read: his son alone", players.body?.rows?.length === 1 && players.body.rows[0].id === K1.id, JSON.stringify(players.body?.rows?.map((r) => r.id)));
@@ -516,6 +544,12 @@ try {
       `${await inner(office.page, "guardian-links")} · ${JSON.stringify(await linkOf())}`);
   });
   await close(office);
+  const p3 = await person(em("parent.003"));
+  await act("the verified parent sees her second son", p3, async () => {
+    if (!(await until(async () => (await text(p3.page)).includes(B14.name), 8000))) await go(p3, "children").catch(() => {});
+    ok(`parent.003: her second son, ${B14.name}, now hers to see`, await until(async () => (await text(p3.page)).includes(B14.name)), squash(await text(p3.page)).slice(0, 300));
+  });
+  await close(p3);
 
   // ══ 7 · Transport, before play (rows 13, 17) ═══════════════════════════
   group("7 · Transport: the driving parent's lifts; the minibus driver's trip");
@@ -557,8 +591,9 @@ try {
     ok("...called, the openers and the bowler named: the keys are free", await padReady(scorer.page));
     ok("...the toss is on the server", (await q(`select 1 from match_toss where match_id = $1`, [M])).length === 1);
   });
-  const checker = await person(em("scorer1.kea"));
-  await act("Keep the check book", checker, async () => {
+  const checker = LATE ? null : await person(em("scorer1.kea"));
+  if (LATE) console.log("  · Keep the check book: skipped, a late run (the server's day is not the fixture's; db/183 check_book_may)");
+  else await act("Keep the check book", checker, async () => {
     await openMatch(checker);
     if (!(await seen(checker.page, "mc-keep-check-book"))) throw new Error("no Keep the check book on his match page");
     ok("scorer1.kea: Keep the check book, and not Enter scoring", (await tid(checker.page, "mc-enter-scoring").count()) === 0);
@@ -656,9 +691,12 @@ try {
     await openMatch(umpire);
     // The check book (scorer1.kea kept it) holds its balls until the umpire settles them (db/183, "The umpire settles").
     const books = async () => inner(umpire.page, "mc-books-line");
-    if (!(await seen(umpire.page, "mc-books-agree"))) throw new Error(`no Pen stands: ${await books()}`);
-    await tid(umpire.page, "mc-books-agree").first().click({ timeout: 4000 });
-    ok(`official.wes: Pen stands for what agrees: "${await books()}"`, await until(async () => /Scorers' books: settled/.test(await books())), await books());
+    if (LATE) console.log("  · the umpire's settling of the check book: skipped, a late run kept none");
+    else {
+      if (!(await seen(umpire.page, "mc-books-agree"))) throw new Error(`no Pen stands: ${await books()}`);
+      await tid(umpire.page, "mc-books-agree").first().click({ timeout: 4000 });
+      ok(`official.wes: Pen stands for what agrees: "${await books()}"`, await until(async () => /Scorers' books: settled/.test(await books())), await books());
+    }
     if (!(await seen(umpire.page, "mc-official-confirm"))) throw new Error(`no Confirm result: ${await inner(umpire.page, "mc-official")}`);
     await tid(umpire.page, "mc-official-confirm").first().click({ timeout: 4000 });
     await tid(umpire.page, "mc-official-confirm-go").first().click({ timeout: 4000 });
