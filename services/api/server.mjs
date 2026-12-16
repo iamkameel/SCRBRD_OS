@@ -99,7 +99,7 @@ import { rosterRoutes } from "./write/roster-api.mjs";
 import { dobCaptureRoutes } from "./write/dob-capture-api.mjs";
 import { supportAccessRoutes } from "./write/support-access-api.mjs";
 import { dutyAuthorityRoutes } from "./write/duty-authority-api.mjs";
-import { contactRoutes } from "./write/contacts-api.mjs";
+import { contactParentRoutes, contactRoutes } from "./write/contacts-api.mjs";
 import { clearanceRoutes } from "./write/clearance-api.mjs";
 import { safeguardingRoutes } from "./write/safeguarding-api.mjs";
 import { recognitionRoutes } from "./write/recognition-api.mjs";
@@ -571,6 +571,7 @@ const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
 // Who to ring for a child. Kept by the family and the office; the driver
 // reaches the manifest through the trip, see trip_contacts() in db/08.
 const contacts = contactRoutes({ pool, secret: SECRET });
+const contactParent = contactParentRoutes({ pool, secret: SECRET });
 const clearances = clearanceRoutes({ pool, secret: SECRET });
 // Safeguarding, phase 1 (db/57): raising a concern, and the DSO's record.
 const safeguarding = safeguardingRoutes({ pool, secret: SECRET });
@@ -608,8 +609,11 @@ const training = trainingRoutes({ pool, secret: SECRET });
 const publication = publicationRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const sheet = sheetRoutes({ pool, secret: SECRET });
 const groundNames = groundNamesRoutes({ pool, secret: SECRET, initials: PUBLIC_INITIALS });
-/** Pattern routes answered with Cache-Control: no-store. */
-const NO_STORE_ROUTES = new Set([groundNames.read]);
+/**
+ * Pattern routes answered with Cache-Control: no-store. "Contact the parent"
+ * answers a boy's emergency numbers: no browser or proxy keeps them.
+ */
+const NO_STORE_ROUTES = new Set([groundNames.read, contactParent.open]);
 const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 // The platform's two public switches (db/179): the pages, and one school's hold.
 const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,
@@ -939,6 +943,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth\/correction\/preview$/, "POST", dobCapture.preview],
   [/^\/api\/date-of-birth\/corrected$/,                                "GET",  dobCapture.corrected],
   [/^\/api\/matches\/([0-9a-f-]{36})\/taken-off$/,                     "GET",  dobCapture.takenOff],
+  // "Contact the parent" (PARENT_UNANSWERED §(c), Kameel 16 Dec): a boy of his
+  // own side has not answered; the coach or team manager reads the boy's live
+  // emergency contacts under player.emergency.read, the read he already holds,
+  // and each opening and each Call/SMS/WhatsApp tap is a row in access_log.
+  // NOT module-gated, as the contacts themselves are not.
+  [/^\/api\/matches\/([0-9a-f-]{36})\/contact-parent\/([0-9a-f-]{36})$/, "GET",  contactParent.open],
+  [/^\/api\/matches\/([0-9a-f-]{36})\/contact-parent\/([0-9a-f-]{36})$/, "POST", contactParent.tap],
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
@@ -1716,6 +1727,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The boys a corrected date took off a sheet (db/190): never to a
   // platform-wide key or a support session (Kameel, 9 Dec 2026).
   dobCapture.takenOff,
+  // "Contact the parent" (PARENT_UNANSWERED §(c)): writes its own row on every
+  // opening, through log_restricted_read(), which stamps a platform-wide or
+  // support reader itself (db/20, db/22), as lifts.contacts does.
+  contactParent.open,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,
