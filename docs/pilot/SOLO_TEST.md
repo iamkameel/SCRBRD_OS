@@ -164,7 +164,7 @@ Sign in as `coach.wes.1xi` on phone 2.
 
 1. On **Today**, the **Match day** card names today's fixture against Kearsney College 1XI, the time and the bus.
 2. Tap **Open the Coach tab**. Read **The side** and **Our bowlers this week**. Tap **Signals**. Tap **Seen** on one card.
-3. Tap **Matches**, then today's fixture's card. Under **Match Details**, tap **Pick the side**. Choose eleven boys. Tap **Save the side**.
+3. Tap **Matches**, then today's fixture's card. Under **Match Details**, tap **Pick the side**. Choose eleven boys, set the order, and name the captain and the wicketkeeper. Tap **Save the team sheet**.
 4. Tap **Team**, the 1XI. On two boys' rows, tap **Available** or **Doubtful**.
 5. Tap **To resolve**. Today's fixture is listed under today, with what is still open (each row with its own button) and how many of its eight duties are on record.
 

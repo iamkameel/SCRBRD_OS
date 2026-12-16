@@ -197,6 +197,92 @@ try {
      (await q(`select count(*)::int n from match_squad where match_id = any($1::uuid[]) and player_id = any($2::uuid[])`,
               [[m.id, open.id], [WES_OLD, WES_BOY]]))[0].n === 0);
 
+  group("The captain and the keeper (db/192): boys on that side's sheet, one of each, never the twelfth");
+  // The seed's 1XI at Hilton: Whitfield, Bekker, Naidoo and Pillay are
+  // registered to play; the 1XI is an open side, so none is too old.
+  const XI = { whitfield: P_1XI, bekker: "aaaaaaaa-0000-0000-0000-000000000002",
+               naidoo: "aaaaaaaa-0000-0000-0000-000000000003", pillay: "aaaaaaaa-0000-0000-0000-000000000005" };
+  const coach1 = await login("coach@example.invalid");        // the 1XI coach: team.select for the side
+  const wesCoach = await login("coach.wes@example.invalid");  // Westville's 1XI coach
+  const mum = await login("parent@example.invalid");          // R Pillay's parent
+  const pupil = await login("pillay@example.invalid");        // R Pillay himself
+  const marks = async (match) => (await q(
+    `select split_part(p.full_name, ' ', 2) as surname, s.batting_no, s.twelfth, s.captain, s.keeper from match_squad s join player p on p.id = s.player_id
+      where s.match_id = $1 and not s.withdrawn order by s.twelfth, s.batting_no`, [match]))
+    .map((r) => `${r.surname}:${r.batting_no ?? "-"}${r.twelfth ? ":12th" : ""}${r.captain ? ":C" : ""}${r.keeper ? ":K" : ""}`).join(",");
+  const sheet = [
+    { playerId: XI.whitfield, battingNo: 1, captain: true },
+    { playerId: XI.bekker, battingNo: 2, keeper: true },
+    { playerId: XI.naidoo, battingNo: 3 },
+    { playerId: XI.pillay, twelfth: true },
+  ];
+  const saved = await pick(open.id, coach1, "home", sheet);
+  ok("the side's coach saves a sheet with a captain and a keeper", saved.status === 200 && saved.body?.selected === 4, JSON.stringify(saved));
+  const want = await marks(open.id);
+  ok("...and the database holds them on the boys' own rows", want === "Whitfield:1:C,Bekker:2:K,Naidoo:3,Pillay:-:12th", want);
+  const back = (await api(`/api/read/match_squad?matchId=${open.id}`, { token: coach1 })).body?.rows ?? [];
+  ok("...and the team sheet read returns them",
+     back.find((r) => r.player_id === XI.whitfield)?.captain === true && back.find((r) => r.player_id === XI.bekker)?.keeper === true
+     && back.filter((r) => r.captain).length === 1 && back.filter((r) => r.keeper).length === 1, JSON.stringify(back));
+  ok("captain or keeper sent as anything but true or false is refused, not read as false",
+     (await pick(open.id, coach1, "home", [{ ...sheet[0], captain: "yes" }, sheet[1], sheet[2], sheet[3]])).body?.error === "captain_must_be_true_or_false"
+     && (await pick(open.id, coach1, "home", [sheet[0], { ...sheet[1], keeper: 1 }, sheet[2], sheet[3]])).body?.error === "keeper_must_be_true_or_false"
+     && (await marks(open.id)) === want);
+  const both = await pick(open.id, coach1, "home", [{ playerId: XI.whitfield, battingNo: 1, captain: true, keeper: true }, ...sheet.slice(1).map(({ keeper, ...x }) => x)]);
+  ok("one boy may captain and keep", both.status === 200 && (await marks(open.id)) === "Whitfield:1:C:K,Bekker:2,Naidoo:3,Pillay:-:12th", await marks(open.id));
+  const keep = await pick(open.id, coach1, "home", sheet);
+  ok("...and a re-save moves the marks, the old rows withdrawn, one of each live", keep.status === 200 && (await marks(open.id)) === want, await marks(open.id));
+
+  for (const [what, body, code] of [
+    ["two captains", [{ ...sheet[0] }, { ...sheet[1], captain: true }, sheet[2], sheet[3]], "one_captain"],
+    ["two keepers", [sheet[0], sheet[1], { ...sheet[2], keeper: true }, sheet[3]], "one_keeper"],
+    ["the twelfth man as captain", [{ ...sheet[0], captain: false }, sheet[1], sheet[2], { ...sheet[3], captain: true }], "twelfth_man_cannot_captain_or_keep"],
+    ["the twelfth man as keeper", [sheet[0], { ...sheet[1], keeper: false }, sheet[2], { ...sheet[3], keeper: true }], "twelfth_man_cannot_captain_or_keep"],
+  ]) {
+    const r = await pick(open.id, coach1, "home", body);
+    ok(`${what} is refused, ${code}`, r.status === 400 && r.body?.error === code, JSON.stringify(r));
+  }
+  ok("...and the sheet that stood is untouched", (await marks(open.id)) === want, await marks(open.id));
+
+  const bypass = new pg.Client({ connectionString: appUrl() });
+  await bypass.connect();
+  try {
+    for (const [what, sql, constraint] of [
+      ["a second captain", `update match_squad set captain = true where match_id = $1 and player_id = '${XI.naidoo}'`, "match_squad_one_captain"],
+      ["the twelfth man as keeper", `update match_squad set keeper = true where match_id = $1 and player_id = '${XI.pillay}'`, "match_squad_keeper_plays"],
+    ]) {
+      await bypass.query("begin");
+      await bypass.query("select set_config('app.user_id', $1, true)", ["88888888-0000-0000-0000-000000000004"]);
+      const e = await bypass.query(sql, [open.id]).then(() => null, (x) => x);
+      await bypass.query("rollback");
+      ok(`with the route bypassed, ${what} is refused by the database (${constraint})`, e?.constraint === constraint, e?.message);
+    }
+  } finally {
+    await bypass.end().catch(() => {});
+  }
+
+  // Two saves of the same side at once (two coaches, or one coach's double tap):
+  // each must land whole, one after the other, never a mix of the two sheets.
+  const sheetA = [{ playerId: XI.whitfield, battingNo: 1, captain: true }, { playerId: XI.bekker, battingNo: 2, keeper: true }, { playerId: XI.naidoo, battingNo: 3 }];
+  const sheetB = [{ playerId: XI.naidoo, battingNo: 1, captain: true, keeper: true }, { playerId: XI.pillay, battingNo: 2 }];
+  const wantA = "Whitfield:1:C,Bekker:2:K,Naidoo:3", wantB = "Naidoo:1:C:K,Pillay:2";
+  const races = [];
+  for (let i = 0; i < 6; i++) {
+    const [ra, rb] = await Promise.all([pick(open.id, coach1, "home", i % 2 ? sheetB : sheetA), pick(open.id, coach1, "home", i % 2 ? sheetA : sheetB)]);
+    const got = await marks(open.id);
+    races.push(`${ra.status}/${rb.status} ${got}`);
+  }
+  ok("two saves of one side at once: both are answered 200 and the side stands as one of them whole, never a mix",
+     races.every((r) => r.startsWith("200/200 ") && [wantA, wantB].includes(r.slice(8))), races.join(" | "));
+  await pick(open.id, coach1, "home", sheet);
+  ok("...and a save after them stands as saved", (await marks(open.id)) === want, await marks(open.id));
+
+  for (const [who, tok] of [["Westville's coach", wesCoach], ["a parent", mum], ["the pupil himself", pupil]]) {
+    const r = await pick(open.id, tok, "home", [{ playerId: XI.pillay, battingNo: 1, captain: true, keeper: true }]);
+    ok(`${who} may not save the side or name its captain: 403`, r.status === 403 && r.body?.error === "not_permitted", JSON.stringify(r));
+  }
+  ok("...and the sheet still stands as the coach saved it", (await marks(open.id)) === want, await marks(open.id));
+
   group("The request itself has to make sense");
   ok("a side must be home or away",
      (await pick(m.id, head, "sideways", squad.slice(1))).body?.error === "side_must_be_home_or_away");

@@ -4,7 +4,7 @@
 --
 -- HAND-WRITTEN. The design is docs/design/SCORER_MISSING.md (Opus, 11 Dec
 -- 2026), with Kameel's answer of 11 Dec 2026, 13:15 SAST, from the board:
--- "Accept all eight as recommended". Its proof is db/99 §171; its walk is
+-- "Accept all eight as recommended". Its proof is db/99 §172; its walk is
 -- tools/smoke-browser-scorer-missing.mjs.
 --
 -- WHAT NEEDS SCHEMA, AND WHY (the design's Q1, and two reads it implies).
@@ -576,7 +576,7 @@ BEGIN
   END LOOP;
 END $grants$;
 
--- The behaviour is asserted live in db/99 §171.
+-- The behaviour is asserted live in db/99 §172.
 DO $check$
 DECLARE f text; n text;
 BEGIN

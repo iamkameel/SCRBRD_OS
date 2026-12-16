@@ -1,17 +1,27 @@
 /**
- * PICK THE SIDE — the plain parts (the screen is views/cockpit/PickSide.jsx).
+ * PICK THE SIDE — the plain parts (the screen is views/cockpit/PickSide.jsx;
+ * Stitch slice 29).
  *
- * A coach names the side for a fixture: up to eleven boys with a batting order
- * from 1 to 11, and an optional twelfth man who has no number. It is one call,
- * POST /api/matches/:id/squad (services/api/write/events-api.mjs squadRoutes),
- * and the route is all-or-nothing.
+ * A coach names the side for a fixture: up to eleven boys IN AN ORDER, which
+ * is the batting order (the first bats at 1), the day's captain and
+ * wicketkeeper from among them, and an optional twelfth man who has no
+ * number. It is one call, POST /api/matches/:id/squad
+ * (services/api/write/events-api.mjs squadRoutes), and the route is
+ * all-or-nothing. Saving is publishing (Kameel, 4 Nov): the sheet saved is
+ * the sheet that stands, read by whoever reads it today and nobody new.
+ *
+ * THE ORDER IS THE LIST. A boy's batting number is his place in it, so two
+ * boys can never hold one number; he is moved by drag or by a tap on Up or
+ * Down (the single-pointer way, and the keyboard's). A sheet saved before
+ * this screen, with a boy at no number, is read with the numbered boys first
+ * and the rest after them, and is saved numbered.
  *
  * NOTHING HERE DECIDES WHO MAY BE PICKED. The age and registration rules are
  * the database's, two triggers on `match_squad`, and a refusal comes back
- * naming the boy and the reason. This module keeps the working draft, checks
- * the three things the route checks before it writes (so a coach is told
- * before the round trip, in the route's own sentences), and finds which boy a
- * trigger's message is about so the screen can put it beside him.
+ * naming the boy and the reason. The one-captain, one-keeper, never-the-
+ * twelfth rule is the database's too (db/192); this module keeps the draft so
+ * it cannot be broken, says the route's refusals in words, and finds which boy
+ * a trigger's message is about so the screen can put it beside him.
  *
  * Pure, so it is proved under plain node (apps/web/test/pick-side.test.mjs):
  * no DOM, no network, no clock.
@@ -22,26 +32,30 @@ import { STATE_WORDS, stateOf } from "./cockpit.js";
 export const SIDE_SIZE = 11;
 
 /**
- * @typedef {{xi: {id: string, no: number | null}[], twelfth: string | null}} Draft
- *   `xi` is the boys picked, in the order picked; `no` is the batting number he holds (1 to 11), or null when it has been cleared.
+ * @typedef {{xi: string[], twelfth: string | null, captain: string | null, keeper: string | null}} Draft
+ *   `xi` is the boys picked, in batting order; `captain` and `keeper` are each one of them, or null.
  */
 
 /** The state of an empty draft. @returns {Draft} */
-export const emptyDraft = () => ({ xi: [], twelfth: null });
+export const emptyDraft = () => ({ xi: [], twelfth: null, captain: null, keeper: null });
 
 /**
  * The draft that stands now: the sheet for our end, as the `match_squad` read
- * gave it. A boy with no number (a reserve) keeps none.
- * @param {{playerId: string, side: string | null, battingNo: number | null, twelfth: boolean}[] | null | undefined} squad
+ * gave it, in batting order. A boy with no number (a sheet saved before the
+ * order was the list) comes after the numbered boys, by name.
+ * @param {{playerId: string, side: string | null, battingNo: number | null, twelfth: boolean, captain?: boolean, keeper?: boolean, name?: string}[] | null | undefined} squad
  * @param {"home" | "away"} end
  * @returns {Draft}
  */
 export function draftFrom(squad, end) {
   const mine = (squad ?? []).filter((r) => r.side === end);
+  const xi = mine.filter((r) => !r.twelfth)
+    .sort((a, b) => (a.battingNo ?? 99) - (b.battingNo ?? 99) || String(a.name ?? "").localeCompare(String(b.name ?? "")));
   return {
-    xi: mine.filter((r) => !r.twelfth).sort((a, b) => (a.battingNo ?? 99) - (b.battingNo ?? 99))
-      .map((r) => ({ id: r.playerId, no: r.battingNo ?? null })),
+    xi: xi.map((r) => r.playerId),
     twelfth: mine.find((r) => r.twelfth)?.playerId ?? null,
+    captain: xi.find((r) => r.captain === true)?.playerId ?? null,
+    keeper: xi.find((r) => r.keeper === true)?.playerId ?? null,
   };
 }
 
@@ -59,11 +73,12 @@ export function draftFrom(squad, end) {
  *
  * Health is the status tier only (D4): the word, and the date he is back where
  * he is restricted and this reader may see the tier. Never a reason.
- * @param {{id: string, name: string, school?: string | null, team?: string | null}[] | null} players  the `players` read, adapted
+ * @param {{id: string, name: string, school?: string | null, team?: string | null, role?: string | null, bowlStyle?: string | null}[] | null} players  the `players` read, adapted
  * @param {any[] | null} readiness  the `readiness` read, adapted
  * @param {{playerId: string, name: string, side: string | null}[] | null} squad  the `match_squad` read, adapted
  * @param {{school: string | null, teamCode: string | null, end: "home" | "away", may: {status: boolean}, added?: Iterable<string>}} o
- * @returns {{id: string, name: string, team: string | null, from: string | null, state: string | null, words: string | null, back: string | null}[]}
+ * `role` and `bowl` (F, M or S) are the roster read's, for the balance; null where it has none.
+ * @returns {{id: string, name: string, team: string | null, from: string | null, state: string | null, words: string | null, back: string | null, role: string | null, bowl: string | null}[]}
  */
 export function candidates(players, readiness, squad, { school, teamCode, end, may, added = [] }) {
   const answer = new Map((readiness ?? []).map((r) => [r.playerId, r]));
@@ -80,7 +95,8 @@ export function candidates(players, readiness, squad, { school, teamCode, end, m
     const p = known.get(r.id);
     const team = p && atSchool(p) ? p.team ?? null : null;
     return { ...r, team, from: team && teamCode && team !== teamCode ? team : null,
-      state, words: state ? STATE_WORDS[state] ?? state : null, back: state === "restricted" ? (a.returnDate ?? null) : null };
+      state, words: state ? STATE_WORDS[state] ?? state : null, back: state === "restricted" ? (a.returnDate ?? null) : null,
+      role: p?.role ?? null, bowl: p?.bowlStyle ?? null };
   });
 }
 
@@ -110,72 +126,142 @@ export function findOthers(players, query, { school, teamCode, have }) {
   return { rows: hits.slice(0, FIND_LIMIT).map((p) => ({ id: p.id, name: p.name, team: p.team ?? null })), more: Math.max(0, hits.length - FIND_LIMIT) };
 }
 
-/** The lowest batting number nobody holds, or null when all eleven are held. @param {Draft} d */
-export function freeNo(d) {
-  const held = new Set(d.xi.map((x) => x.no));
-  for (let n = 1; n <= SIDE_SIZE; n++) if (!held.has(n)) return n;
-  return null;
-}
-
 /**
- * Picks a boy for the XI at the lowest free number. He leaves the twelfth's
+ * Picks a boy for the XI, at the foot of the order. He leaves the twelfth's
  * place if he held it. A twelfth XI is not taken: the side stays at eleven.
  * @param {Draft} d @param {string} id @returns {Draft}
  */
 export function pick(d, id) {
-  if (d.xi.some((x) => x.id === id) || d.xi.length >= SIDE_SIZE) return d;
-  return { xi: [...d.xi, { id, no: freeNo(d) }], twelfth: d.twelfth === id ? null : d.twelfth };
+  if (d.xi.includes(id) || d.xi.length >= SIDE_SIZE) return d;
+  return { ...d, xi: [...d.xi, id], twelfth: d.twelfth === id ? null : d.twelfth };
 }
 
-/** Takes a boy out of the XI. @param {Draft} d @param {string} id @returns {Draft} */
-export const drop = (d, id) => ({ ...d, xi: d.xi.filter((x) => x.id !== id) });
-
-/** Gives a boy a batting number, or clears it with null. Two boys may be set the same; checkDraft says so. @param {Draft} d @param {string} id @param {number | null} no @returns {Draft} */
-export const setNo = (d, id, no) => ({ ...d, xi: d.xi.map((x) => (x.id === id ? { ...x, no } : x)) });
+/** Takes a boy out of the XI; he no longer captains or keeps. @param {Draft} d @param {string} id @returns {Draft} */
+export function drop(d, id) {
+  if (!d.xi.includes(id)) return d;
+  return { ...d, xi: d.xi.filter((x) => x !== id), captain: d.captain === id ? null : d.captain, keeper: d.keeper === id ? null : d.keeper };
+}
 
 /**
- * Makes a boy the twelfth man (he leaves the XI, and the old twelfth is
- * unnamed), or clears the place if he already holds it.
- * @param {Draft} d @param {string} id @returns {Draft}
+ * Moves a boy to place `to` in the order (0 is number 1), the rest closing up
+ * around him. Out of range is clamped; a boy not in the XI changes nothing.
+ * @param {Draft} d @param {string} id @param {number} to @returns {Draft}
+ */
+export function move(d, id, to) {
+  const from = d.xi.indexOf(id);
+  if (from < 0) return d;
+  const at = Math.max(0, Math.min(d.xi.length - 1, Math.trunc(to)));
+  if (at === from) return d;
+  const xi = d.xi.filter((x) => x !== id);
+  xi.splice(at, 0, id);
+  return { ...d, xi };
+}
+
+/** One place up (-1) or down (+1): the tap that does what a drag does. @param {Draft} d @param {string} id @param {number} by @returns {Draft} */
+export const moveBy = (d, id, by) => move(d, id, d.xi.indexOf(id) + by);
+
+/**
+ * Makes a boy the twelfth man (he leaves the XI and no longer captains or
+ * keeps, and the old twelfth is unnamed), or clears the place if he already
+ * holds it, or with null.
+ * @param {Draft} d @param {string | null} id @returns {Draft}
  */
 export function setTwelfth(d, id) {
-  if (d.twelfth === id) return { ...d, twelfth: null };
-  return { xi: d.xi.filter((x) => x.id !== id), twelfth: id };
+  if (id == null || d.twelfth === id) return { ...d, twelfth: null };
+  const out = drop(d, id);
+  return { ...out, twelfth: id };
 }
 
+/** Names the captain, one of the XI, or nobody with null. A boy not in the XI changes nothing. @param {Draft} d @param {string | null} id @returns {Draft} */
+export const setCaptain = (d, id) => (id == null || d.xi.includes(id) ? { ...d, captain: id ?? null } : d);
+
+/** Names the wicketkeeper, one of the XI, or nobody with null. The captain may keep. @param {Draft} d @param {string | null} id @returns {Draft} */
+export const setKeeper = (d, id) => (id == null || d.xi.includes(id) ? { ...d, keeper: id ?? null } : d);
+
 /**
- * What the route would be sent: the XI in batting order, then the twelfth, who
- * carries no number. A boy whose number was cleared is sent without one (a
- * reserve), which the route allows.
- * @param {Draft} d @returns {{playerId: string, battingNo?: number, twelfth?: true}[]}
+ * What the route would be sent: the XI in batting order, each at his place,
+ * the captain and keeper marked, then the twelfth, who carries no number.
+ * @param {Draft} d @returns {{playerId: string, battingNo?: number, twelfth?: true, captain?: true, keeper?: true}[]}
  */
 export function payload(d) {
-  const xi = [...d.xi].sort((a, b) => (a.no ?? 99) - (b.no ?? 99))
-    .map((x) => (x.no == null ? { playerId: x.id } : { playerId: x.id, battingNo: x.no }));
-  return d.twelfth ? [...xi, { playerId: d.twelfth, twelfth: true }] : xi;
+  const xi = d.xi.map((id, i) => ({
+    playerId: id, ...(i < SIDE_SIZE ? { battingNo: i + 1 } : {}),
+    ...(d.captain === id ? { captain: /** @type {const} */ (true) } : {}), ...(d.keeper === id ? { keeper: /** @type {const} */ (true) } : {}),
+  }));
+  return d.twelfth ? [...xi, { playerId: d.twelfth, twelfth: /** @type {const} */ (true) }] : xi;
 }
 
 /**
- * The route's refusals that need no server, in its codes. `general` is the one
- * to say at the foot; `byBoy` the ids of the boys it is about, so it can stand
- * beside them. The route checks the same three things in the same order
- * (players_required, batting_no_must_be_1_to_11, duplicate_batting_no); this
- * says so before the round trip and sends nothing.
- * @param {Draft} d
- * @returns {{code: string | null, byBoy: Record<string, string>}}
+ * What stops a save before the round trip, in the route's codes: nobody
+ * picked, or more than eleven in the order (a sheet saved before this screen
+ * could hold more). The order can hold no duplicate number and the captain and
+ * keeper are always among the XI, so nothing else is checked here.
+ * @param {Draft} d @returns {{code: string | null}}
  */
 export function checkDraft(d) {
-  if (!d.xi.length && !d.twelfth) return { code: "players_required", byBoy: {} };
-  /** @type {Record<string, string>} */
-  const byBoy = {};
-  for (const x of d.xi) if (x.no != null && (!Number.isInteger(x.no) || x.no < 1 || x.no > SIDE_SIZE)) byBoy[x.id] = "batting_no_must_be_1_to_11";
-  if (Object.keys(byBoy).length) return { code: "batting_no_must_be_1_to_11", byBoy };
-  /** @type {Map<number, string[]>} */
-  const held = new Map();
-  for (const x of d.xi) if (x.no != null) held.set(x.no, [...(held.get(x.no) ?? []), x.id]);
-  for (const ids of held.values()) if (ids.length > 1) for (const id of ids) byBoy[id] = "duplicate_batting_no";
-  return Object.keys(byBoy).length ? { code: "duplicate_batting_no", byBoy } : { code: null, byBoy };
+  if (!d.xi.length && !d.twelfth) return { code: "players_required" };
+  if (d.xi.length > SIDE_SIZE) return { code: "too_many" };
+  return { code: null };
 }
+
+/** "11 of 11 picked". @param {Draft} d */
+export const pickedWords = (d) => `${d.xi.length} of ${SIDE_SIZE} picked`;
+
+/**
+ * The XI's bowling, as counts: a bowler or an all-rounder whose style is
+ * recorded is pace (F, M) or spin (S); one whose style is not recorded is
+ * counted as that. Nothing is guessed from a name or a figure.
+ * @param {string[]} xi @param {Map<string, {role: string | null, bowl: string | null}>} boys
+ * @returns {{pace: number, spin: number, unknown: number}}
+ */
+export function bowlingBalance(xi, boys) {
+  const out = { pace: 0, spin: 0, unknown: 0 };
+  for (const id of xi) {
+    const b = boys.get(id);
+    if (!b || (b.role !== "bowler" && b.role !== "allrounder")) continue;
+    if (b.bowl === "F" || b.bowl === "M") out.pace++;
+    else if (b.bowl === "S") out.spin++;
+    else out.unknown++;
+  }
+  return out;
+}
+
+/** "4 pace · 2 spin", with "1 bowler's style not recorded" where that is so. @param {{pace: number, spin: number, unknown: number}} b */
+export function balanceWords(b) {
+  const head = `${b.pace} pace · ${b.spin} spin`;
+  return b.unknown ? `${head} · ${b.unknown} bowler${b.unknown === 1 ? "'s" : "s'"} style not recorded` : head;
+}
+
+/**
+ * The reserves (every boy in neither the XI nor the twelfth's place), grouped
+ * by the answer his family or he gave for this fixture: yes first, because
+ * the side is picked from those who said yes. Only groups with a boy in them,
+ * in this order; within a group, as given (the candidates come sorted by name).
+ */
+export const RESERVE_GROUPS = Object.freeze([
+  Object.freeze({ key: "available", heading: "Said yes" }),
+  Object.freeze({ key: "doubtful", heading: "Doubtful" }),
+  Object.freeze({ key: "needs_reconfirming", heading: "Asked again" }),
+  Object.freeze({ key: "unanswered", heading: "No answer yet" }),
+  Object.freeze({ key: "unavailable", heading: "Said no" }),
+  Object.freeze({ key: "restricted", heading: "Restricted" }),
+  Object.freeze({ key: "unknown", heading: "Availability not shown" }),
+]);
+
+/**
+ * @template {{id: string, state: string | null}} B
+ * @param {B[]} boys @param {Draft} d
+ * @returns {{key: string, heading: string, boys: B[]}[]}
+ */
+export function reserveGroups(boys, d) {
+  const out = new Set([...d.xi, ...(d.twelfth ? [d.twelfth] : [])]);
+  const keyOf = (/** @type {string | null} */ s) => (s && RESERVE_GROUPS.some((g) => g.key === s) ? s : "unknown");
+  return RESERVE_GROUPS.map((g) => ({ key: g.key, heading: g.heading, boys: boys.filter((b) => !out.has(b.id) && keyOf(b.state) === g.key) }))
+    .filter((g) => g.boys.length > 0);
+}
+
+/** Said once beside the save, so a coach knows a save is the publish. */
+export const SAVE_IS_PUBLISH_WORDS = "Saving publishes the sheet: the boys on it, their families and the side's staff see the names and the order.";
 
 /** The route's codes, as sentences a coach can act on. Each says nothing was saved where that is true. */
 export const REFUSAL_WORDS = Object.freeze({
@@ -186,8 +272,22 @@ export const REFUSAL_WORDS = Object.freeze({
   batting_no_must_be_1_to_11: "Batting numbers run from 1 to 11. Nothing was saved.",
   duplicate_batting_no: "Two boys have the same batting number. Each number goes to one boy. Nothing was saved.",
   twelfth_man_has_no_batting_no: "The twelfth man does not bat, so he has no batting number. Nothing was saved.",
+  too_many: "There are more than eleven in the order. Take a boy out before you save.",
+  one_captain: "A side has one captain. Nothing was saved.",
+  one_keeper: "A side has one wicketkeeper. Nothing was saved.",
+  twelfth_man_cannot_captain_or_keep: "The twelfth man does not play, so he cannot captain or keep. Nothing was saved.",
+  captain_must_be_true_or_false: "The server could not read who captains. Nothing was saved. Close this and open it again.",
+  keeper_must_be_true_or_false: "The server could not read who keeps wicket. Nothing was saved. Close this and open it again.",
   not_permitted: "You are not allowed to name this side. Nothing was saved.",
 });
+
+/**
+ * A 409 is a race, whatever index it names: another save of this side landed
+ * at the same moment (the route serialises saves of one side, so this is what
+ * is left of it). Said as what happened, never as "a side has one captain",
+ * which would tell the coach his own sheet was wrong.
+ */
+export const RACE_WORDS = "Someone else saved this side at the same moment. Nothing of yours was saved; open it again to see what stands.";
 
 /** Capitalised, and ended with a full stop if the database's sentence has none. @param {string} s */
 const sentence = (s) => { const t = s.trim(); return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? "" : "."}` : t; };
@@ -225,15 +325,10 @@ export function refusalWords(e, boys) {
     const words = sentence(String(e?.detail ?? "")) || "The database would not accept this side.";
     return { words: `${words} Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
   }
+  if (e?.status === 409) return { words: RACE_WORDS, boyId: null };
   if (code && /** @type {Record<string, string>} */ (REFUSAL_WORDS)[code]) return { words: /** @type {Record<string, string>} */ (REFUSAL_WORDS)[code], boyId: null };
   if (e?.status) return { words: `The side was not saved. The server said ${code || `HTTP ${e.status}`}.`, boyId: null };
   return { words: "Could not reach the server, so the side may not have been saved. Close this and look at the Coach tab to see what stands.", boyId: null };
-}
-
-/** "11 in the XI · twelfth man: A Name" for the foot. @param {Draft} d @param {Map<string, string> | Record<string, string>} names */
-export function draftFoot(d, names) {
-  const nameOf = (/** @type {string} */ id) => (names instanceof Map ? names.get(id) : names[id]) ?? "a boy";
-  return [`${d.xi.length} in the XI`, d.twelfth ? `twelfth man: ${nameOf(d.twelfth)}` : null].filter(Boolean).join(" · ");
 }
 
 /**

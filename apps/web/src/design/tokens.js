@@ -915,9 +915,12 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 .os-state{position:relative;isolation:isolate}
 .os-state::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:${T.content.primary};opacity:0;transition:opacity ${T.motion.micro} ${T.motion.swift}}
-@media (hover: hover){.os-state:hover::after{opacity:.05}}
-.os-state:active::after{opacity:.09}
+@media (hover: hover){.os-state:not(:disabled):hover::after{opacity:.05}}
+.os-state:not(:disabled):active::after{opacity:.09}
 .os-state[aria-selected="true"]::after,.os-state[data-selected="true"]::after{opacity:.08}
+/* A control that cannot be used now says so: dimmed, the not-allowed cursor,
+   and no hover or press layer (a press that does nothing must not look taken). */
+.os-state:disabled{opacity:.5;cursor:not-allowed}
 
 /* A section whose body drew nothing draws no heading either (Squad's Lifts,
    redesign slice 20): a heading over nothing would promise a block that is

@@ -24,9 +24,9 @@ Steps marked S need a fixture on a server. Production has no seed, and its roste
 
 ## 3. Pick the side (look only)
 
-The coach steps are not rehearsed with a real save. **Pick the side** lists the team's real boys, and **Save the side** writes them to the real fixture. A practice match has no side to pick. So look, and do not save.
+The coach steps are not rehearsed with a real save. **Pick the side** lists the team's real boys, and **Save the team sheet** writes them to the real fixture. A practice match has no side to pick. So look, and do not save.
 
-☐ Coach's phone: **Matches**, tap the fixture's card. Under **Match Details** you should see **Pick the side**. Tap it, read the list, tap **Close**. Never tap **Save the side**. No button means this account does not hold that side: log it.
+☐ Coach's phone: **Matches**, tap the fixture's card. Under **Match Details** you should see **Pick the side**. Tap it, read the list, tap **Close**. Never tap **Save the team sheet**. No button means this account does not hold that side: log it.
 
 ## 4. Toss, openers, an over, a wicket, undo (P)
 

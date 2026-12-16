@@ -358,6 +358,7 @@ Opus builds every policy, helper and migration (CLAUDE.md: authorization, schema
 ### 6.8 Group R-H · The sheet to the parent (M1, decided Q10)
 
 - `fixture_sheet(p_match)` definer read as §3.5; `GET /api/matches/:id/sheet`; `ADDED_SINCE_01`.
+- 11 Dec 2026 (Kameel, §7): the sheet also marks the day's captain "(c)" and keeper "(wk)", `db/192`.
 - `db/99`: Mrs Pillay reads U15A's eleven names and order for Saturday and nothing for the 1st XI's fixture; a spectator reads nothing; the other school's parent reads her own side's eleven and not Hilton's; no `player_id` in the result; an unpublished sheet returns nothing.
 - Sonnet: the "TEAM SHEET" card on P3 and S3 lists names and order (today's line "Named · batting 4" stays as the first line); Opus reviews (minors' names on screen).
 
@@ -432,6 +433,16 @@ Kameel's decisions of 12 November 2026, recorded word for word:
 
 1. Pupil who also holds a staff role: "Keep it closed: a pupil never reads team-mates' innings lines".
 2. The Compare "Me v a team-mate" card: "Keep the card exactly as before (career and match-ups too)". A pupil can open each team-mate in turn, one at a time, on his own side. The build is PR #301.
+
+---
+
+### Decided 11 December 2026 (Kameel)
+
+Kameel's decision of 11 December 2026 on the family's team sheet (R-H, §3.5), recorded word for word:
+
+1. Asked "Should parents' team sheet mark who is captain (c) and who is keeper (wk)?", Kameel answered: "yes they should."
+
+Built in `db/192` (Stitch slice 29, PR #475): `fixture_sheet()` returns `captain` and `keeper` for each boy it already returns, and the family's sheet draws "(c)" and "(wk)" after the name. Its reach is unchanged: the same ends, readers and rows, a withdrawn boy left out. Public pages do not carry the marks (SEASON_ROLLOVER Q4(b)). Proved in `db/99` §170.
 
 ---
 

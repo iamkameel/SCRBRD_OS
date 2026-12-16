@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { T, inkOn } from "../design/tokens.js";
 import { Icon } from "../ui/icons.jsx";
-import { CaptureProfilePicker, Sheet } from "./ui.jsx";
-import { OpeningSetupStep, TossStep } from "./setup.jsx";
+import { Sheet } from "./ui.jsx";
+import { OpenersStep, SetupSteps, SetupToss, WhatToRecord } from "./matchSetup.jsx";
 import { PracticeLabel, PilotLabel } from "./practiceLabel.jsx";
-import { PILOT_WORDS, mayOfferLive, newPilotId, pilotCfg, pilotRecord, pilotSlots } from "../lib/pilot.js";
+import { PILOT_WORDS, listPilot, mayOfferLive, newPilotId, pilotCfg, pilotRecord, pilotSlots } from "../lib/pilot.js";
+import {
+  NEXT_WORDS, SETUP_STEPS, addLastNames, backWords, chosenNamesOnly, fillSameAsLast, firstIndex, fromLastOf, lastHasNames, lastMatchOf, lastMatchWords,
+  stepLine, unchosenToPositions,
+} from "../lib/matchSetup.js";
 import {
   CLASSES, DIVISIONS, MAX_OVERS, MAX_SQUAD, MIN_SQUAD, OVERS_PRESETS, WEATHER_ATTRIBUTION, WEATHER_CONDITIONS, WEATHER_SOURCE, WEATHER_UNAVAILABLE,
   addNames, applyHint, blankDraft, chooseCondition, conditionLabel, dropHint, fetchWeather, clearDraft, deleteAllPractice, deletePractice, isRepeated, lineUp, listPractice, loadDraft, loadPractice,
   locate, moveAt, newPracticeId, oversOf, parseSquadText, practiceCfg, practiceRecord, removeAt, saveDraft, savedWords,
   sharedNames, sameTeam, practiceTeamName, teamProblems, toggleTwelfth, validateSquad, weatherChange, weatherChangeWords, weatherRecord, weatherStartWords,
-  withoutDuplicates, positionSquad, hasTypedNames,
+  withoutDuplicates, positionSquad, hasTypedNames, playingSquads,
 } from "../lib/practice.js";
 import { hintStamp } from "../lib/weatherStamp.js";
 import { roundedCoord } from "../lib/weatherHint.js";
@@ -20,11 +24,16 @@ import { loadMatch } from "../lib/persist.js";
 /**
  * PRACTICE MATCH, PHASE 1 — the screens.
  *
- *   PracticeSetup         six steps: the match, the teams, each squad, the
- *                         toss, the openers and the opening bowler. The toss
- *                         and the openers are the scorer's own steps
- *                         (setup.jsx TossStep, OpeningSetupStep); the rest are
- *                         typed, because there is no roster to pick from.
+ *   PracticeSetup         the four steps every match starts with (redesign
+ *                         slice 21, lib/matchSetup.js): the match (the two
+ *                         sides, the overs, where, the weather, what to
+ *                         record), the sides (by position unless names are
+ *                         typed), the toss and the openers. The toss and the
+ *                         openers are the shared steps (matchSetup.jsx); the
+ *                         rest are typed, because there is no roster to pick
+ *                         from. "Same as last match" fills the first two.
+ *   SquadEditor           one side's list on the sides step, for the
+ *                         demonstration's setup too (setup.jsx).
  *   PracticeList          every practice match on this phone: Resume, save the
  *                         scorecard, delete one, delete all.
  *   PracticeWeatherSheet  the scorer's own observation, mid-match.
@@ -36,7 +45,7 @@ import { loadMatch } from "../lib/persist.js";
  * granted account, the setup's first step asks once, before any name is
  * typed: Send live to SCRBRD (the default) or Keep on this phone only (phase
  * 1, unchanged). Chosen live, every setup screen carries the PilotLabel,
- * the squads' steps carry the notice above the first name field, and the
+ * the sides' step carries the notice above the first name field, and the
  * match starts as a Pilot Match (lib/pilot.js). With phase 2 off — as it
  * ships — none of this is drawn, and the setup is phase 1's, word for word.
  *
@@ -156,8 +165,6 @@ export function PracticePage({ title, sub, onBack, backLabel = "Back", saved = n
 //  The setup
 // ═══════════════════════════════════════════════════════════════════
 
-const STEP_TITLES = ["The match", "The teams", "First squad", "Second squad", "The toss", "Openers and bowler"];
-
 /** "Overcast, 18°C, wind 14 km/h SW, 15% chance of rain": what the hint read, in words. @param {any} o */
 function observationWords(o) {
   return [
@@ -184,15 +191,117 @@ const hasContent = (d) =>
   d.step > 0 || !!d.venue?.name || d.venue?.lat != null || !!d.weather?.condition
   || d.teams.some((t) => t.school.trim() || t.division || t.cls) || d.squads.some((s) => s.length > 0);
 
-/** The XI in a new order, back into the squad: the XI's slots filled in the order given, everyone else where they were. */
-function withXiOrder(players, order) {
-  const xi = new Set(lineUp(players).xi);
-  const byName = new Map(players.map((p) => [p.name, p]));
-  let k = 0;
-  return players.map((p) => (xi.has(p.name) && !p.twelfth ? byName.get(order[k++]) ?? p : p));
+/**
+ * One side's list on the sides step: typed or pasted names, each with its
+ * place, the twelfth man and the reserves, moved up and down or taken out.
+ * With no name the side plays by position (Q5). `typing` off (the
+ * demonstration, whose rosters are known) draws the list alone.
+ * @param {{i: number, name: string, players: any[], onChange: (p: any[]) => void, paste?: string, onPaste?: (t: string) => void,
+ *          typing?: boolean, shared?: string[]}} p
+ */
+export function SquadEditor({ i, name, players, onChange, paste = "", onPaste = () => {}, typing = true, shared = [] }) {
+  const v = validateSquad(players);
+  const typedNow = parseSquadText(paste);
+  const side = i === 0 ? "Home" : "Away";
+  const none = players.length === 0;
+  const positions = !none && !hasTypedNames(players);
+  const crossBad = shared.length > 0;
+  let xi = 0, shownDivider = false;
+  const add = () => {
+    if (!typedNow.names.length) return;
+    // A name typed takes the positions' place (Q5, addNames): positions are not names.
+    onChange(addNames(players, typedNow.names));
+    onPaste("");
+  };
+  return (
+    <section style={S.card()} aria-labelledby={`pm-squad-${i}`} data-testid={`setup-side-${i}`}>
+      <h2 id={`pm-squad-${i}`} style={S.h2()}>{name}</h2>
+      {typing && (
+        <>
+          <p style={S.body()}>
+            {`Plays as ${side} No. 1 to 11 unless you add names. Type a name, or paste a list, one name to a line. ${MIN_SQUAD} to ${MAX_SQUAD} names.`}
+          </p>
+          <textarea value={paste} onChange={(e) => onPaste(e.target.value)}
+            data-testid={`practice-paste-${i}`} aria-label={`Paste or type names for ${name}`} rows={3} spellCheck={false} autoComplete="off"
+            placeholder={"1. First name\n2. Second name"} style={S.area()}/>
+          <Row>
+            <button type="button" className="pressBtn" style={S.secondary()} disabled={!typedNow.names.length} data-testid={`practice-add-${i}`} onClick={add}>
+              {typedNow.names.length > 1 ? `Add ${typedNow.names.length} names` : "Add name"}
+            </button>
+            {typedNow.names.length > 0 && <span role="status" style={S.body()}>{typedNow.names.length === 1 ? "1 name found" : `${typedNow.names.length} names found`}</span>}
+          </Row>
+        </>
+      )}
+      <h3 style={{ ...S.label(), textTransform: "none", letterSpacing: 0, fontSize: "13px" }} data-testid={`practice-count-${i}`}>
+        {none || positions ? `By position: ${side} No. 1 to 11` : `${players.length} of ${MAX_SQUAD} names`}
+      </h3>
+      {none && <p style={S.body()} data-testid={`practice-none-${i}`}>{`No names yet. With none, this side plays as ${side} No. 1 to 11.`}</p>}
+      {positions && <p style={S.body()} data-testid={`practice-by-position-${i}`}>This side plays by position. Type or paste names above to use names instead.</p>}
+      {!none && !positions && (
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.xs }} data-testid={`practice-squad-${i}`}>
+          {players.map((p, k) => {
+            const inXi = !p.twelfth && xi < 11;
+            if (inXi) xi += 1;
+            const reserve = !p.twelfth && !inXi;
+            const divider = reserve && !shownDivider;
+            if (divider) shownDivider = true;
+            const dup = isRepeated(v, p.name);
+            const tag = p.twelfth ? "12th" : inXi ? String(xi) : "R";
+            return [
+              divider && <li key={`d${k}`} style={{ ...S.body(), padding: `${T.space.sm} 0 0`, fontSize: "13px" }}>Reserves, not in the XI. Move a name up to bring it in.</li>,
+              <li key={`${k}:${p.name}`} data-testid="practice-squad-row" style={{
+                display: "flex", flexWrap: "wrap", alignItems: "center", gap: T.space.xs, padding: `${T.space.xs} ${T.space.xs} ${T.space.xs} ${T.space.md}`,
+                borderRadius: T.radius.md, background: T.surface.interactive, border: `1px solid ${dup ? T.semantic.critical : T.line.normal}`,
+              }}>
+                <span aria-hidden="true" style={{ ...T.role.figure.sm, width: "36px", color: T.content.secondary, flexShrink: 0 }}>{tag}</span>
+                <span style={{ flex: "1 1 120px", minWidth: 0, overflowWrap: "anywhere", fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 }}>
+                  {p.name}
+                  {p.twelfth && <span style={{ ...S.body(), fontWeight: 400 }}>{" (12th man)"}</span>}
+                  {dup && <span style={{ ...S.body(), color: T.semantic.criticalText, fontWeight: 400 }}>{" (name repeated)"}</span>}
+                </span>
+                <span style={{ display: "inline-flex", alignItems: "center", marginLeft: "auto" }}>
+                  <button type="button" className="pressBtn" style={S.icon()} disabled={k === 0} aria-label={`Move ${p.name} up`} onClick={() => onChange(moveAt(players, k, -1))}>
+                    <Icon name="chevron-down" size={20} style={{ transform: "rotate(180deg)" }}/>
+                  </button>
+                  <button type="button" className="pressBtn" style={S.icon()} disabled={k === players.length - 1} aria-label={`Move ${p.name} down`} onClick={() => onChange(moveAt(players, k, 1))}>
+                    <Icon name="chevron-down" size={20}/>
+                  </button>
+                  <button type="button" className="pressBtn" aria-pressed={p.twelfth} aria-label={`${p.name} is the 12th man`} onClick={() => onChange(toggleTwelfth(players, k))}
+                    style={{ ...S.chip(p.twelfth), minWidth: "56px", borderRadius: T.radius.md }}>12th</button>
+                  <button type="button" className="pressBtn" style={S.icon()} aria-label={`Remove ${p.name}`} onClick={() => onChange(removeAt(players, k))}>
+                    <Icon name="trash-2" size={20}/>
+                  </button>
+                </span>
+              </li>,
+            ];
+          })}
+        </ul>
+      )}
+      {!none && !positions && (v.problems.length > 0 || crossBad) && (
+        <div role="status" data-testid={`practice-problems-${i}`} style={{ display: "grid", gap: T.space.xs }}>
+          {v.problems.map((x) => <p key={x.code} style={S.note("bad")}>{x.text}</p>)}
+          {crossBad && <p style={S.note("bad")}>{`${shared.join(", ")} ${shared.length === 1 ? "is" : "are"} on both sides. Players are told apart by name, so change one (add an initial).`}</p>}
+        </div>
+      )}
+      {v.problems.some((x) => x.code === "duplicate") && (
+        <button type="button" className="pressBtn" style={S.secondary()} data-testid={`practice-dedupe-${i}`} onClick={() => onChange(withoutDuplicates(players))}>Remove the repeated names</button>
+      )}
+    </section>
+  );
+}
+
+/** Is this side ready to go on: no names (it plays by position), positions, or a valid list. @param {any[]} players */
+export const sideReady = (players) => players.length === 0 || !hasTypedNames(players) || validateSquad(players).ok;
+
+/** The most recent match on this phone a setup can be filled from, or null. */
+async function lastMatchHere() {
+  const [practice, pilot] = await Promise.all([listPractice().catch(() => []), listPilot().catch(() => [])]);
+  return lastMatchOf([...practice, ...pilot])?.meta ?? null;
 }
 
 /**
+ * The Practice or Pilot Match setup: the four steps (lib/matchSetup.js),
+ * the match, the sides, the toss and the openers.
  * @param {{onStart: (cfg: any, record: any) => void, onCancel: () => void, pilot?: any}} props
  *   `onStart` is the scorer's: it opens the pad on `cfg` and keeps `record`.
  *   `pilot` is phase 2's status for this account (lib/pilot.js pilotStatus):
@@ -208,15 +317,19 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
   const [wx, setWx] = useState(/** @type {"idle" | "loading" | "ok" | "unavailable"} */ ("idle"));
   const [wxTry, setWxTry] = useState(0);
   const [paste, setPaste] = useState(["", ""]);
+  // The last match on this phone, for "Same as last match" (glossary item 8).
+  const [last, setLast] = useState(/** @type {any} */ (null));
+  const [filled, setFilled] = useState(/** @type {"" | "practice" | "pilot" | "names"} */ (""));
   const started = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   // The draft is the setup so far, kept after every change so a closed tab or
-  // a dead battery loses nothing. A blank one is not kept.
+  // a dead battery loses nothing, and reopened on its step. A blank one is not kept.
   useEffect(() => {
     let off = false;
     loadDraft().then((d) => { if (off) return; if (d) { setDraft({ ...blankDraft(), ...d }); setPicked(hasContent(d)); } setReady(true); });
+    lastMatchHere().then((r) => { if (!off) setLast(r); }).catch(() => {});
     return () => { off = true; };
   }, []);
   useEffect(() => {
@@ -226,8 +339,9 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
 
   const up = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const setTeam = (i, patch) => setDraft((d) => ({ ...d, teams: d.teams.map((t, k) => (k === i ? { ...t, ...patch } : t)) }));
+  // An edit keeps the side's fromLast: the names it came back with are still there (lib/matchSetup.js).
   const setSquad = (i, players) => setDraft((d) => ({ ...d, squads: d.squads.map((s, k) => (k === i ? players : s)) }));
-  const step = Math.min(Math.max(draft.step | 0, 0), STEP_TITLES.length - 1);
+  const step = Math.min(Math.max(draft.step | 0, 0), SETUP_STEPS.length - 1);
   const go = (n) => up({ step: n });
 
   const names = draft.teams.map(practiceTeamName);
@@ -279,58 +393,82 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
 
   const overs = oversOf(draft.overs);
   const teamsOk = teamProblems(draft.teams[0]).length === 0 && teamProblems(draft.teams[1]).length === 0 && !sameTeam(draft.teams[0], draft.teams[1]);
-  const teamsWhy = teamProblems(draft.teams[0]).length ? `First team: ${teamProblems(draft.teams[0])[0]}`
-    : teamProblems(draft.teams[1]).length ? `Second team: ${teamProblems(draft.teams[1])[0]}`
-    : sameTeam(draft.teams[0], draft.teams[1]) ? "The two teams have the same name. Change the school, the age division or the class of one." : null;
-  const v0 = validateSquad(draft.squads[0]);
-  const v1 = validateSquad(draft.squads[1]);
+  const teamsWhy = teamProblems(draft.teams[0]).length ? `First side: ${teamProblems(draft.teams[0])[0]}`
+    : teamProblems(draft.teams[1]).length ? `Second side: ${teamProblems(draft.teams[1])[0]}`
+    : sameTeam(draft.teams[0], draft.teams[1]) ? "The two sides have the same name. Change the school, the age division or the class of one." : null;
   const shared = sharedNames(draft.squads[0], draft.squads[1]);
+  const sidesOk = sideReady(draft.squads[0]) && sideReady(draft.squads[1]) && shared.length === 0;
 
-  const first = draft.bat === 0 ? draft.toss : 1 - draft.toss;
+  const first = firstIndex(draft);
   // Phase 2: offered only to a granted account with phase 2 on; chosen live
   // by default then (§3.5). Otherwise this is a Practice Match, as ever.
   const offerLive = mayOfferLive(pilot);
   const live = offerLive && (draft.mode ?? "pilot") === "pilot";
   // Q5 (13 Nov 2026): the names may be skipped, and a side with none plays
-  // by position ("Home No. 3"). The first team typed is Home.
+  // by position ("Home No. 3"). The first side typed is Home.
   const sideOf = (/** @type {number} */ i) => (i === 0 ? "home" : "away");
   const typedAny = hasTypedNames(draft.squads[0]) || hasTypedNames(draft.squads[1]);
-  const byPositions = () => setDraft((d) => ({ ...d, step: 4, squads: d.squads.map((sq, k) => (hasTypedNames(sq) ? sq : positionSquad(sideOf(k)))) }));
+  // The sides' Next: a side left with no names plays by position.
+  const toToss = () => setDraft((d) => ({ ...d, step: 2, squads: d.squads.map((sq, k) => (sq.length ? sq : positionSquad(sideOf(k)))) }));
   const confirmOpeners = (opener1, opener2, openBowler) => {
     if (started.current) return;
     started.current = true;
     if (live) {
       const id = newPilotId();
-      const slots = pilotSlots(draft);
+      // Belt and braces: a side still holding last time's names, unchosen,
+      // sends none of them (chosenNamesOnly), whatever the screens did.
+      const slots = chosenNamesOnly(pilotSlots(draft), draft);
       // The notice the scorer read said whether the names go (§3.6): they
       // go only if it said so, and only while the server says they may. A
       // match by position has no name, and the scorer who skipped the
       // names read no notice: its sides go as Home and Away (createBody).
-      onStart(pilotCfg(draft, { id, opener1, opener2, openBowler }, slots), pilotRecord(draft, id, slots, Date.now(), { namesMayGo: pilot?.names === true && typedAny }));
+      // Last time's names are here only if he tapped "Add last time's names"
+      // under that notice (question 4): never brought back unasked.
+      onStart(pilotCfg(draft, { id, opener1, opener2, openBowler }, slots), pilotRecord(draft, id, slots, Date.now(), { namesMayGo: pilot?.names === true && slots.names }));
       return;
     }
     const id = newPracticeId();
     onStart(practiceCfg(draft, { id, opener1, opener2, openBowler }), practiceRecord(draft, id));
   };
 
-  const addFrom = (i) => {
-    const r = parseSquadText(paste[i]);
-    if (!r.names.length) return;
-    setSquad(i, addNames(draft.squads[i], r.names));
-    setPaste((p) => p.map((t, k) => (k === i ? "" : t)));
+  // "Same as last match": steps 1 and 2 from the last match on this phone,
+  // never the toss or the openers. A Pilot Match comes back by position. The
+  // mode is fixed as drawn when tapped, so a pilot status arriving late does
+  // not turn a Practice Match full of last time's names into a live one.
+  const fillFromLast = () => {
+    if (!last) return;
+    setDraft((d) => fillSameAsLast(d, last, { live }));
+    setPaste(["", ""]);
+    setFilled(live ? "pilot" : "practice");
   };
-  const typed = (i) => parseSquadText(paste[i]);
+  const putLastNames = () => {
+    if (!last) return;
+    setDraft((d) => addLastNames(d, last));
+    setFilled("names");
+  };
+  // Live, however it became so (the scorer's tap, or the status arriving):
+  // a side whose names came back on their own goes back to positions, so no
+  // name nobody chose under the notice is ever sent.
+  const unchosen = fromLastOf(draft).some(Boolean);
+  useEffect(() => {
+    if (!live || !unchosen) return;
+    setDraft(unchosenToPositions);
+    setFilled((f) => (f === "practice" ? "pilot" : f));
+  }, [live, unchosen]);
+  const chooseLive = () => setDraft((d) => unchosenToPositions({ ...d, mode: "pilot" }));
+  const offerLastNames = live && !!last && lastHasNames(last) && !typedAny;
 
   if (!ready) return <PracticePage title="Practice Match" onBack={onCancel}><p style={S.body()}>Opening…</p></PracticePage>;
 
   return (
-    <PracticePage title={live ? "Pilot Match" : "Practice Match"} sub={`Step ${step + 1} of ${STEP_TITLES.length} · ${STEP_TITLES[step]}`}
-      onBack={step === 0 ? onCancel : step === 4 && !typedAny ? () => go(1) : () => go(step - 1)} pilot={live}>
+    <PracticePage title={live ? "Pilot Match" : "Practice Match"} sub={stepLine(step)}
+      onBack={step === 0 ? onCancel : () => go(step - 1)} backLabel={step === 0 ? "Back" : backWords(step - 1)} pilot={live}>
+      <SetupSteps at={step} onGo={go}/>
       {step === 0 && picked && (
         <div style={S.card()} data-testid="practice-draft-note">
           <p style={S.body()}>Picked up where you left off. Nothing was sent anywhere.</p>
           <button type="button" className="pressBtn" style={S.secondary()} data-testid="practice-draft-discard"
-            onClick={() => { setDraft(blankDraft()); setPaste(["", ""]); setPicked(false); clearDraft(); }}>Start again, clear it</button>
+            onClick={() => { setDraft(blankDraft()); setPaste(["", ""]); setPicked(false); setFilled(""); clearDraft(); }}>Start again, clear it</button>
         </div>
       )}
 
@@ -341,7 +479,7 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
             <section style={S.card()} aria-labelledby="pm-where" data-testid="pilot-choice">
               <h2 id="pm-where" style={S.h2()}>Where this match goes</h2>
               <div role="radiogroup" aria-labelledby="pm-where" style={{ display: "grid", gap: T.space.sm }}>
-                <Pick testid="pilot-choice-live" on={live} onClick={() => up({ mode: "pilot" })}>{PILOT_WORDS.sendLive}</Pick>
+                <Pick testid="pilot-choice-live" on={live} onClick={chooseLive}>{PILOT_WORDS.sendLive}</Pick>
                 <Pick testid="pilot-choice-phone" on={!live} onClick={() => up({ mode: "practice" })}>{PILOT_WORDS.keepHere}</Pick>
               </div>
             </section>
@@ -349,6 +487,49 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
           {pilot?.sync && !pilot?.granted && (
             <p role="status" data-testid="pilot-not-granted" style={S.note()}>{PILOT_WORDS.notGranted}</p>
           )}
+          {last && (
+            <section style={S.card()} aria-labelledby="pm-last" data-testid="setup-last">
+              <h2 id="pm-last" style={S.h2()}>Same as last match</h2>
+              <p style={S.body()} data-testid="setup-last-words">
+                {`${lastMatchWords(last)}. The sides, the overs and the players; the toss and the openers are asked again.${live ? " A Pilot Match brings its players back by position." : ""}`}
+              </p>
+              <button type="button" className="pressBtn" style={S.secondary()} data-testid="setup-same-as-last" onClick={fillFromLast}>Same as last match</button>
+              {filled === "practice" || filled === "pilot" ? (
+                <p role="status" data-testid="setup-same-said" style={S.note("ok")}>
+                  {filled === "pilot" ? "Filled in from your last match, the players by position. Their names are one tap away on the next step." : "Filled in from your last match. Check it, then go on."}
+                </p>
+              ) : null}
+            </section>
+          )}
+          {[0, 1].map((i) => (
+            <section key={i} style={S.card()} aria-labelledby={`pm-team-${i}`}>
+              <h2 id={`pm-team-${i}`} style={S.h2()}>{i === 0 ? "First side" : "Second side"}</h2>
+              <Field label="School">
+                <input value={draft.teams[i].school} onChange={(e) => setTeam(i, { school: e.target.value.slice(0, 60) })}
+                  data-testid={`practice-school-${i}`} autoComplete="off" aria-label={`${i === 0 ? "First" : "Second"} side school`} placeholder="School" style={S.field()}/>
+              </Field>
+              <Field label="Age division">
+                <select value={draft.teams[i].division} onChange={(e) => setTeam(i, { division: e.target.value })}
+                  data-testid={`practice-division-${i}`} aria-label={`${i === 0 ? "First" : "Second"} side age division`} style={S.field()}>
+                  <option value="">Choose&hellip;</option>
+                  {DIVISIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </Field>
+              <div role="radiogroup" aria-label={`${i === 0 ? "First" : "Second"} side class`} style={{ display: "grid", gap: T.space.xs }}>
+                <span style={S.label()}>Class</span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
+                  {CLASSES.map((c) => (
+                    <Pick key={c} testid={`practice-class-${i}-${c.replace(/\s+/g, "")}`} on={draft.teams[i].cls === c} onClick={() => setTeam(i, { cls: c })}>{c}</Pick>
+                  ))}
+                </div>
+              </div>
+              <p data-testid={`practice-teamname-${i}`} style={{ ...S.body(), color: T.content.primary }}>
+                Shown as <strong>{practiceTeamName(draft.teams[i]) || "—"}</strong>
+              </p>
+            </section>
+          ))}
+          {teamsWhy && <p role="status" style={S.note("bad")}>{teamsWhy}</p>}
+
           <section style={S.card()} aria-labelledby="pm-overs">
             <h2 id="pm-overs" style={S.h2()}>Overs per innings</h2>
             <div role="radiogroup" aria-labelledby="pm-overs" style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
@@ -408,167 +589,53 @@ export function PracticeSetup({ onStart, onCancel, pilot = null }) {
             )}
           </section>
 
-          <section style={S.card()}>
-            <CaptureProfilePicker value={draft.captureProfile} onChange={(captureProfile) => up({ captureProfile })}/>
-          </section>
+          <WhatToRecord value={draft.captureProfile} onChange={(captureProfile) => up({ captureProfile })}/>
 
-          <button type="button" className="pressBtn" style={S.primary(overs != null)} disabled={overs == null} data-testid="practice-next" onClick={() => go(1)}>Next: the teams</button>
+          <button type="button" className="pressBtn" style={S.primary(overs != null && teamsOk)} disabled={overs == null || !teamsOk} data-testid="practice-next" onClick={() => go(1)}>{NEXT_WORDS.match}</button>
         </>
       )}
 
       {step === 1 && (
         <>
-          {[0, 1].map((i) => (
-            <section key={i} style={S.card()} aria-labelledby={`pm-team-${i}`}>
-              <h2 id={`pm-team-${i}`} style={S.h2()}>{i === 0 ? "First team" : "Second team"}</h2>
-              <Field label="School">
-                <input value={draft.teams[i].school} onChange={(e) => setTeam(i, { school: e.target.value.slice(0, 60) })}
-                  data-testid={`practice-school-${i}`} autoComplete="off" aria-label={`${i === 0 ? "First" : "Second"} team school`} placeholder="School" style={S.field()}/>
-              </Field>
-              <Field label="Age division">
-                <select value={draft.teams[i].division} onChange={(e) => setTeam(i, { division: e.target.value })}
-                  data-testid={`practice-division-${i}`} aria-label={`${i === 0 ? "First" : "Second"} team age division`} style={S.field()}>
-                  <option value="">Choose&hellip;</option>
-                  {DIVISIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </Field>
-              <div role="radiogroup" aria-label={`${i === 0 ? "First" : "Second"} team class`} style={{ display: "grid", gap: T.space.xs }}>
-                <span style={S.label()}>Class</span>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
-                  {CLASSES.map((c) => (
-                    <Pick key={c} testid={`practice-class-${i}-${c.replace(/\s+/g, "")}`} on={draft.teams[i].cls === c} onClick={() => setTeam(i, { cls: c })}>{c}</Pick>
-                  ))}
-                </div>
-              </div>
-              <p data-testid={`practice-teamname-${i}`} style={{ ...S.body(), color: T.content.primary }}>
-                Shown as <strong>{practiceTeamName(draft.teams[i]) || "—"}</strong>
-              </p>
-            </section>
-          ))}
-          {teamsWhy && <p role="status" style={S.note("bad")}>{teamsWhy}</p>}
-          {/* Q5: no names needed. On a fresh draft, going on by position comes first; practice-next
-              keeps its words and its step in every state (the walks' ids and words stand). */}
-          {!typedAny && (
-            <>
-              <p data-testid="practice-positions-note" style={S.note()}>
-                {`No names needed: the pad shows each player by position. ${names[0] || "The first team"} is Home No. 1 to 11, ${names[1] || "the second"} Away No. 1 to 11.`}
-              </p>
-              <button type="button" className="pressBtn" style={S.primary(teamsOk)} disabled={!teamsOk} data-testid="practice-positions" onClick={byPositions}>Score by position: on to the toss</button>
-            </>
+          {/* §3.6: above the first name field, before any name exists. */}
+          {live && (
+            <p role="note" data-testid="pilot-notice" style={S.note()}>{pilot?.names ? PILOT_WORDS.notice : PILOT_WORDS.noticeNamesHere}</p>
           )}
-          <button type="button" className="pressBtn" style={S.primary(teamsOk)} disabled={!teamsOk} data-testid="practice-next" onClick={() => go(2)}>Next: the first squad</button>
+          {/* Question 4: last time's names come back to a Pilot Match only by this tap, under the notice. */}
+          {offerLastNames && (
+            <button type="button" className="pressBtn" style={S.secondary()} data-testid="setup-last-names" onClick={putLastNames}>Add last time&apos;s names</button>
+          )}
+          {filled === "names" && <p role="status" data-testid="setup-last-names-said" style={S.note("ok")}>Last time&apos;s names are back. Change any before you go on.</p>}
+          {/* Q5: no names needed. */}
+          {!typedAny && (
+            <p data-testid="practice-positions-note" style={S.note()}>
+              {`No names needed: the pad shows each player by position. ${names[0] || "The first side"} is Home No. 1 to 11, ${names[1] || "the second"} Away No. 1 to 11.`}
+            </p>
+          )}
+          {[0, 1].map((i) => (
+            <SquadEditor key={i} i={i} name={names[i]} players={draft.squads[i]} onChange={(p) => setSquad(i, p)}
+              paste={paste[i]} onPaste={(t) => setPaste((p) => p.map((x, k) => (k === i ? t : x)))} shared={i === 1 ? shared : []}/>
+          ))}
+          <button type="button" className="pressBtn" style={S.primary(sidesOk)} disabled={!sidesOk} data-testid="practice-next" onClick={toToss}>{NEXT_WORDS.sides}</button>
         </>
       )}
 
-      {(step === 2 || step === 3) && (() => {
-        const i = step - 2;
-        const players = draft.squads[i];
-        const v = i === 0 ? v0 : v1;
-        const typedNow = typed(i);
-        let xi = 0, shownDivider = false;
-        const crossBad = i === 1 && shared.length > 0;
-        // Q5: a side left with no names plays by position; Next fills them in.
-        const none = players.length === 0;
-        const positions = !none && !hasTypedNames(players);
-        const canGo = none || (v.ok && !crossBad);
-        const next = () => { if (none) setSquad(i, positionSquad(sideOf(i))); go(step + 1); };
-        return (
-          <>
-            {/* §3.6: above the first name field, before any name exists. */}
-            {live && (
-              <p role="note" data-testid="pilot-notice" style={S.note()}>{pilot?.names ? PILOT_WORDS.notice : PILOT_WORDS.noticeNamesHere}</p>
-            )}
-            <section style={S.card()} aria-labelledby={`pm-squad-${i}`}>
-              <h2 id={`pm-squad-${i}`} style={S.h2()}>{names[i]}</h2>
-              <p style={S.body()}>
-                {`Type a name, or paste a list, one name to a line. Numbers, bullets, commas and blank lines are cleaned up. ${MIN_SQUAD} to ${MAX_SQUAD} names, or none: then the side plays by position.`}
-              </p>
-              <textarea value={paste[i]} onChange={(e) => setPaste((p) => p.map((t, k) => (k === i ? e.target.value : t)))}
-                data-testid={`practice-paste-${i}`} aria-label={`Paste or type names for ${names[i]}`} rows={4} spellCheck={false} autoComplete="off"
-                placeholder={"1. First name\n2. Second name"} style={S.area()}/>
-              <Row>
-                <button type="button" className="pressBtn" style={S.secondary()} disabled={!typedNow.names.length} data-testid={`practice-add-${i}`} onClick={() => addFrom(i)}>
-                  {typedNow.names.length > 1 ? `Add ${typedNow.names.length} names` : "Add name"}
-                </button>
-                {typedNow.names.length > 0 && <span role="status" style={S.body()}>{typedNow.names.length === 1 ? "1 name found" : `${typedNow.names.length} names found`}</span>}
-              </Row>
-            </section>
-
-            <section style={S.card()} aria-labelledby={`pm-list-${i}`}>
-              <h2 id={`pm-list-${i}`} style={S.h2()} data-testid={`practice-count-${i}`}>{`${players.length} of ${MAX_SQUAD} names`}</h2>
-              {none && <p style={S.body()} data-testid={`practice-none-${i}`}>{`No names yet. With none, this side plays as ${sideOf(i) === "home" ? "Home" : "Away"} No. 1 to 11.`}</p>}
-              {positions && <p style={S.body()} data-testid={`practice-by-position-${i}`}>This side plays by position. Type or paste names above to use names instead.</p>}
-              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.xs }} data-testid={`practice-squad-${i}`}>
-                {players.map((p, k) => {
-                  const inXi = !p.twelfth && xi < 11;
-                  if (inXi) xi += 1;
-                  const reserve = !p.twelfth && !inXi;
-                  const divider = reserve && !shownDivider;
-                  if (divider) shownDivider = true;
-                  const dup = isRepeated(v, p.name);
-                  const tag = p.twelfth ? "12th" : inXi ? String(xi) : "R";
-                  return [
-                    divider && <li key={`d${k}`} style={{ ...S.body(), padding: `${T.space.sm} 0 0`, fontSize: "13px" }}>Reserves, not in the XI. Move a name up to bring it in.</li>,
-                    <li key={`${k}:${p.name}`} data-testid="practice-squad-row" style={{
-                      display: "flex", flexWrap: "wrap", alignItems: "center", gap: T.space.xs, padding: `${T.space.xs} ${T.space.xs} ${T.space.xs} ${T.space.md}`,
-                      borderRadius: T.radius.md, background: T.surface.interactive, border: `1px solid ${dup ? T.semantic.critical : T.line.normal}`,
-                    }}>
-                      <span aria-hidden="true" style={{ ...T.role.figure.sm, width: "36px", color: T.content.secondary, flexShrink: 0 }}>{tag}</span>
-                      <span style={{ flex: "1 1 120px", minWidth: 0, overflowWrap: "anywhere", fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 }}>
-                        {p.name}
-                        {p.twelfth && <span style={{ ...S.body(), fontWeight: 400 }}>{" (12th man)"}</span>}
-                        {dup && <span style={{ ...S.body(), color: T.semantic.criticalText, fontWeight: 400 }}>{" (name repeated)"}</span>}
-                      </span>
-                      <span style={{ display: "inline-flex", alignItems: "center", marginLeft: "auto" }}>
-                        <button type="button" className="pressBtn" style={S.icon()} disabled={k === 0} aria-label={`Move ${p.name} up`} onClick={() => setSquad(i, moveAt(players, k, -1))}>
-                          <Icon name="chevron-down" size={20} style={{ transform: "rotate(180deg)" }}/>
-                        </button>
-                        <button type="button" className="pressBtn" style={S.icon()} disabled={k === players.length - 1} aria-label={`Move ${p.name} down`} onClick={() => setSquad(i, moveAt(players, k, 1))}>
-                          <Icon name="chevron-down" size={20}/>
-                        </button>
-                        <button type="button" className="pressBtn" aria-pressed={p.twelfth} aria-label={`${p.name} is the 12th man`} onClick={() => setSquad(i, toggleTwelfth(players, k))}
-                          style={{ ...S.chip(p.twelfth), minWidth: "56px", borderRadius: T.radius.md }}>12th</button>
-                        <button type="button" className="pressBtn" style={S.icon()} aria-label={`Remove ${p.name}`} onClick={() => setSquad(i, removeAt(players, k))}>
-                          <Icon name="trash-2" size={20}/>
-                        </button>
-                      </span>
-                    </li>,
-                  ];
-                })}
-              </ul>
-              {!none && (v.problems.length > 0 || crossBad) && (
-                <div role="status" data-testid={`practice-problems-${i}`} style={{ display: "grid", gap: T.space.xs }}>
-                  {v.problems.map((x) => <p key={x.code} style={S.note("bad")}>{x.text}</p>)}
-                  {crossBad && <p style={S.note("bad")}>{`${shared.join(", ")} ${shared.length === 1 ? "is" : "are"} on both sides. Players are told apart by name, so change one (add an initial).`}</p>}
-                </div>
-              )}
-              {v.problems.some((x) => x.code === "duplicate") && (
-                <button type="button" className="pressBtn" style={S.secondary()} data-testid={`practice-dedupe-${i}`} onClick={() => setSquad(i, withoutDuplicates(players))}>Remove the repeated names</button>
-              )}
-            </section>
-
-            <button type="button" className="pressBtn" style={S.primary(canGo)} disabled={!canGo} data-testid="practice-next" onClick={next}>
-              {step === 2 ? "Next: the second squad" : "Next: the toss"}
-            </button>
-          </>
-        );
-      })()}
-
-      {step === 4 && (
-        <section style={S.card()} aria-label="The toss">
-          <TossStep team1Key={names[0]} team2Key={names[1]} overs={overs ?? draft.overs}
-            toss={draft.toss} setToss={(toss) => up({ toss })} bat={draft.bat} setBat={(bat) => up({ bat })} onConfirm={() => go(5)}/>
-        </section>
+      {step === 2 && (
+        <SetupToss home={names[0]} away={names[1]} toss={draft.toss} bat={draft.bat}
+          onChange={(t) => up(t)} onConfirm={() => firstIndex(draft) != null && go(3)}/>
       )}
 
-      {step === 5 && (
-        <section style={S.card()} aria-label="Openers and opening bowler">
-          <OpeningSetupStep key={first}
-            batKey={names[first]} bowlKey={names[1 - first]}
-            batOrder={lineUp(draft.squads[first]).xi} setBatOrder={(order) => setSquad(first, withXiOrder(draft.squads[first], order))}
-            bowlingSquad={lineUp(draft.squads[1 - first]).xi} bowlingTeamKey={names[1 - first]}
-            startAt={1} onConfirm={confirmOpeners}/>
-        </section>
+      {step === 3 && first != null && (() => {
+        const squads = playingSquads(draft.squads);
+        return (
+          <OpenersStep key={first}
+            batName={names[first]} bowlName={names[1 - first]}
+            batters={lineUp(squads[first]).xi} bowlers={lineUp(squads[1 - first]).xi}
+            onStart={confirmOpeners}/>
+        );
+      })()}
+      {step === 3 && first == null && (
+        <p role="status" style={S.note("bad")} data-testid="setup-toss-missing">The toss is not answered yet. Go back to the toss.</p>
       )}
     </PracticePage>
   );

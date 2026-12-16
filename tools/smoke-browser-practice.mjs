@@ -226,7 +226,24 @@ try {
   group("A. The match: overs, where, the weather");
   await tap("start-practice");
   ok("the setup says it is a practice match kept on this phone", (await labelShown()) === LABEL, await labelShown());
-  ok("...Step 1 of 6", /Step 1 of 6/.test(await text()));
+  ok("...Step 1 of 4: the match", /Step 1 of 4 · The match/.test(await text()));
+  ok("...four steps, the same everywhere: the match, the sides, the toss, the openers",
+     (await page.$$eval('[data-testid^="setup-step-"]', (els) => els.map((e) => e.getAttribute("aria-label")))).join(" | ")
+       === "Step 1 of 4: The match | Step 2 of 4: The sides | Step 3 of 4: The toss | Step 4 of 4: The openers");
+  // The two sides are the match's own step now (slice 21).
+  ok("Next is off until both sides are complete", await tid("practice-next").isDisabled());
+  await tid("practice-school-0").fill("Hilton");
+  await tid("practice-division-0").selectOption("U15");
+  await tap("practice-class-0-A");
+  ok("the first side is shown as \"Hilton U15A\"", /Shown as\s*Hilton U15A/.test(await text()), (await tid("practice-teamname-0").innerText()));
+  await tid("practice-school-1").fill("Hilton");
+  await tid("practice-division-1").selectOption("U15");
+  await tap("practice-class-1-A");
+  ok("two sides with one name are refused in words", /same name/.test(await text()) && (await tid("practice-next").isDisabled()));
+  await tid("practice-school-1").fill("Kearsney");
+  ok("...Kearsney U15A is accepted", /Shown as\s*Kearsney U15A/.test(await text()) && !(await tid("practice-next").isDisabled()));
+  ok("...and Next names the step it goes to", (await tid("practice-next").innerText()).trim() === "Next: the sides");
+  await shot("02-teams");
   ok("overs: 20, 30, 40 and 50, and custom", (await Promise.all([20, 30, 40, 50].map((n) => has(`practice-overs-${n}`)))).every(Boolean) && (await has("practice-overs-custom")));
   ok("...20 is chosen", (await tid("practice-overs-20").getAttribute("aria-checked")) === "true");
   await tap("practice-overs-custom");
@@ -319,25 +336,13 @@ try {
   await shot("01-match");
   await tap("practice-next");
 
-  group("B. Two teams, two squads, the toss, the openers");
-  ok("Step 2 of 6, still labelled", /Step 2 of 6/.test(await text()) && (await labelShown()) === LABEL);
-  ok("Next is off until both teams are complete", await tid("practice-next").isDisabled());
-  await tid("practice-school-0").fill("Hilton");
-  await tid("practice-division-0").selectOption("U15");
-  await tap("practice-class-0-A");
-  ok("the first team is shown as \"Hilton U15A\"", /Shown as\s*Hilton U15A/.test(await text()), (await tid("practice-teamname-0").innerText()));
-  await tid("practice-school-1").fill("Hilton");
-  await tid("practice-division-1").selectOption("U15");
-  await tap("practice-class-1-A");
-  ok("two teams with one name are refused in words", /same name/.test(await text()) && (await tid("practice-next").isDisabled()));
-  await tid("practice-school-1").fill("Kearsney");
-  ok("...Kearsney U15A is accepted", /Shown as\s*Kearsney U15A/.test(await text()) && !(await tid("practice-next").isDisabled()));
-  ok("no sideways scroll at 390", await noSideways());
-  await shot("02-teams");
-  await tap("practice-next");
+  group("B. The sides, the toss, the openers");
+  ok("Step 2 of 4: the sides, still labelled, and Back names the match", /Step 2 of 4 · The sides/.test(await text()) && (await labelShown()) === LABEL
+     && (await tid("practice-back").innerText()).trim() === "Back to the match");
 
   // Squad 1: numbering, blank lines, commas, trailing spaces, a repeat.
-  ok("Step 3 of 6: the first squad", /Step 3 of 6/.test(await text()) && /Hilton U15A/.test(await text()));
+  ok("both sides on the one step, by position until names are added", /Hilton U15A/.test(await text()) && /Kearsney U15A/.test(await text())
+     && (await tid("practice-count-0").innerText()).trim() === "By position: Home No. 1 to 11");
   const paste1 = [
     "1. Alpha One", "", "2) Alpha Two,   ", "  3 - Alpha Three  ", "", "4. Alpha Four, Alpha Five", "5. Alpha Six", "",
     ...A.slice(6).map((n, i) => `${i + 7}. ${n}`), "13. alpha  two ",
@@ -364,9 +369,6 @@ try {
     .filter((e) => e.offsetParent).every((e) => { const b = e.getBoundingClientRect(); return b.width >= 43.5 && b.height >= 43.5; })));
   ok("no sideways scroll at 390", await noSideways());
   await shot("03-squad");
-  await tap("practice-next");
-
-  ok("Step 4 of 6: the second squad", /Step 4 of 6/.test(await text()));
   await tid("practice-paste-1").fill(B.map((n, i) => `${i + 1}. ${n}`).join("\n\n"));
   await tap("practice-add-1");
   ok("eleven names added", (await tid("practice-count-1").innerText()).trim() === "11 of 15 names" && !(await tid("practice-next").isDisabled()));
@@ -378,24 +380,27 @@ try {
   ok("...and taken off again", (await tid("practice-count-1").innerText()).trim() === "11 of 15 names" && !(await tid("practice-next").isDisabled()));
   await tap("practice-next");
 
-  ok("Step 5 of 6: the toss, with the teams as typed", /Step 5 of 6/.test(await text()) && /Hilton U15A/.test(await text()) && /Kearsney U15A/.test(await text()));
+  ok("Step 3 of 4: the toss, with the sides as typed", /Step 3 of 4 · The toss/.test(await text()) && /Hilton U15A/.test(await text()) && /Kearsney U15A/.test(await text()));
+  ok("...unanswered: nothing chosen, and its button off until both halves are", (await page.locator('[data-testid^="toss-"][aria-checked="true"]').count()) === 0
+     && (await tid("toss-confirm").isDisabled()));
   await page.locator("button[role=radio]", { hasText: "Hilton U15A" }).first().click();
   await page.locator("button[role=radio]", { hasText: /^Bat$/ }).click();
   ok("Hilton won the toss and bat", (await page.locator("button[role=radio]", { hasText: "Hilton U15A" }).first().getAttribute("aria-checked")) === "true");
+  ok("...the answer read back on its button: Hilton U15A bat first", (await tid("toss-confirm").innerText()).trim() === "Hilton U15A bat first");
   await shot("04-toss");
-  await click(/Confirm Toss/);
+  await tap("toss-confirm");
 
-  ok("Step 6 of 6: openers, from the eleven in batting order (the twelfth man and nobody else left out)",
-    /Step 6 of 6/.test(await text()) && /Alpha Three/.test(await text()) && !/Alpha Twelve/.test(await text()), (await text()).slice(0, 300));
+  ok("Step 4 of 4: openers, from the eleven in batting order (the twelfth man and nobody else left out)",
+    /Step 4 of 4 · The openers/.test(await text()) && /Alpha Three/.test(await text()) && !/Alpha Twelve/.test(await text()), (await text()).slice(0, 300));
   await page.locator("button", { hasText: "Alpha One" }).first().click({ timeout: 3000 });
   await page.locator("button", { hasText: "Alpha Three" }).first().click({ timeout: 3000 });
-  ok("both openers are set", /Both openers set/.test(await text()), (await text()).slice(0, 300));
+  ok("both openers are set", /Alpha One faces first, Alpha Three at the other end/.test(await text()), (await text()).slice(0, 300));
   await shot("05-openers");
-  await click(/Select Opening Bowler/);
-  ok("the opening bowler is chosen from Kearsney's eleven", /Bravo One/.test(await text()) && !/Alpha One/.test((await text()).split("Opening Bowler").at(-1)));
+  await tap("openers-next");
+  ok("the opening bowler is chosen from Kearsney's eleven", /Bravo One/.test(await text()) && !/Alpha One/.test(await tid("setup-bowler").locator('[role="radiogroup"]').innerText()));
   await page.locator("button", { hasText: "Bravo One" }).first().click();
   await shot("06-bowler");
-  await click(/Start Match/);
+  await tap("setup-start");
   await page.waitForTimeout(1200);
 
   group("C. An over on the real pad, a reload mid-over, Resume");
