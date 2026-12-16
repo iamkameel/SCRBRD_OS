@@ -283,7 +283,11 @@ try {
                                           // db/190: which notices a corrected date of birth wrote, and to whom, never public;
                                           // written by the follow-through and the confirm step, read only through
                                           // born_notice_is_mine() (the notice's own door) and the preview.
-                                          "player_born_notice"]);
+                                          "player_born_notice",
+                                          // db/195 (SCORER_MISSING D1): who holds a match's away pen, one row a match:
+                                          // RLS on, nothing granted to scrbrd_app, written by scoring_away_pen_take() and
+                                          // its hand-back trigger, read only by db/195's SECURITY DEFINER functions.
+                                          "match_away_pen"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

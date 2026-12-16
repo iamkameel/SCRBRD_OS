@@ -137,5 +137,8 @@ export function asPublicMatch(m) {
     // the status and a decision, as structure and words — sides named, never
     // a reason. Null before db/69's header carried one.
     result: m.result ?? null,
+    // SCORER_MISSING D5 (db/195): an hour after the start with no ball and no pen held, the card says
+    // "No live score for this match" (lib/matchCard.js), never why.
+    noLiveScore: m.noLiveScore === true,
   };
 }

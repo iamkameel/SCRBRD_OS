@@ -4129,6 +4129,150 @@ To paste:
 Not pasted yet. Hash: `sha256 058d2025…`.
 <!-- ── end db/192 ── -->
 
+<!-- ── db/194: the sheet's captain mark gives that boy the captain's view for that fixture ── -->
+#### The sheet's captain mark opens that boy's captain's view of that fixture (db/194)
+
+`db/194_sheet_captain_view.sql` (branch claude/wip-captain-view-1211, stacked
+on db/192's PR #475). SEASON_ROLLOVER §6 (SR-6, slice S5, §8.1's M5);
+Kameel, 11 Dec 2026, on the board card "The captain mark on a team sheet:
+give that boy the captain's view for that match now, or after the pilot?":
+"now". It changes who reads a child's data, so read it whole.
+
+- **What it opens.** Where an end's sheet holds a live mark, the captain's
+  view of THAT fixture (SCRBRD-138 C2, the fixture's Captain section; C3–C5,
+  the Match Centre's Captain tab) is the marked boy's alone: the season's
+  captain and vice-captain lose it for that fixture. Where no mark stands,
+  the view is 138's season gate as built (captain or vice-captain of the
+  side, sheet or no sheet), so a fixture picked on paper loses nothing. The
+  Player-of-the-Match nominator is `is_captain_on()`'s boy: the mark, else
+  D14 on the sheet (§6.3; RECOGNITION D14). A mark on F1 opens F1 and no other fixture,
+  and not the season: the Home card (C1) and `career_by_season`'s captain arm
+  stay the honour's alone, so a boy marked for a day reads no team-mate's
+  season figures. The view itself reads nothing a team-mate cannot (138 §0).
+- **One writer.** `sheet_captain_set(match, side, player | NULL)`, a pinned
+  definer for the application alone: scoring.edit at that end (the scorer on
+  the pad, a pad-scoped session included) or team.select at that end (the
+  coach); never a guardian of the boy (`guardian_conflict`), never the other
+  school, never a team-mate; the boy live on that end's sheet and not the
+  twelfth man; refused once the match is complete, abandoned or verified;
+  `scoring_audit` (`sheet_captain_set`: side, from, to, as coach or scorer)
+  when the mark changes. The coach's save (`POST /api/matches/:id/squad`)
+  calls the same door and never writes the column; a new trigger
+  (`match_squad_02_captain_by_the_door`) refuses any other write of
+  `captain`, `captain_set_by` or `captain_set_at` (42501).
+- **Schema.** `match_squad.captain_set_by` (→ app_user), `captain_set_at`
+  (kept on the row when the mark moves on); `match_squad_one_mark_an_end`
+  (unique `(match_id, side)` where `captain`, withdrawn rows included: one
+  mark an end). Existing rows: an end with more than one marked row keeps the
+  live one (else the last saved); a marked row without a stamp takes its
+  save's `selected_by/at`.
+- **Functions.** `is_captain_on(player, match)` (the rule of the day);
+  `is_captain_of(player, team, season, match)` (the fixture arm; db/144's
+  three-argument `is_captain_of()` untouched); `potm_nominators()` re-made
+  with the mark first (md5-guarded); `captain_nominate()` and
+  `captain_nomination_state()` look for the season's OR the day's captain
+  (one needle each, md5-guarded before and after); `sheet_captaincy_mine(match)`
+  (the pupil's own answer, through his verified self link only). Every
+  definer is handed back to `match_squad`'s owner. No policy, role or
+  capability moves; no `public_*()` read; `fixture_sheet()` is not re-made.
+- **The API** (same PR): `POST /api/matches/:id/captain { side, playerId | null }`
+  (the pad's one tap, "Captains today" in the pad's menu);
+  `GET /api/matches/:id/captaincy` (the pupil app's gate for C2–C5).
+
+Its proof is db/99 §171 (the reach exactly: a fixture with no sheet keeps 138's view; the marked boy is F1's captain
+and not F2's, the honour-holder loses F1 and keeps F2, the season's
+`is_captain_of()` never moves; unmarked, moved, withdrawn, each takes it
+away; the coach's save through the door, twelfth man and all; the
+vice-captain when neither; a guardian marks nobody and a scoring parent
+never her own son; pupils mark nobody; each school only its own end; a
+played match's captain stands; past the door, refused), falsified five
+times, and §170 restated for the one writer.
+
+To paste:
+
+- **After db/192 and db/144** (and db/150, db/142, db/114, db/50; the guard
+  refuses without them).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`). Ten
+  seconds' `lock_timeout`; safe at any time, match day included; it can be
+  pasted again.
+- **Before the API of the same PR.** The route calls the doors: the API's
+  start-up check refuses to run ahead of it (`services/api/expected-migrations.json`
+  lists 194).
+
+Not pasted yet. Hash: `sha256 37b12a18…`.
+<!-- ── end db/194 ── -->
+<!-- ── db/195: when a scorer is missing on match day ── -->
+#### When a scorer is missing on match day (db/195)
+
+`db/195_scorer_missing.sql` (branch claude/wip-scorer-missing-1211, PR #479).
+The design is `docs/design/SCORER_MISSING.md`; Kameel, 11 Dec 2026, 13:15
+SAST: "Accept all eight as recommended". Needed for the match-day rehearsal
+on Wed 16 Dec.
+
+- **The away pen (D1).** The away side's scorer (his own school's scorer
+  appointment over the fixture, the check-book switch on at the host, as
+  `check_book_may()` answers `'away'`) may take the pen when no home-side pen
+  is held at the scheduled start (no session held by anybody else, no ball in
+  the log), with no home approval, and keeps it for the match. New:
+  `match_away_pen` (one row a match; RLS on, not the application's to read),
+  `scoring_away_pen_mine/may/take()`, `scoring_pen_can()`,
+  `scoring_away_pen_toss()`. Patched in place, one test each
+  (`app_can()` → `scoring_pen_can()`): `scoring_claim` (through
+  `scoring_away_pen_take()`), `scoring_lease_check`, `scoring_release`,
+  `scoring_takeover`, `scoring_arm_handover`, `match_conditions_fix`,
+  `scoring_sides`; `scoring_lease_check` also answers the away scorer about
+  to take the pen (his pad asks it before it claims). `scoring_claim`'s first
+  claim of a match stands aside for a row another claim made first
+  (`ON CONFLICT DO NOTHING`, then read as any held session), and an away
+  scorer who finds the pen held is answered `lease_active`: the away pen's
+  take locks the session row (made idle if there is none) before the match
+  row, so a home claim racing it at the start never deadlocks. Each body it
+  patches is checked against the md5 the file before it left, or this
+  file's own. `scoring_away_pen_toss()` is the away pen's alone, and never
+  overwrites a toss the host recorded. The away pen is given
+  no pad resume credential (db/50 is not widened: what a credential reads is
+  the host's alone); his pad scores signed in. Three permissive policies added beside the built ones
+  (`ball_event_insert_away_pen`, `quarantine_insert_away_pen`,
+  `session_read_away_pen`); the built ones and db/50's pad guards do not
+  move. The log stays the host's. The home coach (team.select) and director
+  (officiating.assign) are told in the app, with no name. The away pen never
+  finishes, corrects, forces a release or decides a set-aside ball.
+- **The "Scorers" line (D2) and no live score (D5).** `match_scorers()` says
+  the derived line, the books (one or two) and whether the caller may take the
+  away pen, to the fixture's staff and its umpire only;
+  `match_no_live_score()` the one boolean, to a reader of the fixture.
+- **What the schema does not do.** Nothing is declared or stored about a
+  missing scorer; the stand-in (db/34), the coach scoring and finishing (D4),
+  the importer (D6, D8) are as built. D7 (the by-hand importer on for every
+  pilot school before the next fixture; the photo reader off) is a switch for
+  the platform to set in the app, not this file.
+
+Its proof is db/99 §172 (the away pen's refusals: before the start, a home
+pen held, the switch off, the umpire, a parent, a pupil, a spectator, a third
+school; the take, the notices, the toss, the write at the host, a home scorer
+arriving keeps the check book, nothing of AV-D4 opens, an ended appointment
+closes his doors; his reach ends when he hands the pen back, probe A; the
+line for each case and nobody else; no live score), falsified five times;
+the race of a home claim and the away pen's (walk group 6); `tools/smoke-browser-scorer-missing.mjs` walks it.
+
+To paste:
+
+- **After db/183** (the guard refuses without it). It does not depend on
+  db/188 to db/194.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). It takes the locks of `ball_event`,
+  `ball_event_quarantine` and `scoring_session` for a moment to add one policy
+  each (ten-second `lock_timeout`: a paste that waits longer changes nothing
+  and is run again). **Not while a match is being scored.** It can be pasted
+  again: each patch leaves a body already this file's as it is, and a body
+  holding its needle other than once stops the paste and names it.
+- **Before the API of the same PR.** The API asks `match_scorers()`,
+  `match_no_live_score()` and `scoring_away_pen_toss()`; its start-up check
+  refuses to run ahead of it: `services/api/expected-migrations.json` lists 195.
+
+Not pasted yet. Hash: `sha256 9d8dde4dae0358acf7418d2b69955ea566f64ff7a9c2f6b65a4bd7fcf7a6e01b`.
+<!-- ── end db/195 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

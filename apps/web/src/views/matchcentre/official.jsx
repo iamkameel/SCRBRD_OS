@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { officialWords, whenWords } from "../../lib/official.js";
+import { booksWords } from "../../lib/scorers.js";
 import { StateLabel } from "../../ui/stateLabel.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { CardHead, Panel } from "./bits.jsx";
@@ -181,6 +182,7 @@ export function OfficialPanel({ official, step, setStep, result }) {
         {step === "confirm" && (
           <div data-testid="mc-official-confirm-sheet" style={{ display: "grid", gap: T.space.sm }}>
             {result && <p style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{result}</p>}
+            {booksWords(o.books) && <p data-testid="mc-official-books" style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>{booksWords(o.books)}</p>}
             <p data-testid="mc-official-confirm-words" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>
               {asUmpire
                 ? `This confirms the result and publishes it. The director of sport acknowledges it. It is the scorecard as it stands now (head ${o.headSeq}); a later correction reopens it.`
@@ -196,6 +198,7 @@ export function OfficialPanel({ official, step, setStep, result }) {
         {step === "acknowledge" && (
           <div data-testid="mc-official-acknowledge-sheet" style={{ display: "grid", gap: T.space.sm }}>
             {result && <p style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{result}</p>}
+            {booksWords(o.books) && <p data-testid="mc-official-books" style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>{booksWords(o.books)}</p>}
             <p data-testid="mc-official-acknowledge-words" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>
               The umpire confirmed this result. Acknowledging it makes it the official result, and both schools are told. If something is wrong, query it instead.
             </p>
