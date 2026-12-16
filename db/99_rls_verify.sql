@@ -28455,6 +28455,14 @@ BEGIN
   -- was given for. The school's office holds the UPDATE policy over it.
   SELECT s.assignment_id, s.expires_at INTO A_ID, v_until FROM support_access s WHERE s.id = S_ID;
   PERFORM _assert(A_ID IS NOT NULL, 'the school''s auditor cannot see the live support session');
+  -- db/197: a direct UPDATE also asks app_may_grant_at(role, school), as
+  -- role_assignment_end() does. The director of sport may not grant
+  -- schooladmin, the role this hour lends, so he reaches no row; the
+  -- principal, who may, meets the hour's own rules below.
+  UPDATE role_assignment SET expires_at = v_until + interval '1 day' WHERE id = A_ID;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM _assert(n = 0, 'db/197: the director of sport reached a support hour lending a role he may not grant');
+  PERFORM _as(U_HEAD_M);
   BEGIN
     UPDATE role_assignment SET expires_at = v_until + interval '1 day' WHERE id = A_ID;
     GET DIAGNOSTICS n = ROW_COUNT;
@@ -28474,6 +28482,7 @@ BEGIN
   END;
   PERFORM _assert((SELECT expires_at FROM role_assignment WHERE id = A_ID) IS NOT NULL,
     'the support assignment lost its hour');
+  PERFORM _as(U_SARAH);
   -- ...an ordinary appointment cannot be given one after the fact either.
   SELECT a.id INTO A_ID FROM role_assignment a
    WHERE a.person_id = U_COACH2 AND a.active AND a.expires_at IS NULL LIMIT 1;
@@ -32484,12 +32493,15 @@ BEGIN
       v_err := NULL;
     EXCEPTION WHEN check_violation THEN v_err := SQLERRM; END;
     PERFORM _assert(v_err LIKE '%cannot be ended from here%', format('db/57 (guard): the principal dated out a DSO''s appointment (%s)', coalesce(v_err, 'dated out')));
+    -- The office may not appoint a DSO, so since db/197 its direct UPDATE
+    -- reaches no row at all, before the trigger is asked.
     PERFORM _as(U_REGISTRAR);
     BEGIN
       UPDATE role_assignment SET active = false WHERE id = v_asg;
-      v_err := NULL;
+      GET DIAGNOSTICS n = ROW_COUNT;
+      v_err := CASE WHEN n = 0 THEN 'reached no row' END;
     EXCEPTION WHEN check_violation THEN v_err := SQLERRM; END;
-    PERFORM _assert(v_err LIKE '%cannot be ended from here%', format('db/57 (guard): the office ended a DSO''s appointment (%s)', coalesce(v_err, 'ended')));
+    PERFORM _assert(v_err LIKE '%cannot be ended from here%' OR v_err = 'reached no row', format('db/57 (guard): the office ended a DSO''s appointment (%s)', coalesce(v_err, 'ended')));
     PERFORM _as(U_DSO1);
     SELECT e.ok, e.reason INTO v_ok, v_why FROM safeguarding_dso_end(v_asg) e;
     PERFORM _assert(NOT v_ok AND v_why = 'not_permitted', 'db/57 (guard): a DSO at the school ended another''s appointment');

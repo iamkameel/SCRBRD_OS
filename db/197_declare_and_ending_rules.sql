@@ -61,12 +61,18 @@
 --       grant this role here" and keeps its own rules. No route updates the
 --       table directly today; this holds the table to the door all the same.
 --       A direct UPDATE now also needs app_may_grant_at(role, school), and
---       never reaches the rows whose ending has rules of its own: the owner's
---       key and any superadmin's role (unless the caller holds one), a
---       guardian's role (the last-link rule, and its links end with it), a
---       DSO's, an hour of support, or one of the caller's own key-holding
---       roles (the last-admin rule). Those end through role_assignment_end(),
---       which is a definer and is unaffected. assignment_subject has no
+--       never reaches the rows whose ending has rules the table cannot see:
+--       the owner's key and any superadmin's role (unless the caller holds
+--       one), a guardian's role (the last-link rule, and its links end with
+--       it), or one of the caller's own key-holding roles (the last-admin
+--       rule). Those end through role_assignment_end(), which is a definer
+--       and is unaffected. A DSO's role keeps db/57's trigger on every path,
+--       and an hour of support its own constraints (db/22), as before; each
+--       is now also reached only by one who may grant its role. Two existing
+--       proofs move with it (db/99): the director of sport no longer reaches
+--       a support hour lending schooladmin (the principal meets its rules
+--       instead), and the office no longer reaches a DSO's row at all.
+--       assignment_subject has no
 --       UPDATE policy at all (db/09), so the application changes no link
 --       directly; §173 holds that too.
 --
@@ -213,10 +219,8 @@ DROP TABLE _db197_edits;
 CREATE OR REPLACE FUNCTION role_assignment_ends_plainly(p_id uuid, p_person uuid, p_role text) RETURNS boolean AS $$
   SELECT app_user_id() IS NOT NULL
      -- the owner's key and every superadmin role; a guardian's (the last-link
-     -- rule, and its links end with it); a DSO's (db/57)
-     AND p_role NOT IN ('superadmin', 'guardian', 'dso')
-     -- an hour of support closes through its own record (db/22)
-     AND NOT EXISTS (SELECT 1 FROM support_access s WHERE s.assignment_id = p_id)
+     -- rule, and its links end with it)
+     AND p_role NOT IN ('superadmin', 'guardian')
      -- a key of the caller's own (the last-admin rule)
      AND NOT (p_person = app_user_id()
               AND EXISTS (SELECT 1 FROM role_capability rc WHERE rc.role = p_role AND rc.capability = 'user.role.assign'))
