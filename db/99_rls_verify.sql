@@ -26701,7 +26701,8 @@ BEGIN
     PERFORM _as(OFFICE);
     SELECT * INTO r FROM team_invite_make(HIL, S2);
     PERFORM _assert(r.ok, format('§176 (make): the office for another side: %s', row_to_json(r)));
-    SELECT * INTO r FROM team_invite_make(HIL, 'U19F');
+    -- U11F: a code no other section gives Hilton (earlier sections make U19F).
+    SELECT * INTO r FROM team_invite_make(HIL, 'U11F');
     PERFORM _assert(NOT r.ok AND r.reason = 'no_such_side', format('§176 (make): a side Hilton does not have: %s', row_to_json(r)));
     PERFORM _as(DOS);
     SELECT * INTO r FROM team_invite_make(HIL, S2);
