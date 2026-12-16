@@ -41,6 +41,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { backToList, openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4329);
 const API_PORT = port(8798);
@@ -143,19 +144,19 @@ async function toMatchCentre(page) {
   await page.waitForTimeout(1200);
 }
 const matchCard = (page) => page.locator(`[data-testid="match-card-${MATCH}"]`).first();
+// The list rework (16 Dec 2026): a tap on the card opens the match; the quarantine is on its Match details tab.
 async function selectMatch(page) {
-  await matchCard(page).click({ timeout: 6000 });
+  if (await page.locator('[data-testid="match-view"]').count()) await backToList(page);
+  await matchCard(page).waitFor({ timeout: 6000 }).catch(() => {});
+  await openDetails(page, MATCH);
   await page.waitForTimeout(1200);
 }
-/** Deselect and reselect — the only way this session re-fetches the panel
- *  without a page reload, and a reload would drop the in-memory session
+/** Back to the list and in again — the only way this session re-fetches the
+ *  panel without a page reload, and a reload would drop the in-memory session
  *  token (deliberately: see lib/api.js). Used to prove a discarded ball does
  *  not come back on a fresh look, not just that it was gone a moment ago. */
 async function reselectMatch(page) {
-  await matchCard(page).click({ timeout: 6000 });
-  await page.waitForTimeout(400);
-  await matchCard(page).click({ timeout: 6000 });
-  await page.waitForTimeout(1200);
+  await selectMatch(page);
 }
 const panel = (page) => page.locator('[data-testid="quarantine-panel"]');
 

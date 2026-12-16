@@ -58,7 +58,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { pickTab } from "./walk-tabs.mjs";
+import { openDetails, pickTab } from "./walk-tabs.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
 
@@ -347,8 +347,8 @@ try {
   await beat(parent.page);
 
   group("1b. The office moves the start, after the family has answered");
-  // A tap on the fixture's card (not "Open match") draws its Match Details beside the list.
-  await tid(office.page, `match-card-${MATCH}`).first().click({ timeout: 6000 }).catch(() => {});
+  // A tap on the fixture's card opens the match; its Match details tab has the fixture's tools (the list rework).
+  await openDetails(office.page, MATCH);
   await until(office.page, (m) => document.querySelector('[data-testid="match-details"]')?.dataset.match === m, 6000, MATCH);
   if (await has(office.page, "fixture-reschedule-open")) {
     await tap(office.page, "fixture-reschedule-open");
@@ -755,10 +755,9 @@ try {
   await ds.page.bringToFront();
   const pub = tid(ds.page, "publish-home-toggle");
   if (!(await pub.count())) {
-    // The publish panel is in the fixture's Match Details beside Match Centre's list.
-    await tid(ds.page, "mc-back").first().click({ timeout: 4000 }).catch(() => {});
-    await afterReads(ds.page, 800);
-    await tid(ds.page, `match-card-${MATCH}`).first().click({ timeout: 6000 }).catch(() => {});
+    // The publish panel is on the fixture's Match details tab (the list rework, 16 Dec 2026).
+    if (await tid(ds.page, "match-view").count()) await pickTab(ds.page, "details").catch(() => {});
+    else await openDetails(ds.page, MATCH);
     await afterReads(ds.page, 800);
   }
   if (await pub.count()) {

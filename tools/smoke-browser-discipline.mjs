@@ -36,6 +36,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4342);
 const API_PORT = port(8842);
@@ -161,7 +162,8 @@ async function toMatch(page, matchId) {
   // never drawn is judged exactly as before.
   await card.waitFor({ timeout: 10000 }).catch(() => {});
   if (!(await card.count())) return false;
-  await card.click({ timeout: 6000 });
+  // The list rework (16 Dec 2026): a tap opens the match; the incident report is on its Match details tab.
+  await openDetails(page, matchId);
   await afterReads(page, 1500);
   return true;
 }

@@ -1,24 +1,27 @@
 /**
- * Stitch slice 25, from a browser: Matches as a list, and the fixture tapped
- * opened beside it, its blocks by reach (lib/matchInspector.js). Called by
- * tools/smoke-browser-matchcentre.mjs with its own session helpers.
+ * Stitch slice 25, from a browser: Matches as a list, and the fixture's blocks
+ * by reach (lib/matchInspector.js). Called by tools/smoke-browser-matchcentre.mjs
+ * with its own session helpers. Since the list rework (16 Dec 2026) a tap on a
+ * fixture opens the match, and the blocks are on its Match details tab
+ * (tools/walk-tabs.mjs openDetails), not beside the list.
  *
  * One fixture of its own, with an umpire, a pitch report, a bus with a driver
  * and a recorded weather reading, so every block has something true to say;
  * removed again at the end (its rows go with it, ON DELETE CASCADE).
  *
- *   1. the director of sport at 1366: the inspector beside the list, every
- *      block, "Open match" filled, the driver and the umpire named, one
- *      weather line; on the floors, nothing wider than its column; the button
- *      opens the match;
+ *   1. the director of sport at 1366: the list in sections, the row's one
+ *      action; a tap opens the match, and its Match details tab has every
+ *      block, the driver and the umpire named, the competition, the ground and
+ *      the weather said once (the tab's own rows); on the floors, nothing
+ *      wider than its column;
  *   2. the coach of the side at 1366: the same blocks, for his side;
  *   3. a spectator: the fixture listed, and competition, ground and the pitch
  *      only, no adult named, no weather; a pupil of the side: no roster, no
  *      weather and no driver named, on his Matches and on the fixture's page;
  *   4. a parent: his Matches is the family's, with no staff block on it;
- *   5. at 390: a tap opens the same inspector under the list, as the details
- *      panel always did, scrolls it into view and gives its heading the focus;
- *      nothing is wider than the screen. Floors are measured in both themes;
+ *   5. at 390: a tap opens the match, its Match details tab under More, the
+ *      same blocks; nothing is wider than the screen. Floors are measured in
+ *      both themes;
  *   6. S25_SHOTS=<dir>: the director, the coach and the parent at 1366 and 390,
  *      in Daylight and Floodlit; S26_SHOTS=<dir>: the coach's Selection and
  *      To review, the same sizes and themes.
@@ -32,6 +35,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { narrowAudit } from "./a11y-narrow.mjs";
 import { afterReads } from "./walk-wait.mjs";
+import { backToList, openDetails } from "./walk-tabs.mjs";
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const GROUND = "ffffffff-0000-0000-0000-000000000001";
@@ -60,17 +64,20 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
           [M, HIL, VEHICLE, driver]);
   await q(`insert into match_weather (match_id, condition, temp_c, rain_chance_pct, playable) values ($1, 'Sunny', 24, 10, true)`, [M]);
   const hasComp = (await q(`select competition_id from match where id = $1`, [M]))[0]?.competition_id != null;
+  const compName = hasComp ? (await q(`select c.name from competition c join match m on m.competition_id = c.id where m.id = $1`, [M]))[0]?.name ?? null : null;
 
   const goMatches = async (page) => {
     await page.locator('[data-testid="nav-matches"], [data-testid="mnav-matches"]').first().click({ timeout: 6000 }).catch(() => {});
     await tid(page, `match-card-${M}`).waitFor({ timeout: 10000 }).catch(() => {});
     await afterReads(page, 800);
   };
-  const inspect = async (page) => {
-    await tid(page, `match-card-${M}`).click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
-    await tid(page, "match-details").waitFor({ timeout: 6000 }).catch(() => {});
+  const inspect = async (page, id = M) => {
+    await openDetails(page, id);
     await afterReads(page, 1500);
   };
+  const back = async (page) => { await backToList(page); await tid(page, "mc-list").waitFor({ timeout: 8000 }).catch(() => {}); await afterReads(page, 600); };
+  // The tab's own facts (MatchView DetailsTab): the competition, the ground and the weather are said there, once.
+  const facts = async (page) => (await tid(page, "mc-details").innerText().catch(() => "")).replace(/\s+/g, " ");
   const blocksOf = async (page) => (await tid(page, "match-details").getAttribute("data-blocks").catch(() => "") ?? "").split(" ").filter(Boolean);
   const said = async (page) => (await tid(page, "match-details").innerText().catch(() => "")).replace(/\s+/g, " ");
   // Measured in the theme the page was opened in, and again in the other (the walk's pages open Floodlit).
@@ -88,39 +95,46 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
        a.found && a.tiny.length === 0 && a.small.length === 0 && a.weak.length === 0, [...a.tiny, ...a.small, ...a.weak].slice(0, 4).join(" | "));
     ok(`${who}: nothing in it wider than its column`, a.sideways.length === 0 && a.offscreen.length === 0, [...a.sideways, ...a.offscreen].slice(0, 3).join(" | "));
   };
-  // One filled button by reach: where the list's own row offers this reader the scorer (lib/enterScoring.js), the
-  // inspector's filled button is "Start scoring" with "Open match" beside it; otherwise it is "Open match".
-  const filled = async (page, who) => {
+  // One action a row, by reach (the list rework): where this reader may score the fixture (lib/enterScoring.js) the
+  // row's one button is "Start scoring"; otherwise it has none, and a tap on the row opens the match. Asked on the list.
+  const oneAction = async (page, who) => {
     const scores = await tid(page, `mc-score-${M}`).count() === 1;
-    const label = (await tid(page, "mi-action").innerText().catch(() => "")).trim();
-    const kind = await tid(page, "mi-action").getAttribute("data-kind").catch(() => null);
-    if (scores) ok(`${who}, who may score it (the row offers it): one filled button, Start scoring, Open match beside it`,
-      label === "Start scoring" && kind === "score" && (await tid(page, "mi-also").innerText().catch(() => "")).trim() === "Open match", label);
-    else ok(`${who}: one filled button, Open match`, label === "Open match" && kind === "open" && await tid(page, "mi-also").count() === 0, label);
+    const buttons = await tid(page, `match-card-${M}`).locator(".os-card-content button").allInnerTexts().catch(() => []);
+    if (scores) ok(`${who}, who may score it: the row's one action, Start scoring (${buttons.join(", ")})`, buttons.length === 1 && buttons[0].trim() === "Start scoring");
+    else ok(`${who}: no button on the row, the row opens the match (${buttons.join(", ")})`, buttons.length === 0);
+    ok(`${who}: the row is one button, named for the match`, /^Open .+ v Inspector XI, /.test(await tid(page, `mc-open-${M}`).getAttribute("aria-label").catch(() => "") ?? ""));
   };
   // Slice 26: the director of sport names any side of his school, so Selection is his too. The other side is not
   // drawn: Opposition intelligence is off by default, and this opponent is not on SCRBRD.
   const PLAYED = "77777777-0000-0000-0000-000000000001";   // the seeded 1XI match a week ago
-  const ALL = ["competition", "ground", "selection", "readiness", "pitch", "duties", "transport", "weather"].filter((k) => hasComp || k !== "competition");
+  // Not the competition, the ground or the weather: the Match details tab says those in its own rows.
+  const ALL = ["selection", "readiness", "pitch", "duties", "transport"];
 
   try {
     // 1. The director of sport, at a desk.
     const d = await open({ viewport: DESK });
     ok("the director of sport signs in", await signIn(d.page, /sarah@example\.invalid|Director/));
     await goMatches(d.page);
-    ok("Matches opens as a list, with no fixture open beside it", await tid(d.page, "mc-list").count() === 1 && await tid(d.page, "match-details").count() === 0);
+    ok("Matches opens as a list, with no fixture open", await tid(d.page, "mc-list").count() === 1 && await tid(d.page, "match-details").count() === 0);
     for (const f of ["all", "live", "upcoming", "complete"]) ok(`...and the ${f} filter`, await tid(d.page, `mc-filter-${f}`).count() === 1);
+    const heads = await d.page.$$eval('[data-testid^="mc-section-"]', (els) => els.map((e) => e.getAttribute("data-testid")?.slice(11)));
+    ok(`...in sections, in order, none empty (${heads.join(", ")})`, heads.length > 0 && heads.join(",") === ["live", "today", "coming", "results"].filter((k) => heads.includes(k)).join(",")
+       && await tid(d.page, "mc-section-coming").locator(`[data-testid="match-card-${M}"]`).count() === 1);
+    await oneAction(d.page, "the director of sport");
     await inspect(d.page);
-    const list = await tid(d.page, "mc-list").boundingBox();
-    const box = await tid(d.page, "match-details").boundingBox();
-    ok("a tap opens the fixture beside the list, not under it", !!list && !!box && box.x >= list.x + list.width - 1 && box.y < list.y + 40, JSON.stringify({ list, box }));
-    ok("...the fixture it was", await tid(d.page, "match-details").getAttribute("data-match") === M);
+    ok("a tap on the row opens the match, the fixture it was", await tid(d.page, "match-view").getAttribute("data-match") === M && await tid(d.page, "mc-list").count() === 0);
+    ok("...its Match details tab holds the fixture's blocks", await tid(d.page, "match-details").getAttribute("data-match") === M
+       && await tid(d.page, "mc-panel-details").locator('[data-testid="match-details"]').count() === 1);
     ok(`...every block, in order (${(await blocksOf(d.page)).join(", ")})`, JSON.stringify(await blocksOf(d.page)) === JSON.stringify(ALL));
     const dt = await said(d.page);
-    ok("the sides and the day head it", /Inspector XI/.test(await tid(d.page, "mi-sides").innerText().catch(() => "")) && await tid(d.page, "mi-when").count() === 1);
-    await filled(d.page, "the director of sport");
-    if (hasComp) ok("the competition, by name", await tid(d.page, "mi-competition").count() === 1);
-    ok("the ground", /Gordon Sherwood Oval/.test(await tid(d.page, "mi-ground").innerText().catch(() => "")));
+    ok("the match page heads it with the sides", /Inspector XI/.test(await tid(d.page, "mc-title").innerText().catch(() => "")));
+    ok("...and the tab has no header, close or Open match of its own", await tid(d.page, "mi-title").count() === 0 && await tid(d.page, "match-details-close").count() === 0
+       && await tid(d.page, "mi-action").count() === 0 && await tid(d.page, "mi-also").count() === 0);
+    const ft = await facts(d.page);
+    // By its name (the row's label is drawn in capitals, so innerText says COMPETITION, not Competition).
+    if (hasComp) ok(`the competition, by name, in the tab's facts and not again as a block ("${compName}")`,
+       !!compName && /\bCompetition\b/i.test(ft) && ft.includes(compName) && await tid(d.page, "mi-competition").count() === 0, ft.slice(0, 200));
+    ok("the ground, in the tab's facts and not again as a block", /Gordon Sherwood Oval/.test(ft) && await tid(d.page, "mi-ground").count() === 0);
     ok("the readiness chips, in words: the team sheet not on record, the officials named as missing",
        /Team sheet · nothing on record/.test(await tid(d.page, "mi-ready-squad").innerText().catch(() => ""))
        && /No .* on record/.test(await tid(d.page, "mi-ready-officials").innerText().catch(() => "")));
@@ -130,16 +144,15 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok("the duty roster names the umpire on record", /R Inspector/.test(await tid(d.page, "duty-roster").innerText().catch(() => "")));
     const bus = await tid(d.page, "mi-transport").innerText().catch(() => "");
     ok(`the bus: when, the vehicle, the driver ("${bus.replace(/\s+/g, " ").slice(0, 140)}")`, /Departs/.test(bus) && /Toyota Coaster 30-seater/.test(bus) && /B Ngcobo/.test(bus));
-    const wl = await tid(d.page, "mi-weather").innerText().catch(() => "");
-    ok(`one weather line, the fixture's own reading ("${wl.trim()}")`, /24°/.test(wl) && /sunny/.test(wl) && await tid(d.page, "mi-weather").locator("p").count() === 1);
-    ok("no humidity, wind or UV tiles: one line, not a panel", !/Humidity|UV|km\/h/.test(wl));
+    ok(`the weather, the fixture's own reading, said once, by the tab ("${ft.slice(0, 160)}")`, /24°/.test(ft) && /sunny/i.test(ft) && await tid(d.page, "mi-weather").count() === 0);
     ok("the fixture's tools still follow (the duties, publishing)", await tid(d.page, "duty-roster").count() === 1);
     await floors(d.page, "the director at 1366");
     ok("no stray objects in the words", !/\[object |undefined|NaN/.test(dt), dt.slice(0, 200));
-    // "Open match" is the filled button, or the quiet one beside "Start scoring".
-    await (await tid(d.page, "mi-action").getAttribute("data-kind") === "open" ? tid(d.page, "mi-action") : tid(d.page, "mi-also")).click({ timeout: 4000 });
-    await tid(d.page, "match-view").waitFor({ timeout: 10000 }).catch(() => {});
-    ok("Open match opens the fixture's page", await tid(d.page, "match-view").count() === 1);
+    await back(d.page);
+    ok("Back goes to the list", await tid(d.page, "mc-list").count() === 1 && await tid(d.page, "match-view").count() === 0);
+    ok("...with the focus on the card that opened it",
+       await d.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `mc-open-${M}`,
+       await d.page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName));
     ok("no console errors (director)", d.errors.length === 0, d.errors.join(" | "));
     await d.ctx.close();
 
@@ -147,17 +160,18 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     const c = await open({ viewport: DESK });
     ok("the head coach signs in", await signIn(c.page, /coach@example\.invalid|Head Coach/));
     await goMatches(c.page);
+    await oneAction(c.page, "the coach");
     await inspect(c.page);
     const cb = await blocksOf(c.page);
-    ok(`the coach: his side's readiness, the roster, the bus and the weather (${cb.join(", ")})`,
-       ["ground", "readiness", "pitch", "duties", "transport", "weather"].every((k) => cb.includes(k)));
-    await filled(c.page, "the coach");
+    ok(`the coach: his side's readiness, the roster and the bus (${cb.join(", ")})`,
+       ["readiness", "pitch", "duties", "transport"].every((k) => cb.includes(k)));
     // Slice 26: the coach's match day.
     const selw = (await tid(c.page, "mi-selection-words").innerText().catch(() => "")).trim();
     ok(`the coach: Selection, as when it is due, naming nobody ("${selw}")`, /^Due /.test(selw));
     ok("...with today's team sheet a tap away (Pick the side)", await tid(c.page, "mi-selection").locator('[data-testid="pick-side-entry"]').count() === 1);
     ok("...no other-side block while Opposition intelligence is off", !cb.includes("other") && await tid(c.page, "mi-other").count() === 0);
     await floors(c.page, "the coach at 1366");
+    await back(c.page);
     group("Slice 26: the coach's filters, Selection due and To review");
     ok("the coach is offered both", await tid(c.page, "mc-filter-selection").count() === 1 && await tid(c.page, "mc-filter-review").count() === 1);
     await tid(c.page, "mc-filter-selection").click({ timeout: 4000 }).catch(() => {});
@@ -168,14 +182,18 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     await tid(c.page, `match-card-${PLAYED}`).waitFor({ timeout: 8000 }).catch(() => {});
     ok("To review lists his side's match played last week", await tid(c.page, `match-card-${PLAYED}`).count() === 1);
     ok("...and not the fixture still to come", await tid(c.page, `match-card-${M}`).count() === 0);
-    await tid(c.page, `match-card-${PLAYED}`).click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
+    await inspect(c.page, PLAYED);
     await tid(c.page, "mi-report").waitFor({ timeout: 6000 }).catch(() => {});
-    await afterReads(c.page, 1500);
+    await afterReads(c.page, 500);
     const rb = await blocksOf(c.page);
     ok(`the played match: the report, and no Selection (${rb.join(", ")})`, rb.includes("report") && !rb.includes("selection") && !rb.includes("other"));
     ok("...the report a tap away", await tid(c.page, `report-open-${PLAYED}`).count() === 1);
     ok("...Player of the Match, his to decide, drawn as the server answers it",
        rb.includes("potm") && (await tid(c.page, "mi-potm").count() === 0 || /Player of the Match|Not decided yet/.test(await tid(c.page, "mi-potm").innerText().catch(() => ""))));
+    ok("...and no way to the match page from inside it", await tid(c.page, "mi-potm-decide").count() === 0);
+    await tid(c.page, `report-open-${PLAYED}`).click({ timeout: 4000 }).catch(() => {});
+    ok("...the report opens over the match page", await c.page.getByText("Post-Match Report").first().isVisible({ timeout: 6000 }).catch(() => false));
+    await c.page.keyboard.press("Escape").catch(() => {});
     await floors(c.page, "the coach, a played match, at 1366");
     ok("no console errors (coach)", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close();
@@ -188,11 +206,16 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok("the spectator's Matches lists the fixture", await tid(s.page, `match-card-${M}`).count() === 1);
     await inspect(s.page);
     const sb = await blocksOf(s.page);
-    ok(`the spectator: an inspector with no readiness, no roster, no bus, no weather (${sb.join(", ")})`,
-       await tid(s.page, "match-details").count() === 1 && !["readiness", "duties", "transport", "weather"].some((k) => sb.includes(k)));
-    const st = await said(s.page);
-    ok("...and no adult on duty named", !/R Inspector|B Ngcobo/.test(st), st.slice(0, 200));
-    ok("...Open match, filled", (await tid(s.page, "mi-action").innerText().catch(() => "")).trim() === "Open match");
+    ok(`the spectator: the blocks with no readiness, no roster and no bus (${sb.join(", ")})`,
+       await tid(s.page, "match-details").count() === 1 && !["readiness", "duties", "transport"].some((k) => sb.includes(k)));
+    // The whole tab, its facts and its blocks: what a spectator is shown of the people on duty.
+    const st = (await tid(s.page, "mc-panel-details").innerText().catch(() => "")).replace(/\s+/g, " ");
+    ok("...on the whole tab: no Scorer row (the scorer may be a pupil), no duty roster, no driver named",
+       !/\bScorer\b/.test(st) && await tid(s.page, "duty-roster").count() === 0 && !/B Ngcobo/.test(st), st.slice(0, 240));
+    // Shown to everyone: umpires keep their names (Kameel, 10 Dec), and the fixture's weather reading is the tab's own.
+    ok("...the umpire named in the tab's officials rows, as for everyone", /R Inspector/.test(await tid(s.page, "mc-details-facts").innerText().catch(() => "")), st.slice(0, 240));
+    ok("...and the fixture's weather reading, as for everyone", /24°/.test(st), st.slice(0, 240));
+    ok("...and no button of the tab's own", await tid(s.page, "mi-action").count() === 0);
     ok("...no Selection, no other side, and no coach's filters", !sb.includes("selection") && !sb.includes("other")
        && await tid(s.page, "mc-filter-selection").count() === 0 && await tid(s.page, "mc-filter-review").count() === 0);
     ok("no console errors (spectator)", s.errors.length === 0, s.errors.join(" | "));
@@ -239,17 +262,16 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     const ph = await open({ viewport: PHONE });
     ok("the director of sport signs in on a phone", await signIn(ph.page, /sarah@example\.invalid|Director/));
     await goMatches(ph.page);
+    await tid(ph.page, `mc-open-${M}`).click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
+    await tid(ph.page, "match-view").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("at 390 a tap on the row opens the match, not a panel under the list",
+       await tid(ph.page, "match-view").getAttribute("data-match") === M && await tid(ph.page, "mc-list").count() === 0);
+    const top = await ph.page.evaluate(() => document.querySelector('[data-testid="match-view"]')?.getBoundingClientRect().top ?? null);
+    ok("...at the top of the screen, where the tap can be seen to have done something", top != null && top < 200, String(top));
     await inspect(ph.page);
-    const pl = await tid(ph.page, "mc-list").boundingBox();
-    const pb = await tid(ph.page, "match-details").boundingBox();
-    ok("at 390 the tapped fixture opens under the list, as the details panel did", !!pl && !!pb && pb.y >= pl.y + pl.height - 1, JSON.stringify({ pl, pb }));
-    ok("...with its one filled button", await tid(ph.page, "mi-action").count() === 1);
-    const view = await ph.page.evaluate(() => { const r = document.querySelector('[data-testid="match-details"]')?.getBoundingClientRect(); return r ? { top: r.top, h: window.innerHeight } : null; });
-    ok("...brought into view by the tap", !!view && view.top >= -1 && view.top < view.h, JSON.stringify(view));
-    ok("...and its heading holds the focus", await ph.page.evaluate(() => document.activeElement?.id === "match-details-title"));
-    ok("the inspector is one region, named by its heading, with no landmark per block",
-       await tid(ph.page, "match-details").getAttribute("role") === "region"
-       && await tid(ph.page, "match-details").getAttribute("aria-labelledby") === "match-details-title"
+    ok("...its Match details tab, under More, holds the blocks", (await blocksOf(ph.page)).join(" ") === ALL.join(" "), (await blocksOf(ph.page)).join(" "));
+    ok("the blocks sit in the tab's panel, with no landmark per block",
+       await tid(ph.page, "mc-panel-details").locator('[data-testid="match-details"]').count() === 1
        && await tid(ph.page, "mi-body").locator("section").count() === 0);
     await floors(ph.page, "the director at 390");
     const wide = await ph.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -292,8 +314,10 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
           await tid(x.page, `match-card-${M}`).waitFor({ timeout: 8000 }).catch(() => {});
           await inspect(x.page);
           await x.page.screenshot({ path: join(coachShots, `s26-coach-selection-${wd}-${theme}.png`), fullPage: wd === 390 });
+          await back(x.page);
           await tid(x.page, "mc-filter-review").click({ timeout: 4000 }).catch(() => {});
-          await tid(x.page, `match-card-${PLAYED}`).click({ timeout: 6000, position: { x: 14, y: 14 } }).catch(() => {});
+          await tid(x.page, `match-card-${PLAYED}`).waitFor({ timeout: 8000 }).catch(() => {});
+          await inspect(x.page, PLAYED);
           await tid(x.page, "mi-report").waitFor({ timeout: 6000 }).catch(() => {});
           await afterReads(x.page, 1500);
           await x.page.screenshot({ path: join(coachShots, `s26-coach-review-${wd}-${theme}.png`), fullPage: wd === 390 });

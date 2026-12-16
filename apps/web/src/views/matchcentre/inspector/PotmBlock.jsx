@@ -11,7 +11,8 @@ import { Block, Said } from "./frame.jsx";
  * principal). Per side he decides: the standing award as the match page says
  * it, or "Not decided yet" and the way to the match page, where it is decided.
  * Nothing here decides; a reader the server answers with no side sees no block.
- * @param {{ match: any, onOpen: () => void }} p
+ * `onOpen` null (the inspector inside the match page): no way to the match page, the page's own panel is above.
+ * @param {{ match: any, onOpen: (() => void) | null }} p
  */
 export function PotmBlock({ match, onOpen }) {
   const [sides, setSides] = useState(/** @type {any[] | null} */ (null));
@@ -32,7 +33,7 @@ export function PotmBlock({ match, onOpen }) {
           {s.standing ? <Said>{standingWords(s.standing)}</Said> : <Said quiet>Not decided yet.</Said>}
         </div>
       ))}
-      {mine.some((s) => !s.standing && s.mayAward) && (
+      {onOpen && mine.some((s) => !s.standing && s.mayAward) && (
         <div><Btn variant="ghost" onClick={onOpen} data-testid="mi-potm-decide">Decide on the match page</Btn></div>
       )}
     </Block>

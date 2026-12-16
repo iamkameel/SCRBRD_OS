@@ -81,7 +81,7 @@ ok("weather is keyed by match id, with no fallback to another match's row", /Obj
 const consumers = ["MatchCentreView", "LeagueView", "DashboardView", "CalendarView", "LogisticsView", "matchcentre/MatchView"];
 ok("every consumer reads WEATHER[<this fixture's id>] and no other key", consumers.every((f) => {
   const s = readFileSync(new URL(`../src/views/${f}.jsx`, import.meta.url), "utf8");
-  return [...s.matchAll(/WEATHER\[([^\]]+)\]/g)].every((m) => /^(m|match|next|selMatch|ev)\.id$/.test(m[1].trim()));
+  return [...s.matchAll(/WEATHER\[([^\]]+)\]/g)].every((m) => /^(m|match|next|fresh|ev)\.id$/.test(m[1].trim()));
 }));
 ok("a fixture with no reading shows nothing: the chip is null for none", renderToStaticMarkup(h(WeatherChip, { w: null })) === "");
 

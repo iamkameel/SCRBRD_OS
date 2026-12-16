@@ -168,7 +168,7 @@ const PIN = new Map([
   ["Set Availability", { in: ["views/SquadView.jsx"] }],      // a boy's card
   ["Summary", { in: ["views/matchcentre/MatchView.jsx"] }],
   ["Commentary", { in: ["views/matchcentre/MatchView.jsx"] }],
-  ["Open SCRBRD Scorer", { in: ["views/MatchCentreView.jsx"] }],
+  ["Practice match", { in: ["views/MatchCentreView.jsx"] }],     // the Matches header's way to the pad's own start screen
   ["Start Practice Match", { in: ["scorer/setup.jsx"] }],
   ["Practice Matches", { in: ["scorer/setup.jsx"] }],         // the start screen's link to the list
   ["Delete all practice matches", { in: ["scorer/practice.jsx"] }],
@@ -254,7 +254,7 @@ const PIN = new Map([
   ["Book a trip", { in: ["views/transportbook.jsx"] }],
   ["Book this trip", { in: ["views/transportbook.jsx"] }],
   ["Yes, book it", { in: ["views/transportbook.jsx"] }],
-  ["Match Details", { in: ["views/matchcentre/inspector/Inspector.jsx"] }],
+  ["Match details", { in: ["views/matchcentre/MatchView.jsx"] }],  // the fixture's tab, where its blocks and tools are
   ["Public page", { in: ["views/publication.jsx"] }],
 ]);
 
@@ -272,6 +272,9 @@ const BANNED = [
   ["Arm handover", "the handover button is Hand over scoring"],
   ["Amend", "the innings review has That is right and Take back the last ball"],
   ["Tap your name", "that exists only in the demo"],
+  // The list rework (16 Dec 2026).
+  ["Open SCRBRD Scorer", "the Matches header's button is Practice match"],
+  ["Match Details", "a tap on the fixture's card opens the match; its blocks and tools are on the Match details tab"],
 ];
 
 /**

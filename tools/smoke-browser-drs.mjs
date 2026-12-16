@@ -49,6 +49,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads } from "./walk-wait.mjs";
+import { backToList, openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4343);
 const API_PORT = port(8843);
@@ -143,17 +144,17 @@ async function toMatchCentre(page) {
   await page.waitForTimeout(1200);
 }
 const matchCard = (id, page) => page.locator(`[data-testid="match-card-${id}"]`).first();
+// The list rework (16 Dec 2026): a tap on the card opens the match; the review panel is on its Match details tab.
 async function selectMatch(page, id) {
-  await matchCard(id, page).click({ timeout: 6000 });
+  if (await page.locator('[data-testid="match-view"]').count()) await backToList(page);
+  await matchCard(id, page).waitFor({ timeout: 6000 }).catch(() => {});
+  await openDetails(page, id);
   await page.waitForTimeout(1500);
 }
-/** Deselect and reselect — the same re-fetch quarantine's browser walk uses
- *  to prove a change came from a real read, not remembered page state. */
+/** Back to the list and in again — the same re-fetch quarantine's browser walk
+ *  uses to prove a change came from a real read, not remembered page state. */
 async function reselectMatch(page, id) {
-  await matchCard(id, page).click({ timeout: 6000 });
-  await page.waitForTimeout(400);
-  await matchCard(id, page).click({ timeout: 6000 });
-  await page.waitForTimeout(1500);
+  await selectMatch(page, id);
 }
 const panel = (page) => page.locator('[data-testid="drs-panel"]');
 

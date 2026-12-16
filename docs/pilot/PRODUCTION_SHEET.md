@@ -86,7 +86,7 @@ the day the sheet is written and checked on solo run 2.
 |---|---|---|---|
 | everything | suspend the Render web service | [Render dashboard path] | the owner; the deputy once added |
 | every public page and the pavilion screen | `PUBLIC_PAGES` off on Render (on the redeploy it triggers, a minute or two) | [Render dashboard path to the variable] | the owner; the deputy |
-| one side's public page | **Withdraw** in Match Details | [app path] | the director of sport or the office |
+| one side's public page | **Withdraw** on the fixture's Match details tab | [app path] | the director of sport or the office |
 | one module at one school | the module flag | [platform console path] | the platform |
 | photos leaving the platform | the `scorebook_reader` flag, or remove its key | [platform console path; Render path to the key] | the platform |
 | one account | account set inactive; sign out everywhere | [app path] | the school's office; the owner |

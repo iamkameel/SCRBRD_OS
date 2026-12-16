@@ -48,6 +48,6 @@ Tap **Logistics**. Under **Book a bus**, tap **Add a vehicle**, then **Save the 
 
 ## Publish a fixture's public page
 
-Tap **Matches**, then the fixture's card to open **Match Details**. Under **Public page** tap **Publish** beside your school's side. Only your own school's side shows the button. Players are named only where the family has said yes: everyone else is shown by position. The link is on the panel. To take it down, tap **Withdraw**.
+Tap **Matches**, then the fixture's card, then **Match details**. Under **Public page** tap **Publish** beside your school's side. Only your own school's side shows the button. Players are named only where the family has said yes: everyone else is shown by position. The link is on the panel. To take it down, tap **Withdraw**.
 
 If the panel says public pages are switched off, nothing is public yet. Call [who to call].
