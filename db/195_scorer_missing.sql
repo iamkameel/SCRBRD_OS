@@ -358,11 +358,17 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- is over for the match: scoring_away_pen_mine() is false from then on, and
 -- every door it opened closes with it (the pen's doors, the log's insert, the
 -- set-aside insert, his session's read, the toss). Never reopened here.
+-- Putting the pen down himself (scoring_release(): he is the holder, and the
+-- session goes idle with nobody holding it) is handing it back too, though
+-- nobody has taken it yet: he may not take it again (C5, awaiting Kameel's
+-- call). A release forced by the host's adult, or the session ended by a
+-- postponement, is not his own act and does not end it here.
 CREATE OR REPLACE FUNCTION scoring_away_pen_hand_back() RETURNS trigger AS $$
 BEGIN
   UPDATE match_away_pen a SET handed_back_at = now()
    WHERE a.match_id = NEW.match_id AND a.handed_back_at IS NULL
-     AND NEW.holder_user_id IS NOT NULL AND a.holder_id <> NEW.holder_user_id;
+     AND ((NEW.holder_user_id IS NOT NULL AND a.holder_id <> NEW.holder_user_id)
+          OR (NEW.holder_user_id IS NULL AND OLD.holder_user_id = a.holder_id AND app_user_id() = a.holder_id));
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION scoring_away_pen_hand_back() FROM PUBLIC;
