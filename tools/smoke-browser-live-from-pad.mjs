@@ -252,6 +252,15 @@ try {
      && (await tid(pu.page, "mc-status").first().getAttribute("data-kind").catch(() => null)) === "upcoming" && /\d\d:\d\d$/.test(await word(pu.page, "mc-status")),
     (await text(pu.page)).slice(0, 300));
 
+  // The match-day bug of 16 Dec 2026 (the match-day walk): the coach's match page, opened in Matches before play
+  // and left open, said "Result" after the last ball with no Confirm, and still offered Keep the check book, until
+  // he left Matches. It is opened here, before the toss, and kept open to the end (step 6 reads it).
+  const kept = await open("coach-kept-open");
+  ok("the 1XI coach signs in, before play", await signIn(kept.page, "coach@example.invalid"));
+  ok("...and opens the fixture in Matches, and leaves it open", await openMatch(kept.page, MATCH), (await text(kept.page)).slice(0, 300));
+  ok(`...his page says it is still to be played ("${await word(kept.page, "mc-status")}")`, (await word(kept.page, "mc-status")) !== "Live"
+     && !(await has(kept.page, "mc-finish")));
+
   // ── 3 ──────────────────────────────────────────────────────────
   group("3. The scorer opens it from Today, calls the toss, and scores the first ball");
   const sc = await open("scorer-phone", { size: PHONE });
@@ -446,6 +455,18 @@ try {
   const named = await q(`select count(*)::int n from notification n, player p where n.subject_id = $1 and n.title = $2
                            and p.school_id = $3 and position(p.full_name in n.title || ' ' || n.body) > 0`, [MATCH, TITLE, HIL]);
   ok("...naming no child", named[0].n === 0);
+
+  // The page the coach opened before the toss and never left: it moves to the confirm step by itself, on the
+  // page's own live refresh (__SCRBRD_LIVE_MS__, a second here), with no reload and no visit away from Matches.
+  const tKept = Date.now();
+  ok("the coach's page, open since before play: Confirm the result, by itself",
+     await until(kept.page, () => !!document.querySelector('[data-testid="mc-finish"]'), ONE_REFRESH_MS),
+     `${await word(kept.page, "mc-status")} · ${(await inner(kept.page, "match-view")).slice(0, 300)}`);
+  note(`it offered Confirm ${Date.now() - tKept} ms after the pen was put down`);
+  ok(`...its header says Provisional ("${await word(kept.page, "mc-status")}")`, (await word(kept.page, "mc-status")) === "Provisional");
+  ok("...and offers neither Keep the check book nor the pad", !(await has(kept.page, "mc-keep-check-book")) && !(await has(kept.page, "mc-enter-scoring")));
+  ok("no console errors (the coach's kept page)", kept.errors.length === 0, kept.errors.join(" | "));
+  await close(kept);
 
   const co = await open("coach-confirms");
   ok("the 1XI coach signs in", await signIn(co.page, "coach@example.invalid"));
