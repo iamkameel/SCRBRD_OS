@@ -26566,6 +26566,120 @@ CREATE OR REPLACE FUNCTION _v192_reach_diff(p_match uuid) RETURNS text AS $$
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 -- └── db/192 (section 170) helpers ──────────────────────────────────────
 
+-- ┌── db/197 (section 173): writes held to the rule their doors keep ──
+-- Everything below is invented for the proof, written as the owner, every
+-- date relative to today. Hilton's 1XI: three boys of sixteen (A, B, C),
+-- each with a mother whose link is verified and agreed; A's own account,
+-- holding `player` on the 1XI and `selfaccess` naming him (a pupil as the
+-- school enrols one); the 1XI's coach; a home fixture in five days, on which
+-- B already has an answer, given by his mother. And four boys of fourteen
+-- for the last-link rule (D1 to D4), each with his mother's link, made by
+-- the office by hand.
+CREATE OR REPLACE FUNCTION _v197_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  REG uuid := '88888888-0000-0000-0000-00000000000c';
+  ids jsonb; boys jsonb := '{}'; k text; v_p uuid; pu uuid; v uuid; fx uuid;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  FOREACH k IN ARRAY ARRAY['a', 'b', 'c', 'd1', 'd2', 'd3', 'd4'] LOOP
+    INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+    VALUES (HIL, CASE WHEN k LIKE 'd%' THEN 'U14A' ELSE '1XI' END, 'Verify OneNinetySeven ' || upper(k), upper(k), 197, 'batter',
+            (sa_today() - make_interval(years => CASE WHEN k LIKE 'd%' THEN 14 ELSE 16 END))::date)
+    RETURNING id INTO v_p;
+    boys := boys || jsonb_build_object(k, v_p, 'mother_' || k, _v175_guardian(v_p, 'v197' || k, 'granted'));
+  END LOOP;
+  ids := _v71_people('v197', ARRAY[ARRAY['coach', 'coach', HIL::text, '1XI', '']]);
+  -- A's own account: `player` on his side, and his own record's role.
+  INSERT INTO app_user (school_id, email, name, role, player_id)
+  VALUES (HIL, 'v197.pupil@example.invalid', 'V197 Pupil', 'player', (boys->>'a')::uuid) RETURNING id INTO pu;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (pu, 'player', HIL, '1XI', sa_today() - 30);
+  INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (pu, 'selfaccess', HIL, sa_today() - 30)
+  RETURNING id INTO v;
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                  consent_state, consent_version, consent_at, created_by, valid_from)
+  VALUES (v, (boys->>'a')::uuid, 'self', 'verified', REG, now(), 'granted', 'popia-2026-01', now(), REG, sa_today() - 30);
+  INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES ((boys->>'a')::uuid, 'yes', 'enrolled', 'db/99 fixture', HIL);
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '1XI', 'Verify OneNinetySeven XI', ((sa_today() + 5)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg',
+          'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fx;
+  -- B's answer, given by his mother.
+  INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by)
+  VALUES (fx, (boys->>'b')::uuid, HIL, 'available', (boys->>'mother_b')::uuid);
+  RETURN ids || boys || jsonb_build_object('pupil', pu, 'fx', fx);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A second guardian link of a boy, on its own account and assignment: made
+-- by the family list (p_list: a granted family_register row names the
+-- assignment, as db/174's door writes it) or by the office by hand. Her id.
+CREATE OR REPLACE FUNCTION _v197_second(p_boy uuid, p_tag text, p_list boolean) RETURNS uuid AS $$
+DECLARE u uuid := _v175_guardian(p_boy, p_tag, 'granted'); a uuid;
+BEGIN
+  IF p_list THEN
+    SELECT x.id INTO a FROM role_assignment x WHERE x.person_id = u AND x.role = 'guardian' AND x.active;
+    INSERT INTO family_register (school_id, player_id, email, kind, relationship, valid_until, uploaded_by, upload_id,
+                                 claimed_at, claimed_by, outcome, granted_assignment)
+    VALUES ((SELECT school_id FROM player WHERE id = p_boy), p_boy, 'v175.g.' || p_tag || '@example.invalid', 'guardian', 'parent',
+            sa_today() + 300, '88888888-0000-0000-0000-00000000000c', gen_random_uuid(), now(), u, 'granted', a);
+  END IF;
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Her guardian assignment (owner): its id.
+CREATE OR REPLACE FUNCTION _v197_asg(p_person uuid, p_role text) RETURNS uuid AS $$
+  SELECT id FROM role_assignment WHERE person_id = p_person AND role = p_role AND active ORDER BY created_at DESC LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A link as stored, past row security: "state|valid_until is past or not" (owner).
+CREATE OR REPLACE FUNCTION _v197_link(p_guardian uuid, p_boy uuid) RETURNS text AS $$
+  SELECT g.verification_state || '|' || CASE WHEN g.valid_until IS NOT NULL AND g.valid_until <= sa_today() THEN 'ended' ELSE 'live' END
+    FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
+   WHERE a.person_id = p_guardian AND a.role = 'guardian' AND g.player_id = p_boy ORDER BY g.created_at DESC LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- An assignment as stored (owner): "active|valid_until set or not".
+CREATE OR REPLACE FUNCTION _v197_role(p_id uuid) RETURNS text AS $$
+  SELECT CASE WHEN active THEN 'active' ELSE 'ended' END || '|' || CASE WHEN valid_until IS NULL THEN 'open' ELSE 'dated' END
+    FROM role_assignment WHERE id = p_id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- An answer as stored (owner): "status|declared_by", '' when none.
+CREATE OR REPLACE FUNCTION _v197_answer(p_match uuid, p_boy uuid) RETURNS text AS $$
+  SELECT coalesce((SELECT status || '|' || coalesce(declared_by::text, '-') FROM match_availability
+                    WHERE match_id = p_match AND player_id = p_boy), '')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A statement as the caller: 'rows:N', or the SQLSTATE that refused it. An
+-- invoker: row security is the caller's. The block is a subtransaction, so a
+-- refused statement leaves nothing behind.
+CREATE OR REPLACE FUNCTION _v197_try(p_sql text) RETURNS text AS $$
+DECLARE n int;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN 'rows:' || n;
+EXCEPTION WHEN OTHERS THEN
+  RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+
+-- The route's statement (services/api/write/events-api.mjs, availabilityRoutes),
+-- as the caller: 'ok', 'none' (no row back) or the SQLSTATE that refused it.
+CREATE OR REPLACE FUNCTION _v197_declare(p_match uuid, p_boy uuid, p_status text) RETURNS text AS $$
+DECLARE got uuid;
+BEGIN
+  INSERT INTO match_availability (match_id, player_id, school_id, status, reason_kind, note, declared_by, declared_at)
+  VALUES (p_match, p_boy, availability_side_school(p_match, p_boy), p_status, NULL, NULL, app_user_id(), now())
+  ON CONFLICT (match_id, player_id) DO UPDATE
+    SET status = excluded.status, reason_kind = excluded.reason_kind, note = excluded.note,
+        declared_by = excluded.declared_by, declared_at = now()
+  RETURNING player_id INTO got;
+  RETURN CASE WHEN got IS NULL THEN 'none' ELSE 'ok' END;
+EXCEPTION WHEN OTHERS THEN
+  RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/197 (section 173) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -34366,9 +34480,11 @@ BEGIN
     SELECT count(*) INTO n FROM match_availability_history WHERE match_id = M;
     PERFORM _assert(n = 2 AND _eff_65(M) = '1=available 2=unavailable 4=needs_reconfirming 5=needs_reconfirming',
       format('db/65 (rls): the director of sport reads %s earlier answers and %s', n, _eff_65(M)));
-    -- match_availability's own policies, as db/191 left them (db/39's, at the row's side).
+    -- match_availability's own policies, as db/191 left them (db/39's, at the row's side);
+    -- db/197's two restrictive declarant policies beside them are §173's.
     SELECT string_agg(policyname || ':' || (coalesce(qual, '') || coalesce(with_check, '') LIKE '%match_side_school(match_id, school_id), match_side_team(match_id, school_id), player_id, match_id)%'), ' ' ORDER BY policyname)
-      INTO got FROM pg_policies WHERE tablename = 'match_availability' AND policyname NOT LIKE 'pad_scope_%';
+      INTO got FROM pg_policies WHERE tablename = 'match_availability' AND policyname NOT LIKE 'pad_scope_%'
+                                  AND policyname NOT LIKE 'match_availability_declarant_%';
     PERFORM _assert(got = 'match_availability_insert:true match_availability_read:true match_availability_update:true',
       format('db/65 (rls): match_availability''s policies are now %s', got));
 
@@ -62196,6 +62312,200 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/192 (section 170) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§173 Writes held to the rule their doors keep: availability, the last link, ending a role (db/197)');
+  -- ┌── db/197 (section 173) ─────────────────────────────────────────
+  -- ── 173. Three writes held to the rule their doors already keep ──
+  -- Rows are _v197_stage()'s, invented. What each label holds:
+  --   (pupil)     A, a pupil of the 1XI by his own account (`player` on the
+  --               side, `selfaccess` naming him), writes no team-mate's
+  --               answer by any statement: a plain INSERT for C, who has no
+  --               answer, and for B, who has one, each refused by the INSERT
+  --               policy itself (42501, not the read policy, not the unique
+  --               index); an UPDATE of B's reaches nothing. Nothing stored moves.
+  --   (own)       A still answers for himself, through the route and by a
+  --               plain INSERT, through his selfaccess
+  --   (declarant) declared_by is the caller, whatever the statement: A naming
+  --               his mother, the coach naming C's mother, the coach moving
+  --               B's answer onto B's mother: each 42501. The coach's own
+  --               answer for C, and C's mother's for her son, stand.
+  --   (role)      `player` holds no availability.declare; `selfaccess`,
+  --               `guardian` and the side's staff keep it
+  --   (lastlink)  D1: his mother's link (made by hand) and a link the family
+  --               list made. Ending hers first is refused by both doors
+  --               (role_assignment_end, guardian_link_revoke) as
+  --               last_verified_link; the list-made one ends freely; hers
+  --               then stands, and is still refused
+  --   (listfirst) D2, the other order: the list-made link ends first; then
+  --               hers is refused
+  --   (twohands)  D3: two links made by hand: either ends, the other then
+  --               cannot
+  --   (direct)    no direct UPDATE round role_assignment_end(): the office on
+  --               the principal's role, on a mother's guardian role (her
+  --               active flag, or her dates shortened to today), and on its
+  --               own key; the director of sport on the office's role; each
+  --               reaches no row. The office's direct UPDATE of a coach's
+  --               role it may grant still lands (the walk's path). No
+  --               direct UPDATE of a link (assignment_subject) reaches a row
+  --   (body)      the policies, the helpers' rights, and the two doors'
+  --               bodies as db/197 wrote them
+  --
+  -- Falsified with this section alone, each break made inside its
+  -- transaction as the owner (14 Dec): ('player','availability.declare') put
+  -- back → red at (pupil): the plain INSERT for C answers rows:1;
+  -- match_availability_declarant_insert dropped → red at (declarant);
+  -- role_assignment_end with db/174's last-link line → red at (lastlink):
+  -- ending D1's mother answers ok; role_assignment_end_rules dropped → red at
+  -- (direct): the office's UPDATE of the principal's role answers rows:1.
+  DECLARE
+    z    jsonb := _v197_stage();
+    FX   uuid := (z->>'fx')::uuid;
+    A    uuid := (z->>'a')::uuid;
+    B    uuid := (z->>'b')::uuid;
+    C    uuid := (z->>'c')::uuid;
+    PU   uuid := (z->>'pupil')::uuid;
+    CO   uuid := (z->>'coach')::uuid;
+    REG  uuid := '88888888-0000-0000-0000-00000000000c';
+    DOS  uuid := '88888888-0000-0000-0000-000000000007';
+    PRIN uuid := '88888888-0000-0000-0000-000000000016';
+    D    uuid;
+    M    uuid;
+    L    uuid;
+    got  text;
+    k    text;
+  BEGIN
+    -- (pupil)
+    PERFORM _as(PU);
+    got := _v197_try(format('INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by) VALUES (%L, %L, %L, ''unavailable'', %L)',
+                            FX, C, '11111111-1111-1111-1111-111111111111', PU));
+    PERFORM _assert(got = '42501', format('§173 (pupil): a pupil''s plain INSERT of a team-mate''s answer (no answer yet) answered %s', got));
+    got := _v197_try(format('INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by) VALUES (%L, %L, %L, ''unavailable'', %L)',
+                            FX, B, '11111111-1111-1111-1111-111111111111', PU));
+    PERFORM _assert(got = '42501', format('§173 (pupil): a pupil''s plain INSERT of a team-mate''s answer (one standing) answered %s', got));
+    got := _v197_try(format('UPDATE match_availability SET status = ''unavailable'', declared_by = %L WHERE match_id = %L AND player_id = %L', PU, FX, B));
+    PERFORM _assert(got = 'rows:0', format('§173 (pupil): a pupil''s UPDATE of a team-mate''s answer answered %s', got));
+    got := _v197_declare(FX, C, 'unavailable');
+    PERFORM _assert(got IN ('42501', 'none'), format('§173 (pupil): the route''s statement for a team-mate answered %s', got));
+    PERFORM _assert(_v197_answer(FX, C) = '' AND _v197_answer(FX, B) = 'available|' || (z->>'mother_b'),
+      format('§173 (pupil): the answers moved: C %s, B %s', _v197_answer(FX, C), _v197_answer(FX, B)));
+    -- (own)
+    got := _v197_try(format('INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by) VALUES (%L, %L, %L, ''doubtful'', %L)',
+                            FX, A, '11111111-1111-1111-1111-111111111111', PU));
+    PERFORM _assert(got = 'rows:1', format('§173 (own): a pupil''s plain INSERT of his own answer answered %s', got));
+    got := _v197_declare(FX, A, 'available');
+    PERFORM _assert(got = 'ok' AND _v197_answer(FX, A) = 'available|' || PU,
+      format('§173 (own): a pupil''s own answer through the route answered %s and reads %s', got, _v197_answer(FX, A)));
+    -- (declarant)
+    got := _v197_try(format('UPDATE match_availability SET status = ''unavailable'', declared_by = %L WHERE match_id = %L AND player_id = %L',
+                            z->>'mother_a', FX, A));
+    PERFORM _assert(got = '42501', format('§173 (declarant): a pupil named his mother as the one who answered: %s', got));
+    PERFORM _as(CO);
+    got := _v197_try(format('INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by) VALUES (%L, %L, %L, ''unavailable'', %L)',
+                            FX, C, '11111111-1111-1111-1111-111111111111', z->>'mother_c'));
+    PERFORM _assert(got = '42501', format('§173 (declarant): the coach named C''s mother as the one who answered: %s', got));
+    got := _v197_try(format('UPDATE match_availability SET declared_by = %L WHERE match_id = %L AND player_id = %L', z->>'mother_a', FX, B));
+    PERFORM _assert(got = '42501', format('§173 (declarant): the coach moved B''s answer onto another mother: %s', got));
+    got := _v197_declare(FX, C, 'doubtful');
+    PERFORM _assert(got = 'ok' AND _v197_answer(FX, C) = 'doubtful|' || CO,
+      format('§173 (declarant): the coach''s own answer for C answered %s and reads %s', got, _v197_answer(FX, C)));
+    PERFORM _as((z->>'mother_c')::uuid);
+    got := _v197_declare(FX, C, 'available');
+    PERFORM _assert(got = 'ok' AND _v197_answer(FX, C) = 'available|' || (z->>'mother_c'),
+      format('§173 (declarant): C''s mother''s answer answered %s and reads %s', got, _v197_answer(FX, C)));
+    PERFORM set_config('app.user_id', '', true);
+    -- (role)
+    PERFORM _assert((SELECT string_agg(role, ',' ORDER BY role) FROM role_capability
+                      WHERE capability = 'availability.declare' AND role IN ('player', 'selfaccess', 'guardian', 'coach', 'assistantcoach', 'teammanager'))
+                    = 'assistantcoach,coach,guardian,selfaccess,teammanager',
+      '§173 (role): availability.declare is not held by selfaccess, guardian and the side''s staff, and not by player');
+
+    -- (lastlink) D1: his mother's hand-made link, and one the list made.
+    D := (z->>'d1')::uuid; M := (z->>'mother_d1')::uuid; L := _v197_second(D, 'v197d1list', true);
+    PERFORM _assert(family_register_made(_v197_asg(L, 'guardian'), D) AND NOT family_register_made(_v197_asg(M, 'guardian'), D),
+      '§173 (lastlink): the second link is not the list''s, or the mother''s is');
+    PERFORM _as(REG);
+    SELECT coalesce(e.reason, 'ok') INTO got FROM role_assignment_end(_v197_asg(M, 'guardian'), 'Verify 197: ended in error.') e;
+    PERFORM _assert(got = 'last_verified_link', format('§173 (lastlink): End role took the mother''s link with only a list-made one beside it: %s', got));
+    SELECT coalesce(x.reason, 'ok') INTO got FROM guardian_link_revoke(_v175_link_of(M, D), 'office', 'Verify 197: revoked in error.') x;
+    PERFORM _assert(got = 'last_verified_link', format('§173 (lastlink): the mother''s link was revoked with only a list-made one beside it: %s', got));
+    SELECT coalesce(e.reason, 'ok') INTO got FROM role_assignment_end(_v197_asg(L, 'guardian'), 'Verify 197: listed in error.') e;
+    PERFORM _assert(got = 'ok', format('§173 (lastlink): the list-made link could not be ended: %s', got));
+    SELECT coalesce(e.reason, 'ok') INTO got FROM role_assignment_end(_v197_asg(M, 'guardian'), 'Verify 197: ended in error.') e;
+    PERFORM _assert(got = 'last_verified_link', format('§173 (lastlink): the mother''s link, then alone, was ended: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_link(M, D) = 'verified|live' AND _v197_link(L, D) = 'revoked|ended',
+      format('§173 (lastlink): the mother''s link reads %s, the list''s %s', _v197_link(M, D), _v197_link(L, D)));
+
+    -- (listfirst) D2, the other order.
+    D := (z->>'d2')::uuid; M := (z->>'mother_d2')::uuid; L := _v197_second(D, 'v197d2list', true);
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM guardian_link_revoke(_v175_link_of(L, D), 'office', 'Verify 197: listed in error.') x;
+    PERFORM _assert(got = 'ok', format('§173 (listfirst): the list-made link could not be revoked: %s', got));
+    SELECT coalesce(x.reason, 'ok') INTO got FROM guardian_link_revoke(_v175_link_of(M, D), 'office', 'Verify 197: revoked in error.') x;
+    PERFORM _assert(got = 'last_verified_link', format('§173 (listfirst): the mother''s link, then alone, was revoked: %s', got));
+    SELECT coalesce(e.reason, 'ok') INTO got FROM role_assignment_end(_v197_asg(M, 'guardian'), 'Verify 197: ended in error.') e;
+    PERFORM _assert(got = 'last_verified_link', format('§173 (listfirst): the mother''s link, then alone, was ended: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_link(M, D) = 'verified|live', format('§173 (listfirst): the mother''s link reads %s', _v197_link(M, D)));
+
+    -- (twohands) D3: two links made by hand; either may end, not then the other.
+    D := (z->>'d3')::uuid; M := (z->>'mother_d3')::uuid; L := _v197_second(D, 'v197d3hand', false);
+    PERFORM _as(REG);
+    SELECT coalesce(e.reason, 'ok') INTO got FROM role_assignment_end(_v197_asg(M, 'guardian'), 'Verify 197: ended in error.') e;
+    PERFORM _assert(got = 'ok', format('§173 (twohands): with a second hand-made link the mother''s could not be ended: %s', got));
+    SELECT coalesce(x.reason, 'ok') INTO got FROM guardian_link_revoke(_v175_link_of(L, D), 'office', 'Verify 197: revoked in error.') x;
+    PERFORM _assert(got = 'last_verified_link', format('§173 (twohands): the second link, then alone, was revoked: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+
+    -- (direct) round role_assignment_end(), by a plain UPDATE.
+    D := (z->>'d4')::uuid; M := (z->>'mother_d4')::uuid;
+    PERFORM _as(REG);
+    FOR k, got IN SELECT x.label, _v197_try(x.sql) FROM (VALUES
+        ('the principal''s role',      format('UPDATE role_assignment SET active = false WHERE id = %L', _v197_asg(PRIN, 'principal'))),
+        ('a mother''s guardian role',  format('UPDATE role_assignment SET active = false WHERE id = %L', _v197_asg(M, 'guardian'))),
+        ('a mother''s dates',          format('UPDATE role_assignment SET valid_until = sa_today() WHERE id = %L', _v197_asg(M, 'guardian'))),
+        ('its own key',                format('UPDATE role_assignment SET active = false WHERE id = %L', _v197_asg(REG, 'schooladmin'))),
+        ('a mother''s link',           format('UPDATE assignment_subject SET valid_until = sa_today() WHERE id = %L', _v175_link_of(M, D))),
+        ('a mother''s link, revoked',  format('UPDATE assignment_subject SET verification_state = ''revoked'' WHERE id = %L', _v175_link_of(M, D)))
+      ) AS x(label, sql) LOOP
+      PERFORM _assert(got = 'rows:0', format('§173 (direct): the office''s UPDATE of %s answered %s', k, got));
+    END LOOP;
+    PERFORM _as(DOS);
+    got := _v197_try(format('UPDATE role_assignment SET active = false WHERE id = %L', _v197_asg(REG, 'schooladmin')));
+    PERFORM _assert(got = 'rows:0', format('§173 (direct): the director of sport''s UPDATE of the office''s role answered %s', got));
+    PERFORM _as(REG);
+    got := _v197_try(format('UPDATE role_assignment SET active = false WHERE id = %L', _v197_asg(CO, 'coach')));
+    PERFORM _assert(got = 'rows:1', format('§173 (direct): the office could not withdraw a coach''s role it may grant: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_role(_v197_asg(PRIN, 'principal')) = 'active|open' AND _v197_role(_v197_asg(M, 'guardian')) = 'active|open'
+                    AND _v197_role(_v197_asg(REG, 'schooladmin')) = 'active|open' AND _v197_link(M, D) = 'verified|live',
+      '§173 (direct): a role or link the direct UPDATEs were refused moved');
+
+    -- (body)
+    PERFORM _assert((SELECT string_agg(policyname || ':' || permissive || ':' || cmd || ':' || coalesce(qual, '-') || ':' || coalesce(with_check, '-'), ';' ORDER BY policyname)
+                       FROM pg_policies WHERE schemaname = 'public' AND tablename = 'match_availability' AND permissive = 'RESTRICTIVE' AND policyname NOT LIKE 'pad_scope_%')
+                    = 'match_availability_declarant_insert:RESTRICTIVE:INSERT:-:(declared_by = app_user_id());'
+                      'match_availability_declarant_update:RESTRICTIVE:UPDATE:true:(declared_by = app_user_id())',
+      '§173 (body): match_availability''s declarant policies are not db/197''s');
+    PERFORM _assert((SELECT qual || '|' || with_check FROM pg_policies WHERE schemaname = 'public' AND tablename = 'role_assignment'
+                      AND policyname = 'role_assignment_end_rules' AND permissive = 'RESTRICTIVE' AND cmd = 'UPDATE')
+                    = '(app_may_grant_at(role, school_id) AND role_assignment_ends_plainly(id, person_id, role))|app_may_grant_at(role, school_id)',
+      '§173 (body): role_assignment_end_rules is not db/197''s');
+    PERFORM _assert(NOT has_function_privilege('public', 'guardian_link_stands_besides(uuid,uuid)', 'EXECUTE')
+                    AND NOT has_function_privilege('scrbrd_app', 'guardian_link_stands_besides(uuid,uuid)', 'EXECUTE')
+                    AND NOT has_function_privilege('public', 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE')
+                    AND has_function_privilege('scrbrd_app', 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE')
+                    AND NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon', 'authenticated', 'service_role')
+                                       AND (has_function_privilege(r.oid, 'guardian_link_stands_besides(uuid,uuid)', 'EXECUTE')
+                                            OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
+      '§173 (body): the helpers'' rights are not db/197''s');
+    PERFORM _assert((SELECT string_agg(md5(prosrc), ',' ORDER BY oid::regprocedure::text) FROM pg_proc
+                      WHERE oid IN ('guardian_link_revoke(uuid,text,text)'::regprocedure, 'role_assignment_end(uuid,text)'::regprocedure))
+                    = '5bf40b71a120b5b36fa7578b10deed40,ee7b56e1ccc30bb99d2ef41766b1699d',
+      '§173 (body): the two doors are not db/197''s bodies');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/197 (section 173) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
