@@ -87,6 +87,7 @@ import { destLocator } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal, dbName } from "./db-url.mjs";
 import { local330Sql } from "./demo/local-330.mjs";
+import { initialAndSurname } from "@scrbrd/policy/public";
 
 refuseUnlessLocal("smoke-browser-matchday-kit");
 const argv = process.argv.slice(2);
@@ -154,7 +155,10 @@ const NOW = await nowMs();
 // LATE: after 23:33 no start 22 minutes ahead is left today, so the fixture is tomorrow at 01:00 and every browser's
 // clock reads 00:05 that day (as smoke-browser-cockpit.mjs does). The server keeps its clock and its day, and the
 // check book is a fixture's only on its own day until play (db/183 check_book_may): in the late window the walk skips
-// Keep the check book and the umpire's settling of it, and says so. Nothing else changes.
+// Keep the check book and the umpire's settling of it, and says so. That also changes the pad: without the check book's
+// sides it cannot read Kearsney's eleven (the away side's names reach the pen only through them), so the scorer types
+// Kearsney's bowler ("K Bowler") and batters ("K Batter 1", "K Batter 2") as they come in, and the scorecard names
+// them so. Every other act and check is the same.
 const LATE = NOW > dayStart(NOW) + DAY - AHEAD - 5 * MIN || !!process.env.MATCHDAY_FORCE_LATE;
 // Ahead by AHEAD, on a five-minute mark, and not before 01:00: the minibus leaves an hour before, on the same day.
 const START = LATE ? dayStart(NOW) + DAY + 60 * MIN : Math.max(Math.ceil((NOW + AHEAD) / (5 * MIN)) * 5 * MIN, dayStart(NOW) + 60 * MIN);
@@ -264,7 +268,10 @@ async function stranger(path, init = "") {
   watchReads(page);
   const bodies = [], errors = [];
   // Everything the page receives, the shell, its scripts and every read, not only /api/public/.
-  page.on("response", (r) => { if (!["image", "font", "media"].includes(r.request().resourceType())) bodies.push(r.text().catch(() => "")); });
+  // Each body with its kind: a script or a stylesheet is read for names, but not for the loose "W 001" shape, which an
+  // SVG path in a bundle ("M 120") would match.
+  page.on("response", (r) => { const kind = r.request().resourceType();
+    if (!["image", "font", "media"].includes(kind)) bodies.push(r.text().then((t) => ({ kind, t }), () => ({ kind, t: "" }))); });
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(`window.__SCRBRD_LIVE_MS__ = 1000; window.__SCRBRD_SOON_MS__ = 2000; ${init}`);
   const res = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
@@ -307,19 +314,30 @@ async function act(name, p, fn) {
   }
   await snap(p, name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40));
 }
+/** How a public scorecard row may name a boy it does not name: by position, or his initial and the dots (NAME_DOTS). */
+const UNNAMED = /^(?:(?:Batter|Bowler|Fielder)(?: \d+)?|[A-Z] \u2022+)$/;
+/** "W 001" and the like: an initial and a surname, as initialAndSurname() draws a boy (the shape the dots replace). */
+const INITIAL_SURNAME = /\b[A-Z] \d{3}\b/;
 /**
- * The public rule: no boy's name on the page, nor in anything the page received; and the page draws a batter's line
- * (its Scorecard is open), so "no name" is said of a page that has a batter on it, not of an empty one.
+ * The public rule, on the Scorecard (open): it draws batter rows; every batter's and bowler's row reads a position or
+ * an initial and the dots, never more; and no boy's full name, nor his initialAndSurname() form ("W 001"), nor "Boy 001",
+ * nor the loose initial-and-surname shape, is on the page or in anything the page received.
  */
 async function nameless(pub) {
-  const got = (await Promise.all(pub.bodies)).join("\n");
+  const bodies = await Promise.all(pub.bodies);
+  const got = bodies.map((b) => b.t).join("\n");
+  const data = bodies.filter((b) => !["script", "stylesheet"].includes(b.kind)).map((b) => b.t).join("\n");
   const page = await text(pub.page);
-  const named = [...HOME, ...AWAY].map((b) => b.name).filter((n) => page.includes(n) || got.includes(n));
-  const loose = BOY.exec(page) ?? BOY.exec(got);
-  // A batting row on the Scorecard, the boy drawn as the server sends him unnamed: "Batter", or his initial and dots
-  // ("W ••••••", PUBLIC_DATA after D4, packages/policy/src/public.mjs NAME_DOTS).
+  const forms = [...HOME, ...AWAY].flatMap((b) => [b.name, initialAndSurname(b.name)]).filter((f) => f && f.length > 2);
+  const named = forms.filter((n) => page.includes(n) || got.includes(n));
+  const loose = BOY.exec(page) ?? BOY.exec(got) ?? INITIAL_SURNAME.exec(page) ?? INITIAL_SURNAME.exec(data);
+  const rows = await pub.page.$$eval('[data-testid="mc-bat-row"] [role="rowheader"], [data-testid="mc-bowl-row"] [role="rowheader"]',
+    (els) => els.map((e) => (e.innerText.split("\n")[0] ?? "").replace(/[*\u2020]/g, "").replace(/\((?:c|wk)\)/g, "").replace(/\s+/g, " ").trim()));
+  const odd = rows.filter((r) => !UNNAMED.test(r));
   const batter = (await tid(pub.page, "mc-bat-row").count()) > 0;
-  return { ok: batter && got.length > 0 && named.length === 0 && !loose, said: `batter line ${batter ? "drawn" : "NOT drawn"}; ${[...named, loose?.[0]].filter(Boolean).join(", ") || "no name"}` };
+  return { ok: batter && got.length > 0 && named.length === 0 && !loose && rows.length > 0 && odd.length === 0,
+    said: `batter line ${batter ? "drawn" : "NOT drawn"}; ${rows.length} rows, ${odd.length ? `these name more: ${odd.join(" | ")}` : "each a position or an initial and dots"}; `
+      + `${[...named, loose?.[0]].filter(Boolean).join(", ") || "no name"}` };
 }
 
 // ── The pad (as tools/smoke-browser-live-from-pad.mjs and the kit's first walk clear it) ──
