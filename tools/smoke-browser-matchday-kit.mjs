@@ -84,6 +84,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal, dbName } from "./db-url.mjs";
 import { local330Sql } from "./demo/local-330.mjs";
 
@@ -539,8 +540,8 @@ try {
   });
   await act("Ready for the day", dosW, async () => {
     await go(dosW, "matches");
-    await tid(dosW.page, `match-card-${M}`).first().click({ position: { x: 14, y: 14 }, timeout: 8000 });
-    if (!(await seen(dosW.page, "mi-readiness"))) throw new Error("no Ready for the day in Match Details");
+    await openDetails(dosW.page, M);                          // the fixture's Match details tab (tools/walk-tabs.mjs)
+    if (!(await seen(dosW.page, "mi-readiness"))) throw new Error("no Ready for the day in Match details");
     const chips = await until(async () => {
       const v = await dosW.page.$$eval('[data-testid^="mi-ready-"][data-on]', (els) => els.map((e) => [e.getAttribute("data-testid").slice(9), e.getAttribute("data-on")]));
       return v.length >= 4 && v.every(([, on]) => on === "true") ? v : null;
