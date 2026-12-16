@@ -339,7 +339,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             {holdsCapability(role,"fixture.create")&&<Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>}
             {/* The pad's own start screen, for a match that is no fixture on this list (its own, or an international):
                 nothing live, so no live dot (the list rework, 16 Dec 2026). Only for a role that may score at all. */}
-            {canScore(role)&&onOpenScorer&&<button type="button" onClick={()=>onOpenScorer(null)} data-testid="mc-practice" className="pressBtn" style={{minHeight:"44px",padding:"5px 12px",borderRadius:D.pill,background:D.emerald+"18",border:`1px solid ${D.emerald}30`,color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.05em",cursor:"pointer",display:"flex",alignItems:"center",gap:"5px"}}>
+            {canScore(role)&&onOpenScorer&&<button type="button" onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start" className="pressBtn" style={{minHeight:"44px",padding:"5px 12px",borderRadius:D.pill,background:D.emerald+"18",border:`1px solid ${D.emerald}30`,color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.05em",cursor:"pointer",display:"flex",alignItems:"center",gap:"5px"}}>
               Practice match
             </button>}
           </>

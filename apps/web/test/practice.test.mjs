@@ -318,7 +318,7 @@ group("F. The sandbox: nothing reaches sync, nothing shows in a normal list");
     !["lib/matchCentre.js", "lib/league.js", "lib/standings.js", "lib/live.js", "lib/seasonAwards.js", "lib/people.js", "views/MatchCentreView.jsx"]
       // The Match Centre's header button that opens the pad's own start screen is named for what it starts (the list
       // rework, 16 Dec 2026): that one label, and nothing that lists one.
-      .some((f) => /practice/i.test(readFileSync(join("apps/web/src", f), "utf8").replace(/>\s*Practice match\s*<\/button>/, "><\/button>")))));
+      .some((f) => /practice/i.test(readFileSync(join("apps/web/src", f), "utf8").replace(/>\s*Practice match\s*<\/button>/, "><\/button>"))));
 }
 
 // ── G ────────────────────────────────────────────────────────────────
