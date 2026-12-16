@@ -2871,8 +2871,9 @@ export const READ_QUERIES = {
                   e.status                    as declared_status,
                   a.status                    as said_status,
                   e.moved                     as needs_reconfirming,
-                  -- Its writer's and the staff's only, as the availability read's (ANSWER_WORDS_SEEN).
-                  (case when ${ANSWER_WORDS_SEEN("a", "m.school_id", "m.team_code", "m.id")} then a.reason_kind end) as reason_kind,
+                  -- Its writer's and the staff's only, as the availability read's (ANSWER_WORDS_SEEN), at the
+                  -- row's side (db/191): the host's for a host boy, the visitor's for a visiting boy.
+                  (case when ${ANSWER_WORDS_SEEN("a", "match_side_school(m.id, a.school_id)", "match_side_team(m.id, a.school_id)", "m.id")} then a.reason_kind end) as reason_kind,
                   coalesce(d.is_self, false)  as self_declared,
                   d.name                      as declared_by_name,
                   -- THE PHYSIO'S HALF. True is restricted, false is clear —
@@ -2923,9 +2924,20 @@ export const READ_QUERIES = {
                        when e.status is null or e.moved then 'selected_without_answer'
                   end                         as conflict
              from match m
+             -- EACH SIDE ITS OWN BOYS, as the availability read lists them (db/191): the host's side, and the
+             -- visiting tenant's own side to a reader who holds availability.read at it for that boy: its
+             -- staff, the boy, his family. It joined the host's boys alone, so the visiting coach's Coach tab
+             -- said "No sheet has been published" over his named eleven (the match-day walk, 16 Dec 2026).
+             -- The host never reads the visitors' boys here, nor the visitors the host's (player is
+             -- row-scoped as well, and each answer by its own side's policy). A fixture between two sides of
+             -- one school lists the host's side, as before.
              join player p
-               on p.school_id = m.school_id
-              and p.team_code = m.team_code
+               on (p.school_id = m.school_id
+                   and p.team_code = m.team_code)
+               or (m.away_school_id is not null and m.away_school_id <> m.school_id
+                   and p.school_id = m.away_school_id
+                   and p.team_code = m.away_team_code
+                   and app_can('availability.read', m.away_school_id, m.away_team_code, p.id, m.id))
              left join match_availability a
                on a.match_id = m.id and a.player_id = p.id
              left join lateral availability_declarant(p.id, a.declared_by) d on true

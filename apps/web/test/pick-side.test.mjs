@@ -3,8 +3,9 @@
 // what is sent, the balance, the reserves by their answer, the route's codes
 // in words, and which boy a trigger's message is about. No DOM, no network.
 // Invented names only.
+import { readFileSync } from "node:fs";
 import {
-  AWAY_AVAILABILITY_WORDS, FIND_LIMIT, RESERVE_GROUPS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, boyNamed, candidates, checkDraft, draftFrom, drop,
+  FIND_LIMIT, RESERVE_GROUPS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, boyNamed, candidates, checkDraft, draftFrom, drop,
   emptyDraft, findOthers, move, RACE_WORDS, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth,
 } from "../src/lib/pickSide.js";
 
@@ -185,7 +186,13 @@ ok("an added boy from another school, or unknown, is dropped", !up.some((u) => u
 ok("a boy on the sheet from another team is marked too, and his name stays", is(candidates(school, null, [{ playerId: "e1", side: "home", name: "Elder Dummy" }], { school: "S", teamCode: "U14A", end: "home", may: { status: true } }).find((u) => u.id === "e1")?.from, "1XI"));
 ok("a sheet boy the roster read does not know is kept, with no team", is(candidates(school, null, [{ playerId: "zz", side: "home", name: "Z Unknown" }], { school: "S", teamCode: "U14A", end: "home", may: { status: true } }).find((u) => u.id === "zz")?.from, null));
 ok("the refusal for an added boy is found by his name, in the list the screen uses", boyNamed("Young Dummy One is 14 on 1 January and cannot play U13A: the limit is 13", up) === "y1");
-ok("the away side's line is said plainly", AWAY_AVAILABILITY_WORDS === "Availability shows for the home side only for now.");
+// The match-day walk, 16 Dec 2026: the readiness read answers for each side's own boys, so the picker reads it at
+// either end and no longer says "Availability shows for the home side only for now".
+{
+  const src = readFileSync(new URL("../src/views/cockpit/PickSide.jsx", import.meta.url), "utf8");
+  ok("the picker asks for the readiness at either end, under the side panel", /const wantsReadiness = gate\.panels\.side;/.test(src));
+  ok("...and says nothing of the home side only", !/home side only|pick-side-away-note/.test(src));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
