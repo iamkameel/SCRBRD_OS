@@ -353,6 +353,9 @@ const SUITES = [
   // per-fixture count: "N to resolve" and "Couldn't load X", a failed read
   // never the same as nothing.
   ["queue", "apps/web/test/queue.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // "Contact the parent" (PARENT_UNANSWERED §(c), Kameel 16 Dec): who is offered the door, the server's gate and its
+  // log rows, and the sheet's words, links and message.
+  ["contact-parent", "apps/web/test/contact-parent.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The parent's action list, phase A0 (GA-I20): R1 an answer owed and R2
   // answer again, over a side's worth of rows narrowed to his own; the
   // fourteen-day fold; "N to do" and "Couldn't load X", a failed read never

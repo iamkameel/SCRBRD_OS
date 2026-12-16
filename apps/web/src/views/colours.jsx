@@ -3,6 +3,8 @@ import { refusedWords } from "@scrbrd/policy/words";
 import { D, T, inkOn } from "../design/tokens.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { api, signedIn } from "../lib/api.js";
+import { ReadState } from "../ui/primitives.jsx";
+import { readState } from "../lib/readState.js";
 
 /**
  * Colours, on the Management screen (docs/design/RECOGNITION_design.md A17,
@@ -82,7 +84,7 @@ export function ColoursPanel({ role, players }) {
     let cancelled = false;
     api("/api/colours/nominations")
       .then((d) => { if (!cancelled) setState({ rows: d?.rows ?? [], sides: d?.sides ?? [], loading: false, error: null }); })
-      .catch(() => { if (!cancelled) setState((s) => ({ ...s, loading: false, error: "unreachable" })); });
+      .catch((e) => { if (!cancelled) setState((s) => ({ ...s, loading: false, error: e?.code || "unreachable", status: e?.status ?? null })); });
     return () => { cancelled = true; };
   }, [live, nonce]);
 
@@ -99,7 +101,7 @@ export function ColoursPanel({ role, players }) {
         The side&apos;s coach nominates; the director of sport or the principal decides. Nobody is told about a nomination,
         so a boy never learns he was nominated and not chosen.
       </p>
-      {state.error && <p data-testid="colours-error" role="alert" style={{ ...note(), color: D.roseText }}>The nominations could not be read — the server did not answer. This is not the same as there being none.</p>}
+      {state.error && <ReadState read={readState({ error: state.error, status: state.status }, { what: "the nominations" })} onRetry={reload} testId="colours-error"/>}
       {canNominate && <Nominate sides={state.sides} players={players} onDone={reload}/>}
       {toDecide.length > 0 && (
         <section aria-labelledby="colours-decide-h" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>

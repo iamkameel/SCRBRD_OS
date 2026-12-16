@@ -18,6 +18,8 @@ import { ScorecardTab } from "./scorecard.jsx";
 import { HeaderScores, StatusLine } from "./scores.jsx";
 import { liveSuperOverLine, matchInningsOf, superOverCommentary } from "../../lib/superOver.js";
 import { Quiet } from "./bits.jsx";
+import { ReadState } from "../../ui/primitives.jsx";
+import { readState } from "../../lib/readState.js";
 import { ConfirmResultPanel, ConfirmScorecardPrompt, OnwardLinks, PreTossCard, RevisionBanner } from "./fulltime.jsx";
 import { OfficialLine, OfficialPanel, useOfficial } from "./official.jsx";
 import { SettleBooks } from "./settleBooks.jsx";
@@ -173,7 +175,7 @@ function useMatchLog(match, players) {
         // A read that fails with a match already on screen keeps it there and
         // says so; only a first read that fails has nothing to show.
         if (!cancelled) setState((s) => (s.events ? { ...s, loading: false, refreshing: false, failed: true }
-          : { ...s, loading: false, error: e.code || "unreachable" }));
+          : { ...s, loading: false, refreshing: false, error: e.code || "unreachable", status: e.status ?? null }));
       }
     })();
     return () => { cancelled = true; };
@@ -210,7 +212,7 @@ function useMatchLog(match, players) {
   }, [state.events, state.fold, players, match.homeTeam, match.awayTeam, match.homeLabel, match.awayLabel, match.awayTeamCode, match.tossWonBy, match.tossDecision]);
   if (demo?.innings) withSides(match, demo.innings);
   return {
-    loading: state.loading, error: state.error, events: state.events, fold: state.fold ?? {}, demo: !!demo,
+    loading: state.loading, error: state.error, status: state.status ?? null, events: state.events, fold: state.fold ?? {}, demo: !!demo,
     recovered: state.recovered, head: state.head, okAt: state.okAt, stale: state.stale, refreshing: state.refreshing, failed: state.failed, refresh,
     innings: folded ? folded.innings : (demo?.innings ?? []),
     result: folded ? folded.result : null,
@@ -401,6 +403,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const PLAYERS = useRows("players", role);
   const WEATHER = useWeather(role);
   const log = useMatchLog(match, PLAYERS);
+  const panelRef = useRef(null);
   const phone = useIsMobile(NARROW_PX);
   // The Coach tab: signed in, the staff screen (not a family's or the captain's), and a grant on this side.
   // A panel whose module is switched off for this person is not drawn (lib/cockpit.js withSwitches).
@@ -834,12 +837,12 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
       <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre"/>
 
-      <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0}
+      <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} ref={panelRef}
         style={{ outline: "none" }}>
         {/* Match details is the fixture's, not its log's: drawn while the log loads or when it failed, so the
             fixture's tools (its duties, publishing, rescheduling) are never behind a read they do not need. */}
-        {log.loading && tab !== "details" ? <Quiet>Loading the match…</Quiet>
-          : log.error && tab !== "details" ? <Quiet>Couldn't load this match ({log.error}). This is not the same as there being nothing.</Quiet>
+        {log.loading && tab !== "details" ? <Quiet>Reading the match…</Quiet>
+          : log.error && tab !== "details" ? <ReadState read={readState({ error: log.error, status: log.status }, { what: "this match" })} onRetry={() => { log.refresh(); panelRef.current?.focus(); }} testId="mc-load-error"/>
           // One boundary per tab's panel, keyed on the tab: a panel that
           // throws is a card in its own place, and the header, the tab bar
           // and the other five tabs stay.
