@@ -39388,8 +39388,10 @@ $v49$;
     END LOOP;
     SELECT i.ok, i.reason INTO v_ok, v_reason FROM login_code_issue('v81.coach@example.invalid', md5('v81-code-coach'), 3600) i;
     PERFORM _assert(v_ok, format('§60 (codes): the office could not issue a code to a coach it may appoint: %s', v_reason));
+    -- Since db/197 (Kameel, 16 Dec 2026): the parent's Google sign-in was
+    -- removed above, and an account that has had one is issued no office code.
     SELECT i.ok, i.reason INTO v_ok, v_reason FROM login_code_issue('v81.parent@example.invalid', md5('v81-code-parent'), 3600) i;
-    PERFORM _assert(v_ok, format('§60 (codes): the office could not issue a code to a parent: %s', v_reason));
+    PERFORM _assert(NOT v_ok AND v_reason = 'has_own_sign_in', format('§60 (codes): the office, since db/197, was answered %s %s for a parent who had her own sign-in', v_ok, v_reason));
     -- The director of sport may enrol a pupil (player, and the record that
     -- comes with it) and not appoint a parent. Since db/122 (§1d, Kameel 29
     -- Oct 2026) a pupil's code is the office's alone, the people shown his
