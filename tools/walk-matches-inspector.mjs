@@ -64,6 +64,7 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
           [M, HIL, VEHICLE, driver]);
   await q(`insert into match_weather (match_id, condition, temp_c, rain_chance_pct, playable) values ($1, 'Sunny', 24, 10, true)`, [M]);
   const hasComp = (await q(`select competition_id from match where id = $1`, [M]))[0]?.competition_id != null;
+  const compName = hasComp ? (await q(`select c.name from competition c join match m on m.competition_id = c.id where m.id = $1`, [M]))[0]?.name ?? null : null;
 
   const goMatches = async (page) => {
     await page.locator('[data-testid="nav-matches"], [data-testid="mnav-matches"]').first().click({ timeout: 6000 }).catch(() => {});
@@ -130,7 +131,9 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok("...and the tab has no header, close or Open match of its own", await tid(d.page, "mi-title").count() === 0 && await tid(d.page, "match-details-close").count() === 0
        && await tid(d.page, "mi-action").count() === 0 && await tid(d.page, "mi-also").count() === 0);
     const ft = await facts(d.page);
-    if (hasComp) ok("the competition, by name, in the tab's facts and not again as a block", /Competition/.test(ft) && await tid(d.page, "mi-competition").count() === 0);
+    // By its name (the row's label is drawn in capitals, so innerText says COMPETITION, not Competition).
+    if (hasComp) ok(`the competition, by name, in the tab's facts and not again as a block ("${compName}")`,
+       !!compName && /\bCompetition\b/i.test(ft) && ft.includes(compName) && await tid(d.page, "mi-competition").count() === 0, ft.slice(0, 200));
     ok("the ground, in the tab's facts and not again as a block", /Gordon Sherwood Oval/.test(ft) && await tid(d.page, "mi-ground").count() === 0);
     ok("the readiness chips, in words: the team sheet not on record, the officials named as missing",
        /Team sheet · nothing on record/.test(await tid(d.page, "mi-ready-squad").innerText().catch(() => ""))

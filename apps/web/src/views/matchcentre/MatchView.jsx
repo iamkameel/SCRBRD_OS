@@ -483,7 +483,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const inningsSel = picked ?? Math.max(0, matchInningsOf(played).length - 1);
 
   const sides = sidesOf(match);
-  const comp = COMPETITIONS.find((c) => c.id === match.competition);
+  // A live fixture carries its competition as competitionId (lib/live.js, whose `competition` is null); the demo's
+  // as `competition`. Read by match.competition alone, a league fixture's page never named its competition, in the
+  // match line or the Match details tab's Competition row (PR #492, where that row replaced the inspector's block).
+  const comp = COMPETITIONS.find((c) => c.id === (match.competitionId ?? match.competition));
   const weather = WEATHER[match.id] ?? null;
   // The match's state is the status sentence's (CRI-1.2), under the scores,
   // so the line under it no longer says the innings as well.

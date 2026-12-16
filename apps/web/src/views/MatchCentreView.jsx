@@ -84,11 +84,12 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [MATCHES]);
   // A fixture opened on its duties (the Readiness screen's row, a coach's signal card) has its duty roster scrolled
-  // into view on its Match details tab once it is drawn. One scroll is not enough: the header, the blocks and the
-  // reads above the roster keep arriving after it, and each push moves it back under the fold. So the scroll stays
-  // armed for 1.5 s, repeating whenever the page's height changes, and lets go the moment the person scrolls,
-  // touches or presses a key. Instant, never smooth: a correction that animates is a second movement, and that
-  // keeps prefers-reduced-motion honoured without asking.
+  // into view on its Match details tab once it is drawn (the effect after `openM` below). One scroll is not enough:
+  // the header, the blocks and the reads above the roster keep arriving after it, and each push moves it back under
+  // the fold. So the scroll stays armed for 8 s, repeating whenever the match page's height changes, and lets go the
+  // moment the person scrolls, touches or presses a key. A page that stays still costs nothing; one that moves is
+  // put back. Instant, never smooth: a correction that animates is a second movement, and that keeps
+  // prefers-reduced-motion honoured without asking.
   // `wantDetails` names the fixture whose duties were asked for, and `dutiesAsked` counts the asks, so an ask for
   // the fixture whose tab is already open scrolls at once rather than lying in wait for a later visit.
   const wantDetails = useRef(/** @type {string | null} */ (null));
@@ -97,27 +98,38 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // fixture's Match details tab, where its duty roster is (the list rework, 16 Dec 2026).
   const openDuties = (m) => { wantDetails.current = m.id; askDuties((n) => n + 1); setCoachOn(null); setOpenM(m, "details"); };
   const detailsTab = route?.tab === "details" ? route.matchId : null;
-  useEffect(() => {
-    if (!wantDetails.current || wantDetails.current !== detailsTab) return;
-    wantDetails.current = null;
-    const bring = () => (document.querySelector('[data-testid="duty-roster"]') ?? document.querySelector('[data-testid="match-details"]'))
-      ?.scrollIntoView({ block: "start", behavior: "instant" });
-    bring();
-    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(bring) : null;
-    watch?.observe(document.querySelector(".os-page") ?? document.body);
-    const stop = () => {
-      watch?.disconnect();
-      clearTimeout(timer);
-      for (const e of HAND) window.removeEventListener(e, stop, true);
-    };
-    const timer = setTimeout(stop, 1500);
-    for (const e of HAND) window.addEventListener(e, stop, { capture: true, passive: true });
-    return stop;
-  }, [detailsTab, dutiesAsked]);
   // The fixture open in the Match Centre's own view (views/matchcentre/):
   // the board, the scorecard, the commentary and the rest, in six tabs. It
   // replaced the Scorecard modal (step 3c).
   const [openM,    holdM]       = useState(null);
+  // The duties scroll, armed only once the fixture asked for is the one drawn. The address moves a render before
+  // the fixture is held (the route effect below holds it), so an effect keyed on the address alone armed on the list,
+  // watched a page that was then replaced, and was disarmed by the next render: the roster was left where the page
+  // put it (PR #492, at 659px of 844 on a phone). Armed, it is let go by the person, by its clock, or by leaving the
+  // page, never by a render; 8 s and not 1.5 s, because the match page's own reads (its facts, its officials, the
+  // blocks above the roster) land after the page is drawn.
+  const armed = useRef(/** @type {null | (() => void)} */ (null));
+  const openId = openM?.id ?? null;
+  useEffect(() => {
+    if (!wantDetails.current || wantDetails.current !== detailsTab || openId !== detailsTab) return;
+    wantDetails.current = null;
+    armed.current?.();
+    const bring = () => (document.querySelector('[data-testid="duty-roster"]') ?? document.querySelector('[data-testid="match-details"]'))
+      ?.scrollIntoView({ block: "start", behavior: "instant" });
+    bring();
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(bring) : null;
+    watch?.observe(document.querySelector('[data-testid="match-view"]') ?? document.querySelector(".os-page") ?? document.body);
+    const stop = () => {
+      watch?.disconnect();
+      clearTimeout(timer);
+      for (const e of HAND) window.removeEventListener(e, stop, true);
+      if (armed.current === stop) armed.current = null;
+    };
+    const timer = setTimeout(stop, 8000);
+    for (const e of HAND) window.addEventListener(e, stop, { capture: true, passive: true });
+    armed.current = stop;
+  }, [detailsTab, dutiesAsked, openId]);
+  useEffect(() => () => armed.current?.(), []);
   // CRI-1.3: an open fixture has an address, /app/matches/:id and one more
   // segment per tab (lib/matchTabs.js), so a link opens the tab and the back
   // button goes back a tab, then to the list. Opening and closing go through
