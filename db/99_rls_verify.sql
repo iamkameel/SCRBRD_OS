@@ -17228,6 +17228,10 @@ BEGIN
          || 'safeguarding_concern_open(uuid),safeguarding_family(uuid),'
          || 'safeguarding_share(uuid,uuid,text[],timestamp with time zone,text,uuid),'
          || 'safeguarding_share_open(uuid),school_add_request_ask(text,text,text),scorebook_import_actors(uuid),'
+         -- db/195: scoring_sides() asks scoring_pen_can() where it asked app_can(); that is app_can()
+         -- at the host, or the away pen, itself app_can() at the away school (scoring_away_pen_mine()),
+         -- so the gate still closes it to a closed account. §172 (keeps) and (ended) prove it.
+         || 'scoring_sides(uuid),'
          || 'scouting_consent_set(uuid,boolean)', format('§142 (writes): the ungated definers are now %s', v));
 
   ELSIF p_case = 'grants' THEN
