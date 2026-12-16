@@ -65,6 +65,7 @@ import { jpegWithMetadata, pngWithMetadata } from "../services/api/io/test-image
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(5394);
 const API_PORT = port(8894);
@@ -182,7 +183,9 @@ async function toFixture(page, id) {
   const card = tid(page, `match-card-${id}`).or(tid(page, `played-row-${id}`));
   await card.waitFor({ timeout: 8000 }).catch(() => {});
   if (!(await card.count())) return false;
-  await card.click();
+  // The list rework (16 Dec 2026): the staff card opens the match, whose Match details tab has the scorebook panel.
+  if (await tid(page, `match-card-${id}`).count()) await openDetails(page, id);
+  else await card.click();
   await afterReads(page, 1200);
   return true;
 }

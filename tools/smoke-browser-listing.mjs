@@ -38,6 +38,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4363);
 const API_PORT = port(8898);
@@ -175,10 +176,12 @@ const token = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, 
 async function toSchool(page) {
   return (await openSettingsPart(page, "school")) && (await page.waitForTimeout(1500), true);
 }
-/** Match Centre → the fixture's card, opened. */
+/** Match Centre → the fixture, opened on its Match details tab (the list rework, 16 Dec 2026). */
 async function toPanel(page, id) {
   if (!(await go(page, "matches"))) return false;
-  try { await tid(page, `match-card-${id}`).click({ timeout: 6000, position: { x: 14, y: 14 } }); } catch { return false; }
+  if (!(await tid(page, `match-card-${id}`).count())) await tid(page, `match-card-${id}`).waitFor({ timeout: 6000 }).catch(() => {});
+  if (!(await tid(page, `match-card-${id}`).count())) return false;
+  await openDetails(page, id);
   await afterReads(page, 1200);
   return (await tid(page, "publish-panel").count()) === 1;
 }
@@ -297,7 +300,7 @@ try {
   await toSchool(coach.page);   // whether the tab is in a coach's Settings or not, no switch is drawn
   ok("Settings → School: no listing switch for a coach", await coach.page.locator('[data-testid^="listing-"]').count() === 0);
   const cm = await go(coach.page, "matches");
-  if (cm) { await tid(coach.page, `match-card-${today}`).click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {}); await afterReads(coach.page, 1000); }
+  if (cm) { await openDetails(coach.page, today); await afterReads(coach.page, 1000); }
   ok("the fixture's panel, if drawn for a coach, carries no listing line", await tid(coach.page, "publish-listing").count() === 0 && await tid(coach.page, "publish-panel").count() === 0);
 
   // ── 4. The office adds a ground ─────────────────────────────────

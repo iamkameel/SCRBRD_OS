@@ -40,6 +40,7 @@ import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
 import { destByWord, destLocator, openSettingsPart } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4326);
 const API_PORT = port(8795);
@@ -2649,7 +2650,9 @@ try {
     // something for the rest. A blank row would be the screen falling silent
     // on the question it exists to answer, and a "pending" would be inventing
     // an obligation nobody recorded.
-    await c.page.locator('[data-testid^="match-card-"]').first().click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
+    // The list rework (16 Dec 2026): a tap opens the match; the duty roster is on its Match details tab.
+    const firstCard = (await c.page.locator('[data-testid^="match-card-"]').first().getAttribute("data-testid").catch(() => "")) ?? "";
+    if (firstCard) await openDetails(c.page, firstCard.slice("match-card-".length));
     await c.page.waitForTimeout(1400);
     const roster = c.page.locator('[data-testid="duty-roster"]');
     if (await roster.count() === 0) {
@@ -2907,7 +2910,8 @@ try {
     // Cross-check against the fixture's own screen — not a second opinion,
     // the same claim asked twice.
     await tid("nav-matches").click({ timeout: 6000 }); await c.page.waitForTimeout(1200);
-    await c.page.locator(`[data-testid="match-card-${MATCH}"]`).click({ timeout: 4000, position: { x: 14, y: 14 } });
+    await c.page.locator(`[data-testid="match-card-${MATCH}"]`).waitFor({ timeout: 4000 });
+    await openDetails(c.page, MATCH);
     await c.page.waitForTimeout(600);
     const rosterText = await tid("duty-covered").innerText();
     ok(`the fixture's own duty roster agrees: "${rosterText.trim()}"`, rosterText.trim() === overviewText.trim());

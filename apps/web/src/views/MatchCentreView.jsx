@@ -25,7 +25,7 @@ import { useFeatures } from "../lib/features.js";
 import { PublishPanel } from "./publication.jsx";
 import { ReportIncident } from "./discipline.jsx";
 import { AddFixtureModal, ProModeControl, RescheduleFixture } from "./fixtures.jsx";
-import { useDutyCoverage, useRows, useWeather } from "../lib/live.js";
+import { useDutyCoverage, useRows } from "../lib/live.js";
 import { cockpitGate, isWithin, withSwitches } from "../lib/cockpit.js";
 import { inCoachFilter } from "../lib/matchInspector.js";
 import { readState } from "../lib/readState.js";
@@ -46,7 +46,6 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   useTheme();
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
-  const COMPETITIONS = useRows("competitions", role);
   const GROUNDS = useRows("grounds", role);
   // Bumped after a fixture is arranged or amended, so the list re-reads from
   // the server instead of sitting on whatever it showed before the write —
@@ -61,7 +60,6 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // season; it is made only of a read that answered. Retry bumps the nonce this
   // read already carries, so it asks the same question again.
   const matchesSaid = readState(matchesRead, { what: "the fixtures" });
-  const WEATHER = useWeather(role);
   // CRI-1.3: the address (see setOpenM below), read first: the duties scroll and the open fixture both follow it.
   const path = usePath();
   const route = parseAppPath(path);
@@ -262,13 +260,11 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     const back = backTo({ here: "matches", arrived, came, close: () => { setOpenM(null); setCoachOn(null); } });
     const fold = foldOf(fresh);
     // The list rework (16 Dec 2026): the fixture's inspector, which a tap on its card opened beside the list, is
-    // its page's Match details tab now, with the fixture's tools that followed it, unchanged. Embedded, it draws no
-    // header and no "Open match": the page is the match (inspector/Inspector.jsx).
+    // its page's Match details tab now, with the fixture's tools that followed it, unchanged. It draws no header and
+    // no "Open match": the page is the match (inspector/Inspector.jsx).
     const details = (
-      <Inspector embedded match={fresh} role={role} competitions={COMPETITIONS} weather={WEATHER[fresh.id] ?? null} nonce={matchesNonce}
-        scores={enters} decided={decidedOn(fresh, fold)}
-        onOpen={()=>{}} onScore={()=>onOpenScorer&&onOpenScorer(fresh)} onArrange={()=>setScheduleOpen(true)}
-        onClose={()=>{}} onReport={()=>setReportM(fresh)} onDossier={()=>setDossierM(fresh)}>
+      <Inspector match={fresh} role={role} nonce={matchesNonce} scores={enters} decided={decidedOn(fresh, fold)}
+        onArrange={()=>setScheduleOpen(true)} onReport={()=>setReportM(fresh)} onDossier={()=>setDossierM(fresh)}>
         {/* Rescheduling and calling off — fixture.update, at the HOST's
             own school. amendSchools is a courtesy filter, not the gate:
             match_update() in db/09 refuses an away school's attempt

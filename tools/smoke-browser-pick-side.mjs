@@ -51,7 +51,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { pickTab } from "./walk-tabs.mjs";
+import { openDetails, pickTab } from "./walk-tabs.mjs";
 import { destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4390);
@@ -354,9 +354,9 @@ try {
   const d = await open();
   await signIn(d.page, "u14coach@example.invalid");
   await go(d.page, "matches");
-  await tid(d.page, `match-card-${M}`).click({ position: { x: 14, y: 14 } });
+  await openDetails(d.page, M);
   await afterReads(d.page, 800);
-  ok("the fixture's Match Details has Pick the side", await tid(d.page, "pick-side-entry").count() === 1);
+  ok("the fixture's Match details tab has Pick the side", await tid(d.page, "pick-side-entry").count() === 1);
   await tid(d.page, "pick-side-entry").click();
   ok("it opens", await dialog(d.page));
   ok("the title says Change the side, and the side that stands is shown", /^Change the side$/.test((await d.page.locator("#pick-side-title").innerText()).trim())
@@ -405,7 +405,7 @@ try {
   d.posts.length = 0;
   await tid(d.page, "pick-side-save").click();
   await d.page.waitForFunction(() => !document.querySelector('[data-testid="pick-side"]'), null, { timeout: 8000 }).catch(() => {});
-  ok("saved: it closes, and Match Details says so", await tid(d.page, "pick-side").count() === 0 && /The side was saved/.test(await inner(d.page, "pick-side-entry-saved")));
+  ok("saved: it closes, and Match details says so", await tid(d.page, "pick-side").count() === 0 && /The side was saved/.test(await inner(d.page, "pick-side-entry-saved")));
   ok("focus came back to the button that opened it", await d.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "pick-side-entry");
   const now = await side(M);
   ok("the database: Pick 03 is out and Pick 13 is in at number 11, the rest closed up", now.length === 12 && !now.some((s) => s.startsWith("Verify Pick 03|")) && now.includes("Verify Pick 13|11|false")
@@ -427,8 +427,8 @@ try {
   ok("the 1XI coach signs in", await signIn(o.page, "coach@example.invalid"));
   await go(o.page, "matches");
   const there = await tid(o.page, `match-card-${M}`).count();
-  if (there) { await tid(o.page, `match-card-${M}`).click({ position: { x: 14, y: 14 } }); await afterReads(o.page, 700); }
-  ok("he is offered no Pick the side in Match Details", await tid(o.page, "pick-side-entry").count() === 0, `card on his list: ${there}`);
+  if (there) { await openDetails(o.page, M); await afterReads(o.page, 700); }
+  ok("he is offered no Pick the side in Match details", await tid(o.page, "pick-side-entry").count() === 0, `card on his list: ${there}`);
   if (there && await openMatch(o.page, M)) {
     ok("...and the fixture has no Coach tab for him", await tid(o.page, "mc-tab-coach").count() === 0 && await tid(o.page, "pick-side-open").count() === 0);
   } else ok("...and the fixture is not his to open", true);
@@ -508,7 +508,7 @@ try {
   const u = await open();
   ok("the U14A coach signs in", await signIn(u.page, "u14coach@example.invalid"));
   await go(u.page, "matches");
-  await tid(u.page, `match-card-${M2}`).click({ position: { x: 14, y: 14 } });
+  await openDetails(u.page, M2);
   await u.page.waitForTimeout(800);
   await tid(u.page, "pick-side-entry").click();
   ok("the dialog opens", await dialog(u.page));
@@ -574,7 +574,7 @@ try {
   const uph = await open({ width: 390, height: 844, theme: "daylight" });
   await signIn(uph.page, "u14coach@example.invalid");
   await go(uph.page, "matches");
-  await tid(uph.page, `match-card-${M2}`).click({ position: { x: 14, y: 14 } });
+  await openDetails(uph.page, M2);
   await uph.page.waitForTimeout(800);
   await tid(uph.page, "pick-side-entry").click();
   await dialog(uph.page);
@@ -614,7 +614,7 @@ try {
   const homeCoach = await open();
   await signIn(homeCoach.page, "u14coach@example.invalid");
   await go(homeCoach.page, "matches");
-  await tid(homeCoach.page, `match-card-${M2}`).click({ position: { x: 14, y: 14 } });
+  await openDetails(homeCoach.page, M2);
   await homeCoach.page.waitForTimeout(800);
   await tid(homeCoach.page, "pick-side-entry").click();
   await dialog(homeCoach.page);
@@ -627,7 +627,7 @@ try {
     const v = await open({ width: w, height: h, theme });
     await signIn(v.page, "u14coach@example.invalid");
     await go(v.page, "matches");
-    await tid(v.page, `match-card-${M}`).click({ position: { x: 14, y: 14 } });
+    await openDetails(v.page, M);
     await afterReads(v.page, 800);
     await tid(v.page, "pick-side-entry").click();
     await dialog(v.page);

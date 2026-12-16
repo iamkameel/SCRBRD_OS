@@ -33,6 +33,7 @@ import { appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
+import { backToList, openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(5295);
 const API_PORT = port(8795);
@@ -253,7 +254,8 @@ try {
 
   // ── Postponed, by the office, from the fixture's own panel ──
   group("The director of sport postpones the 1XI v Michaelhouse, and the side is told");
-  await tid(dos.page, `match-card-${M2}`).click({ timeout: 4000 }).catch(() => {});
+  // The list rework (16 Dec 2026): the fixture's own panel is its match page's Match details tab.
+  await openDetails(dos.page, M2);
   await afterReads(dos.page, 800);
   ok("the fixture's panel offers Reschedule or postpone", await click(dos.page, /^Reschedule or postpone$/, 4000));
   ok("...Postpone is offered", await tid(dos.page, "fixture-postpone").count() === 1);
@@ -261,6 +263,8 @@ try {
   ok("...and asks once more, saying the side is told", /side's parents and pupils are told now/.test(await inner(dos.page, "fixture-status-ask")));
   await tid(dos.page, "fixture-status-confirm").click({ timeout: 4000 }).catch(() => {});
   await afterReads(dos.page, 1500);
+  await backToList(dos.page);
+  await tid(dos.page, `match-card-${M2}`).waitFor({ timeout: 6000 }).catch(() => {});
   ok("the card now says Postponed", (await tid(dos.page, `mc-card-status-${M2}`).getAttribute("data-state").catch(() => null)) === "postponed"
      && (await inner(dos.page, `mc-card-status-${M2}`)).trim() === "Postponed", await inner(dos.page, `mc-card-status-${M2}`));
   ok("...and so does the database", (await m2Of())?.status === "postponed");
