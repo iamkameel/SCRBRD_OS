@@ -62,6 +62,7 @@ export const INVITE_REFUSALS = {
   already_decided:      [409, "This request has already been decided."],
   own_request:          [403, "You cannot confirm your own request."],
   not_on_side:          [422, "Choose a boy who is on your side now."],
+  has_guardian:         [409, "This boy already has a parent linked, so the school office decides this request."],
   refused:              [422, "This one is for the office to decide."],
   player_is_an_adult:   [422, "This boy is 18 or older. A parent is not linked to an adult."],
   player_date_of_birth_required: [422, "This boy has no date of birth on the roster. The office links him by hand."],

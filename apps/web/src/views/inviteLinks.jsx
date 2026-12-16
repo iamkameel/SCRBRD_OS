@@ -112,7 +112,7 @@ function Waiting({ link, players, school, team, onChanged }) {
           {said[r.id] && !said[r.id].ok && <p role="alert" style={{ ...smallSt(), width: "100%", color: T.semantic.criticalText }}>{said[r.id].text}</p>}
         </div>
       ))}
-      <p style={smallSt()}>Not your boy, or not sure? Leave it. The school office decides it.</p>
+      <p style={smallSt()}>You confirm a parent only for a boy with no parent linked yet. Not your boy, or not sure? Leave it. The school office decides it.</p>
     </div>
   );
 }

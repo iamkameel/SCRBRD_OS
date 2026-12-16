@@ -11,7 +11,10 @@
 --       assistant coach.
 --   Q2  the coach confirms a parent only when the request came through his
 --       own side's live link and names a boy now on that side. The office is
---       told. The coach cannot decline.
+--       told. The coach cannot decline. And only for a boy with no guardian
+--       yet (Kameel, 16 Dec 2026): a boy who already has a verified, live
+--       guardian link is the office's to link, and the coach's tap is
+--       refused `has_guardian`; the request waits for the office.
 --   Q3  one link per side, ending at season end, on withdrawal, or when its
 --       maker leaves.
 --   Q4  the link pauses at 40 requests in 24 hours, and a bulk decline sends
@@ -763,6 +766,8 @@ REVOKE ALL ON FUNCTION team_invite_requests(uuid) FROM PUBLIC;
  *   already_decided · own_request · not_on_side (the boy is not on the
  *   link's side now) · refused (the asker is paused from asking or at the
  *   school, is a pupil's account, holds or held a link to him) ·
+ *   has_guardian (Kameel, 16 Dec 2026: the boy already has a verified, live
+ *   guardian link, so the office decides; the request stays pending) ·
  *   and the door's own: player_is_an_adult · player_date_of_birth_required.
  */
 CREATE OR REPLACE FUNCTION team_invite_confirm(p_request uuid, p_player uuid)
@@ -811,6 +816,15 @@ BEGIN
      OR family_link_ended_on(p_player, r.person_id) IS NOT NULL
      OR family_link_live(p_player, r.person_id) THEN
     RETURN QUERY SELECT false, 'refused'::text, NULL::uuid; RETURN;
+  END IF;
+  -- Only for a boy with no guardian yet (Kameel, 16 Dec 2026): any verified,
+  -- live guardian link of his, on an active guardian role, sends the request
+  -- to the office. A pending or ended link does not count.
+  IF EXISTS (SELECT 1 FROM assignment_subject g
+               JOIN role_assignment a ON a.id = g.assignment_id AND a.role = 'guardian' AND a.active
+              WHERE g.player_id = p_player AND g.verification_state = 'verified'
+                AND g.valid_from <= sa_today() AND (g.valid_until IS NULL OR g.valid_until > sa_today())) THEN
+    RETURN QUERY SELECT false, 'has_guardian'::text, NULL::uuid; RETURN;
   END IF;
   SELECT d.ok, d.reason, d.assignment_id INTO v_ok, v_why, v_asg
     FROM role_request_grant_as(p_request, v_me,

@@ -165,6 +165,13 @@ try {
   ok("his tap links her", tap.status === 200 && !!tap.body?.assignmentId, tap.body);
   const [link] = await q(`select g.verification_state, g.consent_state, g.verified_by from assignment_subject g where g.assignment_id = $1`, [tap.body?.assignmentId]);
   ok("verified by him, consent pending", link?.verification_state === "verified" && link?.consent_state === "pending" && link?.verified_by === coach.id, link);
+  // Kameel, 16 Dec 2026: only for a boy with no parent linked yet.
+  const dad = await ask(await google("dad"), TOK);
+  const second = await api(`/api/requests/${dad.body?.id}/confirm`, { method: "POST", token: coach.token, body: { playerId: B } });
+  ok("a boy who has a parent linked is the office's to link", second.status === 409 && second.body?.error === "has_guardian"
+     && /school office decides/.test(second.body?.detail ?? ""), second.body);
+  const byHand = await api(`/api/requests/${dad.body?.id}/decide`, { method: "POST", token: office, body: { grant: true, playerId: B } });
+  ok("...and the office links him by hand", byHand.status === 200, byHand.body);
   const plain = await ask(await google("plain"));
   const noLink = await api(`/api/requests/${plain.body?.id}/confirm`, { method: "POST", token: coach.token, body: { playerId: B } });
   ok("a request through no link is the office's", noLink.status === 403 && noLink.body?.error === "not_through_link", noLink.body);

@@ -4164,8 +4164,12 @@ the school and the side and opens sign-up with them filled in.
   by `team_invite_confirm()` alone, closed to the application), as db/174 did
   for list-made links. The office can always end one; every other link keeps
   db/08's rule.
+- **Only for a boy with no guardian yet** (Kameel, 16 Dec 2026). The coach's
+  tap is refused `has_guardian` when the boy already has a verified, live
+  guardian link; the request waits for the office, which links by hand. A
+  pending or ended link does not count.
 
-Its proof is db/99 §176 (falsified six times) and `tools/smoke-invite.mjs`.
+Its proof is db/99 §176 (falsified six times; (hasguardian) added 16 Dec) and `tools/smoke-invite.mjs`.
 
 To paste:
 
@@ -4179,7 +4183,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 196; the API refuses to start ahead of it.
 
-Not pasted yet. Hash: `sha256 c7f7dd4b…`.
+Not pasted yet. Hash: `sha256 dcf1258c…`.
 <!-- ── end db/196 ── -->
 
 ### 5 · Cloud Run, the first time

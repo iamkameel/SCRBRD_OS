@@ -26646,7 +26646,8 @@ DECLARE
   T     text := 'v196' || p_case;
   -- The case's own side, and another, none of them the seed's.
   S     text := (jsonb_build_object('make', 'U10C', 'who', 'U11C', 'open', 'U12C', 'tag', 'U13C', 'confirm', 'U15C',
-                                    'ended', 'U17C', 'flood', 'U18C', 'bulk', 'U19C', 'body', 'U9C', 'lastlink', 'U14C'))->>p_case;
+                                    'ended', 'U17C', 'flood', 'U18C', 'bulk', 'U19C', 'body', 'U9C', 'lastlink', 'U14C',
+                                    'hasguardian', 'U16C'))->>p_case;
   S2    text := replace(S, 'C', 'D');
   COACH uuid; TM uuid; ASST uuid; OTHER uuid; OFFICE uuid; DOS uuid;
   BOY   uuid; BOY14 uuid;
@@ -26974,6 +26975,38 @@ BEGIN
     PERFORM _assert(v = 'last_verified_link', format('§176 (lastlink): the office''s own only link was revoked: %s', coalesce(v, 'ok')));
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(_v174_link(U, BOY14) = 'verified|pending|' || OFFICE::text, format('§176 (lastlink): a refused ending moved the link: %s', _v174_link(U, BOY14)));
+
+  ELSIF p_case = 'hasguardian' THEN
+    -- Kameel, 16 Dec 2026: the coach confirms only for a boy with no
+    -- guardian yet. BOY has his mother's verified link: a parent asking
+    -- through the side's link for him is refused has_guardian, his request
+    -- waits for the office, and the office links him by hand. BOY14, on the
+    -- same side, has only a link still pending: the coach's tap stands.
+    PERFORM _v175_guardian(BOY, T || 'mum', 'granted');
+    U := _v174_google(T || '.dad');
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'guardian', HIL) RETURNING id INTO Q;
+    PERFORM _assert(team_invite_tag_request(Q, TOK) = 'tagged', '§176 (hasguardian): his request was not tagged');
+    PERFORM _as(COACH);
+    SELECT * INTO r FROM team_invite_confirm(Q, BOY);
+    PERFORM _assert(NOT r.ok AND r.reason = 'has_guardian', format('§176 (hasguardian): the coach confirmed a second parent: %s', row_to_json(r)));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_req(Q) = 'pending:-' AND _v174_link(U, BOY) = '',
+      format('§176 (hasguardian): the refused tap left the request %s and the link %s', _v174_req(Q), _v174_link(U, BOY)));
+    PERFORM _as(OFFICE);
+    PERFORM _assert((SELECT d.ok FROM decide_role_request(Q, true, NULL, BOY, NULL) d), '§176 (hasguardian): the office could not link him by hand');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v174_link(U, BOY) = 'verified|pending|' || OFFICE::text, format('§176 (hasguardian): the office''s link reads %s', _v174_link(U, BOY)));
+    BOY14 := _v196_boy(T || 'p', S);
+    PERFORM _v175_guardian(BOY14, T || 'pend', 'unverified');
+    U2 := _v174_google(T || '.aunt');
+    PERFORM _as(U2);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U2, 'guardian', HIL) RETURNING id INTO Q2;
+    PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'tagged', '§176 (hasguardian): her request was not tagged');
+    PERFORM _as(COACH);
+    SELECT * INTO r FROM team_invite_confirm(Q2, BOY14);
+    PERFORM _assert(r.ok, format('§176 (hasguardian): a pending link alone stopped the coach''s tap: %s', row_to_json(r)));
+    PERFORM set_config('app.user_id', '', true);
 
   ELSIF p_case = 'body' THEN
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date), '
@@ -62655,6 +62688,10 @@ $m130$;
   --             itself, on a request through the same link, keeps db/08's rule,
   --             even with the coach's tap forged in access_log in the grant's
   --             own transaction (log_restricted_read(), the application's)
+  --   (hasguardian) Kameel, 16 Dec 2026: a boy with a verified, live
+  --             guardian link is refused the coach's tap (has_guardian), the
+  --             request waits and the office links by hand; a pending link
+  --             alone does not stop the tap
   --   (body)    the door's five callers; the doors are the application's
   --
   -- Falsified six times, each with this section alone and the break made
@@ -62676,6 +62713,7 @@ $m130$;
   PERFORM _v196_case('flood');
   PERFORM _v196_case('bulk');
   PERFORM _v196_case('lastlink');
+  PERFORM _v196_case('hasguardian');
   PERFORM _v196_case('body');
   -- └── db/196 (section 176) ─────────────────────────────────────────
 
