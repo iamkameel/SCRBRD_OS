@@ -293,23 +293,23 @@ function ShotPhase({ shot, onShot, onRunsOnly }) {
     <Key key={s.id} face={s.label} testid={`shot-${s.id}`} pressed={shot === s.id} onClick={() => onShot(s.id)}
       style={shot === s.id ? { border: `2px solid ${T.content.primary}`, fontWeight: 600 } : undefined}/>
   );
+  // RUNS ONLY (Kameel, 16 Dec 2026; Full stays the default): the shot and the
+  // area skipped for this ball, straight to the outcome. The ball records no
+  // shot and no placement — the call Basic Scoring makes (RUNS_ONLY, below) —
+  // so nothing pretends a point or a sector, and the charts count it as not
+  // placed. It takes no height of its own: a row more put three shot keys
+  // under the docked strip at 390 × 844 (smoke-a11y, §4 rule 1). It sits in
+  // the last grid's free cells, at the far end of its last row, away from the
+  // shot keys either side of it, and says in its name what it does.
+  const last = SHOT_CATS.map((c) => c.shots.length > 3).lastIndexOf(true);
+  const runsOnly = onRunsOnly && (
+    <Key face="Runs only" testid="shot-runs-only" onClick={onRunsOnly}
+      say="Runs only: no shot or area for this ball, straight to the runs"
+      style={{ gridColumn: "-2 / -1", fontWeight: 600 }}/>
+  );
   return (
     <div data-testid="phase-shot" style={{ display: "grid", gap: T.space.sm }}>
-      {/* RUNS ONLY (Kameel, 16 Dec 2026; Full stays the default): the shot
-          and the area are skipped for this ball, and the pad goes straight to
-          the outcome. The ball records no shot and no placement — the call
-          Basic Scoring makes (RUNS_ONLY, below) — so nothing pretends a point
-          or a sector, and the charts count it as not placed. The prompt row
-          is the Area step's, so the key sits where "Didn't travel" does. */}
-      {onRunsOnly && (
-        <div style={{ display: "flex", alignItems: "center", gap: T.space.sm }}>
-          <p style={{ ...T.role.body, flex: 1, minWidth: 0, color: T.content.secondary, margin: 0 }}>Tap the shot played.</p>
-          <Key face="Runs only" testid="shot-runs-only" onClick={onRunsOnly}
-            say="Runs only: no shot or area for this ball, straight to the runs"
-            style={{ padding: `0 ${T.space.md}`, flexShrink: 0, fontWeight: 600 }}/>
-        </div>
-      )}
-      {SHOT_CATS.map((c) => c.shots.length <= 3 ? (
+      {SHOT_CATS.map((c, i) => c.shots.length <= 3 ? (
         // A group of three is one row with its word at the start of it — the
         // way §4's drawing has "DEFENSIVE  Fwd def  Back def  Padded" — not a
         // heading row over a row: the height it saves is what keeps the strip
@@ -324,6 +324,7 @@ function ShotPhase({ shot, onShot, onRunsOnly }) {
           <h3 style={sectionLabel()}>{c.cat}</h3>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(64px,1fr))", gap: T.space.sm }}>
             {c.shots.map(key)}
+            {i === last && runsOnly}
           </div>
         </section>
       ))}
