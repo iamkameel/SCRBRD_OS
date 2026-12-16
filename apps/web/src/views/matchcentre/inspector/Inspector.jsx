@@ -12,7 +12,6 @@ import { DutyBlock } from "./DutyBlock.jsx";
 import { TransportBlock } from "./TransportBlock.jsx";
 import { PhoneBlock } from "./PhoneBlock.jsx";
 import { ProvisionalBlock } from "./ProvisionalBlock.jsx";
-import { OfficialsBlock } from "./OfficialsBlock.jsx";
 import { ReportBlock } from "./ReportBlock.jsx";
 import { PotmBlock } from "./PotmBlock.jsx";
 import { SelectionBlock } from "./SelectionBlock.jsx";
@@ -32,8 +31,8 @@ import { cockpitGate, withSwitches } from "../../../lib/cockpit.js";
  * the match, so the inspector is drawn inside the match page's Match details
  * tab (MatchView `details`), no longer beside the list. The page already has
  * the sides, the day, the way back and the scorer's button, and the tab says
- * the competition, the ground and the weather from the same reads, so the
- * inspector draws none of those: no header, no close, no "Open match", and no
+ * the competition, the ground, the officials and the weather from the same
+ * reads, so the inspector draws none of those: no header, no close, no "Open match", and no
  * second scorer's button. A called-off fixture's "Arrange a fixture" stays,
  * the one action the page has nowhere else (inspectorAction's "arrange").
  *
@@ -46,8 +45,11 @@ import { cockpitGate, withSwitches } from "../../../lib/cockpit.js";
  *   children?: import("react").ReactNode,
  * }} p
  */
-/** The blocks the Match details tab already says from the same reads (its Competition and Ground rows, its weather). */
-const SAID_BY_THE_TAB = Object.freeze(["competition", "ground", "weather"]);
+/**
+ * The blocks the Match details tab already says from the same reads: its Competition, Ground and officials rows
+ * (the umpires, the third umpire and the referee, never the scorer: lib/scorerDesk.js officialLines) and its weather.
+ */
+const SAID_BY_THE_TAB = Object.freeze(["competition", "ground", "weather", "officials"]);
 
 export function Inspector({ match, role, nonce = 0, scores = false, decided = false,
                             onArrange, onReport = () => {}, onDossier = () => {}, children = null }) {
@@ -71,7 +73,6 @@ export function Inspector({ match, role, nonce = 0, scores = false, decided = fa
     phone:       () => <PhoneBlock match={match} role={role} nonce={nonce} decided={decided}/>,
     // The home side's coach may score his side AND confirms its result: he reads that it waits on him (review, #472).
     provisional: () => <ProvisionalBlock scores={scores} confirms={signedIn() && couldConfirmResult(match.schoolId, match.homeTeam)}/>,
-    officials:   () => <OfficialsBlock match={match} role={role} nonce={nonce}/>,
     report:      () => <ReportBlock match={match} onReport={onReport}/>,
     // The match page's own Player of the Match panel is above the tabs: no "Decide on the match page" from here.
     potm:        () => <PotmBlock match={match} onOpen={null}/>,

@@ -422,6 +422,13 @@ group("The Matches list in sections: Live, Today, Coming up, Results (the list r
   ok("an empty section is left out", JSON.stringify(listSections(rows.filter((m) => m.status === "complete"), T0).map((x) => x.key)) === JSON.stringify(["results"]));
   ok("nothing: no section", listSections([], T0).length === 0);
   ok("no day known: still to play is Coming up, never Today", listSections(rows, null).every((x) => x.key !== "today"));
+  const pp = listSections([{ id: "pp-today", status: "postponed", date: T0, time: "10:00" }, { id: "up-today", status: "upcoming", date: T0, time: "11:00" }], T0);
+  ok("a fixture postponed today is Coming up, not Today",
+     JSON.stringify(pp.map((x) => [x.key, x.rows.map((m) => m.id)])) === JSON.stringify([["today", ["up-today"]], ["coming", ["pp-today"]]]), pp);
+  const nd = listSections([{ id: "no-day", status: "upcoming", date: null, time: null }, { id: "late", status: "upcoming", date: "2027-01-30", time: "09:00" },
+    { id: "soon", status: "upcoming", date: "2026-12-20", time: "09:00" }, { id: "no-day-2", status: "postponed", date: null }], T0);
+  ok("a fixture with no day yet goes last in Coming up, in the read's order",
+     JSON.stringify(nd[0].rows.map((m) => m.id)) === JSON.stringify(["soon", "late", "no-day", "no-day-2"]), nd[0].rows.map((m) => m.id));
   ok("ties keep the read's order", JSON.stringify(listSections([{ id: "a", status: "complete", date: T0 }, { id: "b", status: "complete", date: T0 }], T0)[0].rows.map((m) => m.id)) === JSON.stringify(["a", "b"]));
 }
 

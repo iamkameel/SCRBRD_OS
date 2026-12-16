@@ -147,6 +147,9 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok("no stray objects in the words", !/\[object |undefined|NaN/.test(dt), dt.slice(0, 200));
     await back(d.page);
     ok("Back goes to the list", await tid(d.page, "mc-list").count() === 1 && await tid(d.page, "match-view").count() === 0);
+    ok("...with the focus on the card that opened it",
+       await d.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `mc-open-${M}`,
+       await d.page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName));
     ok("no console errors (director)", d.errors.length === 0, d.errors.join(" | "));
     await d.ctx.close();
 
@@ -200,10 +203,15 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
     ok("the spectator's Matches lists the fixture", await tid(s.page, `match-card-${M}`).count() === 1);
     await inspect(s.page);
     const sb = await blocksOf(s.page);
-    ok(`the spectator: the blocks with no readiness, no roster, no bus, no weather (${sb.join(", ")})`,
-       await tid(s.page, "match-details").count() === 1 && !["readiness", "duties", "transport", "weather"].some((k) => sb.includes(k)));
-    const st = await said(s.page);
-    ok("...and no adult on duty named", !/R Inspector|B Ngcobo/.test(st), st.slice(0, 200));
+    ok(`the spectator: the blocks with no readiness, no roster and no bus (${sb.join(", ")})`,
+       await tid(s.page, "match-details").count() === 1 && !["readiness", "duties", "transport"].some((k) => sb.includes(k)));
+    // The whole tab, its facts and its blocks: what a spectator is shown of the people on duty.
+    const st = (await tid(s.page, "mc-panel-details").innerText().catch(() => "")).replace(/\s+/g, " ");
+    ok("...on the whole tab: no Scorer row (the scorer may be a pupil), no duty roster, no driver named",
+       !/\bScorer\b/.test(st) && await tid(s.page, "duty-roster").count() === 0 && !/B Ngcobo/.test(st), st.slice(0, 240));
+    // Shown to everyone: umpires keep their names (Kameel, 10 Dec), and the fixture's weather reading is the tab's own.
+    ok("...the umpire named in the tab's officials rows, as for everyone", /R Inspector/.test(await tid(s.page, "mc-details-facts").innerText().catch(() => "")), st.slice(0, 240));
+    ok("...and the fixture's weather reading, as for everyone", /24°/.test(st), st.slice(0, 240));
     ok("...and no button of the tab's own", await tid(s.page, "mi-action").count() === 0);
     ok("...no Selection, no other side, and no coach's filters", !sb.includes("selection") && !sb.includes("other")
        && await tid(s.page, "mc-filter-selection").count() === 0 && await tid(s.page, "mc-filter-review").count() === 0);

@@ -71,8 +71,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     clearCoach();
     if (want.view === "duties") {
       // The Readiness screen's row: the fixture, on its Match details tab, its duties brought into view.
-      wantDetails.current = true;
-      setCoachOn(null); setOpenM(m, "details");
+      openDuties(m);
       return;
     }
     // GA-I36 O7: the fixture opens on its Corrections sheet.
@@ -81,6 +80,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     if (want.view === "result") { setCoachOn({ tab: null, drawer: false }); setOpenM(m); return; }
     setCoachOn({ tab: "coach", drawer: want.drawer });
     setOpenM(m, "coach");
+    // Taken once the fixtures have loaded: the handlers it calls are this render's, and need not re-run it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [MATCHES]);
   // A fixture opened on its duties (the Readiness screen's row, a coach's signal card) has its duty roster scrolled
   // into view on its Match details tab once it is drawn. One scroll is not enough: the header, the blocks and the
@@ -88,14 +89,17 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // armed for 1.5 s, repeating whenever the page's height changes, and lets go the moment the person scrolls,
   // touches or presses a key. Instant, never smooth: a correction that animates is a second movement, and that
   // keeps prefers-reduced-motion honoured without asking.
-  const wantDetails = useRef(false);
+  // `wantDetails` names the fixture whose duties were asked for, and `dutiesAsked` counts the asks, so an ask for
+  // the fixture whose tab is already open scrolls at once rather than lying in wait for a later visit.
+  const wantDetails = useRef(/** @type {string | null} */ (null));
+  const [dutiesAsked, askDuties] = useState(0);
   // A coach's signal card (S8, GA-I27 §5.2) opens this fixture's duties, as the Readiness screen's row does: the
   // fixture's Match details tab, where its duty roster is (the list rework, 16 Dec 2026).
-  const openDuties = (m) => { wantDetails.current = true; setCoachOn(null); setOpenM(m, "details"); };
+  const openDuties = (m) => { wantDetails.current = m.id; askDuties((n) => n + 1); setCoachOn(null); setOpenM(m, "details"); };
   const detailsTab = route?.tab === "details" ? route.matchId : null;
   useEffect(() => {
-    if (!wantDetails.current || !detailsTab) return;
-    wantDetails.current = false;
+    if (!wantDetails.current || wantDetails.current !== detailsTab) return;
+    wantDetails.current = null;
     const bring = () => (document.querySelector('[data-testid="duty-roster"]') ?? document.querySelector('[data-testid="match-details"]'))
       ?.scrollIntoView({ block: "start", behavior: "instant" });
     bring();
@@ -109,7 +113,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     const timer = setTimeout(stop, 1500);
     for (const e of HAND) window.addEventListener(e, stop, { capture: true, passive: true });
     return stop;
-  }, [detailsTab]);
+  }, [detailsTab, dutiesAsked]);
   // The fixture open in the Match Centre's own view (views/matchcentre/):
   // the board, the scorecard, the commentary and the rest, in six tabs. It
   // replaced the Scorecard modal (step 3c).
@@ -132,7 +136,17 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     navigate(m ? appPath(m.id, tab) : APP_MATCHES);
   };
   /** A fixture opened from this page itself (the list, a "next fixture" link): its Back is Matches. */
-  const openHere = (m) => { setArrived(false); openedInside("matches", m.id); setOpenM(m); };
+  const openHere = (m) => { setArrived(false); openedInside("matches", m.id); returnTo.current = m.id; setOpenM(m); };
+  // Back from a fixture this list opened puts focus on the card that opened it, not the top of the page: a keyboard
+  // or screen-reader user carries on down the list from where he was (the list rework, 16 Dec 2026).
+  const returnTo = useRef(/** @type {string | null} */ (null));
+  useEffect(() => {
+    if (openM || !returnTo.current) return undefined;
+    const id = returnTo.current;
+    returnTo.current = null;
+    const f = requestAnimationFrame(() => /** @type {HTMLElement | null} */ (document.querySelector(`[data-testid="mc-open-${id}"]`))?.focus());
+    return () => cancelAnimationFrame(f);
+  }, [openM]);
   // A paper scorebook being imported for a fixture (SCRBRD-120): its own
   // screens, opened from the fixture's side panel.
   const [sbOpen,   setSbOpen]   = useState(null);

@@ -1,6 +1,6 @@
 /**
  * Stitch slice 27, from a browser: the scorer's desk on the Matches list (lib/scorerDesk.js), and its three
- * inspector blocks (views/matchcentre/inspector/PhoneBlock, OfficialsBlock, ProvisionalBlock). Called by
+ * inspector blocks (views/matchcentre/inspector/PhoneBlock, ProvisionalBlock; the officials are the tab's rows). Called by
  * tools/smoke-browser-matchcentre.mjs, after slice 25's inspector walk, with its own session helpers.
  *
  * Two fixtures of its own at Hilton's 1XI, the seed scorer's side: one live, with an umpire and the seed scorer
@@ -98,12 +98,18 @@ export async function scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, D
        && await tid(s.page, `match-card-${LIVE}`).locator(".os-card-content button").count() === 1);
     await inspect(s.page, LIVE);
     const b = await blocksOf(s.page);
-    ok(`the inspector: the phone block first, the officials, no provisional one (${b.join(", ")})`, b[0] === "phone" && b.includes("officials") && !b.includes("provisional"));
+    ok(`the inspector: the phone block first, no provisional one, and no officials block: the tab's rows say them (${b.join(", ")})`,
+       b[0] === "phone" && !b.includes("officials") && !b.includes("provisional"));
     const where = (await tid(s.page, "mi-phone-where").innerText().catch(() => "")).trim();
     ok(`...which phone, in words, and no name ("${where}")`, /phone/i.test(where) && !/Wessels/.test(where));
     ok("...nothing about sending: this phone holds no log of it", await tid(s.page, "mi-phone-sent").count() === 0);
-    const off = (await tid(s.page, "mi-officials").innerText().catch(() => "")).replace(/\s+/g, " ");
-    ok(`...the officials: the umpire on record, and never the scorer's name ("${off.slice(0, 120)}")`, off.includes(UMPIRE) && !/Wessels|Scorer/.test(off));
+    // The whole tab: the officials are said once, in its facts, the umpire named and the scorer never (he may be a pupil).
+    const tab = s.page.locator('[data-testid="mc-panel-details"]');
+    const facts = (await tid(s.page, "mc-details-facts").innerText().catch(() => "")).replace(/\s+/g, " ");
+    const umpRows = await tab.locator("dt", { hasText: /^Umpires$/ }).count();
+    ok(`...the officials, once on the whole tab: the umpire on record, no Scorer row, no scorer's name ("${facts.slice(0, 160)}")`,
+       facts.includes(UMPIRE) && umpRows === 1 && await tab.locator('[data-testid="mi-officials"]').count() === 0
+       && !/Wessels|\bScorer\b/.test(facts), `${umpRows} Umpires rows`);
     ok("...and no second scorer button inside the tab: the page has its own", await tid(s.page, "mi-action").count() === 0);
     await floors(s.page, "the scorer at 1366");
     ok("no console errors (scorer)", s.errors.length === 0, s.errors.join(" | "));
