@@ -24,6 +24,7 @@ import { COOLDOWN_WORDS, PUPIL_WAITING_WORDS } from "./register-api.mjs";
 import { formOf, recordFormOnFile } from "./pupil-signin-api.mjs";
 import { bornOf, familyClaim } from "./family-register-api.mjs";
 import { inviteTag } from "./team-invite-api.mjs";
+import { NO_CODE_ROLES } from "@scrbrd/policy/roles";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -228,7 +229,7 @@ export function requestRoutes({ pool, secret }) {
       // db/198 (Kameel, 17 Dec 2026): a guardian always signs in with her own
       // Google account, so no code goes with a guardian's enrolment. Refused
       // here, before anything is written; login_code_issue() refuses it too.
-      if (f.role === "guardian" && b.withCode === true) throw err("guardian_signs_in_with_google", 422);
+      if (NO_CODE_ROLES.includes(f.role) && b.withCode === true) throw err("guardian_signs_in_with_google", 422);
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
         if (account) {
           const { rows: [u] } = await client.query(`select email, name from app_user where id = $1`, [account]);

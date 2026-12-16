@@ -60,6 +60,15 @@ export const TEAM_SCOPED_ROLES = Object.freeze(["coach", "assistantcoach", "team
  */
 export const SUBJECT_SCOPED_ROLES = Object.freeze(["guardian", "selfaccess", "enquiry"]);
 
+/**
+ * The roles whose holder signs in with her own Google account and is never
+ * issued a sign-in code (db/198; Kameel, 17 Dec 2026: "a guardian always signs
+ * in with her own Google account"). login_code_issue() refuses an account
+ * holding one, or with a request for one waiting; the enrol route refuses a
+ * code with one; the enrol form does not offer it.
+ */
+export const NO_CODE_ROLES = Object.freeze(["guardian"]);
+
 // The floor for anyone attached to a team. facility.read is here because
 // knowing WHERE a fixture is played is not sensitive — it is on the team
 // sheet — and withholding it left coaches, managers and assistants unable to

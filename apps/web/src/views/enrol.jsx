@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { GRANTABLE_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
+import { GRANTABLE_ROLES, NO_CODE_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
 import { compareTeams, teamsForLevel } from "@scrbrd/policy/teams";
 import { ROLES, canonicalRole } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
@@ -264,7 +264,7 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
   // is the office's: neither is offered, rather than sent to be refused.
   const pupilByOffice = !byAccount && PUPIL_ROLES.includes(f.role) && !opensPupilAccounts(role);
   // A guardian's sign-in is her own Google account (db/198): no code is offered.
-  const guardianNoCode = f.role === "guardian";
+  const guardianNoCode = NO_CODE_ROLES.includes(f.role);
   const codeWithheld = (byAccount && !f.email) || guardianNoCode;
   const ready = !!schoolId && f.name.trim().length >= 2 && (byAccount || EMAIL.test(f.email.trim())) && !!f.role
     && (!teamScoped || !!f.team) && (!subjectScoped || !!f.player) && !pupilByOffice
