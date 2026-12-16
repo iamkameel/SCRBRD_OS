@@ -77,6 +77,7 @@ import { ballMilestones } from "./milestones.js";
 import { ScoringBlocked, ScoringPanel } from "./scoring.jsx";
 import { PadClosed, PadKeys, closedReason, closedWords } from "./padClosed.jsx";
 import { SetupScreen } from "./setup.jsx";
+import { PadOpening } from "./padOpening.jsx";
 import { BattingOrderSheet, DeclareSheet, HandoverSheet, Innings2Sheet, InningsReviewSheet, NewOverSheet, NextInningsSheet, NoBallSheet, NotBoundarySheet, RevisionSheet, ShotSelectorSheet, WicketSheet, WideSheet } from "./sheets.jsx";
 import { firstInningsLead, inningsDecided, nextInningsPlan, twoInningsMatch } from "./twoInnings.js";
 import { INT_TEAMS } from "./teams.js";
@@ -406,9 +407,20 @@ function SyncPill({ sync, storage, onOpenHeld }) {
 // a decided result, never during play (§2.5 step 6).
 // `onWatch(matchId)`: the shell's Match Centre on this match ("Watch the score", redesign slice 13).
 // `backTo`: the words of the way back, the menu's word for where the scorer came from ("Today", "Matches"; slice 12b).
+// A pad with a server behind it: a real fixture, opened from the Match
+// Centre or restored after a reload (App.jsx puts `live` on its cfg). The
+// demo's seeded fixtures and a match started on the setup screen have none.
+const isLiveFixture=(cfg)=>cfg?.live===true&&!!cfg?.matchId&&!isPracticeId(cfg.matchId);
 function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null}={}){
   const homeOnly=padEntry?.homeOnly===true;
-  const[screen,setScreen]=useState(homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
+  // A live fixture opens on its own "Opening … v …" (padOpening.jsx) while
+  // hydration reads it, never on the start screen's practice and
+  // demonstration (audit slice 2); hydration moves it to "match".
+  const[screen,setScreen]=useState(isLiveFixture(resume?.cfg)?"opening":homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
+  // The live fixture's reading threw (not a read that found no signal: each of
+  // those already answers null and the pad opens). Try again re-runs it.
+  const[openFailed,setOpenFailed]=useState(false);
+  const[openTry,setOpenTry]=useState(0);
   const[match,setMatch]=useState(null);
   // A Practice Match (lib/practice.js): the record kept beside its ball log, the
   // one the start screen offers to resume, and whether the pad is on one.
@@ -532,11 +544,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // and must never trigger a re-render of the scoring pad mid-tap.
   const deviceIdRef = useRef(deviceId());
   const matchIdRef = useRef(null);
-  // A pad with a server behind it: a real fixture, opened from the Match
-  // Centre or restored after a reload (App.jsx puts `live` on its cfg). The
-  // demo's seeded fixtures and a match started on the setup screen have
-  // none, and nothing of theirs is ever queued.
-  const fixtureLive = resume?.cfg?.live === true && !!resume?.cfg?.matchId && !isPracticeId(resume.cfg.matchId);
+  // A pad with a server behind it (isLiveFixture, above). The demo's seeded
+  // fixtures and a match started on the setup screen have none, and nothing
+  // of theirs is ever queued.
+  const fixtureLive = isLiveFixture(resume?.cfg);
   // A Pilot Match has a server behind it too (its own routes): the outbox
   // opens for it as for a fixture. Never a practice id (pilotMode asks).
   const live = fixtureLive || pilotMode;
@@ -1030,6 +1041,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     let cancelled = false;
     (async () => {
       if (!resume?.cfg) { hydratedRef.current = true; hydration.current.done(); return; }
+      // A second try starts clean: what a failed one adopted is not sent twice.
+      adoptedRef.current = [];
       const id = resume.cfg.matchId ?? null;
       setMatch(resume.cfg);
       setMatchId(id);
@@ -1203,9 +1216,19 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       setScreen("match");
       hydratedRef.current = true;
       hydration.current.done();
-    })();
+    })().catch((err) => {
+      // A live fixture's opening says it failed, with Try again and the way
+      // back (padOpening.jsx), rather than waiting on "Opening" for ever.
+      // Every other pad is as it was.
+      if (!fixtureLive) throw err;
+      if (cancelled) return;
+      console.error("[scorer] the match did not open:", err);
+      setOpenFailed(true);
+    });
     return () => { cancelled = true; };
-  }, []);
+    // Once on mount, and again on Try again (openTry). fixtureLive is fixed for the life of the pad.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTry]);
 
   /**
    * The pad's log replaced by the server's (attach.mjs "behind"; a handover
@@ -3205,6 +3228,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // SCORER_MISSING D3: a late check book waits for the over in play to end, then joins from the next.
   if(joinWait&&screen!=="match")return (<><GS/><div role="status" data-testid="check-join-wait" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",textAlign:"center",background:T.surface.canvas,color:T.content.primary,...T.role.body}}>
     {`Check book · joining from the start of over ${joinWait}. The over in play is the pen's; yours starts with the next.`}</div><ExitKey onExit={onExit} to={backTo}/></>);
+  // A live fixture while hydration reads it (audit slice 2), or saying it could not.
+  if(screen==="opening")return (<><GS/><PadOpening cfg={resume?.cfg} failed={openFailed} backTo={backTo} onExit={onExit}
+    onRetry={()=>{setOpenFailed(false);setOpenTry(t=>t+1);}}/>{!openFailed&&<ExitKey onExit={onExit} to={backTo}/>}</>);
   if(screen==="practice")return (<><GS/><PracticeSetup onStart={startPractice} onCancel={homeOnly?()=>onExit?.():()=>setScreen("setup")} pilot={pilotNow}/></>);
   // homeOnly: never the start screen (above); a match still opening, or on its way home.
   if(screen==="setup"&&homeOnly)return (<><GS/><div role="status" data-testid="pad-opening" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:T.surface.canvas,color:T.content.secondary,...T.role.body}}>Opening…</div><ExitKey onExit={onExit} to={backTo}/></>);
