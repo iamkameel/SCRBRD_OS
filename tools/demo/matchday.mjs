@@ -220,7 +220,7 @@ BEGIN
       FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id AND a.role = 'guardian' AND a.active
       JOIN app_user u ON u.id = a.person_id AND u.active
      WHERE s.player_id = b AND s.relationship IS DISTINCT FROM 'self' AND s.verification_state = 'verified'
-       AND s.valid_from <= current_date AND (s.valid_until IS NULL OR s.valid_until > current_date)
+       AND s.valid_from <= sa_today() AND (s.valid_until IS NULL OR s.valid_until > sa_today())
      ORDER BY s.verified_at NULLS LAST, a.id LIMIT 1;
     IF v IS NULL THEN
       RAISE EXCEPTION 'The % 1XI''s number % has no verified parent (demo-players-330.sql makes one a boy). Nothing was changed.', side, n + 1;
