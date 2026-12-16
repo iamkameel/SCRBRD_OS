@@ -405,8 +405,13 @@ const BUNDLES = {
   // scores for playing in the same XI. His own come through selfaccess,
   // which names him and nobody else — every pupil holds both, and the
   // client draws his menu from both.
+  //
+  // NOR availability.declare (db/197): this role names nobody, so held here
+  // it reached every team-mate's row at the database, and only the route's
+  // statement shape kept it from a write. His own answer goes through
+  // `selfaccess`, which names him alone. Every write this role could make is
+  // gone with it: it holds reads only (policy test, "player writes nothing").
   player: [
-    "availability.declare",
     "fixture.read", "team.read", "news.read", "facility.read", "competition.read",
     "player.profile.read", "player.performance.read",
     "transport.read",

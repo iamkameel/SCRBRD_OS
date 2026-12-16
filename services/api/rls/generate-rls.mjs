@@ -437,9 +437,10 @@ ALTER TABLE ${t} ADD CONSTRAINT ${t}_team_code_known CHECK (${teamCodeCheck("tea
  * `after` reproduces db/01's ORIGINAL position for the row, not just its
  * presence — the two sit byte-for-byte where they always did, immediately
  * after `medical.nature.read`, so this stays a true reproduction of the
- * shipped file rather than the same rows in a new order.
+ * shipped file rather than the same rows in a new order. `after: null` puts
+ * the row first, where db/01 had a role's opening capability.
  */
-/** @type {Record<string, { after: string, capability: string }[]>} */
+/** @type {Record<string, { after: string | null, capability: string }[]>} */
 export const WITHDRAWN_SINCE_01 = {
   coach:           [{ after: "medical.nature.read", capability: "medical.details.read" }],
   assistantcoach:  [{ after: "medical.nature.read", capability: "medical.details.read" }],
@@ -452,7 +453,11 @@ export const WITHDRAWN_SINCE_01 = {
   // K3 (CSA Safeguarding Policy p52): a pupil no longer reads whether a
   // team-mate is out and until when; db/55 withdraws it. (`enquiry`, a
   // coach-to-coach grant, keeps it: Kameel, 2026-09-28.)
-  player: [{ after: "player.performance.read", capability: "medical.status.read" }],
+  // db/197: availability.declare goes from `player`, which names nobody and
+  // so reached every team-mate's row; `selfaccess` carries the boy's own
+  // answer. db/01 put it first in the bundle (`after: null`).
+  player: [{ after: null, capability: "availability.declare" },
+           { after: "player.performance.read", capability: "medical.status.read" }],
   // READERS_child_data (Kameel, 21 Oct 2026); db/116 withdraws all three.
   // Q16: a child's own ID number is never drawn on his screen.
   selfaccess: [{ after: "player.age.read", capability: "player.identity.read" }],
@@ -583,8 +588,9 @@ function capabilityRows() {
   for (const role of ROLES.filter(roleIn01)) {
     const bundle = [...ROLE_CAPABILITIES[role]].filter(shippedIn01);
     for (const { after, capability } of WITHDRAWN_SINCE_01[role] ?? []) {
-      const at = bundle.indexOf(after);
-      bundle.splice(at === -1 ? bundle.length : at + 1, 0, capability);
+      // `after: null` is the bundle's first row.
+      const at = after === null ? -1 : bundle.indexOf(after);
+      bundle.splice(after === null ? 0 : at === -1 ? bundle.length : at + 1, 0, capability);
     }
     for (const cap of bundle) rows.push(`  (${q(role)}, ${q(cap)})`);
   }

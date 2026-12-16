@@ -137,6 +137,27 @@ group("Every role can be appointed by someone");
   ok("no role is ungrantable", lockedOut.length === 0, lockedOut.join(", "));
 }
 
+group("A pupil's `player` role writes nothing");
+{
+  // `player` is held across a side and names nobody (db/108), so a write
+  // under one of its capabilities reaches every team-mate's row: app_can()
+  // anchors it at the team and asks nothing about the person. What a pupil
+  // writes about himself goes through `selfaccess`, which names him alone
+  // (db/197 took availability.declare from `player` for this). Falsified by
+  // putting availability.declare back on `player`: both checks name it.
+  const { ROLE_CAPABILITIES } = await import("../src/roles.mjs");
+  const { TABLES, isCapabilityExpression } = await import("../src/tables.mjs");
+  const held = ROLE_CAPABILITIES.player;
+  const notReads = held.filter((c) => !c.endsWith(".read"));
+  ok("every capability `player` holds is a read", notReads.length === 0, notReads.join(", "));
+  const writes = Object.entries(TABLES)
+    .filter(([, def]) => isCapabilityExpression(def.write)
+      ? held.some((c) => def.write.includes(`'${c}'`))
+      : held.includes(def.write))
+    .map(([t, def]) => `${t} (${def.write})`);
+  ok("no table is written under a capability `player` holds", writes.length === 0, writes.join(", "));
+}
+
 console.log("\n" + "─".repeat(52));
 console.log(`INVARIANTS: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
