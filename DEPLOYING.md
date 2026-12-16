@@ -4198,7 +4198,7 @@ To paste:
   `match_no_live_score()` and `scoring_away_pen_toss()`; its start-up check
   refuses to run ahead of it: `services/api/expected-migrations.json` lists 195.
 
-Not pasted yet. Hash: `sha256 ee9ca7056c4d1a5a260d72f7155a9465a84bc42d3e3af508ad825ecf71a6e6e6`.
+Not pasted yet. Hash: `sha256 9d8dde4dae0358acf7418d2b69955ea566f64ff7a9c2f6b65a4bd7fcf7a6e01b`.
 <!-- ── end db/195 ── -->
 
 ### 5 · Cloud Run, the first time

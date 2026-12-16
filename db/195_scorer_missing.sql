@@ -360,8 +360,8 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- set-aside insert, his session's read, the toss). Never reopened here.
 -- Putting the pen down himself (scoring_release(): he is the holder, and the
 -- session goes idle with nobody holding it) is handing it back too, though
--- nobody has taken it yet: he may not take it again (C5, awaiting Kameel's
--- call). A release forced by the host's adult, or the session ended by a
+-- nobody has taken it yet: he may not take it again (C5, decided by Kameel
+-- on 16 Dec 2026). A release forced by the host's adult, or the session ended by a
 -- postponement, is not his own act and does not end it here.
 CREATE OR REPLACE FUNCTION scoring_away_pen_hand_back() RETURNS trigger AS $$
 BEGIN

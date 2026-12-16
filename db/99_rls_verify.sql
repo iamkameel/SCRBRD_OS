@@ -62376,7 +62376,7 @@ $m130$;
   --              back": probe A, he hands M6's pen back to a home scorer whose
   --              lease then lapses: no claim, take-over, lease, ball, toss,
   --              session read, nor the line's "yours"
-  --   (release)  C5 (awaiting Kameel's call): he puts M5's pen down himself,
+  --   (release)  C5 (decided by Kameel, 16 Dec): he puts M5's pen down himself,
   --              nobody taking it: handed back, and he may not take it again
   --   (over)     M1 finished or called off: he is not the away pen,
   --              and reads no session of it (each status undone after)
@@ -62613,7 +62613,7 @@ $m130$;
     SELECT * INTO r FROM match_scorers(M6);
     PERFORM _assert(r.line = 'home_only', format('§172 (handback): M6, handed back, reads %s', r));
 
-    -- (release) C5 (awaiting Kameel's call): on M5 he takes the pen and puts it down himself, with
+    -- (release) C5 (decided by Kameel, 16 Dec): on M5 he takes the pen and puts it down himself, with
     -- nobody taking it after him: handed back, as a pass to another person is, and never his again.
     PERFORM _v195_today(M5);
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
