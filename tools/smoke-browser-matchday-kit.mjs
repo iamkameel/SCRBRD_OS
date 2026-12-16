@@ -618,8 +618,11 @@ try {
   });
   await act("the spectator follows the pen", pub, async () => {
     ok(`the public page says Live, 8/0 ("${await inner(pub.page, "mc-scores")}")`, await until(async () => /\b8\/0\b/.test(await inner(pub.page, "mc-scores"))), await inner(pub.page, "mc-scores"));
+    // The Scorecard draws each batter's line: by position, not by name.
+    await tid(pub.page, "mc-tab-scorecard").first().click({ timeout: 6000 }).catch(() => {});
+    await until(async () => /\bBatter\b/.test(await text(pub.page)), 10000);
     const n = await nameless(pub);
-    ok("...and no boy's name, on the page or in what it received", n.ok, n.said);
+    ok(`...its Scorecard: ${n.said}, on the page or in what it received`, n.ok, n.said);
   });
 
   // ══ 10 · During play (rows 25, 26) ═════════════════════════════════════
