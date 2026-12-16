@@ -468,8 +468,8 @@ try {
     await seen(parent.page, "fixture-detail");
     ok(`the coach's order on her sheet: "${await inner(parent.page, "teamsheet-line")}"`,
       await until(async () => /named, batting 2\b/.test(await inner(parent.page, "teamsheet-line"))), await inner(parent.page, "teamsheet-line"));
-    const sheet = await inner(parent.page, "fixture-teamsheet");
-    ok("...the side's sheet marks her son the captain, and names no Kearsney boy", sheet.includes(`${B1.name} (c)`) && !/KEA Boy/.test(sheet), sheet.slice(0, 300));
+    const sheet = await until(async () => { const t = await inner(parent.page, "fixture-teamsheet"); return t.includes(`${B1.name} (c)`) ? t : null; });
+    ok("...the side's sheet marks her son the captain, and names no Kearsney boy", !!sheet && !/KEA Boy/.test(sheet), sheet ?? await inner(parent.page, "fixture-teamsheet"));
     const players = await apiAs(PARENT, "/api/read/players");
     ok("she reads her own child and nobody else's (the players read)", players.status === 200 && players.body?.rows?.length === 1 && players.body.rows[0].id === B1.id,
       JSON.stringify(players.body?.rows?.map((r) => r.id)));
@@ -650,6 +650,12 @@ try {
   });
   await act("the umpire confirms the official result", umpire, async () => {
     await openMatch(umpire);
+    // The check book (scorer1.kea kept it) holds its balls until the umpire settles them (db/183, "The umpire settles").
+    const books = async () => inner(umpire.page, "mc-books-line");
+    if (await seen(umpire.page, "mc-books-agree", 10000)) {
+      await tid(umpire.page, "mc-books-agree").first().click({ timeout: 4000 });
+      ok(`official.wes: Pen stands for the balls that agree: "${await books()}"`, await until(async () => /Scorers' books: settled/.test(await books())), await books());
+    }
     if (!(await seen(umpire.page, "mc-official-confirm"))) throw new Error(`no Confirm result: ${await inner(umpire.page, "mc-official")}`);
     await tid(umpire.page, "mc-official-confirm").first().click({ timeout: 4000 });
     await tid(umpire.page, "mc-official-confirm-go").first().click({ timeout: 4000 });
@@ -671,7 +677,8 @@ try {
     await tid(coach.page, "mc-filter-complete").click({ timeout: 6000 });
     const card = tid(coach.page, `match-card-${M}`);
     ok("coach.wes.1xi: Matches, Complete: today's match is there", await until(() => card.count()));
-    ok("...and only finished matches are", await coach.page.$$eval('[data-testid^="match-card-"][data-state]', (els) => els.every((e) => e.getAttribute("data-state") === "complete")));
+    const states = await coach.page.$$eval('[data-testid^="match-card-"][data-state]', (els) => els.map((e) => e.getAttribute("data-state")));
+    ok(`...and only finished matches are (${[...new Set(states)].join(", ")})`, states.length > 0 && states.every((v) => v === "result"), JSON.stringify(states));
     said13.coach = await inner(coach.page, `mc-card-status-${M}`);
   });
   await act("the parent's Played", parent, async () => {
@@ -769,7 +776,8 @@ try {
   await act("one result", pub, async () => {
     await pub.page.goto(`${BASE}/live/${M}`, { waitUntil: "domcontentloaded" });
     const said = await until(async () => { const t = await inner(pub.page, "mc-result"); return /won by 8 runs/.test(t) ? t : null; });
-    ok(`the public page: "${said ?? await inner(pub.page, "mc-result")}"`, !!said && (await inner(pub.page, "mc-status")) === "Result");
+    ok(`the public page: "${said ?? await inner(pub.page, "mc-result")}", ${await inner(pub.page, "mc-status")}`, !!said && /^result$/i.test(await inner(pub.page, "mc-status"))
+      && !/provisional/i.test(said), await inner(pub.page, "public-official"));
     ok("...the result acknowledged, on record", official === 1);
     const n = await nameless(pub);
     ok("...and still no boy's name", n.ok, n.said);
