@@ -12,7 +12,7 @@ import {
   authorize, may, covers, isActive, scopeFilter, grantingAssignments, contexts,
 } from "../src/authorize.mjs";
 import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SUPERADMIN_RECOGNITION_CARVE, unknownCapabilities, ungrantedCapabilities,
-         mayGrantRole, TEAM_SCOPED_ROLES, SUBJECT_SCOPED_ROLES } from "../src/roles.mjs";
+         mayGrantRole, GRANTABLE_ROLES, TEAM_SCOPED_ROLES, SUBJECT_SCOPED_ROLES } from "../src/roles.mjs";
 import { ALL_CAPABILITIES, SENSITIVE, isCapability } from "../src/capabilities.mjs";
 
 let pass = 0, fail = 0;
@@ -191,6 +191,15 @@ group("D. Medical access is bounded by scope, not by tier");
      !mayGrantRole("platformadmin", "superadmin"));
   ok("...and no school role can either",
      ["schooladmin", "principal", "directorofsport"].every((r) => !mayGrantRole(r, "superadmin")));
+  // db/197 (Kameel, 16 Dec 2026): at a school the platform appoints its
+  // principal and its office alone; anything else is a support hour.
+  ok("the platform appoints a school's principal and its office",
+     mayGrantRole("platformadmin", "principal") && mayGrantRole("platformadmin", "schooladmin"));
+  ok("...and no other school role: not the clinical, family, safeguarding or coaching ones",
+     ["medical", "guardian", "selfaccess", "enquiry", "dso", "coach", "assistantcoach", "directorofsport", "finance", "scout"]
+       .every((r) => !mayGrantRole("platformadmin", r)));
+  ok("...its whole list is the two, and the platform's own two that belong to no school",
+     [...GRANTABLE_ROLES.platformadmin].sort().join(",") === "competitionadmin,platformadmin,principal,schooladmin");
   ok("the owner's key can appoint anything, including another",
      mayGrantRole("superadmin", "platformadmin") && mayGrantRole("superadmin", "superadmin"));
   // It carries no scope of its own. Reaching every school is a property of the

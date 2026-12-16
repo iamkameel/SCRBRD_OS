@@ -50,6 +50,9 @@ const ENROL_STATUS = {
   // db/86: superadmin and platformadmin belong to no school, and an
   // enrolment is always at one. Not a permission problem: nobody may.
   platform_role_needs_no_school: 422,
+  // db/197: nobody enrols himself; an account with no school asks from its own.
+  own_request: 403,
+  asks_from_own_account: 409,
 };
 
 // Ending a role (db/77, role_assignment_end()). Each refusal, its status and
@@ -366,7 +369,7 @@ export function requestRoutes({ pool, secret }) {
                                             [req.params.id, b.grant, clean(b.note, 300), player, team]);
         const r = rows[0] ?? { ok: false, reason: "no_result" };
         if (r.ok === false) throw err(r.reason || "refused",
-          r.reason === "no_such_request" ? 404 : r.reason === "not_permitted" ? 403 : 422);
+          r.reason === "no_such_request" ? 404 : r.reason === "not_permitted" || r.reason === "own_request" ? 403 : 422);
         // db/169 (Q12): the office's tick, recorded after the grant, in this
         // transaction (as the enrol route above, and for the same reason). A
         // refusal of the tick rolls the grant back with it. N12: for a

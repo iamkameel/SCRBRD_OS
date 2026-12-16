@@ -27136,6 +27136,58 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
   RETURN SQLSTATE;
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- §173, Kameel's calls of 16 Dec 2026 (owner). An account: at p_school (or
+-- none), holding `spectator` there when it has one, with a live Google
+-- sign-in of its own when p_google. Its id.
+CREATE OR REPLACE FUNCTION _v197_account(p_tag text, p_school uuid, p_google boolean) RETURNS uuid AS $$
+DECLARE u uuid;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role, active)
+  VALUES (p_school, 'v197.' || p_tag || '@example.invalid', 'V197 ' || initcap(p_tag), CASE WHEN p_school IS NULL THEN 'none' ELSE 'spectator' END, true)
+  RETURNING id INTO u;
+  IF p_school IS NOT NULL THEN
+    INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (u, 'spectator', p_school, sa_today() - 30);
+  END IF;
+  IF p_google THEN
+    INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how, last_sign_in_at)
+    VALUES (u, 'google.com', 'v197-' || p_tag, 'v197.' || p_tag || '@example.invalid', 'new_account', now());
+  END IF;
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Her Google sign-in removed, as auth_identity_revoke() leaves it (owner).
+CREATE OR REPLACE FUNCTION _v197_unlink(p_user uuid) RETURNS void AS $$
+  UPDATE auth_identity SET revoked_at = now(), revoked_by = '88888888-0000-0000-0000-00000000000c' WHERE user_id = p_user AND revoked_at IS NULL
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A code p_issuer issued to her, redeemed a minute ago, and the session it
+-- opened, live (owner). The session's id.
+CREATE OR REPLACE FUNCTION _v197_code_session(p_user uuid, p_issuer uuid) RETURNS uuid AS $$
+DECLARE s uuid;
+BEGIN
+  INSERT INTO login_code (user_id, code_hash, expires_at, issued_by, issued_at, used_at)
+  VALUES (p_user, md5(random()::text), now() + interval '10 minutes', p_issuer, now() - interval '2 minutes', now() - interval '1 minute');
+  INSERT INTO auth_session (user_id, device_id, epoch, expires_at)
+  VALUES (p_user, 'v197-device', auth_epoch_of(p_user), now() + interval '30 minutes') RETURNING id INTO s;
+  RETURN s;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A session as stored (owner): 'live', or its revoked reason.
+CREATE OR REPLACE FUNCTION _v197_session(p_id uuid) RETURNS text AS $$
+  SELECT coalesce(revoked_reason, 'live') FROM auth_session WHERE id = p_id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- An account's school and roles, as stored (owner): "school|role@school,…".
+CREATE OR REPLACE FUNCTION _v197_held(p_user uuid) RETURNS text AS $$
+  SELECT coalesce((SELECT school_id::text FROM app_user WHERE id = p_user), '-') || '|'
+      || coalesce((SELECT string_agg(a.role || '@' || coalesce(a.school_id::text, '-'), ',' ORDER BY a.role)
+                     FROM role_assignment a WHERE a.person_id = p_user AND a.active), '')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The notices addressed to one person under a title (owner).
+CREATE OR REPLACE FUNCTION _v197_notices(p_recipient uuid, p_title text) RETURNS integer AS $$
+  SELECT count(*)::int FROM notification WHERE recipient_id = p_recipient AND title = p_title
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/197 (section 173) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
@@ -62879,7 +62931,20 @@ $m130$;
   --               reaches no row. The office's direct UPDATE of a coach's
   --               role it may grant still lands (the walk's path). No
   --               direct UPDATE of a link (assignment_subject) reaches a row
-  --   (body)      the policies, the helpers' rights, and the two doors'
+  --   (self)      Kameel, 16 Dec 2026: nobody grants himself a role at a
+  --               school. The office's own guardian link and own selfaccess,
+  --               the principal's own dso and medical: refused by enrolment,
+  --               by a request decided and by an INSERT; somebody else may
+  --   (code)      no code for an account that signs in with Google; with that
+  --               sign-in removed, or for an account the office made, one
+  --   (platform)  at a school the platform appoints a principal or an office
+  --               alone, and the school's principal is told; not his own
+  --   (noschool)  an account with no school is not enrolled by a school it did
+  --               not ask; on her own request there, it is; a new person is
+  --   (sessions)  a session from another school's office's code ends when the
+  --               account gains a role here; one where the code's school is
+  --               the role's stands
+  --   (body)      the policies, the helpers' rights, and the eight doors'
   --               bodies as db/197 wrote them
   --
   -- Each label is meant to go red without its part of db/197: the
@@ -62902,6 +62967,14 @@ $m130$;
     L    uuid;
     got  text;
     k    text;
+    HIL  uuid := '11111111-1111-1111-1111-111111111111';
+    WES  uuid := '22222222-2222-2222-2222-222222222222';
+    WREG uuid := '88888888-0000-0000-0000-00000000000d';
+    PLAT uuid := '88888888-0000-0000-0000-000000000014';
+    U    uuid;
+    U2   uuid;
+    Q    uuid;
+    n    integer;
   BEGIN
     -- (pupil)
     PERFORM _as(PU);
@@ -63028,10 +63101,120 @@ $m130$;
                                        AND (has_function_privilege(r.oid, 'guardian_link_stands_besides(uuid,uuid)', 'EXECUTE')
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
-    PERFORM _assert((SELECT string_agg(md5(prosrc), ',' ORDER BY oid::regprocedure::text) FROM pg_proc
-                      WHERE oid IN ('guardian_link_revoke(uuid,text,text)'::regprocedure, 'role_assignment_end(uuid,text)'::regprocedure))
-                    = '5bf40b71a120b5b36fa7578b10deed40,ee7b56e1ccc30bb99d2ef41766b1699d',
-      '§173 (body): the two doors are not db/197''s bodies');
+    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(p.prosrc), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
+                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=d30b9005256127f4f730012492085a72,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=81220d6abb62600fa99de3e9a08447a0,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=127a47c789c82217336da033c8c2aa69,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=bc7dfaea55a721ac0c4907c7f0e73962',
+      '§173 (body): the eight doors db/197 edits are not its bodies');
+
+    -- (self) Kameel, 16 Dec 2026: nobody grants himself a role at a school.
+    -- The office: its own guardian link to D4, its own selfaccess as A; the
+    -- principal: his own dso, his own medical; by enrolment, by a request
+    -- decided, and by a direct INSERT. Each refused, nothing written.
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('registrar@example.invalid', 'B Naicker', 'guardian', HIL, NULL, (z->>'d4')::uuid, NULL) x;
+    PERFORM _assert(got = 'own_request', format('§173 (self): the office enrolled itself as a guardian: %s', got));
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('registrar@example.invalid', 'B Naicker', 'selfaccess', HIL, NULL, A, NULL) x;
+    PERFORM _assert(got = 'own_request', format('§173 (self): the office enrolled itself as a pupil''s own record: %s', got));
+    INSERT INTO role_request (person_id, role, school_id) VALUES (REG, 'guardian', HIL) RETURNING id INTO Q;
+    SELECT coalesce(d.reason, 'ok') INTO got FROM decide_role_request(Q, true, NULL, (z->>'d4')::uuid, NULL) d;
+    PERFORM _assert(got = 'own_request', format('§173 (self): the office granted its own guardian request: %s', got));
+    got := _v197_try(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''coach'', %L, ''1XI'')', REG, HIL));
+    PERFORM _assert(got = '42501', format('§173 (self): the office appointed itself coach by an INSERT: %s', got));
+    PERFORM _as(PRIN);
+    FOREACH k IN ARRAY ARRAY['dso', 'medical'] LOOP
+      SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('principal@example.invalid', 'Dr N Mkhize', k, HIL) x;
+      PERFORM _assert(got = 'own_request', format('§173 (self): the principal enrolled himself as %s: %s', k, got));
+      got := _v197_try(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, %L, %L)', PRIN, k, HIL));
+      PERFORM _assert(got = '42501', format('§173 (self): the principal appointed himself %s by an INSERT: %s', k, got));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_held(REG) = HIL::text || '|schooladmin@' || HIL::text
+                    AND _v197_held(PRIN) = HIL::text || '|principal@' || HIL::text,
+      format('§173 (self): a refused self-grant left the office %s and the principal %s', _v197_held(REG), _v197_held(PRIN)));
+    -- ...and somebody else may: the principal appoints a new physio.
+    PERFORM _as(PRIN);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.physio@example.invalid', 'V197 Physio', 'medical', HIL) x;
+    PERFORM _assert(got = 'ok', format('§173 (self): the principal could not appoint another person medical: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+
+    -- (code) Kameel, 16 Dec 2026: no code for an account that signs in with
+    -- Google. With the sign-in removed, the office may issue one; an account
+    -- the office made, with none, as before.
+    U := _v197_account('googler', HIL, true);
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.googler@example.invalid', md5('v197a'), 600) x;
+    PERFORM _assert(got = 'has_own_sign_in', format('§173 (code): a code was issued to an account that signs in with Google: %s', got));
+    PERFORM _v197_unlink(U);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.googler@example.invalid', md5('v197b'), 600) x;
+    PERFORM _assert(got = 'ok', format('§173 (code): with its Google sign-in removed, no code: %s', got));
+    U2 := _v197_account('codeonly', HIL, false);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.codeonly@example.invalid', md5('v197c'), 600) x;
+    PERFORM _assert(got = 'ok', format('§173 (code): an office-made account was refused a code: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+
+    -- (platform) Kameel, 16 Dec 2026: at a school the platform appoints its
+    -- principal and its office alone. Medical, a guardian, a coach: refused,
+    -- by enrolment and by an INSERT. A school office: appointed, and the
+    -- school's principal told.
+    PERFORM _as(PLAT);
+    FOREACH k IN ARRAY ARRAY['medical', 'coach', 'directorofsport'] LOOP
+      SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.plat.' || k || '@example.invalid', 'V197 Plat', k, HIL, CASE WHEN k = 'coach' THEN '1XI' END) x;
+      PERFORM _assert(got = 'not_permitted', format('§173 (platform): the platform enrolled somebody %s at a school: %s', k, got));
+    END LOOP;
+    got := _v197_try(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''medical'', %L)', CO, HIL));
+    PERFORM _assert(got = '42501', format('§173 (platform): the platform appointed a physio at a school by an INSERT: %s', got));
+    n := _v197_notices(PRIN, 'An appointment made by the platform');
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.plat.office@example.invalid', 'V197 New Office', 'schooladmin', HIL) x;
+    PERFORM _assert(got = 'ok', format('§173 (platform): the platform could not appoint a school office: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_notices(PRIN, 'An appointment made by the platform') = n + 1,
+      '§173 (platform): the school''s principal was not told of the platform''s appointment');
+    -- The school's own appointment of an office tells nobody so.
+    PERFORM _as(PRIN);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.own.office@example.invalid', 'V197 Own Office', 'schooladmin', HIL) x;
+    PERFORM _assert(got = 'ok', format('§173 (platform): the principal could not appoint a school office: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_notices(PRIN, 'An appointment made by the platform') = n + 1,
+      '§173 (platform): the principal''s own appointment was told as the platform''s');
+
+    -- (noschool) An account that signed up by itself and has no school is not
+    -- taken by a school it did not ask: no role, no school. Once she asks
+    -- there herself, the office grants her own request.
+    U := _v197_account('noschool', NULL, true);
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.noschool@example.invalid', 'V197 Noschool', 'spectator', HIL) x;
+    PERFORM _assert(got = 'asks_from_own_account', format('§173 (noschool): the office enrolled an account with no school: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_held(U) = '-|', format('§173 (noschool): the refused enrolment left her %s', _v197_held(U)));
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'spectator', HIL) RETURNING id INTO Q;
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.noschool@example.invalid', 'V197 Noschool', 'spectator', HIL) x;
+    PERFORM _assert(got = 'ok', format('§173 (noschool): her own request was not granted: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_held(U) = HIL::text || '|spectator@' || HIL::text, format('§173 (noschool): granted, she reads %s', _v197_held(U)));
+    -- A new person is enrolled as before.
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.brandnew@example.invalid', 'V197 Brand New', 'spectator', HIL) x;
+    PERFORM _assert(got = 'ok', format('§173 (noschool): a new person could not be enrolled: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+
+    -- (sessions) A session opened from a code Hilton's office issued ends
+    -- when the account gains a role at Westville; one from Westville's own
+    -- office's code, and one where the role is at the issuer's school, stand.
+    U := _v197_account('carried', HIL, false);
+    L := _v197_code_session(U, REG)::uuid;
+    PERFORM _as(U);
+    INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'spectator', WES) RETURNING id INTO Q;
+    PERFORM _as(WREG);
+    PERFORM _assert((SELECT d.ok FROM decide_role_request(Q, true, NULL, NULL, NULL) d), '§173 (sessions): Westville''s office could not grant her request');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_session(L) = 'role_elsewhere', format('§173 (sessions): the session from Hilton''s code reads %s after a role at Westville', _v197_session(L)));
+    U2 := _v197_account('stays', HIL, false);
+    L := _v197_code_session(U2, REG)::uuid;
+    PERFORM _as(REG);
+    PERFORM _assert((SELECT x.ok FROM enrol_person('v197.stays@example.invalid', 'V197 Stays', 'media', HIL) x), '§173 (sessions): the office could not add a role at its own school');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_session(L) = 'live', format('§173 (sessions): a role at the code''s own school ended the session: %s', _v197_session(L)));
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/197 (section 173) ─────────────────────────────────────────

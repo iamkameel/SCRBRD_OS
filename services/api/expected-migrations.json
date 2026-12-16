@@ -184,5 +184,5 @@
   "191_away_side_availability.sql",
   "192_team_sheet_captain_keeper.sql",
   "196_team_invite.sql",
-  "197_declare_and_ending_rules.sql"
+  "197_access_rules.sql"
 ]

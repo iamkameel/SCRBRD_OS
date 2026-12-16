@@ -825,7 +825,15 @@ export const GRANTABLE_ROLES = Object.freeze({
   // from outside a school and fix it, and that somebody is the platform
   // account, holding a tenant-less assignment nobody inside a school can
   // create.
-  platformadmin: Object.keys(ROLE_CAPABILITIES).filter((r) => r !== "superadmin"),
+  //
+  // AT A SCHOOL, ONLY ITS PRINCIPAL AND ITS OFFICE (Kameel, 16 Dec 2026).
+  // Recovering a school that locked itself out needs exactly those two;
+  // anything else the platform does inside a school is a support hour (db/22),
+  // time-boxed and on the record. platformadmin and competitionadmin belong to
+  // no school and stay the platform's to appoint there. db/197 narrows
+  // role_grantable and app_may_grant_at() to match; GRANTS_WITHDRAWN_SINCE_01
+  // keeps db/01 emitting what it shipped.
+  platformadmin: ["principal", "schooladmin", "platformadmin", "competitionadmin"],
 
   // The owner's key appoints anything, including another owner's key. It is
   // excluded from platformadmin's list above on purpose: a platform account

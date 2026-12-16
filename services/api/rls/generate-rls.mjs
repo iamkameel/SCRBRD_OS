@@ -476,6 +476,21 @@ export const WITHDRAWN_SINCE_01 = {
 };
 
 /**
+ * A granter's role_grantable rows as db/01 shipped them, narrowed since by
+ * its own db/NN: the same discipline as WITHDRAWN_SINCE_01, for the grant
+ * list. GRANTABLE_ROLES is the live model; db/01 keeps emitting what it
+ * shipped, and the named file deletes the rows withdrawn. Never retires.
+ *
+ * platformadmin (db/197, Kameel 16 Dec 2026): at a school the platform
+ * appoints its principal and its office alone. db/01 shipped every role but
+ * superadmin, in ROLE_CAPABILITIES order.
+ * @type {Readonly<Record<string, { file: string, shipped: () => string[] }>>}
+ */
+export const GRANTS_WITHDRAWN_SINCE_01 = Object.freeze({
+  platformadmin: { file: "197_access_rules.sql", shipped: () => Object.keys(ROLE_CAPABILITIES).filter((r) => r !== "superadmin") },
+});
+
+/**
  * Roles that did not exist when db/01 shipped. Left out of db/01's bundles,
  * its role_grantable rows and its header count; the db/NN named here creates
  * them, on a fresh install and on production alike. Never retires.
@@ -598,8 +613,10 @@ function capabilityRows() {
   }
   const catalogue = ALL_CAPABILITIES.filter(shippedIn01).map((c) => `  (${q(c)})`).join(",\n");
   const grantRows = [];
-  for (const [granter, granted] of Object.entries(GRANTABLE_ROLES))
+  for (const [granter, live] of Object.entries(GRANTABLE_ROLES)) {
+    const granted = GRANTS_WITHDRAWN_SINCE_01[granter]?.shipped() ?? live;
     for (const r of granted) if (roleIn01(granter) && roleIn01(r)) grantRows.push(`  (${q(granter)}, ${q(r)})`);
+  }
   return `${banner("The capability catalogue")}
 -- Every capability the model defines, as rows, so a column that stores a
 -- capability NAME can have a foreign key onto it — notification.required_capability

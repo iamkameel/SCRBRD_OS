@@ -12,6 +12,8 @@ export const DECIDE_WORDS = {
   no_such_request: "That request could not be found. It may have been withdrawn. The list has been read again.",
   already_decided: "Somebody has already answered this request. The list has been read again.",
   not_permitted: "You cannot answer this request.",
+  // db/197: nobody grants himself a role at a school.
+  own_request: "This is your own request. Somebody else at the school answers it.",
   team_required: "A coach belongs to a side. Choose which side, then grant it.",
   player_required: "Choose which player this is for, then grant it.",
   player_not_at_that_school: "That player is not at this school. Choose the player again.",
