@@ -2274,7 +2274,9 @@ try {
         // the list, which nothing had opened. So poke a few buttons on each
         // screen — a player, a fixture, a tab — and require the page to stand
         // after each. Skipped: anything that reads like a write or a takeover.
-        const SKIP = /save|submit|delete|retire|revoke|withdraw|publish|send|sign out|log out|remove|cancel|approve|reject|start|scor|declare|record|add |new |\+/i;
+        // "Practice match" is the pad's own start screen, a takeover like the "Open SCRBRD Scorer" it replaced (the list
+        // rework, 16 Dec 2026), which "scor" skipped: the pad is drawn in place of the app, with no os-main to stand.
+        const SKIP = /save|submit|delete|retire|revoke|withdraw|publish|send|sign out|log out|remove|cancel|approve|reject|start|scor|practice match|declare|record|add |new |\+/i;
         // First, middle and last of the candidates, not the first three: a
         // screen's first buttons are its tabs and filters, and the records
         // are further down. The first draft poked "players / coaches / staff"
