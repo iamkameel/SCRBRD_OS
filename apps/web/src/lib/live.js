@@ -45,7 +45,7 @@ const MATCH_STATUS = { scheduled: "upcoming", live: "live", complete: "complete"
  * display name — so the home team reads as the school's own team code until
  * there is a place to store a display name for it.
  */
-function asMatch(r) {
+export function asMatch(r) {
   return {
     id: r.id,
     homeTeam: r.team_code ?? "Home",

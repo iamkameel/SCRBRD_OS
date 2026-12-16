@@ -437,6 +437,18 @@ export function ageGroupOf(team) {
 }
 
 /**
+ * The competition a fixture is played under, by id, or null for a friendly. A live fixture carries it as
+ * `competitionId` (lib/live.js asMatch, whose `competition` is always null); the demonstration's as `competition`.
+ * Read by `competition` alone, every live league fixture was a friendly to the match page: no competition named,
+ * and its result said to wait on the home school's director of sport, not the organiser (PR #492).
+ * @param {any} match
+ * @returns {string | null}
+ */
+export function competitionOf(match) {
+  return match?.competitionId ?? match?.competition ?? null;
+}
+
+/**
  * The line under the board (§10 item 5): competition · age group · ground ·
  * start · weather. One line of body text; a part the fixture does not have
  * is left out, never shown as a dash. Where the match stands is the status

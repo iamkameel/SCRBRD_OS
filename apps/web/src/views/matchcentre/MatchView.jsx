@@ -5,7 +5,7 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { api, apiStatus, signedIn } from "../../lib/api.js";
 import { useRows, useWeather } from "../../lib/live.js";
-import { boardInnings, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
+import { boardInnings, competitionOf, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
 import { can, filterRecord } from "../../rbac/index.js";
@@ -483,10 +483,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const inningsSel = picked ?? Math.max(0, matchInningsOf(played).length - 1);
 
   const sides = sidesOf(match);
-  // A live fixture carries its competition as competitionId (lib/live.js, whose `competition` is null); the demo's
-  // as `competition`. Read by match.competition alone, a league fixture's page never named its competition, in the
-  // match line or the Match details tab's Competition row (PR #492, where that row replaced the inspector's block).
-  const comp = COMPETITIONS.find((c) => c.id === (match.competitionId ?? match.competition));
+  // By competitionOf, not match.competition, which a live fixture never has (lib/matchCentre.js).
+  const comp = COMPETITIONS.find((c) => c.id === competitionOf(match));
   const weather = WEATHER[match.id] ?? null;
   // The match's state is the status sentence's (CRI-1.2), under the scores,
   // so the line under it no longer says the innings as well.
@@ -788,7 +786,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         {/* After his confirm the match is finished, here at once and before the fixture's re-read: the official
             result's line says who it waits on (Kameel, 25 Nov), never "Provisional" beside "Confirmed". */}
         {!log.demo && <OfficialLine official={official} names={{ home: sides.home.full, away: sides.away.full }}
-          fixture={{ finished: match.status === "complete" || !!confirmedSaid, competition: !!match.competition }}/>}
+          fixture={{ finished: match.status === "complete" || !!confirmedSaid, competition: competitionOf(match) != null }}/>}
         {line && <p data-testid="mc-match-line" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{line}</p>}
         {!log.demo && <StaleLine stale={log.stale} refreshing={log.refreshing} failed={log.failed} okAt={log.okAt} onRefresh={log.refresh}/>}
         {corrections.words && (
