@@ -298,6 +298,9 @@ try {
   // ── Back on, with a new date ──
   group("The director of sport gives it a new date: it is back on, and the side is told again");
   await afterReads(dos.page, 500);
+  // The walk went back to the list to read the card; the panel is on the fixture's Match details tab again.
+  await openDetails(dos.page, M2);
+  await afterReads(dos.page, 500);
   if (!(await tid(dos.page, "fixture-reschedule").count())) await click(dos.page, /^Give it a new date$/, 4000);
   ok("the panel offers the new-date path for a postponed fixture", /Put this fixture back on/.test(await inner(dos.page, "fixture-reschedule")), await inner(dos.page, "fixture-reschedule"));
   ok("...and Put it back on waits for a date and a time", await tid(dos.page, "fixture-reschedule-save").isDisabled().catch(() => false));
@@ -309,6 +312,8 @@ try {
   const back = await m2Of();
   ok("it is scheduled again, on the new date", back?.status === "scheduled" && Date.parse(back.starts_at) === Date.parse(m2.starts_at) - (Date.parse(m2.starts_at) % 60e3) + 2 * 86400e3,
      JSON.stringify({ status: back?.status, at: back?.starts_at }));
+  await backToList(dos.page);
+  await tid(dos.page, `match-card-${M2}`).waitFor({ timeout: 6000 }).catch(() => {});
   ok("...and the card no longer says Postponed", (await tid(dos.page, `mc-card-status-${M2}`).getAttribute("data-state").catch(() => null)) !== "postponed");
   // Away and back: the Notices screen reads afresh when it opens.
   await pa.page.locator("nav button", { hasText: /^Matches$/ }).first().click({ timeout: 6000 }).catch(() => {});
@@ -323,6 +328,7 @@ try {
 
   // ── Called off, then put back on ──
   group("The director of sport calls the fixture off, then puts the match back on");
+  await openDetails(dos.page, M2);
   await afterReads(dos.page, 300);
   if (!(await tid(dos.page, "fixture-reschedule").count())) await click(dos.page, /^Reschedule or postpone$/, 4000);
   if (DEBUG) console.log("[debug] panel:", await inner(dos.page, "fixture-reschedule"));
