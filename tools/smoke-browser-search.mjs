@@ -164,8 +164,8 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   await scrub();
-  const [zoe] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
-                         values ($1, '1XI', $2, 81, 'batter', current_date - interval '16 years') returning id`, [HIL, ZOE]);
+  await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
+           values ($1, '1XI', $2, 81, 'batter', current_date - interval '16 years')`, [HIL, ZOE]);
   for (const [i, n] of MANY.entries()) {
     await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
              values ($1, '1XI', $2, $3, 'batter', current_date - interval '16 years')`, [HIL, n, 82 + i]);

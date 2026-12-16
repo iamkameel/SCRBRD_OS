@@ -11,7 +11,7 @@ import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
 import { teamId, thingPath } from "../lib/things.js";
 import { requestCompetition } from "../lib/competitionNav.js";
-import { capped, dateWords, rank, searchable, teamName, typePlural } from "../lib/search.js";
+import { capped, dateWords, rankFound, searchable, sideSearchName, typePlural } from "../lib/search.js";
 
 // ══════════════════════════════════════════════════════
 //  TOPBAR + GLOBAL SEARCH
@@ -105,7 +105,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
   for (const p of ALL_PLAYERS) {
     if (!p.team || !p.school) continue;
     const id = teamId(p.school, p.team);
-    if (!sides.has(id) && thingPath("teams", id)) sides.set(id, { id, name: teamName(p.schoolName, p.team), code: p.team });
+    if (!sides.has(id) && thingPath("teams", id)) sides.set(id, { id, name: sideSearchName(p.schoolName, p.team), code: p.team });
   }
   const UUIDISH = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
 
@@ -149,7 +149,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
       open: null,
     })),
   ];
-  const ranked = rank(q, items);
+  const ranked = rankFound(q, items);
   const { shown: results, more } = capped(ranked, whole);
   // The rows of the list: the results, then a "Show all" for each type held back. Those that open are the ones the
   // arrow keys move through; Enter opens the chosen one, the first unless another was chosen.

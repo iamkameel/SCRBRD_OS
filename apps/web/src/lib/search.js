@@ -41,7 +41,7 @@ const WHOLE = /** @type {Record<string, string>} */ ({ "ß": "ss", "æ": "ae", "
  * digit a space, the spaces single.
  * @param {unknown} s
  */
-export function fold(s) {
+export function foldForSearch(s) {
   return String(s ?? "")
     .normalize("NFD").replace(/\p{M}+/gu, "")
     .toLowerCase()
@@ -52,10 +52,10 @@ export function fold(s) {
 }
 
 /** The words of a string, folded. @param {unknown} s */
-export const words = (s) => { const f = fold(s); return f ? f.split(" ") : []; };
+export const searchWords = (s) => { const f = foldForSearch(s); return f ? f.split(" ") : []; };
 
 /** Is the query long enough to search? Two letters or digits, as before. @param {unknown} query */
-export const searchable = (query) => fold(query).replace(/ /g, "").length >= MIN_QUERY;
+export const searchable = (query) => foldForSearch(query).replace(/ /g, "").length >= MIN_QUERY;
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -77,7 +77,7 @@ export function dateWords(day) {
 }
 
 /** A side's name to search and show: its school's name and the side ("Hilton College 1st XI"). @param {string | null | undefined} schoolName @param {string} code */
-export const teamName = (schoolName, code) => [schoolName, sideLabel(code)].filter(Boolean).join(" ");
+export const sideSearchName = (schoolName, code) => [schoolName, sideLabel(code)].filter(Boolean).join(" ");
 
 /**
  * How well a query matches an item: 3 the whole name, in any order; 2 every
@@ -89,10 +89,10 @@ export const teamName = (schoolName, code) => [schoolName, sideLabel(code)].filt
  */
 export function tierOf(q, name, other = []) {
   if (!q.length) return 0;
-  const nameW = words(name);
+  const nameW = searchWords(name);
   if (!nameW.length && !other.length) return 0;
   if (nameW.length === q.length && [...nameW].sort().join(" ") === [...q].sort().join(" ")) return 3;
-  const all = nameW.concat(...other.map(words));
+  const all = nameW.concat(...other.map(searchWords));
   if (q.every((w) => all.some((x) => x.startsWith(w)))) return 2;
   const hay = all.join(" ");
   if (q.every((w) => hay.includes(w))) return 1;
@@ -104,9 +104,9 @@ export function tierOf(q, name, other = []) {
  * @param {string} query  @param {I[]} items
  * @returns {(I & { tier: number })[]}  the matches, best first
  */
-export function rank(query, items) {
+export function rankFound(query, items) {
   if (!searchable(query)) return [];
-  const q = words(query);
+  const q = searchWords(query);
   const order = (/** @type {string} */ t) => { const i = TYPE_ORDER.indexOf(t); return i < 0 ? TYPE_ORDER.length : i; };
   return items
     .map((it, i) => ({ it, i, tier: tierOf(q, it.name, it.other ?? []) }))

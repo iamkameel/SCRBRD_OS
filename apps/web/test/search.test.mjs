@@ -1,24 +1,24 @@
 // Search that finds the right thing (Kameel, 17 Dec 2026): lib/search.js — folding, word order, accents, the
 // three tiers, ties by type, the caps and "Show all".
-import { CAPS, capped, dateWords, fold, rank, searchable, teamName, tierOf, typePlural, words } from "../src/lib/search.js";
+import { CAPS, capped, dateWords, foldForSearch, rankFound, searchable, sideSearchName, tierOf, typePlural, searchWords } from "../src/lib/search.js";
 
 let bad = 0, good = 0;
 const ok = (name, cond, extra) => { if (!cond) { bad++; console.error(`FAIL ${name}`, extra ?? ""); } else { good++; console.log(`ok   ${name}`); } };
 const names = (/** @type {any[]} */ rs) => rs.map((r) => r.name);
 
 // ── Folding ──
-ok("case does not matter", fold("JOHN Smith") === "john smith");
-ok("accents do not matter (NFD, marks stripped)", fold("Zoë") === "zoe" && fold("Andrés Müller") === "andres muller" && fold("Ç") === "c");
-ok("a precomposed and a decomposed accent fold the same", fold("Zoë") === fold("Zoë"));
-ok("letters NFD leaves whole are spelled out", fold("Søren Łukasz Strauß") === "soren lukasz strauss");
-ok("an apostrophe joins: O'Brien is obrien", fold("O'Brien") === "obrien" && fold("O’Brien") === "obrien");
-ok("other punctuation is a space, spaces single", fold("  Smith-Jones,  K. ") === "smith jones k");
-ok("Westville Boys' High folds whole", fold("Westville Boys' High") === "westville boys high");
-ok("nothing folds to nothing", fold(null) === "" && fold(undefined) === "" && words("  ") .length === 0);
+ok("case does not matter", foldForSearch("JOHN Smith") === "john smith");
+ok("accents do not matter (NFD, marks stripped)", foldForSearch("Zoë") === "zoe" && foldForSearch("Andrés Müller") === "andres muller" && foldForSearch("Ç") === "c");
+ok("a precomposed and a decomposed accent fold the same", foldForSearch("Zoë") === foldForSearch("Zoë"));
+ok("letters NFD leaves whole are spelled out", foldForSearch("Søren Łukasz Strauß") === "soren lukasz strauss");
+ok("an apostrophe joins: O'Brien is obrien", foldForSearch("O'Brien") === "obrien" && foldForSearch("O’Brien") === "obrien");
+ok("other punctuation is a space, spaces single", foldForSearch("  Smith-Jones,  K. ") === "smith jones k");
+ok("Westville Boys' High folds whole", foldForSearch("Westville Boys' High") === "westville boys high");
+ok("nothing folds to nothing", foldForSearch(null) === "" && foldForSearch(undefined) === "" && searchWords("  ") .length === 0);
 ok("two letters is the least searched", !searchable("j") && !searchable(" j ") && searchable("jo") && !searchable("é") && searchable("zö"));
 
 // ── Tiers ──
-const q = (/** @type {string} */ s) => words(s);
+const q = (/** @type {string} */ s) => searchWords(s);
 ok("the whole name, in order, is tier 3", tierOf(q("john smith"), "John Smith") === 3);
 ok("word order does not matter: smith john is the whole name", tierOf(q("smith john"), "John Smith") === 3);
 ok("accents and case do not matter for the whole name", tierOf(q("zoe marais"), "Zoë Marais") === 3);
@@ -41,12 +41,12 @@ const items = [
   { type: "player", name: "John Smith" },
   { type: "school", name: "Smithson College" },
 ];
-const r = rank("smith john", items);
+const r = rankFound("smith john", items);
 ok("rank: only items with every word", names(r).join("|") === "John Smith|John Smith", names(r));
 ok("rank: a tie in tier goes by type order (player before staff)", r[0].type === "player" && r[1].type === "staff");
-const r2 = rank("smith", items);
+const r2 = rankFound("smith", items);
 ok("rank: a one-word name equal to the query is tier 3, first whatever its type",
-  rank("smithson", [...items, { type: "school", name: "Smithson" }])[0].name === "Smithson");
+  rankFound("smithson", [...items, { type: "school", name: "Smithson" }])[0].name === "Smithson");
 ok("rank: word starts (tier 2) come before contains (tier 1)",
   r2.findIndex((x) => x.name === "Kyle Goldsmith") > r2.findIndex((x) => x.name === "Smithson College")
   && r2.find((x) => x.name === "Kyle Goldsmith")?.tier === 1, r2.map((x) => `${x.name}:${x.tier}`));
@@ -54,18 +54,18 @@ ok("rank: within a tier, type order, then the read's own order",
   names(r2.filter((x) => x.tier === 2)).join("|") === "Smith Ndlovu|John Smith|John Smith|Hilton 1st XI v Smithfield 1st XI|Smithson College",
   r2.map((x) => `${x.type}:${x.name}:${x.tier}`));
 ok("rank: a whole-name match beats a word start of an earlier type",
-  rank("smithson college", items)[0].name === "Smithson College" && rank("smithson college", items).length === 1);
-ok("rank: one letter searches nothing", rank("s", items).length === 0);
-ok("rank: accents in the data", names(rank("zoe", [{ type: "player", name: "Zoë Marais" }, { type: "player", name: "Zola Budd" }])).join("|") === "Zoë Marais");
-ok("rank: accents in the query", names(rank("Zoë", [{ type: "player", name: "Zoe Marais" }])).join("|") === "Zoe Marais");
-ok("rank: no item is changed, each carries its tier", (() => { const x = rank("john", items); return x.every((i) => typeof i.tier === "number") && items.every((i) => !("tier" in i)); })());
+  rankFound("smithson college", items)[0].name === "Smithson College" && rankFound("smithson college", items).length === 1);
+ok("rank: one letter searches nothing", rankFound("s", items).length === 0);
+ok("rank: accents in the data", names(rankFound("zoe", [{ type: "player", name: "Zoë Marais" }, { type: "player", name: "Zola Budd" }])).join("|") === "Zoë Marais");
+ok("rank: accents in the query", names(rankFound("Zoë", [{ type: "player", name: "Zoe Marais" }])).join("|") === "Zoe Marais");
+ok("rank: no item is changed, each carries its tier", (() => { const x = rankFound("john", items); return x.every((i) => typeof i.tier === "number") && items.every((i) => !("tier" in i)); })());
 
 // ── Dates and sides ──
 ok("a fixture's day in words", dateWords("2026-12-05") === "saturday sat 5 december dec 2026 2026-12-05", dateWords("2026-12-05"));
 ok("a day that is not one gives no words", dateWords(null) === "" && dateWords("soon") === "" && dateWords("2026-13-01") === "");
 ok("a match is found by its day's words", tierOf(q("sat 5 dec"), "Hilton v Westville", [dateWords("2026-12-05")]) === 2
   && tierOf(q("december"), "Hilton v Westville", [dateWords("2026-12-05")]) === 2);
-ok("a side's name", teamName("Hilton College", "1XI") === "Hilton College 1st XI" && teamName(null, "U15A") === "U15A");
+ok("a side's name", sideSearchName("Hilton College", "1XI") === "Hilton College 1st XI" && sideSearchName(null, "U15A") === "U15A");
 
 // ── Caps and Show all ──
 const many = Array.from({ length: 9 }, (_, i) => ({ type: "player", name: `Boy ${i}` }))
@@ -81,7 +81,7 @@ const c2 = capped(many, ["player"]);
 ok("Show all players: every player, the others still capped",
   c2.shown.filter((x) => x.type === "player").length === 9 && c2.shown.filter((x) => x.type === "match").length === 3
   && JSON.stringify(c2.more) === JSON.stringify([{ type: "match", total: 5 }]));
-ok("caps keep the ranked order", capped(rank("boy", many)).shown.map((x) => x.name).join("|") === "Boy 0|Boy 1|Boy 2|Boy 3");
+ok("caps keep the ranked order", capped(rankFound("boy", many)).shown.map((x) => x.name).join("|") === "Boy 0|Boy 1|Boy 2|Boy 3");
 ok("plural words", typePlural("player") === "players" && typePlural("match") === "matches" && typePlural("staff") === "staff");
 
 console.log(`\n${good} passed, ${bad} failed`);
