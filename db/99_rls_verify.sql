@@ -20166,11 +20166,16 @@ BEGIN
     -- account holding a pupil's role that names no boy. An adult's account and
     -- a roster boy's own account are granted (the controls); `player` names
     -- its boy, so the claim's own grant still goes through ((gate) above).
+    -- Since db/197 an account with no school is enrolled only on an ask of
+    -- its own there (his pupil claim is one for a pupil's role alone), so
+    -- each enrolment below answers a request the account holds.
     K := _v168_account('v176door');
     PERFORM _as(K); PERFORM pupil_claim_send(HIL, 'Verify Door', 'Grade 10');
     PERFORM _as(REG);
+    PERFORM _v176_ask(K, 'scorer', NULL);
     SELECT x.ok, x.reason INTO ok_, why FROM enrol_person(_v176_email(K), 'Verify Door', 'scorer', HIL, NULL, NULL, 'v176') x;
     PERFORM _assert(NOT ok_ AND why = 'pupil_needs_his_roster_row', format('§151 (door): a claimant enrolled as scorer: %s %s', ok_, why));
+    PERFORM _v176_ask(K, 'coach', 'U16A');
     SELECT x.ok, x.reason INTO ok_, why FROM enrol_person(_v176_email(K), 'Verify Door', 'coach', HIL, 'U16A', NULL, 'v176') x;
     PERFORM _assert(NOT ok_ AND why = 'pupil_needs_his_roster_row', format('§151 (door): a claimant enrolled as coach: %s %s', ok_, why));
     PERFORM _assert(_v176_holds(K, 'scorer') = '0/0' AND _v176_holds(K, 'coach') = '0/0',
@@ -20186,6 +20191,7 @@ BEGIN
     K2 := _v168_account('v176doordeclined');
     PERFORM _as(K2); PERFORM pupil_claim_send(HIL, 'Verify Door Declined', 'Grade 10');
     PERFORM _as(REG); PERFORM pupil_claim_decline(_v168_claim_id(K2));
+    PERFORM _v176_ask(K2, 'assistantcoach', 'U16A');
     SELECT x.ok, x.reason INTO ok_, why FROM enrol_person(_v176_email(K2), 'Verify Door Declined', 'assistantcoach', HIL, 'U16A', NULL, 'v176') x;
     PERFORM _assert(ok_ AND _v176_holds(K2, 'assistantcoach') = '1/1',
                     format('§151 (door): a declined claimant was refused a side''s role (%s, %s)', why, _v176_holds(K2, 'assistantcoach')));
@@ -27249,6 +27255,13 @@ BEGIN
     SELECT 'google.com', 'v197-claim-' || u.id, u.email, u.id FROM app_user u WHERE u.id = p_user;
   END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A pupil claim of his at a school, in the state given (owner): db/168's
+-- row, made or moved (one per account); a declined one dated.
+CREATE OR REPLACE FUNCTION _v197_pupil_claim(p_user uuid, p_school uuid, p_state text) RETURNS void AS $$
+  INSERT INTO pupil_claim (user_id, school_id, typed_name, typed_year, said_under_18_on, state, decided_at)
+  VALUES (p_user, p_school, 'V197 Claimant', 'Grade 10', sa_today(), p_state, CASE WHEN p_state = 'declined' THEN now() END)
+  ON CONFLICT (user_id) DO UPDATE SET school_id = excluded.school_id, state = excluded.state, decided_at = excluded.decided_at
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/197 (section 173) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
@@ -63025,11 +63038,13 @@ $m130$;
   --   (code)      no code for an account that signs in with Google, nor once
   --               that sign-in is removed; the owner's key may; a code that
   --               completes her own waiting claim goes, and not once it is
-  --               answered; an account the office made, one
+  --               answered; a boy's pupil claim, only while with the office
+  --               here; an account the office made, one
   --   (platform)  at a school the platform appoints a principal or an office
   --               alone, and the school's principal is told; not his own
   --   (noschool)  an account with no school is not enrolled by a school it did
-  --               not ask; on her own request there, it is; a new person is
+  --               not ask; on her own request there, it is; his pupil claim
+  --               there asks for a pupil's role alone; a new person is
   --   (sessions)  a session from another school's office's code ends when the
   --               account gains a role here; one where the code's school is
   --               the role's stands
@@ -63193,7 +63208,7 @@ $m130$;
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
     PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(p.prosrc), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
-                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=2a790173b558571bfdd028aef983b6d4,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=5a1f0d1944fc3fd0723377d6c3a0e0ce,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=59657ce304e3b41c2504a0bbbfa4bed0',
+                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=d4cf7ac0735cd3c4e77c9943f07bd8a0,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=5a1f0d1944fc3fd0723377d6c3a0e0ce,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=59657ce304e3b41c2504a0bbbfa4bed0',
       '§173 (body): the nine doors db/197 edits are not its bodies');
 
     -- (self) Kameel, 16 Dec 2026: nobody grants himself a role at a school.
@@ -63270,7 +63285,7 @@ $m130$;
     PERFORM _as(REG);
     SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.googler@example.invalid', md5('v197a'), 600) x;
     PERFORM _assert(got = 'has_own_sign_in', format('§173 (code): a code was issued to an account that signs in with Google: %s', got));
-    -- Two steps do not get round it: the office removes her Google sign-in,
+    -- A removed sign-in still counts: the office removes her Google sign-in,
     -- then asks again. Still refused; the owner's key may.
     PERFORM _v197_unlink(U);
     SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.googler@example.invalid', md5('v197b'), 600) x;
@@ -63289,6 +63304,19 @@ $m130$;
     PERFORM _v197_claim(U2, true);
     SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.claimer@example.invalid', md5('v197f'), 600) x;
     PERFORM _assert(got = 'has_own_sign_in', format('§173 (code): with her claim answered, the office issued a code: %s', got));
+    -- So for a boy's pupil claim: with the office here, a code goes; declined,
+    -- or made at another school, none.
+    U2 := _v197_account('pupilcode', HIL, true);
+    PERFORM _v197_pupil_claim(U2, HIL, 'with_office');
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.pupilcode@example.invalid', md5('v197g'), 600) x;
+    PERFORM _assert(got = 'ok', format('§173 (code): a code to complete his own pupil claim here was refused: %s', got));
+    PERFORM _v197_pupil_claim(U2, HIL, 'declined');
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.pupilcode@example.invalid', md5('v197h'), 600) x;
+    PERFORM _assert(got = 'has_own_sign_in', format('§173 (code): with his pupil claim declined, the office issued a code: %s', got));
+    PERFORM _v197_pupil_claim(U2, WES, 'with_office');
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.pupilcode@example.invalid', md5('v197i'), 600) x;
+    PERFORM _assert(got = 'has_own_sign_in', format('§173 (code): with his pupil claim at Westville, Hilton''s office issued a code: %s', got));
     U2 := _v197_account('codeonly', HIL, false);
     SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.codeonly@example.invalid', md5('v197c'), 600) x;
     PERFORM _assert(got = 'ok', format('§173 (code): an office-made account was refused a code: %s', got));
@@ -63369,6 +63397,18 @@ $m130$;
     SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.brandnew@example.invalid', 'V197 Brand New', 'spectator', HIL) x;
     PERFORM _assert(got = 'ok', format('§173 (noschool): a new person could not be enrolled: %s', got));
     PERFORM set_config('app.user_id', '', true);
+    -- A pupil claim of his own at the school is his ask for a pupil's role
+    -- (player, selfaccess) alone: enrolled as a spectator, or as a side's
+    -- coach, he is refused, and nothing is written.
+    U := _v197_account('pclaim', NULL, true);
+    PERFORM _v197_pupil_claim(U, HIL, 'with_office');
+    PERFORM _as(REG);
+    FOREACH k IN ARRAY ARRAY['spectator', 'coach'] LOOP
+      SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.pclaim@example.invalid', 'V197 Pclaim', k, HIL, CASE WHEN k = 'coach' THEN '1XI' END) x;
+      PERFORM _assert(got = 'asks_from_own_account', format('§173 (noschool): the office enrolled a pupil claimant as %s: %s', k, got));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v197_held(U) = '-|', format('§173 (noschool): a refused enrolment left the claimant %s', _v197_held(U)));
 
     -- (sessions) A session opened from a code Hilton's office issued ends
     -- when the account gains a role at Westville; one from Westville's own
@@ -63391,7 +63431,6 @@ $m130$;
     -- school later gives him a role.
     U := _v197_account('platsetup', HIL, false);
     L := _v197_code_session(U, PLAT)::uuid;
-    PERFORM _as(WREG);
     PERFORM _as(U);
     INSERT INTO role_request (person_id, role, school_id) VALUES (U, 'spectator', WES) RETURNING id INTO Q;
     PERFORM _as(WREG);

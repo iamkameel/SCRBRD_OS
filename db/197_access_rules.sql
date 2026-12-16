@@ -91,7 +91,7 @@
 --       through a grant door, or by a staff-register row the platform uploaded
 --       being claimed, tells each live principal of that school.
 --
--- ── 7 · An account with no school is not taken by a school it did not ask ──
+-- ── 7 · An account with no school takes a role only where it asked ──
 --   ~ enrol_person()  an existing account that belongs to no school (one that
 --       signed up by itself) is given a role, and a school, only on a request
 --       of its own waiting at that school for that role; otherwise
@@ -244,7 +244,7 @@ $e$  IF r.state <> 'pending' THEN RETURN QUERY SELECT false, 'already_decided', 
   END IF;
 $e$),
 -- §4 and §7: enrolling
-(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', '2a790173b558571bfdd028aef983b6d4',
+(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', 'd4cf7ac0735cd3c4e77c9943f07bd8a0',
 $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid, NULL::uuid; RETURN;
   END IF;
 $e$,
@@ -256,8 +256,9 @@ $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid,
   END IF;
   -- db/197: an account that signed up by itself (a sign-in of its own) and
   -- belongs to no school is given a role, and a school, only where it asked
-  -- this school itself: a request for this role waiting here, or a pupil
-  -- claim of its own made here (db/168, whatever the office answered).
+  -- this school itself: a request for this role waiting here, or, for a
+  -- pupil's role (player, selfaccess), a pupil claim of its own made here
+  -- (db/168, whatever the office answered).
   -- Otherwise the person asks from their own account, and the request waits
   -- in Requests. An account the office made has no sign-in of its own and is
   -- enrolled as before.
@@ -266,7 +267,8 @@ $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid,
      AND NOT EXISTS (SELECT 1 FROM role_request q
                       WHERE q.person_id = v_user AND q.role = p_role AND q.school_id = p_school
                         AND q.state = 'pending' AND (q.asked_by IS NULL OR q.asked_by = v_user))
-     AND NOT EXISTS (SELECT 1 FROM pupil_claim pc WHERE pc.user_id = v_user AND pc.school_id = p_school) THEN
+     AND NOT (p_role IN ('player', 'selfaccess')
+              AND EXISTS (SELECT 1 FROM pupil_claim pc WHERE pc.user_id = v_user AND pc.school_id = p_school)) THEN
     RETURN QUERY SELECT false, 'asks_from_own_account', NULL::uuid, NULL::uuid; RETURN;
   END IF;
 $e$),
