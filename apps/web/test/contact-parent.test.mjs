@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { roleGrants } from "@scrbrd/policy/roles";
-import { AFTER_WORDS, CONTACT_CAPABILITY, contactDoorWords, contactMessage, contactTargets, fixtureWords, internationalDigits, mayContactParents,
+import { AFTER_WORDS, CONTACT_CAPABILITY, contactDoorWords, contactMessage, contactTargets, contactFixtureWords, internationalDigits, mayContactParents,
   relationWords, schoolShort, sheetLead, smsHref, telHref, whatsappHref } from "../src/lib/contactParent.js";
 import { needsYouRows } from "../src/views/needsyou.jsx";
 import { CONTACT_CHANNELS, CONTACT_WHY, contactParentOpen, contactParentTap, sideStaff } from "../../../services/api/write/contacts-api.mjs";
@@ -177,7 +177,7 @@ group("B. The server: the read's own gate, on his side and not as his family, an
 group("C. The sheet's words and links");
 {
   const fx = { opponent: "Kearsney College", startsAt: "2026-12-19T06:00:00Z", team: "U15A", school: "Hilton College" };
-  ok("the fixture: 'v Kearsney College, Sat 19 Dec'", fixtureWords(fx) === "v Kearsney College, Sat 19 Dec", fixtureWords(fx));
+  ok("the fixture: 'v Kearsney College, Sat 19 Dec'", contactFixtureWords(fx) === "v Kearsney College, Sat 19 Dec", contactFixtureWords(fx));
   ok("the lead: '{Name} hasn't answered for {fixture}. Contact a parent:'",
      sheetLead("Thabo Bekker", fx) === "Thabo Bekker hasn't answered for v Kearsney College, Sat 19 Dec. Contact a parent:", sheetLead("Thabo Bekker", fx));
   const msg = contactMessage({ sender: "Sipho", team: "U15A", school: "Hilton College", boyFirst: "Thabo", fixture: fx });

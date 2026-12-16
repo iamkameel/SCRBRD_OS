@@ -1720,6 +1720,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The boys a corrected date took off a sheet (db/190): never to a
   // platform-wide key or a support session (Kameel, 9 Dec 2026).
   dobCapture.takenOff,
+  // "Contact the parent" (PARENT_UNANSWERED §(c)): writes its own row on every
+  // opening, through log_restricted_read(), which stamps a platform-wide or
+  // support reader itself (db/20, db/22), as lifts.contacts does.
+  contactParent.open,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,

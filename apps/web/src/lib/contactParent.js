@@ -79,7 +79,7 @@ export const relationWords = (r) => (r && Object.hasOwn(RELATION_WORDS, r) ? REL
  */
 export function internationalDigits(phone) {
   const raw = String(phone ?? "").trim();
-  const digits = raw.replace(/\D/g, "");
+  const digits = raw.replace(/[^0-9]/g, "");
   if (!digits) return null;
   if (raw.startsWith("+")) return digits;
   if (digits.startsWith("00")) return digits.slice(2);
@@ -110,14 +110,14 @@ export function schoolShort(name) {
  * The fixture as the sheet and the message say it: "v Kearsney College, Sat 19 Dec".
  * @param {{opponent?: string | null, startsAt?: string | number | null}} f
  */
-export function fixtureWords(f) {
+export function contactFixtureWords(f) {
   const ms = f?.startsAt == null ? NaN : new Date(f.startsAt).getTime();
   const v = f?.opponent ? `v ${f.opponent}` : "the next fixture";
   return Number.isFinite(ms) ? `${v}, ${dayWords(ms)}` : v;
 }
 
-/** The sheet's first line: "Thabo Bekker hasn't answered for v Kearsney College, Sat 19 Dec. Contact a parent:" @param {string} name @param {Parameters<typeof fixtureWords>[0]} f */
-export const sheetLead = (name, f) => `${name} hasn't answered for ${fixtureWords(f)}. Contact a parent:`;
+/** The sheet's first line: "Thabo Bekker hasn't answered for v Kearsney College, Sat 19 Dec. Contact a parent:" @param {string} name @param {Parameters<typeof contactFixtureWords>[0]} f */
+export const sheetLead = (name, f) => `${name} hasn't answered for ${contactFixtureWords(f)}. Contact a parent:`;
 
 /** Said once under the numbers: what happens to what the parent says. */
 export const AFTER_WORDS = "Ask them to answer in SCRBRD so the team sheet is right. What they tell you is not recorded as their answer.";
@@ -127,13 +127,13 @@ export const AFTER_WORDS = "Ask them to answer in SCRBRD so the team sheet is ri
  * parent (Kameel, 16 Dec): "Hi, it's Sipho (U15A, Hilton). Is Thabo available for v Kearsney College, Sat 19 Dec?
  * Please answer in SCRBRD so the team sheet is right." The boy's FIRST name only: never a surname, never health,
  * never anything else. A piece the server did not give is left out, never guessed.
- * @param {{sender?: string | null, team?: string | null, school?: string | null, boyFirst?: string | null, fixture: Parameters<typeof fixtureWords>[0]}} o
+ * @param {{sender?: string | null, team?: string | null, school?: string | null, boyFirst?: string | null, fixture: Parameters<typeof contactFixtureWords>[0]}} o
  */
 export function contactMessage({ sender, team, school, boyFirst, fixture }) {
   const where = [team, schoolShort(school)].filter(Boolean).join(", ");
   const hi = sender ? `Hi, it's ${sender}${where ? ` (${where})` : ""}.` : `Hi${where ? `, from ${where}` : ""}.`;
   const first = String(boyFirst ?? "").trim().split(/\s+/)[0] || "your son";
-  return `${hi} Is ${first} available for ${fixtureWords(fixture)}? Please answer in SCRBRD so the team sheet is right.`;
+  return `${hi} Is ${first} available for ${contactFixtureWords(fixture)}? Please answer in SCRBRD so the team sheet is right.`;
 }
 
 /** The server's refusals, as sentences. @type {Readonly<Record<string, string>>} */
