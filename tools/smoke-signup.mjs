@@ -307,10 +307,11 @@ try {
      (await api("/api/session", { token: parentIn.body?.token })).status === 401);
   ok("...but the office's own is not", (await api("/api/session", { token: office })).status === 200);
   {
+    // Since db/197 (Kameel, 16 Dec 2026) the office issues no code to an
+    // account that has had a sign-in of its own, removed or not: she comes
+    // back through a new Google sign-in the office confirms.
     const c = await api("/api/auth/invite", { method: "POST", token: office, body: { email: "parent@example.invalid" } });
-    const back = await api("/api/auth/redeem", { method: "POST", body: { email: "parent@example.invalid", code: c.body?.code, deviceId: "device-signup" } });
-    ok("a fresh sign-in by the office's code works", back.status === 200
-       && (await api("/api/session", { token: back.body?.token })).body?.user?.email === "parent@example.invalid", back);
+    ok("...and the office issues her no code afterwards", c.status !== 200 && c.body?.error === "has_own_sign_in" && !c.body?.code, c);
   }
 
   group("7. The limits");
