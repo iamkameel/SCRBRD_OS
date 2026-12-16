@@ -118,3 +118,26 @@ export async function moreMenuKeys(page) {
   check("...Shift+Tab leaves it and closes it, focus on the tablist's tab stop", inside && !at.menu && at.at === "before" && at.role === "tab", JSON.stringify({ inside, ...at }));
   return out;
 }
+
+/**
+ * A fixture's Match details tab, from the Matches list (the list rework, 16 Dec
+ * 2026): a tap on the fixture's card opens the match, and the tab is then
+ * picked, at either width. What a tap on a card opened beside the list before
+ * (the inspector, `match-details`, and the fixture's tools) is on that tab.
+ * @param {import("playwright-core").Page} page  @param {string} id  @param {{timeout?: number}} [opts]
+ */
+export async function openDetails(page, id, { timeout = 6000 } = {}) {
+  await page.locator(`[data-testid="mc-open-${id}"]`).first().click({ timeout, position: { x: 14, y: 14 } }).catch(() => {});
+  await page.locator(`[data-testid="match-view"][data-match="${id}"]`).first().waitFor({ timeout: 10000 }).catch(() => {});
+  await pickTab(page, "details", { timeout }).catch(() => {});
+  await page.locator(`[data-testid="match-details"][data-match="${id}"]`).first().waitFor({ timeout }).catch(() => {});
+}
+
+/**
+ * Back from a fixture opened from the list to the list itself.
+ * @param {import("playwright-core").Page} page  @param {{timeout?: number}} [opts]
+ */
+export async function backToList(page, { timeout = 6000 } = {}) {
+  await page.locator('[data-testid="mc-back"]').first().click({ timeout }).catch(() => {});
+  await page.locator('[data-testid="match-view"]').first().waitFor({ state: "detached", timeout }).catch(() => {});
+}

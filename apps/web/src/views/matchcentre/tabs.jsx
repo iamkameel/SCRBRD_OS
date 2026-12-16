@@ -16,6 +16,7 @@ import { fullAnalysis } from "../../lib/matchAnalysis.js";
 import { InningsToggle } from "./scorecard.jsx";
 import { scrollerOf } from "../../lib/toBall.js";
 import { Panel, Quiet } from "./bits.jsx";
+import { officialLines } from "../../lib/scorerDesk.js";
 
 /**
  * The Match Centre's other five tabs (the Scorecard is scorecard.jsx).
@@ -209,9 +210,8 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
 
 // ── Match details ───────────────────────────────────────
 
-const DUTY_LABEL = { umpire: "Umpire", third_umpire: "Third umpire", scorer: "Scorer", referee: "Referee" };
 
-export function DetailsTab({ match, result, weather, competition }) {
+export function DetailsTab({ match, result, weather, competition, details = null }) {
   // Who stood in the middle: its own read, allowed to fail on its own.
   const [officials, setOfficials] = useState([]);
   useEffect(() => {
@@ -236,12 +236,14 @@ export function DetailsTab({ match, result, weather, competition }) {
     ["Ground", match.venue ?? null],
     ["Toss", toss],
     ["Result", result ?? null],
-    ...officials.map((o) => [DUTY_LABEL[o.duty] ?? o.duty, o.person_name]),
+    // The umpires, the third umpire and the referee, a paused duty said so; never the scorer, who may be a pupil
+    // (lib/scorerDesk.js officialLines, the scorer's desk's own rule).
+    ...officialLines(officials.map((o) => ({ matchId: o.match_id ?? null, duty: o.duty, name: o.person_name, suspended: o.suspended === true })), match.id),
   ].filter(([, v]) => v != null && v !== "");
   return (
     <section data-testid="mc-details" aria-label="Match details" style={{ display: "grid", gap: T.space.lg }}>
       <Panel>
-        <dl style={{ margin: 0 }}>
+        <dl data-testid="mc-details-facts" style={{ margin: 0 }}>
           {rows.map(([k, v], i) => (
             // The label and its value side by side, and one over the other where they do not fit (200% zoom on a phone) (I32).
             <div key={`${k}${i}`} style={{ display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.md}`,
@@ -253,6 +255,8 @@ export function DetailsTab({ match, result, weather, competition }) {
         </dl>
       </Panel>
       {weather && <WeatherChip w={weather} status={match.status}/>}
+      {/* The Match Centre's inspector for this fixture and its tools, by reach (views/matchcentre/inspector). */}
+      {details}
     </section>
   );
 }

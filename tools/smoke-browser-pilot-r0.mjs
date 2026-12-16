@@ -166,7 +166,7 @@ async function openScorer(p) {
   await p.page.waitForTimeout(300);
   await p.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
   await p.page.waitForTimeout(1200);
-  await p.page.locator("button", { hasText: /Open SCRBRD Scorer/ }).first().click({ timeout: 6000 });
+  await p.page.locator("button", { hasText: /Practice match/ }).first().click({ timeout: 6000 });
   await p.page.waitForTimeout(1800);
   await p.page.setViewportSize({ width: 390, height: 844 });
   await afterReads(p.page, 600);

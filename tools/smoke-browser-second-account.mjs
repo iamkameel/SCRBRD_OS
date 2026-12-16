@@ -44,6 +44,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4341);
 const API_PORT = port(8811);
@@ -217,7 +218,9 @@ try {
   ok("the principal signs in", await signIn(pr.page, /principal@example\.invalid|Principal/));
   await pr.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
   await pr.page.waitForTimeout(1200);
-  await pr.page.locator(`[data-testid="match-card-${MATCH}"]`).first().click({ timeout: 6000 });
+  await pr.page.locator(`[data-testid="match-card-${MATCH}"]`).first().waitFor({ timeout: 6000 });
+  // The list rework (16 Dec 2026): a tap opens the match; the review is on its Match details tab.
+  await openDetails(pr.page, MATCH);
   await afterReads(pr.page, 1500);
   ok("the review appears", await panel(pr.page).count() === 1);
   const seen = await panel(pr.page).innerText();

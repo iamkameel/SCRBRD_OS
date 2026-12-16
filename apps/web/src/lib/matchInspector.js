@@ -31,6 +31,11 @@
  *   provisional  the list's own fold of the log       fixture.read, decided on the pad, not yet confirmed
  *   officials    officials ?matchId                   a scorer's bundle (slice 27)
  *
+ * Since the list rework (16 Dec 2026) the inspector is the match page's Match
+ * details tab (views/matchcentre/inspector/Inspector.jsx), whose own rows say
+ * the competition, the ground and the weather from the same reads: those three
+ * keep their reach here, and the tab draws them, not a block.
+ *
  * "Over this fixture's side" is the cockpit's gate (lib/cockpit.js
  * cockpitGate): one of the reader's assignments covers an end of THIS fixture
  * and grants the panel's capability (ADR 0001: one assignment, never a union).

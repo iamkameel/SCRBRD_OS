@@ -4,7 +4,7 @@ import { api, FINALISE_TIMEOUT_MS } from "../../lib/api.js";
 import { humanDateTime } from "../../lib/format.js";
 import { clockWords } from "../../lib/corrections.js";
 import { holdsCapability } from "../../rbac/index.js";
-import { deliveryOptions, nextFixtureOf } from "../../lib/matchCentre.js";
+import { competitionOf, deliveryOptions, nextFixtureOf } from "../../lib/matchCentre.js";
 import { Icon } from "../../ui/icons.jsx";
 import { CardHead, Panel, Quiet, SideName } from "./bits.jsx";
 
@@ -168,7 +168,7 @@ export function ConfirmScorecardPrompt({ match, role, commentary, innings, onFil
         </div>
         {!(official?.may?.confirm && onConfirm) && (
           <p data-testid="mc-confirm-device" style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>
-            “Looks right” is checked on this phone only · it does not make the result official; {match.competition ? "the organiser" : "the home school’s director of sport or principal"} does that.
+            “Looks right” is checked on this phone only · it does not make the result official; {competitionOf(match) != null ? "the organiser" : "the home school’s director of sport or principal"} does that.
           </p>
         )}
         {!canRequest && (

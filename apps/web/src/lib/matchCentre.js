@@ -437,6 +437,18 @@ export function ageGroupOf(team) {
 }
 
 /**
+ * The competition a fixture is played under, by id, or null for a friendly. A live fixture carries it as
+ * `competitionId` (lib/live.js asMatch, whose `competition` is always null); the demonstration's as `competition`.
+ * Read by `competition` alone, every live league fixture was a friendly to the match page: no competition named,
+ * and its result said to wait on the home school's director of sport, not the organiser (PR #492).
+ * @param {any} match
+ * @returns {string | null}
+ */
+export function competitionOf(match) {
+  return match?.competitionId ?? match?.competition ?? null;
+}
+
+/**
  * The line under the board (§10 item 5): competition · age group · ground ·
  * start · weather. One line of body text; a part the fixture does not have
  * is left out, never shown as a dash. Where the match stands is the status
@@ -919,6 +931,46 @@ export function upcomingAndRecent(matches = [], { limit = 3 } = {}) {
   const recent = matches.filter((m) => m.status === "complete" && m.date)
     .sort((a, b) => key(b).localeCompare(key(a))).slice(0, limit);
   return { upcoming, recent };
+}
+
+/**
+ * The Matches list in four sections, so it answers "what's on, and how is it
+ * going" without reading every row (the list rework, 16 Dec 2026):
+ *
+ *   live    in play now, the first to start first
+ *   today   still to be played, on today's SA day (never a postponed one)
+ *   coming  still to be played after today, soonest first; one whose day has
+ *           passed unplayed is still to be played, so it is here too, at the
+ *           top; a postponed fixture is always here, whatever its old day
+ *           says; one with no day yet goes last
+ *   results played, called off or abandoned: the latest first
+ *
+ * A section with nothing in it is left out. Ties keep the read's order. The
+ * filter chips narrow `matches` before this; it only groups and orders.
+ * Pure: `today` is the SA day ("YYYY-MM-DD", lib/saTime.js saDate).
+ * @param {any[]} matches  @param {string | null} [today]
+ * @returns {{key: "live" | "today" | "coming" | "results", label: string, rows: any[]}[]}
+ */
+export function listSections(matches = [], today = null) {
+  const key = (/** @type {any} */ m) => `${m.date ?? ""}T${m.time ?? "00:00"}`;
+  const toPlay = (/** @type {any} */ m) => m.status === "upcoming" || m.status === "postponed";
+  // A postponed fixture is not on today, whatever day it was first set for: it waits for a new one.
+  const isToday = (/** @type {any} */ m) => !!today && m.date === today && m.status !== "postponed";
+  /** @type {Record<string, {m: any, i: number}[]>} */
+  const by = { live: [], today: [], coming: [], results: [] };
+  matches.forEach((m, i) => {
+    const at = m.status === "live" ? "live"
+      : toPlay(m) && !m.calledOff ? (isToday(m) ? "today" : "coming")
+      : "results";
+    by[at].push({ m, i });
+  });
+  // Soonest first, and a fixture with no day yet after every dated one (it is not the soonest, it is unknown).
+  const soonest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) =>
+    (a.m.date ? 0 : 1) - (b.m.date ? 0 : 1) || key(a.m).localeCompare(key(b.m)) || a.i - b.i;
+  const latest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) => key(b.m).localeCompare(key(a.m)) || a.i - b.i;
+  /** @type {[("live" | "today" | "coming" | "results"), string, typeof soonest][]} */
+  const order = [["live", "Live", soonest], ["today", "Today", soonest], ["coming", "Coming up", soonest], ["results", "Results", latest]];
+  return order.map(([k, label, sort]) => ({ key: k, label, rows: by[k].sort(sort).map((x) => x.m) })).filter((s) => s.rows.length > 0);
 }
 
 // ── The full-time screen links onward (SCRBRD-100 item 4) ──
