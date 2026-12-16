@@ -409,6 +409,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // wicket, offline and caught up, and the appointed umpire (also a coach)
   // decides what is left; the record is the pen's alone.
   "browser-check-book",
+  // SCORER_MISSING (db/195; Kameel, 11 Dec 2026): one scorer from the start to
+  // the result with the Scorers line, a late second scorer from the next over,
+  // no scorer then a stand-in (no live score on the public page and the
+  // family's), the away pen, and the floors at 390 and 1366.
+  "browser-scorer-missing",
   // SCRBRD-133 G1: the ground display, signed out, at 1920×1080, 1024×768
   // and 390×844 — names only under the rule (and a withdrawal reaching an
   // open display), no token, the 12px floor, the 404, the rotation's skip and
@@ -816,7 +821,7 @@ const WEIGHTS = {
   "browser-offline-day": 80, "browser-playing-conditions-screen": 70,
   "browser-public": 70, "browser-cleanup": 70, "browser-suspension": 70,
   "browser-laws4": 70, "browser-handover": 60, "browser-handover-offline": 70, "browser-support": 60,
-  "browser-takeover": 90, "browser-two-phones": 180, "browser-check-book": 240,
+  "browser-takeover": 90, "browser-two-phones": 180, "browser-check-book": 240, "browser-scorer-missing": 300,
   // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
   "browser-matchday-kit": 420,
   "browser-field-tap": 400,

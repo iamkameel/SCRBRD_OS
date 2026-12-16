@@ -26,7 +26,8 @@
  * (apps/web/test/signals.test.mjs): no DOM, no database, no clock.
  */
 import { dayChip, dayLimitOf } from "./loadChip.js";
-import { busOf, isMatchDay, isSoon, saTime, shortDate, unanswered, LOAD_SENTENCE, weatherWords } from "./cockpit.js";
+import { busOf, isMatchDay, isSoon, saTime, shortDate, startMs, unanswered, LOAD_SENTENCE, weatherWords } from "./cockpit.js";
+import { ASK_THE_OFFICE, SCORERS_WORDS } from "./scorers.js";
 import { EXCEPTION_WORDS } from "./liftWords.js";
 import { matchupLine, matchupTypes } from "./captain.js";
 import { pointLines } from "./coachingPoint.js";
@@ -449,14 +450,26 @@ export const missingDuties = (has) => NEEDED_DUTIES.filter((duty) => !has(duty))
 /** "No scorer on record": the words for a needed duty nobody holds. @param {string} duty */
 export const nobodyOnRecord = (duty) => `No ${duty} on record`;
 
-/** @param {Ctx} c @returns {Card[]} */
+/**
+ * SCORER_MISSING (Kameel, 11 Dec 2026): the scorer's row names the stand-in path, a scorer appointed on the
+ * day for this fixture alone (db/34); and from the start, with no pen held, it says what to do instead: keep
+ * the paper book (then the importer). The other duties' rows are as they were.
+ * @param {Ctx} c @returns {Card[]}
+ */
 export function ruleS8(c) {
   if (!c.gate.panels.day || !c.duties || !isSoon(c.match, c.now)) return [];
   const has = new Set(c.duties.map((r) => r.duty));
   const day = shortDate(c.match.startsAt ?? c.match.date) ?? "the day";
-  return missingDuties((d) => has.has(d))
-    .map((duty) => card("S8", `S8:${duty}`, `S8:${duty}`, [`${nobodyOnRecord(duty)} for ${day}`], 1, {
+  const t = startMs(c.match);
+  const penHeld = c.duties.some((r) => r.duty === "scoring" && r.state !== "idle" && r.held !== "lapsed");
+  const unscored = t != null && c.now >= t && !penHeld;
+  const cards = missingDuties((d) => has.has(d))
+    .filter((duty) => !(duty === "scorer" && unscored))
+    .map((duty) => card("S8", `S8:${duty}`, `S8:${duty}`, [`${nobodyOnRecord(duty)} for ${day}`, ...(duty === "scorer" ? [ASK_THE_OFFICE] : [])], 1, {
       figures: [fig("slot", duty), fig("on record", "nobody"), fig("the day", day)] }));
+  if (unscored) cards.unshift(card("S8", "S8:scorer", "S8:scorer:unscored", [SCORERS_WORDS.nobody, ...(has.has("scorer") ? [] : [ASK_THE_OFFICE])], 1, {
+    figures: [fig("slot", "scorer"), fig("on record", has.has("scorer") ? "appointed" : "nobody"), fig("the day", day)] }));
+  return cards;
 }
 
 // ── S9 · Weather ───────────────────────────────────────

@@ -3,6 +3,7 @@ import { battingFirst } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
 import { Btn, Lbl, Sheet } from "./ui.jsx";
 import { SETUP_STEPS, TOSS_UNANSWERED, stepLine, tossReadBack } from "../lib/matchSetup.js";
+import { ScorersLine } from "../ui/scorersLine.jsx";
 
 /**
  * THE TOSS: who won it, and what they chose. One question, asked the same
@@ -102,13 +103,15 @@ export function KnownStep({ n, children, testid }) {
  * lines to read, the match and the sides, so the scorer is asked two steps
  * only, this one and the openers.
  */
-export function TossSheet({ home, away, known = null, onConfirm, onClose }) {
+export function TossSheet({ home, away, known = null, onConfirm, onClose, scorers = null }) {
   const [wonBy, setWonBy] = useState(null);      // "home" | "away"
   const [decision, setDecision] = useState(null); // "bat" | "bowl"
 
   return (
     <Sheet title="The toss" accent={D.emerald} onClose={onClose}>
       <div data-testid="toss-sheet" style={{ display: "flex", flexDirection: "column", gap: "16px", paddingBottom: "8px" }}>
+        {/* SCORER_MISSING §3, place 1: the "Scorers" line, one line above the toss, not a step to tick. */}
+        {scorers && <ScorersLine words={scorers} testid="toss-scorers"/>}
         {known && (
           <div data-testid="setup-known" style={{ display: "grid", gap: "8px" }}>
             <div data-testid="setup-step-line" style={{ fontFamily: T.type.body, fontSize: "13px", fontWeight: 600, color: T.content.secondary }}>{stepLine(2)}</div>

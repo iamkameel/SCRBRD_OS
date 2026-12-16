@@ -494,7 +494,14 @@ try {
   // Slice 10 (Flow A): the weather is the header's to say, once (its match line); the day does not repeat it.
   const headLine = await inner(c.page, "mc-match-line");
   ok(`...the weather, in words, said once: in the header's line ("${headLine}")`, /18° showers/i.test(headLine) && !/18°/.test(day), `${headLine} | ${day}`);
-  ok("...no umpire and no scorer on record, said", /Umpires: none on record/.test(day) && /no scorer on record/.test(day), day);
+  // SCORER_MISSING D2 (db/195): where the server gives the coach the derived "Scorers" line, it says so, and the
+  // umpires' line does not say it a second time; with no line, the umpires' line says it as before.
+  {
+    const scorersSaid = await inner(c.page, "coach-day-scorers").catch(() => "");
+    ok("...no umpire and no scorer on record, said", /Umpires: none on record/.test(day)
+       && (scorersSaid ? /^(Scorers: none on record yet|No one is scoring on SCRBRD)/.test(scorersSaid) && !/no scorer on record/.test(day)
+                       : /no scorer on record/.test(day)), day);
+  }
   const bus = await inner(c.page, "coach-day-bus");
   ok(`...the bus leaves at ${BUS_AT} on the SA clock, whatever the browser's zone`, bus.includes(`Bus ${BUS_AT} `), bus);
   ok("...the bus: four seats, ten named, one arriving by lift", /4 seats/.test(bus) && /10 named/.test(bus) && /1 arriving by lift/.test(bus), bus);
