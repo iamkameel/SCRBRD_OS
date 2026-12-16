@@ -62350,13 +62350,10 @@ $m130$;
   --   (body)      the policies, the helpers' rights, and the two doors'
   --               bodies as db/197 wrote them
   --
-  -- Falsified with this section alone, each break made inside its
-  -- transaction as the owner (14 Dec): ('player','availability.declare') put
-  -- back → red at (pupil): the plain INSERT for C answers rows:1;
-  -- match_availability_declarant_insert dropped → red at (declarant);
-  -- role_assignment_end with db/174's last-link line → red at (lastlink):
-  -- ending D1's mother answers ok; role_assignment_end_rules dropped → red at
-  -- (direct): the office's UPDATE of the principal's role answers rows:1.
+  -- Each label is meant to go red without its part of db/197: the
+  -- (pupil) INSERTs with ('player','availability.declare') back; (declarant)
+  -- without match_availability_declarant_*; (lastlink) with db/174's
+  -- last-link line in the doors; (direct) without role_assignment_end_rules.
   DECLARE
     z    jsonb := _v197_stage();
     FX   uuid := (z->>'fx')::uuid;
