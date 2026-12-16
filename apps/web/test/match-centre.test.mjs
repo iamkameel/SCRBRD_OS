@@ -409,7 +409,7 @@ group("The Matches list in sections: Live, Today, Coming up, Results (the list r
     { id: "overdue", status: "upcoming", date: "2026-12-10", time: "09:00" },
     { id: "r-today", status: "complete", date: T0, time: "08:00" },
   ];
-  const s = listSections(rows, { today: T0 });
+  const s = listSections(rows, T0);
   const ids = (k) => (s.find((x) => x.key === k)?.rows ?? []).map((m) => m.id);
   ok("four sections, in order, each with its words", JSON.stringify(s.map((x) => [x.key, x.label])) === JSON.stringify([["live", "Live"], ["today", "Today"], ["coming", "Coming up"], ["results", "Results"]]));
   ok("Live: in play, the first to start first", JSON.stringify(ids("live")) === JSON.stringify(["l-1", "l-2"]));
@@ -419,11 +419,10 @@ group("The Matches list in sections: Live, Today, Coming up, Results (the list r
   ok("Results: the latest first, called off among them, a match finished today too",
      JSON.stringify(ids("results")) === JSON.stringify(["r-today", "r-new", "off", "r-old"]), ids("results"));
   ok("every row once", s.reduce((n, x) => n + x.rows.length, 0) === rows.length);
-  ok("an empty section is left out", JSON.stringify(listSections(rows.filter((m) => m.status === "complete"), { today: T0 }).map((x) => x.key)) === JSON.stringify(["results"]));
-  ok("nothing: no section", listSections([], { today: T0 }).length === 0);
-  ok("no day known: still to play is Coming up, never Today", ids.call(null, "today").length === 2
-     && listSections(rows, { today: null }).every((x) => x.key !== "today"));
-  ok("ties keep the read's order", JSON.stringify(listSections([{ id: "a", status: "complete", date: T0 }, { id: "b", status: "complete", date: T0 }], { today: T0 })[0].rows.map((m) => m.id)) === JSON.stringify(["a", "b"]));
+  ok("an empty section is left out", JSON.stringify(listSections(rows.filter((m) => m.status === "complete"), T0).map((x) => x.key)) === JSON.stringify(["results"]));
+  ok("nothing: no section", listSections([], T0).length === 0);
+  ok("no day known: still to play is Coming up, never Today", listSections(rows, null).every((x) => x.key !== "today"));
+  ok("ties keep the read's order", JSON.stringify(listSections([{ id: "a", status: "complete", date: T0 }, { id: "b", status: "complete", date: T0 }], T0)[0].rows.map((m) => m.id)) === JSON.stringify(["a", "b"]));
 }
 
 console.log(`\n${"─".repeat(52)}\nMATCH CENTRE SUITE: ${pass} passed, ${fail} failed`);

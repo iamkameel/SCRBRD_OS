@@ -935,10 +935,10 @@ export function upcomingAndRecent(matches = [], { limit = 3 } = {}) {
  * A section with nothing in it is left out. Ties keep the read's order. The
  * filter chips narrow `matches` before this; it only groups and orders.
  * Pure: `today` is the SA day ("YYYY-MM-DD", lib/saTime.js saDate).
- * @param {any[]} matches  @param {{today: string | null}} o
+ * @param {any[]} matches  @param {string | null} [today]
  * @returns {{key: "live" | "today" | "coming" | "results", label: string, rows: any[]}[]}
  */
-export function listSections(matches = [], { today = null } = {}) {
+export function listSections(matches = [], today = null) {
   const key = (/** @type {any} */ m) => `${m.date ?? ""}T${m.time ?? "00:00"}`;
   const toPlay = (/** @type {any} */ m) => m.status === "upcoming" || m.status === "postponed";
   /** @type {Record<string, {m: any, i: number}[]>} */

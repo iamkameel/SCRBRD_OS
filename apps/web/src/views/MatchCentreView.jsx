@@ -220,7 +220,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // The list rework (16 Dec 2026): what the filter keeps, in sections, Live, Today, Coming up (soonest first) and
   // Results (latest first), each left out when it has nothing (lib/matchCentre.js listSections). A phone opened on
   // match day finds the live card at the top, not under every fixture of the next fortnight.
-  const sections = listSections(filtered, { today: saDate(nowMs) });
+  const sections = listSections(filtered, saDate(nowMs));
   // A finished match's result in words, from the same route the match's own
   // page reads (GET /api/matches/:id/result): without it every finished card
   // said only "Match over". Asked once per match, for the cards on screen. The same answer carries each
