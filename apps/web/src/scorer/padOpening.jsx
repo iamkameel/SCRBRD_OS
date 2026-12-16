@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { T, px } from "../design/tokens.js";
 import { padSides } from "./sideNames.js";
 
@@ -60,18 +61,39 @@ export function PadOpening({ cfg, failed = false, onRetry = null, onExit = null,
   // The way out in words, its accessible name starting with them (as ExitKey does).
   const outWords = backTo ? `Back to ${backTo}` : "Back";
   const outName = `${outWords}: leave the scorer`;
+  // A live region is announced when what is in it changes, not when it
+  // arrives with its words already in it: so it is drawn empty, and filled
+  // on the next tick.
+  const [said, setSaid] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSaid(true), 0);
+    return () => clearTimeout(t);
+  }, []);
+  // Focus follows the screen: to Try again when the match did not open, and,
+  // once Try again is tapped (and gone), to the words saying it is opening
+  // again, never left on a key that is no longer there.
+  const statusRef = useRef(null), retryRef = useRef(null), retried = useRef(false);
+  useEffect(() => {
+    const to = failed ? retryRef.current : retried.current ? statusRef.current : null;
+    retried.current = false;
+    try { to?.focus({ preventScroll: true }); } catch { /* focus is a courtesy */ }
+  }, [failed]);
+  const retry = () => { retried.current = true; onRetry?.(); };
   return (
     <div data-testid="pad-opening" data-state={failed ? "failed" : "opening"}
       style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
         padding: `${T.space.xl} ${T.space.lg}`, boxSizing: "border-box", background: T.surface.canvas }}>
       <div style={{ maxWidth: "28rem", width: "100%", display: "grid", gap: T.space.md }}>
-        <div role="status" data-testid="pad-opening-words" style={{ display: "grid", gap: T.space.xs }}>
-          <h1 style={{ ...T.role.title.md, margin: 0, color: T.content.primary, overflowWrap: "anywhere" }}>{w.head}</h1>
-          <p style={{ ...T.role.body, margin: 0, color: T.content.secondary }}>{w.body}</p>
+        <div ref={statusRef} tabIndex={-1} role="status" data-testid="pad-opening-words"
+          style={{ display: "grid", gap: T.space.xs, minHeight: "3.5em", outline: "none" }}>
+          {said && <>
+            <h1 style={{ ...T.role.title.md, margin: 0, color: T.content.primary, overflowWrap: "anywhere" }}>{w.head}</h1>
+            <p style={{ ...T.role.body, margin: 0, color: T.content.secondary }}>{w.body}</p>
+          </>}
         </div>
         {failed && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
-            {onRetry && <button type="button" className="pressBtn os-state" data-testid="pad-opening-retry" onClick={onRetry}
+            {onRetry && <button type="button" className="pressBtn os-state" data-testid="pad-opening-retry" ref={retryRef} onClick={retry}
               style={button(true)}>Try again</button>}
             {onExit && <button type="button" className="pressBtn os-state" data-testid="pad-opening-exit" onClick={onExit}
               aria-label={outName} style={button(false)}>{outWords}</button>}

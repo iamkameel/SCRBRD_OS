@@ -305,7 +305,7 @@ function ShotPhase({ shot, onShot, onRunsOnly }) {
   const runsOnly = onRunsOnly && (
     <Key face="Runs only" testid="shot-runs-only" onClick={onRunsOnly}
       say="Runs only: no shot or area for this ball, straight to the runs"
-      style={{ gridColumn: "-2 / -1", fontWeight: 600 }}/>
+      style={{ gridColumn: "-2 / -1", fontWeight: 600, border: `1px dashed ${T.content.secondary}`, boxShadow: "none" }}/>
   );
   return (
     <div data-testid="phase-shot" style={{ display: "grid", gap: T.space.sm }}>
@@ -826,8 +826,10 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   };
 
   const shotMeta = shot ? ALL_SHOTS_FLAT.find((s) => s.id === shot) : null;
-  const areaWord = area ? (placeWords(area) ?? "Didn’t travel") : runsOnly && phase > 2 ? "Not placed" : phase > 2 ? "Didn’t travel" : null;
-  const shotWord = shotMeta?.label ?? (runsOnly && phase > 1 ? "Runs only" : null);
+  // Runs only says so first: the flag is set with no shot and no area, and
+  // cleared by reset() and the stepper, the only ways to the next ball's Shot.
+  const areaWord = runsOnly && phase > 2 ? "Not placed" : area ? (placeWords(area) ?? "Didn’t travel") : phase > 2 ? "Didn’t travel" : null;
+  const shotWord = runsOnly && phase > 1 ? "Runs only" : shotMeta?.label ?? null;
   const note = shot === "padded" || shot === "hit_body" ? "Runs off the pads or body are recorded as leg byes."
     : shot === "missed" ? "Runs after a miss are recorded as byes." : null;
 
@@ -862,7 +864,7 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
           onStep={(n) => { setExtra(null); setRunsOnly(false); setPhase(n); if (n === 1) setArea(null); }}/>
       )}
       <div style={behind}>
-        {phase === 1 && <ShotPhase shot={shot} onShot={(id) => { setShot(id); setArea(null); setRunsOnly(false); setPhase(2); }} onRunsOnly={goRunsOnly}/>}
+        {phase === 1 && <ShotPhase shot={shot} onShot={(id) => { setShot(id); setArea(null); setPhase(2); }} onRunsOnly={goRunsOnly}/>}
         {phase === 2 && <AreaPhase inn={inn} area={area} blockRef={blockRef} fieldMax={fit.field}
           onArea={(s) => { setArea(s); setPhase(3); }} onNone={() => { setArea(didNotTravel(shot)); setPhase(3); }}/>}
         {phase === 3 && <OutcomeKeys onRun={commitRun} onWicket={commitWicket} note={note} blockRef={blockRef}/>}
