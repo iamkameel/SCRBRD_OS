@@ -21,6 +21,8 @@ const SUITES = [
   ["second-account", "services/api/write/second-account.test.mjs"],
   ["check-book", "services/api/write/check-book.test.mjs"],
   ["check-book-pad", "apps/web/test/check-book.test.mjs"],
+  // SCORER_MISSING (Kameel, 11 Dec 2026): the Scorers line, the books, the late joiner, S8 and no live score.
+  ["scorers",  "apps/web/test/scorers.test.mjs"],
   // The umpire settles the books on the match page (SECOND_SCORER §3.5, §4).
   ["settle-books", "apps/web/test/settle-books.test.mjs"],
   // The scoring proof (Kameel, 12 Nov 2026): invented matches' paper — the
@@ -445,6 +447,10 @@ const SUITES = [
   // event the pad always sent, byte for byte; the likely bowler and the next
   // batter first; undo in words; dot and 1 the biggest keys; the haptic tick.
   ["pad-feel", "apps/web/test/pad-feel.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The Shot step's Runs only (16 Dec 2026): two taps to the outcome, Basic
+  // Scoring's ball byte for byte, no placement; and a live fixture's honest
+  // opening ("Opening … v …", Try again) in place of the start screen.
+  ["runs-only", "apps/web/test/runs-only.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // A side's full name on the pad, its key in the log byte for byte (scorer/sideNames.js).
   ["pad-side-names", "apps/web/test/pad-side-names.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["pro-extras-parity", "apps/web/test/pro-extras-parity.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

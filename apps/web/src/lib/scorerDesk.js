@@ -3,7 +3,7 @@
  * Matches list as a scorer sees it. It builds on slice 25's inspector
  * (lib/matchInspector.js): this file decides the desk's filters, and what the
  * desk's three blocks say; views/matchcentre/inspector/ draws them, one file a
- * block (PhoneBlock, OfficialsBlock, ProvisionalBlock).
+ * block (PhoneBlock, ProvisionalBlock; the officials are the Match details tab's rows, officialLines below).
  *
  * A READ-ONLY VIEW OF THE PAD'S STATE. Nothing here writes, sends, claims or
  * clears. Which phone holds the scoring is the server's word (the match_duties

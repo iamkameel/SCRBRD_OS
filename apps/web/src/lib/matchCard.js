@@ -25,6 +25,9 @@
 import { humanDate } from "./format.js";
 import { inningsSides, sideOfTeam, sidesOf, statusSentence } from "./matchCentre.js";
 
+/** SCORER_MISSING D5: what the public page and the families read while nobody scores live (lib/scorers.js re-exports it). */
+export const NO_LIVE_SCORE = "No live score for this match";
+
 /** "1 over", "7 overs", "7.2 overs" from balls bowled. @param {number} balls */
 export function oversWords(balls) {
   if (!Number.isFinite(balls) || balls < 0) return null;
@@ -234,7 +237,10 @@ export function cardModel({ match, fold = null, innings = null, resultSaid = nul
   }));
   // §2.2's table: an upcoming match says where, "Starts at 17:25 · Hilton Oval", the ground being the read's own.
   // A match over with no result in words claims none: "Result to confirm", never "No result" (an outcome) by default.
-  const text = sentence.state === "complete" ? "Result to confirm"
+  // SCORER_MISSING D5: a match nobody is scoring live, from an hour after its start (the server's
+  // noLiveScore, on the public header and the fixture read), says so in place of "Starts …", never why.
+  const text = match?.noLiveScore === true && sentence.state === "upcoming" ? NO_LIVE_SCORE
+    : sentence.state === "complete" ? "Result to confirm"
     : state.kind === "provisional" && sentence.state === "result" && !/provisional/i.test(sentence.text)
     ? `${sentence.text} · provisional`
     : sentence.state === "upcoming" && match?.venue ? `${sentence.text} · ${match.venue}` : sentence.text;

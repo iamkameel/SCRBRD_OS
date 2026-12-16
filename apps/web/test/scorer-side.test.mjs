@@ -1,7 +1,7 @@
 // The side the pad scores for a real fixture (scorer/side.js): the side the
 // coach named when there is one, else what the end always had. No DOM, no
 // network. Invented names only.
-import { endOf, mayType, namedSide, offSide, OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, onlyNamedWords, rosterOf, sidesFor, sideWords, twelfthOf } from "../src/scorer/side.js";
+import { CAPTAIN_WORDS, captainChoices, endOf, mayType, namedSide, offSide, OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, onlyNamedWords, rosterOf, sidesFor, sideWords, twelfthOf } from "../src/scorer/side.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d = "") => { console.log(`${c ? "✓" : "✗"} ${n}${c || !d ? "" : `\n    ${typeof d === "string" ? d : JSON.stringify(d)}`}`); if (c) pass++; else fail++; };
@@ -105,6 +105,23 @@ ok("...even one typed with a named boy's name: a name is not an id", isOff("Veri
 ok("nobody at all: nothing to mark", isOff(null) === false && isOff(undefined) === false);
 ok("a squad of bare names (a demonstration team) reads the same way", offSide(["A Name", "B Name"])("A Name") === false && offSide(["A Name"])("C Name") === true);
 ok("no squad: everyone typed is off it", offSide(null)("Verify Away 01") === true);
+
+// Who captains today, on the pad (db/194): each end's boys who may captain, in
+// batting order, and the one marked; the twelfth man and a withdrawn boy never.
+{
+  const rows = [
+    row("p3", "home", 2), row("p1", "home", 1, { captain: true }), row("p12", "home", null, { twelfth: true }),
+    row("p9", "home", 3, { withdrawn: true, captain: true }), row("a1", "away", 1), row("p5", "home", null),
+  ];
+  const home = captainChoices(rows, "home");
+  ok("the pad's captain list: the home side in batting order, the unnumbered last", is(home.boys.map((b) => b.id), ["p1", "p3", "p5"]), home.boys);
+  ok("...the twelfth man is not offered (he does not play)", !home.boys.some((b) => b.id === "p12"));
+  ok("...a withdrawn boy is not offered, and his old mark is not the end's", !home.boys.some((b) => b.id === "p9") && home.captain === "p1");
+  ok("each end is its own: the away side's list and no captain", is(captainChoices(rows, "away"), { boys: [{ id: "a1", name: "Verify Away a1" }], captain: null }));
+  ok("no read: nothing offered, nobody marked", is(captainChoices(null, "home"), { boys: [], captain: null }));
+  ok("every refusal of the door has the scorer's words",
+     ["not_permitted", "guardian_conflict", "match_complete", "not_on_sheet", "twelfth_man", "not_eligible", "no_such_side"].every((k) => typeof CAPTAIN_WORDS[k] === "string" && CAPTAIN_WORDS[k].length > 10));
+}
 
 console.log(`\n${"─".repeat(52)}\nSCORER SIDE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

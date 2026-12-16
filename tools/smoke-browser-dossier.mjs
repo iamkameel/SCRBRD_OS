@@ -48,6 +48,7 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { bookCard, writeBookInnings } from "./book-innings.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
+import { backToList, openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4329);
 const API_PORT = port(8798);
@@ -176,17 +177,18 @@ async function nav(page, label) {
 }
 
 /**
- * The fixture's Match Details, where its Dossier button is (redesign slice 1:
- * the list's row carries one action; the dossier sits in the details its tap
- * opens). A tap on the row, unless its details are already open.
+ * The fixture's Match details, where its Dossier button is: since the list
+ * rework (16 Dec 2026) a tap on the row opens the match, and the dossier sits
+ * on its Match details tab (tools/walk-tabs.mjs openDetails). Back to the list
+ * first when another fixture is open; nothing when this one's details are.
  */
 async function showDetails(page, matchId) {
+  if (await page.locator(`[data-testid="match-details"][data-match="${matchId}"]`).count()) return;
+  if (await page.locator('[data-testid="match-view"]').count()) await backToList(page);
   const row = page.locator(`[data-testid="match-card-${matchId}"]`);
   await row.first().waitFor({ timeout: 10000 }).catch(() => {});
   if (!(await row.count())) return;
-  if (await page.locator(`[data-testid="match-details"][data-match="${matchId}"]`).count()) return;
-  await row.locator(".os-card-action").first().click({ timeout: 4000 }).catch(() => {});
-  await page.locator(`[data-testid="match-details"][data-match="${matchId}"]`).waitFor({ timeout: 4000 }).catch(() => {});
+  await openDetails(page, matchId);
 }
 
 /** Open the dossier for one fixture from Match Centre. */
@@ -225,6 +227,18 @@ async function openDossier(page, matchId) {
   return (await page.locator('[data-testid="dossier"]').count()) === 1;
 }
 let lastDossierReads = "";
+/**
+ * The other-side block once its read has answered: drawn at once, it says "Reading the dossier's window…" until
+ * opposition_context answers. On the match page that read shares the browser with the page's own (the log, the
+ * officials, the weather), and on a CI runner it answered after the checks below had judged the placeholder
+ * (PR #492, shard 2/4). Wait for the answer, whatever it is; a read that failed stays said, and the checks say so.
+ */
+async function otherSideAnswered(page) {
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-testid="mi-other"]');
+    return !!b && !b.querySelector('[data-testid="mi-other-read"]');
+  }, null, { timeout: 15000 }).catch(() => {});
+}
 const closeDossier = async (page) => {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
@@ -469,6 +483,7 @@ try {
     await showDetails(coach.page, later);
     const blk = coach.page.locator('[data-testid="mi-other"]');
     await blk.waitFor({ timeout: 10000 }).catch(() => {});
+    await otherSideAnswered(coach.page);
     ok("no dossier is offered for a fixture a day beyond the window", (await coach.page.locator(`[data-testid="dossier-open-${later}"]`).count()) === 0);
     ok("...the block is shut with the reason named", (await coach.page.locator('[data-testid="mi-other-shut-not_yet_open"]').count()) === 1);
     const t = await blk.innerText().catch(() => "");
@@ -485,6 +500,7 @@ try {
   {
     await showDetails(coach.page, solo);
     await coach.page.locator('[data-testid="mi-other"]').waitFor({ timeout: 10000 }).catch(() => {});
+    await otherSideAnswered(coach.page);
     ok("no dossier is offered for the Michaelhouse fixture", (await coach.page.locator(`[data-testid="dossier-open-${solo}"]`).count()) === 0);
     ok("...and its block says the opponent is not on the platform",
        (await coach.page.locator('[data-testid="mi-other-shut-opponent_not_on_scrbrd"]').count()) === 1);

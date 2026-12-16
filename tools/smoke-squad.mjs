@@ -248,14 +248,16 @@ try {
   await bypass.connect();
   try {
     for (const [what, sql, constraint] of [
-      ["a second captain", `update match_squad set captain = true where match_id = $1 and player_id = '${XI.naidoo}'`, "match_squad_one_captain"],
+      // db/194: the captain has one writer, sheet_captain_set(); a write of the
+      // mark past it is refused before any index is asked (42501).
+      ["a second captain", `update match_squad set captain = true where match_id = $1 and player_id = '${XI.naidoo}'`, "42501"],
       ["the twelfth man as keeper", `update match_squad set keeper = true where match_id = $1 and player_id = '${XI.pillay}'`, "match_squad_keeper_plays"],
     ]) {
       await bypass.query("begin");
       await bypass.query("select set_config('app.user_id', $1, true)", ["88888888-0000-0000-0000-000000000004"]);
       const e = await bypass.query(sql, [open.id]).then(() => null, (x) => x);
       await bypass.query("rollback");
-      ok(`with the route bypassed, ${what} is refused by the database (${constraint})`, e?.constraint === constraint, e?.message);
+      ok(`with the route bypassed, ${what} is refused by the database (${constraint})`, e?.constraint === constraint || e?.code === constraint, e?.message);
     }
   } finally {
     await bypass.end().catch(() => {});

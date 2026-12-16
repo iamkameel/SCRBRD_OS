@@ -494,7 +494,14 @@ try {
   // Slice 10 (Flow A): the weather is the header's to say, once (its match line); the day does not repeat it.
   const headLine = await inner(c.page, "mc-match-line");
   ok(`...the weather, in words, said once: in the header's line ("${headLine}")`, /18° showers/i.test(headLine) && !/18°/.test(day), `${headLine} | ${day}`);
-  ok("...no umpire and no scorer on record, said", /Umpires: none on record/.test(day) && /no scorer on record/.test(day), day);
+  // SCORER_MISSING D2 (db/195): where the server gives the coach the derived "Scorers" line, it says so, and the
+  // umpires' line does not say it a second time; with no line, the umpires' line says it as before.
+  {
+    const scorersSaid = await inner(c.page, "coach-day-scorers").catch(() => "");
+    ok("...no umpire and no scorer on record, said", /Umpires: none on record/.test(day)
+       && (scorersSaid ? /^(Scorers: none on record yet|No one is scoring on SCRBRD)/.test(scorersSaid) && !/no scorer on record/.test(day)
+                       : /no scorer on record/.test(day)), day);
+  }
   const bus = await inner(c.page, "coach-day-bus");
   ok(`...the bus leaves at ${BUS_AT} on the SA clock, whatever the browser's zone`, bus.includes(`Bus ${BUS_AT} `), bus);
   ok("...the bus: four seats, ten named, one arriving by lift", /4 seats/.test(bus) && /10 named/.test(bus) && /1 arriving by lift/.test(bus), bus);
@@ -998,10 +1005,12 @@ try {
     ok("...Michaelhouse's group names the umpire that is on record as not a blocker, and a missing scorer as one", /No scorer on record/.test(await tid(r.page, `readiness-fixture-${MICH}`).innerText()) && !/No umpire on record/.test(await tid(r.page, `readiness-fixture-${MICH}`).innerText()));
     await r.page.locator(`[data-testid="queue-group"][data-match="${MICH}"] [data-rule="O4"] button`).first().click({ timeout: 4000 });
     await afterReads(r.page, 1500);
-    const box = await tid(r.page, "match-details").boundingBox().catch(() => null);
-    ok("tapping a row opens that fixture's duties, on the Match Centre", await tid(r.page, "os-main").getAttribute("data-page") === "matches"
-       && await tid(r.page, "match-details").getAttribute("data-match") === MICH && await tid(r.page, "duty-roster").count() === 1);
-    ok("...brought into view on a phone, not left under the list (its top is on the screen)", !!box && box.y < 400 && box.y > -20, JSON.stringify(box));
+    const box = await tid(r.page, "duty-roster").boundingBox().catch(() => null);
+    // The list rework (16 Dec 2026): the fixture's duties are on its match page's Match details tab.
+    ok("tapping a row opens that fixture's duties, on the Match Centre: its Match details tab", await tid(r.page, "os-main").getAttribute("data-page") === "matches"
+       && await tid(r.page, "match-details").getAttribute("data-match") === MICH && await tid(r.page, "duty-roster").count() === 1
+       && await tid(r.page, "mc-panel-details").count() === 1);
+    ok("...the duty roster brought into view on a phone (its top is on the screen)", !!box && box.y < 400 && box.y > -20, JSON.stringify(box));
     await r.page.setViewportSize(DESK);
     await r.page.waitForTimeout(600);
     ok("back on To resolve, tonight's row opens its own fixture", await go(r.page, "readiness"));

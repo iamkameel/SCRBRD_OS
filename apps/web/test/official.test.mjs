@@ -19,6 +19,8 @@ import { readFileSync } from "node:fs";
 import { publicOfficial, officialWords, whenWords, ROLE_WORDS, BLOCK_WORDS, WAITING_WORDS } from "../src/lib/official.js";
 import { OFFICIAL_REFUSALS } from "../src/views/matchcentre/official.jsx";
 import { isQueueReader, resultRows, resultsReader } from "../src/lib/queue.js";
+import { asMatch } from "../src/lib/live.js";
+import { competitionOf } from "../src/lib/matchCentre.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(d).slice(0, 240)}`); } };
@@ -99,6 +101,26 @@ group("Every door's refusal has words (db/114)");
   ok(`each of the ${codes.size} codes the doors answer has words`, codes.size >= 15 && missing.length === 0, missing.join(" "));
   ok("...and none of the words is a code", Object.entries(OFFICIAL_REFUSALS).every(([c, w]) => !w.includes(c) && /\s/.test(w)));
   ok("you_wrote_this_log says why, and who confirms instead", /somebody else confirms it/.test(OFFICIAL_REFUSALS.you_wrote_this_log));
+}
+
+group("A live league fixture's line names the organiser (PR #492: the match page read match.competition, always null live)");
+{
+  const names = { home: "Hilton College 1XI", away: "Westville Boys' High 1XI" };
+  const row = { id: "m1", school_id: "s1", team_code: "1XI", opponent: "Westville Boys' High", status: "complete",
+                starts_at: "2026-10-11T12:00:00Z", competition_id: "c1" };
+  const league = asMatch(row), friendly = asMatch({ ...row, competition_id: null });
+  ok("the live fixture carries its competition as competitionId, not competition", league.competitionId === "c1" && league.competition == null, JSON.stringify({ id: league.competitionId, c: league.competition }));
+  ok("competitionOf reads it, and a friendly has none", competitionOf(league) === "c1" && competitionOf(friendly) === null);
+  ok("...and still reads the demonstration's competition", competitionOf({ competition: "c9" }) === "c9");
+  // What MatchView hands OfficialLine for this fixture, finished.
+  const line = (m) => officialWords({ staff: true, state: "provisional" }, names, LATER, { finished: true, competition: competitionOf(m) != null });
+  ok("its official line waits on the organiser", line(league)?.words === WAITING_WORDS.organiser, line(league)?.words);
+  ok("...and a live friendly's on the director of sport", line(friendly)?.words === WAITING_WORDS.director, line(friendly)?.words);
+  // The match page and the full-time prompt ask by competitionOf, never by match.competition.
+  const mv = readFileSync(new URL("../src/views/matchcentre/MatchView.jsx", import.meta.url), "utf8");
+  const ft = readFileSync(new URL("../src/views/matchcentre/fulltime.jsx", import.meta.url), "utf8");
+  ok("MatchView tells OfficialLine the fixture's competition by competitionOf", /<OfficialLine[^>]*competition: competitionOf\(match\) != null/.test(mv));
+  ok("...and no view of the match page reads match.competition as code", !/match\.competition\b(?!Id)/.test(mv.replace(/\/\/.*$/gm, "")) && !/match\.competition\b(?!Id)/.test(ft.replace(/\/\/.*$/gm, "")));
 }
 
 group("D13: Looks right stays this phone's, and says so");

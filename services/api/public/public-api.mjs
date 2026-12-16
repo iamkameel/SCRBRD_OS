@@ -670,6 +670,9 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
     // The result as the server reads it (SCRBRD-114 phase 3a, db/69): who won
     // and by what, and a decision's kind and side — never its reason.
     const { rows: pr } = await asNobody((c) => c.query(`select * from public_match_result($1)`, [id]));
+    // SCORER_MISSING D5 (db/195): an hour after the start, no ball and no pen held:
+    // "No live score for this match". The one boolean; never why.
+    const { rows: nl } = await asNobody((c) => c.query(`select match_no_live_score($1) as x`, [id]));
     return {
       conditions: pc[0]?.play ?? null, conditionsHash: pc[0]?.doc_hash ?? null,
       id,
@@ -684,6 +687,7 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
         innings: Number(s.innings), runs: s.runs == null ? null : Number(s.runs),
         wickets: Number(s.wickets ?? 0), balls: Number(s.balls ?? 0) })),
       servedOn: r.served_on,
+      noLiveScore: nl[0]?.x === true,
       result: publicResult(pr[0], { home: r.home_label ?? r.home_team ?? "Home", away: r.away_label ?? "Away" }),
     };
   }).then(async (h) => {

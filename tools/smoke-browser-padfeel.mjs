@@ -68,6 +68,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(5363);
 const API_PORT = port(8863);
@@ -644,7 +645,9 @@ try {
     // The coach, on his own phone, on the fixture's panel: one control, in plain words.
     await freshPage();
     await signInTo(/coach@example\.invalid|Head Coach/);
-    await tid(`match-card-${PRO}`).first().click({ timeout: 6000 }).catch(() => {});
+    // The list rework (16 Dec 2026): a tap opens the match; Pro mode is on its Match details tab.
+    await tid(`match-card-${PRO}`).first().waitFor({ timeout: 6000 }).catch(() => {});
+    await openDetails(page, PRO);
     await afterReads(page, 800);
     const words = await tid("fixture-pro-mode").first().innerText().catch(() => "");
     ok(`the coach is offered "Record every shot (Pro mode)", off (${JSON.stringify(words.slice(0, 120))})`,

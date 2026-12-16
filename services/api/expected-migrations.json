@@ -183,6 +183,8 @@
   "190_redating_slice3.sql",
   "191_away_side_availability.sql",
   "192_team_sheet_captain_keeper.sql",
+  "194_sheet_captain_view.sql",
+  "195_scorer_missing.sql",
   "196_team_invite.sql",
   "197_access_rules.sql"
 ]

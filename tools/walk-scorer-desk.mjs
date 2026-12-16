@@ -1,6 +1,6 @@
 /**
  * Stitch slice 27, from a browser: the scorer's desk on the Matches list (lib/scorerDesk.js), and its three
- * inspector blocks (views/matchcentre/inspector/PhoneBlock, OfficialsBlock, ProvisionalBlock). Called by
+ * inspector blocks (views/matchcentre/inspector/PhoneBlock, ProvisionalBlock; the officials are the tab's rows). Called by
  * tools/smoke-browser-matchcentre.mjs, after slice 25's inspector walk, with its own session helpers.
  *
  * Two fixtures of its own at Hilton's 1XI, the seed scorer's side: one live, with an umpire and the seed scorer
@@ -9,12 +9,14 @@
  *   1. the scorer at 1366: the desk's filters (All, Assigned, Live, Set-up, To verify) and no Upcoming or
  *      Complete; Assigned and Live list the live fixture, Set-up the one to come, To verify neither; the
  *      inspector's phone block says which phone (none has claimed it) and nothing about sending (this phone
- *      holds no log of it); the umpire named and the scorer never (he may be a pupil); "Resume scoring" filled; the
- *      floors in both themes;
+ *      holds no log of it); the umpire named and the scorer never (he may be a pupil); "Resume scoring" the
+ *      row's one action; the floors in both themes. Since the list rework (16 Dec 2026) the inspector is the
+ *      match's Match details tab, which a tap on the row opens (tools/walk-tabs.mjs openDetails);
  *   2. the coach of the side: the list's own filters; the phone block (he may score his side), no officials
  *      block (he reads the duty roster);
  *   3. a spectator: the list's own filters, and neither block;
- *   4. the scorer at 390: the same inspector under the list, on the floors, nothing wider than the screen;
+ *   4. the scorer at 390: the same blocks on the match's Match details tab, on the floors, nothing wider than the
+ *      screen;
  *   5. S27_SHOTS=<dir>: the scorer at 1366 and 390, in Daylight and Floodlit.
  * A fixture decided on the pad ("To verify", "Provisional until the coach confirms") needs a scored log; its
  * reach and words are held in apps/web/test/scorer-desk.test.mjs.
@@ -23,6 +25,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { narrowAudit } from "./a11y-narrow.mjs";
 import { afterReads } from "./walk-wait.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const SCORER = "88888888-0000-0000-0000-000000000006";
@@ -53,8 +56,7 @@ export async function scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, D
   };
   const listed = async (/** @type {any} */ page, /** @type {string} */ id) => (await tid(page, `match-card-${id}`).count()) === 1;
   const inspect = async (/** @type {any} */ page, /** @type {string} */ id) => {
-    await tid(page, `match-card-${id}`).click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
-    await tid(page, "match-details").waitFor({ timeout: 6000 }).catch(() => {});
+    await openDetails(page, id);
     await afterReads(page, 1500);
   };
   const blocksOf = async (/** @type {any} */ page) => (await tid(page, "match-details").getAttribute("data-blocks").catch(() => "") ?? "").split(" ").filter(Boolean);
@@ -90,15 +92,25 @@ export async function scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, D
     await filter(s.page, "verify");
     ok("To verify lists neither (nothing is decided on the pad)", !(await listed(s.page, NEXT)) && !(await listed(s.page, LIVE)));
     await filter(s.page, "live");
+    // The row's one action is the scorer's (the list rework): no second "Open v ..." beside it, the row itself opens.
+    ok("the live row's one action: Resume scoring",
+       (await tid(s.page, `mc-score-${LIVE}`).innerText().catch(() => "")).trim() === "Resume scoring"
+       && await tid(s.page, `match-card-${LIVE}`).locator(".os-card-content button").count() === 1);
     await inspect(s.page, LIVE);
     const b = await blocksOf(s.page);
-    ok(`the inspector: the phone block first, the officials, no provisional one (${b.join(", ")})`, b[0] === "phone" && b.includes("officials") && !b.includes("provisional"));
+    ok(`the inspector: the phone block first, no provisional one, and no officials block: the tab's rows say them (${b.join(", ")})`,
+       b[0] === "phone" && !b.includes("officials") && !b.includes("provisional"));
     const where = (await tid(s.page, "mi-phone-where").innerText().catch(() => "")).trim();
     ok(`...which phone, in words, and no name ("${where}")`, /phone/i.test(where) && !/Wessels/.test(where));
     ok("...nothing about sending: this phone holds no log of it", await tid(s.page, "mi-phone-sent").count() === 0);
-    const off = (await tid(s.page, "mi-officials").innerText().catch(() => "")).replace(/\s+/g, " ");
-    ok(`...the officials: the umpire on record, and never the scorer's name ("${off.slice(0, 120)}")`, off.includes(UMPIRE) && !/Wessels|Scorer/.test(off));
-    ok("...Resume scoring, filled", (await tid(s.page, "mi-action").innerText().catch(() => "")).trim() === "Resume scoring");
+    // The whole tab: the officials are said once, in its facts, the umpire named and the scorer never (he may be a pupil).
+    const tab = s.page.locator('[data-testid="mc-panel-details"]');
+    const facts = (await tid(s.page, "mc-details-facts").innerText().catch(() => "")).replace(/\s+/g, " ");
+    const umpRows = await tab.locator("dt", { hasText: /^Umpires$/ }).count();
+    ok(`...the officials, once on the whole tab: the umpire on record, no Scorer row, no scorer's name ("${facts.slice(0, 160)}")`,
+       facts.includes(UMPIRE) && umpRows === 1 && await tab.locator('[data-testid="mi-officials"]').count() === 0
+       && !/Wessels|\bScorer\b/.test(facts), `${umpRows} Umpires rows`);
+    ok("...and no second scorer button inside the tab: the page has its own", await tid(s.page, "mi-action").count() === 0);
     await floors(s.page, "the scorer at 1366");
     ok("no console errors (scorer)", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
@@ -133,7 +145,7 @@ export async function scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, D
     await goMatches(ph.page);
     await filter(ph.page, "live");
     await inspect(ph.page, LIVE);
-    ok("at 390 the desk's inspector opens under the list, with its phone block", await tid(ph.page, "mi-phone").count() === 1);
+    ok("at 390 a tap opens the match, its Match details tab with the phone block", await tid(ph.page, "match-view").count() === 1 && await tid(ph.page, "mi-phone").count() === 1);
     await floors(ph.page, "the scorer at 390");
     const wide = await ph.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     ok("nothing on the page wider than the screen", wide <= 1, `${wide}px over`);

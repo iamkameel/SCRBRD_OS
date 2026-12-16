@@ -149,7 +149,10 @@ group("the page offers nothing else that enters scoring");
   ok("MatchView calls onOpenScorer in one place, the button's own tap", calls.length === 1 && /onClick=\{\(\) => onOpenScorer\(match\)\}[^>]*data-testid="mc-enter-scoring"/.test(mv));
   // Slice 4: and never on a live match the pad has decided (provisional): the coach confirms it, nobody scores it.
   ok("...drawn only where its caller passed canScoreIt", /const scoringLive = !!canScoreIt && \(isLive \|\| match\.status === "upcoming"\) && !provisional && !!onOpenScorer;/.test(mv)
-     && /\{opensScorer && \(/.test(mv));
+     && /\{opensPen && \(/.test(mv) && /const opensPen = opensScorer \|\| takesPen;/.test(mv));
+  // SCORER_MISSING D1 (db/195): the one other way the same button is drawn, the server's word that the away pen is his.
+  ok("...or where the server says the away pen is this away scorer's to take, or his (match_scorers)",
+     /const takesPen = !opensScorer && !!onOpenScorer && \(scorersRead\?\.mayTakePen === true \|\| scorersRead\?\.awayPenMine === true\);/.test(mv));
   // Slice 10: on the coach's page, narrower still, never wider.
   ok("...and on the coach's page only where he is the one scoring it",
      /const opensScorer = scoringLive && \(!staff \|\| scoresItHere\(profile\(\)\?\.assignments, match, \{ onThisPhone: logHere, appointedByDuty: dutyHere \}\)\);/.test(mv));

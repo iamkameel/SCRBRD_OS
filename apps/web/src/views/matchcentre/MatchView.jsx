@@ -5,7 +5,7 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { api, apiStatus, signedIn } from "../../lib/api.js";
 import { useRows, useWeather } from "../../lib/live.js";
-import { boardInnings, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
+import { boardInnings, competitionOf, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
 import { can, filterRecord } from "../../rbac/index.js";
@@ -48,6 +48,7 @@ import { PageTools } from "./pageTools.jsx";
 import { FigureBand, LogStamp } from "./spectatorHeader.jsx";
 import { GamesNow } from "./gamesNow.jsx";
 import { opensPassportOf } from "../../lib/passportLink.js";
+import { useScorers } from "../../ui/scorersLine.jsx";
 
 // CRI-3.2: a boy's passport over the scorecard, its own chunk, fetched on the first tap.
 const PassportSheet = lazy(() => import("./passportSheet.jsx"));
@@ -397,7 +398,7 @@ const COACH_TAB = { id: "coach", label: "Coach" };
  * not one this reader may open (§2.1 P4). Everything else is the Match Centre
  * as every signed-in reader has it.
  */
-function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null }) {
+function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null, details = null }) {
   useTheme();
   const COMPETITIONS = useRows("competitions", role);
   const PLAYERS = useRows("players", role);
@@ -483,7 +484,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const inningsSel = picked ?? Math.max(0, matchInningsOf(played).length - 1);
 
   const sides = sidesOf(match);
-  const comp = COMPETITIONS.find((c) => c.id === match.competition);
+  // By competitionOf, not match.competition, which a live fixture never has (lib/matchCentre.js).
+  const comp = COMPETITIONS.find((c) => c.id === competitionOf(match));
   const weather = WEATHER[match.id] ?? null;
   // The match's state is the status sentence's (CRI-1.2), under the scores,
   // so the line under it no longer says the innings as well.
@@ -669,6 +671,12 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     return () => { gone = true; };
   }, [checkAsk, match.id]);
   const keepsCheck = !!checkMay?.may && checkMay.party !== "pen";
+  // SCORER_MISSING D1 (db/195): the away side's scorer may take the pen when no home-side pen was held at the
+  // scheduled start, and keeps it for the match. The server says when (match_scorers: may_take_pen, away_pen_mine).
+  const scorersRead = useScorers(match.id, checkAsk && !opensScorer && checkMay?.may === "away");
+  const takesPen = !opensScorer && !!onOpenScorer && (scorersRead?.mayTakePen === true || scorersRead?.awayPenMine === true);
+  // The one door into the pad (CRI-1.4): the caller's own assignment, or the server's word that the away pen is his.
+  const opensPen = opensScorer || takesPen;
   const keepCheck = async () => {
     setCheckError(null);
     try {
@@ -694,6 +702,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     // The coach's evidence trail (GA-I27 §4.1): the log's head seq and when it was read, its "Updated · refresh", and where a card's link goes.
     head: log.events ? log.head : null, okAt: log.okAt, log: log.demo ? null : { stale: log.stale, refreshing: log.refreshing, failed: log.failed, okAt: log.okAt, refresh: log.refresh },
     onNav, onOpenDuties,
+    // The list rework (16 Dec 2026): the fixture's inspector and its tools, drawn by the Match Centre under the tab's facts.
+    details,
     // CRI-1.5: the Scorecard's dismissals open the Commentary at their ball, and the way back.
     toBall: signedIn() && !log.demo ? toBall : null, restore: cardAt, onRestored: () => setCardAt(null),
     ballKey: ballAt, onBack: ballAt || ballsAt?.from === "scorecard" ? backToCard : ballsAt ? backToCharts : null,
@@ -719,7 +729,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
             Nothing else on this page opens the pad, claims the match or calls a scoring route. On the coach's page
             (question 7) it is narrower still: "Open scorer", only where he is the one scoring (scoresItHere), and
             quiet, since his page's lead is the Coach tab. */}
-        {opensScorer && (
+        {opensPen && (
           <button type="button" onClick={() => onOpenScorer(match)} className="pressBtn os-state" data-testid="mc-enter-scoring"
             style={staff
               ? { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
@@ -728,10 +738,15 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
               : { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
                 background: T.brand.green, color: T.surface.canvas,
                 border: "none", borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
-            <Icon name="pencil"/> {staff ? "Open scorer" : "Enter scoring"}
+            <Icon name="pencil"/> {opensScorer ? (staff ? "Open scorer" : "Enter scoring") : scorersRead?.awayPenMine ? "Open the pen" : "Take the pen"}
           </button>
         )}
-        {keepsCheck && (
+        {takesPen && !scorersRead?.awayPenMine && (
+          <span data-testid="mc-take-pen-why" style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary }}>
+            No home scorer holds the pen: you may score the match for both sides.
+          </span>
+        )}
+        {keepsCheck && !scorersRead?.awayPenMine && (
           <button type="button" onClick={keepCheck} className="pressBtn os-state" data-testid="mc-keep-check-book"
             style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
               background: "transparent", color: T.content.primary, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,
@@ -783,7 +798,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         {/* After his confirm the match is finished, here at once and before the fixture's re-read: the official
             result's line says who it waits on (Kameel, 25 Nov), never "Provisional" beside "Confirmed". */}
         {!log.demo && <OfficialLine official={official} names={{ home: sides.home.full, away: sides.away.full }}
-          fixture={{ finished: match.status === "complete" || !!confirmedSaid, competition: !!match.competition }}/>}
+          fixture={{ finished: match.status === "complete" || !!confirmedSaid, competition: competitionOf(match) != null }}/>}
         {line && <p data-testid="mc-match-line" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{line}</p>}
         {!log.demo && <StaleLine stale={log.stale} refreshing={log.refreshing} failed={log.failed} okAt={log.okAt} onRefresh={log.refresh}/>}
         {corrections.words && (
@@ -837,8 +852,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
       <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} ref={panelRef}
         style={{ outline: "none" }}>
-        {log.loading ? <Quiet>Reading the match…</Quiet>
-          : log.error ? <ReadState read={readState({ error: log.error, status: log.status }, { what: "this match" })} onRetry={() => { log.refresh(); panelRef.current?.focus(); }} testId="mc-load-error"/>
+        {/* Match details is the fixture's, not its log's: drawn while the log loads or when it failed, so the
+            fixture's tools (its duties, publishing, rescheduling) are never behind a read they do not need. */}
+        {log.loading && tab !== "details" ? <Quiet>Reading the match…</Quiet>
+          : log.error && tab !== "details" ? <ReadState read={readState({ error: log.error, status: log.status }, { what: "this match" })} onRetry={() => { log.refresh(); panelRef.current?.focus(); }} testId="mc-load-error"/>
           // One boundary per tab's panel, keyed on the tab: a panel that
           // throws is a card in its own place, and the header, the tab bar
           // and the other five tabs stay.

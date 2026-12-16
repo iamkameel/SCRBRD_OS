@@ -36,8 +36,8 @@ import { Icon } from "./iconCore.jsx";
  * What it says is lib/matchCard.js cardModel(), from what the screen hands
  * in. NOTHING HERE READS: the card shows only what the screen already read.
  *
- * `onOpen` makes the whole card one button (the Match Centre's details, a
- * child's fixture), lying under its content as ui/primitives.jsx Card's does,
+ * `onOpen` makes the whole card one button (the Match Centre's match, a
+ * child's fixture), `openTestid` its test id, lying under its content as ui/primitives.jsx Card's does,
  * so its own buttons stay their own and Tab reaches it. `children` are drawn
  * after the reader's line: what a screen keeps beside the match (the
  * answer, the ready chips), never a second copy of a fact the card says.
@@ -123,7 +123,7 @@ function SideRow({ side, size, testid, mark = null }) {
  *   official?: "provisional" | "official" | "review" | null, now?: number,
  *   updated?: import("react").ReactNode, line?: import("react").ReactNode, lineTestid?: string,
  *   action?: any, also?: any, board?: import("react").ReactNode, children?: import("react").ReactNode,
- *   onOpen?: (() => void) | null, openLabel?: string, expanded?: boolean, controls?: string, actionPrimary?: boolean | null,
+ *   onOpen?: (() => void) | null, openLabel?: string, openTestid?: string, expanded?: boolean, controls?: string, actionPrimary?: boolean | null,
  *   loading?: boolean, error?: boolean, onRetry?: (() => void) | null,
  *   testid?: string, statusTestid?: string, sideTestid?: string, last?: boolean, aside?: import("react").ReactNode,
  *   stateTestid?: string, scoresTestid?: string, mark?: {end: "home" | "away", node: import("react").ReactNode} | null,
@@ -140,7 +140,7 @@ function SideRow({ side, size, testid, mark = null }) {
  */
 export function MatchCardCore({ size = "card", match, fold = null, innings = null, resultSaid = null, scores = null, ownEnd = null, official = null, now,
                             updated = null, line = null, lineTestid, action = null, also = null, board = null, children = null,
-                            onOpen = null, openLabel, expanded, controls, actionPrimary = null,
+                            onOpen = null, openLabel, openTestid, expanded, controls, actionPrimary = null,
                             testid, statusTestid, sideTestid, last = false, aside = null, stateTestid, scoresTestid, mark = null, model = null }) {
   const s = SIZE[size];
   const row = size === "row";
@@ -181,7 +181,7 @@ export function MatchCardCore({ size = "card", match, fold = null, innings = nul
   if (!onOpen) return <div data-testid={testid} data-size={size} data-state={m.state.kind} style={frame}>{body}</div>;
   return (
     <div data-testid={testid} data-size={size} data-state={m.state.kind} style={frame}>
-      <button type="button" className="os-card-action" onClick={onOpen} aria-label={openLabel} aria-expanded={expanded} aria-controls={controls}/>
+      <button type="button" className="os-card-action" data-testid={openTestid} onClick={onOpen} aria-label={openLabel} aria-expanded={expanded} aria-controls={controls}/>
       <div className="os-card-content">{body}</div>
     </div>
   );
