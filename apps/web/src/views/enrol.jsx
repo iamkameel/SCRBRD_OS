@@ -33,6 +33,15 @@ import { FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
  * NOT shown as itself — a person reading `check_violation` learns nothing —
  * the fallback says plainly that nothing was saved.
  */
+/**
+ * WHY A PARENT GETS NO CODE (db/198; Kameel, 17 Dec 2026: "a guardian always
+ * signs in with her own Google account"). Shown where the code would have
+ * been offered, and as the refusal's words.
+ */
+export const GUARDIAN_NO_CODE = "A parent or guardian signs in with their own Google account, so the school issues them no sign-in code. "
+  + "Ask them to sign in to SCRBRD with Google. Their link to their child then comes through the school's family list, "
+  + "a request they make in the app, or the link their child's coach shares.";
+
 export const ENROL_MESSAGE = {
   not_permitted: "You may not do that here. Either you cannot open accounts at this school, or that role is not one you may grant.",
   email_invalid: "That email address is not a valid one.",
@@ -64,6 +73,8 @@ export const ENROL_MESSAGE = {
   own_request: "You cannot give yourself a role. Somebody else at the school does it.",
   // db/197: an account with no school yet, which signed up by itself, asks from its own account.
   asks_from_own_account: "This person needs to ask for this role from their own account. Their request then waits in Requests for you.",
+  // db/198 (Kameel, 17 Dec 2026): a guardian always signs in with her own Google account.
+  guardian_signs_in_with_google: GUARDIAN_NO_CODE,
   // db/197: an account that signs in with Google uses that, not a code.
   has_own_sign_in: "This person signs in with their own account, so the school issues them no sign-in code. If they have lost it, they sign in with a new one and the office confirms it.",
   // db/169 (Q12): the office's tick, "The signed consent form is on file".
@@ -252,7 +263,9 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
   // account whose address this reader was not given is a pupil's, whose code
   // is the office's: neither is offered, rather than sent to be refused.
   const pupilByOffice = !byAccount && PUPIL_ROLES.includes(f.role) && !opensPupilAccounts(role);
-  const codeWithheld = byAccount && !f.email;
+  // A guardian's sign-in is her own Google account (db/198): no code is offered.
+  const guardianNoCode = f.role === "guardian";
+  const codeWithheld = (byAccount && !f.email) || guardianNoCode;
   const ready = !!schoolId && f.name.trim().length >= 2 && (byAccount || EMAIL.test(f.email.trim())) && !!f.role
     && (!teamScoped || !!f.team) && (!subjectScoped || !!f.player) && !pupilByOffice
     // D (Kameel, 20 Nov): who signed the form and the day, optional until counsel; checked when given.
@@ -345,6 +358,12 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
       {PUPIL_ROLES.includes(f.role) && !pupilByOffice && f.formOnFile === true && (
         <FormOnFileFields by={f.formSignedBy} on={f.formSignedOn} setBy={set("formSignedBy")} setOn={set("formSignedOn")} testid="enrol-form"/>
       )}
+      {guardianNoCode && (
+        <div data-testid="enrol-guardian-no-code" role="note" style={{ margin: "-6px 0 14px", fontFamily: D.body, fontSize: "13px",
+          color: D.textMuted, lineHeight: 1.5 }}>
+          {GUARDIAN_NO_CODE}
+        </div>
+      )}
       {!codeWithheld && !pupilByOffice && (
         <label style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", cursor: "pointer",
                         fontFamily: D.body, fontSize: "13px", color: D.textSecondary }}>
@@ -407,7 +426,7 @@ export function IssuedCodeModal({ issued, onClose }) {
 /** The issued-code card's content from an enrolment's answer, or null when none was asked for. */
 export function issuedFrom(out, name) {
   if (out?.code) return { code: out.code, expiresAt: out.expiresAt, name };
-  if (out?.codeError) return { code: null, error: out.codeError, name };
+  if (out?.codeError) return { code: null, error: ENROL_MESSAGE[out.codeError] || out.codeError, name };
   return null;
 }
 

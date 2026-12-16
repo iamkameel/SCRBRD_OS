@@ -308,10 +308,11 @@ try {
   ok("...but the office's own is not", (await api("/api/session", { token: office })).status === 200);
   {
     // Since db/197 (Kameel, 16 Dec 2026) the office issues no code to an
-    // account that has had a sign-in of its own, removed or not: she comes
-    // back through a new Google sign-in the office confirms.
+    // account that has had a sign-in of its own, removed or not, and since
+    // db/198 (17 Dec) none to a parent at all: she comes back through a new
+    // Google sign-in the office confirms.
     const c = await api("/api/auth/invite", { method: "POST", token: office, body: { email: "parent@example.invalid" } });
-    ok("...and the office issues her no code afterwards", c.status !== 200 && c.body?.error === "has_own_sign_in" && !c.body?.code, c);
+    ok("...and the office issues her no code afterwards", c.status !== 200 && c.body?.error === "guardian_signs_in_with_google" && !c.body?.code, c);
   }
 
   group("7. The limits");

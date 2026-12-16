@@ -4390,6 +4390,50 @@ To paste:
 Not pasted yet. Hash: `sha256 40bc0487…`.
 <!-- ── end db/197 ── -->
 
+<!-- ── db/198: guardians sign in with Google; the platform appoints a school's head ── -->
+#### Guardians sign in with Google, and the platform appoints a school's head (db/198)
+
+`db/198_access_followups.sql` (branch claude/wip-access-followup-1217). The
+follow-up to db/197, on Kameel's two calls of 17 Dec 2026 (on the board), with
+three smaller rules beside them.
+
+- **No code for a guardian.** `login_code_issue()` (as db/197 left it,
+  md5-guarded) refuses `guardian_signs_in_with_google` for an account that
+  holds a guardian role or has a guardian request waiting, whoever asks, the
+  owner's key included. The enrol route refuses `withCode` for a guardian
+  before writing anything. A trigger on `role_assignment`
+  (`role_assignment_guardian_no_code`) withdraws a new guardian's unredeemed
+  codes and ends the sessions she opened with a code (`auth_session`'s reason
+  CHECK takes `guardian_role`). The paste withdraws every guardian's code not
+  yet redeemed (`login_code_guardian_withdraw()`) and says how many in a
+  NOTICE. A guardian's session already open is not ended by the paste. The
+  parent signs in with Google; her link comes through the family list, her
+  own request, or the coach's team link.
+- **The platform appoints a school's head.** `enrol_person()`'s gate for an
+  account with no school is skipped for the platform's key and the owner's
+  when the role is `principal` or `schooladmin`. Every other role and caller
+  meets it as before.
+- **An unverified request is not her ask.** The same gate does not count a
+  request with `asked_unverified` (db/84). `onboard_request()` (db/08, the
+  retired sign-up; no route calls it) is executable by the owner alone.
+- **Sessions from another school's code.** `role_assignment_ends_code_sessions()`
+  no longer looks back only 25 hours.
+
+Its proof is db/99 §177, with §173's two own-row cases made to reach the
+grant door.
+
+To paste:
+
+- **After db/197** (the guard refuses without it).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again.
+- **Watch the NOTICE** that counts the guardians' codes withdrawn.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 198.
+
+Not pasted yet. Hash: `sha256 af3dd749…`.
+<!-- ── end db/198 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -225,6 +225,10 @@ export function requestRoutes({ pool, secret }) {
       // database refuses one that does not (enrol_person(), the grant door);
       // said here first, before anything is asked of it.
       if (PUPIL_ROLES.includes(f.role) && !player) throw err("player_required");
+      // db/198 (Kameel, 17 Dec 2026): a guardian always signs in with her own
+      // Google account, so no code goes with a guardian's enrolment. Refused
+      // here, before anything is written; login_code_issue() refuses it too.
+      if (f.role === "guardian" && b.withCode === true) throw err("guardian_signs_in_with_google", 422);
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
         if (account) {
           const { rows: [u] } = await client.query(`select email, name from app_user where id = $1`, [account]);
