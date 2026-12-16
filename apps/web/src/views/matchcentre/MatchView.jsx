@@ -18,7 +18,8 @@ import { ScorecardTab } from "./scorecard.jsx";
 import { HeaderScores, StatusLine } from "./scores.jsx";
 import { liveSuperOverLine, matchInningsOf, superOverCommentary } from "../../lib/superOver.js";
 import { Quiet } from "./bits.jsx";
-import { RetryBtn } from "../family/parts.jsx";
+import { ReadState } from "../../ui/primitives.jsx";
+import { readState } from "../../lib/readState.js";
 import { ConfirmResultPanel, ConfirmScorecardPrompt, OnwardLinks, PreTossCard, RevisionBanner } from "./fulltime.jsx";
 import { OfficialLine, OfficialPanel, useOfficial } from "./official.jsx";
 import { SettleBooks } from "./settleBooks.jsx";
@@ -174,7 +175,7 @@ function useMatchLog(match, players) {
         // A read that fails with a match already on screen keeps it there and
         // says so; only a first read that fails has nothing to show.
         if (!cancelled) setState((s) => (s.events ? { ...s, loading: false, refreshing: false, failed: true }
-          : { ...s, loading: false, error: e.code || "unreachable" }));
+          : { ...s, loading: false, refreshing: false, error: e.code || "unreachable" }));
       }
     })();
     return () => { cancelled = true; };
@@ -402,6 +403,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const PLAYERS = useRows("players", role);
   const WEATHER = useWeather(role);
   const log = useMatchLog(match, PLAYERS);
+  const panelRef = useRef(null);
   const phone = useIsMobile(NARROW_PX);
   // The Coach tab: signed in, the staff screen (not a family's or the captain's), and a grant on this side.
   // A panel whose module is switched off for this person is not drawn (lib/cockpit.js withSwitches).
@@ -833,14 +835,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
       <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre"/>
 
-      <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0}
+      <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} ref={panelRef}
         style={{ outline: "none" }}>
         {log.loading ? <Quiet>Reading the match…</Quiet>
-          : log.error ? <Quiet testid="mc-load-error">Couldn't load this match. Check your signal, then try again.
-            <span style={{ display: "grid", gap: T.space.sm, marginTop: T.space.sm }}>
-              <RetryBtn onRetry={log.refresh} testid="mc-load-retry"/>
-              <details style={{ fontSize: "12px" }}><summary style={{ cursor: "pointer", minHeight: "44px", display: "flex", alignItems: "center" }}>Details</summary><span data-testid="mc-load-code">{log.error}</span></details>
-            </span></Quiet>
+          : log.error ? <ReadState read={readState({ error: log.error }, { what: "this match" })} onRetry={() => { log.refresh(); panelRef.current?.focus(); }} testId="mc-load-error"/>
           // One boundary per tab's panel, keyed on the tab: a panel that
           // throws is a card in its own place, and the header, the tab bar
           // and the other five tabs stay.
