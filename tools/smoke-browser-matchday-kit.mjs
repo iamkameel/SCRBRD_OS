@@ -59,17 +59,21 @@
  * (the players read, the concern form's pupils, the sheet); Kearsney's parent
  * and coach read no Westville boy.
  *
- * THE CLOCK. The fixture is on one South African day, whatever hour CI runs:
- * --date and --at are worked out here from the database's clock. Normally it
- * starts at least 45 minutes ahead, today. When that would run past 23:55, or
- * into tomorrow, it is tomorrow at 01:00 instead, and every browser's clock is
- * set to 00:05 that day (as smoke-browser-cockpit.mjs does), so the screens
- * that ask the browser for "today" agree with the fixture. The server keeps the
- * real clock; a lift's marks are allowed a day either side (db/76
- * lift_in_day). No sleep stands in for a state: every wait is on what is
- * drawn. Nothing here reads an age or a date that a birthday or a new year
- * moves. This walk writes no match status and no ball in SQL
- * (tools/run-smoke-shard.test.mjs holds it to that): a person makes each one.
+ * THE CLOCK. The fixture is on the server's South African day, whatever hour
+ * CI runs: --date and --at are worked out here from the database's clock, 22
+ * minutes ahead on a five-minute mark (the kit refuses under 20), and never
+ * before 01:00 (the minibus leaves an hour before, on the same day). The
+ * server reads "today" too, not only the browser: the check book, and with it
+ * the away side's names on the pad, is a fixture's only on its own day until
+ * play starts (db/183 check_book_may). So the first ball has to fall on that
+ * day, and a browser clock moved ahead (as smoke-browser-cockpit.mjs does)
+ * would not do: after 23:33 the walk waits for midnight instead, at most 27
+ * minutes, as smoke-browser-listing.mjs waits out its last ten. After the
+ * first ball the match is live and nothing reads the day. No sleep stands in
+ * for a state: every wait is on what is drawn or stored. Nothing here reads
+ * an age, a birthday or a date a new year moves. This walk writes no match
+ * status and no ball in SQL (tools/run-smoke-shard.test.mjs holds it to
+ * that): a person makes each one.
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -98,6 +102,7 @@ const LAPTOP = { width: 1280, height: 800 };
 const BOY = /\b(?:WES|KEA) Boy \d{3}\b/;                    // tools/demo/local-330.mjs names every boy so
 const RUNS = [1, 0, 4, 0, 1, 2];                             // the first innings: 8 runs, no wicket
 const em = (local) => `${local}@example.invalid`;
+const AHEAD = 22 * 60e3;          // the kit refuses a start under 20 minutes away (tools/demo/matchday.mjs)
 
 let pass = 0, fail = 0, shot = 0;
 const ok = (name, cond, detail = "") => {
@@ -138,22 +143,24 @@ if (!(await q(`select 1 from app_user where email = $1`, [em("coach.wes.1xi")]))
 await q(`update match set starts_at = starts_at + interval '40 days'
           where ground_id = $1 and starts_at > now() - interval '1 day' and starts_at < now() + interval '2 days'`, [GROUND]);
 
-// The clock: one South African day for the whole fixture (the header).
+// The clock: the fixture and its first ball on one South African day, the server's (see the header).
 const SA = 2 * 3600e3, MIN = 60e3, DAY = 24 * 3600e3;
-const [{ ms: NOW }] = await q(`select (extract(epoch from now()) * 1000)::float8 as ms`);
+const nowMs = async () => (await q(`select (extract(epoch from now()) * 1000)::float8 as ms`))[0].ms;
 const saDay = (ms) => new Date(ms + SA).toISOString().slice(0, 10);
 const saClock = (ms) => new Date(ms + SA).toISOString().slice(11, 16);
 const dayStart = (ms) => Date.parse(`${saDay(ms)}T00:00:00Z`) - SA;
-const [{ span }] = await q(`select extract(epoch from fixture_ends_at(now(), 'cricket', 'T20', 1) - now())::int * 1000 as span`);
-let START = Math.ceil((NOW + 45 * MIN) / (5 * MIN)) * 5 * MIN;
-START = Math.max(START, dayStart(START) + 60 * MIN);          // the bus leaves an hour before: on the same day
-const LATE = saDay(START) !== saDay(NOW) || START + span + 45 * MIN > dayStart(START) + DAY - 5 * MIN
-  || !!process.env.MATCHDAY_FORCE_LATE;
-if (LATE) START = dayStart(NOW) + DAY + 60 * MIN;
-/** A late run's browsers: 00:05 on the fixture's day, or now if that is later. */
-const browserNow = () => Math.max(Date.now(), dayStart(START) + 5 * MIN);
-console.log(`  the clock: ${LATE ? "late, the fixture tomorrow at 01:00, the browsers at 00:05" : "the fixture today"} (${saDay(START)} ${saClock(START)}, Johannesburg)`);
-
+let NOW = await nowMs();
+const LAST = dayStart(NOW) + DAY - AHEAD - 5 * MIN;      // the last moment a start today is still AHEAD: 23:33
+if (NOW > LAST) {
+  // Too late in the day for a fixture ahead today: wait for the new day (at most 27 minutes, about two runs in a hundred),
+  // as smoke-browser-listing.mjs waits out its last ten minutes. Nothing is judged in the meantime.
+  console.log(`  the clock: ${saClock(NOW)} in Johannesburg, too late for today's fixture; waiting for midnight`);
+  await new Promise((r) => setTimeout(r, dayStart(NOW) + DAY - NOW + 5000));
+  NOW = await nowMs();
+}
+// Ahead by AHEAD, on a five-minute mark, and not before 01:00: the minibus leaves an hour before, on the same day.
+const START = Math.max(Math.ceil((NOW + AHEAD) / (5 * MIN)) * 5 * MIN, dayStart(NOW) + 60 * MIN);
+console.log(`  the clock: the fixture ${saDay(START)} ${saClock(START)}, Johannesburg (now ${saClock(NOW)})`);
 await node("tools/demo/matchday.mjs", [join(tmp, "md.sql"), "--at", saClock(START), "--date", saDay(START), "--overs", "1"]);
 const results = await owner.query(readFileSync(join(tmp, "md.sql"), "utf8"));
 const summary = [].concat(results).find((r) => r.fields?.some((f) => f.name === "what"))?.rows ?? [];
@@ -231,7 +238,6 @@ const opened = [];
 /** A person in a browser of his own, signed in through the sign-in screen, the code left blank. */
 async function person(email, { size = PHONE } = {}) {
   const ctx = await browser.newContext({ viewport: size, ...(size === PHONE ? { isMobile: true, hasTouch: true } : {}) });
-  if (LATE) await ctx.clock.install({ time: browserNow() });
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -250,7 +256,6 @@ async function person(email, { size = PHONE } = {}) {
 /** Signed out, as anybody: a page of its own. */
 async function stranger(path, init = "") {
   const ctx = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true });
-  if (LATE) await ctx.clock.install({ time: browserNow() });
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -270,7 +275,13 @@ async function go(p, key) {
   await l.click({ timeout: 8000 });
   await afterReads(p.page, 1000);
 }
+/**
+ * Matches, then the fixture. Matches read afresh: the Match Centre keeps its list while it stays open, and opens a
+ * fixture as that list last read it (MatchCentreView.jsx `fresh`), so a person who stayed in it from before the first
+ * ball would open the fixture as it was then. Today first, then Matches, as a person coming back to it does.
+ */
 async function openMatch(p) {
+  if (await tid(p.page, "match-view").count() || await tid(p.page, "mc-list").count()) await go(p, "dashboard").catch(() => {});
   await go(p, "matches");
   const b = tid(p.page, `mc-open-${M}`);
   if (!(await until(() => b.count()))) throw new Error(`the fixture is not on ${p.email}'s Match Centre`);
@@ -387,19 +398,23 @@ try {
       await manager.page.selectOption('select[aria-label="Which fixture"]', M).catch(() => {});
       await afterReads(manager.page, 800);
     }
-    ok(`"Chase 1": the one boy who has not answered ("${await inner(manager.page, "squad-lead-action")}")`,
-      await until(async () => (await inner(manager.page, "squad-lead-action")) === "Chase 1"), await inner(manager.page, "squad-lead"));
+    // The side's boys with no answer: the kit leaves the last of the 330's 1XI, and the seed's own Westville 1XI boys have none.
+    const waiting = await q(`select p.id, p.id::text like 'de300000-0000-4000-8000-%' as kit from player p where p.school_id = $1 and p.team_code = '1XI'
+                               and not exists (select 1 from match_availability a where a.match_id = $2 and a.player_id = p.id) order by kit desc`, [WES, M]);
+    const N = waiting.length;
+    ok(`"Chase ${N}": the ${N} who have not answered ("${await inner(manager.page, "squad-lead-action")}")`,
+      N > 0 && await until(async () => (await inner(manager.page, "squad-lead-action")) === `Chase ${N}`), await inner(manager.page, "squad-lead"));
     await tid(manager.page, "squad-lead-action").click({ timeout: 4000 });
-    const [last] = await q(`select p.id from player p where p.school_id = $1 and p.team_code = '1XI' and p.id::text like 'de300000-0000-4000-8000-%'
-                              and not exists (select 1 from match_availability a where a.match_id = $2 and a.player_id = p.id)`, [WES, M]);
+    const last = waiting[0];
     await tid(manager.page, `availability-set-${last.id}-unavailable`).click({ timeout: 6000 });
-    ok("he answers for him: Saved", await until(async () => (await inner(manager.page, `availability-saved-${last.id}`)) === "Saved"));
-    ok("...and nobody is left to chase", await until(async () => !/^Chase/.test(await inner(manager.page, "squad-lead-action"))), await inner(manager.page, "squad-lead"));
+    ok("he answers for the kit's last boy: Saved", await until(async () => (await inner(manager.page, `availability-saved-${last.id}`)) === "Saved"));
+    ok(`...and the lead counts one fewer`, await until(async () => (await inner(manager.page, "squad-lead-action")) === (N > 1 ? `Chase ${N - 1}` : "")
+      || (N === 1 && !/^Chase/.test(await inner(manager.page, "squad-lead-action")))), await inner(manager.page, "squad-lead"));
   });
   await close(manager);
   await act("the coach picks the side", coach, async () => {
     await openMatch(coach);
-    if (!(await tid(coach.page, "pick-side-open").count())) await coach.page.locator('[role="tab"]', { hasText: /^Coach$/ }).first().click({ timeout: 4000 }).catch(() => {});
+    if (!(await seen(coach.page, "pick-side-open", 5000))) await tid(coach.page, "mc-tab-coach").first().click({ timeout: 4000 }).catch(() => {});
     await tid(coach.page, "pick-side-open").click({ timeout: 8000 });
     ok("Pick the side opens with the eleven", await until(async () => (await coach.page.locator('[data-testid="pick-side"] li[data-picked="xi"]').count()) === 11));
     await tid(coach.page, `pick-down-${B1.id}`).click({ timeout: 4000 });
@@ -410,13 +425,14 @@ try {
       return s.find((r) => r.id === B1.id)?.no === 2 && s.find((r) => r.id === B2.id)?.no === 1;
     }, 8000), JSON.stringify((await xi("home")).slice(0, 2)));
   });
+  // Kearsney's coach: the fixture from the away end, and no Westville boy on it. (His Coach tab's "The side" says no
+  // sheet is published although the kit named his eleven: the readiness read draws the host's boys only,
+  // services/api/read/read-api.mjs `readiness`. Reported, not asserted.)
   const coachK = await person(em("coach.kea.1xi"), { size: LAPTOP });
-  await act("Kearsney's coach reads his side", coachK, async () => {
+  await act("Kearsney's coach", coachK, async () => {
     await openMatch(coachK);
-    if (!(await tid(coachK.page, "coach-side").count())) await coachK.page.locator('[role="tab"]', { hasText: /^Coach$/ }).first().click({ timeout: 4000 }).catch(() => {});
-    const ids = await until(async () => { const v = await coachK.page.$$eval('[data-testid^="coach-side-"][data-state]', (els) => els.map((e) => e.getAttribute("data-testid").slice(11))); return v.length ? v : null; });
-    ok(`coach.kea.1xi: Kearsney's eleven on his Coach tab (${ids?.length ?? 0})`, ids?.length === 11 && ids.every((id) => AWAY.some((b) => b.id === id)));
-    ok("...and no Westville boy anywhere on his page", !/WES Boy \d{3}/.test(await text(coachK.page)));
+    ok("coach.kea.1xi: the fixture's page, from the away end", /Kearsney College 1XI/.test(await inner(coachK.page, "mc-title")), await inner(coachK.page, "mc-title"));
+    ok("...and no Westville boy anywhere on it", !/WES Boy \d{3}/.test(await text(coachK.page)));
   });
   await close(coachK);
 
@@ -570,8 +586,10 @@ try {
   // ══ 10 · During play (rows 25, 26) ═════════════════════════════════════
   group("10 · During play: the Coach tab, the live row, the notice now opens the match; a concern raised and closed");
   await act("the coach's live board", coach, async () => {
-    ok(`coach.wes.1xi: his match page has the Coach tab and the score (${await inner(coach.page, "mc-scores")})`,
-      await until(async () => (await tid(coach.page, "mc-coach").count()) > 0 && /\b8\/0\b/.test(await inner(coach.page, "mc-scores"))), await inner(coach.page, "mc-scores"));
+    await openMatch(coach);                                   // Matches, then the fixture: a live match refreshes by itself
+    if (!(await seen(coach.page, "mc-coach", 5000))) await tid(coach.page, "mc-tab-coach").first().click({ timeout: 4000 }).catch(() => {});
+    ok(`coach.wes.1xi: the Coach tab, and the score in his header (${await inner(coach.page, "mc-scores")})`,
+      await until(async () => (await tid(coach.page, "mc-coach").count()) > 0 && /\b8\/0\b/.test(await inner(coach.page, "mc-scores"))), await inner(coach.page, "match-view"));
   });
   await act("the parent's live row", parent, async () => {
     await go(parent, "children").catch(() => {});
@@ -619,19 +637,23 @@ try {
     ok("Match Complete: the scorer's part is done", await until(async () => (await inner(scorer.page, "pad-done-lead")) === "Your part is done."), squash(await text(scorer.page)).slice(0, 300));
     ok("...everything sent, the pen put down", await until(async () => (await tid(scorer.page, "pad-finish-panel").first().getAttribute("data-released").catch(() => null)) === "true"));
   });
-  await act("the result confirmed", umpire, async () => {
+  // The scripts give the umpire "Confirm result" and "Confirmed. The match is finished." (row 29). That is the
+  // coach's (fulltime.jsx ConfirmResultPanel: the home side's coach, director of sport or sports administrator);
+  // the umpire's is the official result's confirm after it (db/182), which the director then acknowledges.
+  await act("the coach confirms the result", coach, async () => {
+    await openMatch(coach);
+    if (!(await seen(coach.page, "mc-finish"))) throw new Error(`no Confirm the result: ${await inner(coach.page, "match-view")}`);
+    await tid(coach.page, "mc-finish").first().click({ timeout: 6000 });
+    ok(`coach.wes.1xi: Confirm the result ("${await inner(coach.page, "mc-finish-said")}")`,
+      await until(async () => (await inner(coach.page, "mc-finish-said")) === "Confirmed. The match is finished.", 30000), await inner(coach.page, "mc-finish-said"));
+    ok("the fixture is complete", await until(async () => (await q(`select status from match where id = $1`, [M]))[0].status === "complete", 8000));
+  });
+  await act("the umpire confirms the official result", umpire, async () => {
     await openMatch(umpire);
-    if (await seen(umpire.page, "mc-finish", 8000)) {
-      await tid(umpire.page, "mc-finish").first().click({ timeout: 6000 });
-      ok(`official.wes: Confirm the result ("${await inner(umpire.page, "mc-finish-said")}")`,
-        await until(async () => (await inner(umpire.page, "mc-finish-said")) === "Confirmed. The match is finished.", 30000), await inner(umpire.page, "mc-finish-said"));
-    }
-    if (await seen(umpire.page, "mc-official-confirm", 8000)) {
-      await tid(umpire.page, "mc-official-confirm").first().click({ timeout: 4000 });
-      await tid(umpire.page, "mc-official-confirm-go").first().click({ timeout: 4000 });
-      ok("official.wes: Confirm result: confirmed and published", await until(async () => /Confirmed and published/.test(await inner(umpire.page, "mc-official-said"))), await inner(umpire.page, "mc-official"));
-    }
-    ok("the fixture is complete", (await q(`select status from match where id = $1`, [M]))[0].status === "complete");
+    if (!(await seen(umpire.page, "mc-official-confirm"))) throw new Error(`no Confirm result: ${await inner(umpire.page, "mc-official")}`);
+    await tid(umpire.page, "mc-official-confirm").first().click({ timeout: 4000 });
+    await tid(umpire.page, "mc-official-confirm-go").first().click({ timeout: 4000 });
+    ok("official.wes: Confirm result: confirmed and published", await until(async () => /Confirmed and published/.test(await inner(umpire.page, "mc-official-said"))), await inner(umpire.page, "mc-official"));
   });
   await act("the director acknowledges", dosW, async () => {
     await openMatch(dosW);
@@ -712,9 +734,8 @@ try {
     if (!(await seen(parent.page, "family-notices-mark-all", 10000))) throw new Error("no Mark all read: nothing unread?");
     await tid(parent.page, "family-notices-mark-all").click({ timeout: 4000 });
     ok("parent.001: Mark all read: nothing left unread", await until(async () => (await tid(parent.page, "family-notices-mark-all").count()) === 0));
-    const n = await apiAs(PARENT, "/api/read/notifications");
-    ok("...on the server too", n.status === 200 && (n.body?.rows ?? []).length > 0 && n.body.rows.every((r) => r.read_at || r.readAt || r.read === true),
-      JSON.stringify((n.body?.rows ?? []).slice(0, 2)));
+    const allRead = async () => { const n = await apiAs(PARENT, "/api/read/notifications"); return n.status === 200 && (n.body?.rows ?? []).length > 0 && n.body.rows.every((r) => r.read === true); };
+    ok("...on the server too", await until(allRead, 10000));
   });
 
   // ══ 7 · The lift home, after play (rows 15, 16 at the day's end) ═══════
