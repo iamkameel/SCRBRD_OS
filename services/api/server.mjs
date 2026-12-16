@@ -99,7 +99,7 @@ import { rosterRoutes } from "./write/roster-api.mjs";
 import { dobCaptureRoutes } from "./write/dob-capture-api.mjs";
 import { supportAccessRoutes } from "./write/support-access-api.mjs";
 import { dutyAuthorityRoutes } from "./write/duty-authority-api.mjs";
-import { contactRoutes } from "./write/contacts-api.mjs";
+import { contactParentRoutes, contactRoutes } from "./write/contacts-api.mjs";
 import { clearanceRoutes } from "./write/clearance-api.mjs";
 import { safeguardingRoutes } from "./write/safeguarding-api.mjs";
 import { recognitionRoutes } from "./write/recognition-api.mjs";
@@ -571,6 +571,7 @@ const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
 // Who to ring for a child. Kept by the family and the office; the driver
 // reaches the manifest through the trip, see trip_contacts() in db/08.
 const contacts = contactRoutes({ pool, secret: SECRET });
+const contactParent = contactParentRoutes({ pool, secret: SECRET });
 const clearances = clearanceRoutes({ pool, secret: SECRET });
 // Safeguarding, phase 1 (db/57): raising a concern, and the DSO's record.
 const safeguarding = safeguardingRoutes({ pool, secret: SECRET });
@@ -937,6 +938,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth\/correction\/preview$/, "POST", dobCapture.preview],
   [/^\/api\/date-of-birth\/corrected$/,                                "GET",  dobCapture.corrected],
   [/^\/api\/matches\/([0-9a-f-]{36})\/taken-off$/,                     "GET",  dobCapture.takenOff],
+  // "Contact the parent" (PARENT_UNANSWERED §(c), Kameel 16 Dec): a boy of his
+  // own side has not answered; the coach or team manager reads the boy's live
+  // emergency contacts under player.emergency.read, the read he already holds,
+  // and each opening and each Call/SMS/WhatsApp tap is a row in access_log.
+  // NOT module-gated, as the contacts themselves are not.
+  [/^\/api\/matches\/([0-9a-f-]{36})\/contact-parent\/([0-9a-f-]{36})$/, "GET",  contactParent.open],
+  [/^\/api\/matches\/([0-9a-f-]{36})\/contact-parent\/([0-9a-f-]{36})$/, "POST", contactParent.tap],
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
