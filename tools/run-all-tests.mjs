@@ -283,6 +283,10 @@ const SUITES = [
   // events of the same shape as one with typed names, and no position or
   // name leaves the phone in a Pilot Match's.
   ["positions", "apps/web/test/positions.test.mjs"],
+  // One way to set up a match (redesign slice 21): the steps' words, the toss
+  // never filled in, the same opening events for the same answers on every
+  // path, and "Same as last match" bringing no name to a Pilot Match unasked.
+  ["match-setup", "apps/web/test/match-setup.test.mjs"],
   // A panel that throws is a quiet card in its place, logs its name and the
   // message once, and resets on "Try again" (ui/ErrorBoundary.jsx); same transform.
   ["error-boundary", "apps/web/test/error-boundary.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -349,6 +353,9 @@ const SUITES = [
   // per-fixture count: "N to resolve" and "Couldn't load X", a failed read
   // never the same as nothing.
   ["queue", "apps/web/test/queue.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // "Contact the parent" (PARENT_UNANSWERED §(c), Kameel 16 Dec): who is offered the door, the server's gate and its
+  // log rows, and the sheet's words, links and message.
+  ["contact-parent", "apps/web/test/contact-parent.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The parent's action list, phase A0 (GA-I20): R1 an answer owed and R2
   // answer again, over a side's worth of rows narrowed to his own; the
   // fourteen-day fold; "N to do" and "Couldn't load X", a failed read never

@@ -28,7 +28,7 @@ import { basisWords } from "../src/lib/compare.js";
 import { ScorecardTab } from "../src/views/matchcentre/scorecard.jsx";
 import { AnalyticsTab } from "../src/views/matchcentre/tabs.jsx";
 import {
-  captaincyOf, currentSchoolSeason, sheetOf, nextIn, inningsOf, bowlerRows, notYetBowled, bandOfTeam, bandLine, pitchWords,
+  captaincyOf, currentSchoolSeason, fixtureCaptaincyOf, sheetOf, nextIn, inningsOf, bowlerRows, notYetBowled, bandOfTeam, bandLine, pitchWords,
   bowlingType, matchupTypes, matchupWords, termsOf, overStory, NEVER_ON_THE_TAB,
   planOf, draftPlanOf, planLine, planLabel, planRead, planTitle, planRefusal,
 } from "../src/lib/captain.js";
@@ -222,6 +222,17 @@ group("The captain's gate (§1.2): five tests, and each refuses on its own");
   ok("the season is the school's current one, from the calendar's own flag",
      currentSchoolSeason([{ level: "club", label: "2025/26", current: true }, { level: "school", label: "2025", current: false },
        { level: "school", label: "2026", current: true }]) === "2026" && currentSchoolSeason([]) === null);
+}
+
+group("The captain of THIS match (db/194; SEASON_ROLLOVER §6.3): the server's answer, for his own end only");
+{
+  ok("the server names him captain of his end: the view, labelled Captain", fixtureCaptaincyOf({ side: "home", kind: "captain" }, "home")?.label === "Captain");
+  ok("...the vice-captain leading the side that day: labelled for what he is", fixtureCaptaincyOf({ side: "away", kind: "vice_captain" }, "away")?.label === "Vice-captain");
+  ok("no answer (not him, a parent, a team-mate): no view", fixtureCaptaincyOf(null, "home") === null && fixtureCaptaincyOf(undefined, "home") === null);
+  ok("an answer for the other end of the match is not his: no view", fixtureCaptaincyOf({ side: "away", kind: "captain" }, "home") === null);
+  ok("no end of his in the match: no view (fails closed)", fixtureCaptaincyOf({ side: "home", kind: "captain" }, null) === null);
+  ok("a kind that does not lead a side is no view", ["colours", "player_of_match", "", "__proto__"].every((k) => fixtureCaptaincyOf({ side: "home", kind: k }, "home") === null)
+     && fixtureCaptaincyOf({ side: "home" }, "home") === null);
 }
 
 group("Next in: the sheet's order minus those who have batted (C3)");

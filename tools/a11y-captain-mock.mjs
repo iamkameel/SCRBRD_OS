@@ -137,6 +137,9 @@ export function captainApi() {
       if (m[2] === "events") return { status: 200, body: { matchId: m[1], events: events[m[1]] ?? [], quarantined: 0, fold: { ...fold, startsAt: matches.find((x) => x.id === m[1])?.starts_at ?? null } } };
       if (m[2] === "result") return { status: 200, body: { result: null } };
       if (m[2] === "lifts") return { status: 403, body: { error: "module_disabled" } };
+      // db/194: the server says whose captain's view a fixture is. No sheet holds a mark here,
+      // so the season's gate answers: he captains his side, the home end, on each of his fixtures.
+      if (m[2] === "captaincy") return { status: 200, body: { matchId: m[1], captaincy: matches.some((x) => x.id === m[1]) ? { side: "home", kind: "captain" } : null } };
     }
     return { status: 404, body: { error: "not_found" } };
   };

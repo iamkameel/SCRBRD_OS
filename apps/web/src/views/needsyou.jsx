@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { T } from "../design/tokens.js";
 import { signedIn } from "../lib/api.js";
 import { useNav } from "../lib/features.js";
 import { needsYouWords, splitForReader, verbOf } from "../lib/queue.js";
 import { namedFact, ownSide } from "../lib/queueNames.js";
+import { contactDoorWords, contactTargets } from "../lib/contactParent.js";
 import { profile } from "../lib/session.js";
 import { BentoCard } from "../ui/surfaces.jsx";
 import { useQueue } from "./cockpit/useQueue.js";
@@ -11,6 +12,9 @@ import { doorsFor } from "./queueDoors.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { setupLines } from "../lib/setupList.js";
+
+// The sheet is read only when its door is tapped (the bundle ceiling, tools/check-bundle.mjs).
+const ContactParentSheet = lazy(() => import("./ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
 
 /** How many rows Today shows before "See all on To resolve". */
 export const NEEDS_YOU_SHOWN = 3;
@@ -31,9 +35,11 @@ export const NEEDS_YOU_SHOWN = 3;
  * the boy who has not answered or is marked unavailable (lib/queueNames.js),
  * never a reason; a restricted boy stays a count ("1 restricted boy on the
  * sheet"), named on the side the row opens; every other row stays a count.
+ * His own side's S7 row also carries the boys to contact a parent of (`contact`, lib/contactParent.js;
+ * PARENT_UNANSWERED §(c)) where his side's role holds player.emergency.read: the door "Contact the parent".
  * @param {ReturnType<typeof useQueue>} q
  * @param {any[] | null} [assignments]  the session's own, to tell who is the office where
- * @returns {(import("../lib/queue.js").Row & {where?: string})[]}
+ * @returns {(import("../lib/queue.js").Row & {where?: string, named?: boolean, contact?: {id: string, name: string}[]})[]}
  */
 export function needsYouRows(q, assignments = null) {
   const open = (/** @type {any[]} */ rows) => rows.filter((r) => r.state === "open");
@@ -49,7 +55,8 @@ export function needsYouRows(q, assignments = null) {
       const readiness = own ? q.readsOf?.(g.id)?.readiness ?? null : null;
       return splitForReader(g, assignments).mine.map((r) => {
         const named = own ? namedFact(r, readiness, { team: g.team, end: g.end, status: g.mayStatus }) : null;
-        return { ...r, where: g.label, ...(named ? { fact: named, named: true } : {}) };
+        const contact = named ? contactTargets(r, readiness, g, assignments) : null;
+        return { ...r, where: g.label, ...(named ? { fact: named, named: true } : {}), ...(contact ? { contact } : {}) };
       });
     }),
   ];
@@ -118,6 +125,10 @@ function SetupList({ lines, onNav }) {
 function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players }) {
   const now = useMemo(() => Date.now(), []);
   const assignments = profile()?.assignments ?? null;
+  // "Contact the parent": the fixture and the boys of the row whose door was tapped, while its sheet is open.
+  const [contacting, setContacting] = useState(/** @type {{matchId: string, boys: {id: string, name: string}[]} | null} */ (null));
+  // Stable, so the dialog's own effect (focus in, Escape) runs once while the queue's reads re-draw Today behind it.
+  const stopContacting = useCallback(() => setContacting(null), []);
   // No-tap mode (review S2): opening Today makes no read the server logs against the people it names. The lifts
   // expected and the clearance register are read on To resolve, when somebody taps for them.
   const q = useQueue({ matches, assignments, now, onOpen: true });
@@ -174,6 +185,15 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players })
                       style={{ display: "block", width: "100%", minHeight: `${T.floor.target}px`, padding: `${T.space.sm} ${T.space.md}`, margin: 0, textAlign: "left", cursor: "pointer",
                         background: "transparent", color: "inherit", font: "inherit", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md }}>{inner}</button>
                   : <div style={{ padding: `${T.space.sm} ${T.space.md}`, border: `1px solid ${T.line.subtle}`, borderRadius: T.radius.md }}>{inner}</div>}
+                {r.contact && r.action?.matchId && (
+                  // A second door beside the row's own, never inside it (a button holds no button).
+                  <button type="button" className="os-state" data-testid="needs-you-contact" data-match={r.action.matchId}
+                    onClick={() => setContacting({ matchId: /** @type {string} */ (r.action?.matchId), boys: /** @type {{id: string, name: string}[]} */ (r.contact) })}
+                    style={{ minHeight: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, marginTop: T.space.xs, background: "transparent", color: T.content.primary,
+                      border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill, cursor: "pointer", ...T.role.body, fontWeight: 600 }}>
+                    {contactDoorWords(r.contact.length)} <span aria-hidden="true">›</span>
+                  </button>
+                )}
               </li>
             );
           })}
@@ -194,6 +214,11 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players })
         )}
       </div>
     </BentoCard>
+    {contacting && (
+      <Suspense fallback={null}>
+        <ContactParentSheet matchId={contacting.matchId} boys={contacting.boys} onClose={stopContacting}/>
+      </Suspense>
+    )}
     </>
   );
 }
