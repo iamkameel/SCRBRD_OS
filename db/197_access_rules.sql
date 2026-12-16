@@ -127,7 +127,7 @@ BEGIN
   IF to_regclass('match_availability') IS NULL OR to_regclass('role_assignment') IS NULL
      OR to_regclass('auth_session') IS NULL OR to_regclass('login_code') IS NULL
      OR to_regclass('auth_identity') IS NULL OR to_regclass('support_access') IS NULL
-     OR to_regclass('pupil_claim') IS NULL
+     OR to_regclass('pupil_claim') IS NULL OR to_regclass('pending_claim') IS NULL
      OR to_regprocedure('role_assignment_end(uuid,text)') IS NULL
      OR to_regprocedure('guardian_link_revoke(uuid,text,text)') IS NULL
      OR to_regprocedure('role_request_grant_as(uuid,uuid,text,uuid,text)') IS NULL
@@ -244,7 +244,7 @@ $e$  IF r.state <> 'pending' THEN RETURN QUERY SELECT false, 'already_decided', 
   END IF;
 $e$),
 -- §4 and §7: enrolling
-(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', '426af2b0d4720a544e46ce4d5ce815de',
+(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', '2a790173b558571bfdd028aef983b6d4',
 $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid, NULL::uuid; RETURN;
   END IF;
 $e$,
@@ -254,19 +254,19 @@ $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid,
   IF v_user IS NOT NULL AND v_user = app_user_id() AND NOT (p_role = 'unionselector' AND institution_is_union(p_school)) THEN
     RETURN QUERY SELECT false, 'own_request', NULL::uuid, NULL::uuid; RETURN;
   END IF;
-  -- db/197: an account that belongs to no school (one that signed up by
-  -- itself) is given a role, and a school, only on an ask of its own waiting
-  -- here: a request for this role, or (for a pupil's role) his own pupil
-  -- claim at this school (db/168). Otherwise the person asks from their own
-  -- account, and the request waits in Requests.
+  -- db/197: an account that signed up by itself (a sign-in of its own) and
+  -- belongs to no school is given a role, and a school, only where it asked
+  -- this school itself: a request for this role waiting here, or a pupil
+  -- claim of its own made here (db/168, whatever the office answered).
+  -- Otherwise the person asks from their own account, and the request waits
+  -- in Requests. An account the office made has no sign-in of its own and is
+  -- enrolled as before.
   IF v_user IS NOT NULL AND v_school IS NULL
+     AND EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = v_user)
      AND NOT EXISTS (SELECT 1 FROM role_request q
                       WHERE q.person_id = v_user AND q.role = p_role AND q.school_id = p_school
                         AND q.state = 'pending' AND (q.asked_by IS NULL OR q.asked_by = v_user))
-     AND NOT (p_role IN ('player', 'selfaccess') AND EXISTS (
-                SELECT 1 FROM pupil_claim pc
-                 WHERE pc.user_id = v_user AND pc.school_id = p_school AND pc.state IN ('with_office', 'recognised')
-                   AND (pc.player_id IS NULL OR p_player IS NULL OR pc.player_id = p_player))) THEN
+     AND NOT EXISTS (SELECT 1 FROM pupil_claim pc WHERE pc.user_id = v_user AND pc.school_id = p_school) THEN
     RETURN QUERY SELECT false, 'asks_from_own_account', NULL::uuid, NULL::uuid; RETURN;
   END IF;
 $e$),
@@ -291,7 +291,7 @@ $e$  IF d.withdrawn THEN RETURN QUERY SELECT false, 'duty_withdrawn', NULL::uuid
   END IF;
 $e$),
 -- §5: no office code for an account that has had a sign-in of its own
-(7, 'login_code_issue(text,text,integer)', '00f73eb34db60de425af7df1d980f789', '4dfd5b5e31c7c37031c4acd91706fc2f',
+(7, 'login_code_issue(text,text,integer)', '00f73eb34db60de425af7df1d980f789', '5a1f0d1944fc3fd0723377d6c3a0e0ce',
 $e$    RETURN QUERY SELECT false, 'office_only'::text, NULL::uuid, NULL::timestamptz; RETURN;
   END IF;
 $e$,
@@ -305,8 +305,14 @@ $e$    RETURN QUERY SELECT false, 'office_only'::text, NULL::uuid, NULL::timesta
   -- account comes back through a new sign-in the office confirms
   -- (pending_claim_confirm(), db/81), not through a code. The owner's key
   -- (superadmin) is not refused: it is the recovery path of last resort.
+  -- A code that completes the person's own claim waiting here still goes: a
+  -- sign-in claim of theirs not yet resolved (pending_claim, db/81), or a
+  -- pupil claim of his at this school with the office or recognised (db/168).
   IF EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = v_user)
-     AND NOT auth_holds_superadmin(app_user_id()) THEN
+     AND NOT auth_holds_superadmin(app_user_id())
+     AND NOT EXISTS (SELECT 1 FROM pending_claim pc WHERE pc.user_id = v_user AND pc.resolved_at IS NULL)
+     AND NOT EXISTS (SELECT 1 FROM pupil_claim pl WHERE pl.user_id = v_user AND pl.school_id = v_school
+                        AND pl.state IN ('with_office', 'recognised')) THEN
     RETURN QUERY SELECT false, 'has_own_sign_in'::text, NULL::uuid, NULL::timestamptz; RETURN;
   END IF;
 $e$),

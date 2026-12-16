@@ -27237,6 +27237,17 @@ $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v197_listmade(p_assignment uuid, p_player uuid) RETURNS boolean AS $$
   SELECT family_register_made(p_assignment, p_player)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A sign-in claim of hers, waiting for the office (db/81's pending_claim), or
+-- that claim resolved (owner).
+CREATE OR REPLACE FUNCTION _v197_claim(p_user uuid, p_resolved boolean) RETURNS void AS $$
+BEGIN
+  IF p_resolved THEN
+    UPDATE pending_claim SET resolved_at = now(), resolved_how = 'declined' WHERE user_id = p_user AND resolved_at IS NULL;
+  ELSE
+    INSERT INTO pending_claim (provider, provider_uid, email, user_id)
+    SELECT 'google.com', 'v197-claim-' || u.id, u.email, u.id FROM app_user u WHERE u.id = p_user;
+  END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/197 (section 173) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
@@ -49587,15 +49598,15 @@ $v49$;
     SELECT x.ok, x.reason INTO v_ok, v_reason FROM login_code_issue('v122.epupil@example.invalid', md5('v122-dos-pupil'), 600) x;
     PERFORM _assert(NOT v_ok AND v_reason = 'office_only',
       format('§99 (claims): the director of sport issuing the pupil''s code was answered %s/%s', v_ok, v_reason));
-    -- Since db/197 (Kameel, 16 Dec 2026) an account with a sign-in of its own
-    -- is issued no office code; the pupil's above is office_only first.
+    -- db/197: an account with a sign-in of its own is issued no office code,
+    -- but for one that completes its own claim waiting here (this adult's).
     SELECT x.ok, x.reason INTO v_ok, v_reason FROM login_code_issue('v122.eadult@example.invalid', md5('v122-dos-adult'), 600) x;
-    PERFORM _assert(NOT v_ok AND v_reason = 'has_own_sign_in', format('§99 (claims): the director of sport, since db/197, was answered %s/%s for the adult''s code', v_ok, v_reason));
+    PERFORM _assert(v_ok, format('§99 (claims): the director of sport was refused the adult''s code (%s)', v_reason));
     SELECT x.ok, x.reason INTO v_ok, v_reason FROM pending_claim_decline((y->>'claim_eadult')::uuid) x;
     PERFORM _assert(v_ok, format('§99 (claims): the director of sport was refused the adult''s claim (%s)', v_reason));
     PERFORM _as((y->>'hoffice')::uuid);
     SELECT x.ok, x.reason INTO v_ok, v_reason FROM login_code_issue('v122.epupil@example.invalid', md5('v122-office-pupil'), 600) x;
-    PERFORM _assert(NOT v_ok AND v_reason = 'has_own_sign_in', format('§99 (claims): the office, since db/197, was answered %s/%s for the pupil''s code', v_ok, v_reason));
+    PERFORM _assert(v_ok, format('§99 (claims): the office was refused the pupil''s code (%s)', v_reason));
     SELECT x.ok, x.reason INTO v_ok, v_reason FROM pending_claim_confirm((y->>'claim_epupil')::uuid) x;
     PERFORM _assert(v_ok, format('§99 (claims): the office could not confirm the pupil''s claim (%s)', v_reason));
     PERFORM set_config('app.user_id', '', true);
@@ -63010,8 +63021,10 @@ $m130$;
   --               school. The office's own guardian link and own selfaccess,
   --               the principal's own dso and medical: refused by enrolment,
   --               by a request decided and by an INSERT; somebody else may
-  --   (code)      no code for an account that signs in with Google; with that
-  --               sign-in removed, or for an account the office made, one
+  --   (code)      no code for an account that signs in with Google, nor once
+  --               that sign-in is removed; the owner's key may; a code that
+  --               completes her own waiting claim goes, and not once it is
+  --               answered; an account the office made, one
   --   (platform)  at a school the platform appoints a principal or an office
   --               alone, and the school's principal is told; not his own
   --   (noschool)  an account with no school is not enrolled by a school it did
@@ -63179,7 +63192,7 @@ $m130$;
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
     PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(p.prosrc), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
-                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=426af2b0d4720a544e46ce4d5ce815de,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=4dfd5b5e31c7c37031c4acd91706fc2f,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=59657ce304e3b41c2504a0bbbfa4bed0',
+                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=2a790173b558571bfdd028aef983b6d4,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=5a1f0d1944fc3fd0723377d6c3a0e0ce,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=59657ce304e3b41c2504a0bbbfa4bed0',
       '§173 (body): the nine doors db/197 edits are not its bodies');
 
     -- (self) Kameel, 16 Dec 2026: nobody grants himself a role at a school.
@@ -63263,6 +63276,16 @@ $m130$;
     SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.googler@example.invalid', md5('v197d'), 600) x;
     PERFORM _assert(got = 'ok', format('§173 (code): the owner''s key could not issue a code: %s', got));
     PERFORM _as(REG);
+    -- A code that completes her own claim waiting here still goes; once the
+    -- claim is answered, none.
+    U2 := _v197_account('claimer', HIL, true);
+    PERFORM _v197_claim(U2, false);
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.claimer@example.invalid', md5('v197e'), 600) x;
+    PERFORM _assert(got = 'ok', format('§173 (code): a code to complete her own waiting claim was refused: %s', got));
+    PERFORM _v197_claim(U2, true);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.claimer@example.invalid', md5('v197f'), 600) x;
+    PERFORM _assert(got = 'has_own_sign_in', format('§173 (code): with her claim answered, the office issued a code: %s', got));
     U2 := _v197_account('codeonly', HIL, false);
     SELECT coalesce(x.reason, 'ok') INTO got FROM login_code_issue('v197.codeonly@example.invalid', md5('v197c'), 600) x;
     PERFORM _assert(got = 'ok', format('§173 (code): an office-made account was refused a code: %s', got));

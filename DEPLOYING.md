@@ -4206,21 +4206,32 @@ Parts 4 to 7 are Kameel's calls of 16 Dec 2026 (on the board).
 - **No self-grant at a school.** `role_request_grant_as()`, `enrol_person()`,
   `access_request_decide()` and `duty_link()` refuse `own_request`;
   RESTRICTIVE `role_assignment_not_own` refuses the application's own INSERT
-  of the caller at a school. A union's principal naming himself its selector
-  (db/124 Q7) is left as decided.
-- **No code for an account with its own sign-in.** `login_code_issue()`
-  refuses `has_own_sign_in` for an account with a live `auth_identity`.
-- **The platform at a school.** `app_may_grant_at()`: a platformadmin grants
-  only `principal` and `schooladmin` at a school, and `role_grantable` keeps
-  those two alone for it (what belongs to no school is the owner's key's).
-  A principal or an office the platform appoints at a school tells that
-  school's principals (trigger `role_assignment_platform_notice`).
+  of the caller, but for the owner's key writing a role of no school. A
+  union's principal naming himself its selector (db/124 Q7) is left as
+  decided, and only that.
+- **Only the platform's roles belong to no school.** CHECK
+  `role_assignment_school_named`: superadmin, platformadmin and
+  competitionadmin alone may name no school. If a row on the record breaks
+  it, the CHECK is added NOT VALID and the paste names the rows in a WARNING;
+  nothing is deleted.
+- **No office code for an account that has had its own sign-in.**
+  `login_code_issue()` refuses `has_own_sign_in` for an account with any
+  `auth_identity`, live or removed, after `office_only`. The owner's key is
+  not refused. A lost Google account comes back through a new sign-in the
+  office confirms.
+- **The platform at a school.** `app_may_grant_at()` and its twin
+  `app_may_grant_at_for()`: a platformadmin grants only `principal` and
+  `schooladmin`, and only at a school; `role_grantable` keeps those two alone
+  for it. A principal or an office the platform appoints at a school tells
+  that school's principals (`role_platform_notice()`, called by triggers on
+  `role_assignment` and on a `role_request` granted).
 - **An account with no school.** `enrol_person()` gives an existing account
-  with no school a role (and a school) only on a request of its own waiting
-  there: otherwise `asks_from_own_account`. A session opened in the last day
-  from another school's office's code ends when the account gains a role
-  (trigger `role_assignment_ends_code_sessions`; `auth_session`'s reason CHECK
-  takes `role_elsewhere`).
+  with no school a role (and a school) only on an ask of its own waiting there
+  (a request, or a boy's own pupil claim): otherwise `asks_from_own_account`.
+  A session opened in the last day from a code another school's office issued
+  ends when the account gains a role at a school (not a support hour; not a
+  code from the platform or the owner's key). `auth_session`'s reason CHECK
+  takes `role_elsewhere`.
 
 Its proof is db/99 §173.
 
@@ -4233,7 +4244,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 197.
 
-Not pasted yet. Hash: `sha256 7d24de65…`.
+Not pasted yet. Hash: `sha256 7feb23f0…`.
 <!-- ── end db/197 ── -->
 
 ### 5 · Cloud Run, the first time
