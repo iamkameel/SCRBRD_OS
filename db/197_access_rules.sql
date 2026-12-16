@@ -127,6 +127,7 @@ BEGIN
   IF to_regclass('match_availability') IS NULL OR to_regclass('role_assignment') IS NULL
      OR to_regclass('auth_session') IS NULL OR to_regclass('login_code') IS NULL
      OR to_regclass('auth_identity') IS NULL OR to_regclass('support_access') IS NULL
+     OR to_regclass('pupil_claim') IS NULL
      OR to_regprocedure('role_assignment_end(uuid,text)') IS NULL
      OR to_regprocedure('guardian_link_revoke(uuid,text,text)') IS NULL
      OR to_regprocedure('role_request_grant_as(uuid,uuid,text,uuid,text)') IS NULL
@@ -243,7 +244,7 @@ $e$  IF r.state <> 'pending' THEN RETURN QUERY SELECT false, 'already_decided', 
   END IF;
 $e$),
 -- §4 and §7: enrolling
-(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', '03569ae0af7fe27213e69d32e7d9e9f0',
+(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', '426af2b0d4720a544e46ce4d5ce815de',
 $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid, NULL::uuid; RETURN;
   END IF;
 $e$,
@@ -254,13 +255,18 @@ $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid,
     RETURN QUERY SELECT false, 'own_request', NULL::uuid, NULL::uuid; RETURN;
   END IF;
   -- db/197: an account that belongs to no school (one that signed up by
-  -- itself) is given a role, and a school, only on a request of its own
-  -- waiting here for this role. Otherwise the person asks from their own
+  -- itself) is given a role, and a school, only on an ask of its own waiting
+  -- here: a request for this role, or (for a pupil's role) his own pupil
+  -- claim at this school (db/168). Otherwise the person asks from their own
   -- account, and the request waits in Requests.
   IF v_user IS NOT NULL AND v_school IS NULL
      AND NOT EXISTS (SELECT 1 FROM role_request q
                       WHERE q.person_id = v_user AND q.role = p_role AND q.school_id = p_school
-                        AND q.state = 'pending' AND (q.asked_by IS NULL OR q.asked_by = v_user)) THEN
+                        AND q.state = 'pending' AND (q.asked_by IS NULL OR q.asked_by = v_user))
+     AND NOT (p_role IN ('player', 'selfaccess') AND EXISTS (
+                SELECT 1 FROM pupil_claim pc
+                 WHERE pc.user_id = v_user AND pc.school_id = p_school AND pc.state IN ('with_office', 'recognised')
+                   AND (pc.player_id IS NULL OR p_player IS NULL OR pc.player_id = p_player))) THEN
     RETURN QUERY SELECT false, 'asks_from_own_account', NULL::uuid, NULL::uuid; RETURN;
   END IF;
 $e$),
