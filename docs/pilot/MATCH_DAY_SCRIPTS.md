@@ -90,7 +90,7 @@ Westville: `dos.wes`, window L1. Kearsney: `dos.kea`, window L6. The two are ali
 - *Step 2, ground staff.* In **Match details**, find **Ground**, **Weather** and **Pitch report**. See Westville Main's condition and today's pitch report, as the ground staff filed them.
 - *Step 3, pick the side.* In **Match details**, find **Selection**. See the side that the coach saved. You do not pick it.
 - *Step 7, transport.* In **Match details**, find **Transport**. See the minibus. If it says "No bus is arranged for this fixture.", log it.
-- *Step 8, pre-match.* In **Match details**, find **Officials**. See the umpire named. Find **Ready for the day**. See what is still open.
+- *Step 8, pre-match.* In **Match details**, find the **Umpires** row. See the umpire named. Find **Ready for the day**. See what is still open.
 - *Step 11, spectating.* Under **Public page** you see **Publish** and **Withdraw**. See the page already published. To rehearse, tap **Withdraw**, check `/live/<id>` signed out, then tap **Publish** again. Tap **Ground display** and copy the link to the TV.
 - *Step 12, results.* After the umpire confirms, the fixture shows a result to acknowledge. Tap **Acknowledge**. See that the result is official.
 - *Step 13, past results.* Tap **Matches**. Tap **Complete** to filter. See today's match with its result.
@@ -214,7 +214,7 @@ Tick: Driver, step 7.
 
 `official.wes`, window L4.
 
-- *Step 8, pre-match.* Tap **Matches**, the fixture. See yourself named in **Officials**. Find **Scoring** to see who is scoring.
+- *Step 8, pre-match.* Tap **Matches**, the fixture, then **Match details**. See yourself named in the **Umpires** row. Find the duty roster's **Scoring session** to see who is scoring.
 - *Step 9 and 10, live scoring and play.* On the match page see **Scorers' books**. At an over's end, if the books differ, settle it: read the over, then tap **Pen stands**, or **The check book was right** (**The pen missed this ball**). See "Both accounts agree" when they match.
 - *Step 12, results.* Tap **Confirm result**, then **Confirm the result**. See "Confirmed. The match is finished." If something is wrong, the same screen offers **Dispute** and **Query**: do not use them in the rehearsal, only look.
 - *Step 13, past results.* Tap **Matches**, then **Complete**.
