@@ -211,7 +211,7 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
 
 const DUTY_LABEL = { umpire: "Umpire", third_umpire: "Third umpire", scorer: "Scorer", referee: "Referee" };
 
-export function DetailsTab({ match, result, weather, competition }) {
+export function DetailsTab({ match, result, weather, competition, details = null }) {
   // Who stood in the middle: its own read, allowed to fail on its own.
   const [officials, setOfficials] = useState([]);
   useEffect(() => {
@@ -253,6 +253,8 @@ export function DetailsTab({ match, result, weather, competition }) {
         </dl>
       </Panel>
       {weather && <WeatherChip w={weather} status={match.status}/>}
+      {/* The Match Centre's inspector for this fixture and its tools, by reach (views/matchcentre/inspector). */}
+      {details}
     </section>
   );
 }

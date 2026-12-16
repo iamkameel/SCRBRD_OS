@@ -395,7 +395,7 @@ const COACH_TAB = { id: "coach", label: "Coach" };
  * not one this reader may open (§2.1 P4). Everything else is the Match Centre
  * as every signed-in reader has it.
  */
-function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null }) {
+function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null, details = null }) {
   useTheme();
   const COMPETITIONS = useRows("competitions", role);
   const PLAYERS = useRows("players", role);
@@ -691,6 +691,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     // The coach's evidence trail (GA-I27 §4.1): the log's head seq and when it was read, its "Updated · refresh", and where a card's link goes.
     head: log.events ? log.head : null, okAt: log.okAt, log: log.demo ? null : { stale: log.stale, refreshing: log.refreshing, failed: log.failed, okAt: log.okAt, refresh: log.refresh },
     onNav, onOpenDuties,
+    // The list rework (16 Dec 2026): the fixture's inspector and its tools, drawn by the Match Centre under the tab's facts.
+    details,
     // CRI-1.5: the Scorecard's dismissals open the Commentary at their ball, and the way back.
     toBall: signedIn() && !log.demo ? toBall : null, restore: cardAt, onRestored: () => setCardAt(null),
     ballKey: ballAt, onBack: ballAt || ballsAt?.from === "scorecard" ? backToCard : ballsAt ? backToCharts : null,
@@ -834,8 +836,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
       <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0}
         style={{ outline: "none" }}>
-        {log.loading ? <Quiet>Loading the match…</Quiet>
-          : log.error ? <Quiet>Couldn't load this match ({log.error}). This is not the same as there being nothing.</Quiet>
+        {/* Match details is the fixture's, not its log's: drawn while the log loads or when it failed, so the
+            fixture's tools (its duties, publishing, rescheduling) are never behind a read they do not need. */}
+        {log.loading && tab !== "details" ? <Quiet>Loading the match…</Quiet>
+          : log.error && tab !== "details" ? <Quiet>Couldn't load this match ({log.error}). This is not the same as there being nothing.</Quiet>
           // One boundary per tab's panel, keyed on the tab: a panel that
           // throws is a card in its own place, and the header, the tab bar
           // and the other five tabs stay.

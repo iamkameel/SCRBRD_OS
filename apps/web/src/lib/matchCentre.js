@@ -921,6 +921,41 @@ export function upcomingAndRecent(matches = [], { limit = 3 } = {}) {
   return { upcoming, recent };
 }
 
+/**
+ * The Matches list in four sections, so it answers "what's on, and how is it
+ * going" without reading every row (the list rework, 16 Dec 2026):
+ *
+ *   live    in play now, the first to start first
+ *   today   still to be played, on today's SA day
+ *   coming  still to be played after today, soonest first; one whose day has
+ *           passed unplayed (never scored, or postponed) is still to be
+ *           played, so it is here too, at the top
+ *   results played, called off or abandoned: the latest first
+ *
+ * A section with nothing in it is left out. Ties keep the read's order. The
+ * filter chips narrow `matches` before this; it only groups and orders.
+ * Pure: `today` is the SA day ("YYYY-MM-DD", lib/saTime.js saDate).
+ * @param {any[]} matches  @param {{today: string | null}} o
+ * @returns {{key: "live" | "today" | "coming" | "results", label: string, rows: any[]}[]}
+ */
+export function listSections(matches = [], { today = null } = {}) {
+  const key = (/** @type {any} */ m) => `${m.date ?? ""}T${m.time ?? "00:00"}`;
+  const toPlay = (/** @type {any} */ m) => m.status === "upcoming" || m.status === "postponed";
+  /** @type {Record<string, {m: any, i: number}[]>} */
+  const by = { live: [], today: [], coming: [], results: [] };
+  matches.forEach((m, i) => {
+    const at = m.status === "live" ? "live"
+      : toPlay(m) && !m.calledOff ? (today && m.date === today ? "today" : "coming")
+      : "results";
+    by[at].push({ m, i });
+  });
+  const soonest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) => key(a.m).localeCompare(key(b.m)) || a.i - b.i;
+  const latest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) => key(b.m).localeCompare(key(a.m)) || a.i - b.i;
+  /** @type {[("live" | "today" | "coming" | "results"), string, typeof soonest][]} */
+  const order = [["live", "Live", soonest], ["today", "Today", soonest], ["coming", "Coming up", soonest], ["results", "Results", latest]];
+  return order.map(([k, label, sort]) => ({ key: k, label, rows: by[k].sort(sort).map((x) => x.m) })).filter((s) => s.rows.length > 0);
+}
+
 // ── The full-time screen links onward (SCRBRD-100 item 4) ──
 
 /**

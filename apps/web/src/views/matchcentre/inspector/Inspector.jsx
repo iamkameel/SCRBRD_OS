@@ -25,14 +25,22 @@ import { OtherSideBlock } from "./OtherSideBlock.jsx";
 import { cockpitGate, withSwitches } from "../../../lib/cockpit.js";
 
 /**
- * THE MATCHES INSPECTOR (Stitch slice 25): the fixture tapped in the list,
- * beside it from the shell's two-column width (881px, the --g-side-r grid in
- * design/tokens.js) and under the list below that, as the details panel always
- * was. Which blocks, for whom and in what order is lib/matchInspector.js; this
- * draws them, one block a file. The fixture's tools that were already in the
- * details panel (the report, the dossier, rescheduling, Pro mode, picking the
- * side, publishing, the quarantine, reviews, incidents, the scorebook) follow
- * the blocks as `children`, unchanged.
+ * THE MATCHES INSPECTOR (Stitch slice 25): everything about one fixture, its
+ * blocks by reach. Which blocks, for whom and in what order is
+ * lib/matchInspector.js; this draws them, one block a file. The fixture's
+ * tools that were already in the details panel (the report, the dossier,
+ * rescheduling, Pro mode, picking the side, publishing, the quarantine,
+ * reviews, incidents, the scorebook) follow the blocks as `children`,
+ * unchanged.
+ *
+ * `embedded` (the list rework, 16 Dec 2026): a tap on a fixture in the list
+ * opens the match, so the inspector is drawn inside the match page's Match
+ * details tab (MatchView `details`), not beside the list. The page already
+ * has the sides, the day, the way back and the scorer's button, and the tab
+ * says the competition, the ground and the weather from the same reads, so
+ * embedded it draws none of those: no header, no close, no "Open match", and
+ * the blocks from the readiness on. A called-off fixture's "Arrange a
+ * fixture" stays, the one action the page has nowhere else.
  *
  * Slices 26 and 27 add a block by adding it to BLOCKS in lib/matchInspector.js
  * and a file here, then one line in DRAW below.
@@ -42,11 +50,14 @@ import { cockpitGate, withSwitches } from "../../../lib/cockpit.js";
  *   scores?: boolean, decided?: boolean,
  *   onOpen: () => void, onScore: () => void, onArrange: () => void, onClose: () => void,
  *   onReport?: () => void, onDossier?: () => void,
- *   children?: import("react").ReactNode,
+ *   children?: import("react").ReactNode, embedded?: boolean,
  * }} p
  */
+/** The blocks the Match details tab already says from the same reads (its Competition and Ground rows, its weather). */
+const SAID_BY_THE_TAB = Object.freeze(["competition", "ground", "weather"]);
+
 export function Inspector({ match, role, competitions, weather, nonce = 0, scores = false, decided = false,
-                            onOpen, onScore, onArrange, onClose, onReport = () => {}, onDossier = () => {}, children = null }) {
+                            onOpen, onScore, onArrange, onClose, onReport = () => {}, onDossier = () => {}, children = null, embedded = false }) {
   const { features } = useFeatures();
   const holds = (/** @type {string} */ cap) => holdsCapability(role, cap);
   const staff = isFixtureStaff(holds);
@@ -55,7 +66,7 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
   // The cockpit's gate over THIS fixture (slice 26): one assignment covering an end of it, with the panels it grants
   // and the switched-off modules' taken out. Null signed out, and for a reader none of whose assignments covers it.
   const gate = signedIn() ? withSwitches(cockpitGate(profile()?.assignments, match), features) : null;
-  const blocks = inspectorBlocks({ holds, match, gate, off, scores, decided });
+  const blocks = inspectorBlocks({ holds, match, gate, off, scores, decided }).filter((k) => !embedded || !SAID_BY_THE_TAB.includes(k));
   const { primary, also } = inspectorAction({ match, holds, scores, decided });
   const run = (/** @type {string} */ kind) => (kind === "score" ? onScore : kind === "arrange" ? onArrange : onOpen);
   /** @type {Record<string, () => import("react").ReactNode>} */
@@ -73,10 +84,26 @@ export function Inspector({ match, role, competitions, weather, nonce = 0, score
     provisional: () => <ProvisionalBlock scores={scores} confirms={signedIn() && couldConfirmResult(match.schoolId, match.homeTeam)}/>,
     officials:   () => <OfficialsBlock match={match} role={role} nonce={nonce}/>,
     report:      () => <ReportBlock match={match} onReport={onReport}/>,
-    potm:        () => <PotmBlock match={match} onOpen={onOpen}/>,
+    // Embedded, the match page's own Player of the Match panel is above the tabs: no "Decide on the match page".
+    potm:        () => <PotmBlock match={match} onOpen={embedded ? null : onOpen}/>,
     selection:   () => <SelectionBlock match={match} role={role} gate={gate} nonce={nonce}/>,
     other:       () => <OtherSideBlock match={match} role={role} onDossier={onDossier} nonce={nonce}/>,
   };
+  if (embedded) {
+    return (
+      <div id="match-details" data-testid="match-details" data-match={match.id} data-blocks={blocks.join(" ")} data-embedded="true">
+        <div data-testid="mi-body">
+          {primary.kind === "arrange" && (
+            <div data-testid="mi-actions" style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", margin: `0 0 ${T.space.md}` }}>
+              <Btn onClick={onArrange} data-testid="mi-action" data-kind="arrange">{primary.label}</Btn>
+            </div>
+          )}
+          {blocks.map((k) => <ErrorBoundary key={k} name={`the ${k} block`}>{DRAW[k]?.() ?? null}</ErrorBoundary>)}
+        </div>
+        {children}
+      </div>
+    );
+  }
   const when = [match.date ? humanDate(match.date) : null, match.time || null].filter(Boolean).join(" · ");
   return (
     <Card id="match-details" data-testid="match-details" data-match={match.id} data-blocks={blocks.join(" ")}

@@ -12,7 +12,7 @@ import {
 import {
   nameCode, sideName, sidesOf, sideOfTeam, teamOf, inningsPhase, ageGroupOf, matchLine, nameBook, fowLines,
   didNotBat, extrasOf, runCounts, dismissalKey, inningsBreak, commentaryByOver, oversOf, boardInnings,
-  resultText, revisionNotice, upcomingAndRecent, nextFixtureOf, deliveryOptions, keepersOfSide,
+  resultText, revisionNotice, upcomingAndRecent, listSections, nextFixtureOf, deliveryOptions, keepersOfSide,
   inningsSides, withSides, fieldingTeamOf, winnerSideOf, teamNamer, statusSentence, namedInnings, shownName, isUnnamed,
   figureBand, replayAgrees, logStamp, otherLiveGames,
 } from "../src/lib/matchCentre.js";
@@ -389,6 +389,41 @@ group("The spectator's header (Stitch batch 1): the band of labelled figures, th
   ok("a family's screen: its child's school alone, never the other school's games through a shared fixture",
      otherLiveGames(list, fx, { school: "s-hil" }).map((m) => m.id).join() === "u16");
   ok("...his school unknown: nothing", otherLiveGames(list, fx, { school: null }).length === 0);
+}
+
+
+group("The Matches list in sections: Live, Today, Coming up, Results (the list rework, 16 Dec 2026)");
+{
+  const T0 = "2026-12-16";
+  const rows = [
+    { id: "r-old", status: "complete", date: "2026-12-01", time: "10:00" },
+    { id: "c-far", status: "upcoming", date: "2026-12-30", time: "09:00" },
+    { id: "l-2", status: "live", date: T0, time: "13:00" },
+    { id: "t-late", status: "upcoming", date: T0, time: "14:30" },
+    { id: "r-new", status: "complete", date: "2026-12-15", time: "10:00" },
+    { id: "off", status: "complete", calledOff: true, date: "2026-12-14", time: "10:00" },
+    { id: "c-near", status: "upcoming", date: "2026-12-18", time: "09:00" },
+    { id: "l-1", status: "live", date: T0, time: "09:30" },
+    { id: "t-early", status: "upcoming", date: T0, time: "09:00" },
+    { id: "p", status: "postponed", date: "2026-12-20", time: null },
+    { id: "overdue", status: "upcoming", date: "2026-12-10", time: "09:00" },
+    { id: "r-today", status: "complete", date: T0, time: "08:00" },
+  ];
+  const s = listSections(rows, { today: T0 });
+  const ids = (k) => (s.find((x) => x.key === k)?.rows ?? []).map((m) => m.id);
+  ok("four sections, in order, each with its words", JSON.stringify(s.map((x) => [x.key, x.label])) === JSON.stringify([["live", "Live"], ["today", "Today"], ["coming", "Coming up"], ["results", "Results"]]));
+  ok("Live: in play, the first to start first", JSON.stringify(ids("live")) === JSON.stringify(["l-1", "l-2"]));
+  ok("Today: still to play today, soonest first", JSON.stringify(ids("today")) === JSON.stringify(["t-early", "t-late"]));
+  ok("Coming up: soonest first, a day passed unplayed at the top, a postponed fixture among them",
+     JSON.stringify(ids("coming")) === JSON.stringify(["overdue", "c-near", "p", "c-far"]), ids("coming"));
+  ok("Results: the latest first, called off among them, a match finished today too",
+     JSON.stringify(ids("results")) === JSON.stringify(["r-today", "r-new", "off", "r-old"]), ids("results"));
+  ok("every row once", s.reduce((n, x) => n + x.rows.length, 0) === rows.length);
+  ok("an empty section is left out", JSON.stringify(listSections(rows.filter((m) => m.status === "complete"), { today: T0 }).map((x) => x.key)) === JSON.stringify(["results"]));
+  ok("nothing: no section", listSections([], { today: T0 }).length === 0);
+  ok("no day known: still to play is Coming up, never Today", ids.call(null, "today").length === 2
+     && listSections(rows, { today: null }).every((x) => x.key !== "today"));
+  ok("ties keep the read's order", JSON.stringify(listSections([{ id: "a", status: "complete", date: T0 }, { id: "b", status: "complete", date: T0 }], { today: T0 })[0].rows.map((m) => m.id)) === JSON.stringify(["a", "b"]));
 }
 
 console.log(`\n${"─".repeat(52)}\nMATCH CENTRE SUITE: ${pass} passed, ${fail} failed`);
