@@ -431,13 +431,17 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // `fresh`). A page opened before play kept "upcoming" after the first ball had made the fixture live (db/165), and
   // with it no live refresh, no Provisional, no Confirm the result, and the pre-play offers (the match-day bug of
   // 16 Dec 2026). The log says play has started (its own poll, useMatchLog), so the fixture is asked for again
-  // (onChanged: the list re-read), once for each new head of the log while the two disagree. No poll of its own.
+  // (onChanged: the list re-read), once for this fixture on this page: a list that still said "upcoming" would
+  // otherwise be read again, with everything keyed on it, on every ball (review, #497). No poll of its own.
   const behind = signedIn() && playStartedUnder(match, log.innings, { demo: log.demo });
+  const askedAgain = useRef(/** @type {string | null} */ (null));
   useEffect(() => {
-    if (behind) onChanged?.();
+    if (!behind || askedAgain.current === match.id) return;
+    askedAgain.current = match.id;
+    onChanged?.();
     // onChanged is the caller's arrow, new each render: keyed on it, this would ask on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [behind, log.head]);
+  }, [behind, match.id]);
   const homeKey = `${match.id}:${staff ? "coach" : ""}`;
   const settledHome = useRef(/** @type {{key: string, tab: string} | null} */ (null));
   if (!log.loading && settledHome.current?.key !== homeKey) settledHome.current = { key: homeKey, tab: homeTab(tabs, bowled) };

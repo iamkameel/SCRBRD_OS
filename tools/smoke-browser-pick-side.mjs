@@ -608,6 +608,20 @@ try {
   ok("the readiness read answers him for his own side: his boys, selected away, and no Hilton boy",
      Array.isArray(awayRows) && awayRows.filter((r) => r.selected && r.selected_side === "away").length === N
      && !awayRows.some((r) => hilBoys.includes(r.full_name)), JSON.stringify(awayRows?.map((r) => [r.full_name, r.selected_side])));
+  // A visiting parent (an invented Westville mother, her link verified and agreed): her own son, and nobody else.
+  const [son, brother] = wesXI;
+  const VISIT_PARENT = "visiting.parent.pick@example.invalid";
+  const vp = (await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'V Parent', 'guardian')
+                         on conflict (email) do update set name = excluded.name returning id`, [WES, VISIT_PARENT]))[0].id;
+  const vpAsg = (await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [vp, WES]))[0].id;
+  await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                           consent_state, consent_version, consent_at, created_by, valid_from)
+           values ($1, $2, 'parent', 'verified', $3, now() - interval '30 days', 'granted', 'popia-2026-01', now() - interval '30 days', $3, current_date - 30)`,
+    [vpAsg, son.id, "88888888-0000-0000-0000-00000000000d"]);
+  const parentRows = await readinessAs(await login(VISIT_PARENT));
+  ok(`a visiting parent reads the readiness of her own son alone (${parentRows?.length} row)`,
+     Array.isArray(parentRows) && parentRows.length === 1 && parentRows[0].player_id === son.id
+     && !parentRows.some((r) => r.player_id === brother?.id || hilBoys.includes(r.full_name)), JSON.stringify(parentRows?.map((r) => r.full_name)));
   const homeRows = await readinessAs(await login("coach@example.invalid"));
   ok("...and the host's coach none of Westville's boys", Array.isArray(homeRows) && !homeRows.some((r) => wesXI.some((b) => b.id === r.player_id)),
      JSON.stringify(homeRows?.map((r) => r.full_name)));

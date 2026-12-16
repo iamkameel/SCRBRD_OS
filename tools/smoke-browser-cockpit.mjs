@@ -854,7 +854,7 @@ try {
         ok("...and the decided sentence once under the cards", await tid(aw.page, "squad-load-sentence").count() === 1);
         ok("...Squad read the away fixture's readiness, and the side's week", aw.asked.includes(`readiness?matchId=${AWAYDAY}`)
            && aw.asked.some((r) => /^workload\b/.test(r) && /teamCode=1XI/.test(r)), aw.asked.filter((r) => /^(workload|readiness)\b/.test(r)).join());
-        if (SHOTS) { await tid(aw.page, "squad-load-elsewhere").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
+        if (SHOTS) { await tid(aw.page, "squad-load-sentence").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
         await aw.ctx.close();
       } finally {
         await q(`delete from match where id = $1`, [AWAYDAY]);
