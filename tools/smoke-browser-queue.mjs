@@ -538,6 +538,49 @@ try {
       ok("each row names its fixture: A's unanswered row says 'QA Kearsney XI'", !!s7 && /QA Kearsney XI/.test(s7.line), JSON.stringify(s7));
       ok("...and its deadline, already past, as 'before the toss (…)', never 'was due' or 'overdue'", /before the toss \((\w{3} )?\d\d:\d\d\)/.test(s7?.line ?? "") && !/was due|overdue/i.test(await inner(s.page, "needs-you")), s7?.line);
       ok("...and one verb: 'Chase'", s7?.door === "Chase", s7?.door);
+      // "Contact the parent" (PARENT_UNANSWERED §(c), Kameel 16 Dec): his own side's unanswered row offers it; the sheet
+      // reads a boy's live emergency contacts, and each opening and each tap is a row in access_log.
+      {
+        const door = s.page.locator(`[data-testid="needs-you-contact"][data-match="${A}"]`);
+        ok("his own side's unanswered row offers 'Contact the parents', beside 'Chase'", await door.count() === 1 && /^Contact the parents?/.test((await door.innerText()).trim()), await door.innerText().catch(() => ""));
+        const before = Number((await q(`select count(*) from access_log where person_id = $1 and resource like 'contact_parent%'`, [coachId]))[0].count);
+        await door.click();
+        await s.page.waitForSelector('[data-testid="contact-parent-sheet"]', { timeout: 10000 }).catch(() => {});
+        ok("...it opens the sheet, listing the boys with no answer, and reads nothing until one is chosen",
+           await tid(s.page, "contact-parent-boy").count() >= 2 && Number((await q(`select count(*) from access_log where person_id = $1 and resource like 'contact_parent%'`, [coachId]))[0].count) === before);
+        await s.page.locator(`[data-testid="contact-parent-boy"][data-player="${PILLAY}"]`).click();
+        await s.page.waitForSelector('[data-testid="contact-parent-lead"]', { timeout: 10000 }).catch(() => {});
+        const lead = await inner(s.page, "contact-parent-lead");
+        ok(`the sheet's words: '{Name} hasn't answered for v QA Kearsney XI, {day}. Contact a parent:' ('${lead}')`, /^.+ hasn't answered for v QA Kearsney XI, \w{3} \d{1,2} \w{3}\. Contact a parent:$/.test(lead), lead);
+        const numbers = await tid(s.page, "contact-parent-number").allInnerTexts();
+        ok("his live numbers, as text", numbers.includes("+27 82 000 0005") && numbers.includes("+27 31 000 0055"), numbers);
+        ok("...each with Call (tel:), SMS (sms:) and WhatsApp (wa.me, digits only), and a Copy button",
+           (await tid(s.page, "contact-parent-call").first().getAttribute("href")) === "tel:+27820000005"
+           && /^sms:\+27820000005\?&body=Hi/.test(await tid(s.page, "contact-parent-sms").first().getAttribute("href") ?? "")
+           && /^https:\/\/wa\.me\/27820000005\?text=/.test(await tid(s.page, "contact-parent-whatsapp").first().getAttribute("href") ?? "")
+           && await tid(s.page, "contact-parent-copy").count() >= 2);
+        const msg = await inner(s.page, "contact-parent-message");
+        ok(`the message: the boy's first name only, the coach's side and school, never a surname or a note ('${msg}')`,
+           /Is \w+ available for v QA Kearsney XI/.test(msg) && /Please answer in SCRBRD so the team sheet is right/.test(msg) && !/Pillay\b.*available|Works nights/.test(msg), msg);
+        const opened = await q(`select resource, record_ids, fields, school_id from access_log where person_id = $1 and resource = 'contact_parent' order by occurred_at desc limit 1`, [coachId]);
+        ok("the opening is logged: who, which boy, which fixture, the numbers and the why, at his school",
+           opened.length === 1 && opened[0].record_ids.includes(PILLAY) && opened[0].record_ids.includes(A) && opened[0].fields.includes("phone") && opened[0].fields.includes("availability_unanswered") && opened[0].school_id === HIL, JSON.stringify(opened));
+        await tid(s.page, "contact-parent-copy").first().click();
+        await s.page.waitForTimeout(800);
+        const tapped = await q(`select resource from access_log where person_id = $1 and resource like 'contact_parent.%' and record_ids @> $2::uuid[]`, [coachId, [PILLAY, A]]);
+        ok("...and a tap is logged with its channel: contact_parent.copy", tapped.some((r) => r.resource === "contact_parent.copy"), JSON.stringify(tapped));
+        const small = await s.page.locator('[data-testid="contact-parent-sheet"] a, [data-testid="contact-parent-sheet"] button, [role="dialog"] button')
+          .evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44); }).map((e) => e.textContent));
+        ok("nothing in the sheet is tapped under 44px at 390", small.length === 0, small);
+        await s.page.keyboard.press("Escape");
+        ok("...Escape closes it", await tid(s.page, "contact-parent-sheet").count() === 0);
+        const mumTok = await login("parent.bekker@example.invalid"), pupilTok = await login("pillay@example.invalid"), coachTok = await login("coach@example.invalid");
+        ok("the server refuses a parent (her own boy too) and a pupil: 403, whatever the screen draws",
+           (await call(`/api/matches/${A}/contact-parent/${BEKKER}`, { token: mumTok })).status === 403
+           && (await call(`/api/matches/${A}/contact-parent/${PILLAY}`, { token: pupilTok })).status === 403);
+        ok("...and a fixture his side does not play: 404", (await call(`/api/matches/${B}/contact-parent/${PILLAY}`, { token: coachTok })).status === 404);
+        ok("...and a boy who has answered: 409", (await call(`/api/matches/${A}/contact-parent/${xi[1]}`, { token: coachTok })).status === 409);
+      }
       const verbs = { S7: "Chase", S6: "Pick the side", S1: "Check the bus", S10: "Set the conditions" };
       ok("every row carries one verb or its door's own words, and never two", shown.every((r) => !/›/.test(r.door)) && shown.filter((r) => verbs[r.rule]).every((r) => r.door === verbs[r.rule] || /^Open the fixture$/.test(r.door)), shown.map((r) => `${r.rule}:${r.door}`).join());
       // The cards: each fixture's count is its rows on Needs you; what only the office can clear is said there, as the office's.
