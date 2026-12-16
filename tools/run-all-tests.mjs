@@ -440,6 +440,10 @@ const SUITES = [
   // event the pad always sent, byte for byte; the likely bowler and the next
   // batter first; undo in words; dot and 1 the biggest keys; the haptic tick.
   ["pad-feel", "apps/web/test/pad-feel.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The Shot step's Runs only (16 Dec 2026): two taps to the outcome, Basic
+  // Scoring's ball byte for byte, no placement; and a live fixture's honest
+  // opening ("Opening … v …", Try again) in place of the start screen.
+  ["runs-only", "apps/web/test/runs-only.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // A side's full name on the pad, its key in the log byte for byte (scorer/sideNames.js).
   ["pad-side-names", "apps/web/test/pad-side-names.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["pro-extras-parity", "apps/web/test/pro-extras-parity.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
