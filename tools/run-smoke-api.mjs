@@ -432,6 +432,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // search from the platform's list, Profiles' school name from the read,
   // Squad's Set Availability and Edit Profile, and a still pitch drawing.
   "browser-cleanup",
+  // Search that finds the right thing (Kameel, 17 Dec 2026): each result opens
+  // the boy, the fixture itself; surname first, accents, Enter and the arrow
+  // keys; Show all; and the reads' scope unchanged (a Westville coach finds no
+  // Hilton boy, a guardian her own child only, a spectator nobody).
+  "browser-search",
   // SCRBRD-068/069/080/081: the pad's four new Laws questions.
   "browser-pad-laws",
   // db/87 (Law 22.9, 21.17): a run out off a no-ball and a stumping off a
@@ -816,7 +821,7 @@ const WEIGHTS = {
   "browser-pad-moments": 80,
   "browser-cockpit": 100, "browser-management": 90, "browser-rain": 80, "browser-pad-closed": 40,
   "browser-offline-day": 80, "browser-playing-conditions-screen": 70,
-  "browser-public": 70, "browser-cleanup": 70, "browser-suspension": 70,
+  "browser-public": 70, "browser-cleanup": 70, "browser-search": 60, "browser-suspension": 70,
   "browser-laws4": 70, "browser-handover": 60, "browser-handover-offline": 70, "browser-support": 60,
   "browser-takeover": 90, "browser-two-phones": 180, "browser-check-book": 240, "browser-scorer-missing": 300,
   "browser-field-tap": 400,
