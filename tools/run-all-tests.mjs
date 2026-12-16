@@ -285,6 +285,10 @@ const SUITES = [
   // events of the same shape as one with typed names, and no position or
   // name leaves the phone in a Pilot Match's.
   ["positions", "apps/web/test/positions.test.mjs"],
+  // One way to set up a match (redesign slice 21): the steps' words, the toss
+  // never filled in, the same opening events for the same answers on every
+  // path, and "Same as last match" bringing no name to a Pilot Match unasked.
+  ["match-setup", "apps/web/test/match-setup.test.mjs"],
   // A panel that throws is a quiet card in its place, logs its name and the
   // message once, and resets on "Try again" (ui/ErrorBoundary.jsx); same transform.
   ["error-boundary", "apps/web/test/error-boundary.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -357,9 +361,10 @@ const SUITES = [
   // the same as nothing; no reason, no note, no "done".
   ["todo", "apps/web/test/todo.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["home-lead", "apps/web/test/home-lead.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
-  // Pick the side (lib/pickSide.js): the draft and its numbers, the twelfth man,
-  // the route's three pre-write checks in its own codes, the codes as sentences,
-  // and which boy a trigger's message names.
+  // Pick the side (lib/pickSide.js, Stitch slice 29): the order is the list
+  // (moved by drag or by Up and Down), captain and keeper from the XI, the
+  // twelfth man, what is sent, the balance as counts, the reserves by their
+  // answer, the route's codes as sentences, and which boy a trigger names.
   ["pick-side", "apps/web/test/pick-side.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The side the live scorer scores (scorer/side.js): the side the coach named
   // when there is one — withdrawn rows and the twelfth left out, in batting
@@ -594,6 +599,9 @@ const SUITES = [
   // stripped without a decoder, and the private store's two backends.
   ["page-image", "services/api/io/page-image.test.mjs"],
   ["write",    "services/api/write/write.test.mjs"],
+  // The squad route's checks before the database and its answers to a
+  // database refusal (checkSquadBody, squadRefusal), db/192's among them.
+  ["squad-route", "services/api/write/squad-route.test.mjs"],
   // The planner's drafts through the fixture route's own validation (SCRBRD-123).
   ["planner-drafts", "services/api/write/planner-drafts.test.mjs"],
   // SCRBRD-060: a knockout's bracket from the published draw, its fixtures and results.

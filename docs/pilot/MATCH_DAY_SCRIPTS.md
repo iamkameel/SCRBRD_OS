@@ -115,7 +115,7 @@ Tick: Office, steps 6, 7, 11.
 Westville: `coach.wes.1xi`, window L2. Kearsney: `coach.kea.1xi`, window L6. Each coach sees his own side.
 
 - *Step 1, the fixture.* Tap **Today**. The **Match day** card shows your next fixture: the opponent, the time, how many are named, the bus. See "Match day". Tap **Open the Coach tab**, or **See the signals**.
-- *Step 3, pick the side.* On the **Coach** tab tap **Pick the side**. See the boys who said yes, the batting order, and one button, **Save the side**. Tap **Close** to leave it as it is, or **Save the side** to rehearse the save. Saving is publishing: the family's sheet shows at once. After #475 merges the button reads "Save the team sheet": see the new pieces.
+- *Step 3, pick the side.* On the **Coach** tab tap **Pick the side**. See the boys who said yes, the batting order, and one button, **Save the team sheet**. Tap **Close** to leave it as it is, or **Save the team sheet** to rehearse the save. Saving is publishing: the family's sheet shows at once.
 - *Step 5, players.* Tap **Team**, then your side. See how many are in, out and not answered. Each boy's row shows **Available**, **Doubtful**, **Unavailable**, **Needs reconfirming**, or no answer. Tap a word on a row to answer for a boy.
 - *Step 7, transport.* When the lift there arrives, tap **With us** on the lift. The coach holds this one.
 - *Step 9, live scoring.* Tap **Matches**, then the fixture. A live match refreshes by itself. Read **Summary**, **Scorecard** and **Commentary**.

@@ -391,11 +391,12 @@ try {
   await owner.query(
     `insert into trip (match_id, school_id, depart_at, pickup)
      values ($1, '11111111-1111-1111-1111-111111111111', '2027-03-06 07:15+02', 'the Chapel car park')`, [DECL]).catch(() => {});
-  // REACH R-H (db/131, STEP4 Q10): the side named for it, her child at four.
+  // REACH R-H (db/131, STEP4 Q10): the side named for it, her child at four;
+  // its captain at one and its keeper at three (db/192; Kameel, 11 Dec 2026).
   await owner.query(
-    `insert into match_squad (match_id, player_id, side, batting_no)
-     values ($1, $2, 'home', 4), ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1),
-            ($1, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2), ($1, 'aaaaaaaa-0000-0000-0000-000000000003', 'home', 3)`, [DECL, PILLAY]);
+    `insert into match_squad (match_id, player_id, side, batting_no, captain, keeper)
+     values ($1, $2, 'home', 4, false, false), ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1, true, false),
+            ($1, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2, false, false), ($1, 'aaaaaaaa-0000-0000-0000-000000000003', 'home', 3, false, true)`, [DECL, PILLAY]);
   ok("Matches opens", await nav(parent.page, /^Matches$/));
   await ptid(`fixture-row-${DECL}`).click({ timeout: 6000 }).catch(() => {});
   await afterReads(parent.page, 1500);
@@ -416,8 +417,8 @@ try {
     }).catch(() => false);
     ok("...the team sheet: her child's line first ('named, batting 4'), then the side",
        first && /Team sheet: named, batting 4/.test(await ptid("teamsheet-line").first().innerText().catch(() => "")), card);
-    ok("...the side by name, in batting order, and nothing else of them",
-       rows.map((r) => r.replace(/\s+/g, " ").trim()).join(" | ") === "1 James Whitfield | 2 T Bekker | 3 S Naidoo | 4 R Pillay · your child", rows.join(" | "));
+    ok("...the side by name, in batting order, the captain (c) and the keeper (wk), and nothing else of them",
+       rows.map((r) => r.replace(/\s+/g, " ").trim()).join(" | ") === "1 James Whitfield (c) | 2 T Bekker | 3 S Naidoo (wk) | 4 R Pillay · your child", rows.join(" | "));
     // Q10 (Kameel, 15 Nov: "eleven"): her child's row marked, and no other.
     ok("...her child's row marked, and only his", (await parent.page.locator('[data-testid="side-sheet-row"][data-his="true"]').count()) === 1);
     ok("...no team-mate's answer, fitness or age on the card", !/injur|rehab|fitness|born|years old|doubtful|unavailable/i.test(card), card);

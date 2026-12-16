@@ -175,7 +175,7 @@ const PIN = new Map([
   ["Use my location", { in: ["scorer/practice.jsx"] }],       // the practice setup's weather hint
   // The coach's Pick the side dialog (REHEARSAL.md looks at it, never saves).
   ["Pick the side", { in: ["views/cockpit/PickSide.jsx"] }],
-  ["Save the side", { in: ["views/cockpit/PickSide.jsx"] }],
+  ["Save the team sheet", { in: ["views/cockpit/PickSide.jsx"] }],
   ["Close", { in: ["views/cockpit/PickSide.jsx"] }],
   ["Training", { in: ["design/roles.js"] }],                  // the nav label
   ["Bowling & training load", { in: ["views/TrainingView.jsx"] }],

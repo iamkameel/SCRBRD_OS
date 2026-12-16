@@ -228,7 +228,6 @@ async function quickStart(p, o) {
   await p.tid("practice-overs-input").fill(String(o.overs));
   await p.tid("practice-venue").fill(o.venue);
   o.seeSetup?.(await p.text());
-  await p.tap("practice-next");
   await p.tid("practice-school-0").fill("Hilton");
   await p.tid("practice-division-0").selectOption("U13");
   await p.tap("practice-class-0-B");
@@ -236,16 +235,16 @@ async function quickStart(p, o) {
   await p.tid("practice-division-1").selectOption("U13");
   await p.tap("practice-class-1-B");
   await p.tap("practice-next");
-  await p.tid("practice-paste-0").fill(o.home.join("\n")); await p.tap("practice-add-0"); await p.tap("practice-next");
+  await p.tid("practice-paste-0").fill(o.home.join("\n")); await p.tap("practice-add-0");
   await p.tid("practice-paste-1").fill(o.away.join("\n")); await p.tap("practice-add-1"); await p.tap("practice-next");
   await p.page.locator("button[role=radio]", { hasText: "Hilton U13B" }).first().click();
   await p.page.locator("button[role=radio]", { hasText: /^Bat$/ }).click();
-  await p.click(/Confirm Toss/);
+  await p.tap("toss-confirm");
   await p.page.locator("button", { hasText: o.home[0] }).first().click({ timeout: 3000 });
   await p.page.locator("button", { hasText: o.home[1] }).first().click({ timeout: 3000 });
-  await p.click(/Select Opening Bowler/);
+  await p.tap("openers-next");
   await p.page.locator("button", { hasText: o.away[0] }).first().click();
-  await p.click(/Start Match/);
+  await p.tap("setup-start");
   await p.page.waitForTimeout(1200);
   await basic(p);
 }
