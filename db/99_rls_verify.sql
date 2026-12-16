@@ -27075,7 +27075,7 @@ BEGIN
     RETURNING id INTO v_p;
     boys := boys || jsonb_build_object(k, v_p, 'mother_' || k, _v175_guardian(v_p, 'v197' || k, 'granted'));
   END LOOP;
-  ids := _v71_people('v197', ARRAY[ARRAY['coach', 'coach', HIL::text, '1XI', '']]);
+  ids := _v71_people('v197', ARRAY[ARRAY['coach', 'coach', HIL::text, '1XI', ''], ARRAY['coach2', 'coach', HIL::text, '1XI', '']]);
   -- A's own account: `player` on his side, and his own record's role.
   INSERT INTO app_user (school_id, email, name, role, player_id)
   VALUES (HIL, 'v197.pupil@example.invalid', 'V197 Pupil', 'player', (boys->>'a')::uuid) RETURNING id INTO pu;
@@ -27219,7 +27219,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- An enquiry the person asked for, about a boy of his own side, waiting (owner). Its id.
 CREATE OR REPLACE FUNCTION _v197_enquiry(p_person uuid, p_boy uuid) RETURNS uuid AS $$
   INSERT INTO access_request (player_id, school_id, for_team, requested_by, reason, state)
-  SELECT p.id, p.school_id, p.team_code, p_person, 'Verify 197: availability for Saturday', 'pending' FROM player p WHERE p.id = p_boy
+  SELECT p.id, p.school_id, p.team_code, p_person, 'selection', 'pending' FROM player p WHERE p.id = p_boy
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A match duty naming the person, on the fixture (owner). Its id.
@@ -27233,6 +27233,10 @@ CREATE OR REPLACE FUNCTION _v197_identity(p_user uuid) RETURNS void AS $$
   INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how, last_sign_in_at)
   SELECT u.id, 'google.com', 'v197-id-' || u.id, u.email, 'new_account', now() FROM app_user u WHERE u.id = p_user
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Was this link made by the family list (db/174's own test, as the owner)?
+CREATE OR REPLACE FUNCTION _v197_listmade(p_assignment uuid, p_player uuid) RETURNS boolean AS $$
+  SELECT family_register_made(p_assignment, p_player)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/197 (section 173) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
@@ -63094,7 +63098,7 @@ $m130$;
 
     -- (lastlink) D1: his mother's hand-made link, and one the list made.
     D := (z->>'d1')::uuid; M := (z->>'mother_d1')::uuid; L := _v197_second(D, 'v197d1list', true);
-    PERFORM _assert(family_register_made(_v197_asg(L, 'guardian'), D) AND NOT family_register_made(_v197_asg(M, 'guardian'), D),
+    PERFORM _assert(_v197_listmade(_v197_asg(L, 'guardian'), D) AND NOT _v197_listmade(_v197_asg(M, 'guardian'), D),
       '§173 (lastlink): the second link is not the list''s, or the mother''s is');
     PERFORM _as(REG);
     SELECT coalesce(e.reason, 'ok') INTO got FROM role_assignment_end(_v197_asg(M, 'guardian'), 'Verify 197: ended in error.') e;
@@ -63206,8 +63210,8 @@ $m130$;
     -- platform enrolling itself, or claiming a staff-register row it uploaded
     -- naming itself; the office asking, as a parent, through a family-list row
     -- it uploaded naming itself. None is granted.
-    PERFORM _as(CO);
-    SELECT coalesce(x.reason, 'ok') INTO got FROM access_request_decide(_v197_enquiry(CO, A), true, 'Verify 197', 7) x;
+    PERFORM _as((z->>'coach2')::uuid);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM access_request_decide(_v197_enquiry((z->>'coach2')::uuid, A), true, 'Verify 197', 7) x;
     PERFORM _assert(got = 'own_request', format('§173 (self): the coach granted his own enquiry: %s', got));
     PERFORM _as(REG);
     SELECT coalesce(x.reason, 'ok') INTO got FROM duty_link(_v197_duty(FX, REG)) x;
@@ -63229,7 +63233,8 @@ $m130$;
     D := (z->>'d4')::uuid;
     PERFORM _as(REG);
     SELECT x.result INTO got FROM _v174_list(REG, D, 'registrar@example.invalid') x;
-    SELECT x.answer INTO got FROM _v174_ask(REG, 'guardian', _v174_born(D)) x;
+    -- her own guardian request at Hilton (above, refused own_request) is the one the list is asked about
+    SELECT c.outcome INTO got FROM family_register_claim(Q, _v174_born(D)) c;
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v174_switch(false);
     PERFORM _assert(_v197_link(REG, D) IS NULL AND _v197_held(REG) = HIL::text || '|schooladmin@' || HIL::text,
@@ -63300,18 +63305,20 @@ $m130$;
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert((SELECT c.convalidated FROM pg_constraint c WHERE c.conrelid = 'role_assignment'::regclass AND c.conname = 'role_assignment_school_named'),
       '§173 (platform): role_assignment_school_named is missing or not validated');
-    -- A staff-register row the platform uploaded, claimed by its person: the
-    -- principal is told as for any appointment of the platform's.
+    -- The staff register is no way round the notice: a row naming a school
+    -- office (or a principal) is refused at the upload (db/92's
+    -- sensitive_role), so no claim grants one. role_request_platform_notice()
+    -- stands behind it should the register ever take them.
     U := _v197_account('regoffice', NULL, true);
     PERFORM _as(PLAT);
-    j := _up92(HIL, jsonb_build_array(_r92('v197.regoffice@example.invalid', 'schooladmin', NULL, NULL, 'V197 Regoffice')), true);
-    n := _v197_notices(PRIN, 'An appointment made by the platform');
+    j := _up92(HIL, jsonb_build_array(_r92('v197.regoffice@example.invalid', 'schooladmin', NULL, NULL, 'V197 Regoffice'),
+                                      _r92('v197.regprincipal@example.invalid', 'principal', NULL, NULL, 'V197 Regprincipal')), true);
+    PERFORM _assert((SELECT string_agg(coalesce(e->>'problem', 'ok'), ',' ORDER BY (e->>'line')::int) FROM jsonb_array_elements(j) e) = 'sensitive_role,sensitive_role',
+      format('§173 (platform): the platform''s register rows for an office and a principal were answered %s', j));
     PERFORM _as(U);
     got := _claim92(HIL);
     PERFORM set_config('app.user_id', '', true);
-    PERFORM _assert(_v197_held(U) LIKE '%schooladmin@' || HIL::text || '%' AND _v197_notices(PRIN, 'An appointment made by the platform') = n + 1,
-      format('§173 (platform): the claimed register row (%s, %s) holds %s and told the principal %s time(s)',
-             j, got, _v197_held(U), _v197_notices(PRIN, 'An appointment made by the platform') - n));
+    PERFORM _assert(_v197_held(U) = '-|', format('§173 (platform): a register claim gave %s', _v197_held(U)));
 
     -- (noschool) An account that signed up by itself and has no school is not
     -- taken by a school it did not ask: no role, no school. Once she asks

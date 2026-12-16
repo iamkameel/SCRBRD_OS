@@ -562,7 +562,11 @@ BEGIN
    WHERE c.user_id = NEW.person_id AND c.used_at IS NOT NULL
      AND c.issued_by <> NEW.person_id
      AND c.used_at > now() - interval '25 hours'
-     AND iu.school_id IS NOT NULL AND iu.school_id <> NEW.school_id;
+     AND iu.school_id IS NOT NULL AND iu.school_id <> NEW.school_id
+     -- an issuer holding the platform's key or the owner's is not another school's office
+     AND NOT EXISTS (SELECT 1 FROM role_assignment g
+                      WHERE g.person_id = c.issued_by AND g.school_id IS NULL AND g.active
+                        AND g.role IN ('platformadmin', 'superadmin'));
   IF v_since IS NULL THEN RETURN NULL; END IF;
   UPDATE auth_session s
      SET revoked_at = now(), revoked_reason = 'role_elsewhere'
