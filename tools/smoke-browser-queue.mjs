@@ -561,8 +561,9 @@ try {
            && /^https:\/\/wa\.me\/27820000005\?text=/.test(await tid(s.page, "contact-parent-whatsapp").first().getAttribute("href") ?? "")
            && await tid(s.page, "contact-parent-copy").count() >= 2);
         const msg = await inner(s.page, "contact-parent-message");
-        ok(`the message: the boy's first name only, the coach's side and school, never a surname or a note ('${msg}')`,
-           /Is \w+ available for v QA Kearsney XI/.test(msg) && /Please answer in SCRBRD so the team sheet is right/.test(msg) && !/Pillay\b.*available|Works nights/.test(msg), msg);
+        // The seed stores "R Pillay" and "C Hendricks": an initial is no name to call someone by, so the stored name stands (callName).
+        ok(`the message: the name he is called by (here the stored 'R Pillay', its first word an initial), the coach's side and school, never a note ('${msg}')`,
+           /Hi, it's C Hendricks \(1XI, Hilton\)\. Is R Pillay available for v QA Kearsney XI, \w{3} \d{1,2} \w{3}\? Please answer in SCRBRD so the team sheet is right\./.test(msg) && !/Works nights|grandparent|mother/i.test(msg), msg);
         const opened = await q(`select resource, record_ids, fields, school_id from access_log where person_id = $1 and resource = 'contact_parent' order by occurred_at desc limit 1`, [coachId]);
         ok("the opening is logged: who, which boy, which fixture, the numbers and the why, at his school",
            opened.length === 1 && opened[0].record_ids.includes(PILLAY) && opened[0].record_ids.includes(A) && opened[0].fields.includes("phone") && opened[0].fields.includes("availability_unanswered") && opened[0].school_id === HIL, JSON.stringify(opened));
