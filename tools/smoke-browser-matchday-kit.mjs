@@ -274,8 +274,9 @@ async function stranger(path, init = "") {
 }
 const close = async (p) => { await p?.ctx.close().catch(() => {}); };
 async function go(p, key) {
-  const l = await destLocator(p.page, key);
-  if (!(await l.count())) throw new Error(`${key} is not in ${p.email}'s menu`);
+  // The menu is drawn from reads that may still be answering just after the sign-in: wait for the entry, not a clock.
+  const l = await until(async () => { const x = await destLocator(p.page, key); return (await x.count()) ? x : null; }, 10000);
+  if (!l) throw new Error(`${key} is not in ${p.email}'s menu`);
   await l.click({ timeout: 8000 });
   await afterReads(p.page, 1000);
 }
