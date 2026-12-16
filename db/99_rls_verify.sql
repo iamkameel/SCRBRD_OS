@@ -26704,7 +26704,8 @@ BEGIN
     PERFORM _as(OFFICE);
     SELECT * INTO r FROM team_invite_make(HIL, S2);
     PERFORM _assert(r.ok, format('§176 (make): the office for another side: %s', row_to_json(r)));
-    SELECT * INTO r FROM team_invite_make(HIL, 'U19F');
+    -- U11F: a code no other section gives Hilton (earlier sections make U19F).
+    SELECT * INTO r FROM team_invite_make(HIL, 'U11F');
     PERFORM _assert(NOT r.ok AND r.reason = 'no_such_side', format('§176 (make): a side Hilton does not have: %s', row_to_json(r)));
     PERFORM _as(DOS);
     SELECT * INTO r FROM team_invite_make(HIL, S2);
@@ -63238,11 +63239,13 @@ $m130$;
     PERFORM _assert(got = '42501', format('§173 (self): the platform appointed itself principal by an INSERT: %s', got));
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v197_identity(PLAT);
+    got := _v197_held(PLAT);   -- what it holds already (earlier sections lend it hours of support)
+    k := got;
     PERFORM _as(PLAT);
     j := _up92(HIL, jsonb_build_array(_r92('platform@example.invalid', 'schooladmin', NULL, NULL, 'Platform Ops')), true);
     got := _claim92(HIL);
     PERFORM set_config('app.user_id', '', true);
-    PERFORM _assert(_v197_held(PLAT) NOT LIKE '%schooladmin%',
+    PERFORM _assert(_v197_held(PLAT) = k,
       format('§173 (self): the platform''s own register row made it a school office (upload %s, claim %s, holds %s)', j, got, _v197_held(PLAT)));
     PERFORM _v174_switch(true);
     D := (z->>'d4')::uuid;
