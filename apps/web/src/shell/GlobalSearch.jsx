@@ -6,15 +6,31 @@ import { SCHOOLS_REGISTRY } from "../data/institution.js";
 import { ROLES } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
 import { useRows } from "../lib/live.js";
-import { navOff, useFeatures } from "../lib/features.js";
+import { navOff, useFeatures, useNav } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { teamId, thingPath } from "../lib/things.js";
+import { requestCompetition } from "../lib/competitionNav.js";
+import { capped, dateWords, rank, searchable, teamName, typePlural } from "../lib/search.js";
 
 // ══════════════════════════════════════════════════════
 //  TOPBAR + GLOBAL SEARCH
 // ══════════════════════════════════════════════════════
-function GlobalSearch({ role, onNav, onClose }) {
+/**
+ * The header's search (Kameel, 17 Dec 2026: search that finds the right thing). Each result opens the thing itself
+ * (that boy's profile, that fixture, that side, that ground, that competition, that member of staff) through
+ * `onOpen(kind, id)`, the shell's own way in (App.jsx openFound: the address, then the screen). The matching and the
+ * ranking are lib/search.js. A combobox over a listbox: the arrow keys move through the results, Enter opens the one
+ * chosen, the top result unless another was chosen, and with nothing to open asks Stats-Magic as before.
+ * @param {{ role: string, onNav: (page: string, section?: string | null) => void, onClose: () => void,
+ *           onOpen?: ((kind: "players" | "teams" | "grounds" | "matches" | "competitions" | "staff", id: string) => void) | null }} props
+ */
+function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
   const [q, setQ] = useState("");
+  // The option the arrow keys have chosen, by its place among the ones that open; the first unless moved.
+  const [cursor, setCursor] = useState(0);
+  // The types shown whole after "Show all".
+  const [whole, setWhole] = useState(/** @type {string[]} */ ([]));
   const [aiMode, setAiMode] = useState(false);
   const [aiAnswer, setAiAnswer] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
@@ -68,35 +84,86 @@ function GlobalSearch({ role, onNav, onClose }) {
   // which rows come back is still the reads' answer.
   const { features } = useFeatures();
   const on = (/** @type {string} */ page) => !navOff(features, page);
+  // A result opens only onto a screen this person's menu reaches (the menu they hold, narrowed by module: useNav),
+  // as an address does (lib/things.js: an address decides nothing). Anything else stays a line to read.
+  const reach = useNav(role);
+  const opens = (/** @type {string} */ page) => !!onOpen && reach.includes(page);
+  // The grounds are the Fields screen's own read, asked only by a reader whose menu has Fields: the same rows, the
+  // same scope, and no read at all for anybody else (a null resource is never asked, lib/live.js useLive).
+  const ALL_GROUNDS   = useRows(opens("fields") ? "grounds" : null, role);
 
-  const results = q.length < 2 ? [] : [
-    ...ALL_PLAYERS.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())).slice(0,4).map(p=>({
-      type:"player", icon:ROLES.player?.icon ?? "bat",
-      label:p.name, sub:[p.role, p.team, p.schoolName].filter(Boolean).join(" · "),
-      action:()=>{ onNav("profiles"); onClose(); },
+  /** @param {"players" | "teams" | "grounds" | "matches" | "competitions" | "staff"} kind @param {string} id */
+  const go = (kind, id) => () => { onClose(); onOpen?.(kind, id); };
+  const compName = (/** @type {any} */ m) => {
+    const id = m.competitionId ?? m.competition;
+    return ALL_COMPS.find((c) => c.id === id)?.name ?? null;
+  };
+  // A side is searchable where the reader reads its boys: the sides of the players read, nothing wider. Only a side
+  // with an address (lib/things.js) is offered: the demonstration's schools have codes, not ids, and so no side page.
+  /** @type {Map<string, { id: string, name: string, code: string }>} */
+  const sides = new Map();
+  for (const p of ALL_PLAYERS) {
+    if (!p.team || !p.school) continue;
+    const id = teamId(p.school, p.team);
+    if (!sides.has(id) && thingPath("teams", id)) sides.set(id, { id, name: teamName(p.schoolName, p.team), code: p.team });
+  }
+  const UUIDISH = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+
+  const items = [
+    ...ALL_PLAYERS.map((p, i) => ({
+      key: `player-${i}`, type: "player", icon: ROLES.player?.icon ?? "bat",
+      name: p.name, sub: [p.role, p.team, p.schoolName].filter(Boolean).join(" · "),
+      open: opens("profiles") && p.id ? go("players", p.id) : null,
     })),
-    ...(on("staff") ? ALL_STAFF : []).filter(s=>s.name.toLowerCase().includes(q.toLowerCase())).slice(0,3).map(s=>({
-      type:"staff", icon:"user",
-      label:s.name, sub:[s.role, s.school].filter(Boolean).join(" · "),
-      action:()=>{ onNav("staff"); onClose(); },
+    ...(opens("squad") ? [...sides.values()] : []).map((t, i) => ({
+      key: `team-${i}`, type: "team", icon: "users",
+      name: t.name, other: [t.code], sub: "Side",
+      open: go("teams", t.id),
     })),
-    ...ALL_MATCHES.filter(m=>`${m.homeTeam ?? ""} ${m.awayTeam ?? ""} ${m.venue ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0,3).map(m=>({
-      type:"match", icon:"stumps",
-      label:sidesLine(m), sub:[m.date ? humanDay(m.date) : null, m.format, m.status].filter(Boolean).join(" · "),
-      action:()=>{ onNav("matches"); onClose(); },
+    ...(on("staff") ? ALL_STAFF : []).map((st, i) => ({
+      key: `staff-${i}`, type: "staff", icon: "user",
+      name: st.name, sub: [st.role, UUIDISH.test(String(st.school ?? "")) ? null : st.school].filter(Boolean).join(" · "),
+      open: opens("profiles") && st.id ? go("staff", st.id) : null,
     })),
-    ...(on("competitions") ? ALL_COMPS : []).filter(c=>c.name.toLowerCase().includes(q.toLowerCase())).slice(0,2).map(c=>({
-      type:"competition", icon:"trophy",
-      label:c.name, sub:c.format,
-      action:()=>{ onNav("competitions"); onClose(); },
+    ...ALL_MATCHES.map((m, i) => ({
+      key: `match-${i}`, type: "match", icon: "stumps",
+      name: sidesLine(m), other: [m.homeTeam, m.awayTeam, m.venue, dateWords(m.date), compName(m)],
+      sub: [m.date ? humanDay(m.date) : null, m.format, m.status].filter(Boolean).join(" · "),
+      open: opens("matches") && m.id ? go("matches", m.id) : null,
+    })),
+    ...(on("competitions") ? ALL_COMPS : []).map((c, i) => ({
+      key: `competition-${i}`, type: "competition", icon: "trophy",
+      name: c.name, sub: c.format,
+      open: opens("competitions") && c.id ? () => { requestCompetition(c.id); go("competitions", c.id)(); } : null,
+    })),
+    ...ALL_GROUNDS.map((g, i) => ({
+      key: `ground-${i}`, type: "ground", icon: "ground",
+      name: g.name, other: [g.shortName], sub: "Ground",
+      open: thingPath("grounds", g.id) ? go("grounds", g.id) : null,
     })),
     // A school result is a line to read, not a button: there is no school page
     // to go to, and a control that only closed the box would do nothing.
-    ...(live ? liveSchools : SCHOOLS_REGISTRY).filter(s=>s.name.toLowerCase().includes(q.toLowerCase())).slice(0,2).map(s=>({
-      type:"school", icon:"school",
-      label:s.name, sub:live ? "School on the platform" : `${s.city} · ${s.province}`,
+    ...(live ? liveSchools : SCHOOLS_REGISTRY).map((sc, i) => ({
+      key: `school-${i}`, type: "school", icon: "school",
+      name: sc.name, sub: live ? "School on the platform" : `${sc.city} · ${sc.province}`,
+      open: null,
     })),
   ];
+  const ranked = rank(q, items);
+  const { shown: results, more } = capped(ranked, whole);
+  // The rows of the list: the results, then a "Show all" for each type held back. Those that open are the ones the
+  // arrow keys move through; Enter opens the chosen one, the first unless another was chosen.
+  const rows = [
+    ...results,
+    ...more.map((m) => ({ key: `more-${m.type}`, type: m.type, more: true, name: `Show all ${m.total} ${typePlural(m.type)}`,
+      open: () => { setWhole((w) => [...w, m.type]); inputRef.current?.focus(); } })),
+  ];
+  const choosable = rows.filter((r) => r.open);
+  const chosen = choosable.length ? choosable[Math.min(cursor, choosable.length - 1)] : null;
+  const optId = (/** @type {{ key: string }} */ r) => `search-opt-${r.key}`;
+  useEffect(() => {
+    if (chosen) document.getElementById(optId(chosen))?.scrollIntoView({ block: "nearest" });
+  }, [chosen?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const statKeywords = ["average","strike rate","wickets","runs","economy","best","career","form","stats","vs","against","how many","who is","top scorer","best bowler"];
   const looksLikeStat = q.length > 8 && statKeywords.some(k=>q.toLowerCase().includes(k));
@@ -118,7 +185,22 @@ function GlobalSearch({ role, onNav, onClose }) {
     setAiLoading(false);
   };
 
-  const typeColor = t => ({player:D.sky,staff:D.indigo,match:D.emerald,competition:D.amber,school:D.teal})[t]||D.textMuted;
+  const typeColor = t => ({player:D.sky,team:D.violet,staff:D.indigo,match:D.emerald,competition:D.amber,ground:D.emerald,school:D.teal})[t]||D.textMuted;
+  // The arrow keys move through what opens; Enter opens the one chosen, or with nothing to open asks Stats-Magic.
+  const onKeyDown = (/** @type {import("react").KeyboardEvent<HTMLInputElement>} */ e) => {
+    if (e.key === "Escape") { onClose(); return; }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && choosable.length && !aiMode) {
+      e.preventDefault();
+      const at = Math.min(cursor, choosable.length - 1);
+      setCursor((at + (e.key === "ArrowDown" ? 1 : choosable.length - 1)) % choosable.length);
+      return;
+    }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (chosen && !aiMode) chosen.open?.();
+    else askGuru();
+  };
+  const listed = !aiMode && rows.length > 0;
 
   return (
     <div style={{position:"fixed",inset:0,zIndex:400,background:T.glass.scrim,backdropFilter:"blur(8px)",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"clamp(12px,10vh,80px) 16px 0"}}>
@@ -126,8 +208,10 @@ function GlobalSearch({ role, onNav, onClose }) {
         {/* Input row */}
         <div style={{display:"flex",alignItems:"center",gap:"10px",padding:"8px 8px 8px 16px",borderBottom:`1px solid ${D.border}`}}>
           <span style={{fontSize:"16px",color:D.textMuted}}><Icon name="search"/></span>
-          <input ref={inputRef} value={q} onChange={e=>{setQ(e.target.value);setAiMode(false);setAiAnswer("");}} aria-label="Search, or ask Stats-Magic"
-            onKeyDown={e=>{if(e.key==="Escape")onClose();if(e.key==="Enter")askGuru();}}
+          <input ref={inputRef} value={q} onChange={e=>{setQ(e.target.value);setCursor(0);setWhole([]);setAiMode(false);setAiAnswer("");}} aria-label="Search, or ask Stats-Magic"
+            role="combobox" aria-autocomplete="list" aria-expanded={listed} aria-controls="search-results"
+            aria-activedescendant={listed && chosen ? optId(chosen) : undefined}
+            onKeyDown={onKeyDown}
             placeholder="Search players, matches, staff… or ask Stats-Magic anything"
             style={{flex:1,minWidth:0,minHeight:"44px",padding:"0 12px",background:"transparent",border:`1px solid ${T.content.tertiary}`,borderRadius:D.md,fontFamily:D.body,fontSize:T.role.control.fontSize,color:D.textPrimary,}}/>
           {looksLikeStat&&!aiMode&&(
@@ -152,27 +236,44 @@ function GlobalSearch({ role, onNav, onClose }) {
           </div>
         )}
 
-        {/* Search results */}
-        {!aiMode&&results.length>0&&(
-          <div style={{maxHeight:"360px",overflowY:"auto"}}>
-            {results.map((r,i)=>{
-              const Row = r.action ? "button" : "div";
-              return (
-              <Row key={i} data-testid={`search-${r.type}`} {...(r.action ? {onClick:r.action, className:"pressBtn"} : {})} style={{width:"100%",display:"flex",alignItems:"center",gap:"12px",padding:"10px 16px",minHeight:"44px",background:"transparent",border:"none",cursor:r.action?"pointer":"default",textAlign:"left",borderBottom:`1px solid ${D.border}44`}}>
-                <div style={{width:"28px",height:"28px",borderRadius:D.md,background:`${typeColor(r.type)}18`,border:`1px solid ${typeColor(r.type)}33`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"13px",flexShrink:0,color:typeColor(r.type)}}><Icon name={r.icon}/></div>
-                <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary}}>{r.label}</div>
-                  <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,textTransform:"uppercase",letterSpacing:"0.04em"}}>{r.sub}</div>
+        {/* Search results: one list, best first (lib/search.js). A row that opens is an option the arrow keys reach;
+            a school, with no page to open, is a line to read, and is passed over. */}
+        <div role="status" className="sr-only">{!aiMode && searchable(q) ? (ranked.length ? `${ranked.length} result${ranked.length === 1 ? "" : "s"}` : "No results") : ""}</div>
+        {listed&&(
+          <div id="search-results" role="listbox" aria-label="Results" data-testid="search-results" style={{maxHeight:"360px",overflowY:"auto"}}>
+            {rows.map((r)=>{
+              const active = chosen?.key === r.key;
+              const tone = typeColor(r.type);
+              if (r.more) return (
+                <div key={r.key} id={optId(r)} role="option" aria-selected={active} data-testid={`search-more-${r.type}`}
+                  onMouseDown={e=>e.preventDefault()} onClick={r.open} className="pressBtn"
+                  style={{display:"flex",alignItems:"center",padding:"10px 16px",minHeight:"44px",boxSizing:"border-box",cursor:"pointer",
+                    background:active?D.surf2:"transparent",borderBottom:`1px solid ${D.border}44`,boxShadow:active?`inset 3px 0 0 ${tone}`:"none",
+                    fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textSecondary}}>
+                  {r.name}
                 </div>
-                <span style={{padding:"2px 7px",borderRadius:D.pill,background:`${typeColor(r.type)}14`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:typeColor(r.type),textTransform:"uppercase",letterSpacing:"0.06em"}}>{r.type}</span>
-              </Row>
+              );
+              return (
+              <div key={r.key} id={optId(r)} role="option" aria-selected={active} aria-disabled={r.open ? undefined : "true"}
+                data-testid={`search-${r.type}`} data-active={active ? "true" : undefined}
+                onMouseDown={e=>e.preventDefault()} onClick={r.open ?? undefined} className={r.open ? "pressBtn" : undefined}
+                style={{width:"100%",boxSizing:"border-box",display:"flex",alignItems:"center",gap:"12px",padding:"10px 16px",minHeight:"44px",
+                  background:active?D.surf2:"transparent",cursor:r.open?"pointer":"default",textAlign:"left",borderBottom:`1px solid ${D.border}44`,
+                  boxShadow:active?`inset 3px 0 0 ${tone}`:"none"}}>
+                <div aria-hidden="true" style={{width:"28px",height:"28px",borderRadius:D.md,background:`${tone}18`,border:`1px solid ${tone}33`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"13px",flexShrink:0,color:tone}}><Icon name={r.icon}/></div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,overflowWrap:"anywhere"}}>{r.name}</div>
+                  {r.sub&&<div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,textTransform:"uppercase",letterSpacing:"0.04em",overflowWrap:"anywhere"}}>{r.sub}</div>}
+                </div>
+                <span style={{padding:"2px 7px",borderRadius:D.pill,background:`${tone}14`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:tone,textTransform:"uppercase",letterSpacing:"0.06em",flexShrink:0}}>{r.type}</span>
+              </div>
               );
             })}
           </div>
         )}
 
         {/* Empty / hint state */}
-        {!aiMode&&q.length<2&&(
+        {!aiMode&&!searchable(q)&&(
           <div style={{padding:"20px 16px"}}>
             <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:D.textMuted,marginBottom:"12px"}}>Quick Access</div>
             <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
@@ -188,7 +289,7 @@ function GlobalSearch({ role, onNav, onClose }) {
         )}
 
         {/* No results */}
-        {!aiMode&&q.length>=2&&results.length===0&&(
+        {!aiMode&&searchable(q)&&rows.length===0&&(
           <div style={{padding:"24px 16px",textAlign:"center"}}>
             <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginBottom:"10px"}}>No results for "{q}"</div>
             <button onClick={askGuru} className="pressBtn" style={{padding:"8px 18px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",background:`${D.violet}18`,border:`1px solid ${D.violet}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.violetText}}>✦ Ask Stats-Magic instead</button>
@@ -197,7 +298,7 @@ function GlobalSearch({ role, onNav, onClose }) {
 
         {/* Footer */}
         <div style={{padding:"8px 16px",borderTop:`1px solid ${D.border}`,display:"flex",alignItems:"center",flexWrap:"wrap",gap:"4px 12px"}}>
-          <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>↵ Enter to ask Stats-Magic</span>
+          <span data-testid="search-enter-says" style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{chosen && !aiMode ? "↵ Enter to open · ↑↓ to choose" : "↵ Enter to ask Stats-Magic"}</span>
           <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Esc to close</span>
           <span style={{marginLeft:"auto",fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.violetText}}>✦ Stats-Magic powered by Claude</span>
         </div>
