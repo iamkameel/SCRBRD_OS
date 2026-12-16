@@ -5452,6 +5452,13 @@ commits. Pass the token's device (the principal carries it) and refuse a batch t
 
 ---
 
+### A parent who hasn't answered — decided 16 Dec 2026 (design: `docs/design/PARENT_UNANSWERED.md`, PR #488)
+**Domain:** Families / Fixtures / Safeguarding
+Kameel decided all ten questions on 16 Dec 2026. He differed from the recommendation on one: a staff member may record a parent's phone "yes" for a lift, within the Q3 limits (Q2).
+- [ ] 1. (c) "Call the parent" in the queue (Opus). No migration.
+- [ ] 2. (b) Reminders at 72 and 24 hours, with Q6's one medium notice per guardian (Opus). One migration.
+- [ ] 3. (a) A team manager records a parent's phone "yes" for one lift, with the Q3 limits (Opus). A migration; a Fable red-team before it is pasted.
+
 ## Resume here (written 2026-09-29, weekly budget spent; resets Wed 2026-09-30 01:00)
 
 **Production:** db/01–db/60 pasted and verified (health table all OK, 86 capabilities). **db/61 pasted and verified 2026-09-29** (61 applied, 87 capabilities, all OK). The `workload_monitoring` module is off until Kameel switches it on for the pilot school.

@@ -54,7 +54,12 @@ import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
-import { CheckBookSync, checkLine, differences, triggerBetween, otherDrinks, MOMENT_WORDS } from "../lib/checkBook.js";
+import { CheckBookSync, adoptedIds, checkFromOf, checkLine, differences, joinsLate, lateStart, rememberJoin, triggerBetween, otherDrinks, MOMENT_WORDS } from "../lib/checkBook.js";
+import { padScorersWords } from "../lib/scorers.js";
+import { readScorers } from "../ui/scorersLine.jsx";
+
+/** How often a late check book asks whether the over in play has ended (SCORER_MISSING D3). */
+const JOIN_POLL_MS = 8000;
 import { checkBookOvers, checkBookSides, checkBookState, openCheckBook, settleOver } from "../lib/checkBookApi.js";
 import { CheckBookLine, ConferCard } from "./checkBook.jsx";
 import { KnownStep, TossSheet } from "./toss.jsx";
@@ -72,6 +77,7 @@ import { ballMilestones } from "./milestones.js";
 import { ScoringBlocked, ScoringPanel } from "./scoring.jsx";
 import { PadClosed, PadKeys, closedReason, closedWords } from "./padClosed.jsx";
 import { SetupScreen } from "./setup.jsx";
+import { PadOpening } from "./padOpening.jsx";
 import { BattingOrderSheet, DeclareSheet, HandoverSheet, Innings2Sheet, InningsReviewSheet, NewOverSheet, NextInningsSheet, NoBallSheet, NotBoundarySheet, RevisionSheet, ShotSelectorSheet, WicketSheet, WideSheet } from "./sheets.jsx";
 import { firstInningsLead, inningsDecided, nextInningsPlan, twoInningsMatch } from "./twoInnings.js";
 import { INT_TEAMS } from "./teams.js";
@@ -82,6 +88,7 @@ import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { hapticTick } from "./haptic.js";
 import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
+import { CaptainSheet } from "./captainSheet.jsx";
 import { openingEvents } from "./opening.js";
 
 /** " — WICKET: Stumped" after a wide or a no-ball that carries a wicket (Law 22.9, 21.17), else nothing; a free hit's save says so. */
@@ -157,7 +164,11 @@ async function liveSides(cfg) {
     api("/api/read/players", { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
     api(`/api/read/match_squad?matchId=${encodeURIComponent(cfg.matchId)}`, { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
   ]);
-  const sides = sidesFor({ players, squad, teamCode: cfg.teamCode ?? null });
+  // SCORER_MISSING D1: the away pen reads his own school's players, never the host's: the home team's roster
+  // is the host's alone, so another school's boys are never offered as the home side (the host's eleven then
+  // comes from the check book's list, below).
+  const hosts = cfg.schoolId && players ? players.filter((p) => !p.school_id || p.school_id === cfg.schoolId) : players;
+  const sides = sidesFor({ players: hosts?.length || !cfg.schoolId ? hosts : null, squad, teamCode: cfg.teamCode ?? null });
   // SECOND_SCORER §9 A3: an end with no side this pad can read takes the
   // check book's list, where the switch is on for the fixture, so the pen
   // and the check book pick from one list. Refused (the switch off), the pad
@@ -397,9 +408,20 @@ function SyncPill({ sync, storage, onOpenHeld }) {
 // a decided result, never during play (§2.5 step 6).
 // `onWatch(matchId)`: the shell's Match Centre on this match ("Watch the score", redesign slice 13).
 // `backTo`: the words of the way back, the menu's word for where the scorer came from ("Today", "Matches"; slice 12b).
+// A pad with a server behind it: a real fixture, opened from the Match
+// Centre or restored after a reload (App.jsx puts `live` on its cfg). The
+// demo's seeded fixtures and a match started on the setup screen have none.
+const isLiveFixture=(cfg)=>cfg?.live===true&&!!cfg?.matchId&&!isPracticeId(cfg.matchId);
 function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null}={}){
   const homeOnly=padEntry?.homeOnly===true;
-  const[screen,setScreen]=useState(homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
+  // A live fixture opens on its own "Opening … v …" (padOpening.jsx) while
+  // hydration reads it, never on the start screen's practice and
+  // demonstration (audit slice 2); hydration moves it to "match".
+  const[screen,setScreen]=useState(isLiveFixture(resume?.cfg)?"opening":homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
+  // The live fixture's reading threw (not a read that found no signal: each of
+  // those already answers null and the pad opens). Try again re-runs it.
+  const[openFailed,setOpenFailed]=useState(false);
+  const[openTry,setOpenTry]=useState(0);
   const[match,setMatch]=useState(null);
   // A Practice Match (lib/practice.js): the record kept beside its ball log, the
   // one the start screen offers to resume, and whether the pad is on one.
@@ -523,11 +545,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // and must never trigger a re-render of the scoring pad mid-tap.
   const deviceIdRef = useRef(deviceId());
   const matchIdRef = useRef(null);
-  // A pad with a server behind it: a real fixture, opened from the Match
-  // Centre or restored after a reload (App.jsx puts `live` on its cfg). The
-  // demo's seeded fixtures and a match started on the setup screen have
-  // none, and nothing of theirs is ever queued.
-  const fixtureLive = resume?.cfg?.live === true && !!resume?.cfg?.matchId && !isPracticeId(resume.cfg.matchId);
+  // A pad with a server behind it (isLiveFixture, above). The demo's seeded
+  // fixtures and a match started on the setup screen have none, and nothing
+  // of theirs is ever queued.
+  const fixtureLive = isLiveFixture(resume?.cfg);
   // A Pilot Match has a server behind it too (its own routes): the outbox
   // opens for it as for a fixture. Never a practice id (pilotMode asks).
   const live = fixtureLive || pilotMode;
@@ -591,6 +612,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // cleared (SCRBRD-079), saved with the log so a reload does not queue a
   // finished match again.
   const serverHasRef = useRef(null);
+  // SCORER_MISSING D3: a late check book's start, saved with its log (lib/checkBook.js
+  // checkFromOf): where it joined, and how many of each innings' events are the log's.
+  const checkFromRef = useRef(null);
   // A toss answered before the outbox opened; queued as soon as it does.
   const pendingTossRef = useRef(null);
   // Resolves when hydration has put the saved (or server's) log on the pad;
@@ -978,6 +1002,17 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     }catch(e){setConferError(e?.message??"not_recorded");}
     finally{setConferBusy(null);}
   };
+  // SCORER_MISSING D3: the over a late check book waits to join from, while an over is in play.
+  const[joinWait,setJoinWait]=useState(null);
+  // SCORER_MISSING D2: the "Scorers" line, above the toss on the pen's pad (§3, place 1). Never blocks.
+  const[scorersLine,setScorersLine]=useState(null);
+  useEffect(()=>{
+    if(!fixtureLive||checkBook||!matchId||!signedIn())return;
+    let gone=false;
+    readScorers(matchId).then((r)=>{if(!gone)setScorersLine(r?.line??null);});
+    return()=>{gone=true;};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[matchId,modal==="toss"]);
   // The other-phone screen's way in (C2): may this scorer keep the check book?
   const[checkMay,setCheckMay]=useState(null);
   const[keepError,setKeepError]=useState(null);
@@ -1007,6 +1042,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     let cancelled = false;
     (async () => {
       if (!resume?.cfg) { hydratedRef.current = true; hydration.current.done(); return; }
+      // A second try starts clean: what a failed one adopted is not sent twice.
+      adoptedRef.current = [];
       const id = resume.cfg.matchId ?? null;
       setMatch(resume.cfg);
       setMatchId(id);
@@ -1038,6 +1075,16 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           saved.events.forEach((evs, i) => (evs ?? []).slice(0, saved.serverHas[i] ?? 0)
             .forEach(e => e?.id && serverKnownRef.current.add(e.id)));
         }
+        // SCORER_MISSING D3: a late check book's saved log begins with the
+        // server's own events. Known to be there and marked sent once the
+        // outbox opens, so a reload never offers them as his (the review of
+        // 11 Dec: they were sent again as check rows, the book counted twice).
+        if (checkBook && Number.isInteger(saved.checkFrom?.fromSeq)) {
+          checkFromRef.current = saved.checkFrom;
+          for (const k of adoptedIds(saved)) { serverKnownRef.current.add(k); adoptedRef.current.push(k); }
+          rememberJoin(id, saved.checkFrom.fromSeq);
+          if (syncRef.current && "fromSeq" in syncRef.current) syncRef.current.fromSeq = saved.checkFrom.fromSeq;
+        }
         eventsRef.current = saved.events;
         // Where each end's side came from, as saved; a log saved before it
         // was kept asks the server, when there is one to ask.
@@ -1061,6 +1108,49 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         // log and the end of the opening waits on the network.
         // A check book never takes the server's log: it is a book of its
         // own from ball one (SECOND_SCORER §3.1), so it is compared, not copied.
+        // SCORER_MISSING D3: a check book opened after the first ball takes
+        // the score so far from the log (which its keeper reads, AV-D1) and
+        // scores on from the start of the next over, never mid-over: while an
+        // over is in play he waits for it to end. Those events are the log's
+        // own and are never sent; his book is compared from there.
+        // A keeper whose book the server already holds (from ball one, on
+        // another phone) is not a late joiner: he never takes the log.
+        const held = fixtureLive && checkBook && id ? await checkBookOvers(id).catch(() => null) : null;
+        if (cancelled) return;
+        if (held && !joinsLate(held) && Number.isInteger(held.fromSeq)) {
+          rememberJoin(id, held.fromSeq);
+          if (syncRef.current && "fromSeq" in syncRef.current) syncRef.current.fromSeq = held.fromSeq;
+        }
+        if (fixtureLive && checkBook && id && joinsLate(held)) {
+          let srv = await liveLog(resume.cfg), at = srv?.length ? lateStart(srv, deriveInnings, scoringCtxRef.current) : null;
+          for (;;) {
+            if (!at?.waiting) break;
+            setJoinWait(at.over);
+            await new Promise((r) => setTimeout(r, JOIN_POLL_MS));
+            if (cancelled) return;
+            srv = await liveLog(resume.cfg) ?? srv;
+            at = lateStart(srv, deriveInnings, scoringCtxRef.current);
+          }
+          if (cancelled) return;
+          setJoinWait(null);
+          if (at && srv?.length) {
+            // The log's own events: known to the server, and marked sent in
+            // the check outbox once it opens (as the pen's adopted log is).
+            for (const e of srv) if (e?.id) { serverKnownRef.current.add(e.id); adoptedRef.current.push(e.id); }
+            rememberJoin(id, at.fromSeq);
+            if (syncRef.current && "fromSeq" in syncRef.current) syncRef.current.fromSeq = at.fromSeq;
+            const log = padLogFrom(srv);
+            checkFromRef.current = checkFromOf(log, at.fromSeq);
+            eventsRef.current = log;
+            setEvents(log);
+            setCurIn(resumeAt(log, scoringCtxRef.current));
+            setSaveState({ kind: await storageKind(), restored: false, savedAt: null });
+            setScreen("match");
+            hydratedRef.current = true;
+            hydration.current.done();
+            return;
+          }
+        }
         const [server, h] = fixtureLive && !checkBook ? await Promise.all([liveLog(resume.cfg), readHolder(id)]) : [null, null];
         if (cancelled) return;
         if (fixtureLive && !checkBook) { setHolder(h); setFreshOpen(true); }
@@ -1127,9 +1217,19 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       setScreen("match");
       hydratedRef.current = true;
       hydration.current.done();
-    })();
+    })().catch((err) => {
+      // A live fixture's opening says it failed, with Try again and the way
+      // back (padOpening.jsx), rather than waiting on "Opening" for ever.
+      // Every other pad is as it was.
+      if (!fixtureLive) throw err;
+      if (cancelled) return;
+      console.error("[scorer] the match did not open:", err);
+      setOpenFailed(true);
+    });
     return () => { cancelled = true; };
-  }, []);
+    // Once on mount, and again on Try again (openTry). fixtureLive is fixed for the life of the pad.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTry]);
 
   /**
    * The pad's log replaced by the server's (attach.mjs "behind"; a handover
@@ -1177,6 +1277,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         const engine = await cb.open();
         if (stopped || !engine) return;
         await hydration.current.promise;
+        if (stopped) return;
+        // A late book: the log's events it took are never his to send (D3).
+        if (Number.isInteger(checkFromRef.current?.fromSeq)) cb.fromSeq = checkFromRef.current.fromSeq;
+        if (adoptedRef.current.length) { await engine.markSent(adoptedRef.current); adoptedRef.current = []; }
         if (stopped) return;
         setOutboxReady((n) => n + 1);
         engine.sync().catch(() => {});
@@ -1272,6 +1376,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       if (!(await gate).every(Boolean)) return;
       const snapshot = { events, curIn, cfg: match,
         ...(serverHasRef.current ? { serverHas: serverHasRef.current } : {}),
+        // A late check book's start (D3): where it joined, and how much of the log is the server's.
+        ...(checkBook && checkFromRef.current ? { checkFrom: checkFromRef.current } : {}),
         // The playing conditions the log is folded under (SCRBRD-114), for a
         // reload with no session to ask.
         ...(foldRef.current ? { fold: foldRef.current } : {}),
@@ -2604,9 +2710,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onConfirm={reviseInnings}/>
     );
 
+    if(modal==="captains"&&fixtureLive)return (
+      <CaptainSheet matchId={resume.cfg.matchId}
+        home={nameSide(match?.team1)||"Home"} away={nameSide(match?.team2)||"Away"}
+        onClose={()=>setModal(null)}/>
+    );
+
     if(modal==="toss")return (
       <TossSheet
-        home={nameSide(match?.team1)} away={nameSide(match?.team2)}
+        home={nameSide(match?.team1)} away={nameSide(match?.team2)} scorers={padScorersWords(scorersLine)}
         // A fixture's first two steps are known, and read, not asked (slice 21).
         known={fixtureLive?{
           match:fixtureMatchWords({home:nameSide(match?.team1),away:nameSide(match?.team2),format:match?.format??null,overs:match?.overs??null,
@@ -3120,6 +3232,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     </SideNameContext.Provider>);
   }
 
+  // SCORER_MISSING D3: a late check book waits for the over in play to end, then joins from the next.
+  if(joinWait&&screen!=="match")return (<><GS/><div role="status" data-testid="check-join-wait" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",textAlign:"center",background:T.surface.canvas,color:T.content.primary,...T.role.body}}>
+    {`Check book · joining from the start of over ${joinWait}. The over in play is the pen's; yours starts with the next.`}</div><ExitKey onExit={onExit} to={backTo}/></>);
+  // A live fixture while hydration reads it (audit slice 2), or saying it could not.
+  if(screen==="opening")return (<><GS/><PadOpening cfg={resume?.cfg} failed={openFailed} backTo={backTo} onExit={onExit}
+    onRetry={()=>{setOpenFailed(false);setOpenTry(t=>t+1);}}/>{!openFailed&&<ExitKey onExit={onExit} to={backTo}/>}</>);
   if(screen==="practice")return (<><GS/><PracticeSetup onStart={startPractice} onCancel={homeOnly?()=>onExit?.():()=>setScreen("setup")} pilot={pilotNow}/></>);
   // homeOnly: never the start screen (above); a match still opening, or on its way home.
   if(screen==="setup"&&homeOnly)return (<><GS/><div role="status" data-testid="pad-opening" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:T.surface.canvas,color:T.content.secondary,...T.role.body}}>Opening…</div><ExitKey onExit={onExit} to={backTo}/></>);
@@ -3231,6 +3349,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                   hint="Approach, shot and the exact point, with the scorecards beside the pad."
                   onClick={()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();}}/>
               </MenuSection>
+              {/* SEASON_ROLLOVER D4 (db/194): who captains each side today, one
+                  tap a side, through the same door as the coach's sheet. A real
+                  fixture only, and the pen's pad, not the check book's. */}
+              {fixtureLive&&!checkBook&&(
+                <MenuSection title="This match">
+                  <MenuItem testid="pad-captains" label="Captains today" hint="Who captains each side in this match. It shows on the team sheet as (c)."
+                    onClick={()=>{close();setModal("captains");}}/>
+                </MenuSection>
+              )}
               <MenuSection title="This innings">
                 {/* SCRBRD-130 R1: rain stops play; the pad waits for Resume. */}
                 {inn&&!inn.complete&&!stopped&&!isSuperOver(inn)&&(

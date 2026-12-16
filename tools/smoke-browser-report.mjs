@@ -38,6 +38,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(5301);
 const API_PORT = port(8801);
@@ -206,7 +207,9 @@ try {
   ok("Match Centre opens", await nav(dos.page, /Match Centre/));
   const card = dos.page.locator('[data-testid^="match-card-"]', { hasText: "Report CC" }).first();
   ok("the new fixture is on the list", await card.count() === 1);
-  await card.click().catch(() => {});
+  // The list rework (16 Dec 2026): a tap opens the match; the report's button is on its Match details tab.
+  const cardId = ((await card.getAttribute("data-testid").catch(() => "")) ?? "").slice("match-card-".length);
+  if (cardId) await openDetails(dos.page, cardId);
   await dos.page.waitForTimeout(400);
 
   const reportBtn = dos.page.locator('button[data-testid^="report-open-"]', { hasText: "Post-match report" }).first();

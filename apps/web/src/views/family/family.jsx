@@ -119,7 +119,7 @@ function NoChild({ loading, error, testid, onRetry = null, onRaise = null, role 
       <Card label="Family" testid="family-none">
         {!signedIn() ? <Line>Sign in to see your family. The demonstration holds no family's records.</Line>
           : loading ? <Line quiet>Reading your family…</Line>
-          : error ? <><Line quiet>Couldn't load your family just now. This is not the same as there being nobody.</Line>{onRetry && <RetryBtn onRetry={onRetry} testid="family-retry"/>}</>
+          : error ? <><Line quiet>Couldn't load your family just now. That doesn't mean there is nobody.</Line>{onRetry && <RetryBtn onRetry={onRetry} testid="family-retry"/>}</>
           : <>
             {pending.map((p) => (
               <div key={p.id} data-testid="family-pending" style={{ display: "grid", gap: "2px" }}>

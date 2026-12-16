@@ -48,6 +48,8 @@
  *   POST /api/ai/stats-magic, /api/ai/commentary
  *   GET/POST /api/matches/:id/publication      a side of a fixture on the public pages
  *   GET  /api/matches/:id/sheet                the team sheet, names and order, to its family (db/131)
+ *   GET  /api/matches/:id/captaincy            am I this match's captain of the day? the pupil's own answer (db/194)
+ *   POST /api/matches/:id/captain              the scorer's or coach's one tap: who captains an end today (db/194)
  *   GET  /api/matches/:id/ground-names         the big screen's one answer: sides and the public page's labels (db/153)
  *   GET/POST /api/schools/:id/listing          a school's matches on the public home page
  *   POST /api/schools/:id/listing/hold         the platform holds a school off it (db/179)
@@ -99,7 +101,7 @@ import { rosterRoutes } from "./write/roster-api.mjs";
 import { dobCaptureRoutes } from "./write/dob-capture-api.mjs";
 import { supportAccessRoutes } from "./write/support-access-api.mjs";
 import { dutyAuthorityRoutes } from "./write/duty-authority-api.mjs";
-import { contactRoutes } from "./write/contacts-api.mjs";
+import { contactParentRoutes, contactRoutes } from "./write/contacts-api.mjs";
 import { clearanceRoutes } from "./write/clearance-api.mjs";
 import { safeguardingRoutes } from "./write/safeguarding-api.mjs";
 import { recognitionRoutes } from "./write/recognition-api.mjs";
@@ -572,6 +574,7 @@ const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
 // Who to ring for a child. Kept by the family and the office; the driver
 // reaches the manifest through the trip, see trip_contacts() in db/08.
 const contacts = contactRoutes({ pool, secret: SECRET });
+const contactParent = contactParentRoutes({ pool, secret: SECRET });
 const clearances = clearanceRoutes({ pool, secret: SECRET });
 // Safeguarding, phase 1 (db/57): raising a concern, and the DSO's record.
 const safeguarding = safeguardingRoutes({ pool, secret: SECRET });
@@ -612,8 +615,11 @@ const training = trainingRoutes({ pool, secret: SECRET });
 const publication = publicationRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const sheet = sheetRoutes({ pool, secret: SECRET });
 const groundNames = groundNamesRoutes({ pool, secret: SECRET, initials: PUBLIC_INITIALS });
-/** Pattern routes answered with Cache-Control: no-store. */
-const NO_STORE_ROUTES = new Set([groundNames.read]);
+/**
+ * Pattern routes answered with Cache-Control: no-store. "Contact the parent"
+ * answers a boy's emergency numbers: no browser or proxy keeps them.
+ */
+const NO_STORE_ROUTES = new Set([groundNames.read, contactParent.open]);
 const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 // The platform's two public switches (db/179): the pages, and one school's hold.
 const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,
@@ -775,6 +781,8 @@ const MATCH_ROUTES = [
   [/^\/api\/matches\/([^/]+)\/check-book\/sides$/,                   "GET",  checkBook.sides],
   [/^\/api\/matches\/([^/]+)\/check-book\/overs$/,                   "GET",  checkBook.overs],
   [/^\/api\/matches\/([^/]+)\/check-book\/settle$/,                  "POST", checkBook.settle],
+  // SCORER_MISSING (db/195): the derived "Scorers" line, for the fixture's staff and its umpire.
+  [/^\/api\/matches\/([^/]+)\/scorers$/,                           "GET",  checkBook.scorers],
   [/^\/api\/matches\/([^/]+)\/second-account\/pen-stands$/,          "POST", secondAccount.penStands],
   [/^\/api\/matches\/([^/]+)\/second-account\/other-phone-right$/,   "POST", secondAccount.otherPhoneRight],
   // GA-I36 N1: the amendments and held balls on a match, under their own policies.
@@ -782,6 +790,9 @@ const MATCH_ROUTES = [
   // Naming the side. The two safeguarding triggers on match_squad fire here,
   // and had no way to fire at all before this route existed.
   [/^\/api\/matches\/([^/]+)\/squad$/,             "POST", squad.select],
+  // Who captains an end today (db/194, SEASON_ROLLOVER SR-6): the scorer's
+  // tap on the pad, through the one door the coach's save also calls.
+  [/^\/api\/matches\/([^/]+)\/captain$/,           "POST", squad.captain],
   // Whether a boy can play, said by his family or recorded by his coach.
   // NOT module-gated: a side is picked from availability, and a school that
   // could not collect it would be picking blind.
@@ -887,6 +898,10 @@ const MATCH_ROUTES = [
   // (db/131) decides who, per end, as the caller. Not module-gated, as the
   // fixture is not.
   [/^\/api\/matches\/([^/]+)\/sheet$/,             "GET",  sheet.read],
+  // The pupil's own question (db/194): is he this match's captain of the day,
+  // and as what. Answers about the caller alone; the captain's view of that
+  // fixture (SCRBRD-138 C2–C5) is drawn on it.
+  [/^\/api\/matches\/([^/]+)\/captaincy$/,         "GET",  sheet.captaincy],
   // The big screen's one answer (PUBLIC_BY_TERMS §2.5; Kameel, 12 Nov 2026,
   // 21:00; Fable's red-team, 13 Nov, B1): each side's flag and the labels
   // the public page would show, from ground_screen_names() (db/153) alone
@@ -944,6 +959,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth\/correction\/preview$/, "POST", dobCapture.preview],
   [/^\/api\/date-of-birth\/corrected$/,                                "GET",  dobCapture.corrected],
   [/^\/api\/matches\/([0-9a-f-]{36})\/taken-off$/,                     "GET",  dobCapture.takenOff],
+  // "Contact the parent" (PARENT_UNANSWERED §(c), Kameel 16 Dec): a boy of his
+  // own side has not answered; the coach or team manager reads the boy's live
+  // emergency contacts under player.emergency.read, the read he already holds,
+  // and each opening and each Call/SMS/WhatsApp tap is a row in access_log.
+  // NOT module-gated, as the contacts themselves are not.
+  [/^\/api\/matches\/([0-9a-f-]{36})\/contact-parent\/([0-9a-f-]{36})$/, "GET",  contactParent.open],
+  [/^\/api\/matches\/([0-9a-f-]{36})\/contact-parent\/([0-9a-f-]{36})$/, "POST", contactParent.tap],
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
@@ -1700,6 +1722,11 @@ const NOT_PLATFORM_LOGGED = new Set([
   pupilClaims.state,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
+  // Am I this match's captain of the day (db/194): the caller about himself,
+  // through his own verified self link (never a support hour); no other child.
+  sheet.captaincy,
+  // The "Scorers" line (db/195): which side scores, one book or two; no child, no name.
+  checkBook.scorers,
   toss.read, listing.read, publicName.namesOff, rewards.figures, requests.schools,
   // The platform's public switches (db/179): schools' names and the platform's own rows.
   platformPublic.read, platformPublic.holds,
@@ -1731,6 +1758,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The boys a corrected date took off a sheet (db/190): never to a
   // platform-wide key or a support session (Kameel, 9 Dec 2026).
   dobCapture.takenOff,
+  // "Contact the parent" (PARENT_UNANSWERED §(c)): writes its own row on every
+  // opening, through log_restricted_read(), which stamps a platform-wide or
+  // support reader itself (db/20, db/22), as lifts.contacts does.
+  contactParent.open,
   // The leaving sheet's preview (db/180): the office of his school only, never
   // under a platform-wide key or a support session (player_departure_office()).
   roster.preview,

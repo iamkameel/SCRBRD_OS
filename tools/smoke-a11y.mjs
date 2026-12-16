@@ -56,7 +56,7 @@ import { narrowAudit, smallFieldType } from "./a11y-narrow.mjs";
 import { T as TOKENS } from "../apps/web/src/design/tokens.js";
 import { shellHtml } from "../services/api/public/public-api.mjs";
 import { inningsStart, batters, bowler, ball, BALL_TYPE } from "@scrbrd/scoring";
-import { moreMenuKeys, pickTab } from "./walk-tabs.mjs";
+import { moreMenuKeys, openDetails, pickTab } from "./walk-tabs.mjs";
 import { afterReads } from "./walk-wait.mjs";
 import { destLocator, destByWord, openSettingsPart } from "./walk-nav.mjs";
 
@@ -1218,7 +1218,8 @@ async function listingWalk(theme, width) {
     ok("the director of sport signs in", await tid("os-main").count() === 1 || await tid("persona-bar").count() === 1);
 
     await goTo("matches");
-    await tid(`match-card-${LISTING_MATCH}`).click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
+    await tid(`match-card-${LISTING_MATCH}`).waitFor({ timeout: 5000 }).catch(() => {});
+    await openDetails(page, LISTING_MATCH);
     await page.waitForSelector('[data-testid="publish-listing"]', { timeout: 6000 }).catch(() => {});
     ok("the fixture's panel carries the listing line, the does-not-list form", /does not list/.test(await tid("publish-listing").innerText().catch(() => "")));
     await check("listingline", '[data-testid="publish-listing"]');
@@ -1659,7 +1660,7 @@ async function practiceWalk(theme) {
     await page.waitForTimeout(1600);
     await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
     await page.waitForTimeout(1000);
-    await page.locator("button", { hasText: /Open SCRBRD Scorer/ }).first().click({ timeout: 6000 });
+    await page.locator("button", { hasText: /Practice match/ }).first().click({ timeout: 6000 });
     await page.waitForTimeout(1500);
     await page.setViewportSize({ width: vw(), height: 844 });
     await page.waitForTimeout(300);
@@ -1757,7 +1758,7 @@ async function practiceWalk(theme) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
     await page.waitForTimeout(600);
-    await page.locator("button", { hasText: /Open SCRBRD Scorer/ }).first().click({ timeout: 6000 }).catch(() => {});
+    await page.locator("button", { hasText: /Practice match/ }).first().click({ timeout: 6000 }).catch(() => {});
     await page.waitForTimeout(1200);
     await page.setViewportSize({ width: vw(), height: 844 });
     await page.waitForTimeout(300);

@@ -40,6 +40,7 @@ import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
 import { destByWord, destLocator, openSettingsPart } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4326);
 const API_PORT = port(8795);
@@ -234,7 +235,7 @@ try {
   {
     const line = (await ptid("home-injury").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
     ok("his open injury on her Home: 'Injured', with the return date, no diagnosis",
-       /^Injured( · back \w{3} \d{1,2} \w{3})?$/.test(line.replace(/\s*Health$/, "")) && !/hamstring|strain|grade/i.test(home), line);
+       /^Injured( · back \w{3} \d{1,2} \w{3}( \d{4})?)?$/.test(line.replace(/\s*Health$/, "")) && !/hamstring|strain|grade/i.test(home), line);
     ok("...read from `injury_status`, and the Home never asks for the clinical `injuries` read",
        parentAsked.includes("injury_status") && !parentAsked.includes("injuries"), parentAsked.join());
   }
@@ -2273,7 +2274,9 @@ try {
         // the list, which nothing had opened. So poke a few buttons on each
         // screen — a player, a fixture, a tab — and require the page to stand
         // after each. Skipped: anything that reads like a write or a takeover.
-        const SKIP = /save|submit|delete|retire|revoke|withdraw|publish|send|sign out|log out|remove|cancel|approve|reject|start|scor|declare|record|add |new |\+/i;
+        // "Practice match" is the pad's own start screen, a takeover like the "Open SCRBRD Scorer" it replaced (the list
+        // rework, 16 Dec 2026), which "scor" skipped: the pad is drawn in place of the app, with no os-main to stand.
+        const SKIP = /save|submit|delete|retire|revoke|withdraw|publish|send|sign out|log out|remove|cancel|approve|reject|start|scor|practice match|declare|record|add |new |\+/i;
         // First, middle and last of the candidates, not the first three: a
         // screen's first buttons are its tabs and filters, and the records
         // are further down. The first draft poked "players / coaches / staff"
@@ -2649,7 +2652,9 @@ try {
     // something for the rest. A blank row would be the screen falling silent
     // on the question it exists to answer, and a "pending" would be inventing
     // an obligation nobody recorded.
-    await c.page.locator('[data-testid^="match-card-"]').first().click({ timeout: 5000, position: { x: 14, y: 14 } }).catch(() => {});
+    // The list rework (16 Dec 2026): a tap opens the match; the duty roster is on its Match details tab.
+    const firstCard = (await c.page.locator('[data-testid^="match-card-"]').first().getAttribute("data-testid").catch(() => "")) ?? "";
+    if (firstCard) await openDetails(c.page, firstCard.slice("match-card-".length));
     await c.page.waitForTimeout(1400);
     const roster = c.page.locator('[data-testid="duty-roster"]');
     if (await roster.count() === 0) {
@@ -2907,7 +2912,8 @@ try {
     // Cross-check against the fixture's own screen — not a second opinion,
     // the same claim asked twice.
     await tid("nav-matches").click({ timeout: 6000 }); await c.page.waitForTimeout(1200);
-    await c.page.locator(`[data-testid="match-card-${MATCH}"]`).click({ timeout: 4000, position: { x: 14, y: 14 } });
+    await c.page.locator(`[data-testid="match-card-${MATCH}"]`).waitFor({ timeout: 4000 });
+    await openDetails(c.page, MATCH);
     await c.page.waitForTimeout(600);
     const rosterText = await tid("duty-covered").innerText();
     ok(`the fixture's own duty roster agrees: "${rosterText.trim()}"`, rosterText.trim() === overviewText.trim());

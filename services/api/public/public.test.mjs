@@ -480,6 +480,8 @@ const fakePool = {
         away_published: true, scores: [{ innings: 0, runs: 25, wickets: 2, balls: 12 }], served_on: seen.headerDay ?? ON }] : [] };
       // The match's frozen playing conditions (SCRBRD-114, db/61): this one has none.
       if (/public_match_conditions/.test(text)) return { rows: [] };
+      // SCORER_MISSING D5 (db/195): no live score, the one boolean; this one is being scored.
+      if (/match_no_live_score/.test(text)) return { rows: [{ x: false }] };
       // The result (SCRBRD-114 phase 3a, db/69), as structure, and a published competition's table.
       if (/public_match_result/.test(text)) return { rows: served ? [{ outcome: "home_win", margin_kind: "runs", margin: 12, decided_by: "play",
         winner_side: "home", play_outcome: "home_win", play_winner_side: "home", play_margin_kind: "runs", play_margin: 12,
@@ -542,6 +544,9 @@ const on = await serve({});
   const hr = JSON.parse(h.body).match.result;
   ok("the header carries the result, in words, the side by its label", hr?.outcome === "home_win" && hr?.text === "Hilton College 1XI won by 12 runs", hr);
   ok("...and no reason a decision gave", !/reason/i.test(h.body));
+  // SCORER_MISSING D5: "No live score for this match" is a boolean on the header, never why.
+  ok("the header says whether nobody scores it live, as a boolean and nothing more", JSON.parse(h.body).match.noLiveScore === false
+     && !/scorer|no_scorer|noScorer/i.test(h.body));
   const st = await on.get(`/api/public/competitions/${C_PUB}/standings`);
   const sj = st.status === 200 ? JSON.parse(st.body) : null;
   ok("a published competition's table answers 200, team level: sides, figures, ranks",

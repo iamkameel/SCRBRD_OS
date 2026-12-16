@@ -65,6 +65,7 @@ import { jpegWithMetadata, pngWithMetadata } from "../services/api/io/test-image
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
+import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(5394);
 const API_PORT = port(8894);
@@ -182,7 +183,9 @@ async function toFixture(page, id) {
   const card = tid(page, `match-card-${id}`).or(tid(page, `played-row-${id}`));
   await card.waitFor({ timeout: 8000 }).catch(() => {});
   if (!(await card.count())) return false;
-  await card.click();
+  // The list rework (16 Dec 2026): the staff card opens the match, whose Match details tab has the scorebook panel.
+  if (await tid(page, `match-card-${id}`).count()) await openDetails(page, id);
+  else await card.click();
   await afterReads(page, 1200);
   return true;
 }
@@ -502,10 +505,11 @@ try {
   ok("no console errors (director of sport)", dr2.errors.length === 0 && dr.errors.length === 0, dr.errors.concat(dr2.errors).join(" | "));
 
   // the scorecard says so
+  // The list rework (16 Dec 2026): the import is opened from the match's Match details tab, so Back is the match's
+  // own page again, not the list with the fixture beside it; its tabs are a tap away.
   await tap(e, "sb-back");
-  await e.waitForTimeout(1200);
-  await tap(e, `mc-open-${M}`);
   await tid(e, "match-view").waitFor({ timeout: 6000 }).catch(() => {});
+  ok("Back from the import is the match's own page, where it was opened", await tid(e, "match-view").getAttribute("data-match").catch(() => null) === M);
   await tap(e, "mc-tab-scorecard");
   await afterReads(e, 800);
   ok("the match's scorecard: the innings says it is from the scorebook", /From the scorebook/.test(await said(e, "mc-from-scorebook")), await said(e, "mc-from-scorebook"));
@@ -542,9 +546,8 @@ try {
   ok("acknowledged, it is confirmed", (await tid(f, "sb-root").getAttribute("data-state")) === "confirmed" && (await dbq(`select state from scorebook_import where id = $1`, [o2.body.id]))[0].state === "confirmed", await said(f, "sb-status"));
   ok("...and the read-only card says the confirmer acknowledged it", /acknowledged that the book's figures do not add up/.test(await said(f, "sb-confirmed")), await said(f, "sb-confirmed"));
   await tap(f, "sb-back");
-  await f.waitForTimeout(1000);
-  await tap(f, `mc-open-${M2}`);
   await tid(f, "match-view").waitFor({ timeout: 6000 }).catch(() => {});
+  ok("...and Back is the match's own page", await tid(f, "match-view").getAttribute("data-match").catch(() => null) === M2);
   await tap(f, "mc-tab-scorecard");
   await afterReads(f, 800);
   ok("its scorecard says from the scorebook, with the footnote", /From the scorebook/.test(await said(f, "mc-from-scorebook")) && /differ from its total by 3/.test(await said(f, "mc-scorebook-footnote")), await said(f, "mc-scorebook-footnote"));

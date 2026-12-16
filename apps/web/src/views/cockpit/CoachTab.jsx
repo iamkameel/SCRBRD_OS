@@ -18,6 +18,7 @@ import { MATCHUP_FLOOR } from "../../lib/signals.js";
 import { observedStamp } from "../../lib/weatherStamp.js";
 import { humanDay, humanWhen } from "../../lib/format.js";
 import { Board } from "../../ui/board.jsx";
+import { ScorersLine, useScorers } from "../../ui/scorersLine.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { bowlerCapWords, conditionsWords } from "../../scorer/conditionsLine.jsx";
 import { WagonAnalysisPanel } from "../../scorer/wagonAnalysisPanel.jsx";
@@ -76,7 +77,7 @@ const btn = () => ({ minHeight: "44px", padding: `0 ${T.space.lg}`, background: 
   border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 });
 
 /** A panel's line when its read did not answer: said, never a blank that reads as "nothing". */
-const Unread = ({ what }) => <p style={quiet()}>{what} could not be read just now. That is not the same as there being nothing.</p>;
+const Unread = ({ what }) => <p style={quiet()}>Couldn't load {String(what).toLowerCase()} just now. That doesn't mean there is nothing.</p>;
 
 export function CoachTab({ match, role, innings, result, commentary, overs, phone, staff, terms, shownRuns, venueLine, eventCount, initialDrawer = false, weather = null,
   head = null, okAt = null, log = null, setTab = null, onNav = null, onNavProfile = null, onOpenDuties = null }) {
@@ -223,13 +224,16 @@ function TheDay({ match, gate, reads, terms, sheet, headerWeather }) {
   const scorerOnRecord = (reads.duties ?? []).some((d) => d.duty === "scorer");
   const pitch = pitchWords(reads.pitch);
   const weather = weatherWords(reads.weather);
+  // SCORER_MISSING D2 (§3, place 3): the "Scorers" line, the server's, derived from what is on record.
+  const scorers = useScorers(match.live ? match.id : null, !!match.live && (match.status === "upcoming" || match.status === "live"));
   return (
     <Part label="The day" testid="coach-day">
       {words.length > 0 && <p data-testid="coach-day-conditions" style={body()}>{words.join(" · ")}</p>}
       {band_ && <p data-testid="coach-day-band" style={body()}>{band_}{directive?.clauseCode ? ` · ${directive.clauseCode}` : ""}</p>}
       {pitch && <p style={quiet()}>Pitch: {pitch}</p>}
       {weather && !headerWeather && <p style={quiet()}>Weather: {weather}{observedStamp(reads.weather, { status: match.status }) ? ` · ${observedStamp(reads.weather, { status: match.status }).text}` : ""}</p>}
-      <p style={quiet()}>Umpires: {umpires.length ? umpires.join(", ") : "none on record"}{scorerOnRecord ? "" : " · no scorer on record"}</p>
+      <p style={quiet()}>Umpires: {umpires.length ? umpires.join(", ") : "none on record"}{scorerOnRecord || scorers?.line ? "" : " · no scorer on record"}</p>
+      {scorers?.line && <ScorersLine line={scorers.line} testid="coach-day-scorers"/>}
       {p.bus && (reads.trips == null ? <Unread what="The bus"/>
         : bus ? (
           <p data-testid="coach-day-bus" style={body()}>

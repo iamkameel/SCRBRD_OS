@@ -19,6 +19,7 @@ import { SyncEngine, indexedDbStorage } from "@scrbrd/sync";
 import { api, signedIn } from "./api.js";
 import { failureReason } from "./sync.js";
 import { deviceId } from "./device.js";
+import { booksLine } from "./scorers.js";
 
 const RETRY_MS = 4000;
 const online = () => (typeof navigator === "undefined" ? true : navigator.onLine !== false);
@@ -28,12 +29,15 @@ const STOPS = new Set(["not_permitted", "one_book_each", "check_book_closed", "c
 
 export class CheckBookSync {
   /**
-   * @param {{matchId: string, userId?: string, onStatus: (s: any) => void}} args
+   * @param {{matchId: string, userId?: string, onStatus: (s: any) => void, fromSeq?: number | null}} args
+   *   `fromSeq`: a book kept from a later over (SCORER_MISSING D3) — the log's last seq his pad took; sent on
+   *   every event so the server compares from there. Null for a book from ball one.
    */
-  constructor({ matchId, userId, onStatus }) {
+  constructor({ matchId, userId, onStatus, fromSeq = null }) {
     this.matchId = matchId;
     this.userId = userId;
     this.onStatus = onStatus;
+    this.fromSeq = Number.isInteger(fromSeq) ? fromSeq : joinedAt(matchId);
     /** @type {SyncEngine | null} */
     this.engine = null;
     this.stopped = false;
@@ -74,7 +78,8 @@ export class CheckBookSync {
   async send(id, batch) {
     if (!signedIn()) { this.reason = "not_signed_in"; throw new Error("not_signed_in"); }
     try {
-      const res = await api(`/api/matches/${id}/events`, { method: "POST", body: { events: batch } });
+      const events = this.fromSeq == null ? batch : batch.map((ev) => ({ ...ev, fromSeq: this.fromSeq }));
+      const res = await api(`/api/matches/${id}/events`, { method: "POST", body: { events } });
       this.reason = null;
       return res;
     } catch (e) {
@@ -109,6 +114,84 @@ export class CheckBookSync {
       window.removeEventListener("offline", this.onOffline);
     }
   }
+}
+
+// ── A book kept from a later over (SCORER_MISSING D3) ─────────────
+
+const JOIN_KEY = (/** @type {string} */ matchId) => `scrbrd.checkFrom.${matchId}`;
+
+/** Where this phone's late book started (the log's seq), kept beside its saved log. @param {string} matchId */
+export function joinedAt(matchId) {
+  try {
+    const v = typeof localStorage === "undefined" ? null : localStorage.getItem(JOIN_KEY(matchId));
+    const n = v == null ? NaN : Number(v);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  } catch { return null; }
+}
+
+/** @param {string} matchId @param {number} seq */
+export function rememberJoin(matchId, seq) {
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(JOIN_KEY(matchId), String(seq)); } catch { /* the server still has it on each event */ }
+}
+
+/**
+ * Where a second scorer who arrives after the first ball joins (D3): from the
+ * start of the next over, never mid-over. Given the log as the server has it
+ * (each event with its `seq` and `innings`), null when nothing has been bowled
+ * (a book from ball one, as built); else the over he scores from (1-based),
+ * the log's last seq his book starts after, and whether he must wait for the
+ * over in play to end first.
+ * @param {any[]} events  the server's log, folded rows (fromRow)
+ * @param {(evs: any[], ctx: any) => any} derive  @scrbrd/scoring deriveInnings
+ * @param {any} [ctx]
+ * @returns {{waiting: boolean, over: number, innings: number, fromSeq: number} | null}
+ */
+export function lateStart(events, derive, ctx = {}) {
+  const evs = (events ?? []).filter(Boolean);
+  const delivered = evs.some((e) => (e.kind ?? "ball") === "ball");
+  if (!delivered) return null;
+  const last = Math.max(...evs.map((e) => Number(e.innings ?? 0)));
+  const inn = derive(evs.filter((e) => Number(e.innings ?? 0) === last), ctx);
+  const balls = inn?.balls ?? 0;
+  const waiting = !inn?.complete && balls % 6 !== 0;
+  const fromSeq = Math.max(0, ...evs.map((e) => (Number.isInteger(e.seq) ? e.seq : 0)));
+  return { waiting, over: inn?.complete ? 1 : Math.floor(balls / 6) + (waiting ? 2 : 1), innings: inn?.complete ? last + 1 : last, fromSeq };
+}
+
+/**
+ * A check pad with nothing of this match saved on this phone joins late (D3)
+ * only when its keeper keeps no book on the server yet. A keeper from ball
+ * one who opens on a fresh phone (his rows already held) is not a late
+ * joiner: never a later start, never the log's balls taken as his. `overs`
+ * is the overs read's answer (lib/checkBookApi.js checkBookOvers), or null
+ * where it could not be read (then the log decides, as before).
+ * @param {any} overs
+ */
+export function joinsLate(overs) {
+  return !(overs?.party === "check" && overs?.books === 2);
+}
+
+/**
+ * What a late check pad saves beside its log (the review of 11 Dec, High):
+ * where it joined (`fromSeq`) and how many of each innings' events are the
+ * log's own (`has`), so a reload never offers them to the outbox as his.
+ * @param {any[][]} log  the pad's log as taken from the server (padLogFrom)
+ * @param {number} fromSeq
+ */
+export function checkFromOf(log, fromSeq) {
+  return { fromSeq, has: (log ?? []).map((evs) => (evs ?? []).length) };
+}
+
+/**
+ * The ids in a saved late check log that are the server's log, never his:
+ * the first `has[i]` events of each innings. None for a book from ball one.
+ * @param {{events?: any[][], checkFrom?: {fromSeq: number, has: number[]}} | null | undefined} saved
+ * @returns {string[]}
+ */
+export function adoptedIds(saved) {
+  const c = saved?.checkFrom;
+  if (!c || !Number.isInteger(c.fromSeq) || !Array.isArray(c.has)) return [];
+  return (saved?.events ?? []).flatMap((evs, i) => (evs ?? []).slice(0, c.has[i] ?? 0).map((e) => e?.id).filter(Boolean));
 }
 
 // ── The words (pure) ──────────────────────────────────────────────
@@ -154,14 +237,19 @@ export function checkLine(r, { party, pending = 0, offline = false, stopped = nu
   if (!r) return party === "check" ? { words: "Check book · waiting for the first over", tone: "quiet", flagged: null } : null;
   if (party === "pen" && r.books === 1 && !r.open) return { words: "One scorer · no check book", tone: "quiet", flagged: null };
   const flagged = flaggedWords(r);
+  // SCORER_MISSING §1.1: the keeper closed his book, or has sent nothing for two overs: the pen scores
+  // alone from there, said once, never "waiting for the other book" for the rest of the match.
+  if (party === "pen" && r.stopped?.over) return { words: booksLine(r) ?? "", tone: "quiet", flagged };
   if (r.waiting) {
     const n = r.current?.mineDone ?? 0;
     return { words: `Over ${n} · waiting for the other book`, tone: "waiting", flagged };
   }
   const last = (r.overs ?? [])[r.overs.length - 1];
-  if (!last) return { words: party === "pen" ? "Check book open · no over compared yet" : "Check book · no over compared yet", tone: "quiet", flagged };
+  // D3: a book kept from a later over says where the two books start; earlier overs are one book.
+  const late = booksLine(r);
+  if (!last || last.state === "one") return { words: late ?? (party === "pen" ? "Check book open · no over compared yet" : "Check book · no over compared yet"), tone: "quiet", flagged };
   const d = differences(r).find((x) => x.key === `${last.innings}:${last.over}`);
-  if (last.state === "agree") return { words: `${last.label} · books agree`, tone: "quiet", flagged };
+  if (last.state === "agree") return { words: late ? `${late} · ${last.label} agrees` : `${last.label} · books agree`, tone: "quiet", flagged };
   if (d?.status === "settled") return { words: `${last.label} · settled · waiting for the correction`, tone: "waiting", flagged };
   // One scorer has said settled, this one not yet: it stays for the umpires
   // until he says so too (F6).

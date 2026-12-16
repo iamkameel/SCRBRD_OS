@@ -164,7 +164,7 @@ Sign in as `coach.wes.1xi` on phone 2.
 
 1. On **Today**, the **Match day** card names today's fixture against Kearsney College 1XI, the time and the bus.
 2. Tap **Open the Coach tab**. Read **The side** and **Our bowlers this week**. Tap **Signals**. Tap **Seen** on one card.
-3. Tap **Matches**, then today's fixture's card. Under **Match Details**, tap **Pick the side**. Choose eleven boys, set the order, and name the captain and the wicketkeeper. Tap **Save the team sheet**.
+3. Tap **Matches**, then today's fixture's card, then **Match details**. Tap **Pick the side**. Choose eleven boys, set the order, and name the captain and the wicketkeeper. Tap **Save the team sheet**.
 4. Tap **Team**, the 1XI. On two boys' rows, tap **Available** or **Doubtful**.
 5. Tap **To resolve**. Today's fixture is listed under today, with what is still open (each row with its own button) and how many of its eight duties are on record.
 
@@ -226,7 +226,7 @@ A failure: both phones able to score; a wrong figure accepted at the takeover.
 
 ### 7. The ground display and the live page
 
-Before the toss, as `dos.wes` (a coach may not publish): today's fixture, **Match Details**, **Public page**, **Publish** for Westville. The **Ground display** section shows a link and a QR code.
+Before the toss, as `dos.wes` (a coach may not publish): today's fixture, **Match details**, **Public page**, **Publish** for Westville. The **Ground display** section shows a link and a QR code.
 
 1. Open the link in laptop tab 2. Try **Floodlit**, then **Daylight**. Score a ball on the pad: the display follows within seconds.
 2. Laptop tab 1, as `parent.001`: **Home** shows the **Live** card. Tap **Open v** and the other side. His son's line shows when he bats.

@@ -430,7 +430,10 @@ export function resultsRoutes({ pool, secret, onChange }) {
           `select coalesce(fixture_side_label(m.school_id, m.team_code), m.team_code, 'Home') as home,
                   coalesce(fixture_side_label(m.away_school_id, m.away_team_code), m.opponent) as away
              from match m where m.id = $1`, [id]);
-        return { ...officialOut(rows[0], id), home: m[0]?.home ?? null, away: m[0]?.away ?? null };
+        // SCORER_MISSING §1.1, §1.4 (db/195): "Scorers' books: one book" or two, on the umpire's confirm
+        // screen and the director's acknowledgement. Staff of the fixture and its umpire only; null otherwise.
+        const { rows: sc } = await client.query(`select books from match_scorers($1)`, [id]);
+        return { ...officialOut(rows[0], id), home: m[0]?.home ?? null, away: m[0]?.away ?? null, books: sc[0]?.books ?? null };
       });
     }),
 

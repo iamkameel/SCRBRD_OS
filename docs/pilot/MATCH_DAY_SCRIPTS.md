@@ -86,11 +86,11 @@ Times are against the first ball (T). "Window" is from the table above. Each lin
 
 Westville: `dos.wes`, window L1. Kearsney: `dos.kea`, window L6. The two are alike; the away director sees his own side's end.
 
-- *Step 1, the fixture.* Tap **Matches**. The page is headed "Match Centre". See Westville 1XI v Kearsney 1XI at Westville Main, with its start time. Tap the fixture's card. See **Match Details** open at the side.
-- *Step 2, ground staff.* In **Match Details**, find **Ground**, **Weather** and **Pitch report**. See Westville Main's condition and today's pitch report, as the ground staff filed them.
-- *Step 3, pick the side.* In **Match Details**, find **Selection**. See the side that the coach saved. You do not pick it.
-- *Step 7, transport.* In **Match Details**, find **Transport**. See the minibus. If it says "No bus is arranged for this fixture.", log it.
-- *Step 8, pre-match.* In **Match Details**, find **Officials**. See the umpire named. Find **Ready for the day**. See what is still open.
+- *Step 1, the fixture.* Tap **Matches**. The page is headed "Match Centre". See Westville 1XI v Kearsney 1XI at Westville Main, with its start time. Tap the fixture's card. The match opens. Tap **Match details** (under **More** on a phone).
+- *Step 2, ground staff.* In **Match details**, find **Ground**, **Weather** and **Pitch report**. See Westville Main's condition and today's pitch report, as the ground staff filed them.
+- *Step 3, pick the side.* In **Match details**, find **Selection**. See the side that the coach saved. You do not pick it.
+- *Step 7, transport.* In **Match details**, find **Transport**. See the minibus. If it says "No bus is arranged for this fixture.", log it.
+- *Step 8, pre-match.* In **Match details**, find the **Umpires** row. See the umpire named. Find **Ready for the day**. See what is still open.
 - *Step 11, spectating.* Under **Public page** you see **Publish** and **Withdraw**. See the page already published. To rehearse, tap **Withdraw**, check `/live/<id>` signed out, then tap **Publish** again. Tap **Ground display** and copy the link to the TV.
 - *Step 12, results.* After the umpire confirms, the fixture shows a result to acknowledge. Tap **Acknowledge**. See that the result is official.
 - *Step 13, past results.* Tap **Matches**. Tap **Complete** to filter. See today's match with its result.
@@ -105,7 +105,7 @@ Tick: Director, steps 1, 2, 3, 7, 8, 11, 12, 13, 16 (and the away director, step
 - *Step 6, parents.* Tap **Team**, then the 1XI, then a boy, then **Edit Profile**. Under **Guardian links** find the parent under **Parent or guardian**. See the link verified. If a link is not, tap **Verify the link**, then **Yes, verify**.
 - *Step 6, the public name.* Still on **Edit Profile**, under **Public match pages**, see each guardian's answer. No family has said yes in the kit: the page shows boys by position.
 - *Step 7, transport.* Tap **Logistics**. See the minibus. Under **Book a bus** you can tap **Add a vehicle** and **Book a trip** to rehearse. A booked trip cannot be changed here yet.
-- *Step 11, spectating.* Tap **Matches**, the fixture's card, then **Match Details**. Under **Public page** tap **Publish** beside Westville's side if it is not on. Tap **Withdraw** to take it down.
+- *Step 11, spectating.* Tap **Matches**, the fixture's card, then **Match details**. Under **Public page** tap **Publish** beside Westville's side if it is not on. Tap **Withdraw** to take it down.
 - Any day: tap **Today**, then **To resolve**. See what still needs the office.
 
 Tick: Office, steps 6, 7, 11.
@@ -214,7 +214,7 @@ Tick: Driver, step 7.
 
 `official.wes`, window L4.
 
-- *Step 8, pre-match.* Tap **Matches**, the fixture. See yourself named in **Officials**. Find **Scoring** to see who is scoring.
+- *Step 8, pre-match.* Tap **Matches**, the fixture, then **Match details**. See yourself named in the **Umpires** row. Find the duty roster's **Scoring session** to see who is scoring.
 - *Step 9 and 10, live scoring and play.* On the match page see **Scorers' books**. At an over's end, if the books differ, settle it: read the over, then tap **Pen stands**, or **The check book was right** (**The pen missed this ball**). See "Both accounts agree" when they match.
 - *Step 12, results.* Tap **Confirm result**, then **Confirm the result**. See "Confirmed. The match is finished." If something is wrong, the same screen offers **Dispute** and **Query**: do not use them in the rehearsal, only look.
 - *Step 13, past results.* Tap **Matches**, then **Complete**.
@@ -250,7 +250,7 @@ Tick: Away scorer, steps 8, 9, 10.
 `groundstaff.wes`, window L5. The role is the groundskeeper.
 
 - *Step 2, ground staff.* Tap **Today**. See the day screen: today's fixtures at your grounds. Tap **File pitch report**. Set **Surface**, **Pace**, **Favours** and **Covers on**. Tap **File pitch report** again to save. See it saved. Tap **Fields**. Open Westville Main. See **Condition**, and **Report the pitch**. Tap **Save pitch report** to rehearse.
-- *Step 8, pre-match.* On the match page, see **Pitch report** under **Match Details** with your filing.
+- *Step 8, pre-match.* On the match page, see **Pitch report** under **Match details** with your filing.
 
 Tick: Ground staff, steps 2, 8. (After #480 merges the day screen is grouped by ground: see the new pieces.)
 

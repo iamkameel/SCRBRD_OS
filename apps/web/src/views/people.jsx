@@ -247,7 +247,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
         {loading && <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>Loading…</li>}
         {!loading && accounts.error && (
           <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.roseText }}>
-            The list could not be read — the server did not answer. This is not the same as there being nobody.
+            Couldn't load the list. That doesn't mean there is nobody. Reload the page to try again.
           </li>
         )}
         {!loading && !accounts.error && shown.length === 0 && (
