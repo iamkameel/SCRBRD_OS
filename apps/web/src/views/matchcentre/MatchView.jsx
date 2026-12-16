@@ -175,7 +175,7 @@ function useMatchLog(match, players) {
         // A read that fails with a match already on screen keeps it there and
         // says so; only a first read that fails has nothing to show.
         if (!cancelled) setState((s) => (s.events ? { ...s, loading: false, refreshing: false, failed: true }
-          : { ...s, loading: false, refreshing: false, error: e.code || "unreachable" }));
+          : { ...s, loading: false, refreshing: false, error: e.code || "unreachable", status: e.status ?? null }));
       }
     })();
     return () => { cancelled = true; };
@@ -212,7 +212,7 @@ function useMatchLog(match, players) {
   }, [state.events, state.fold, players, match.homeTeam, match.awayTeam, match.homeLabel, match.awayLabel, match.awayTeamCode, match.tossWonBy, match.tossDecision]);
   if (demo?.innings) withSides(match, demo.innings);
   return {
-    loading: state.loading, error: state.error, events: state.events, fold: state.fold ?? {}, demo: !!demo,
+    loading: state.loading, error: state.error, status: state.status ?? null, events: state.events, fold: state.fold ?? {}, demo: !!demo,
     recovered: state.recovered, head: state.head, okAt: state.okAt, stale: state.stale, refreshing: state.refreshing, failed: state.failed, refresh,
     innings: folded ? folded.innings : (demo?.innings ?? []),
     result: folded ? folded.result : null,
@@ -838,7 +838,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
       <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} ref={panelRef}
         style={{ outline: "none" }}>
         {log.loading ? <Quiet>Reading the match…</Quiet>
-          : log.error ? <ReadState read={readState({ error: log.error }, { what: "this match" })} onRetry={() => { log.refresh(); panelRef.current?.focus(); }} testId="mc-load-error"/>
+          : log.error ? <ReadState read={readState({ error: log.error, status: log.status }, { what: "this match" })} onRetry={() => { log.refresh(); panelRef.current?.focus(); }} testId="mc-load-error"/>
           // One boundary per tab's panel, keyed on the tab: a panel that
           // throws is a card in its own place, and the header, the tab bar
           // and the other five tabs stay.
