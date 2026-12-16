@@ -726,6 +726,16 @@ group("D9  Honours are decided by the director of sport and the principal, and n
   ok("...and no role that nominates for Colours decides them, nor the other way (D9)",
      holders("recognition.colours.nominate").every((r) => !caps(r).includes("recognition.decide"))
      && holders("recognition.decide").every((r) => !caps(r).includes("recognition.colours.nominate")));
+
+  // INVITE_LINKS Q1 (Kameel, 11 Dec 2026; db/196): the side's coach and team
+  // manager, the school admin and the director of sport, and the owner's
+  // derived bundle (which db/196's row check refuses: a platform-wide key
+  // makes no link). Never the assistant coach, and no family or pupil role.
+  ok("team.invite is held by the coach, the team manager, the school admin and the director of sport (Q1)",
+     holders("team.invite").filter((r) => r !== "superadmin").sort().join() === "coach,directorofsport,schooladmin,teammanager",
+     holders("team.invite").join());
+  ok("...and never by the assistant coach, nor by a family, pupil or platform-admin role",
+     ["assistantcoach", "guardian", "selfaccess", "enquiry", "player", "spectator", "platformadmin"].every((r) => !caps(r).includes("team.invite")));
 }
 
 // ── The boundary, told to the person standing at it ──────

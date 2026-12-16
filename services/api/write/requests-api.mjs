@@ -23,6 +23,7 @@ import { runAsPrincipal, issueLoginCode } from "../auth/auth-db.mjs";
 import { COOLDOWN_WORDS, PUPIL_WAITING_WORDS } from "./register-api.mjs";
 import { formOf, recordFormOnFile } from "./pupil-signin-api.mjs";
 import { bornOf, familyClaim } from "./family-register-api.mjs";
+import { inviteTag } from "./team-invite-api.mjs";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -143,7 +144,13 @@ export function requestRoutes({ pool, secret }) {
     // GET /api/schools — id and name, for choosing one.
     schools: handle(async () => ({ rows: (await pool.query(`select * from public_schools()`)).rows })),
 
-    // POST /api/requests { role, schoolId, teamCode?, playerId?, note?, born? } — a signed-in person asks for another role
+    // POST /api/requests { role, schoolId, teamCode?, playerId?, note?, born?, invite? } — a signed-in person asks for another role
+    //
+    // A TEAM LINK (db/196, INVITE_LINKS §4): `invite`, the token of the link
+    // the asker came through, tags the request before the family list is
+    // tried, so the list's notice and the office's line can name the link.
+    // `invite` in the answer is 'tagged', 'paused' or 'untagged'; the request
+    // is filed whatever it says.
     //
     // THE FAMILY LIST (db/174, SCRBRD-140 Q1, Q2). A parent's guardian request,
     // or a pupil's own `player` request, may carry `born`: the child's date of
@@ -166,8 +173,9 @@ export function requestRoutes({ pool, secret }) {
           `insert into role_request (person_id, role, school_id, team_code, player_id, note)
            values (app_user_id(), $1, $2, $3, $4, $5) returning id, state`, [f.role, f.school, f.team, player, f.note]);
         if (!rows.length) throw err("not_permitted", 403);
+        const invite = await inviteTag(client, rows[0].id, b.invite);
         const family = await familyClaim(client, rows[0].id, f.role, born);
-        return { id: rows[0].id, state: family === "sent" ? rows[0].state : "granted", family };
+        return { id: rows[0].id, state: family === "sent" ? rows[0].state : "granted", family, invite };
       });
     }),
 

@@ -244,6 +244,10 @@ const OUTSIDE_ENTRY = [
   // fetched on first use (App.jsx); the sign-in page stays static. The
   // role-tile sign-up that shared this row is retired (RETIRED below).
   ["the account with no school (NoSchool.jsx)", "join-claim-checking"],
+  // Team invite links (INVITE_LINKS.md): the share screen, fetched when Invite parents is opened, and the signed-out
+  // join page, fetched only on /j/<token>. Neither is in the entry.
+  ["the invite links (inviteLinks.jsx)", "invite-renew-ask"],
+  ["the join page (JoinLink.jsx)", "join-link-school"],
   // CRI-3.2: a boy's passport over the scorecard, fetched on the first tap.
   ["the passport sheet (passportSheet.jsx)", "passport-sheet-lines"],
 ];

@@ -48,6 +48,16 @@ export const CAPABILITIES = {
   "team.read":                   "See teams and squads",
   "team.manage":                 "Create and change teams",
   "team.select":                 "Pick a matchday squad",
+  // TEAM INVITE LINKS (db/196; docs/design/INVITE_LINKS.md, Q1, Kameel,
+  // 11 Dec 2026): a side's one link or QR for its families, which opens
+  // sign-up with the school and side filled in and grants nothing by itself.
+  // The coach and the team manager for their own side; the school admin and
+  // the director of sport for any side. Never the assistant coach. The
+  // database asks again at every use for an assignment AT the school (never
+  // a platform-wide key, a support hour or a pad), so the owner's derived
+  // bundle holds the name and opens nothing with it. The coach's one-tap
+  // confirm (Q2) rides on it, for the coach of the link's own side alone.
+  "team.invite":                 "Make your side's invite link for its families, and confirm a parent who came through it",
   // RUNNING A SESSION, and nothing else (GA-I26a; Kameel, 15 Oct): put the
   // drills from the library on a session's plan, and take its register. Not
   // team.manage, which also keeps the drill library, the kit register and the
@@ -546,6 +556,9 @@ export const LEVEL = Object.freeze({
 
   // ── Squad & people ──
   "team.read": 0, "team.manage": 1, "team.select": 1, "team.training.run": 1,
+  // A side's join link: it names the school and the side, which a published
+  // fixture already shows, and opens nothing. Level 1 for the confirm it carries.
+  "team.invite": 1,
   // A small window into a child's home life — the file's own words.
   "availability.read": 2, "availability.declare": 2,
   "player.profile.read": 1, "player.profile.manage": 1,

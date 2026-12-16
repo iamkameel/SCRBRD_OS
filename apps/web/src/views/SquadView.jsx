@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
 import { fitnessColor, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
@@ -29,6 +29,8 @@ import { LeftTheSchool } from "./playerleave.jsx";
 // SCRBRD-124 (db/70): lifts on the side's fixture.
 import { LiftDayStaff, LiftsPanel } from "./lifts.jsx";
 import { ColoursPanel } from "./colours.jsx";
+// Invite parents (INVITE_LINKS.md): the side's link and QR, a chunk of its own, fetched when the section is opened.
+const InvitePanel = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
 import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { ageAtCutoff, compareTeams, isEligible, parseTeam, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
 
@@ -133,6 +135,26 @@ function useInjured(on) {
 // ══════════════════════════════════════════════════════
 //  SQUAD VIEW
 // ══════════════════════════════════════════════════════
+/** "Invite parents": a button that opens the side's link where it stands. Nothing is fetched until it is opened. */
+function InviteSection({ role, team, players, schoolId }) {
+  const [open, setOpen] = useState(false);
+  const schoolName = (profile()?.assignments ?? []).find((a) => a.school === schoolId)?.schoolName;
+  return (
+    <section aria-labelledby="squad-invite-h" data-testid="squad-invite" style={{display:"grid",gap:T.space.sm}}>
+      <h2 id="squad-invite-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Invite parents</h2>
+      {!open&&(
+        <div><button type="button" className="pressBtn os-state" data-testid="squad-invite-open" onClick={()=>setOpen(true)} style={{minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,cursor:"pointer",
+          border:`1px solid ${T.line.strong}`,background:"transparent",...T.role.control,fontWeight:600,color:T.content.primary}}>{team}'s link and QR</button></div>
+      )}
+      {open&&(
+        <Suspense fallback={<p role="status" style={{...T.role.body,color:T.content.secondary}}>Loading…</p>}>
+          <InvitePanel role={role} team={team} teams={[team]} players={players} schoolId={schoolId} schoolName={schoolName}/>
+        </Suspense>
+      )}
+    </section>
+  );
+}
+
 /** `onOpenTeam(school, code)`: the side's own page, by its address (EXPERIENCE_PASS Q11, review S4). */
 function SquadView({ role, onOpenTeam = null, onNav = null }) {
   const [rosterNonce, setRosterNonce] = useState(0);
@@ -447,6 +469,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
                   <LiftDayStaff key={`day-${team}`} role={role} team={team}/>
                 </div>
               </section>
+            )}
+            {/* INVITE_LINKS D4: the coach and team manager make their own side's link; the office does it in Management. */}
+            {team&&holdsAsHeld(role,"team.invite")&&signedIn()&&sideSchool(PLAYERS,team,profile()?.assignments??[])&&(
+              <InviteSection key={`invite-${team}`} role={role} team={team} players={PLAYERS} schoolId={sideSchool(PLAYERS,team,profile()?.assignments??[])}/>
             )}
             {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,
                 on his side's page; Management is not his (it is user.role.assign's),

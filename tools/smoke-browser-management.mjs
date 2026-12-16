@@ -188,7 +188,7 @@ const WESSELS = "scorer@example.invalid";          // A Wessels: a scorer, one r
 const NDLOVU_B = "registrar.wes@example.invalid";   // T Ndlovu at Westville: not this school's to see
 // The capability that opens each tab. This is the screen's own table, restated
 // so the walk can ask the POLICY who should have each tab and hold the screen to it.
-const TAB_CAP = { users: "user.role.assign",
+const TAB_CAP = { users: "user.role.assign", invites: "user.invite",
                   broadcast: "broadcast.publish", audit: "audit.read", grounds: "facility.manage",
                   // RECOGNITION R8 (db/146): either opens Colours (the coach nominates on Squad).
                   colours: ["recognition.decide", "recognition.manage"] };

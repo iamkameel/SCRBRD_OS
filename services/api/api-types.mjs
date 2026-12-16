@@ -47,6 +47,8 @@
  * @property {Record<string, string>} [query]
  * @property {any} [body]
  * @property {import("node:http").IncomingHttpHeaders} [headers]
+ * @property {{ remoteAddress?: string }} [socket]
+ *   the connection, for a per-address limiter on a signed-out route (db/196's join read)
  * @property {import("./auth/auth.mjs").Principal} [principal]
  *   set only by the dispatcher, only on the six routes a pad resume
  *   credential may use, from its verified signature (auth/pad-resume.mjs)
