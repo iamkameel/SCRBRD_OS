@@ -80,8 +80,8 @@
  *     (db/133's clash, named in the error).
  *
  * It ends with a read-only summary: the fixture's id and start, and each
- * role's sign-in email. Kept out of CI: the walk is
- * tools/smoke-browser-matchday-kit.mjs, run by hand on a local database.
+ * role's sign-in email. The day it makes is walked end to end in CI by
+ * tools/smoke-browser-matchday-kit.mjs, on a local database.
  */
 import { writeFileSync } from "node:fs";
 import { castExtraBody, castExtraCheck, castExtraMissing, EXTRA, SCHOOLS } from "./cast-extra.mjs";

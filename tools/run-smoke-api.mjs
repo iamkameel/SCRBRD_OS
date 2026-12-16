@@ -761,24 +761,27 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // its own refresh, naming no child beyond PUBLIC_DATA.md's L2; the scorer's
   // phone reloads mid-innings, finishes through "Sign in to finish this
   // match", and Today says Complete.
-  "browser-live-from-pad"];
+  "browser-live-from-pad",
+  // The Plan, t09: the whole match day, end to end, on one fixture the
+  // match-day kit makes (docs/pilot/MATCH_DAY_REHEARSAL.md §4, rows 0 to 36
+  // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
+  // outcome and its effect where the next role reads it, the public page and
+  // every view agreeing on the result, and matchday-check ready at the end.
+  "browser-matchday-kit"];
 
 // Walks that need no database, run by `pnpm smoke` instead. Named here only so
 // the completeness check below knows they are accounted for.
 const NO_DB = ["", "scorer", "persist", "a11y"];
 
-// Run by hand and never here: it needs the 330 invented players, which are
-// kept out of the repository, and the demo cast loaded on top of the seed
+// Run by hand and never here: demo-cast needs the 330 invented players, which
+// are kept out of the repository, and the demo cast loaded on top of the seed
 // (docs/pilot/SOLO_TEST.md). Named so the check below knows it is not lost.
 //
 // browser-panel-sweep: every account, every page, tab and match, recording
 // each panel that fell over (6 Nov 2026). It runs on a seeded database, but a
 // sweep of every account is the better part of an hour, so it is run before a
 // demo or after a big paste, not in every verify; PANEL_SWEEP_ACCOUNTS narrows it.
-//
-// browser-matchday-kit: the match-day kit on a database of your own, one
-// browser per role (docs/pilot/MATCH_DAY_REHEARSAL.md). By hand, never in CI.
-const BY_HAND = ["demo-cast", "browser-panel-sweep", "browser-matchday-kit"];
+const BY_HAND = ["demo-cast", "browser-panel-sweep"];
 
 const onDisk = readdirSync("tools")
   .filter((f) => /^smoke.*\.mjs$/.test(f))
@@ -814,6 +817,8 @@ const WEIGHTS = {
   "browser-public": 70, "browser-cleanup": 70, "browser-suspension": 70,
   "browser-laws4": 70, "browser-handover": 60, "browser-handover-offline": 70, "browser-support": 60,
   "browser-takeover": 90, "browser-two-phones": 180, "browser-check-book": 240,
+  // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
+  "browser-matchday-kit": 420,
   "browser-field-tap": 400,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,

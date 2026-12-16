@@ -82,6 +82,8 @@ Sign in with the address, the code left blank. Use a private window, or another 
 
 "Walked" means `tools/smoke-browser-matchday-kit.mjs` drove that line in a browser on 11 December.
 
+Checked in CI since 16 December: the whole day, rows 0 to 36 of `MATCH_DAY_SCRIPTS.md` on one fixture the kit makes, every role in a browser of its own, runs after every change as `tools/smoke-browser-matchday-kit.mjs` (the Browser walks check; by hand, `--out <dir>` keeps a screenshot a step).
+
 1. **Fixture.** dos.wes: the fixture is on his Match Centre (the kit made it). dos.kea: the same fixture, from the away end. Coach.wes.1xi: his Match day card on Today (walked).
 2. **Ground staff.** groundstaff.wes: the ground's condition and today's pitch report, already filed; change either to rehearse.
 3. **Pick the side.** coach.wes.1xi: the side is named; **Pick the side** again to rehearse. coach.kea.1xi: Kearsney's. manager.wes.1xi: the one boy who has not answered, under **Chase**.

@@ -34,7 +34,7 @@ const onDisk = readdirSync(join(ROOT, "tools"))
 // The walks the runner accounts for but never runs: NO_DB ("" is smoke.mjs)
 // and BY_HAND in tools/run-smoke-api.mjs. Anything else on disk must be in
 // exactly one of the two sets below.
-const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep", "browser-matchday-kit"];
+const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep"];
 
 /** @type {{ api: string[], browser: string[] }} */
 const sets = { api: [], browser: [] };
@@ -112,6 +112,18 @@ console.log("\nlive from the pad");
   check("smoke-browser-live-from-pad writes no match row in SQL (no update match, no insert into match)",
     !/\b(update\s+match|insert\s+into\s+match)\b/i.test(src));
   check("...and sets no status in SQL", !/\bset\s+status\b/i.test(src));
+}
+
+// The Plan, t09: the match day end to end. Every state of the fixture is a
+// person's act (the kit, the coach, the scorer, the umpire, the director): the
+// walk sets no status and writes no ball in SQL, or it would prove nothing
+// about the day it walks.
+console.log("\nthe match day, end to end");
+{
+  const src = readFileSync(join(ROOT, "tools", "smoke-browser-matchday-kit.mjs"), "utf8");
+  check("smoke-browser-matchday-kit sets no status in SQL", !/\bset\s+status\b/i.test(src));
+  check("...and writes no ball (no insert into ball_event)", !/\binsert\s+into\s+ball_event/i.test(src));
+  check("...and is in the browser set, run in CI", sets.browser.includes("browser-matchday-kit"));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
