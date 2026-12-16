@@ -564,6 +564,9 @@ try {
     await tid(checker.page, "mc-keep-check-book").click({ timeout: 4000 });
     const kea = await userId(em("scorer1.kea"));
     ok("...the check book is open, kept by him", await until(async () => (await q(`select 1 from match_check_book where match_id = $1 and keeper_id = $2 and closed_at is null`, [M, kea])).length === 1));
+    // His pad opens its own book (its innings_start) at once; waited for here, so the umpire always has it to settle.
+    ok("...his pad's first entry is held in the check book, never the log", await until(async () =>
+      (await q(`select 1 from ball_event_quarantine where match_id = $1 and kind = 'check' and scorer_user_id = $2`, [M, kea])).length > 0, 15000));
   });
   await close(checker);
 
@@ -652,10 +655,9 @@ try {
     await openMatch(umpire);
     // The check book (scorer1.kea kept it) holds its balls until the umpire settles them (db/183, "The umpire settles").
     const books = async () => inner(umpire.page, "mc-books-line");
-    if (await seen(umpire.page, "mc-books-agree", 10000)) {
-      await tid(umpire.page, "mc-books-agree").first().click({ timeout: 4000 });
-      ok(`official.wes: Pen stands for the balls that agree: "${await books()}"`, await until(async () => /Scorers' books: settled/.test(await books())), await books());
-    }
+    if (!(await seen(umpire.page, "mc-books-agree"))) throw new Error(`no Pen stands: ${await books()}`);
+    await tid(umpire.page, "mc-books-agree").first().click({ timeout: 4000 });
+    ok(`official.wes: Pen stands for what agrees: "${await books()}"`, await until(async () => /Scorers' books: settled/.test(await books())), await books());
     if (!(await seen(umpire.page, "mc-official-confirm"))) throw new Error(`no Confirm result: ${await inner(umpire.page, "mc-official")}`);
     await tid(umpire.page, "mc-official-confirm").first().click({ timeout: 4000 });
     await tid(umpire.page, "mc-official-confirm-go").first().click({ timeout: 4000 });
