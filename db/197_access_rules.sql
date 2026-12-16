@@ -55,32 +55,41 @@
 --   ~ access_request_decide()   (a coach's enquiry grant) and
 --   ~ duty_link()               (a match duty becoming a role) refuse it too.
 --   + role_assignment_not_own   (RESTRICTIVE, FOR INSERT) the table itself:
---       a row naming the inserting person at a school is refused.
+--       a row naming the inserting person is refused, but for the owner's key
+--       writing a role of no school (role_assignment_self_grant_ok()).
 --   A union's or the federation's principal naming himself its selector
---   (db/124, Q7: "the log is the check") is left as decided there.
+--   (db/124, Q7: "the log is the check") is left as decided there, and only
+--   that role at a union.
+--   + role_assignment_school_named  CHECK: only superadmin, platformadmin and
+--       competitionadmin belong to no school; a school-less principal or
+--       physio would reach every school. NOT VALID, with the rows named, if
+--       any row on the record breaks it; nothing is deleted.
 --
 -- ── 5 · A code only for an account with no sign-in of its own ───────
---   ~ login_code_issue()  refuses `has_own_sign_in` for an account with a live
---       auth_identity (Kameel, 16 Dec 2026: the office may not issue a login
---       code for an account that already signs in with Google). It is asked
---       in login_code_issue() alone: auth_office_refusal() also decides who
---       may disable an account or read its sign-ins, which this does not move.
---       If such a person loses their Google account, the office removes that
---       sign-in (auth_identity_revoke(), db/81) and may then issue a code.
+--   ~ login_code_issue()  refuses `has_own_sign_in` for an account that has
+--       ever had a sign-in of its own (an auth_identity, live or removed;
+--       Kameel, 16 Dec 2026: the office may not issue a login code for an
+--       account that signs in with Google), after office_only. The owner's
+--       key is not refused: it is the recovery path of last resort. A lost
+--       Google account comes back through a new sign-in the office confirms
+--       (pending_claim_confirm(), db/81). auth_office_refusal() is untouched:
+--       it also decides who may disable an account or read its sign-ins.
 --
 -- ── 6 · What the platform appoints at a school (Kameel, 16 Dec 2026) ──
---   ~ app_may_grant_at()  a platformadmin's assignment (no school) grants
---       only `principal` and `schooladmin` at a school; anything else there is
---       a support hour (db/22). Grants that belong to no school are as before.
---       The owner's key (superadmin) is not narrowed.
+--   ~ app_may_grant_at() and its twin app_may_grant_at_for() (db/92, the
+--       register's and the family list's): a platformadmin's assignment (no
+--       school) grants only `principal` and `schooladmin`, and only at a
+--       school; anything else there is a support hour (db/22). The owner's key
+--       (superadmin) is not narrowed.
 --   - role_grantable rows of platformadmin but principal and schooladmin
 --       (roles.mjs: GRANTABLE_ROLES; generate-rls.mjs: GRANTS_WITHDRAWN_SINCE_01
 --       keeps db/01's rows). What belongs to no school (platformadmin,
 --       competitionadmin) is now the owner's key's to appoint.
---   + role_assignment_platform_notice()  AFTER INSERT: a principal or a
---       school office appointed at a school by the platform (the platform's
---       key or the owner's, not a support hour) tells each live principal of
---       that school, by name of role, school and date.
+--   + role_platform_notice(), and two triggers that call it: a principal or
+--       a school office appointed at a school by the platform (the platform's
+--       key or the owner's, not a support hour), whether written directly,
+--       through a grant door, or by a staff-register row the platform uploaded
+--       being claimed, tells each live principal of that school.
 --
 -- ── 7 · An account with no school is not taken by a school it did not ask ──
 --   ~ enrol_person()  an existing account that belongs to no school (one that
@@ -90,18 +99,19 @@
 --       the request waits in Requests. A new person, and an account already at
 --       this school, are enrolled as before.
 --   + role_assignment_ends_code_sessions()  AFTER INSERT: when an account
---       gains a role at a school, every live session it opened since
---       redeeming a code that an office of another school (or the platform)
---       issued in the last day ends (auth_session.revoked_reason
---       'role_elsewhere'; the CHECK is widened to take it).
+--       gains a role at a school (not a support hour), every live session it
+--       opened since redeeming, in the last day, a code that an office of
+--       another school issued ends (auth_session.revoked_reason
+--       'role_elsewhere'; the CHECK is widened to take it). A code from the
+--       platform or the owner's key (an issuer of no school) is left alone.
 --
 -- WHAT DOES NOT CHANGE. No other role's capabilities; no generated policy;
 -- no table grant; auth_office_refusal() untouched.
 --
--- WHO MAY CALL WHAT. guardian_link_stands_besides(), role_assignment_platform_notice()
--- and role_assignment_ends_code_sessions(): nobody but the owner's own doors
--- and triggers. role_assignment_ends_plainly(): scrbrd_app alone, because a
--- policy's function runs as the reader.
+-- WHO MAY CALL WHAT. guardian_link_stands_besides(), role_platform_notice()
+-- and the three trigger functions: nobody but the owner's own doors and
+-- triggers. role_assignment_ends_plainly() and role_assignment_self_grant_ok():
+-- scrbrd_app alone, because a policy's function runs as the reader.
 --
 -- TO PASTE: after db/196 (the guard refuses without it), as the schema owner,
 -- as one run (psql -1 -v ON_ERROR_STOP=1 -f, or the SQL Editor's single run).
@@ -221,26 +231,26 @@ $e$     AND coalesce(v_minor, true)
      AND NOT guardian_link_stands_besides(g.player_id, g.assignment_id)
 $e$),
 -- §4: the one grant door
-(3, 'role_request_grant_as(uuid,uuid,text,uuid,text)', '15257eaa212d8aad3c2f70379fc7b883', 'bc7dfaea55a721ac0c4907c7f0e73962',
+(3, 'role_request_grant_as(uuid,uuid,text,uuid,text)', '15257eaa212d8aad3c2f70379fc7b883', '59657ce304e3b41c2504a0bbbfa4bed0',
 $e$  IF r.state <> 'pending' THEN RETURN QUERY SELECT false, 'already_decided', NULL::uuid; RETURN; END IF;
 $e$,
 $e$  IF r.state <> 'pending' THEN RETURN QUERY SELECT false, 'already_decided', NULL::uuid; RETURN; END IF;
   -- db/197 (Kameel, 16 Dec 2026): nobody grants himself a role at a school;
   -- somebody else decides. A union's principal naming himself its selector
-  -- (db/124 Q7) stands as decided there.
-  IF r.person_id = p_decider AND NOT institution_is_union(r.school_id) THEN
+  -- (db/124 Q7) stands as decided there, and nothing else at a union.
+  IF r.person_id = p_decider AND NOT (r.role = 'unionselector' AND institution_is_union(r.school_id)) THEN
     RETURN QUERY SELECT false, 'own_request', NULL::uuid; RETURN;
   END IF;
 $e$),
 -- §4 and §7: enrolling
-(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', '81220d6abb62600fa99de3e9a08447a0',
+(4, 'enrol_person(text,text,text,uuid,text,uuid,text)', '9d436b9aa67288f14af959834ec4b86a', '03569ae0af7fe27213e69d32e7d9e9f0',
 $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid, NULL::uuid; RETURN;
   END IF;
 $e$,
 $e$    RETURN QUERY SELECT false, 'email_belongs_to_another_school', NULL::uuid, NULL::uuid; RETURN;
   END IF;
   -- db/197 (Kameel, 16 Dec 2026): nobody enrols himself; somebody else decides.
-  IF v_user IS NOT NULL AND v_user = app_user_id() AND NOT institution_is_union(p_school) THEN
+  IF v_user IS NOT NULL AND v_user = app_user_id() AND NOT (p_role = 'unionselector' AND institution_is_union(p_school)) THEN
     RETURN QUERY SELECT false, 'own_request', NULL::uuid, NULL::uuid; RETURN;
   END IF;
   -- db/197: an account that belongs to no school (one that signed up by
@@ -274,29 +284,47 @@ $e$  IF d.withdrawn THEN RETURN QUERY SELECT false, 'duty_withdrawn', NULL::uuid
     RETURN QUERY SELECT false, 'own_request', NULL::uuid; RETURN;
   END IF;
 $e$),
--- §5: a code only for an account with no sign-in of its own
-(7, 'login_code_issue(text,text,integer)', '00f73eb34db60de425af7df1d980f789', '127a47c789c82217336da033c8c2aa69',
-$e$    RETURN QUERY SELECT false, auth_office_refusal(v_user), NULL::uuid, NULL::timestamptz; RETURN;
+-- §5: no office code for an account that has had a sign-in of its own
+(7, 'login_code_issue(text,text,integer)', '00f73eb34db60de425af7df1d980f789', '4dfd5b5e31c7c37031c4acd91706fc2f',
+$e$    RETURN QUERY SELECT false, 'office_only'::text, NULL::uuid, NULL::timestamptz; RETURN;
   END IF;
 $e$,
-$e$    RETURN QUERY SELECT false, auth_office_refusal(v_user), NULL::uuid, NULL::timestamptz; RETURN;
+$e$    RETURN QUERY SELECT false, 'office_only'::text, NULL::uuid, NULL::timestamptz; RETURN;
   END IF;
 
-  -- db/197 (Kameel, 16 Dec 2026): an account that signs in by its own means
-  -- (a live auth_identity: Google, or another it linked) is issued no code.
-  IF EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = v_user AND i.revoked_at IS NULL) THEN
+  -- db/197 (Kameel, 16 Dec 2026): an account that has ever signed in by its
+  -- own means (an auth_identity, live or since removed: Google, or another it
+  -- linked) is issued no code by an office. Asked after office_only, so the
+  -- answer about a pupil's account is the office's rule. A lost Google
+  -- account comes back through a new sign-in the office confirms
+  -- (pending_claim_confirm(), db/81), not through a code. The owner's key
+  -- (superadmin) is not refused: it is the recovery path of last resort.
+  IF EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = v_user)
+     AND NOT auth_holds_superadmin(app_user_id()) THEN
     RETURN QUERY SELECT false, 'has_own_sign_in'::text, NULL::uuid, NULL::timestamptz; RETURN;
   END IF;
 $e$),
 -- §6: what the platform appoints at a school
-(8, 'app_may_grant_at(text,uuid)', '843a6366d03bbfca0fa04a5aeab15dea', 'd30b9005256127f4f730012492085a72',
+(8, 'app_may_grant_at(text,uuid)', '843a6366d03bbfca0fa04a5aeab15dea', 'b55135bf0622eb9d1b35721677bad5ea',
 $e$       AND (a.school_id IS NULL OR (p_school IS NOT NULL AND a.school_id = p_school))
 $e$,
 $e$       AND (a.school_id IS NULL OR (p_school IS NOT NULL AND a.school_id = p_school))
-       -- db/197 (Kameel, 16 Dec 2026): at a school the platform appoints its
-       -- principal and its office alone; anything else there is a support hour.
-       AND NOT (a.role = 'platformadmin' AND a.school_id IS NULL AND p_school IS NOT NULL
-                AND p_role NOT IN ('principal', 'schooladmin'))
+       -- db/197 (Kameel, 16 Dec 2026): the platform appoints a school's
+       -- principal and its office alone, and only at that school; anything else
+       -- there is a support hour, and nothing that belongs to no school.
+       AND NOT (a.role = 'platformadmin' AND a.school_id IS NULL
+                AND (p_school IS NULL OR p_role NOT IN ('principal', 'schooladmin')))
+$e$),
+-- §6: its twin, asked about another person (db/92: the register, the family list)
+(9, 'app_may_grant_at_for(uuid,text,uuid)', 'd255fd980f027e18a74e90db0fd525bb', '44d3a7b9367c86c7c6004a01924e8c08',
+$e$       AND (a.school_id IS NULL OR (p_school IS NOT NULL AND a.school_id = p_school))
+$e$,
+$e$       AND (a.school_id IS NULL OR (p_school IS NOT NULL AND a.school_id = p_school))
+       -- db/197 (Kameel, 16 Dec 2026): the platform appoints a school's
+       -- principal and its office alone, and only at that school; anything else
+       -- there is a support hour, and nothing that belongs to no school.
+       AND NOT (a.role = 'platformadmin' AND a.school_id IS NULL
+                AND (p_school IS NULL OR p_role NOT IN ('principal', 'schooladmin')))
 $e$);
 
 DO $edits$
@@ -356,14 +384,47 @@ END $ending$;
 --  4 · Nobody grants himself a role at a school: the table itself
 -- ══════════════════════════════════════════════════════════════════
 -- The grant doors above are definers and are not asked this; it is the
--- application's own INSERT (role_assignment_write, db/01) that is.
+-- application's own INSERT (role_assignment_write, db/01) that is. The
+-- exceptions: the owner's key writing a role that belongs to no school, and
+-- a union's principal naming himself its selector (db/124 Q7). Asked as the
+-- reader, so the application may call it; it answers only about the caller.
+CREATE OR REPLACE FUNCTION role_assignment_self_grant_ok(p_role text, p_school uuid) RETURNS boolean AS $$
+  SELECT app_user_id() IS NOT NULL AND (
+         (p_school IS NULL AND auth_holds_superadmin(app_user_id()))
+      OR (p_role = 'unionselector' AND p_school IS NOT NULL AND institution_is_union(p_school)))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION role_assignment_self_grant_ok(text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION role_assignment_self_grant_ok(text, uuid) TO scrbrd_app;
+
 DO $notown$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = 'role_assignment'::regclass AND polname = 'role_assignment_not_own') THEN
-    CREATE POLICY role_assignment_not_own ON role_assignment AS RESTRICTIVE
-      FOR INSERT WITH CHECK (person_id IS DISTINCT FROM app_user_id() OR school_id IS NULL OR institution_is_union(school_id));
-  END IF;
+  DROP POLICY IF EXISTS role_assignment_not_own ON role_assignment;
+  CREATE POLICY role_assignment_not_own ON role_assignment AS RESTRICTIVE
+    FOR INSERT WITH CHECK (person_id IS DISTINCT FROM app_user_id() OR role_assignment_self_grant_ok(role, school_id));
 END $notown$;
+
+-- Only the platform's own roles belong to no school (Kameel, 16 Dec 2026):
+-- a school-less principal or physio would reach every school. Validated
+-- when every row on the record keeps it; otherwise added NOT VALID, so new
+-- rows keep it from now, and the rows that do not are named for the owner
+-- to look at. Nothing is deleted.
+DO $schoolnamed$
+DECLARE v text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'role_assignment'::regclass AND conname = 'role_assignment_school_named') THEN
+    SELECT string_agg(a.id::text || ' (' || a.role || CASE WHEN a.active THEN ', active' ELSE ', ended' END || ')', '; ' ORDER BY a.role, a.id)
+      INTO v FROM role_assignment a
+     WHERE a.school_id IS NULL AND a.role NOT IN ('superadmin', 'platformadmin', 'competitionadmin');
+    IF v IS NULL THEN
+      ALTER TABLE role_assignment ADD CONSTRAINT role_assignment_school_named
+        CHECK (school_id IS NOT NULL OR role IN ('superadmin', 'platformadmin', 'competitionadmin'));
+    ELSE
+      ALTER TABLE role_assignment ADD CONSTRAINT role_assignment_school_named
+        CHECK (school_id IS NOT NULL OR role IN ('superadmin', 'platformadmin', 'competitionadmin')) NOT VALID;
+      RAISE WARNING 'db/197: role_assignment_school_named added NOT VALID; rows with no school that keep a school''s role: %', v;
+    END IF;
+  END IF;
+END $schoolnamed$;
 
 
 -- ══════════════════════════════════════════════════════════════════
@@ -375,38 +436,58 @@ DELETE FROM role_grantable
 -- A principal or a school office appointed at a school by the platform's key
 -- or the owner's (not a support hour, which carries an hour hand and its own
 -- record): each live principal of that school is told, by role, school and
--- date. Where the school has no other principal, nobody is told; the
--- platform's own record (role_assignment.created_by) stands.
-CREATE OR REPLACE FUNCTION role_assignment_platform_notice() RETURNS trigger AS $$
-DECLARE v_name text; v_who text; p uuid;
+-- date. p_granter is who appointed: the inserting person for a direct INSERT
+-- or a grant door the platform called, the uploader for a staff-register row
+-- claimed (register_claim(), db/92, grants as the uploader). Where the school
+-- has no other principal, nobody is told; role_assignment.created_by stands.
+CREATE OR REPLACE FUNCTION role_platform_notice(p_assignment uuid, p_granter uuid) RETURNS void AS $$
+DECLARE a role_assignment%ROWTYPE; v_name text; v_who text; p uuid;
 BEGIN
-  IF NEW.created_by IS NULL OR NOT EXISTS (
+  SELECT * INTO a FROM role_assignment x WHERE x.id = p_assignment;
+  IF NOT FOUND OR a.school_id IS NULL OR a.expires_at IS NOT NULL OR a.role NOT IN ('principal', 'schooladmin')
+     OR p_granter IS NULL OR NOT EXISTS (
        SELECT 1 FROM role_assignment g
-        WHERE g.person_id = NEW.created_by AND g.school_id IS NULL AND g.active
+        WHERE g.person_id = p_granter AND g.school_id IS NULL AND g.active
           AND g.role IN ('platformadmin', 'superadmin')
           AND (g.valid_from  IS NULL OR g.valid_from  <= sa_today())
           AND (g.valid_until IS NULL OR g.valid_until >  sa_today())
           AND (g.expires_at  IS NULL OR g.expires_at  >  now())) THEN
-    RETURN NULL;
+    RETURN;
   END IF;
-  SELECT s.name INTO v_name FROM school s WHERE s.id = NEW.school_id;
-  SELECT u.name INTO v_who FROM app_user u WHERE u.id = NEW.person_id;
+  SELECT s.name INTO v_name FROM school s WHERE s.id = a.school_id;
+  SELECT u.name INTO v_who FROM app_user u WHERE u.id = a.person_id;
   FOR p IN
-    SELECT DISTINCT a.person_id FROM role_assignment a
-     WHERE a.school_id = NEW.school_id AND a.role = 'principal' AND a.active AND a.person_id <> NEW.person_id
-       AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
-       AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
-       AND (a.expires_at  IS NULL OR a.expires_at  >  now())
+    SELECT DISTINCT x.person_id FROM role_assignment x
+     WHERE x.school_id = a.school_id AND x.role = 'principal' AND x.active AND x.person_id <> a.person_id
+       AND (x.valid_from  IS NULL OR x.valid_from  <= sa_today())
+       AND (x.valid_until IS NULL OR x.valid_until >  sa_today())
+       AND (x.expires_at  IS NULL OR x.expires_at  >  now())
   LOOP
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id, recipient_id)
-    VALUES (NEW.school_id, NULL, 'school', 'system', 'medium', 'An appointment made by the platform',
-            coalesce(v_who, 'Somebody') || ' was appointed ' || role_words(NEW.role) || ' at '
+    VALUES (a.school_id, NULL, 'school', 'system', 'medium', 'An appointment made by the platform',
+            coalesce(v_who, 'Somebody') || ' was appointed ' || role_words(a.role) || ' at '
               || coalesce(v_name, 'your school') || ' by the SCRBRD platform on '
               || to_char(sa_today(), 'FMDD FMMonth YYYY')
               || '. If the school did not ask for this, end the role on People and tell SCRBRD.',
-            'news.read', false, 'system', NEW.id, p);
+            'news.read', false, 'system', a.id, p);
   END LOOP;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION role_platform_notice(uuid, uuid) FROM PUBLIC;
+DO $internal$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['scrbrd_app', 'anon', 'authenticated', 'service_role'] LOOP
+    IF to_regrole(r) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION role_platform_notice(uuid, uuid) FROM %I', r);
+    END IF;
+  END LOOP;
+END $internal$;
+
+-- Every appointment written: the inserting person as the granter.
+CREATE OR REPLACE FUNCTION role_assignment_platform_notice() RETURNS trigger AS $$
+BEGIN
+  PERFORM role_platform_notice(NEW.id, NEW.created_by);
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION role_assignment_platform_notice() FROM PUBLIC;
@@ -424,6 +505,32 @@ CREATE TRIGGER role_assignment_platform_notice AFTER INSERT ON role_assignment
   FOR EACH ROW WHEN (NEW.school_id IS NOT NULL AND NEW.expires_at IS NULL AND NEW.role IN ('principal', 'schooladmin'))
   EXECUTE FUNCTION role_assignment_platform_notice();
 
+-- A request granted on another's word (a staff-register row the platform
+-- uploaded, claimed by its person): its decider as the granter, unless the
+-- appointment's own writer already was the platform (told above, once).
+CREATE OR REPLACE FUNCTION role_request_platform_notice() RETURNS trigger AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.id = NEW.assignment_id AND a.created_by IS NOT DISTINCT FROM NEW.decided_by) THEN
+    PERFORM role_platform_notice(NEW.assignment_id, NEW.decided_by);
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION role_request_platform_notice() FROM PUBLIC;
+DO $internal$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['scrbrd_app', 'anon', 'authenticated', 'service_role'] LOOP
+    IF to_regrole(r) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION role_request_platform_notice() FROM %I', r);
+    END IF;
+  END LOOP;
+END $internal$;
+DROP TRIGGER IF EXISTS role_request_platform_notice ON role_request;
+CREATE TRIGGER role_request_platform_notice AFTER UPDATE OF state ON role_request
+  FOR EACH ROW WHEN (OLD.state = 'pending' AND NEW.state = 'granted' AND NEW.assignment_id IS NOT NULL
+                     AND NEW.role IN ('principal', 'schooladmin'))
+  EXECUTE FUNCTION role_request_platform_notice();
+
 
 -- ══════════════════════════════════════════════════════════════════
 --  7 · A session from another school's code ends with a role here
@@ -439,20 +546,23 @@ BEGIN
   END IF;
 END $reason$;
 
--- An account that gains a role at a school: every live session it opened
--- since redeeming, in the last day, a code issued by somebody who is not of
--- that school (another school's office, or the platform) ends. It signs in
--- again by its own means. A code its own school's office issued is left alone.
+-- An account that gains a role at a school (not a support hour): every live
+-- session it opened since redeeming, in the last day, a code that an office
+-- of ANOTHER school issued ends; it signs in again by its own means. A code
+-- from its own school's office, or from the platform or the owner's key (an
+-- issuer of no school: how the platform's own people are set up), is left
+-- alone. auth_session does not record which code opened it (the API opens
+-- the session after the redeem), so the window is the code's redemption.
 CREATE OR REPLACE FUNCTION role_assignment_ends_code_sessions() RETURNS trigger AS $$
 DECLARE v_since timestamptz;
 BEGIN
   SELECT min(c.used_at) INTO v_since
     FROM login_code c
-    LEFT JOIN app_user iu ON iu.id = c.issued_by
-   WHERE c.user_id = NEW.person_id AND c.used_at IS NOT NULL AND c.issued_by IS NOT NULL
+    JOIN app_user iu ON iu.id = c.issued_by
+   WHERE c.user_id = NEW.person_id AND c.used_at IS NOT NULL
      AND c.issued_by <> NEW.person_id
      AND c.used_at > now() - interval '25 hours'
-     AND iu.school_id IS DISTINCT FROM NEW.school_id;
+     AND iu.school_id IS NOT NULL AND iu.school_id <> NEW.school_id;
   IF v_since IS NULL THEN RETURN NULL; END IF;
   UPDATE auth_session s
      SET revoked_at = now(), revoked_reason = 'role_elsewhere'
@@ -472,7 +582,7 @@ BEGIN
 END $internal$;
 DROP TRIGGER IF EXISTS role_assignment_ends_code_sessions ON role_assignment;
 CREATE TRIGGER role_assignment_ends_code_sessions AFTER INSERT ON role_assignment
-  FOR EACH ROW WHEN (NEW.school_id IS NOT NULL)
+  FOR EACH ROW WHEN (NEW.school_id IS NOT NULL AND NEW.expires_at IS NULL)
   EXECUTE FUNCTION role_assignment_ends_code_sessions();
 
 
@@ -499,9 +609,12 @@ BEGIN
     RAISE EXCEPTION 'db/197: the platform''s grantable roles are not this file''s two';
   END IF;
   FOREACH f IN ARRAY ARRAY['guardian_link_stands_besides(uuid,uuid)', 'role_assignment_platform_notice()',
-                           'role_assignment_ends_code_sessions()', 'role_assignment_ends_plainly(uuid,uuid,text)'] LOOP
+                           'role_assignment_ends_code_sessions()', 'role_assignment_ends_plainly(uuid,uuid,text)',
+                           'role_platform_notice(uuid,uuid)', 'role_request_platform_notice()',
+                           'role_assignment_self_grant_ok(text,uuid)'] LOOP
     IF has_function_privilege('public', f, 'EXECUTE')
-       OR has_function_privilege('scrbrd_app', f, 'EXECUTE') <> (f = 'role_assignment_ends_plainly(uuid,uuid,text)') THEN
+       OR has_function_privilege('scrbrd_app', f, 'EXECUTE')
+          <> (f IN ('role_assignment_ends_plainly(uuid,uuid,text)', 'role_assignment_self_grant_ok(text,uuid)')) THEN
       RAISE EXCEPTION 'db/197: %''s rights are not this file''s', f;
     END IF;
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP

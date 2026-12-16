@@ -99,6 +99,9 @@ export const ENROL_REFUSAL = {
   name_required: "guardian_name is required",
   player_not_at_that_school: "no player at this school is called that",
   no_such_player: "no player at this school is called that",
+  // db/197 (16 Dec 2026)
+  own_request: "you cannot give yourself a role; somebody else at the school does it",
+  asks_from_own_account: "this person needs to ask for this role from their own account",
 };
 /** @type {Record<string, string>} */
 const ENROL_REFUSAL_COLUMN = {
@@ -106,6 +109,7 @@ const ENROL_REFUSAL_COLUMN = {
   player_not_at_that_school: "player_full_name", no_such_player: "player_full_name",
   email_belongs_to_another_school: "guardian_email", email_invalid: "guardian_email",
   name_required: "guardian_name",
+  own_request: "guardian_email", asks_from_own_account: "guardian_email",
 };
 
 /** enrol_person()'s refusals about the boy or the guardian's name, not the address: their own words to anyone. */

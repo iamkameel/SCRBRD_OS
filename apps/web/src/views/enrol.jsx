@@ -63,9 +63,9 @@ export const ENROL_MESSAGE = {
   // db/197 (16 Dec 2026): nobody gives himself a role at a school.
   own_request: "You cannot give yourself a role. Somebody else at the school does it.",
   // db/197: an account with no school yet, which signed up by itself, asks from its own account.
-  asks_from_own_account: "This person already has their own SCRBRD sign-in and no school yet. Ask them to request this role from their own account; it then waits in Requests for you.",
+  asks_from_own_account: "This person needs to ask for this role from their own account. Their request then waits in Requests for you.",
   // db/197: an account that signs in with Google uses that, not a code.
-  has_own_sign_in: "This person signs in with their own Google account, so no sign-in code is issued. If they have lost it, remove that sign-in first.",
+  has_own_sign_in: "This person signs in with their own account, so the school issues them no sign-in code. If they have lost it, they sign in with a new one and the office confirms it.",
   // db/169 (Q12): the office's tick, "The signed consent form is on file".
   form_no_date_of_birth: FORM_ON_FILE.form_no_date_of_birth,
   form_not_permitted: FORM_ON_FILE.form_not_permitted,
