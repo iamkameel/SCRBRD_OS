@@ -307,15 +307,17 @@ async function act(name, p, fn) {
   await snap(p, name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40));
 }
 /**
- * The public rule: no boy's name on the page, nor in anything the page received; and the page draws a batter's line,
- * by position ("Batter"), so "no name" is said of a page that has a batter on it, not of an empty one.
+ * The public rule: no boy's name on the page, nor in anything the page received; and the page draws a batter's line
+ * (its Scorecard is open), so "no name" is said of a page that has a batter on it, not of an empty one.
  */
 async function nameless(pub) {
   const got = (await Promise.all(pub.bodies)).join("\n");
   const page = await text(pub.page);
   const named = [...HOME, ...AWAY].map((b) => b.name).filter((n) => page.includes(n) || got.includes(n));
   const loose = BOY.exec(page) ?? BOY.exec(got);
-  const batter = /\bBatter\b/.test(page);
+  // A batting row on the Scorecard, the boy drawn as the server sends him unnamed: "Batter", or his initial and dots
+  // ("W ••••••", PUBLIC_DATA after D4, packages/policy/src/public.mjs NAME_DOTS).
+  const batter = (await tid(pub.page, "mc-bat-row").count()) > 0;
   return { ok: batter && got.length > 0 && named.length === 0 && !loose, said: `batter line ${batter ? "drawn" : "NOT drawn"}; ${[...named, loose?.[0]].filter(Boolean).join(", ") || "no name"}` };
 }
 
@@ -619,8 +621,8 @@ try {
   await act("the spectator follows the pen", pub, async () => {
     ok(`the public page says Live, 8/0 ("${await inner(pub.page, "mc-scores")}")`, await until(async () => /\b8\/0\b/.test(await inner(pub.page, "mc-scores"))), await inner(pub.page, "mc-scores"));
     // The Scorecard draws each batter's line: by position, not by name.
-    await tid(pub.page, "mc-tab-scorecard").first().click({ timeout: 6000 }).catch(() => {});
-    await until(async () => /\bBatter\b/.test(await text(pub.page)), 10000);
+    await tid(pub.page, "mc-tab-scorecard").first().click({ timeout: 6000 });
+    await until(async () => (await tid(pub.page, "mc-bat-row").count()) > 0);
     const n = await nameless(pub);
     ok(`...its Scorecard: ${n.said}, on the page or in what it received`, n.ok, n.said);
   });
@@ -823,6 +825,8 @@ try {
     ok(`the public page: "${said ?? await inner(pub.page, "mc-result")}", ${await inner(pub.page, "mc-status")}`, !!said && /^result$/i.test(await inner(pub.page, "mc-status"))
       && !/provisional/i.test(said), await inner(pub.page, "public-official"));
     ok("...the result acknowledged, on record", official === 1);
+    await tid(pub.page, "mc-tab-scorecard").first().click({ timeout: 6000 });
+    await until(async () => (await tid(pub.page, "mc-bat-row").count()) > 0);
     const n = await nameless(pub);
     ok("...and still no boy's name", n.ok, n.said);
     const views = { coach: said13.coach, parent: said13.parent, pupil: said13.pupil };
