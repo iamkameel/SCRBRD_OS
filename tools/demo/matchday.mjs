@@ -397,7 +397,12 @@ ${actAs("who").replace(/^/gm, "  ")}
     -- db/192's captain and keeper, only where its columns exist (number 1 and number 5).
     IF kit->>'capcol' IS NOT NULL OR kit->>'keepcol' IS NOT NULL THEN
       BEGIN
-        IF kit->>'capcol' IS NOT NULL THEN
+        -- db/194: the captain is marked through its one door, sheet_captain_set(), as the coach;
+        -- before db/194, the column itself.
+        IF to_regprocedure('sheet_captain_set(uuid,text,uuid)') IS NOT NULL THEN
+          SELECT * INTO r FROM sheet_captain_set(m, side, (kit->'boys'->side->>0)::uuid);
+          IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'the coach could not mark the captain: %', r.reason; END IF;
+        ELSIF kit->>'capcol' IS NOT NULL THEN
           EXECUTE format('UPDATE match_squad SET %I = true WHERE match_id = $1 AND player_id = $2', kit->>'capcol')
             USING m, (kit->'boys'->side->>0)::uuid;
         END IF;

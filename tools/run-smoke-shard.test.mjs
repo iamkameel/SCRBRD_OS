@@ -130,6 +130,13 @@ console.log("\nthe match day, end to end");
   check("...so it sets no status in SQL", !/\bset\s+status\b/i.test(src));
   check("...and writes no ball (no insert into ball_event)", !/\binsert\s+into\s+ball_event/i.test(src));
   check("...and is in the browser set, run in CI", sets.browser.includes("browser-matchday-kit"));
+  // The kit and the readiness check it runs date a link and a role by the school's day, as app_can() does
+  // (sa_today(), db/132): on a UTC database current_date is still yesterday from 00:00 to 02:00 SAST, and a link
+  // made that morning would read as not yet started (16 Dec 2026, every late-night run).
+  for (const f of ["tools/demo/matchday.mjs", "tools/demo/matchday-check.mjs"]) {
+    const t = readFileSync(join(ROOT, f), "utf8");
+    check(`${f} reads the school's day, sa_today(), never current_date`, !/\bcurrent_date\b/i.test(t) && /\bsa_today\(\)/.test(t));
+  }
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
