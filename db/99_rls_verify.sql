@@ -40244,7 +40244,10 @@ $v49$;
     PERFORM _as(U_PLAT);
     SELECT e.ok, e.reason INTO v_ok, v_reason
       FROM enrol_person('v86.coach@example.invalid', 'V86 Coach', 'coach', WES, '1XI', NULL, NULL) e;
-    PERFORM _assert(v_ok IS TRUE, format('§65 (still): the platform account could not enrol a coach at Westville (%s)', v_reason));
+    PERFORM _assert(v_ok IS FALSE AND v_reason = 'not_permitted', format('§65 (still): since db/197 the platform enrols no coach at a school (%s)', v_reason));
+    SELECT e.ok, e.reason INTO v_ok, v_reason
+      FROM enrol_person('v86.office@example.invalid', 'V86 Office', 'schooladmin', WES, NULL, NULL, NULL) e;
+    PERFORM _assert(v_ok IS TRUE, format('§65 (still): the platform account could not enrol a school office at Westville (%s)', v_reason));
 
     -- (record)
     v_got := _v86_record();

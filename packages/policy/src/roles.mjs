@@ -829,11 +829,11 @@ export const GRANTABLE_ROLES = Object.freeze({
   // AT A SCHOOL, ONLY ITS PRINCIPAL AND ITS OFFICE (Kameel, 16 Dec 2026).
   // Recovering a school that locked itself out needs exactly those two;
   // anything else the platform does inside a school is a support hour (db/22),
-  // time-boxed and on the record. platformadmin and competitionadmin belong to
-  // no school and stay the platform's to appoint there. db/197 narrows
-  // role_grantable and app_may_grant_at() to match; GRANTS_WITHDRAWN_SINCE_01
-  // keeps db/01 emitting what it shipped.
-  platformadmin: ["principal", "schooladmin", "platformadmin", "competitionadmin"],
+  // time-boxed and on the record. Whatever belongs to no school (another
+  // platform account, a competition's administrator) is the owner's key's to
+  // appoint. db/197 narrows role_grantable and app_may_grant_at() to match;
+  // GRANTS_WITHDRAWN_SINCE_01 keeps db/01 emitting what it shipped.
+  platformadmin: ["principal", "schooladmin"],
 
   // The owner's key appoints anything, including another owner's key. It is
   // excluded from platformadmin's list above on purpose: a platform account

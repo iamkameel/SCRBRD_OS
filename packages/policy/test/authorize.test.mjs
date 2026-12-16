@@ -198,8 +198,8 @@ group("D. Medical access is bounded by scope, not by tier");
   ok("...and no other school role: not the clinical, family, safeguarding or coaching ones",
      ["medical", "guardian", "selfaccess", "enquiry", "dso", "coach", "assistantcoach", "directorofsport", "finance", "scout"]
        .every((r) => !mayGrantRole("platformadmin", r)));
-  ok("...its whole list is the two, and the platform's own two that belong to no school",
-     [...GRANTABLE_ROLES.platformadmin].sort().join(",") === "competitionadmin,platformadmin,principal,schooladmin");
+  ok("...its whole list is the two",
+     [...GRANTABLE_ROLES.platformadmin].sort().join(",") === "principal,schooladmin");
   ok("the owner's key can appoint anything, including another",
      mayGrantRole("superadmin", "platformadmin") && mayGrantRole("superadmin", "superadmin"));
   // It carries no scope of its own. Reaching every school is a property of the

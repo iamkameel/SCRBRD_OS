@@ -4186,6 +4186,56 @@ To paste:
 Not pasted yet. Hash: `sha256 dcf1258c…`.
 <!-- ── end db/196 ── -->
 
+<!-- ── db/197: who may grant, end, declare and sign in ── -->
+#### Who may grant, end, declare and sign in: the rules held at every door (db/197)
+
+`db/197_access_rules.sql` (branch claude/wip-rt-fixes-1216, PR #490, stacked on
+#483). Parts 1 to 3 hold a table or a second door to a rule already decided.
+Parts 4 to 7 are Kameel's calls of 16 Dec 2026 (on the board).
+
+- **Availability.** `availability.declare` leaves `player`; a pupil's own
+  answer is his `selfaccess`'s. `declared_by` is held to the caller by two
+  RESTRICTIVE policies on `match_availability`.
+- **The last link.** `role_assignment_end()` and `guardian_link_revoke()` (as
+  db/196 left them, md5-guarded) count, for a link that is neither list-made
+  nor coach-confirmed, only other links that are neither
+  (`guardian_link_stands_besides()`).
+- **Ending a role.** RESTRICTIVE `role_assignment_end_rules`: a direct UPDATE
+  also needs `app_may_grant_at()`, and never reaches a guardian's role, a
+  superadmin's, or the caller's own key-holding role.
+- **No self-grant at a school.** `role_request_grant_as()`, `enrol_person()`,
+  `access_request_decide()` and `duty_link()` refuse `own_request`;
+  RESTRICTIVE `role_assignment_not_own` refuses the application's own INSERT
+  of the caller at a school. A union's principal naming himself its selector
+  (db/124 Q7) is left as decided.
+- **No code for an account with its own sign-in.** `login_code_issue()`
+  refuses `has_own_sign_in` for an account with a live `auth_identity`.
+- **The platform at a school.** `app_may_grant_at()`: a platformadmin grants
+  only `principal` and `schooladmin` at a school, and `role_grantable` keeps
+  those two alone for it (what belongs to no school is the owner's key's).
+  A principal or an office the platform appoints at a school tells that
+  school's principals (trigger `role_assignment_platform_notice`).
+- **An account with no school.** `enrol_person()` gives an existing account
+  with no school a role (and a school) only on a request of its own waiting
+  there: otherwise `asks_from_own_account`. A session opened in the last day
+  from another school's office's code ends when the account gains a role
+  (trigger `role_assignment_ends_code_sessions`; `auth_session`'s reason CHECK
+  takes `role_elsewhere`).
+
+Its proof is db/99 §173.
+
+To paste:
+
+- **After db/196** (the guard refuses without it), and so after db/194 and
+  db/195.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 197.
+
+Not pasted yet. Hash: `sha256 7d24de65…`.
+<!-- ── end db/197 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

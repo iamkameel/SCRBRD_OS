@@ -73,9 +73,10 @@
 --       only `principal` and `schooladmin` at a school; anything else there is
 --       a support hour (db/22). Grants that belong to no school are as before.
 --       The owner's key (superadmin) is not narrowed.
---   - role_grantable rows of platformadmin but principal, schooladmin,
---       platformadmin and competitionadmin (roles.mjs: GRANTABLE_ROLES;
---       generate-rls.mjs: GRANTS_WITHDRAWN_SINCE_01 keeps db/01's rows).
+--   - role_grantable rows of platformadmin but principal and schooladmin
+--       (roles.mjs: GRANTABLE_ROLES; generate-rls.mjs: GRANTS_WITHDRAWN_SINCE_01
+--       keeps db/01's rows). What belongs to no school (platformadmin,
+--       competitionadmin) is now the owner's key's to appoint.
 --   + role_assignment_platform_notice()  AFTER INSERT: a principal or a
 --       school office appointed at a school by the platform (the platform's
 --       key or the owner's, not a support hour) tells each live principal of
@@ -369,7 +370,7 @@ END $notown$;
 --  6 · What the platform appoints at a school
 -- ══════════════════════════════════════════════════════════════════
 DELETE FROM role_grantable
- WHERE granter = 'platformadmin' AND role NOT IN ('principal', 'schooladmin', 'platformadmin', 'competitionadmin');
+ WHERE granter = 'platformadmin' AND role NOT IN ('principal', 'schooladmin');
 
 -- A principal or a school office appointed at a school by the platform's key
 -- or the owner's (not a support hour, which carries an hour hand and its own
@@ -494,8 +495,8 @@ BEGIN
     RAISE EXCEPTION 'db/197: role_assignment''s restrictive policies are not this file''s two';
   END IF;
   IF (SELECT string_agg(role, ',' ORDER BY role) FROM role_grantable WHERE granter = 'platformadmin')
-       IS DISTINCT FROM 'competitionadmin,platformadmin,principal,schooladmin' THEN
-    RAISE EXCEPTION 'db/197: the platform''s grantable roles are not this file''s four';
+       IS DISTINCT FROM 'principal,schooladmin' THEN
+    RAISE EXCEPTION 'db/197: the platform''s grantable roles are not this file''s two';
   END IF;
   FOREACH f IN ARRAY ARRAY['guardian_link_stands_besides(uuid,uuid)', 'role_assignment_platform_notice()',
                            'role_assignment_ends_code_sessions()', 'role_assignment_ends_plainly(uuid,uuid,text)'] LOOP
