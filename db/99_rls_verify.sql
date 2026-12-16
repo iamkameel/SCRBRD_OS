@@ -60834,7 +60834,9 @@ $m130$;
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v183-away', true);
     PERFORM _assert(check_book_may(M) = 'away', format('§158 (may): the away scorer may keep it as %s', check_book_may(M)));
     SELECT * INTO r FROM scoring_claim(M, 'v183-away');
-    PERFORM _assert(NOT r.ok AND r.reason = 'no_capability', format('§158 (may): the away scorer claimed the pen: %s %s', r.ok, r.reason));
+    -- db/195 (SCORER_MISSING D1): an away scorer who could keep the check book and finds a home
+    -- pen held is answered lease_active, as a home scorer is; he never holds it (§172 (refused)).
+    PERFORM _assert(NOT r.ok AND r.reason = 'lease_active', format('§158 (may): the away scorer claimed the pen: %s %s', r.ok, r.reason));
     BEGIN
       INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value)
       VALUES (M, match_school(M), 1, 1, 0, AW, 'v183-away', 'v183-direct', 1, now(), 'ball', 'run', 1);
