@@ -19,6 +19,8 @@ const SUITES = [
   ["pool-errors", "services/api/pool-errors.test.mjs"],
   // Dev login starts only on the pilot seed's database, never production's (17 Dec 2026).
   ["dev-login-guard", "services/api/dev-login-guard.test.mjs"],
+  // Browser protections (17 Dec 2026): HSTS, framing, nosniff, the CSP report-only, firebase.json the same.
+  ["security-headers", "services/api/security-headers.test.mjs"],
   // TWO_PHONES R5: the pen's book and a second account lined up by legal ball.
   ["second-account", "services/api/write/second-account.test.mjs"],
   ["check-book", "services/api/write/check-book.test.mjs"],

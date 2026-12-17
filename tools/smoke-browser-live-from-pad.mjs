@@ -44,6 +44,10 @@
  *      Today "Result confirmed", the coach's and the public header "Result".
  *      Screenshots at 390, light and dark, into RS4_SHOTS when it is set; the
  *      end screen and the coach's notice at 390 and 1366 too.
+ *   7. Browser protections (17 Dec 2026): every page above, and the home
+ *      page, the ground display and the recovery page, arrived with the
+ *      headers of services/api/security-headers.mjs, and the CSP (report-only)
+ *      would have refused nothing on any of them (tools/csp-watch.mjs).
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-live-from-pad.mjs
@@ -54,6 +58,8 @@ import { spawn } from "node:child_process";
 import pg from "pg";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
+import { watchCsp } from "./csp-watch.mjs";
+import { SECURITY_HEADERS } from "../services/api/security-headers.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
@@ -97,12 +103,16 @@ const statusOf = async (id) => (await q(`select status from match where id = $1`
 const browser = await chromium.launch({ ...launchOptions() });
 let ipN = 0;
 const opened = [];
+/** @type {Awaited<ReturnType<typeof watchCsp>>[]} */
+const csps = [];
 async function open(label, { size = DESKTOP, path = "/app" } = {}) {
   const ctx = await browser.newContext({
     viewport: size, extraHTTPHeaders: { "x-forwarded-for": `10.87.0.${++ipN}` },
     ...(size === PHONE ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
   });
   await offline(ctx);
+  // The browser protections (17 Dec 2026): what the CSP, report-only, would refuse on each page.
+  csps.push(await watchCsp(ctx));
   const page = await ctx.newPage();
   watchReads(page);
   // The public page's two paces, shortened as other walks shorten the live one:
@@ -541,6 +551,29 @@ try {
   note(`the public official label: "${await inner(pu.page, "public-official")}" (db/114's official result is the director's or the organiser's, after the coach's)`);
   ok("no console errors (scorer)", sc.errors.length === 0, sc.errors.join(" | "));
   ok("no console errors (public)", pu.errors.length === 0, pu.errors.join(" | "));
+
+  // ── 7 ──────────────────────────────────────────────────────────
+  // Browser protections (17 Dec 2026, services/api/security-headers.mjs). Every page
+  // this walk opened (the public live page, the coach's Today and Match Centre, the
+  // scorer's Today and pad) and three more, the home page, the ground display and the
+  // owner's recovery page, came with the set; the CSP, report-only, would have refused
+  // nothing any of them did. The API's own answers carry it too.
+  group("7. The browser protections: every page has them, and the CSP would refuse nothing");
+  for (const [label, path, ready] of [["home", "/", "home-static"], ["display", `/display/${MATCH}`, "public-match"], ["recover", "/recover.html", null]]) {
+    const b = await open(label, { path });
+    if (ready) await b.page.waitForSelector(`[data-testid="${ready}"]`, { timeout: 8000 }).catch(() => {});
+    await b.page.waitForTimeout(1500);
+    ok(`the ${label} page draws, with no console errors`, b.errors.length === 0 && (await text(b.page)).trim().length > 0, b.errors.join(" | "));
+    await close(b);
+  }
+  const health = await fetch(`${BASE}/api/health`);
+  const missingApi = Object.keys(SECURITY_HEADERS).filter((k) => health.headers.get(k) !== SECURITY_HEADERS[k]);
+  ok("the API's own answer (/api/health) carries the set, each value as written", missingApi.length === 0, missingApi.join(", "));
+  const docs = csps.reduce((n, c) => n + c.documents, 0);
+  const bare = csps.flatMap((c) => c.unprotected);
+  ok(`every page opened (${docs}) arrived with every header`, docs >= 8 && bare.length === 0, JSON.stringify(bare.slice(0, 4)));
+  const refused = csps.flatMap((c) => c.violations);
+  ok(`the CSP (report-only) would have refused nothing on any page (${refused.length})`, refused.length === 0, JSON.stringify(refused.slice(0, 6)));
   if (DEBUG) note(`balls: ${JSON.stringify(await balls(MATCH))}`);
 } catch (e) {
   fail++;
