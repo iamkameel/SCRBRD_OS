@@ -262,26 +262,26 @@ try {
   const at = (id) => order.findIndex((o) => o.id === id);
   ok("the fixture he is appointed to comes first, though it is six days off", order[0]?.id === APPT && order[0]?.group === "appointed", JSON.stringify(order.slice(0, 3)));
   ok("...and says so", /Appointed to score/i.test(await tid(`fixture-${APPT}-appointed`).innerText().catch(() => "")));
-  ok("then his side's fixtures, by start: the live one before today's later one",
-     at(OTHER) > 0 && at(OTHER) < at(MINE) && order.slice(1).every((o) => o.group === "team"), JSON.stringify(order));
+  // Kameel, 17 Dec 2026: the live one is drawn once, on Now, not again under This week.
+  ok("then his side's fixtures, by start; the live one is on Now, not again here",
+     at(OTHER) === -1 && at(MINE) > 0 && order.slice(1).every((o) => o.group === "team"), JSON.stringify(order));
   // The list draws before each fixture's scoring-session read answers: wait for
   // the state the read gives, rather than reading the first paint.
   // Redesign slice 13 (§2.2): who holds it, only as the match_duties read gives it to this reader. A scorer
   // holds no user.read, so app_user's policy (db/09) gives him no holder's name: "Someone else", never a guess.
   const holderName = "Someone else";
   ok("...and the coach's name is not on his home", !(await text()).includes((await dbq(`select name from app_user where id = $1`, [COACH_ID]))[0]?.name ?? "\u0000"));
-  ok("the live fixture another device holds says so, and who", await until(async () => (await attr(`fixture-${OTHER}`, "data-state")) === "held_other"
-     && (await tid(`fixture-${OTHER}-state`).innerText().catch(() => "")).includes(`${holderName} is scoring on another phone`), 10000),
-     await tid(`fixture-${OTHER}-state`).innerText().catch(() => ""));
+  ok("the live fixture another device holds says so, and who", await until(async () => (await attr(`now-live-${OTHER}`, "data-state")) === "held_other"
+     && (await tid(`now-live-${OTHER}-state`).innerText().catch(() => "")).includes(`${holderName} is scoring on another phone`), 10000),
+     await tid(`now-live-${OTHER}-state`).innerText().catch(() => ""));
   ok("...and Now's card says it in one line, in place of the paragraph",
      (await tid(`now-live-${OTHER}-state`).innerText().catch(() => "")).trim() === `${holderName} is scoring on another phone`,
      await tid(`now-live-${OTHER}-state`).innerText().catch(() => ""));
   ok("...and offers the pad, whose take-over is the route, not a claim from here",
-     /Open the pad/.test(await tid(`fixture-${OTHER}-open`).innerText().catch(() => "")) && /hands over/.test(await tid(`fixture-${OTHER}`).innerText().catch(() => "")));
+     /Open the pad/.test(await tid(`now-live-${OTHER}-open`).innerText().catch(() => "")) && (await tid(`now-live-${OTHER}-claim`).count()) === 0);
   // Slice 1 (b): each fixture says its status sentence, the Match Centre's (lib/matchCentre.js statusSentence).
-  ok("...and its status sentence, the same as Now's for it",
-     (await tid(`fixture-${OTHER}-sentence`).innerText().catch(() => "")).trim() !== ""
-     && (await tid(`fixture-${OTHER}-sentence`).innerText().catch(() => "")).trim() === (await tid(`now-live-${OTHER}-sentence`).innerText().catch(() => "?")).trim());
+  ok("...and its status sentence, said once, on Now",
+     (await tid(`now-live-${OTHER}-sentence`).innerText().catch(() => "")).trim() !== "" && (await tid(`fixture-${OTHER}-sentence`).count()) === 0);
   ok("a fixture still to play says when, or that it has not started",
      /Starts at|Not started|won the toss/.test(`${await tid(`fixture-${MINE}-sentence`).innerText().catch(() => "")} ${await tid(`fixture-${MINE}-state`).innerText().catch(() => "")}`));
   ok("no claim was made by drawing the home",
