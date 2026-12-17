@@ -37,6 +37,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8829);
@@ -140,7 +141,7 @@ try {
   // even from a league whose competition names no school; a league account
   // scoped to the school that organises its competition reads that one's.
   group("A competition administrator reads its own competitions' records, and is stamped for it");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   ok("the league reads no school's file by standing", (await read(league)).length === 0);
   const leagueDoor = async (token) => (await api("/api/read/competition_discipline", { token })).body?.rows ?? [];
   ok("...nor, through its own door, a record from a match in no competition",
@@ -198,7 +199,7 @@ try {
     await q(`delete from match where id = any($1::uuid[])`, [fixtures]);
     await q(`delete from competition_entrant where competition_id = any($1::uuid[])`, [comps]);
     await q(`delete from competition where id = any($1::uuid[])`, [comps]);
-    await q(`delete from access_log where person_id = $1`, [U_HL]);
+    await clearAccessLog(pool, `where person_id = $1`, [U_HL]);
     await q(`delete from session where user_id = $1`, [U_HL]).catch(() => {});
     await q(`delete from role_assignment where person_id = $1`, [U_HL]).catch(() => {});
     await q(`delete from app_user where id = $1`, [U_HL]).catch(() => {});
@@ -208,7 +209,7 @@ try {
   // the coach reads the records of the boys on his own side through
   // side_discipline, never the table, and every read is logged.
   group("A coach reads his own side's records through his own door, logged");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   const sideDoor = async (token) => (await api("/api/read/side_discipline", { token })).body?.rows ?? [];
   const his = await sideDoor(coach);
   ok("the 1XI coach reads Pillay's record", his.some((r) => r.id === row.id && r.player_id === P_SELF));
@@ -220,7 +221,7 @@ try {
   ok("the boy reads nothing through it (his own record is his own read)", (await sideDoor(pupil)).length === 0);
 
   group("...and so is an ordinary school-side read");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await read(prince);
   const logged = await q(`select * from access_log where resource = 'disciplinary_records'`);
   ok("the principal's read writes an entry", logged.length === 1);

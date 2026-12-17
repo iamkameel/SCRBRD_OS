@@ -46,6 +46,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
@@ -522,7 +523,7 @@ try {
   await q(`delete from request_cooldown where person_id = any($1)`, [u]).catch(() => {});
   await q(`delete from assignment_subject where assignment_id = any($1) or player_id = any($2)`, [made.assignments, p]).catch(() => {});
   await q(`delete from role_assignment where id = any($1) or person_id = any($2)`, [made.assignments, u]).catch(() => {});
-  await q(`delete from access_log where person_id = any($1)`, [u]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = any($1)`, [u]).catch(() => {});
   await q(`delete from match where id = any($1)`, [m]).catch(() => {});
   await q(`delete from app_user where id = any($1)`, [u]).catch(() => {});
   await q(`delete from player where id = any($1)`, [p]).catch(() => {});

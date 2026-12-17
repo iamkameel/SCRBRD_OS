@@ -24,6 +24,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8803);
@@ -200,7 +201,7 @@ try {
   ok(`a parent's ratings read is empty, her own child's included (${parentRows.length})`, parentRows.length === 0);
 
   group("And the disclosure is logged");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await ratings(coach);
   const logged = await q(`select * from access_log where resource = 'ratings'`);
   ok("reading ratings writes an entry", logged.length === 1);

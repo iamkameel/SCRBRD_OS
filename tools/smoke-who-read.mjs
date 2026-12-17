@@ -37,6 +37,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8983);
@@ -87,7 +88,7 @@ try {
   const owner   = await login("owner@example.invalid");          // superadmin: the owner's key
 
   const started = Date.now();
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
 
   group("Something to find: a staff member reads the child's restricted record");
   const injuries = await api("/api/read/injuries", { token: medic });

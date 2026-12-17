@@ -51,6 +51,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 
@@ -206,7 +207,7 @@ try {
   // her yes, given a month before it. Anything a broken earlier run left
   // behind goes first.
   await q(`delete from health_monitoring_consent where player_id in ($1, $2)`, [PILLAY, SIPHO]);
-  await q(`delete from access_log where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
+  await clearAccessLog(pool, `where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
   await q(`delete from app_user where id in ($1, $2)`, [U_SIPHO, U_MUM]);
   await q(`delete from player where id = $1`, [SIPHO]);
   await q(`insert into player (id, school_id, team_code, full_name, surname, squad_no, playing_role, born)
@@ -421,7 +422,7 @@ try {
   // home's join form, which carries the same note: the same three checks,
   // moved from the old step's `signup-health-consent` to `join-health-note`.
   group("Asking to join as a parent says it is separate and off");
-  await q(`delete from access_log where person_id = $1`, [U_NEW]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = $1`, [U_NEW]).catch(() => {});
   await q(`delete from app_user where id = $1`, [U_NEW]);
   await q(`insert into app_user (id, school_id, email, name, role) values ($1, null, 'a.newparent@example.invalid', 'A Newparent', 'none')`, [U_NEW]);
   const signup = await open();
@@ -542,11 +543,11 @@ try {
 } finally {
   await q(`delete from health_monitoring_consent where player_id in ($1, $2)`, [PILLAY, SIPHO]).catch(() => {});
   // His sign-in wrote access_log rows under his id; they go with the fixture.
-  await q(`delete from access_log where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
-  await q(`delete from access_log where person_id = $1`, [U_NEW]).catch(() => {});
+  await clearAccessLog(pool, `where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = $1`, [U_NEW]).catch(() => {});
   await q(`delete from app_user where id in ($1, $2, $3)`, [U_SIPHO, U_MUM, U_NEW]).catch(() => {});
   await q(`delete from player where id = $1`, [SIPHO]).catch(() => {});
-  await q(`delete from access_log where person_id = $1`, [U_THABO]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = $1`, [U_THABO]).catch(() => {});
   await q(`delete from app_user where id = $1`, [U_THABO]).catch(() => {});
   await q(`delete from role_assignment where id = $1`, [A7.mum]).catch(() => {});
   await q(`delete from player where id = $1`, [THABO]).catch(() => {});

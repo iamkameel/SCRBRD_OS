@@ -20,6 +20,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { cardInnings } from "../services/api/write/match-cards.mjs";
@@ -88,13 +89,13 @@ try {
 
   group("1. The key's cards read is on each school's record, as its result read is");
   {
-    await q(`delete from access_log where person_id = $1`, [ownerId]);
+    await clearAccessLog(pool, `where person_id = $1`, [ownerId]);
     const r = await api(`/api/matches/${two.id}/result`, { token: owner });
     ok("the key reads the two-school fixture's result", r.status === 200 && r.body?.matchId === two.id, r.status);
     const want = await rows("match_result");
     ok(`...which leaves a row under both schools (${want.length})`, want.includes(HIL) && want.includes(WES), want);
     for (const lines of [false, true]) {
-      await q(`delete from access_log where person_id = $1 and resource = 'match_cards'`, [ownerId]);
+      await clearAccessLog(pool, `where person_id = $1 and resource = 'match_cards'`, [ownerId]);
       const c = await api(`/api/match-cards?ids=${two.id}${lines ? "&lines=1" : ""}`, { token: owner });
       ok(`the key reads its card${lines ? " with its lines" : ""}`, c.status === 200 && c.body?.cards?.[0]?.result?.matchId === two.id, c.status);
       const got = await rows("match_cards");
@@ -102,7 +103,7 @@ try {
          got.includes(HIL) && got.includes(WES) && JSON.stringify([...new Set(got)]) === JSON.stringify([...new Set(want)]), { got, want });
     }
     // Two matches in one read: a row for each, each under its own match.
-    await q(`delete from access_log where person_id = $1 and resource = 'match_cards'`, [ownerId]);
+    await clearAccessLog(pool, `where person_id = $1 and resource = 'match_cards'`, [ownerId]);
     const both = await api(`/api/match-cards?ids=${two.id},${SCORED}&lines=1`, { token: owner });
     ok("the key reads two cards in one read", both.status === 200 && both.body?.cards?.length === 2);
     const all = await rows("match_cards");

@@ -20,6 +20,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8926);
@@ -131,7 +132,7 @@ try {
     ok("the rating is back where it stood, on the same anchor",
        after?.batting?.coachAssessed === before?.batting?.coachAssessed && after?.batting?.anchoredOn === before?.batting?.anchoredOn);
     ok("`skills` no longer returns it", !(await read("skills", coach)).some((s) => s.id === id));
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     const hist = await read("skills_history", coach, `?playerId=${P_OWN}`);
     const struck = hist.find((s) => s.id === id);
     ok("`skills_history` returns it struck, with who and why",
@@ -165,7 +166,7 @@ try {
     ok("an as-of that does not parse is a reason, not a 500", bad.status === 400 && bad.body?.error === "evidence_malformed");
     const big = await point(coach, "late on the pull", { read: "matchups", asOf: new Date().toISOString(), params: { pad: "x".repeat(5000) } });
     ok("a pointer over 4 KB is refused", big.status === 413 && big.body?.error === "evidence_too_large");
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     ok("the coach reads it", (await read("coaching_points", coach, `?playerId=${P_SELF}`)).some((p) => p.id === pointId));
     const [log] = await q(`select record_count, fields from access_log where resource = 'coaching_points'`);
     ok("...and the read is logged, the body named", log?.record_count === 1 && log?.fields?.includes("body"));
@@ -210,7 +211,7 @@ try {
     const r = await set(coach, base);
     ok("the coach sets one", r.status === 200 && typeof r.body?.id === "string");
     targetId = r.body?.id;
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     const mine = (await read("targets", pupil, `?playerId=${P_SELF}`)).find((t) => t.id === targetId);
     ok("the boy reads his target, standing at 9", mine?.target_score === 12 && mine?.standing_score === 9 && mine?.drill_name === "Throw-downs");
     ok("...and not the reasoning behind it", mine && mine.note_id === null);
@@ -304,7 +305,7 @@ try {
 
   group("A judgement does not leave as a file (AH-D4)");
   {
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     for (const r of ["skills", "skills_history", "ratings", "notes", "coaching_points", "targets", "development_since"]) {
       const e = await api(`/api/export/${r}${r === "development_since" ? `?playerId=${P_SELF}` : ""}`, { token: coach });
       ok(`the export of ${r} is refused`, e.status === 403 && e.body?.error === "not_exported");

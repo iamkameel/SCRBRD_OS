@@ -4491,6 +4491,50 @@ To paste:
 Not pasted yet. Hash: `sha256 a4516f7a…`.
 <!-- ── end db/199 ── -->
 
+<!-- ── db/200: the two audit logs are write-once ── -->
+#### The two audit logs are write-once (db/200)
+
+`db/200_audit_logs_write_once.sql` (branch claude/wip-audit-append-only-1217).
+`access_log` (who read which child's record) and `scoring_audit` (who held the
+pen) could be edited or erased by anyone holding the schema owner's
+connection. Now neither can, as `ball_event` and `recognition_audit` cannot.
+
+- **Refused, the owner included.** `audit_log_write_once()` raises on every
+  UPDATE, DELETE and TRUNCATE of either table (`check_violation`, "access_log
+  is write-once: a row is never deleted (db/200)"), through six triggers:
+  `access_log_no_update`, `_no_delete`, `_no_truncate`, and the same three on
+  `scoring_audit`. A match holding a `scoring_audit` row can no longer be
+  deleted (its cascade meets the trigger), as one with a ball already could not.
+- **One way out: the retention purge.** `access_log_purge_expired(p_by uuid)`
+  (owner only, SECURITY DEFINER) deletes the `access_log` rows over five years
+  old, as INCIDENTS_AND_BREACHES D19 decided (Kameel, 21 Oct 2026), and writes
+  one row to the log (`resource = 'access_log.purged'`, `record_count` = how
+  many, `person_id` = `p_by`); everything before its own `occurred_at` minus
+  five years is gone. The trigger lets a DELETE through only when the
+  transaction-local setting `scrbrd.audit_purge` names the purge (only it sets
+  it, and clears it straight after), the purge is on the call stack, and the
+  row is over five years old. Nothing ever deletes a `scoring_audit` row.
+- **Not yet built:** D19's "nothing is purged while an open data event names
+  that period" waits for the register (D13). Until then, run no purge while an
+  incident is open. No row is five years old yet, so there is nothing to run.
+
+The owner can still `DISABLE TRIGGER`: this makes an edit a deliberate act of
+DDL, not a quiet one. The walks that empty the log between steps do exactly
+that, in one transaction (`tools/clear-access-log.mjs`). No column, policy,
+grant or existing function body changes. Its proof is db/99 §179.
+
+To paste:
+
+- **After db/199** (the guard asks for db/02, db/08 and db/139).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 200.
+
+Not pasted yet. Hash: `sha256 0c0a9de5…`.
+<!-- ── end db/200 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

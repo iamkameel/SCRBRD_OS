@@ -38,6 +38,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { publicName } from "../packages/policy/src/public.mjs";
 
@@ -129,7 +130,7 @@ const cleanup = async () => {
   const boys = Object.values(P), people = Object.values(U);
   await q(`delete from health_monitoring_consent where player_id = any($1)`, [boys]);
   await q(`delete from public_name_consent where player_id = any($1)`, [boys]);
-  await q(`delete from access_log where person_id = any($1)`, [people]).catch(() => {});
+  await clearAccessLog(owner, `where person_id = any($1)`, [people]).catch(() => {});
   await q(`delete from assignment_subject where player_id = any($1)`, [boys]);
   await q(`delete from role_assignment where person_id = any($1)`, [people]);
   await q(`delete from team_membership where player_id = any($1)`, [boys]);

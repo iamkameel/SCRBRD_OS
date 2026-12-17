@@ -33,6 +33,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
@@ -341,7 +342,7 @@ try {
   // ── 3. The principal and the registrar ───────────────────────────
   for (const [who, email] of [["principal", "principal@example.invalid"], ["registrar", "registrar@example.invalid"]]) {
     group(`The ${who} reads what was filed, and is offered nothing to write`);
-    await dbq(`delete from access_log where resource = 'disciplinary_records'`);
+    await clearAccessLog(pool, `where resource = 'disciplinary_records'`);
     const s = await open();
     ok(`the ${who} signs in`, await signIn(s.page, email));
     ok(`...opens the pupil's profile`, await openProfile(s.page, P_SELF));
