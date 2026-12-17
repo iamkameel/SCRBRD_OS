@@ -114,6 +114,7 @@ async function open({ demo, width = 390, height = 844 }) {
   const shot = async (name) => {
     if (!SHOTS) return;
     await mkdir(SHOTS, { recursive: true });
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: join(SHOTS, `${name}-${width}.png`), fullPage: true }).catch((e) => console.log("  (shot failed)", name, e.message));
   };
   const nav = async (word) => {
@@ -185,6 +186,8 @@ try {
     ok(`${at}: 13. the heading is the menu's word, Today, not Scoring`,
        /^\s*Today\s*$/.test(await page.locator('[data-testid="scorer-home"] h1').first().innerText().catch(() => "")),
        await page.locator('[data-testid="scorer-home"] h1').first().innerText().catch(() => ""));
+    ok(`${at}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+       await page.evaluate(() => `${document.documentElement.scrollWidth} > ${window.innerWidth}`));
     // 4
     const fx = await inner("resume-walk-fx-today");
     ok(`${at}: 4. a fixture this phone scored reads Live, from its log`, (await inner("resume-walk-fx-today-state")).trim().toLowerCase() === "live", await inner("resume-walk-fx-today-state"));
