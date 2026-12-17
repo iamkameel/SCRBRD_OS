@@ -148,6 +148,14 @@ group("Disable, enable and the preview (account lifecycle slice 2, db/90)");
        && JSON.stringify(Object.keys(r.body ?? {}).sort()) === JSON.stringify(["detail", "error"]));
   }
 
+  // db/198 (Kameel, 17 Dec 2026): the office person who made a parent's link
+  // is refused confirming her sign-in; the route passes the reason on.
+  f = fake((q) => q.includes("pending_claim_confirm") ? [{ ok: false, reason: "guardian_link_yours" }] : []);
+  r = await call(f.pool, "confirmClaim", {});
+  ok("confirmClaim: guardian_link_yours is a 403 with its sentence",
+     r.status === 403 && r.body?.error === "guardian_link_yours" && r.body?.detail === SIGN_IN_REFUSALS.guardian_link_yours?.[1]
+     && /colleague/.test(SIGN_IN_REFUSALS.guardian_link_yours?.[1] ?? ""));
+
   // db/122 §1d (Kameel, 29 Oct 2026): a pupil's claim is answered by the
   // office alone; confirm and decline pass the database's office_only on,
   // with its sentence.
