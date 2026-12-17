@@ -9,8 +9,10 @@
  *
  * The state is this process's memory: created once at start, kept across
  * requests, emptied by a restart. The address is read through
- * PUBLIC_TRUST_PROXY_HOPS, as every other limit's is; behind a proxy with it
- * unset, every caller shares one address bucket.
+ * PUBLIC_TRUST_PROXY_HOPS (limitAddress()): with it unset in production, or
+ * an address in a private or proxy range, the per-address limit is skipped
+ * and the per-account one stands alone, so a proxy's one address never
+ * locks out a school or the platform.
  *
  * The rates:
  *   commentary   one line per delivery. A ball is bowled every half minute or
@@ -23,7 +25,7 @@
  *                with a burst of ten for an office catching up on a pile of
  *                imports, or retrying after a refusal; twenty an address.
  */
-import { RateLimit, clientAddress, rateLimited } from "../public/public-api.mjs";
+import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 
 /** @typedef {{ perMinute: number, burst: number }} Rate */
 /** @typedef {"commentary" | "statsMagic" | "reader"} AiRoute */
@@ -36,9 +38,9 @@ export const AI_RATES = Object.freeze({
 });
 
 /**
- * @param {{ trustProxyHops?: number, now?: () => number }} [deps]
+ * @param {{ trustProxyHops?: number, now?: () => number, production?: boolean }} [deps]
  */
-export function aiLimits({ trustProxyHops = 0, now = Date.now } = {}) {
+export function aiLimits({ trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" } = {}) {
   /** @type {Record<string, { user: RateLimit, address: RateLimit }>} */
   const buckets = {};
   for (const [route, r] of Object.entries(AI_RATES)) {
@@ -47,7 +49,8 @@ export function aiLimits({ trustProxyHops = 0, now = Date.now } = {}) {
   return {
     /** Before the session is read. @param {AiRoute} route @param {any} req */
     byAddress(route, req) {
-      if (buckets[route].address.take(clientAddress(req, trustProxyHops))) throw rateLimited();
+      const address = limitAddress(req, trustProxyHops, production);
+      if (address !== null && buckets[route].address.take(address)) throw rateLimited();
     },
     /** Once it is. @param {AiRoute} route @param {string} userId */
     byUser(route, userId) {

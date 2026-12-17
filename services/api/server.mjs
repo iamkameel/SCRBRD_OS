@@ -605,8 +605,13 @@ const signIn = signInRoutes({ pool, secret: SECRET, verifier: firebase.verifier,
 // The code redeem's limit, per address and per email (signin-api.mjs), and
 // the AI routes', per address and per account (ai/ai-limits.mjs). Each is
 // this process's memory, kept across requests.
-const redeemLimited = redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
-const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
+const redeemLimited = redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+// Behind a proxy with no hops set, every request carries the proxy's address:
+// the per-address limits above are skipped rather than lock out everybody.
+if (!DEV && !Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0)) {
+  console.warn("limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — per-address limits on the code redeem and the AI routes are off; per-email and per-account limits stand");
+}
 /**
  * The signed-in caller of an AI route: the session checked as every route
  * checks it (runAsPrincipal: signature, expiry, a session not ended), then

@@ -98,6 +98,7 @@
  * nothing is counted per page (§9 Q8, decided no).
  */
 import pg from "pg";
+import { isIP } from "node:net";
 import { ANON, withPrincipal } from "../auth/auth.mjs";
 import { ROBOTS } from "@scrbrd/policy/public";
 import { projectLog } from "./redact.mjs";
@@ -452,6 +453,39 @@ export function clientAddress(req, hops) {
   const chain = String(Array.isArray(raw) ? raw.join(",") : raw ?? "")
     .split(",").map((s) => s.trim()).filter(Boolean);
   return chain.length >= hops ? chain[chain.length - hops] : socket;
+}
+
+/**
+ * Is this an address no limit should be keyed on: loopback, private (RFC
+ * 1918, fc00::/7), link-local, carrier-grade NAT (100.64/10), or unreadable?
+ * Behind a proxy with PUBLIC_TRUST_PROXY_HOPS unset, every request carries
+ * the proxy's own address, which is one of these.
+ * @param {string} address
+ */
+export function isPrivateAddress(address) {
+  const a = String(address ?? "").trim().toLowerCase().replace(/^::ffff:/, "");
+  const kind = isIP(a);
+  if (kind === 4) {
+    const [x, y] = a.split(".").map(Number);
+    return x === 10 || x === 127 || x === 0 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168)
+        || (x === 169 && y === 254) || (x === 100 && y >= 64 && y <= 127);
+  }
+  if (kind === 6) return a === "::1" || a === "::" || /^f[cd]/.test(a) || /^fe[89ab]/.test(a);
+  return true;
+}
+
+/**
+ * The client's address for a sign-in or AI limit, or null when it cannot be
+ * trusted: no proxy hops configured in production (every caller would be the
+ * proxy, and one bucket would lock out a whole school or the platform), or an
+ * address in a private or proxy range. Null means: skip the per-address
+ * limit, and keep the per-account or per-email one.
+ * @param {any} req @param {number} hops @param {boolean} production
+ */
+export function limitAddress(req, hops, production) {
+  if (production && !hops) return null;
+  const a = clientAddress(req, hops);
+  return isPrivateAddress(a) ? null : a;
 }
 
 // ── The shells ──────────────────────────────────────────────────

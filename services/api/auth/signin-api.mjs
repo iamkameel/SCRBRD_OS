@@ -45,7 +45,7 @@ import { readFileSync } from "node:fs";
 import { AuthError } from "./auth.mjs";
 import { runAsPrincipal, mintToken } from "./auth-db.mjs";
 import { firebaseVerifier, keysFromJwks, FIREBASE_PROJECT, FRESH_SEC } from "./firebase-verify.mjs";
-import { RateLimit, clientAddress, rateLimited } from "../public/public-api.mjs";
+import { RateLimit, clientAddress, limitAddress, rateLimited } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { Pool, Handler, ApiRequest, ApiResponse, ExactHandler } from "../api-types.mjs" */
 /** @import { FirebaseVerifier } from "./firebase-verify.mjs" */
@@ -94,15 +94,18 @@ export const REDEEM_EMAIL_RATE = Object.freeze({ perMinute: 10, burst: 5 });
 /**
  * The redeem route's limit: throws the shared 429 (rateLimited()) when either
  * bucket is empty. State is this process's memory, created once at start and
- * kept across requests; a restart empties it.
- * @param {{ trustProxyHops?: number, now?: () => number }} [deps]
+ * kept across requests; a restart empties it. An address that cannot be
+ * trusted (limitAddress(): no proxy hops in production, or a private or proxy
+ * range) skips the address bucket; the email bucket always stands.
+ * @param {{ trustProxyHops?: number, now?: () => number, production?: boolean }} [deps]
  * @returns {(req: any, email: unknown) => void}
  */
-export function redeemLimit({ trustProxyHops = 0, now = Date.now } = {}) {
+export function redeemLimit({ trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" } = {}) {
   const byAddress = new RateLimit(now, REDEEM_RATE);
   const byEmail = new RateLimit(now, REDEEM_EMAIL_RATE);
   return (req, email) => {
-    if (byAddress.take(clientAddress(req, trustProxyHops))) throw rateLimited();
+    const address = limitAddress(req, trustProxyHops, production);
+    if (address !== null && byAddress.take(address)) throw rateLimited();
     if (typeof email === "string" && email.trim()) {
       if (byEmail.take(email.trim().toLowerCase().slice(0, 320))) throw rateLimited();
     }
