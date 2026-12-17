@@ -664,6 +664,26 @@ export default function SCRBRD_OS() {
     if (kind === "players") setProfileTarget(id);
     setPage(THING_PAGE[kind]);
   };
+  /**
+   * The header's search opening what a result names (Kameel, 17 Dec 2026): a boy, a side or a ground by its address
+   * (openThing); a fixture by the Match Centre's (/app/matches/<id>, written out for the ceiling, as navTo's is: the
+   * Match Centre opens it if this person's fixtures read holds it); a member of staff on Profiles; a competition on
+   * Competitions, which takes the search's note (lib/competitionNav.js). Each screen asks its own read, as ever.
+   * @param {"players" | "teams" | "grounds" | "matches" | "competitions" | "staff"} kind @param {string} id
+   */
+  const openFound = (kind, id) => {
+    if (kind === "players" || kind === "teams" || kind === "grounds") { openThing(kind, id); return; }
+    if (thing) { setThing(null); if (thingOf(window.location.pathname)) toApp(); }
+    if (kind === "matches") {
+      const to = "/app/matches/" + encodeURIComponent(id);
+      if (window.location.pathname !== to) {
+        window.history.pushState(null, "", to + window.location.search);
+        window.dispatchEvent(new Event("scrbrd:navigate"));
+      }
+      setPage("matches");
+    } else if (kind === "staff") { setProfileTarget(id); setPage("profiles"); }
+    else if (kind === "competitions") setPage("competitions", "competitions");
+  };
   /** The thing in view changed on its own screen (another boy, another ground): the address follows, in place. */
   const followThing = (/** @type {"players" | "grounds"} */ kind, /** @type {string} */ id) => {
     const path = thingPath(kind, id);
@@ -910,7 +930,7 @@ export default function SCRBRD_OS() {
             </div>
           )}
           <AppHeader role={role} persona={personaHeader ? persona : null} wide={!isMobile} demo={!signedIn()} home={home}
-            onNav={navTo} onRoleChange={handleRoleChange} userName={userName} active={page} onSignOut={handleSignOut}/>
+            onNav={navTo} onRoleChange={handleRoleChange} userName={userName} active={page} onSignOut={handleSignOut} onOpen={openFound}/>
           <main id="os-content" tabIndex={-1} className="os-main" data-testid="os-main" data-page={shown} data-persona={persona ?? undefined} style={{flex:1,overflowY:"auto",outline:"none"}}>
             {/* One boundary round the routed view, keyed on the page: a view
                 that throws is replaced by a card in its own place, and the

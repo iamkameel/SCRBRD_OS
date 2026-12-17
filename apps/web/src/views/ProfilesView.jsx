@@ -74,8 +74,10 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const [teamF,   setTeamF]   = useState("all");
 
   // Resolve target on first render, then consume it so a later manual
-  // visit to Profiles doesn't re-select a stale deep-link target.
-  useEffect(()=>{ if(profileTarget&&onClearTarget) onClearTarget(); },[]);
+  // visit to Profiles doesn't re-select a stale deep-link target. A target
+  // that arrives while Profiles is open (the header's search opening a member
+  // of staff from here) is taken the same way.
+  useEffect(()=>{ if(!profileTarget) return; setSelId(profileTarget); onClearTarget?.(); },[profileTarget]); // eslint-disable-line react-hooks/exhaustive-deps
   const selPlayer = filterRecord(role,"players",PLAYERS.find(p=>p.id===selId));
   const selCoach  = filterRecord(role,"profiles",COACHES.find(c=>c.id===selId));
   const selStaff  = filterRecord(role,"profiles",STAFF.find(s=>s.id===selId));

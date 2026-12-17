@@ -13,6 +13,7 @@ import { CompetitionBracket } from "./bracket.jsx";
 import { heldRoles } from "../lib/features.js";
 import { ALL_SEASONS, rankingMethod, showsRankings } from "../lib/seasonAwards.js";
 import { sidesLine } from "../lib/matchCentre.js";
+import { onCompetitionAsked, takeCompetition } from "../lib/competitionNav.js";
 
 // The league wizard (SCRBRD-127) and the fixture planner (SCRBRD-123) are opened
 // from here and are the largest screens in this view, so they load when first
@@ -69,10 +70,12 @@ function CompetitionsView({ role, homeBar = null }) {
   // figure, so it is staff's only, with its method said; a pupil or a parent
   // is not shown it (lib/seasonAwards.js showsRankings).
   const ranks = showsRankings(heldRoles(role));
-  const [active, setActive] = useState("comp1");
+  // The competition something sent this person to (the header's search: lib/competitionNav.js), else the first.
+  const [active, setActive] = useState(() => takeCompetition() ?? "comp1");
   // What the screen is showing in place of the list: the league wizard (new, or
   // reopened for a league part-made), or a league's fixture planner.
   const [mode, setMode] = useState(/** @type {any} */ (null));
+  useEffect(() => onCompetitionAsked(() => { const id = takeCompetition(); if (id) { setActive(id); setMode(null); } }), []);
   const comp = COMPETITIONS.find(c=>c.id===active) ?? COMPETITIONS[0];
   const closeWizard = (/** @type {{ planner?: any, competition?: any } | undefined} */ r) => {
     setNonce((n) => n + 1);

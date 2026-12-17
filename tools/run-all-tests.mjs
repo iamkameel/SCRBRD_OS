@@ -37,6 +37,8 @@ const SUITES = [
   ["analytics","apps/web/test/analytics.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
   ["human-dates","apps/web/test/human-dates.test.mjs"],
+  // Search that finds the right thing (Kameel, 17 Dec 2026): lib/search.js, folding, word order, the tiers, the caps.
+  ["search","apps/web/test/search.test.mjs"],
   // Figures in the reader's voice (redesign slice 18): lib/figureWords.js.
   ["figure-words","apps/web/test/figureWords.test.mjs"],
   // Squad: answers first (redesign slice 20): the groups, the lead's counts, the chase held to the queue's S7.
