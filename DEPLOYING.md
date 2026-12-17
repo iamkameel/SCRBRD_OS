@@ -4454,6 +4454,43 @@ To paste:
 Not pasted yet. Hash: `sha256 c5a06519…`.
 <!-- ── end db/198 ── -->
 
+<!-- ── db/199: a late-starting match stays today's for six hours ── -->
+#### A late-starting match stays today's for six hours (db/199)
+
+`db/199_late_start.sql` (branch claude/wip-late-start-1217). Kameel's decision
+of 17 Dec 2026: a scheduled match stays "today's" for 6 hours after its start
+time. With the check book switched on, a fixture not started by midnight in
+South Africa became yesterday's: the pen's pad could toss but not score, the
+away pen could not be taken, and the public page kept saying "No live score".
+
+- **The check book and both elevens.** `check_book_may()` and
+  `scoring_sides()` (as db/183 left them, md5-guarded) also take a scheduled
+  fixture as today's while `starts_at <= now()` and `starts_at > now() -
+  interval '6 hours'`. `scoring_away_pen_may()` asks `check_book_may()`, so
+  the away pen takes the six hours from it; its body is unchanged.
+- **The public live list.** `public_live_fixtures()` (as db/159 left it,
+  md5-guarded) lists a fixture whose start is today (`sa_today()`, as
+  before), or that is live, for 36 hours from its start (the check book's F8
+  rule), or that is scheduled and started less than six hours ago. A live
+  match that began before midnight stays on the list.
+
+Every other condition stands; settings, rights and SECURITY DEFINER are
+checked unchanged. No policy, table, grant or capability. Its proof is db/99
+§178 (on a moved day, so it runs at any hour), and the scorer-missing walk's
+fixture 3 between midnight and 02:00.
+
+To paste:
+
+- **After db/198** (the guard refuses without db/159, db/183 and db/195).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 199.
+
+Not pasted yet. Hash: `sha256 a4516f7a…`.
+<!-- ── end db/199 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
