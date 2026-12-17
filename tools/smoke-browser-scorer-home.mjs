@@ -278,7 +278,10 @@ try {
      (await tid(`now-live-${OTHER}-state`).innerText().catch(() => "")).trim() === `${holderName} is scoring on another phone`,
      await tid(`now-live-${OTHER}-state`).innerText().catch(() => ""));
   ok("...and offers the pad, whose take-over is the route, not a claim from here",
-     /Open the pad/.test(await tid(`now-live-${OTHER}-open`).innerText().catch(() => "")) && (await tid(`now-live-${OTHER}-claim`).count()) === 0);
+     /Open the pad/.test(await tid(`now-live-${OTHER}-open`).innerText().catch(() => ""))
+     // Its one button is the pad: nothing on the card claims or takes over.
+     && (await tid(`now-live-${OTHER}`).locator("button").count()) === 1,
+     await tid(`now-live-${OTHER}`).innerText().catch(() => ""));
   // Slice 1 (b): each fixture says its status sentence, the Match Centre's (lib/matchCentre.js statusSentence).
   ok("...and its status sentence, said once, on Now",
      (await tid(`now-live-${OTHER}-sentence`).innerText().catch(() => "")).trim() !== "" && (await tid(`fixture-${OTHER}-sentence`).count()) === 0);
