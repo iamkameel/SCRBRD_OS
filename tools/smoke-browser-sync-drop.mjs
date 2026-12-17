@@ -99,6 +99,19 @@ await new Promise((r) => web.listen(WEB_PORT, () => r(null)));
 const pool = new pg.Pool({ connectionString: DB });
 const dbq = async (/** @type {string} */ text, /** @type {any[]} */ params = []) => (await pool.query(text, params)).rows;
 
+// The resume credential lives until midnight in Johannesburg of the day it is
+// issued (db/50, pad_resume_day_end()), and section E needs the one issued in
+// section A. A walk that claims at 23:59 SAST reaches E after the credential
+// has ended, as designed, and the pad rightly asks for a sign-in (main,
+// 16 Dec 2026, 00:00:35 SAST). So the walk does not start within five minutes
+// of that midnight: it waits for the new day, read from the database's own
+// clock, and then holds the credential to everything below.
+const [{ left }] = await dbq(`SELECT extract(epoch FROM pad_resume_day_end() - now())::float8 AS left`);
+if (left < 300) {
+  console.log(`  (${Math.ceil(left)} s to midnight in Johannesburg, when a resume credential ends: the walk starts in the new day)`);
+  await new Promise((r) => setTimeout(r, (left + 5) * 1000));
+}
+
 const browser = await chromium.launch({ ...launchOptions() });
 const ctx = await browser.newContext();
 await offline(ctx);
