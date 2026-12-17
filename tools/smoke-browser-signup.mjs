@@ -491,11 +491,14 @@ try {
     const claimId = await parentClaim.getAttribute("data-claim");
     const confirmed = await call(`/api/auth/claims/${claimId}/confirm`, { method: "POST", token: colleague });
     ok("a colleague confirms it", confirmed.status === 200 && confirmed.body?.confirmed === true, confirmed);
-    await o.page.reload();
+    // People read again: away to Me and back.
+    await settingsTab(o.page, "me");
     await settingsTab(o.page, "users");
-    await o.page.waitForSelector('[data-testid="claims"]', { timeout: 6000 }).catch(() => {});
+    await o.page.waitForSelector('[data-testid="claim"]', { timeout: 10000 }).catch(() => {});
     await afterReads(o.page, 800);
-    ok("...and it leaves the list", (await o.page.locator('[data-testid="claim"]', { hasText: "parent@example.invalid" }).count()) === 0);
+    ok("...and it leaves the list, read again",
+       (await o.page.locator('[data-testid="claim"]').count()) > 0
+       && (await o.page.locator('[data-testid="claim"]', { hasText: "parent@example.invalid" }).count()) === 0);
 
     await google(h, idToken(PARENT_UID, "parent@example.invalid"), 2800);
     ok("the parent's next Google sign-in is the parent's own app", await inShell(h.page), (await text(h.page)).slice(0, 120));
