@@ -19943,11 +19943,19 @@ CREATE OR REPLACE FUNCTION _v176_email(p_account uuid) RETURNS text AS $$
   SELECT email FROM app_user WHERE id = p_account
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- An account's pending request for a role (owner): its id.
+-- Filed as the account itself, as POST /api/requests files it: since db/198 a
+-- request somebody else filed for a person (asked_unverified, db/84) is not
+-- that person's own ask at the enrol gate.
 CREATE OR REPLACE FUNCTION _v176_ask(p_account uuid, p_role text, p_team text) RETURNS uuid AS $$
+DECLARE was text := current_setting('app.user_id', true); v uuid;
+BEGIN
+  PERFORM set_config('app.user_id', p_account::text, true);
   INSERT INTO role_request (person_id, role, school_id, team_code, note)
   VALUES (p_account, p_role, '11111111-1111-1111-1111-111111111111', p_team, 'v176')
-  RETURNING id
-$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+  RETURNING id INTO v;
+  PERFORM set_config('app.user_id', coalesce(was, ''), true);
+  RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- He left school on p_left: his guardian links dated by db/62's rule (owner).
 -- Since db/188 his membership closes on that day too, as a leaving closes it:
 -- the after-step reads db/62's rule, which asks whether he is at school.
