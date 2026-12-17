@@ -21,7 +21,7 @@
 /** A competition's format in overs: "T20" → 20, "50-over" → 50; null where it does not say. @param {string | null | undefined} f */
 export function oversOfFormat(f) {
   const s = String(f ?? "").trim();
-  const t = /^T(\d{1,2})$/i.exec(s);
+  const t = /^t(\d{1,2})$/i.exec(s);
   if (t) return Number(t[1]);
   const o = /^(\d{1,2})[\s-]*overs?$/i.exec(s);
   return o ? Number(o[1]) : null;

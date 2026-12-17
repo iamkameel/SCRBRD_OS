@@ -171,7 +171,8 @@ group("B. engine.jsx: nothing that builds an event is handed a name");
      && engine.includes("bowlingTeam: innings[1]?.bowlingTeam || innings[0]?.battingTeam || match?.team1,"));
   ok("the home side is still found by its key (the toss followed, the fixture's end)",
      engine.includes("const homeKey=fixture.teamKey1??fixture.team1;") && engine.includes("homeKey:match?.teamKey1??match?.team1}"));
-  const app = read("apps/web/src/App.jsx");
+  // The fixture's config for the pad is built in lib/padOpen.js (17 Dec 2026), which App.jsx's openScorer calls.
+  const app = read("apps/web/src/App.jsx") + read("apps/web/src/lib/padOpen.js");
   ok("App.jsx still hands the pad the keys as team1 / team2", app.includes("matchId: m.id, team1: m.homeTeam, team2: m.awayTeam,"));
   ok("a reload's restore keeps the labels: from the matches read, and from the session saved on the device",
      app.includes("homeLabel: r.home_label ?? null, awayLabel: r.away_label ?? null,")
