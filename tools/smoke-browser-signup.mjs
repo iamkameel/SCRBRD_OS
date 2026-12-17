@@ -478,10 +478,23 @@ try {
     const flc = await floors(o.page, '[data-testid="claims"]');
     ok("the Claims list: nothing under 12px, nothing under 44px", flc.small.length === 0 && flc.tiny.length === 0, [...flc.small, ...flc.tiny].join(" | "));
 
+    // db/198 (Kameel, 17 Dec 2026): the registrar verified this parent's link
+    // to her boy, so one tap tells her a colleague confirms it, and the claim
+    // stays on the list. The colleague (the owner's key, the seed's only other
+    // person who may) confirms it.
     await parentClaim.locator('[data-testid="claim-confirm"]').click();
-    await o.page.waitForSelector('[data-testid="claims-done"]', { timeout: 6000 }).catch(() => {});
+    await o.page.waitForSelector('[data-testid="claims-error"]', { timeout: 6000 }).catch(() => {});
+    ok("the office person who verified her link is told a colleague confirms it, in words",
+       /colleague at the office/.test(await tid(o.page, "claims-error").innerText().catch(() => "")));
+    ok("...and the claim stays on the list", (await o.page.locator('[data-testid="claim"]', { hasText: "parent@example.invalid" }).count()) === 1);
+    const colleague = await call("/api/auth/dev-login", { method: "POST", body: { email: "owner@example.invalid", deviceId: "device-signup-colleague" } }).then((x) => x.body?.token);
+    const claimId = await parentClaim.getAttribute("data-claim");
+    const confirmed = await call(`/api/auth/claims/${claimId}/confirm`, { method: "POST", token: colleague });
+    ok("a colleague confirms it", confirmed.status === 200 && confirmed.body?.confirmed === true, confirmed);
+    await o.page.reload();
+    await settingsTab(o.page, "users");
+    await o.page.waitForSelector('[data-testid="claims"]', { timeout: 6000 }).catch(() => {});
     await afterReads(o.page, 800);
-    ok("one tap confirms it, said in words", /Confirmed/.test(await tid(o.page, "claims-done").innerText().catch(() => "")));
     ok("...and it leaves the list", (await o.page.locator('[data-testid="claim"]', { hasText: "parent@example.invalid" }).count()) === 0);
 
     await google(h, idToken(PARENT_UID, "parent@example.invalid"), 2800);

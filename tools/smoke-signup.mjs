@@ -231,9 +231,16 @@ try {
   ok("the account with no office of its own sees no claims", (await api("/api/read/sign_in_claims", { token: newcomer })).body?.rows?.length === 0);
   r = await api(`/api/auth/claims/${claim?.[0]?.id}/confirm`, { method: "POST", token: newcomer });
   ok("a coach cannot confirm it, and is told in words", r.status === 403 && r.body?.error === "not_permitted" && /\s/.test(r.body?.detail ?? ""), r);
+  // db/198 (Kameel, 17 Dec 2026): the registrar verified this parent's link to
+  // her boy, so she does not also confirm whose Google account opens it; a
+  // colleague does (here the owner's key, the seed's only other person who may).
   r = await api(`/api/auth/claims/${claim?.[0]?.id}/confirm`, { method: "POST", token: office });
-  ok("the office confirms it with one tap", r.status === 200 && r.body?.confirmed === true, r);
-  r = await api(`/api/auth/claims/${claim?.[0]?.id}/confirm`, { method: "POST", token: office });
+  ok("the office person who verified her link is refused, in words",
+     r.status === 403 && r.body?.error === "guardian_link_yours" && /colleague/.test(r.body?.detail ?? ""), r);
+  const colleague = await login("owner@example.invalid");
+  r = await api(`/api/auth/claims/${claim?.[0]?.id}/confirm`, { method: "POST", token: colleague });
+  ok("a colleague confirms it with one tap", r.status === 200 && r.body?.confirmed === true, r);
+  r = await api(`/api/auth/claims/${claim?.[0]?.id}/confirm`, { method: "POST", token: colleague });
   ok("...once", r.status === 409 && r.body?.error === "already_resolved", r);
   const parentIn = await exchange(idToken(PARENT_UID, "parent@example.invalid"));
   ok("the parent's next Google sign-in is the parent's account", parentIn.status === 200 && parentIn.body?.outcome === "signed_in", parentIn);

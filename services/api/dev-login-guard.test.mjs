@@ -20,7 +20,7 @@ const fake = (/** @type {string | null | Error} */ answer) => {
   const log = [];
   return {
     log,
-    query: async (/** @type {string} */ text, /** @type {unknown[]} */ params) => {
+    query: async (/** @type {string} */ text, /** @type {unknown[] | undefined} */ params) => {
       log.push({ text, params });
       if (answer instanceof Error) throw answer;
       return { rows: [{ id: answer }] };

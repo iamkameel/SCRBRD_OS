@@ -4404,11 +4404,27 @@ three smaller rules beside them.
   before writing anything. A trigger on `role_assignment`
   (`role_assignment_guardian_no_code`) withdraws a new guardian's unredeemed
   codes and ends the sessions she opened with a code (`auth_session`'s reason
-  CHECK takes `guardian_role`). The paste withdraws every guardian's code not
-  yet redeemed (`login_code_guardian_withdraw()`) and says how many in a
-  NOTICE. A guardian's session already open is not ended by the paste. The
+  CHECK takes `guardian_role`). The same trigger revokes a Google sign-in the
+  account added to itself since its first code (`self_added`, or `code`), and
+  one the person writing the guardian role confirmed for it herself
+  (`office_confirmed`); revoking ends her sessions (the epoch). `login_code_redeem()`
+  (db/05, md5-guarded) redeems no code for such an account, so a code issued
+  in the moment before the role landed is not spent. The paste withdraws every
+  guardian's code not yet redeemed (`login_code_guardian_withdraw()`), ends
+  every guardian's code-opened session (`guardian_code_sessions_sweep()`), and
+  says how many in a NOTICE; a second NOTICE counts the guardians holding a
+  Google sign-in they added themselves, which the paste leaves alone. The
   parent signs in with Google; her link comes through the family list, her
   own request, or the coach's team link.
+- **One person does not make a parent and confirm her sign-in.**
+  `pending_claim_confirm()` (db/122, md5-guarded) refuses `guardian_link_yours`
+  to the person who wrote or verified a guardian account's link, or filed or
+  decided her guardian request; a colleague at the office confirms it. Then
+  the boy's other verified guardians are told, or his principal when he has
+  none (`guardian_claim_notice()`).
+- **Dev login only on the seed's database.** Not SQL: the API refuses to start
+  with `ALLOW_DEV_LOGIN=1` unless the database holds `db/98`'s fixture owner
+  at its fixed id (`services/api/dev-login-guard.mjs`). Production has no seed.
 - **The platform appoints a school's head.** `enrol_person()`'s gate for an
   account with no school is skipped for the platform's key and the owner's
   when the role is `principal` or `schooladmin`. Every other role and caller
@@ -4420,18 +4436,21 @@ three smaller rules beside them.
   no longer looks back only 25 hours.
 
 Its proof is db/99 §177, with §173's two own-row cases made to reach the
-grant door.
+grant door, §60's parent claim confirmed by a colleague, and §151's grant-door
+refusal of a waiting claimant kept.
 
 To paste:
 
 - **After db/197** (the guard refuses without it).
 - **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
   SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again.
-- **Watch the NOTICE** that counts the guardians' codes withdrawn.
+- **Watch the two NOTICEs**: the guardians' codes withdrawn and code-opened
+  sessions ended, then the guardians holding a sign-in they added (expect 0 on
+  production: its five guardians are invented test accounts with no sign-in).
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 198.
 
-Not pasted yet. Hash: `sha256 af3dd749…`.
+Not pasted yet. Hash: `sha256 c5a06519…`.
 <!-- ── end db/198 ── -->
 
 ### 5 · Cloud Run, the first time

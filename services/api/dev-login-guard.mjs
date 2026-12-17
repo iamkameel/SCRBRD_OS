@@ -38,12 +38,13 @@ export const devLoginAsked = (env) => env.NODE_ENV !== "production" && env.ALLOW
  */
 export async function devLoginRefusal(pool, env) {
   if (!devLoginAsked(env)) return null;
-  let id = null;
+  /** @type {string | null} */
+  let id;
   try {
     const { rows } = await pool.query("select auth_account_for_email($1) as id", [SEED_OWNER_EMAIL]);
     id = rows[0]?.id ?? null;
   } catch {
-    id = null;
+    id = null;   // a lookup that fails is never read as the seed
   }
   if (id === SEED_OWNER_ID) return null;
   return "\nRefusing to start: ALLOW_DEV_LOGIN=1, and this database is not the pilot seed's.\n"
