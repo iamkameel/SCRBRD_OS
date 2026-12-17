@@ -27833,6 +27833,156 @@ BEGIN
   RETURN ids || jsonb_build_object('S', v_s);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/199 (section 178) helpers ──────────────────────────────────────
+-- ┌── db/200 (section 179) helpers: the cases, as the owner ───────────
+-- db/200 guards the two logs against their owner, and the main block runs as
+-- scrbrd_app (which RLS and the missing grants refuse long before a trigger),
+-- so the cases run in a definer of the owner's. §179 calls it; what each
+-- label holds is written there. Rows are invented and go at the ROLLBACK.
+CREATE OR REPLACE FUNCTION _v200_cases() RETURNS void AS $v200$
+DECLARE
+    v_by    uuid := (SELECT u.id FROM app_user u ORDER BY u.id LIMIT 1);
+    v_m     uuid;
+    v_s     uuid;
+    v_old   uuid;
+    v_young uuid;
+    v_pen   bigint;
+    v_n     int;
+    t       text;
+    st      text;
+BEGIN
+    -- (triggers)
+    SELECT count(*) INTO v_n FROM pg_trigger g
+     WHERE g.tgrelid IN ('access_log'::regclass, 'scoring_audit'::regclass) AND NOT g.tgisinternal
+       AND g.tgfoid = 'audit_log_write_once()'::regprocedure AND g.tgenabled = 'O' AND (g.tgtype & 2) = 2;
+    PERFORM _assert(v_n = 6, format('§179 (triggers): %s enabled BEFORE triggers run audit_log_write_once(), not 6', v_n));
+
+    INSERT INTO access_log (person_id, resource, occurred_at)
+    VALUES (v_by, 'v200-old', now() - interval '6 years') RETURNING id INTO v_old;
+    INSERT INTO access_log (person_id, resource, occurred_at)
+    VALUES (v_by, 'v200-young', now() - interval '4 years') RETURNING id INTO v_young;
+
+    -- (access)
+    BEGIN
+      UPDATE access_log SET fields = '{x}' WHERE id = v_young;
+      PERFORM _assert(false, '§179 (access): the owner updated an access_log row');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'access_log is write-once: a row is never updated (db/200)', format('§179 (access): the update was refused with %s', t));
+    END;
+    BEGIN
+      DELETE FROM access_log WHERE id = v_young;
+      PERFORM _assert(false, '§179 (access): the owner deleted an access_log row');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'access_log is write-once: a row is never deleted (db/200)', format('§179 (access): the delete was refused with %s', t));
+    END;
+    BEGIN
+      TRUNCATE access_log;
+      PERFORM _assert(false, '§179 (access): the owner truncated access_log');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'access_log is write-once: a row is never truncated (db/200)', format('§179 (access): the truncate was refused with %s', t));
+    END;
+    PERFORM _assert((SELECT a.fields = '{}' FROM access_log a WHERE a.id = v_young)
+                    AND (SELECT count(*) FROM access_log a WHERE a.id IN (v_old, v_young)) = 2,
+      '§179 (access): a refused write changed the rows');
+
+    -- (pen)
+    SELECT m.id, m.school_id INTO v_m, v_s FROM match m
+     WHERE NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = m.id) ORDER BY m.id LIMIT 1;
+    INSERT INTO scoring_audit (match_id, school_id, event, actor_id, detail)
+    VALUES (v_m, v_s, 'claim', v_by, '{"v200": true}') RETURNING id INTO v_pen;
+    BEGIN
+      UPDATE scoring_audit SET event = 'force_release' WHERE id = v_pen;
+      PERFORM _assert(false, '§179 (pen): the owner updated a scoring_audit row');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'scoring_audit is write-once: a row is never updated (db/200)', format('§179 (pen): the update was refused with %s', t));
+    END;
+    BEGIN
+      DELETE FROM scoring_audit WHERE id = v_pen;
+      PERFORM _assert(false, '§179 (pen): the owner deleted a scoring_audit row');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'scoring_audit is write-once: a row is never deleted (db/200)', format('§179 (pen): the delete was refused with %s', t));
+    END;
+    BEGIN
+      TRUNCATE scoring_audit;
+      PERFORM _assert(false, '§179 (pen): the owner truncated scoring_audit');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'scoring_audit is write-once: a row is never truncated (db/200)', format('§179 (pen): the truncate was refused with %s', t));
+    END;
+    BEGIN
+      DELETE FROM match WHERE id = v_m;
+      PERFORM _assert(false, '§179 (pen): a match holding a scoring_audit row was deleted');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'scoring_audit is write-once: a row is never deleted (db/200)', format('§179 (pen): the match delete was refused with %s', t));
+    END;
+    PERFORM _assert((SELECT s.event = 'claim' FROM scoring_audit s WHERE s.id = v_pen), '§179 (pen): a refused write changed the row');
+
+    -- (by hand)
+    BEGIN
+      PERFORM set_config('scrbrd.audit_purge', 'access_log_purge_expired', true);
+      DELETE FROM access_log WHERE id = v_old;
+      PERFORM _assert(false, '§179 (by hand): the purge''s setting, set by hand, let a DELETE through');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      PERFORM _assert(t = 'access_log is write-once: a row is never deleted (db/200)', format('§179 (by hand): refused with %s', t));
+    END;
+    PERFORM set_config('scrbrd.audit_purge', '', true);
+
+    -- (refused)
+    BEGIN
+      PERFORM access_log_purge_expired(NULL);
+      PERFORM _assert(false, '§179 (refused): the purge ran with no account');
+    EXCEPTION WHEN invalid_parameter_value THEN NULL;
+    END;
+    BEGIN
+      PERFORM access_log_purge_expired('00000000-0000-0000-0000-0000000000c9');
+      PERFORM _assert(false, '§179 (refused): the purge ran for an unknown account');
+    EXCEPTION WHEN invalid_parameter_value THEN NULL;
+    END;
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'access_log_purge_expired(uuid)', 'EXECUTE')
+                    AND NOT has_function_privilege('scrbrd_app', 'audit_log_write_once()', 'EXECUTE'),
+      '§179 (refused): the application may call a db/200 function');
+
+    -- (stand-in)
+    BEGIN
+      st := pg_get_functiondef('access_log_purge_expired(uuid)'::regprocedure);
+      EXECUTE replace(st, 'WHERE occurred_at < now() - interval ''5 years''', 'WHERE resource IN (''v200-old'', ''v200-young'')');
+      BEGIN
+        PERFORM access_log_purge_expired(v_by);
+        PERFORM _assert(false, '§179 (stand-in): a purge rewritten to delete everything deleted a four-year-old row');
+      EXCEPTION WHEN check_violation THEN NULL;
+      END;
+      EXECUTE replace(st, 'PERFORM set_config(''scrbrd.audit_purge'', ''access_log_purge_expired'', true);', '');
+      BEGIN
+        PERFORM access_log_purge_expired(v_by);
+        PERFORM _assert(false, '§179 (stand-in): a purge that does not set the setting deleted a row');
+      EXCEPTION WHEN check_violation THEN NULL;
+      END;
+      PERFORM _assert((SELECT count(*) FROM access_log a WHERE a.id IN (v_old, v_young)) = 2, '§179 (stand-in): a stand-in removed a row');
+      RAISE EXCEPTION USING ERRCODE = 'XV200', MESSAGE = '§179: the stand-ins undone';
+    EXCEPTION WHEN SQLSTATE 'XV200' THEN NULL;
+    END;
+    PERFORM _assert(md5(pg_get_functiondef('access_log_purge_expired(uuid)'::regprocedure)) = md5(st),
+      '§179 (stand-in): the purge is not db/200''s after the block');
+
+    -- (purge)
+    v_n := access_log_purge_expired(v_by);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM access_log a WHERE a.id = v_old), '§179 (purge): the six-year-old row is still there');
+    PERFORM _assert(EXISTS (SELECT 1 FROM access_log a WHERE a.id = v_young), '§179 (purge): the four-year-old row went');
+    PERFORM _assert(v_n >= 1 AND NOT EXISTS (SELECT 1 FROM access_log a WHERE a.occurred_at < now() - interval '5 years'),
+      format('§179 (purge): it answered %s, and a row over five years old is left', v_n));
+    PERFORM _assert((SELECT count(*) FROM access_log a
+                      WHERE a.resource = 'access_log.purged' AND a.person_id = v_by AND a.record_count = v_n
+                        AND a.school_id IS NULL AND a.occurred_at = now()) = 1,
+      '§179 (purge): it did not write its one row to the log');
+    PERFORM _assert(coalesce(current_setting('scrbrd.audit_purge', true), '') = '', '§179 (purge): the setting outlived the purge');
+END $v200$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/200 (section 179) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -65207,148 +65357,14 @@ $m130$;
   --   (stand-in)  a purge rewritten (in a block that rolls back) to delete
   --               every row is refused at the four-year-old row; one that does
   --               not set the setting is refused at the six-year-old row
-  DECLARE
-    v_by    uuid := (SELECT u.id FROM app_user u ORDER BY u.id LIMIT 1);
-    v_m     uuid;
-    v_s     uuid;
-    v_old   uuid;
-    v_young uuid;
-    v_pen   bigint;
-    v_n     int;
-    t       text;
-    st      text;
+  -- The cases run as the owner (_v200_cases(), with the helpers): the guard
+  -- is against the owner, and this block is the application's.
+  PERFORM _v200_cases();
+  -- (refused) ...and the application, as itself, may not run the purge.
   BEGIN
-    -- (triggers)
-    SELECT count(*) INTO v_n FROM pg_trigger g
-     WHERE g.tgrelid IN ('access_log'::regclass, 'scoring_audit'::regclass) AND NOT g.tgisinternal
-       AND g.tgfoid = 'audit_log_write_once()'::regprocedure AND g.tgenabled = 'O' AND (g.tgtype & 2) = 2;
-    PERFORM _assert(v_n = 6, format('§179 (triggers): %s enabled BEFORE triggers run audit_log_write_once(), not 6', v_n));
-
-    INSERT INTO access_log (person_id, resource, occurred_at)
-    VALUES (v_by, 'v200-old', now() - interval '6 years') RETURNING id INTO v_old;
-    INSERT INTO access_log (person_id, resource, occurred_at)
-    VALUES (v_by, 'v200-young', now() - interval '4 years') RETURNING id INTO v_young;
-
-    -- (access)
-    BEGIN
-      UPDATE access_log SET fields = '{x}' WHERE id = v_young;
-      PERFORM _assert(false, '§179 (access): the owner updated an access_log row');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'access_log is write-once: a row is never updated (db/200)', format('§179 (access): the update was refused with %s', t));
-    END;
-    BEGIN
-      DELETE FROM access_log WHERE id = v_young;
-      PERFORM _assert(false, '§179 (access): the owner deleted an access_log row');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'access_log is write-once: a row is never deleted (db/200)', format('§179 (access): the delete was refused with %s', t));
-    END;
-    BEGIN
-      TRUNCATE access_log;
-      PERFORM _assert(false, '§179 (access): the owner truncated access_log');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'access_log is write-once: a row is never truncated (db/200)', format('§179 (access): the truncate was refused with %s', t));
-    END;
-    PERFORM _assert((SELECT a.fields = '{}' FROM access_log a WHERE a.id = v_young)
-                    AND (SELECT count(*) FROM access_log a WHERE a.id IN (v_old, v_young)) = 2,
-      '§179 (access): a refused write changed the rows');
-
-    -- (pen)
-    SELECT m.id, m.school_id INTO v_m, v_s FROM match m
-     WHERE NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = m.id) ORDER BY m.id LIMIT 1;
-    INSERT INTO scoring_audit (match_id, school_id, event, actor_id, detail)
-    VALUES (v_m, v_s, 'claim', v_by, '{"v200": true}') RETURNING id INTO v_pen;
-    BEGIN
-      UPDATE scoring_audit SET event = 'force_release' WHERE id = v_pen;
-      PERFORM _assert(false, '§179 (pen): the owner updated a scoring_audit row');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'scoring_audit is write-once: a row is never updated (db/200)', format('§179 (pen): the update was refused with %s', t));
-    END;
-    BEGIN
-      DELETE FROM scoring_audit WHERE id = v_pen;
-      PERFORM _assert(false, '§179 (pen): the owner deleted a scoring_audit row');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'scoring_audit is write-once: a row is never deleted (db/200)', format('§179 (pen): the delete was refused with %s', t));
-    END;
-    BEGIN
-      TRUNCATE scoring_audit;
-      PERFORM _assert(false, '§179 (pen): the owner truncated scoring_audit');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'scoring_audit is write-once: a row is never truncated (db/200)', format('§179 (pen): the truncate was refused with %s', t));
-    END;
-    BEGIN
-      DELETE FROM match WHERE id = v_m;
-      PERFORM _assert(false, '§179 (pen): a match holding a scoring_audit row was deleted');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'scoring_audit is write-once: a row is never deleted (db/200)', format('§179 (pen): the match delete was refused with %s', t));
-    END;
-    PERFORM _assert((SELECT s.event = 'claim' FROM scoring_audit s WHERE s.id = v_pen), '§179 (pen): a refused write changed the row');
-
-    -- (by hand)
-    BEGIN
-      PERFORM set_config('scrbrd.audit_purge', 'access_log_purge_expired', true);
-      DELETE FROM access_log WHERE id = v_old;
-      PERFORM _assert(false, '§179 (by hand): the purge''s setting, set by hand, let a DELETE through');
-    EXCEPTION WHEN check_violation THEN
-      GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
-      PERFORM _assert(t = 'access_log is write-once: a row is never deleted (db/200)', format('§179 (by hand): refused with %s', t));
-    END;
-    PERFORM set_config('scrbrd.audit_purge', '', true);
-
-    -- (refused)
-    BEGIN
-      PERFORM access_log_purge_expired(NULL);
-      PERFORM _assert(false, '§179 (refused): the purge ran with no account');
-    EXCEPTION WHEN invalid_parameter_value THEN NULL;
-    END;
-    BEGIN
-      PERFORM access_log_purge_expired('00000000-0000-0000-0000-0000000000c9');
-      PERFORM _assert(false, '§179 (refused): the purge ran for an unknown account');
-    EXCEPTION WHEN invalid_parameter_value THEN NULL;
-    END;
-    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'access_log_purge_expired(uuid)', 'EXECUTE')
-                    AND NOT has_function_privilege('scrbrd_app', 'audit_log_write_once()', 'EXECUTE'),
-      '§179 (refused): the application may call a db/200 function');
-
-    -- (stand-in)
-    BEGIN
-      st := pg_get_functiondef('access_log_purge_expired(uuid)'::regprocedure);
-      EXECUTE replace(st, 'WHERE occurred_at < now() - interval ''5 years''', 'WHERE resource IN (''v200-old'', ''v200-young'')');
-      BEGIN
-        PERFORM access_log_purge_expired(v_by);
-        PERFORM _assert(false, '§179 (stand-in): a purge rewritten to delete everything deleted a four-year-old row');
-      EXCEPTION WHEN check_violation THEN NULL;
-      END;
-      EXECUTE replace(st, 'PERFORM set_config(''scrbrd.audit_purge'', ''access_log_purge_expired'', true);', '');
-      BEGIN
-        PERFORM access_log_purge_expired(v_by);
-        PERFORM _assert(false, '§179 (stand-in): a purge that does not set the setting deleted a row');
-      EXCEPTION WHEN check_violation THEN NULL;
-      END;
-      PERFORM _assert((SELECT count(*) FROM access_log a WHERE a.id IN (v_old, v_young)) = 2, '§179 (stand-in): a stand-in removed a row');
-      RAISE EXCEPTION USING ERRCODE = 'XV200', MESSAGE = '§179: the stand-ins undone';
-    EXCEPTION WHEN SQLSTATE 'XV200' THEN NULL;
-    END;
-    PERFORM _assert(md5(pg_get_functiondef('access_log_purge_expired(uuid)'::regprocedure)) = md5(st),
-      '§179 (stand-in): the purge is not db/200''s after the block');
-
-    -- (purge)
-    v_n := access_log_purge_expired(v_by);
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM access_log a WHERE a.id = v_old), '§179 (purge): the six-year-old row is still there');
-    PERFORM _assert(EXISTS (SELECT 1 FROM access_log a WHERE a.id = v_young), '§179 (purge): the four-year-old row went');
-    PERFORM _assert(v_n >= 1 AND NOT EXISTS (SELECT 1 FROM access_log a WHERE a.occurred_at < now() - interval '5 years'),
-      format('§179 (purge): it answered %s, and a row over five years old is left', v_n));
-    PERFORM _assert((SELECT count(*) FROM access_log a
-                      WHERE a.resource = 'access_log.purged' AND a.person_id = v_by AND a.record_count = v_n
-                        AND a.school_id IS NULL AND a.occurred_at = now()) = 1,
-      '§179 (purge): it did not write its one row to the log');
-    PERFORM _assert(coalesce(current_setting('scrbrd.audit_purge', true), '') = '', '§179 (purge): the setting outlived the purge');
+    PERFORM access_log_purge_expired('88888888-0000-0000-0000-000000000004');
+    PERFORM _assert(false, '§179 (refused): the application ran the purge');
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   -- └── db/200 (section 179) ─────────────────────────────────────────
 
