@@ -1,0 +1,14 @@
+# Weekly dependency updates. A small open-PR limit keeps the queue readable;
+# nothing merges without review and a green CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"          # the pnpm workspace root
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3

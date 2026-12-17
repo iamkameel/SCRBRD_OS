@@ -1,0 +1,28 @@
+# gitleaks configuration: the default rules, plus an allowlist of known false
+# positives. Each entry is an exact path or a narrow pattern; nothing broader.
+# Added 2026-12-17 with the "Security scan" workflow.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known false positives (public or fake values)"
+paths = [
+  # The Firebase web API key is public by design: it ships in the browser
+  # bundle and identifies the project. It is not a credential.
+  '''^apps/web/src/lib/firebase\.js$''',
+  '''^apps/web/src/lib/firebaseProject\.js$''',
+  '''^apps/web/public/firebase-messaging-sw\.js$''',
+  # A fake ghp_ token, the fixture for the secret-redaction test.
+  '''^services/api/revision\.test\.mjs$''',
+  # Test constants flagged by generic-api-key: a fixed test secret and
+  # idempotency keys such as "devA:3:5". Not credentials.
+  '''^services/api/public/public\.test\.mjs$''',
+  '''^services/api/write/write\.test\.mjs$''',
+  # Removed from the tree; still in history. A throwaway pseudonym secret
+  # for a screenshot run.
+  '''^tools/shots-experience\.mjs$''',
+]
+# Test fixtures that name the reserved example.invalid domain.
+regexTarget = "line"
+regexes = ['''example\.invalid''']
