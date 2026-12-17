@@ -20191,7 +20191,10 @@ BEGIN
     K := _v168_account('v176door');
     PERFORM _as(K); PERFORM pupil_claim_send(HIL, 'Verify Door', 'Grade 10');
     PERFORM _as(REG);
-    PERFORM _v176_ask(K, 'scorer', NULL);
+    -- The grant door itself still refuses him while his claim waits: his
+    -- scorer's request, answered there, is refused by name.
+    SELECT x.ok, x.reason INTO ok_, why FROM decide_role_request(_v176_ask(K, 'scorer', NULL), true, 'v176', NULL, NULL) x;
+    PERFORM _assert(NOT ok_ AND why = 'pupil_needs_his_roster_row', format('§151 (door): the grant door gave a claimant scorer: %s %s', ok_, why));
     SELECT x.ok, x.reason INTO ok_, why FROM enrol_person(_v176_email(K), 'Verify Door', 'scorer', HIL, NULL, NULL, 'v176') x;
     PERFORM _assert(NOT ok_ AND why = 'asks_from_own_account', format('§151 (door): a claimant enrolled as scorer: %s %s', ok_, why));
     PERFORM _v176_ask(K, 'coach', 'U16A');
@@ -27688,6 +27691,56 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- The file's sweep of guardians' codes, as the paste runs it (owner).
 CREATE OR REPLACE FUNCTION _v198_withdraw() RETURNS integer AS $$
   SELECT login_code_guardian_withdraw()
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The paste's two other steps (owner): every guardian's code-opened sessions
+-- ended, and the count of guardians holding a sign-in they added.
+CREATE OR REPLACE FUNCTION _v198_sweep_sessions() RETURNS integer AS $$
+  SELECT guardian_code_sessions_sweep()
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v198_self_added_count() RETURNS integer AS $$
+  SELECT guardian_self_added_count()
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A working code p_issuer issued her, with the hash given (owner).
+CREATE OR REPLACE FUNCTION _v198_code(p_user uuid, p_issuer uuid, p_hash text) RETURNS void AS $$
+  INSERT INTO login_code (user_id, code_hash, expires_at, issued_by)
+  VALUES (p_user, p_hash, now() + interval '10 minutes', p_issuer)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A Google sign-in on her account (owner): how it was linked, by whom, and
+-- how long ago. Its id.
+CREATE OR REPLACE FUNCTION _v198_identity(p_user uuid, p_tag text, p_how text, p_by uuid, p_ago interval) RETURNS uuid AS $$
+  INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how, linked_by, linked_at)
+  VALUES (p_user, 'google.com', 'v198-' || p_tag, 'v198.' || p_tag || '@example.invalid', p_how, p_by, now() - p_ago)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A sign-in as stored (owner): 'live' or 'revoked'.
+CREATE OR REPLACE FUNCTION _v198_identity_state(p_id uuid) RETURNS text AS $$
+  SELECT CASE WHEN revoked_at IS NULL THEN 'live' ELSE 'revoked' END FROM auth_identity WHERE id = p_id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A Google sign-in asking to open her account, waiting for the office (owner). Its id.
+CREATE OR REPLACE FUNCTION _v198_claim(p_user uuid, p_tag text) RETURNS uuid AS $$
+  INSERT INTO pending_claim (provider, provider_uid, email, user_id)
+  SELECT 'google.com', 'v198-claim-' || p_tag, u.email, u.id FROM app_user u WHERE u.id = p_user
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- How her account signs in, as stored (owner): "office_confirmed by <id>", or '-'.
+CREATE OR REPLACE FUNCTION _v198_signins(p_user uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(i.linked_how || ' by ' || coalesce(i.linked_by::text, '-'), ',' ORDER BY i.linked_at), '-')
+    FROM auth_identity i WHERE i.user_id = p_user AND i.revoked_at IS NULL
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A second office person at a school (owner). Her id.
+CREATE OR REPLACE FUNCTION _v198_office(p_tag text, p_school uuid) RETURNS uuid AS $$
+DECLARE u uuid;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role, active)
+  VALUES (p_school, 'v198.' || p_tag || '@example.invalid', 'V198 ' || initcap(p_tag), 'schooladmin', true) RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (u, 'schooladmin', p_school, sa_today() - 30);
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A guardian request for a boy, filed for her by p_by (owner). Its id.
+CREATE OR REPLACE FUNCTION _v198_guardian_ask(p_user uuid, p_boy uuid, p_by uuid) RETURNS uuid AS $$
+  INSERT INTO role_request (person_id, role, school_id, player_id, asked_by, asked_unverified)
+  SELECT p_user, 'guardian', p.school_id, p.id, p_by, true FROM player p WHERE p.id = p_boy
+  RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Who may call onboard_request(), read here, before any section runs: §135
 -- stages a managed host's grants and db/157's sweep, which hand the
@@ -39758,12 +39811,20 @@ $v49$;
     PERFORM _as(U_NEW);   -- a coach: no user.invite
     SELECT p.reason INTO v_reason FROM pending_claim_confirm(v_claim) p;
     PERFORM _assert(v_reason = 'not_permitted', format('§60 (office): a coach confirmed a claim: %s', v_reason));
+    -- CHANGED BY DESIGN in db/198 (Kameel, 17 Dec 2026): the office person
+    -- who verified the parent's link does not also confirm her sign-in
+    -- (guardian_link_yours); a colleague at the office does, here the
+    -- seed's registrar. §177 (claim) proves the rule.
     PERFORM _as(U_OFFICE);
     SELECT p.ok, p.reason INTO v_ok, v_reason FROM pending_claim_confirm(v_claim) p;
-    PERFORM _assert(v_ok, format('§60 (office): the office could not confirm the parent''s claim: %s', v_reason));
+    PERFORM _assert(NOT v_ok AND v_reason = 'guardian_link_yours',
+      format('§60 (office): the office person who verified the parent''s link confirmed her claim: %s %s', v_ok, v_reason));
+    PERFORM _as('88888888-0000-0000-0000-00000000000c');   -- the seed's registrar, Hilton's office too
+    SELECT p.ok, p.reason INTO v_ok, v_reason FROM pending_claim_confirm(v_claim) p;
+    PERFORM _assert(v_ok, format('§60 (office): a colleague at the office could not confirm the parent''s claim: %s', v_reason));
     ai := _v81_identity('v81-parent');
-    PERFORM _assert(ai.user_id = U_PARENT81 AND ai.linked_how = 'office_confirmed' AND ai.linked_by = U_OFFICE,
-      '§60 (office): the confirmed identity is not the office''s act on the parent''s account');
+    PERFORM _assert(ai.user_id = U_PARENT81 AND ai.linked_how = 'office_confirmed' AND ai.linked_by = '88888888-0000-0000-0000-00000000000c',
+      '§60 (office): the confirmed identity is not the colleague''s act on the parent''s account');
     PERFORM _assert((_v81_claim('v81-parent')).resolved_how = 'office_confirmed' AND _v81_log('auth.claim_confirmed', U_PARENT81) = 1,
       '§60 (office): the claim is not closed, or the confirmation is not on the record');
     SELECT p.reason INTO v_reason FROM pending_claim_confirm(v_claim) p;
@@ -64604,12 +64665,30 @@ $m130$;
   --                herself is. onboard_request() is the owner's alone
   --   (sessions)   a session opened three days ago from another school's
   --                office's code ends when the account gains a role here
-  --   (body)       the three bodies, the trigger, the CHECK and the rights
+  --   (claim)      the office person who made a parent's link, or filed her
+  --                guardian request, is refused confirming a Google sign-in
+  --                into her account (guardian_link_yours), and nothing is
+  --                written; a colleague confirms it, and the boy's other
+  --                guardian is told, or the principal for a boy with none. A
+  --                coach's claim the same person confirms (the control)
+  --   (selfadded)  a guardian role given after a code: a Google sign-in the
+  --                account added in the code's session is revoked, one added
+  --                before the code is not; one the granting office person
+  --                confirmed for it herself is revoked, a colleague's is not
+  --   (redeem)     a code that works, for an account that is a guardian's,
+  --                is not redeemed; a coach's is
+  --   (sweep)      the paste ends a guardian's code-opened session, not a
+  --                coach's, and counts the guardians holding a sign-in they
+  --                added themselves
+  --   (body)       the five bodies, the trigger, the CHECK and the rights
   --
   -- Each label goes red without its part of db/198: (nocode) with db/197's
   -- login_code_issue(); (given) without the trigger; (withdraw) without the
   -- sweep's function; (platform) and (unverified) with db/197's
-  -- enrol_person(); (sessions) with db/197's 25-hour bound.
+  -- enrol_person(); (sessions) with db/197's 25-hour bound; (claim) with
+  -- db/122's pending_claim_confirm(); (selfadded) with the trigger's first
+  -- body (no sign-in revoked); (redeem) with db/05's login_code_redeem();
+  -- (sweep) without the paste's session sweep.
   DECLARE
     HIL    uuid := '11111111-1111-1111-1111-111111111111';
     WES    uuid := '22222222-2222-2222-2222-222222222222';
@@ -64628,6 +64707,13 @@ $m130$;
     n      integer;
     got    text;
     k      text;
+    G2     uuid;
+    B2     uuid;
+    REG2   uuid;
+    I1     uuid;
+    I2     uuid;
+    I3     uuid;
+    m      integer;
   BEGIN
     -- (nocode)
     G := _v175_guardian(BOY, 'v198mother', 'granted');
@@ -64743,14 +64829,108 @@ $m130$;
     PERFORM _assert(_v197_session(L) = 'role_elsewhere',
       format('§177 (sessions): a session from Hilton''s code three days old reads %s after a role at Westville', _v197_session(L)));
 
+    -- (claim) one office person does not make a parent and confirm her sign-in.
+    REG2 := _v198_office('office2', HIL);
+    B2 := _v168_boy(HIL, 'v198claimboy', 14);
+    G := _v175_guardian(BOY, 'v198claimed', 'granted');   -- her link made and verified by REG
+    PERFORM _v175_link(G, B2, 'granted');                 -- and to a boy with no other guardian
+    G2 := _v175_guardian(BOY, 'v198otherparent', 'granted');
+    Q := _v198_claim(G, 'mother');
+    n := _v197_notices(G2, 'A sign-in added to a parent''s account');
+    m := _v197_notices(PRIN, 'A sign-in added to a parent''s account');
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM pending_claim_confirm(Q) x;
+    PERFORM _assert(got = 'guardian_link_yours', format('§177 (claim): the office person who made her link confirmed her sign-in: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v198_signins(G) = '-' AND _v197_notices(G2, 'A sign-in added to a parent''s account') = n,
+      format('§177 (claim): the refusal left %s, and a notice', _v198_signins(G)));
+    PERFORM _as(REG2);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM pending_claim_confirm(Q) x;
+    PERFORM _assert(got = 'ok', format('§177 (claim): a colleague could not confirm her sign-in: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v198_signins(G) = 'office_confirmed by ' || REG2::text, format('§177 (claim): her sign-ins read %s', _v198_signins(G)));
+    PERFORM _assert(_v197_notices(G2, 'A sign-in added to a parent''s account') = n + 1,
+      '§177 (claim): the boy''s other guardian was not told');
+    PERFORM _assert(_v197_notices(PRIN, 'A sign-in added to a parent''s account') = m + 1,
+      '§177 (claim): the principal was not told for the boy with no other guardian');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM notification x WHERE x.recipient_id = G AND x.title = 'A sign-in added to a parent''s account'),
+      '§177 (claim): she was told of her own sign-in as another guardian');
+    -- A guardian request the office filed for her, waiting: the same.
+    U := _v197_account('v198askedfor', HIL, false);
+    PERFORM _v198_guardian_ask(U, B2, REG);
+    Q := _v198_claim(U, 'askedfor');
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM pending_claim_confirm(Q) x;
+    PERFORM _assert(got = 'guardian_link_yours', format('§177 (claim): the office person who filed her guardian request confirmed her sign-in: %s', got));
+    -- The control: a coach's claim, the same person confirms.
+    PERFORM set_config('app.user_id', '', true);
+    V := _v197_account('v198coachclaim', HIL, false);
+    Q := _v198_claim(V, 'coach');
+    PERFORM _as(REG);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM pending_claim_confirm(Q) x;
+    PERFORM _assert(got = 'ok', format('§177 (claim): the office was refused a coach''s sign-in: %s', got));
+    PERFORM set_config('app.user_id', '', true);
+
+    -- (selfadded) a code, a sign-in added in its session, then a guardian role.
+    U := _v197_account('v198selfadd', HIL, false);
+    I1 := _v198_identity(U, 'selfadd-before', 'self_added', U, interval '2 days');
+    L := _v197_code_session(U, REG);
+    I2 := _v198_identity(U, 'selfadd-after', 'self_added', U, interval '0 seconds');
+    -- A sign-in REG confirmed for an account, and one her colleague confirmed.
+    V := _v197_account('v198regconfirmed', HIL, false);
+    I3 := _v198_identity(V, 'regconfirmed', 'office_confirmed', REG, interval '1 day');
+    G2 := _v197_account('v198colleagueconfirmed', HIL, false);
+    Q := _v198_identity(G2, 'colleagueconfirmed', 'office_confirmed', REG2, interval '1 day');
+    PERFORM _as(REG);
+    FOREACH k IN ARRAY ARRAY['v197.v198selfadd@example.invalid', 'v197.v198regconfirmed@example.invalid',
+                             'v197.v198colleagueconfirmed@example.invalid'] LOOP
+      SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person(k, 'V198 Made Parent', 'guardian', HIL, NULL, BOY, NULL) x;
+      PERFORM _assert(got = 'ok', format('§177 (selfadded): the office could not make %s a guardian: %s', k, got));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v198_identity_state(I2) = 'revoked' AND _v198_identity_state(I1) = 'live' AND _v197_session(L) <> 'live',
+      format('§177 (selfadded): the code session''s sign-in reads %s, the earlier one %s, the session %s',
+             _v198_identity_state(I2), _v198_identity_state(I1), _v197_session(L)));
+    PERFORM _assert(_v198_identity_state(I3) = 'revoked' AND _v198_identity_state(Q) = 'live',
+      format('§177 (selfadded): the sign-in the granter confirmed reads %s, her colleague''s %s',
+             _v198_identity_state(I3), _v198_identity_state(Q)));
+
+    -- (redeem) a code that works, left on a guardian's account.
+    G := _v175_guardian(BOY, 'v198redeem', 'granted');
+    V := _v197_account('v198redeemcoach', HIL, false);
+    PERFORM _v198_code(G, REG, md5('v198redeem-g'));
+    PERFORM _v198_code(V, REG, md5('v198redeem-v'));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(login_code_redeem('v175.g.v198redeem@example.invalid', md5('v198redeem-g')) IS NULL,
+      '§177 (redeem): a guardian''s code was redeemed');
+    PERFORM _assert(login_code_redeem('v197.v198redeemcoach@example.invalid', md5('v198redeem-v')) = V,
+      '§177 (redeem): a coach''s code was not redeemed');
+    PERFORM _assert(_v198_codes(G) = '1|0|0', format('§177 (redeem): the guardian''s refused code reads %s', _v198_codes(G)));
+
+    -- (sweep) sessions a code opened before the paste.
+    G := _v175_guardian(BOY, 'v198sweep', 'granted');
+    L := _v198_old_session(G, REG, 2);
+    V := _v197_account('v198sweepcoach', HIL, false);
+    L2 := _v198_old_session(V, REG, 2);
+    PERFORM _v198_identity(G, 'sweep-selfadded', 'self_added', G, interval '1 day');
+    PERFORM _assert(_v197_session(L) = 'live' AND _v197_session(L2) = 'live', '§177 (sweep): the sessions were not staged');
+    n := _v198_sweep_sessions();
+    PERFORM _assert(n >= 1 AND _v197_session(L) = 'guardian_role' AND _v197_session(L2) = 'live',
+      format('§177 (sweep): the sweep ended %s; the parent''s session reads %s, the coach''s %s', n, _v197_session(L), _v197_session(L2)));
+    PERFORM _assert(_v198_sweep_sessions() = 0, '§177 (sweep): a second sweep found more to end');
+    PERFORM _assert(_v198_self_added_count() >= 1, '§177 (sweep): a guardian holding a sign-in she added is not counted');
+
     -- (body)
     PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(p.prosrc), ',' ORDER BY f.fn)
                        FROM unnest(ARRAY['enrol_person(text,text,text,uuid,text,uuid,text)', 'login_code_issue(text,text,integer)',
-                                         'role_assignment_ends_code_sessions()']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
+                                         'role_assignment_ends_code_sessions()', 'pending_claim_confirm(uuid)',
+                                         'login_code_redeem(text,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
                     = 'enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,'
                       'login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,'
+                      'login_code_redeem(text,text)=72ea97178384ccd8d41b6de2f7dfadf5,'
+                      'pending_claim_confirm(uuid)=62e51ddb332295fbdbbe0f0fef91dc4a,'
                       'role_assignment_ends_code_sessions()=e65f57074f92fcdb4a8476193de1df51',
-      '§177 (body): the three doors db/198 edits are not its bodies');
+      '§177 (body): the five doors db/198 edits are not its bodies');
     PERFORM _assert(EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'role_assignment'::regclass AND t.tgname = 'role_assignment_guardian_no_code'
                               AND t.tgfoid = 'role_assignment_guardian_no_code()'::regprocedure AND t.tgenabled = 'O'
                               AND pg_get_triggerdef(t.oid) LIKE '%AFTER INSERT%WHEN ((new.role = ''guardian''::text))%'),
@@ -64759,11 +64939,15 @@ $m130$;
                       WHERE c.conrelid = 'auth_session'::regclass AND c.conname = 'auth_session_revoked_reason_check')
                     = 'CHECK ((revoked_reason = ANY (ARRAY[''signed_out''::text, ''role_elsewhere''::text, ''guardian_role''::text])))',
       '§177 (body): auth_session''s reason CHECK is not db/198''s');
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['login_code_guardian_withdraw()', 'role_assignment_guardian_no_code()']) f(fn)
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['login_code_guardian_withdraw()', 'role_assignment_guardian_no_code()',
+                                                         'auth_guardian_account(uuid)', 'guardian_link_made_by(uuid,uuid)',
+                                                         'guardian_code_since(uuid)', 'guardian_code_sessions_end(uuid)',
+                                                         'guardian_claim_notice(uuid)', 'guardian_code_sessions_sweep()',
+                                                         'guardian_self_added_count()']) f(fn)
                                  CROSS JOIN (SELECT 'public' AS r UNION ALL SELECT rolname FROM pg_roles
                                               WHERE rolname IN ('scrbrd_app', 'anon', 'authenticated', 'service_role')) g
                                  WHERE has_function_privilege(g.r, f.fn, 'EXECUTE')),
-      '§177 (body): somebody but the owner may call db/198''s two functions');
+      '§177 (body): somebody but the owner may call db/198''s own functions');
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/198 (section 177) ─────────────────────────────────────────

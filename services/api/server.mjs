@@ -159,6 +159,7 @@ import { schemaRefusal } from "./schema-guard.mjs";
 import { revisionFromEnv } from "./revision.mjs";
 import { appUrl, port } from "../../tools/db-url.mjs";
 import { safeErr } from "./log-safe.mjs";
+import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -257,6 +258,19 @@ async function assertRlsApplies() {
  */
 async function assertSchemaCurrent() {
   const refusal = await schemaRefusal(pool);
+  if (refusal) {
+    console.error(refusal);
+    process.exit(1);
+  }
+}
+
+/**
+ * Refuse to start with dev login on against a database that is not the pilot
+ * seed's (dev-login-guard.mjs): NODE_ENV and ALLOW_DEV_LOGIN are settings, and
+ * the database is asked as well.
+ */
+async function assertDevLoginOnSeed() {
+  const refusal = await devLoginRefusal(pool, process.env);
   if (refusal) {
     console.error(refusal);
     process.exit(1);
@@ -2032,6 +2046,7 @@ const server = createServer(async (req, res) => {
 
 await assertRlsApplies();
 await assertSchemaCurrent();
+await assertDevLoginOnSeed();
 
 // The two lapse notices of a grant with an end date (db/178): the database
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
