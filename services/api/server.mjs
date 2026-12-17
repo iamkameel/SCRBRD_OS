@@ -78,7 +78,7 @@ import { askStatsMagic, describeDelivery, statsMagicContext, aiConfigured } from
 import { readerConfig } from "./ai/scorebook-reader.mjs";
 import { sessionProfile, runAsPrincipal, issueLoginCode, redeemMagicLink, mintToken, afterCommit } from "./auth/auth-db.mjs";
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
-import { AuthError } from "./auth/auth.mjs";
+import { AuthError, verifyToken } from "./auth/auth.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padCredentialRoutes } from "./auth/pad-resume.mjs";
 import { signInRoutes, verifierFromEnv, redeemLimit } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
@@ -613,9 +613,17 @@ if (!DEV && !Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0)) {
   console.warn("limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — per-address limits on the code redeem and the AI routes are off; per-email and per-account limits stand");
 }
 /**
- * The signed-in caller of an AI route: the session checked as every route
- * checks it (runAsPrincipal: signature, expiry, a session not ended), then
- * one token from the account's bucket. No session is a 401 with a sentence.
+ * The signed-in caller of an AI route, then one token from the account's
+ * bucket. No session is a 401 with a sentence.
+ *
+ * Stats-Magic checks the session as every route does (runAsPrincipal:
+ * signature, expiry, a session not ended), and reads the database anyway.
+ * Commentary checks the token itself, its signature and expiry, and touches
+ * no database: it is asked once a ball, beside the pad's own write, and
+ * before this check it never queried the database at all, so the pad's load
+ * on it stays as it was. A token whose session has been ended keeps
+ * commentary, and only commentary, until it expires (thirty minutes at most),
+ * within the same per-account limit.
  * @param {"commentary" | "statsMagic"} route @param {any} req
  */
 async function aiCaller(route, req) {
@@ -623,7 +631,14 @@ async function aiCaller(route, req) {
   /** @type {string} */
   let userId;
   try {
-    userId = await runAsPrincipal(pool, SECRET, req.headers?.authorization, async (_c, p) => String(p.userId));
+    const bearer = req.headers?.authorization;
+    if (route === "commentary") {
+      const token = typeof bearer === "string" && bearer.startsWith("Bearer ") ? bearer.slice(7) : null;
+      if (!token) throw new AuthError("missing_token");
+      userId = String(verifyToken(token, SECRET).sub);
+    } else {
+      userId = await runAsPrincipal(pool, SECRET, bearer, async (_c, p) => String(p.userId));
+    }
   } catch (/** @type {any} */ e) {
     if (e instanceof AuthError) throw Object.assign(new Error("not_signed_in"), { code: "not_signed_in", status: 401, detail: "Sign in to use this." });
     throw e;
