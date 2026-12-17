@@ -16,6 +16,7 @@
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { resolveBirthDate, PLAUSIBLE_YEARS_OFFICIAL } from "@scrbrd/policy/date-of-birth";
+import { redactIdNumbers } from "@scrbrd/policy/sa-id";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -31,7 +32,7 @@ export function officialRegisterRoutes({ pool, secret }) {
     try { res.json(await fn(req)); }
     catch (/** @type {any} */ e) {
       const status = e.code === "42501" ? 403 : e.code === "23505" ? 409 : (e.status || 500);
-      res.status(status).json({ error: e.code === "42501" ? "not_permitted" : e.code === "23505" ? "already_registered" : (e.message || "error"), ...(e.detail ? { detail: e.detail } : {}) });
+      res.status(status).json({ error: e.code === "42501" ? "not_permitted" : e.code === "23505" ? "already_registered" : (e.message || "error"), ...(e.detail ? { detail: redactIdNumbers(e.detail) } : {}) });
     }
   };
   return {

@@ -105,7 +105,10 @@ try {
 
     const asUnion = (await register(plat)).find((o) => o.id === NDLOVU);
     ok("the register's keeper reads the date of birth", asUnion?.born != null);
-    ok("...and the ID number", asUnion?.id_number === "7904125012084");
+    // Its first six digits and a mask, never the rest (Kameel, 17 Dec 2026),
+    // the keeper included: the whole number never leaves the server.
+    ok("...and the ID number's first six digits, never the rest", asUnion?.id_number === "790412•••••••", asUnion?.id_number);
+    ok("...the last seven nowhere in the register", !JSON.stringify(await register(plat)).includes("5012084"));
     // Proof the two are the same fact: the ID number's first six digits ARE
     // the date of birth beside it. A seed that failed this would be fixture
     // data the validator on the write path would itself reject.

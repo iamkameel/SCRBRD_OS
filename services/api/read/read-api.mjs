@@ -13,6 +13,7 @@ import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { OWNER_OF_READ } from "@scrbrd/policy/modules";
 import { notExported, exportAllowed, exportDrops, exportNeeds, tablesIn } from "@scrbrd/policy/exports";
 import { toCsv } from "../io/csv.mjs";
+import { maskIdNumber } from "@scrbrd/policy/sa-id";
 import {
   DISCIPLINES, battingIndex, bowlingIndex, coachIndex, adjustedRating,
   SCALE_MIN, SCALE_MAX,
@@ -4759,10 +4760,19 @@ export async function readResource(pool, secret, bearer, resource, query = {}, o
     const composedAll = def.compose ? def.compose(raw) : raw;
     const composed = held ? composedAll.filter((/** @type {any} */ r) => held.has(r.school_id)) : composedAll;
     const omit = opts.omit?.length ? new Set(opts.omit) : null;
-    const rows = omit
+    const kept = omit
       ? composed.map((/** @type {Record<string, unknown>} */ r) =>
           Object.fromEntries(Object.entries(r).filter(([k]) => !omit.has(k))))
       : composed;
+    // AN ID NUMBER LEAVES AS ITS FIRST SIX DIGITS AT MOST (Kameel, 17 Dec
+    // 2026): "Only the first 6 digits of an ID should be visible if it should
+    // be shown. Never the last digits." Here, once, for every read and every
+    // file, so the whole number never reaches a browser or a download
+    // whichever query selected it (`players`, `official_register`). The
+    // masking view still decides WHETHER a reader gets the column; this
+    // decides how much of it, for everybody, the office included.
+    const rows = kept.map((/** @type {any} */ r) =>
+      Object.hasOwn(r, "id_number") ? { ...r, id_number: maskIdNumber(r.id_number) } : r);
 
     // Log what was ACTUALLY RECEIVED, not what was asked for. Masking is per
     // row and per capability, so two people running this same query get
