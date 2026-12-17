@@ -9,15 +9,17 @@
  * never enough: the server also reads where DATABASE_URL points, and refuses
  * to start with dev login on unless that is
  *
- *   - this machine's own Postgres (localhost, 127.0.0.1, ::1, or the compose
- *     service `db`), where every walk runs; or
+ *   - this machine's own Postgres (by host name alone: localhost, 127.0.0.1,
+ *     ::1, the compose service `db`, or a unix socket), where every walk runs; or
  *   - the demonstration's Supabase project (DEMO_REF).
  *
  * Anything else is refused, and production's project (PRODUCTION_REF) is
  * refused by name before that, wherever in the string it appears. A Supabase
  * string names its project in the user part on the pooler
  * (`scrbrd_app.<ref>@aws-1-<region>.pooler.supabase.com`) and in the host on a
- * direct connection (`db.<ref>.supabase.co`); both are read.
+ * direct connection (`db.<ref>.supabase.co`); both are read. pg also takes
+ * the host from a `host` query parameter, over the one before the path, so a
+ * `host` parameter naming anything but this machine is refused outright.
  *
  * Not the data: production holds the same fixture owner id the seed writes,
  * so no row tells the two apart. And not the database's name: Supabase calls
@@ -29,6 +31,8 @@ export const PRODUCTION_REF = "rcbxzwkrcligsejzvkwy";
 /** The demonstration's, where dev login is on by design. */
 export const DEMO_REF = "sceepqxayadmbyagepyj";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "db"]);
+/** A host name, or a unix socket's directory, that is this machine. */
+const isLocalHost = (/** @type {string} */ h) => LOCAL_HOSTS.has(h.toLowerCase()) || h.startsWith("/");
 
 /**
  * Is dev login asked for by these settings?
@@ -40,7 +44,7 @@ export const devLoginAsked = (env) => env.NODE_ENV !== "production" && env.ALLOW
  * Where a connection string points: its host, and the Supabase project it
  * names (the pooler user's suffix, or the direct host's label), or null.
  * @param {string} url
- * @returns {{ host: string, ref: string | null } | null}  null when it cannot be read
+ * @returns {{ host: string, hostParams: string[], ref: string | null } | null}  null when it cannot be read
  */
 export function whereUrlPoints(url) {
   let u;
@@ -50,7 +54,7 @@ export function whereUrlPoints(url) {
   try { user = decodeURIComponent(user); } catch { /* keep it as written */ }
   const fromUser = /^[^.]+\.([a-z0-9]+)$/i.exec(user)?.[1]?.toLowerCase() ?? null;
   const fromHost = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(host)?.[1] ?? null;
-  return { host, ref: fromHost ?? fromUser };
+  return { host, hostParams: u.searchParams.getAll("host"), ref: fromHost ?? fromUser };
 }
 
 /**
@@ -72,7 +76,8 @@ export function devLoginRefusal(databaseUrl, env) {
   const at = whereUrlPoints(url);
   if (!at) return refuse("DATABASE_URL cannot be read");
   if (at.ref === PRODUCTION_REF) return refuse("DATABASE_URL names production's project");
-  if (LOCAL_HOSTS.has(at.host) && !at.ref) return null;
+  if (at.hostParams.some((h) => !isLocalHost(h))) return refuse("DATABASE_URL's host parameter is not this machine");
+  if ((at.host === "" || isLocalHost(at.host)) && !at.ref) return null;
   if (at.ref === DEMO_REF) return null;
   return refuse(`DATABASE_URL points at ${at.ref ? "a project" : "a host"} that is neither this machine nor the demonstration`);
 }
