@@ -50,6 +50,20 @@ ok("no plugin, no <base> elsewhere, no form posted elsewhere",
    && directive("form-action").join(" ") === "'self'");
 ok("frame-ancestors is not in the report-only policy (browsers ignore it there)", !/frame-ancestors/.test(CSP));
 ok("no wildcard source anywhere", !/(^|\s)(\*|https:|http:)(\s|;|$)/.test(CSP) && !/\*\./.test(CSP));
+const scriptSrc = directive("script-src");
+ok("Google's shared script hosts are allowed by path, never whole",
+   !scriptSrc.some((x) => /^https:\/\/www\.(gstatic|googletagmanager)\.com\/?$/.test(x))
+   && scriptSrc.includes("https://www.gstatic.com/firebasejs/") && scriptSrc.includes("https://www.googletagmanager.com/gtag/js"));
+/** Would script-src allow this URL? A source ending in / allows its path and below; any other path, that path exactly. @param {string} url */
+const scriptAllowed = (url) => { const u = new URL(url); return scriptSrc.some((x) => {
+  if (!/^https:\/\//.test(x)) return false;
+  const a = new URL(x);
+  return a.origin === u.origin && (a.pathname === "/" || (a.pathname.endsWith("/") ? u.pathname.startsWith(a.pathname) : u.pathname === a.pathname));
+}); };
+const swImports = [...read("apps/web/public/firebase-messaging-sw.js").matchAll(/importScripts\(\s*["']([^"']+)["']/g)].map((m) => m[1]);
+ok("the push worker's imported scripts are each allowed", swImports.length > 0 && swImports.every(scriptAllowed), swImports.filter((u) => !scriptAllowed(u)).join(" "));
+ok("consented analytics' gtag script is allowed", scriptAllowed("https://www.googletagmanager.com/gtag/js?id=G-TEST"));
+ok("...but not another tag container on the same host", !scriptAllowed("https://www.googletagmanager.com/gtm.js?id=GTM-OTHER"));
 ok("Google sign-in's iframe is the project's own auth domain",
    FIREBASE_AUTH_ORIGIN === `https://${FIREBASE_PROJECT_CONFIG.authDomain}` && directive("frame-src").join(" ") === FIREBASE_AUTH_ORIGIN);
 
@@ -86,12 +100,25 @@ ok("'unsafe-hashes' is there for the handler, and no handler goes without its ha
 
 // ── firebase.json: the same set on Hosting ──────────────────────
 const firebase = JSON.parse(read("firebase.json"));
-/** @type {{source: string, headers: {key: string, value: string}[]}[]} */
+/** @type {{source?: string, regex?: string, headers: {key: string, value: string}[]}[]} */
 const rules = firebase.hosting.headers;
-const all = rules.find((r) => r.source === "**");
-ok("firebase.json has a rule for every path", !!all);
-ok("...and it is the first, so a later, narrower rule's value wins",
-   rules[0] === all);
+/** A Hosting glob as a RegExp: **, *, and @(a|b), the forms firebase.json uses. @param {string} glob */
+const globRe = (glob) => new RegExp(`^${glob.replace(/[.+^${}[\]\\]/g, "\\$&").replace(/@\(([^)]*)\)/g, "($1)")
+  .split("**").map((part) => part.replace(/\*/g, "[^/]*")).join(".*")}$`);
+/** Does a header rule cover this path? @param {(typeof rules)[number]} r @param {string} path */
+const covers = (r, path) => (r.regex !== undefined ? new RegExp(r.regex).test(path) : globRe(/** @type {string} */ (r.source)).test(path));
+const all = rules[0];
+ok("firebase.json's first header rule is the security set, so a later, narrower rule's value wins",
+   !!all && all.headers.some((h) => h.key.toLowerCase() === "strict-transport-security"));
+ok("...and it covers every path of the site", ["/", "/app", "/app/x", "/privacy", "/home.html", "/assets/a.js", "/sw.js",
+  "/firebase-messaging-sw.js", "/live/m", "/display/m", "/j/t", "/api/health", "/_x", "/__x"].every((p) => covers(all, p)));
+ok("...in RE2's syntax, which Hosting uses (no lookaround)", all.regex === undefined || !/\(\?[=!<]/.test(all.regex));
+// Firebase's reserved paths serve the sign-in iframe that the app frames
+// (/__/auth/iframe): a DENY or frame-ancestors 'none' there ends Google sign-in.
+const RESERVED = ["/__/auth/iframe", "/__/auth/handler", "/__/auth/iframe.js", "/__/auth/experiments.js", "/__/firebase/init.js", "/__/firebase/init.json"];
+const onReserved = rules.filter((r) => RESERVED.some((p) => covers(r, p)));
+ok("no header rule covers Firebase's reserved paths (/__/)", onReserved.length === 0,
+   onReserved.map((r) => r.source ?? r.regex).join(" "));
 const fb = Object.fromEntries((all?.headers ?? []).map((h) => [h.key.toLowerCase(), h.value]));
 ok("...carrying exactly security-headers.mjs's set",
    JSON.stringify(Object.entries(fb).sort()) === JSON.stringify(Object.entries(SECURITY_HEADERS).sort()));

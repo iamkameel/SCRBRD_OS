@@ -14,14 +14,14 @@
       { "source": "**", "destination": "/app.html" }
     ],
     "headers": [
-      { "source": "**", "headers": [
+      { "regex": "^/($|[^_]|_($|[^_])|__($|[^/])).*", "headers": [
         { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(self)" },
         { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" },
-        { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self' 'sha256-Y+J90o4fYDPX0I6jBMB8qqN//M+p3zpsgTgj3wiSOJg=' 'sha256-R78vzcQLJRHrRhMDSzMOqVu1l0suqkREJIoM1Pax7kM=' 'sha256-70NFSwneHX9pCGhCKsbiJlOcZ/N+LISNezcIuasO8qw=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://apis.google.com https://www.gstatic.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://www.google-analytics.com https://www.googletagmanager.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://firebase.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com; frame-src https://scrbrd-os.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" }
+        { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self' 'sha256-Y+J90o4fYDPX0I6jBMB8qqN//M+p3zpsgTgj3wiSOJg=' 'sha256-R78vzcQLJRHrRhMDSzMOqVu1l0suqkREJIoM1Pax7kM=' 'sha256-70NFSwneHX9pCGhCKsbiJlOcZ/N+LISNezcIuasO8qw=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=' https://apis.google.com https://www.gstatic.com/firebasejs/ https://www.googletagmanager.com/gtag/js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://www.google-analytics.com https://www.googletagmanager.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://firebase.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com; frame-src https://scrbrd-os.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" }
       ] },
       { "source": "/@(live|scorecard|display|table|fixtures)/**", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] },
       { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
