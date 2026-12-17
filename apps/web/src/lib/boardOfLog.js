@@ -34,6 +34,22 @@ export function boardOfLog(events, { curIn = null, overs = null } = {}) {
 
 
 /**
+ * The phone's own log as a fold, for the match card (lib/matchCard.js cardModel's `fold`): each innings that has a
+ * side in, folded as the pad folds it. A fixture this phone has scored has started, whatever the server last said
+ * of it (Kameel, 17 Dec 2026: a card with 7/0 read "Not started"). Null when nothing is in.
+ * @param {any[][] | null | undefined} events
+ * @returns {{innings: any[]} | null}
+ */
+export function foldOfLog(events) {
+  if (!Array.isArray(events)) return null;
+  let innings;
+  try { innings = foldPad(events, {}); } catch { return null; }
+  if (!Array.isArray(innings)) return null;
+  const played = innings.filter((i) => i?.battingTeam);
+  return played.length ? { innings: played } : null;
+}
+
+/**
  * What the scorer recorded in a log this phone holds (§3.9's plain record):
  * the deliveries he scored, less any he took back, and the corrections, each
  * a `void` of an event already sent (a Practice Match's undo cuts the ball

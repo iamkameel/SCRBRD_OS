@@ -7,7 +7,7 @@
  *   node apps/web/test/match-card.test.mjs
  */
 import { inningsStart, batters, bowler, ball, deriveInnings } from "@scrbrd/scoring";
-import { cardModel, decidedOn, demoScore, openWords, oversWords, paceWords, resultSaidOf, scoreWords, scoresOf, startsIn, stateOf } from "../src/lib/matchCard.js";
+import { cardModel, decidedOn, demoScore, demoScores, openWords, oversWords, paceWords, resultSaidOf, scoreWords, scoresOf, startsIn, stateOf } from "../src/lib/matchCard.js";
 import { statusSentence } from "../src/lib/matchCentre.js";
 
 let pass = 0, fail = 0;
@@ -118,6 +118,11 @@ group("A result is said only where the data says it (the lead, 19 Nov)");
   const c = cardModel({ match: { ...M, status: "complete" }, innings: undecided.innings, resultSaid: resultSaidOf(undecided) });
   ok("the card: \"Result to confirm\"", c.sentence.text === "Result to confirm", c.sentence.text);
   ok("...and one side's total alone is no score at all", c.sides.every((s) => s.score === null), c.sides);
+  // Kameel, 17 Dec 2026: rows said "RESULT" over "Result to confirm".
+  ok("...and its state line is not \"Result\": \"To confirm\"", c.state.words === "To confirm" && c.state.kind === "result", c.state);
+  ok("...a result on record keeps \"Result\"", cardModel({ match: { ...M, status: "complete" }, resultSaid: "Hilton College 1XI won by 12 runs" }).state.words === "Result");
+  ok("...as does the demonstration's result text", cardModel({ match: { ...M, status: "complete", result: "Hilton won by 34 runs" } }).state.words === "Result");
+  ok("...a called-off match keeps \"Called off\"", cardModel({ match: { ...M, status: "complete", calledOff: true } }).state.words === "Called off");
   const both = cardModel({ match: { ...M, status: "complete" }, innings: [{ side: "home", runs: 120, wickets: 6, balls: 120, complete: true }, { side: "away", runs: 98, wickets: 10, balls: 100, complete: true }] });
   ok("both innings, both scores", both.sides[0].score === "120/6 · 20 overs" && both.sides[1].score === "98/10 · 16.4 overs", both.sides);
   const first = cardModel({ match: { ...M, status: "live" }, fold: { innings: [inn1], result: null } });
@@ -132,6 +137,15 @@ ok("from the away side", openWords({ ...M, mySide: "away" }) === "Open v Hilton 
 ok("15 s is \"Updates every 15 seconds\"", paceWords(15000) === "Updates every 15 seconds");
 ok("...a minute, and minutes", paceWords(60000) === "Updates every minute" && paceWords(120000) === "Updates every 2 minutes");
 ok("...one second, singular; nothing for no pace", paceWords(1000) === "Updates every 1 second" && paceWords(0) === null && paceWords(NaN) === null);
+
+group("The demonstration's score, one function for Today and Matches (17 Dec 2026)");
+{
+  const live = { ...M, status: "live", scorecard: { home: { score: "142/3", overs: "14.2" }, away: null } };
+  ok("its stored scorecard, in the card's words, the side in marked", JSON.stringify(demoScores(live)) === JSON.stringify({ home: "142/3 · 14.2 overs", away: null, batting: "home" }), demoScores(live));
+  ok("...the card says it", cardModel({ match: live, scores: demoScores(live) }).sides.find((x) => x.end === "home")?.score === "142/3 · 14.2 overs");
+  ok("...a played one, neither in", demoScores({ ...M, status: "complete", scorecard: { home: { score: "186/6", overs: "20" }, away: { score: "152/9", overs: "20" } } })?.batting === null);
+  ok("...none stored: none", demoScores({ ...M, status: "upcoming" }) === null && demoScores(null) === null);
+}
 
 console.log(`\n${"─".repeat(52)}\nMATCH CARD (slice 1): ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -33,8 +33,9 @@
  * PURE. No React, no DOM, no storage, no clock of its own: `now` is passed in.
  * apps/web/test/scorer-day.test.mjs holds it.
  */
-import { boardOfLog } from "./boardOfLog.js";
+import { boardOfLog, foldOfLog } from "./boardOfLog.js";
 export { boardOfLog };
+import { saDate } from "./saTime.js";
 import { saDay, startOf } from "./scorerHome.js";
 import { pilotStateWords } from "./pilot.js";
 
@@ -72,7 +73,9 @@ export function nowItems({ fixtures = [], pilots = [], practices = [], pending =
     out.push({ key: r.matchId, kind: /** @type {const} */ ("fixture"), matchId: r.matchId, title: r.title,
       pending: r.pending === undefined ? count(pending, r.matchId) : r.pending, held: count(held, r.matchId),
       savedAt: r.savedAt ?? null, openable: r.openable !== false, match: r.match ?? null,
-      board: boardOfLog(r.events, { curIn: r.curIn, overs: r.overs ?? r.match?.overs ?? null }) });
+      board: boardOfLog(r.events, { curIn: r.curIn, overs: r.overs ?? r.match?.overs ?? null }),
+      // The same log as a fold, for the match card's state, sides and sentence (phoneCardMatch()).
+      fold: foldOfLog(r.events) });
   }
   for (const [kind, rows] of /** @type {const} */ ([["pilot", pilots], ["practice", practices]])) {
     for (const r of rows ?? []) {
@@ -102,6 +105,34 @@ export function nowItems({ fixtures = [], pilots = [], practices = [], pending =
     }
   }
   return out.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+}
+
+/**
+ * The fixture as the match card should say it, for a match this phone has scored: a log with a side in has
+ * started, so a fixture the server last said was still to come, or that it did not answer for, reads as in play
+ * (Kameel, 17 Dec 2026: a card with 7/0 said "Not started" and "To be arranged"). What the server says of a match
+ * that is over, called off or postponed stands; so does a live one.
+ * @param {{match?: any, fold?: {innings: any[]} | null}} it  a nowItems() fixture row
+ */
+export function phoneCardMatch(it) {
+  const m = it?.match ?? null;
+  if (!m || !it?.fold?.innings?.length) return m;
+  return !m.status || m.status === "upcoming" ? { ...m, status: "live" } : m;
+}
+
+/**
+ * Now is today's work; anything older that this phone is part-way through is "Unfinished on this phone" (Kameel,
+ * 17 Dec 2026: a practice match saved on 11 Dec and one saved on 27 Nov sat under Now). Today is the SA day. A
+ * fixture the server says is live stays in Now whenever this phone last saved it: it is being played.
+ * @param {ReturnType<typeof nowItems>} items  @param {number} now
+ * @returns {{now: ReturnType<typeof nowItems>, unfinished: ReturnType<typeof nowItems>}}
+ */
+export function splitNow(items, now) {
+  const today = saDate(now);
+  const isToday = (/** @type {any} */ i) => (i.kind === "fixture" && i.match?.status === "live")
+    || (i.savedAt != null && saDate(i.savedAt) === today);
+  const list = items ?? [];
+  return { now: list.filter(isToday), unfinished: list.filter((i) => !isToday(i)) };
 }
 
 // ── P0: only what applies, and what to do about it ───────────────────
@@ -314,16 +345,22 @@ export function liveOffPhone(items, now) {
  * `later` counts the rest of his list, which the Match Centre lists.
  * @param {{items: any[], shown: any[]}} list  scorerFixtures()'s answer
  * @param {number} now
+ * @param {{above?: Set<string> | null}} [o]  the fixtures drawn above This week, by id
  */
-export function weekOf(list, now) {
+export function weekOf(list, now, { above = null } = {}) {
   const end = saDay(now + WEEK_DAYS * DAY);
+  // A fixture already drawn above (Now's live card, a match this phone is scoring) is not drawn again (Kameel,
+  // 17 Dec 2026: the live match was under both Now and This week), and is not "later" either.
+  const drawn = (/** @type {any} */ i) => !!above?.has?.(i?.match?.id);
   const inWeek = (/** @type {any} */ i) => {
+    if (drawn(i)) return false;
     if (i?.match?.status === "live") return true;
     const t = startOf(i?.match);
     return t == null || saDay(t) < end;
   };
   const week = (list?.shown ?? []).filter(inWeek);
-  return { week, later: Math.max(0, (list?.items?.length ?? 0) - week.length) };
+  const elsewhere = (list?.items ?? []).filter(drawn).length;
+  return { week, later: Math.max(0, (list?.items?.length ?? 0) - week.length - elsewhere) };
 }
 
 // ── Which sections show ──────────────────────────────────────────────
@@ -374,18 +411,15 @@ export function homeSections({ p0 = 0, pilotOffer = false, pilotsKnown = 0, week
 export function startWords(status, loading = false) {
   // Q5 (13 Nov 2026): the players' names may be skipped; the pad then shows each by position.
   const what = "Venue, overs, the two sides and the toss, then the pad. Players' names are optional: without them each plays by position.";
+  // What happens, said plainly, never a server's limit as a fault (Kameel, 17 Dec 2026).
+  const stays = "A practice match stays on this phone and isn't sent or counted.";
   // Review N5: "Start a match" until the grant is known; the setup may offer practice only.
   if (loading && !status) return { state: "loading", action: "Start a match", note: `${what} Checking whether your account sends Pilot Matches…` };
   if (status?.sync && status?.granted) {
-    return { state: "pilot", action: "Start Pilot Match",
+    return { state: "pilot", action: "Start pilot match",
              note: `${what} Sent to SCRBRD as you score, so you can carry on on another phone. The live page shows the score and team names only.` };
   }
-  if (status?.sync && !status?.granted) {
-    return { state: "not_granted", action: "Start Practice Match", note: `${what} Your account can't send Pilot Matches, so this one stays on this phone.` };
-  }
-  if (status && !status.sync) {
-    return { state: "off", action: "Start Practice Match", note: `${what} Pilot Matches are not switched on yet, so this one stays on this phone.` };
-  }
-  return { state: "unknown", action: "Start Practice Match",
-           note: `${what} SCRBRD could not be asked whether your account sends Pilot Matches, so this one stays on this phone.` };
+  if (status?.sync && !status?.granted) return { state: "not_granted", action: "Start practice match", note: `${what} ${stays}` };
+  if (status && !status.sync) return { state: "off", action: "Start practice match", note: `${what} ${stays}` };
+  return { state: "unknown", action: "Start practice match", note: `${what} ${stays}` };
 }

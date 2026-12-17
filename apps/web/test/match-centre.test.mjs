@@ -12,7 +12,7 @@ import {
 import {
   nameCode, sideName, sidesOf, sideOfTeam, teamOf, inningsPhase, ageGroupOf, matchLine, nameBook, fowLines,
   didNotBat, extrasOf, runCounts, dismissalKey, inningsBreak, commentaryByOver, oversOf, boardInnings,
-  resultText, revisionNotice, upcomingAndRecent, listSections, nextFixtureOf, deliveryOptions, keepersOfSide,
+  resultText, revisionNotice, upcomingAndRecent, listSections, UNPLAYED_NOTE, nextFixtureOf, deliveryOptions, keepersOfSide,
   inningsSides, withSides, fieldingTeamOf, winnerSideOf, teamNamer, statusSentence, namedInnings, shownName, isUnnamed,
   figureBand, replayAgrees, logStamp, otherLiveGames, playStartedUnder, checkBookAsked, offersCheckBook,
 } from "../src/lib/matchCentre.js";
@@ -411,11 +411,21 @@ group("The Matches list in sections: Live, Today, Coming up, Results (the list r
   ];
   const s = listSections(rows, T0);
   const ids = (k) => (s.find((x) => x.key === k)?.rows ?? []).map((m) => m.id);
-  ok("four sections, in order, each with its words", JSON.stringify(s.map((x) => [x.key, x.label])) === JSON.stringify([["live", "Live"], ["today", "Today"], ["coming", "Coming up"], ["results", "Results"]]));
+  ok("five sections, in order, each with its words", JSON.stringify(s.map((x) => [x.key, x.label])) === JSON.stringify([["live", "Live"], ["today", "Today"], ["unplayed", "Needs an outcome"], ["coming", "Coming up"], ["results", "Results"]]));
   ok("Live: in play, the first to start first", JSON.stringify(ids("live")) === JSON.stringify(["l-1", "l-2"]));
   ok("Today: still to play today, soonest first", JSON.stringify(ids("today")) === JSON.stringify(["t-early", "t-late"]));
-  ok("Coming up: soonest first, a day passed unplayed at the top, a postponed fixture among them",
-     JSON.stringify(ids("coming")) === JSON.stringify(["overdue", "c-near", "p", "c-far"]), ids("coming"));
+  // Kameel, 17 Dec 2026: a fixture whose day has passed is not coming up. Its own section, which says what is needed.
+  ok("Coming up: soonest first, a postponed fixture among them, and no day passed",
+     JSON.stringify(ids("coming")) === JSON.stringify(["c-near", "p", "c-far"]), ids("coming"));
+  ok("Needs an outcome: still to be played, its SA day gone by", JSON.stringify(ids("unplayed")) === JSON.stringify(["overdue"]), ids("unplayed"));
+  ok("...the latest first", JSON.stringify(listSections([{ id: "o1", status: "upcoming", date: "2026-12-01" }, { id: "o2", status: "upcoming", date: "2026-12-09" }], T0)
+     .find((x) => x.key === "unplayed")?.rows.map((m) => m.id)) === JSON.stringify(["o2", "o1"]));
+  ok("...by the SA day, never UTC's: yesterday 23:30 SA is yesterday, today 00:30 SA is today",
+     listSections([{ id: "y", status: "upcoming", date: "2026-12-15", time: "23:30" }, { id: "z", status: "upcoming", date: T0, time: "00:30" }], T0)
+       .map((x) => `${x.key}:${x.rows.map((m) => m.id)}`).join(" ") === "today:z unplayed:y");
+  ok("...a postponed fixture whose old day has passed waits for its new one, under Coming up",
+     listSections([{ id: "pp-old", status: "postponed", date: "2026-12-01" }], T0)[0]?.key === "coming");
+  ok("...what is needed, and whose it is", /school office/.test(UNPLAYED_NOTE) && /new date|called off|scorebook/.test(UNPLAYED_NOTE));
   ok("Results: the latest first, called off among them, a match finished today too",
      JSON.stringify(ids("results")) === JSON.stringify(["r-today", "r-new", "off", "r-old"]), ids("results"));
   ok("every row once", s.reduce((n, x) => n + x.rows.length, 0) === rows.length);

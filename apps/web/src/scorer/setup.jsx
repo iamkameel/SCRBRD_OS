@@ -24,7 +24,7 @@ import { SquadEditor, sideReady } from "./practice.jsx";
 
 /* ═══════════════════════════════════════════════════════
    PRACTICE MATCH, FROM THE START SCREEN
-   "Start Practice Match" is the way in. A practice match still in progress is
+   "Start practice match" is the way in. A practice match still in progress is
    offered first: Resume, with the score and when it was last saved. The list
    of them is one tap away. Everything about them is kept on this phone
    (lib/practice.js), and the card says so.
@@ -50,10 +50,10 @@ function PracticeEntry({offer,onStart,onList,onResume,onPilotList=null}){
       )}
       {/* Secondary always: the screen's one primary is the demonstration step's own Next (slice 21). */}
       <Btn variant="tonal" size="lg" full data-testid="start-practice" onClick={onStart} sx={{borderRadius:D.md}}>
-        Start Practice Match
+        Start practice match
       </Btn>
       <Btn variant="ghost" size="lg" full data-testid="practice-list-open" onClick={onList} sx={{borderRadius:D.md}}>
-        Practice Matches
+        Practice matches
       </Btn>
       {onPilotList&&(
         <Btn variant="ghost" size="lg" full data-testid="pilot-list-open" onClick={onPilotList} sx={{borderRadius:D.md}}>

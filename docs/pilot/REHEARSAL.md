@@ -30,7 +30,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ## 4. Toss, openers, an over, a wicket, undo (P)
 
-☐ **Matches**, **Practice match**, **Start Practice Match**. Choose Custom overs, 2. Type two made-up teams and eleven made-up names each ("Test Batter 1").
+☐ **Matches**, **Practice match**, **Start practice match**. Choose Custom overs, 2. Type two made-up teams and eleven made-up names each ("Test Batter 1").
 
 ☐ At **The toss** pick a winner, then **Bat**. Name the openers and the **Opening bowler**. The pad shows the practice label "Practice match · kept on this phone".
 
@@ -72,7 +72,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ☐ (P) Finish the innings. The check sheet opens. Tap **That is right — close the innings**, then **Start 2nd Innings →**. Finish the chase. See **Match Complete**.
 
-☐ (P) Back on the start screen, tap **Practice Matches**, then **Delete all practice matches**. Confirm. See "Deleted. No practice match, name or weather record is left on this phone." Do this on every phone.
+☐ (P) Back on the start screen, tap **Practice matches**, then **Delete all practice matches**. Confirm. See "Deleted. No practice match, name or weather record is left on this phone." Do this on every phone.
 
 ☐ (S) Wait for **Sent**. In **Open v** and the other side, check the scorecard.
 

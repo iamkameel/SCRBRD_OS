@@ -967,33 +967,38 @@ export function upcomingAndRecent(matches = [], { limit = 3 } = {}) {
 }
 
 /**
- * The Matches list in four sections, so it answers "what's on, and how is it
+ * The Matches list in sections, so it answers "what's on, and how is it
  * going" without reading every row (the list rework, 16 Dec 2026):
  *
- *   live    in play now, the first to start first
- *   today   still to be played, on today's SA day (never a postponed one)
- *   coming  still to be played after today, soonest first; one whose day has
- *           passed unplayed is still to be played, so it is here too, at the
- *           top; a postponed fixture is always here, whatever its old day
- *           says; one with no day yet goes last
- *   results played, called off or abandoned: the latest first
+ *   live      in play now, the first to start first
+ *   today     still to be played, on today's SA day (never a postponed one)
+ *   unplayed  still marked to be played, and its SA day has passed: it is not
+ *             coming up, and nobody has said what happened (Kameel, 17 Dec
+ *             2026: a fixture eight days gone sat under Coming up). Latest
+ *             first. UNPLAYED_NOTE says what is needed and whose it is
+ *   coming    still to be played after today, soonest first; a postponed
+ *             fixture is always here, whatever its old day says; one with no
+ *             day yet goes last
+ *   results   played, called off or abandoned: the latest first
  *
  * A section with nothing in it is left out. Ties keep the read's order. The
  * filter chips narrow `matches` before this; it only groups and orders.
- * Pure: `today` is the SA day ("YYYY-MM-DD", lib/saTime.js saDate).
+ * Pure: `today` is the SA day ("YYYY-MM-DD", lib/saTime.js saDate), never UTC's.
  * @param {any[]} matches  @param {string | null} [today]
- * @returns {{key: "live" | "today" | "coming" | "results", label: string, rows: any[]}[]}
+ * @returns {{key: "live" | "today" | "unplayed" | "coming" | "results", label: string, rows: any[]}[]}
  */
 export function listSections(matches = [], today = null) {
   const key = (/** @type {any} */ m) => `${m.date ?? ""}T${m.time ?? "00:00"}`;
   const toPlay = (/** @type {any} */ m) => m.status === "upcoming" || m.status === "postponed";
   // A postponed fixture is not on today, whatever day it was first set for: it waits for a new one.
   const isToday = (/** @type {any} */ m) => !!today && m.date === today && m.status !== "postponed";
+  // Its day gone by, still marked to be played, and not postponed (a postponed one waits for its new day).
+  const gone = (/** @type {any} */ m) => !!today && !!m.date && m.date < today && m.status === "upcoming";
   /** @type {Record<string, {m: any, i: number}[]>} */
-  const by = { live: [], today: [], coming: [], results: [] };
+  const by = { live: [], today: [], unplayed: [], coming: [], results: [] };
   matches.forEach((m, i) => {
     const at = m.status === "live" ? "live"
-      : toPlay(m) && !m.calledOff ? (isToday(m) ? "today" : "coming")
+      : toPlay(m) && !m.calledOff ? (isToday(m) ? "today" : gone(m) ? "unplayed" : "coming")
       : "results";
     by[at].push({ m, i });
   });
@@ -1001,10 +1006,17 @@ export function listSections(matches = [], today = null) {
   const soonest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) =>
     (a.m.date ? 0 : 1) - (b.m.date ? 0 : 1) || key(a.m).localeCompare(key(b.m)) || a.i - b.i;
   const latest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) => key(b.m).localeCompare(key(a.m)) || a.i - b.i;
-  /** @type {[("live" | "today" | "coming" | "results"), string, typeof soonest][]} */
-  const order = [["live", "Live", soonest], ["today", "Today", soonest], ["coming", "Coming up", soonest], ["results", "Results", latest]];
+  /** @type {[("live" | "today" | "unplayed" | "coming" | "results"), string, typeof soonest][]} */
+  const order = [["live", "Live", soonest], ["today", "Today", soonest], ["unplayed", "Needs an outcome", latest],
+                 ["coming", "Coming up", soonest], ["results", "Results", latest]];
   return order.map(([k, label, sort]) => ({ key: k, label, rows: by[k].sort(sort).map((x) => x.m) })).filter((s) => s.rows.length > 0);
 }
+
+/**
+ * Under "Needs an outcome": what is needed, and whose it is. A new date or a call-off is the school office's
+ * (fixture.update, as lib/scorerHome.js OWNER says it); a match played on paper comes in through the scorebook.
+ */
+export const UNPLAYED_NOTE = "Its day has passed and nothing was scored on SCRBRD. The school office records what happened: a new date, called off, or the paper scorebook.";
 
 // ── The full-time screen links onward (SCRBRD-100 item 4) ──
 

@@ -254,7 +254,7 @@ try {
      await until(async () => (await sectionsOf()) === "now,start,week"), await sectionsOf());
   ok("...no P0 card at all", (await tid("scorer-p0").count()) === 0);
   ok("...Start a match is the pad's own setup, and says a Practice Match stays on this phone while Pilot Matches are off",
-     /^Start Practice Match$/.test((await tid("scorer-start-pilot").innerText().catch(() => "")).trim())
+     /^Start practice match$/.test((await tid("scorer-start-pilot").innerText().catch(() => "")).trim())
      && /stays on this phone/.test(await tid("scorer-start-note").innerText().catch(() => "")), await tid("scorer-start").innerText().catch(() => ""));
   ok("his fixtures are listed", await until(async () => (await tid(`fixture-${APPT}`).count()) === 1 && (await tid(`fixture-${MINE}`).count()) === 1));
   const order = await page.$$eval('[data-testid="scorer-fixture-list"] > li', (ls) => ls.map((l) => ({ id: l.dataset.testid.slice(8), group: l.dataset.group, state: l.dataset.state })));
@@ -331,7 +331,7 @@ try {
   ok("back home", await home());
   ok("today's fixture: scoring on this device", await until(async () => (await attr(`fixture-${MINE}`, "data-state")) === "held_here"),
      await attr(`fixture-${MINE}`, "data-state"));
-  ok("...said in words", /scoring on this device/.test(await tid(`fixture-${MINE}-state`).innerText().catch(() => "")));
+  ok("...said in words", /scoring on this device/i.test(await tid(`fixture-${MINE}-state`).innerText().catch(() => "")));
 
   group("C. No signal: he scores, the events queue on the phone, and home counts them");
   await ctx.setOffline(true);
@@ -453,7 +453,7 @@ try {
   await afterReads(g, 1200);
   ok("Start a match: his account sends Pilot Matches, so it says Start Pilot Match",
      await untilG(async () => (await tG("scorer-start").first().getAttribute("data-state").catch(() => null)) === "pilot")
-     && /^Start Pilot Match$/.test((await tG("scorer-start-pilot").innerText().catch(() => "")).trim()), await tG("scorer-start").innerText().catch(() => ""));
+     && /^Start pilot match$/.test((await tG("scorer-start-pilot").innerText().catch(() => "")).trim()), await tG("scorer-start").innerText().catch(() => ""));
   ok("...and the Pilot Matches section is drawn, its empty state saying what a finished one will be",
      (await sectionsG()).split(",").includes("pilots") && /No finished Pilot Match yet/.test(await tG("scorer-pilots-empty").innerText().catch(() => "")), await sectionsG());
   ok("nothing applies yet: no P0 card", (await tG("scorer-p0").count()) === 0 && !(await sectionsG()).startsWith("p0"));

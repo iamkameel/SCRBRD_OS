@@ -105,7 +105,12 @@ group("The state a scorer acts on, per fixture");
      && STATE_WORDS.provisional.action === null && /the result is confirmed next/.test(STATE_WORDS.provisional.label)
      && !/Live|take/i.test(STATE_WORDS.provisional.label + STATE_WORDS.provisional.note));
   ok("...but not a scheduled match, nor a finished one", fixtureState(up, null, true) === "not_started" && fixtureState({ ...up, status: "complete" }, null, true) === "complete");
-  ok("every state has its words", ["not_started", "held_here", "held_you", "held_other", "handover", "lapsed", "live", "provisional", "complete"].every((s) => STATE_WORDS[s]?.label));
+  ok("every state has its words", ["not_started", "held_here", "held_you", "held_other", "handover", "lapsed", "live", "provisional", "complete"].every((s) => s in STATE_WORDS));
+  // Kameel, 17 Dec 2026: "LIVE" then "Live", and "Not started" twice, on one card. The card's state line and its
+  // sentence say those; a state's line says only what they do not.
+  ok("...a live state's line never says Live again", Object.values(STATE_WORDS).every((w) => !/^Live\b/.test(w.label ?? "")));
+  ok("...not started and plain live have no line of their own", STATE_WORDS.not_started.label === null && STATE_WORDS.live.label === null);
+  ok("...who holds the scoring is still said", STATE_WORDS.held_here.label === "Scoring on this device" && STATE_WORDS.held_other.label === "Another device is scoring");
   ok("held by another device: the pad (and its take-over) is the route, never a claim from here",
     STATE_WORDS.held_other.action === "Open the pad" && /hands over/.test(STATE_WORDS.held_other.note));
   ok("complete offers no scoring", STATE_WORDS.complete.action === null);
@@ -183,6 +188,13 @@ group("Resume: what this device is mid-way through");
   ok("no signal: said first, and that they are safe (slice 4, Flow C)", pendingWords(2, false) === "No signal · 2 to send. They're safe on this phone."
      && pendingWords(0, false) === "Scoring on this phone · all sent");
   ok("a practice id never reaches here (its log is under practice:)", resumeItems({ saved: [], pending: new Map(), serverMatches: null }).length === 0);
+  // Kameel, 17 Dec 2026: with no server to ask, the card named the side "U16B" alone and its day "To be arranged".
+  const named = resumeItems({ saved: [{ matchId: "n", events: ev, savedAt: 1,
+    cfg: { ...cfg("n"), team1: "U16B", team2: "Kearsney College", homeLabel: "Hilton College U16B", homeCode: "HIL", awayLabel: null } }],
+    pending: new Map(), serverMatches: null })[0];
+  ok("with no server to ask, both sides as the first open named them, in full", named.match.homeLabel === "Hilton College U16B"
+     && named.match.homeCode === "HIL" && !("awayLabel" in named.match) && named.title === "Hilton College U16B v Kearsney College", named.match);
+  ok("...and its day and time from its start, on the SA clock", named.match.date === "2026-10-08" && named.match.time === "10:00", named.match);
 }
 
 group("The outbox count: this device's events, per match");

@@ -28,6 +28,7 @@ import { AppHeader } from "./shell/AppHeader.jsx";
 import { navOff, personaOf, useFeatures, useNav } from "./lib/features.js";
 import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
+import { padOpenOf } from "./lib/padOpen.js";
 import { clearSession, loadSession, saveSession } from "./lib/persist.js";
 import { signOut, refreshProfile } from "./lib/session.js";
 import { primaryRole } from "./lib/primaryRole.js";
@@ -406,42 +407,26 @@ export default function SCRBRD_OS() {
     if (!canScore(asRole)) return;   // RBAC: scoring is a write capability
     setScorerEntry(null);
     setPadDirect(restored);
-    // A fixture that came from the server carries no seeded scorecard — there
-    // is no stored score to seed from, by design. It opens with its match id
-    // and the scorer builds the innings from the team sheet, which is what
-    // starting a real match looks like. `live` says there is a server behind
-    // it (the pad queues and sends); `restored` that the session restore
-    // reopened it, not a person (SCRBRD-078: such a pad never takes a match
-    // another device has claimed since).
-    if (m && m.live && m.id) {
-      setScorerResume({ cfg: {
-        matchId: m.id, team1: m.homeTeam, team2: m.awayTeam,
-        teamCode: m.homeTeam, overs: m.overs ?? 20, live: true,
-        // The home school, for the result screen's "Finish the match" offer (db/130).
-        ...(m.schoolId ? { schoolId: m.schoolId } : {}),
-        // The fixture's start dates the match for the Laws, and its format
-        // says whether a no-ball gives a free hit (SCRBRD-113).
-        ...(m.startsAt ? { startsAt: m.startsAt } : {}),
-        ...(m.format ? { format: m.format } : {}),
-        // Pro mode (db/170): the fixture's coach asked for the shot and the
-        // field, so the first innings is declared full at the toss.
-        ...(m.captureProfile ? { captureProfile: m.captureProfile } : {}),
-        // Each side named in full ("Hilton College 1XI"), where the read gives it: the other-phone screen's title (slice 13).
-        ...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),
-        ...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),
-        // ...and each side's code, for where a full name has no room (the pad's title bar on a narrow phone).
-        ...(m.homeCode ? { homeCode: m.homeCode } : {}),
-        ...(m.awayCode ? { awayCode: m.awayCode } : {}),
-        ...(m.awayTeamCode ? { awayTeamCode: m.awayTeamCode } : {}),
-        ...(restored ? { restored: true } : {}),
-        // SECOND_SCORER (db/183): this pad keeps the check book, not the pen.
-        ...(m.checkBook ? { checkBook: true } : {}),
-      } });
+    // What the pad opens on (lib/padOpen.js). A fixture that came from the
+    // server carries no seeded scorecard — there is no stored score to seed
+    // from, by design. It opens with its match id and the scorer builds the
+    // innings from the team sheet, which is what starting a real match looks
+    // like. `live` says there is a server behind it (the pad queues and
+    // sends); `restored` that the session restore reopened it, not a person
+    // (SCRBRD-078: such a pad never takes a match another device has claimed
+    // since).
+    const at = padOpenOf(m, { restored,
+      // A demonstration fixture's overs, from its competition's format (T20, 50-over).
+      competitionFormat: m && !m.live && m.competition ? scoped("competitions", asRole).find((c) => c.id === m.competition)?.format ?? null : null });
+    if (at.kind === "fixture" || at.kind === "sample") {
+      // A demonstration fixture still to be played (`sample`) opens the same way, at the toss, with no `live`:
+      // kept on this phone, and nothing sent (Kameel, 17 Dec 2026: it opened the pad's practice setup).
+      setScorerResume({ cfg: at.cfg });
       setScorerMatchId(m.id);
       setScorerOpen(true);
       return;
     }
-    if (m && m.status === "live" && m.scorecard?.home) {
+    if (at.kind === "seeded") {
       // This branch seeds a scorer from a STORED scorecard, which only mock
       // fixtures carry — a live match has no score column by design, because
       // the score is derived from ball_event. So there is no roster to pass
@@ -465,7 +450,7 @@ export default function SCRBRD_OS() {
       return;
     }
     setScorerResume(null);
-    setScorerMatchId(m?.id ?? null);
+    setScorerMatchId(at.matchId);
     setScorerOpen(true);
   };
 
