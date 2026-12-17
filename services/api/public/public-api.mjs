@@ -431,6 +431,14 @@ export class RateLimit {
 }
 
 /**
+ * The one refusal a limit answers with, on every route that has one: 429
+ * { error: "rate_limited", detail }. Thrown; the route's catch sends it.
+ */
+export const RATE_LIMITED_DETAIL = "Too many tries in a short time. Wait a minute, then try again.";
+export const rateLimited = () =>
+  Object.assign(new Error("rate_limited"), { code: "rate_limited", status: 429, detail: RATE_LIMITED_DETAIL });
+
+/**
  * The client's address. With `hops` trusted proxies in front, each of which
  * appends the address it received from to X-Forwarded-For, the client is the
  * entry `hops` from the right; whatever the client wrote itself is further

@@ -56,8 +56,18 @@ const api = async (path, { method = "GET", token, body } = {}) => {
 const devLogin = async (email) => (await api("/api/auth/dev-login", {
   method: "POST", body: { email, deviceId: "device-login" } })).body?.token;
 const invite = (token, email) => api("/api/auth/invite", { method: "POST", token, body: { email } });
-const redeem = (email, code, deviceId = "phone-1") =>
+// Redeeming is limited per email (signin-api.mjs: ten a minute, a burst of
+// five), and this walk signs the same parent in far more often than a person
+// would: past the burst it waits for the bucket, as a person would be told to.
+const redeemOnce = (email, code, deviceId = "phone-1") =>
   api("/api/auth/redeem", { method: "POST", body: { email, code, deviceId } });
+const redeem = async (email, code, deviceId = "phone-1") => {
+  for (let i = 0; ; i++) {
+    const r = await redeemOnce(email, code, deviceId);
+    if (r.status !== 429 || i === 3) return r;
+    await new Promise((res) => setTimeout(res, 6500));
+  }
+};
 
 const pool = new pg.Pool({ connectionString: DB });
 const q = async (t, p) => (await pool.query(t, p)).rows;
@@ -278,6 +288,20 @@ try {
     ok("...and, the moment the office withdraws the role, nothing — on the same token",
        after.status === 200 && (after.body?.rows ?? []).length === 0);
     ok("...which is still a session: the role went, not the sign-in", (await who(dis3)) === U_PARENT);
+  }
+
+  // Assessment of 17 Dec 2026 (Q3): the redeem had no limit. Five tries at one
+  // email in a burst; the sixth is refused, with the Google exchange's shape.
+  group("Redeeming is rate limited");
+  {
+    const tries = [];
+    for (let i = 0; i < 6; i++) tries.push(await redeemOnce("nobody@example.invalid", `wrong-${i}`, "phone-flood"));
+    ok("the first five wrong codes are refused as wrong", tries.slice(0, 5).every((r) => r.body?.error === "invalid_or_expired_code"),
+       tries.map((r) => r.status).join(","));
+    const last = tries[5];
+    ok("the sixth in the same minute is 429 rate_limited, with a plain sentence",
+       last.status === 429 && last.body?.error === "rate_limited" && typeof last.body?.detail === "string",
+       `${last.status} ${JSON.stringify(last.body)}`);
   }
 
   group("The development door is still shut in production");

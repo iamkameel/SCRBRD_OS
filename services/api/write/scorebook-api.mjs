@@ -139,9 +139,11 @@ export const defaultReader = {
 };
 
 /**
- * @param {RouteDeps & { store: ObjectStore, reader?: Reader }} deps
+ * @param {RouteDeps & { store: ObjectStore, reader?: Reader, limits?: import("../ai/ai-limits.mjs").AiLimits }} deps
+ *   `limits`: the AI routes' per-address and per-account limit on the reader
+ *   (ai/ai-limits.mjs). The server always passes it.
  */
-export function scorebookRoutes({ pool, secret, store, reader = defaultReader }) {
+export function scorebookRoutes({ pool, secret, store, reader = defaultReader, limits }) {
   /** @param {(req: IdRequest) => Promise<unknown>} fn @returns {IdHandler} */
   const handle = (fn) => async (req, res) => {
     try { res.json(await fn(req)); }
@@ -157,7 +159,7 @@ export function scorebookRoutes({ pool, secret, store, reader = defaultReader })
                                 ...(e.detail !== undefined && e.status ? { detail: e.detail } : {}) });
     }
   };
-  /** @param {string | undefined} bearer @param {(client: any) => Promise<any>} fn */
+  /** @param {string | undefined} bearer @param {(client: any, principal: any) => Promise<any>} fn */
   const as = (bearer, fn) => runAsPrincipal(pool, secret, bearer, fn);
 
   /** The import, read under the caller's own policies, or a 403. @param {any} client @param {string} id */
@@ -419,8 +421,14 @@ export function scorebookRoutes({ pool, secret, store, reader = defaultReader })
         const on = await as(bearer, async (c) => (await c.query(`select scorebook_reader_may($1) as on`, [id])).rows[0]?.on === true);
         return { ok: false, reason: readerGate({ flag: on, configured }) };
       }
-      const started = await as(bearer, async (c) =>
-        (await c.query(`select * from scorebook_import_read_start($1, $2, $3)`, [id, b.innings, b.version])).rows[0]);
+      // The model is about to be paid for: one token per address and one per
+      // account (429), the account's taken inside the start's own
+      // transaction, so a refusal starts nothing.
+      limits?.byAddress("reader", req);
+      const started = await as(bearer, async (c, p) => {
+        limits?.byUser("reader", String(p.userId));
+        return (await c.query(`select * from scorebook_import_read_start($1, $2, $3)`, [id, b.innings, b.version])).rows[0];
+      });
       if (started && !started.ok && started.reason === "reader_off") return { ok: false, reason: "off" };
       const s = answer(started);
 

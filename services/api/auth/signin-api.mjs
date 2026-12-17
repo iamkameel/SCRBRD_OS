@@ -45,7 +45,7 @@ import { readFileSync } from "node:fs";
 import { AuthError } from "./auth.mjs";
 import { runAsPrincipal, mintToken } from "./auth-db.mjs";
 import { firebaseVerifier, keysFromJwks, FIREBASE_PROJECT, FRESH_SEC } from "./firebase-verify.mjs";
-import { RateLimit, clientAddress } from "../public/public-api.mjs";
+import { RateLimit, clientAddress, rateLimited } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { Pool, Handler, ApiRequest, ApiResponse, ExactHandler } from "../api-types.mjs" */
 /** @import { FirebaseVerifier } from "./firebase-verify.mjs" */
@@ -77,6 +77,37 @@ export const TEST_PROJECT = "scrbrd-os-test";
  */
 export const EXCHANGE_RATE = Object.freeze({ perMinute: 120, burst: 40 });
 export const UID_RATE = Object.freeze({ perMinute: 6, burst: 6 });
+
+/**
+ * Redeeming a login code (POST /api/auth/redeem), per address and per email.
+ * Codes cannot be guessed, so this limits flooding, not guessing.
+ *
+ * The address bucket is a classroom's, for the same reason as the exchange's:
+ * a class of pupils on codes redeems through one school address, at once. A
+ * burst of 30 lets a whole class in together; after it, one every two
+ * seconds. The email bucket is a person's: a real code is redeemed once, so
+ * ten a minute with a burst of five leaves room for typing it wrong.
+ */
+export const REDEEM_RATE = Object.freeze({ perMinute: 30, burst: 30 });
+export const REDEEM_EMAIL_RATE = Object.freeze({ perMinute: 10, burst: 5 });
+
+/**
+ * The redeem route's limit: throws the shared 429 (rateLimited()) when either
+ * bucket is empty. State is this process's memory, created once at start and
+ * kept across requests; a restart empties it.
+ * @param {{ trustProxyHops?: number, now?: () => number }} [deps]
+ * @returns {(req: any, email: unknown) => void}
+ */
+export function redeemLimit({ trustProxyHops = 0, now = Date.now } = {}) {
+  const byAddress = new RateLimit(now, REDEEM_RATE);
+  const byEmail = new RateLimit(now, REDEEM_EMAIL_RATE);
+  return (req, email) => {
+    if (byAddress.take(clientAddress(req, trustProxyHops))) throw rateLimited();
+    if (typeof email === "string" && email.trim()) {
+      if (byEmail.take(email.trim().toLowerCase().slice(0, 320))) throw rateLimited();
+    }
+  };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const err = (/** @type {string} */ code, /** @type {number} */ status) => Object.assign(new Error(code), { code, status });
@@ -198,11 +229,11 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
 
   /** @type {ExactHandler} */
   const exchange = async (body, req) => {
-    if (byAddress.take(clientAddress(/** @type {any} */ (req), trustProxyHops))) throw err("rate_limited", 429);
+    if (byAddress.take(clientAddress(/** @type {any} */ (req), trustProxyHops))) throw rateLimited();
     const deviceId = typeof body?.deviceId === "string" ? body.deviceId.trim() : "";
     if (!deviceId || deviceId.length > 200) throw new AuthError("missing_device");
     const id = await verifier.verify(body?.idToken);
-    if (byUid.take(`${id.provider}:${id.uid}`)) throw err("rate_limited", 429);
+    if (byUid.take(`${id.provider}:${id.uid}`)) throw rateLimited();
     const { rows } = await pool.query(`select * from auth_identity_sign_in($1, $2, $3, $4)`,
                                       [id.provider, id.uid, id.email, id.name]);
     const r = rows[0] ?? { outcome: "refused" };

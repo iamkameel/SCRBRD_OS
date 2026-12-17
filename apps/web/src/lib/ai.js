@@ -56,8 +56,11 @@ export async function askStatsMagic(question) {
  * One line of commentary for a delivery, or null. Never blocks scoring.
  * `names` are the people the situation mentions; the service swaps each for a
  * token before the model sees it and back afterwards.
+ * Needs a session (the service answers 401 without one, and 429 past its
+ * limit): signed out, nothing is sent; refused, the ball has no line.
  */
 export async function fetchCommentary(situation, names = []) {
-  const d = await post("/api/ai/commentary", { situation, names }, { timeoutMs: 5000 });
+  if (!getToken()) return null;
+  const d = await post("/api/ai/commentary", { situation, names }, { timeoutMs: 5000, headers: authHeaders() });
   return d?.line ?? null;
 }

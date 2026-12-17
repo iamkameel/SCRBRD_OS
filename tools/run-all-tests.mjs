@@ -657,6 +657,8 @@ const SUITES = [
   // the two sets together are every runnable walk on disk.
   ["smoke-shard", "tools/run-smoke-shard.test.mjs"],
   ["ai",       "services/api/ai/ai.test.mjs"],
+  // Sign-in and limits on the AI routes and the code redeem (assessment of 17 Dec 2026, Q3).
+  ["ai-limits", "services/api/ai/ai-limits.test.mjs"],
   // The scorebook reader (SCRBRD-120 phase 4, D8): the request carries the
   // page photos and the hint and nothing else, asserted whole; an id in a
   // name cell is dropped; our boys matched on the server, after the model.

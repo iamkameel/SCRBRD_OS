@@ -80,7 +80,8 @@ import { sessionProfile, runAsPrincipal, issueLoginCode, redeemMagicLink, mintTo
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
 import { AuthError } from "./auth/auth.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padCredentialRoutes } from "./auth/pad-resume.mjs";
-import { signInRoutes, verifierFromEnv } from "./auth/signin-api.mjs";
+import { signInRoutes, verifierFromEnv, redeemLimit } from "./auth/signin-api.mjs";
+import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
 import { importRoutes } from "./io/import-api.mjs";
 import { eventRoutes, amendmentRoutes, quarantineRoutes, correctionRoutes, squadRoutes, tossRoutes, conditionsRoutes, officialRoutes, availabilityRoutes, transportRoutes } from "./write/events-api.mjs";
@@ -601,6 +602,29 @@ const firebase = (() => {
 })();
 const signIn = signInRoutes({ pool, secret: SECRET, verifier: firebase.verifier,
                               trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
+// The code redeem's limit, per address and per email (signin-api.mjs), and
+// the AI routes', per address and per account (ai/ai-limits.mjs). Each is
+// this process's memory, kept across requests.
+const redeemLimited = redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
+const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
+/**
+ * The signed-in caller of an AI route: the session checked as every route
+ * checks it (runAsPrincipal: signature, expiry, a session not ended), then
+ * one token from the account's bucket. No session is a 401 with a sentence.
+ * @param {"commentary" | "statsMagic"} route @param {any} req
+ */
+async function aiCaller(route, req) {
+  aiLimit.byAddress(route, req);
+  /** @type {string} */
+  let userId;
+  try {
+    userId = await runAsPrincipal(pool, SECRET, req.headers?.authorization, async (_c, p) => String(p.userId));
+  } catch (/** @type {any} */ e) {
+    if (e instanceof AuthError) throw Object.assign(new Error("not_signed_in"), { code: "not_signed_in", status: 401, detail: "Sign in to use this." });
+    throw e;
+  }
+  aiLimit.byUser(route, userId);
+}
 // A notice's public request, approval or withdrawal — and the author's own
 // withdrawal of a notice — drops the public news before it answers (db/83).
 const news = newsRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
@@ -646,7 +670,7 @@ const rain = rainRoutes({ pool, secret: SECRET });
 // SUPABASE_SERVICE_ROLE_KEY are set, a local directory in development, and
 // nothing at all in production without them (uploads answer 503).
 const pageStore = objectStoreFromEnv();
-const scorebook = scorebookRoutes({ pool, secret: SECRET, store: pageStore });
+const scorebook = scorebookRoutes({ pool, secret: SECRET, store: pageStore, limits: aiLimit });
 const scorebookFiles = scorebookFileRoutes({ pool, secret: SECRET, store: pageStore });
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
 const lifts = liftRoutes({ pool, secret: SECRET });
@@ -722,8 +746,11 @@ const EXACT = {
   "POST /api/auth/invite": async (body, req) => runAsPrincipal(
     pool, SECRET, req.headers?.authorization,
     (client) => issueLoginCode(client, SECRET, { email: body?.email, userId: body?.userId })),
-  "POST /api/auth/redeem": async (body) => redeemMagicLink(
-    pool, SECRET, { email: body?.email, code: body?.code, deviceId: body?.deviceId }),
+  // Limited per address and per email before the code is looked at (429).
+  "POST /api/auth/redeem": async (body, req) => {
+    redeemLimited(req, body?.email);
+    return redeemMagicLink(pool, SECRET, { email: body?.email, code: body?.code, deviceId: body?.deviceId });
+  },
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -737,14 +764,20 @@ const EXACT = {
   "POST /api/auth/sign-out": padCreds.signOut,
   // Stats-Magic's data is built server-side from the read path under the
   // caller's identity — no session, no answer — and every pupil's name is
-  // swapped for a token before the model sees it. Commentary stays open (the
-  // demo scorer has no session) but sends the names it is given the same
-  // masked way. See services/api/ai/ai-service.mjs.
+  // swapped for a token before the model sees it. Commentary needs a session
+  // too (assessment of 17 Dec 2026: open, anyone could spend the model on
+  // us), and sends the names it is given the same masked way. Both are
+  // limited per address and per account (aiCaller(): 401, then 429). See
+  // services/api/ai/ai-service.mjs and ai-limits.mjs.
   "POST /api/ai/stats-magic":   async (body, req) => {
+    await aiCaller("statsMagic", req);
     const ctx = await statsMagicContext(pool, SECRET, req.headers?.authorization);
-    return { answer: await askStatsMagic({ question: body.question, ...ctx }) };
+    return { answer: await askStatsMagic({ question: body?.question, ...ctx }) };
   },
-  "POST /api/ai/commentary": async (body) => ({ line: await describeDelivery({ situation: body.situation, names: body.names }) }),
+  "POST /api/ai/commentary": async (body, req) => {
+    await aiCaller("commentary", req);
+    return { line: await describeDelivery({ situation: body?.situation, names: body?.names }) };
+  },
 };
 
 /**
@@ -2026,7 +2059,10 @@ const server = createServer(async (req, res) => {
     // constraint and the table, never Postgres's DETAIL: on a unique
     // violation that is the duplicate email or ID number (log-safe.mjs, D24).
     if (!err.status) console.error(`${req.method} ${path} →`, safeErr(err));
-    return json(res, err.status || 500, { error: err.code || err.message || "internal_error" });
+    // A route's own refusal may carry the sentence a screen shows (`detail`,
+    // only where the route set a status: never a Postgres error's).
+    return json(res, err.status || 500, { error: err.code || err.message || "internal_error",
+                                         ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}) });
   }
 });
 
