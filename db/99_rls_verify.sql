@@ -27754,6 +27754,85 @@ BEGIN
        AND has_function_privilege(r, 'onboard_request(text,text,text,uuid,text,text)', 'EXECUTE')), ''), true);
 END $v198acl$;
 -- └── db/198 (section 177) helpers ──────────────────────────────────────
+-- ┌── db/199 (section 178): a late-starting match stays today's for six hours ──
+-- Everything is invented for the proof, written as the owner. Kameel, 17 Dec
+-- 2026: a scheduled match stays "today's" for six hours after its start.
+--
+-- THE CLOCK. This file is one transaction, so now() stands still in it; the
+-- school's day is sa_today() (db/08), which every body db/199 edits asks
+-- where a day is meant. _v199_day() makes sa_today() answer a given day for
+-- the rest of the subtransaction that calls it (a constant body, as the
+-- owner); §178 runs its cases in a block it then rolls back, so the real
+-- sa_today() is back, byte for byte, before anything after it. A fixture
+-- that started at now() - 90 minutes, on a day made the day after its start,
+-- is "23:00 on day D, read at 00:30 on D+1", whatever the hour this file
+-- runs at; its start relative to now() is what the six hours measure.
+
+-- sa_today() made to answer p_day (owner). Only §178 calls it, inside its
+-- block that rolls back.
+CREATE OR REPLACE FUNCTION _v199_day(p_day date) RETURNS void AS $$
+BEGIN
+  EXECUTE format('CREATE OR REPLACE FUNCTION public.sa_today() RETURNS date AS $f$ SELECT %L::date $f$ LANGUAGE sql STABLE', p_day);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The school's day of a moment (its date in Johannesburg).
+CREATE OR REPLACE FUNCTION _v199_on(p_at timestamptz) RETURNS date AS $$
+  SELECT (p_at AT TIME ZONE 'Africa/Johannesburg')::date
+$$ LANGUAGE sql IMMUTABLE;
+
+-- A match's start (owner).
+CREATE OR REPLACE FUNCTION _v199_start(p_match uuid) RETURNS timestamptz AS $$
+  SELECT starts_at FROM match WHERE id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Every other school's listing switched off (owner), so the home page's fifty
+-- are §178's own. Only inside §178's block that rolls back.
+CREATE OR REPLACE FUNCTION _v199_alone(p_school uuid) RETURNS void AS $$
+  UPDATE public_listing SET listed = false WHERE school_id <> p_school AND listed
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The stage (owner). Hilton 1XI v Westville 1XI, the check-book switch on at
+-- Hilton: MC (the check book) and MA (the away pen) scheduled at now() - 90
+-- minutes, nothing held; MX scheduled at now() - 6 hours 1 minute, never
+-- started. 'pen' a Hilton scorer, 'away' a Westville scorer. At a school of
+-- its own, listed, every fixture published by its home side: ML live since
+-- now() - 60 minutes ("23:30"), MO live since now() - 37 hours, MP scheduled
+-- at now() - 90 minutes, MQ scheduled at now() - 6 hours 1 minute, MR
+-- finished, begun at now() - 90 minutes.
+CREATE OR REPLACE FUNCTION _v199_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  WES uuid := '22222222-2222-2222-2222-222222222222';
+  SETBY uuid := '88888888-0000-0000-0000-000000000006';
+  v_s uuid; ids jsonb; m uuid; k text;
+BEGIN
+  ids := _v71_people('v199', ARRAY[
+    ARRAY['pen',  'scorer', HIL::text, '',    ''],
+    ARRAY['away', 'scorer', WES::text, '1XI', '']]);
+  FOREACH k IN ARRAY ARRAY['MC:90', 'MA:90', 'MX:361'] LOOP
+    INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+    VALUES (HIL, '1XI', WES, '1XI', 'x', now() - make_interval(mins => split_part(k, ':', 2)::int), 'cricket', 'T20', 20, 'scheduled')
+    RETURNING id INTO m;
+    INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
+      (m, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), (m, 'bbbbbbbb-0000-0000-0000-000000000001', 'away', 1);
+    ids := ids || jsonb_build_object(split_part(k, ':', 1), m);
+  END LOOP;
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('check_book', HIL, true, 'db/99 §178: the check book, on for the proof')
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note;
+  INSERT INTO school (code, name, kind, province) VALUES ('V99L', 'Verify OneNinetyNine School', 'school', 'KwaZulu-Natal')
+  RETURNING id INTO v_s;
+  PERFORM _v160_list(v_s, true);
+  FOREACH k IN ARRAY ARRAY['ML:60:live', 'MO:2220:live', 'MP:90:scheduled', 'MQ:361:scheduled', 'MR:90:complete'] LOOP
+    INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+    VALUES (v_s, '1XI', 'V199 ' || split_part(k, ':', 1) || ' XI', now() - make_interval(mins => split_part(k, ':', 2)::int),
+            'cricket', 'T20', 20, split_part(k, ':', 3))
+    RETURNING id INTO m;
+    INSERT INTO fixture_publication (match_id, side, school_id, team_code, published, set_by) VALUES (m, 'home', v_s, '1XI', true, SETBY);
+    ids := ids || jsonb_build_object(split_part(k, ':', 1), m);
+  END LOOP;
+  RETURN ids || jsonb_build_object('S', v_s);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/199 (section 178) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -64951,6 +65030,161 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/198 (section 177) ─────────────────────────────────────────
+
+  -- ┌── db/199 (section 178) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§178 A late-starting match stays today''s for six hours (db/199)');
+  -- ── 178. Kameel, 17 Dec 2026: a scheduled match stays "today's" for six
+  -- hours after its start time ──
+  -- Rows are _v199_stage()'s, invented. The cases run in a block that rolls
+  -- back, with the school's day moved to the day after each fixture's start
+  -- (_v199_day(); see the helpers). What each label holds:
+  --   (clock)     the day is moved: sa_today() is the day after MC's start
+  --   (book)      MC began at "23:00" on D, read at "00:30" on D+1: Hilton's
+  --               scorer may keep the check book as 'home', reads both
+  --               elevens (scoring_sides()), records the toss, takes the pen
+  --               and writes a ball; Westville's scorer may keep it as
+  --               'away', opens it, and reads both elevens
+  --   (pen)       MA, the same hour: Westville's scorer may take the away
+  --               pen, claims it, records the toss at Hilton and writes a
+  --               ball into Hilton's log
+  --   (05:01)     MX began 6 hours 1 minute before and never started: Hilton's
+  --               scorer is refused the check book and both elevens;
+  --               Westville's scorer the check book, the away pen and the
+  --               claim, as before db/199
+  --   (live)      the public home page the day after: ML, live since "23:30",
+  --               is listed, live; MP, scheduled 90 minutes ago, is listed;
+  --               MO, live for 37 hours, is not; MQ, scheduled 6 hours 1
+  --               minute ago, is not; MR, finished on D, is not; served on D+1
+  --   (restored)  after the block, sa_today() is the real one again, its body
+  --               byte for byte
+  --   (body)      the three bodies are db/199's; scoring_away_pen_may() is
+  --               db/195's, which asks check_book_may(); each a definer with
+  --               its search_path pinned
+  -- Broken by hand (17 Dec 2026), each red for its own reason:
+  --   check_book_may() as db/183 left it        → (book) red: the check book is nobody's the day after
+  --   scoring_sides() as db/183 left it         → (book) red: both elevens refused, match_not_today
+  --   public_live_fixtures() as db/159 left it  → (live) red: ML, live since 23:30, is not listed
+  --   check_book_may() without the six-hour end → (05:01) red: Hilton's scorer may keep the book after six hours
+  --   public_live_fixtures() without the 36 hours on a live match → (live) red: MO, live for 37 hours, is listed
+  -- (pen) takes the six hours from check_book_may(): with db/183's body it is
+  -- red too (the away scorer may not take the pen).
+  DECLARE
+    y    jsonb := _v199_stage();
+    MC   uuid := (y->>'MC')::uuid;
+    MA   uuid := (y->>'MA')::uuid;
+    MX   uuid := (y->>'MX')::uuid;
+    ML   uuid := (y->>'ML')::uuid;
+    MO   uuid := (y->>'MO')::uuid;
+    MP   uuid := (y->>'MP')::uuid;
+    MQ   uuid := (y->>'MQ')::uuid;
+    MR   uuid := (y->>'MR')::uuid;
+    PEN  uuid := (y->>'pen')::uuid;
+    AW   uuid := (y->>'away')::uuid;
+    HIL  uuid := '11111111-1111-1111-1111-111111111111';
+    r    record;
+    n    integer;
+    t    text;
+    v_ep integer;
+    v_d  date;
+  BEGIN
+    BEGIN
+      -- (clock)
+      v_d := _v199_on(_v199_start(MC)) + 1;
+      PERFORM _v199_day(v_d);
+      PERFORM _assert(sa_today() = v_d AND _v199_start(MC) = now() - interval '90 minutes',
+        format('§178 (clock): the day is %s, not %s', sa_today(), v_d));
+
+      -- (book) Hilton's scorer, the pen's pad, as it opens.
+      PERFORM _as(PEN); PERFORM set_config('app.device_id', 'v199-pen', true);
+      PERFORM _assert(check_book_may(MC) IS NOT DISTINCT FROM 'home',
+        format('§178 (book): the day after its 23:00 start, Hilton''s scorer may keep MC''s check book as %s', coalesce(check_book_may(MC), 'nobody')));
+      BEGIN SELECT count(*) INTO n FROM scoring_sides(MC); t := 'read';
+      EXCEPTION WHEN insufficient_privilege THEN n := -1; t := SQLERRM; END;
+      PERFORM _assert(n = 2, format('§178 (book): the pen''s pad reads %s of MC''s two elevens (%s)', n, t));
+      INSERT INTO match_toss (match_id, school_id, won_by, decision, called_by, called_at)
+      VALUES (MC, match_school(MC), 'home', 'bat', app_user_id(), now());
+      GET DIAGNOSTICS n = ROW_COUNT;
+      PERFORM _assert(n = 1, '§178 (book): Hilton''s scorer could not record MC''s toss');
+      SELECT * INTO r FROM scoring_claim(MC, 'v199-pen');
+      PERFORM _assert(r.ok, format('§178 (book): Hilton''s scorer''s claim of MC answered %s %s', r.ok, r.reason));
+      v_ep := r.epoch;
+      t := _v195_ball_try(MC, PEN, 'v199-pen', v_ep, 'v199-pen:1');
+      PERFORM _assert(t = 'written' AND (_v195_seen(MC)->>'balls')::int = 1,
+        format('§178 (book): Hilton''s scorer''s first ball of MC was %s (%s)', t, _v195_seen(MC)));
+      -- Westville's scorer, the check book.
+      PERFORM _as(AW); PERFORM set_config('app.device_id', 'v199-away', true);
+      PERFORM _assert(check_book_may(MC) IS NOT DISTINCT FROM 'away',
+        format('§178 (book): the day after, Westville''s scorer may keep MC''s check book as %s', coalesce(check_book_may(MC), 'nobody')));
+      SELECT * INTO r FROM check_book_open(MC, 'v199-away');
+      PERFORM _assert(r.ok AND r.side = 'away', format('§178 (book): Westville''s scorer did not open MC''s check book: %s %s', r.ok, r.reason));
+      BEGIN SELECT count(*) INTO n FROM scoring_sides(MC); t := 'read';
+      EXCEPTION WHEN insufficient_privilege THEN n := -1; t := SQLERRM; END;
+      PERFORM _assert(n = 2, format('§178 (book): the check book reads %s of MC''s two elevens (%s)', n, t));
+
+      -- (pen) MA, the same hour, nobody holding Hilton's pen.
+      PERFORM set_config('app.device_id', 'v199-awaypen', true);
+      PERFORM _assert(scoring_away_pen_may(MA), '§178 (pen): the day after its 23:00 start, Westville''s scorer may not take MA''s pen');
+      SELECT * INTO r FROM scoring_claim(MA, 'v199-awaypen');
+      PERFORM _assert(r.ok, format('§178 (pen): the away pen''s claim of MA answered %s %s', r.ok, r.reason));
+      v_ep := r.epoch;
+      SELECT * INTO r FROM scoring_away_pen_toss(MA, 'home', 'bat');
+      PERFORM _assert(r.won_by = 'home' AND (_v195_seen(MA)->>'toss')::uuid = AW,
+        format('§178 (pen): the away pen''s toss of MA answered %s (%s)', r, _v195_seen(MA)));
+      t := _v195_ball_try(MA, AW, 'v199-awaypen', v_ep, 'v199-away:1');
+      PERFORM _assert(t = 'written' AND (_v195_seen(MA)->>'balls')::int = 1 AND _v195_seen(MA)->>'school' = HIL::text,
+        format('§178 (pen): the away pen''s ball of MA was %s (%s)', t, _v195_seen(MA)));
+
+      -- (05:01) MX, 6 hours 1 minute after its start, never started.
+      v_d := _v199_on(_v199_start(MX)) + 1;
+      PERFORM _v199_day(v_d);
+      PERFORM _assert(sa_today() = v_d AND _v199_start(MX) = now() - interval '361 minutes', '§178 (05:01): the day is not moved');
+      PERFORM _as(PEN); PERFORM set_config('app.device_id', 'v199-pen', true);
+      PERFORM _assert(check_book_may(MX) IS NULL,
+        format('§178 (05:01): six hours and a minute after its start, Hilton''s scorer may keep MX''s check book as %s', check_book_may(MX)));
+      BEGIN SELECT count(*) INTO n FROM scoring_sides(MX); t := 'read';
+      EXCEPTION WHEN insufficient_privilege THEN n := -1; t := SQLERRM; END;
+      PERFORM _assert(n = -1, format('§178 (05:01): the pen''s pad reads %s of MX''s elevens', n));
+      PERFORM _as(AW); PERFORM set_config('app.device_id', 'v199-away5', true);
+      PERFORM _assert(check_book_may(MX) IS NULL AND NOT scoring_away_pen_may(MX),
+        format('§178 (05:01): six hours and a minute after, Westville''s scorer may keep the book (%s) or take the pen', check_book_may(MX)));
+      SELECT * INTO r FROM scoring_claim(MX, 'v199-away5');
+      PERFORM _assert(NOT r.ok, format('§178 (05:01): Westville''s scorer claimed MX: %s %s', r.ok, r.reason));
+
+      -- (live) The public home page, the day after ML's 23:30 start.
+      v_d := _v199_on(_v199_start(ML)) + 1;
+      PERFORM _v199_day(v_d);
+      PERFORM _v199_alone((y->>'S')::uuid);
+      PERFORM set_config('app.user_id', '', true); PERFORM set_config('app.device_id', '', true);
+      SELECT string_agg(CASE x.match_id WHEN ML THEN 'ML' WHEN MO THEN 'MO' WHEN MP THEN 'MP' WHEN MQ THEN 'MQ' WHEN MR THEN 'MR' END
+                        || ':' || x.status, ',' ORDER BY x.status, x.starts_at) INTO t
+        FROM public_live_fixtures() x WHERE x.match_id IN (ML, MO, MP, MQ, MR);
+      PERFORM _assert(t IS NOT DISTINCT FROM 'ML:live,MP:scheduled',
+        format('§178 (live): the day after, the home page lists %s (want ML live and MP scheduled; not MO, MQ, MR)', coalesce(t, 'none of them')));
+      PERFORM _assert((SELECT DISTINCT x.served_on FROM public_live_fixtures() x) = to_char(v_d, 'YYYY-MM-DD'),
+        '§178 (live): the home page is not served on the moved day');
+
+      RAISE EXCEPTION USING ERRCODE = 'XV199', MESSAGE = '§178: the moved day undone';
+    EXCEPTION WHEN SQLSTATE 'XV199' THEN NULL;
+    END;
+    -- (restored)
+    PERFORM _assert(sa_today() = _v199_on(now())
+                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'sa_today()'::regprocedure)) = '14ef0430d181bab6659d8dda5697491e',
+      '§178 (restored): sa_today() is not the real one after the block');
+    -- (body)
+    PERFORM _assert(md5((SELECT prosrc FROM pg_proc WHERE oid = 'check_book_may(uuid)'::regprocedure)) = '369de9caa92a8fb1e90ba339ccda6960'
+                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'scoring_sides(uuid)'::regprocedure)) = '16197f5ae979d4edac82d314879c3e15'
+                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'public_live_fixtures()'::regprocedure)) = '859ebedf11bae44fbf486429811dcbe2'
+                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'scoring_away_pen_may(uuid)'::regprocedure)) = '179e8c7b156f418c0d6c4160d7c80b5c',
+      '§178 (body): a body is not db/199''s (or the away pen''s is not db/195''s)');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p
+                                 WHERE p.oid IN ('check_book_may(uuid)'::regprocedure, 'scoring_sides(uuid)'::regprocedure,
+                                                 'public_live_fixtures()'::regprocedure, 'scoring_away_pen_may(uuid)'::regprocedure)
+                                   AND NOT (p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=pg_catalog, public, pg_temp')),
+      '§178 (body): a body is not a definer with its search_path pinned');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  PERFORM set_config('app.device_id', '', true);
+  -- └── db/199 (section 178) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

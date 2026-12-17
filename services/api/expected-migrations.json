@@ -187,5 +187,6 @@
   "195_scorer_missing.sql",
   "196_team_invite.sql",
   "197_access_rules.sql",
-  "198_access_followups.sql"
+  "198_access_followups.sql",
+  "199_late_start.sql"
 ]
