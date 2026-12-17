@@ -330,12 +330,3 @@ export function refusalWords(e, boys) {
   if (e?.status) return { words: `The side was not saved. The server said ${code || `HTTP ${e.status}`}.`, boyId: null };
   return { words: "Could not reach the server, so the side may not have been saved. Close this and look at the Coach tab to see what stands.", boyId: null };
 }
-
-/**
- * Said, for the away side's coach, where the picker has no availability to
- * show: the `readiness` read answers for the fixture's home team only (its
- * query joins `player` on the fixture's own school and team), and no other
- * read gives the away end's answers. Nothing is read for the away end rather
- * than reading the home team's rows and showing none.
- */
-export const AWAY_AVAILABILITY_WORDS = "Availability shows for the home side only for now.";

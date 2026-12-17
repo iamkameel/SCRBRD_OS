@@ -184,16 +184,18 @@ export function sideLoadMarks(workload, readiness, may) {
 /**
  * What Squad draws for the side's load (Kameel, 9 Dec: "Hide the chips"): the
  * chips only once the side's next-fixture `readiness` has answered, so a
- * restricted boy is never shown with a load word. When that fixture is away
- * (the read answers for the host's team only), the reader's grant does not
- * reach the read, or it failed: no chip at all, and one quiet line pointing to
- * the Coach tab. No next fixture: nothing. While it is asked: nothing yet.
+ * restricted boy is never shown with a load word. When the reader's grant does
+ * not reach the read, or it failed: no chip at all, and one quiet line pointing
+ * to the Coach tab. No next fixture: nothing. While it is asked: nothing yet.
+ * Home or away alike: the read answers for each side's own boys (the match-day
+ * walk, 16 Dec 2026; it answered for the host's team only, and an away week
+ * drew the line).
  * @param {{nextEnd: "home" | "away" | null, mayAsk: boolean, readiness: any[] | null, done: boolean}} o
  * @returns {"chips" | "coach-tab" | "wait" | "none"}
  */
 export function squadLoadView({ nextEnd, mayAsk, readiness, done }) {
   if (!nextEnd) return "none";
-  if (nextEnd !== "home" || !mayAsk) return "coach-tab";
+  if (!mayAsk) return "coach-tab";
   if (Array.isArray(readiness)) return "chips";
   return done ? "coach-tab" : "wait";
 }

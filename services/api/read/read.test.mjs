@@ -557,10 +557,15 @@ group("An answer's reason and note are its writer's and the staff's (Kameel, 25 
      a.includes(`(case when ${side} then a.reason_kind end) as reason_kind`) && a.includes(`(case when ${side} then a.note end) as note`));
   ok("availability_history: the same, for the answers replaced, at the row's side",
      h.includes(`(case when ${old} then h.reason_kind end) as reason_kind`) && h.includes(`(case when ${old} then h.note end) as note`));
-  ok("readiness: its reason the same way (the host's side alone)", r.includes(`(case when ${live} then a.reason_kind end) as reason_kind`));
-  ok("availability: the visiting side's boys only to a reader of that side (db/191)",
-     a.includes("and app_can('availability.read', m.away_school_id, m.away_team_code, p.id, m.id))")
-     && a.includes("m.away_school_id <> m.school_id"));
+  // The match-day walk, 16 Dec 2026: readiness listed the host's boys alone, so the visiting coach read "No sheet has
+  // been published" over his named eleven. It lists each side's own boys now, as availability does, at the row's side.
+  ok("readiness: its reason the same way, at the row's side", r.includes(`(case when ${side} then a.reason_kind end) as reason_kind`)
+     && !r.includes(live));
+  const visitors = "or (m.away_school_id is not null and m.away_school_id <> m.school_id and p.school_id = m.away_school_id "
+    + "and p.team_code = m.away_team_code and app_can('availability.read', m.away_school_id, m.away_team_code, p.id, m.id))";
+  ok("availability: the visiting side's boys only to a reader of that side (db/191)", a.includes(visitors));
+  ok("readiness: the visiting side's boys too, by the same test, word for word (the visiting coach's sheet)", r.includes(visitors));
+  ok("...and the host's side as before", r.includes("on (p.school_id = m.school_id and p.team_code = m.team_code) " + visitors));
   ok("...and none of the three returns the raw column anywhere else",
      ![a, h, r].some((t) => /[ah]\.(note|reason_kind)\s*,/.test(t.replace(/then [ah]\.(note|reason_kind) end/g, ""))));
   // The staff test names no person: app_can() refuses a guardian's, a pupil's and an enquirer's assignment when no

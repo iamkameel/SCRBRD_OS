@@ -29,9 +29,11 @@ const GlobalSearch = lazy(() => import("./GlobalSearch.jsx").then((m) => ({ defa
  *
  * @param {{ role: string, persona?: string | null, wide?: boolean, demo?: boolean, home: string,
  *           onNav: (key: string) => void, onRoleChange?: (role: string) => void, userName?: string | null,
- *           active?: string | null, onSignOut?: (() => void) | null }} props
+ *           active?: string | null, onSignOut?: (() => void) | null,
+ *           onOpen?: ((kind: "players" | "teams" | "grounds" | "matches" | "competitions" | "staff", id: string) => void) | null }} props
+ *   `onOpen`: the search's way to open the thing a result names (App.jsx openFound)
  */
-function AppHeader({ role, persona = null, wide = false, demo = false, home, onNav, onRoleChange = () => {}, userName = null, active = null, onSignOut = null }) {
+function AppHeader({ role, persona = null, wide = false, demo = false, home, onNav, onRoleChange = () => {}, userName = null, active = null, onSignOut = null, onOpen = null }) {
   // The unread badge is the SERVER's count of the notices it agreed to send this person (my_notifications, db/89),
   // from the one store every badge reads. Null while uncounted: no badge rather than a number nobody counted.
   const { unread: counted } = useNotifications(role);
@@ -69,7 +71,7 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
 
   return (
     <>
-      {searchOpen && <Suspense fallback={null}><GlobalSearch role={role} onNav={onNav} onClose={closeSearch}/></Suspense>}
+      {searchOpen && <Suspense fallback={null}><GlobalSearch role={role} onNav={onNav} onClose={closeSearch} onOpen={onOpen}/></Suspense>}
       <header data-testid={persona ? "persona-bar" : "topbar"} data-wide={wide ? "true" : "false"}
         className={`os-glass os-hdr ${persona ? "os-hdr--persona" : "os-hdr--staff"}`}
         style={{ minHeight: "52px", borderRadius: 0, borderLeft: "none", borderRight: "none", borderTop: "none", display: "flex", alignItems: "center",

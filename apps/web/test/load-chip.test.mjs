@@ -155,20 +155,22 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
   ok("no readiness (none read, or it failed): the chips, as the Coach tab draws them then", sideLoadMarks(work, null, { status: true }).get("a")?.restricted === false);
   const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   const squad = strip(readFileSync(new URL("../src/views/SquadView.jsx", import.meta.url), "utf8"));
-  ok("Squad reads readiness for the side's next fixture only under the cockpit's gate for it (side panel, home end)",
-     /readLive\("readiness", \{ matchId \}\)/.test(squad) && /const chipsPossible = loadOn && !!nextGate\?\.panels\.side && nextGate\.end==="home";/.test(squad) && /useSideReadiness\(nextFixture\?\.id \?\? null, chipsPossible\)/.test(squad)
+  ok("Squad reads readiness for the side's next fixture only under the cockpit's gate for it (side panel, either end)",
+     /readLive\("readiness", \{ matchId \}\)/.test(squad) && /const chipsPossible = loadOn && !!nextGate\?\.panels\.side;/.test(squad) && /useSideReadiness\(nextFixture\?\.id \?\? null, chipsPossible\)/.test(squad)
      && /status: nextGate\?\.panels\.status===true/.test(squad));
-  // Kameel, 9 Dec ("Hide the chips"): an away week, or no answer, draws no chip and one quiet line.
+  // Kameel, 9 Dec ("Hide the chips"): no answer draws no chip and one quiet line. An away week draws its chips
+  // (the match-day walk, 16 Dec 2026): the readiness read answers for each side's own boys.
   const v = (o) => squadLoadView({ nextEnd: "home", mayAsk: true, readiness: null, done: false, ...o });
   ok("home, readiness answered: the chips", v({ readiness: [], done: true }) === "chips" && v({ readiness: ready, done: true }) === "chips");
-  ok("away: no chip, the line (the read answers for the host's team only)", v({ nextEnd: "away" }) === "coach-tab" && v({ nextEnd: "away", readiness: ready, done: true }) === "coach-tab");
+  ok("away, readiness answered: the chips, as at home", v({ nextEnd: "away", readiness: ready, done: true }) === "chips" && v({ nextEnd: "away" }) === "wait");
+  ok("away, but the reader's grant does not reach the read: no chip, the line", v({ nextEnd: "away", mayAsk: false }) === "coach-tab");
   ok("home, but the reader's grant does not reach the read: no chip, the line", v({ mayAsk: false }) === "coach-tab");
   ok("home, the read failed: no chip, the line", v({ readiness: null, done: true }) === "coach-tab");
   ok("home, still asking: nothing yet (no chip before his status is known)", v({}) === "wait");
   ok("no next fixture: nothing", v({ nextEnd: null }) === "none");
   ok("the line is short and points to the Coach tab, with no load word in it", SQUAD_LOAD_ELSEWHERE === "The week's load is on the Coach tab."
      && !LOAD_WORDS.some((w) => SQUAD_LOAD_ELSEWHERE.toLowerCase().includes(w)));
-  ok("an away week asks for neither the readiness nor the week's load (review, 9 Dec): both wait on chipsPossible", /useSideLoad\(loadSchool, team, chipsPossible\)/.test(squad));
+  ok("the week's load is asked only where the readiness is: both wait on chipsPossible", /useSideLoad\(loadSchool, team, chipsPossible\)/.test(squad));
   ok("Squad draws chips only in the 'chips' view", /const marks = loadView==="chips" \? sideLoadMarks\(/.test(squad) && /loadView==="coach-tab"&&/.test(squad));
   ok("...and the fitness-badge stopgap is gone", !/p\.fitness!=="fit"/.test(squad) && !/chipFor/.test(squad));
 }

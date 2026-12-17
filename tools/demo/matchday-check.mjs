@@ -74,13 +74,13 @@ const dyn = (sql, { rels = [], fns = [] } = {}) => {
 // A live assignment of a role at the school (not a one-fixture duty).
 const role = (r) => dyn(`SELECT count(DISTINCT ra.person_id) AS n FROM role_assignment ra JOIN app_user u ON u.id = ra.person_id AND u.active
   WHERE ra.school_id = %1$L AND ra.role = ${q(r)} AND ra.active AND ra.fixture_id IS NULL
-    AND (ra.valid_from IS NULL OR ra.valid_from <= current_date) AND (ra.valid_until IS NULL OR ra.valid_until > current_date)
+    AND (ra.valid_from IS NULL OR ra.valid_from <= sa_today()) AND (ra.valid_until IS NULL OR ra.valid_until > sa_today())
     AND (ra.expires_at IS NULL OR ra.expires_at > now())`);
 const feature = (k) => dyn(`SELECT coalesce(feature_enabled(${q(k)}, %1$L::uuid, NULL::uuid), false)::int AS n`, { fns: ["feature_enabled(text,uuid,uuid)"] });
 const ledger = (name) => dyn(`SELECT count(*) AS n FROM schema_migration WHERE name = ${q(name)}`, { rels: ["schema_migration"] });
 const BOY_AT = "p.school_id = %1$L";
 const OF_SCHOOL = "(m.school_id = %1$L OR m.away_school_id = %1$L)";
-const LIVE_LINK = `s.verification_state = 'verified' AND s.valid_from <= current_date AND (s.valid_until IS NULL OR s.valid_until > current_date)`;
+const LIVE_LINK = `s.verification_state = 'verified' AND s.valid_from <= sa_today() AND (s.valid_until IS NULL OR s.valid_until > sa_today())`;
 
 const FACTS = {
   dos: role("directorofsport"), coaches: role("coach"), ground_staff: role("facilities"), officials: role("official"),
@@ -95,7 +95,7 @@ const FACTS = {
   sides_coached: dyn(`SELECT count(DISTINCT p.team_code) AS n FROM player p WHERE ${BOY_AT} AND EXISTS (
       SELECT 1 FROM role_assignment ra JOIN app_user u ON u.id = ra.person_id AND u.active
        WHERE ra.school_id = %1$L AND ra.role = 'coach' AND ra.active AND ra.fixture_id IS NULL AND ra.team_code = p.team_code
-         AND (ra.valid_until IS NULL OR ra.valid_until > current_date))`),
+         AND (ra.valid_until IS NULL OR ra.valid_until > sa_today()))`),
   captains: dyn(`SELECT count(DISTINCT h.player_id) AS n FROM honour h JOIN player p ON p.id = h.player_id
     WHERE ${BOY_AT} AND h.kind = 'captain' AND h.withdrawn_at IS NULL`, { rels: ["honour"] }),
   captains_signin: dyn(`SELECT count(DISTINCT h.player_id) AS n FROM honour h JOIN player p ON p.id = h.player_id

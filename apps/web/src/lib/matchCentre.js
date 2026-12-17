@@ -765,6 +765,39 @@ export const STATUS_STATE = Object.freeze(["upcoming", "toss", "live", "first_in
   "super_over", "result", "abandoned", "complete", "postponed"]);
 
 /**
+ * Has play started under a match page that holds the fixture as still to be
+ * played? The page's fixture is the Match Centre list's row, read when Matches
+ * opened; the first ball makes the fixture live on the server (db/165), and
+ * only the page's own log poll sees it. True when the log on screen has a ball
+ * and the row still says "upcoming": the page then asks for the fixture again
+ * (the match-day bug of 16 Dec 2026: no live refresh, no Provisional, no
+ * Confirm the result, until the coach left Matches). Pure.
+ * @param {any} match  @param {any[]} innings  the log's innings (deriveMatch())  @param {{demo?: boolean}} [o]
+ */
+export function playStartedUnder(match, innings, { demo = false } = {}) {
+  if (demo || match?.status !== "upcoming") return false;
+  return (innings ?? []).some((i) => (i?.ballLog?.length ?? 0) > 0 || (i?.balls ?? 0) > 0);
+}
+
+/**
+ * Is the check book asked about on this match page (SECOND_SCORER, db/183)?
+ * Before play and during it, never for a demonstration, and never once the
+ * result is the coach's to confirm. Pure. @param {any} match
+ * @param {{provisional: boolean, demo?: boolean}} o
+ */
+export const checkBookAsked = (match, { provisional, demo = false }) =>
+  !demo && (match?.status === "live" || match?.status === "upcoming") && !provisional;
+
+/**
+ * Does the page offer "Keep the check book" (or "Open the check book")? Only
+ * while it is asked (checkBookAsked()): an answer read before play is not an
+ * offer once the result is to confirm (the match-day bug of 16 Dec 2026), and
+ * never to the pen's own scorer. Pure.
+ * @param {boolean} asked  @param {{may?: any, party?: string} | null | undefined} answer  check_book_may's
+ */
+export const offersCheckBook = (asked, answer) => !!asked && !!answer?.may && answer.party !== "pen";
+
+/**
  * Where a fixture stands, in one sentence: what the Match Centre's list
  * card and the match's header both say, so the two cannot differ (CRI-1.2,
  * Cricinfo plan G3). Every figure is the fold's; a thing the fold does not

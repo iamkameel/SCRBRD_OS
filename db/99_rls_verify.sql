@@ -24598,6 +24598,21 @@ CREATE OR REPLACE FUNCTION _v190_holds(p_boy uuid) RETURNS text AS $$
                              || ':' || coalesce(i.settled_how, '-'), ';' ORDER BY i.at, i.id), '')
     FROM player_born_change_item i WHERE i.player_id = p_boy AND i.what = 'limits_held'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The school's day his latest correction was written on, read back from its
+-- row. The row's `at` is the wall clock (clock_timestamp()), and this file runs
+-- in one transaction whose sa_today() is the day it began: a run that crosses
+-- midnight in Johannesburg wrote "17 Dec" where sa_today() still says the 16th
+-- (#483's verifier, 16 Dec 2026). The day must still lie between the day the
+-- run began and the day it is now, or the correction is dated wrongly.
+CREATE OR REPLACE FUNCTION _v190_on(p_boy uuid) RETURNS date AS $$
+DECLARE d date;
+BEGIN
+  SELECT sa_date(c.at) INTO d FROM player_born_change c
+   WHERE c.player_id = p_boy AND c.how <> 'confirmed' ORDER BY c.at DESC LIMIT 1;
+  PERFORM _assert(d BETWEEN sa_today() AND sa_date(clock_timestamp()),
+                  format('§169: his correction is dated %s, outside this run''s days (%s to %s)', d, sa_today(), sa_date(clock_timestamp())));
+  RETURN d;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Their ids.
 CREATE OR REPLACE FUNCTION _v190_ids(p_boy uuid) RETURNS uuid[] AS $$
   SELECT coalesce(array_agg(n.notice_id ORDER BY n.notice_id), '{}') FROM player_born_notice n WHERE n.player_id = p_boy
@@ -24776,7 +24791,8 @@ DECLARE
   D17 date := (sa_today() - make_interval(years => 17, months => 6))::date;
   D18 date := (sa_today() - make_interval(years => 18, months => 6))::date;
   D20 date := (sa_today() - make_interval(years => 20, months => 6))::date;
-  DAY text := to_char(sa_today(), 'FMDD Mon');
+  DAY text;   -- the day a correction was written, from its row (_v190_on)
+  ON_ date;   -- the same day, as a date
   B uuid; B2 uuid; K uuid; M uuid; M2 uuid; O2 uuid; U uuid; L uuid; F1 uuid; F2 uuid; I uuid; O uuid;
   ids uuid[]; v text; w text; j jsonb; d jsonb; n int; ok_ boolean; why text; who uuid; st record;
 BEGIN
@@ -24798,6 +24814,7 @@ BEGIN
     PERFORM _assert(ok_, format('§169 (told): the correction answered %s', why));
     PERFORM _assert(_v190_readers(B) = 'boy,guardian,guardian', format('§169 (told): the notices are for %s', _v190_readers(B)));
     ids := _v190_ids(B);
+    DAY := to_char(_v190_on(B), 'FMDD Mon');
     PERFORM _as(M);
     v := _v190_read(ids);
     PERFORM _assert(v = 'The school office corrected the date of birth on Verify Redate Ttold''s record on ' || DAY
@@ -24826,6 +24843,7 @@ BEGIN
     U := _v188_account(B2, 'ttold3');
     PERFORM _as(REG);
     PERFORM player_born_correct(B2, D15, RS, NULL);
+    DAY := to_char(_v190_on(B2), 'FMDD Mon');
     PERFORM _as(U);
     v := _v190_read(_v190_ids(B2));
     PERFORM _assert(v = 'The school office corrected the date of birth on your record on ' || DAY
@@ -24846,6 +24864,7 @@ BEGIN
     PERFORM _assert(ok_ AND _v188_link(L) = (sa_today() - 10) || '|verified|granted',
                     format('§169 (ended): the correction answered %s, the link %s', why, _v188_link(L)));
     PERFORM _assert(_v190_readers(B) = 'guardian_ended', format('§169 (ended): the notices are for %s', _v190_readers(B)));
+    DAY := to_char(_v190_on(B), 'FMDD Mon');
     PERFORM _as(M);
     v := _v190_read(_v190_ids(B));
     PERFORM _assert(v = 'The school office corrected the date of birth on Verify Redate Tended''s record on ' || DAY
@@ -25026,10 +25045,11 @@ BEGIN
     PERFORM _assert(born_corrected_on(B) IS NULL, '§169 (family): a date never corrected reads a day');
     PERFORM _as(REG);
     PERFORM player_born_correct(B, D15, RS, NULL);
+    ON_ := _v190_on(B);
     PERFORM _as(M);
-    PERFORM _assert(born_corrected_on(B) = sa_today(), format('§169 (family): his mother reads %s', born_corrected_on(B)));
+    PERFORM _assert(born_corrected_on(B) = ON_, format('§169 (family): his mother reads %s, not %s', born_corrected_on(B), ON_));
     PERFORM _as(U);
-    PERFORM _assert(born_corrected_on(NULL) = sa_today() AND born_corrected_on(B) = sa_today(),
+    PERFORM _assert(born_corrected_on(NULL) = ON_ AND born_corrected_on(B) = ON_,
                     format('§169 (family): he reads %s', born_corrected_on(NULL)));
     FOREACH who IN ARRAY ARRAY[M2, COACH, DOS, PARENT, REG, WESOFF, OWNER] LOOP
       PERFORM _as(who);

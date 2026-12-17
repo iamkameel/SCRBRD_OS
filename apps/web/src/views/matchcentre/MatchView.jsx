@@ -5,7 +5,7 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { api, apiStatus, signedIn } from "../../lib/api.js";
 import { useRows, useWeather } from "../../lib/live.js";
-import { boardInnings, competitionOf, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
+import { boardInnings, checkBookAsked, competitionOf, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, offersCheckBook, playStartedUnder, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
 import { can, filterRecord } from "../../rbac/index.js";
@@ -128,6 +128,12 @@ const TABS = [
  * never under his finger (GA-I36 §7; there is no push, Kameel 8 Oct). A
  * failed poll keeps the match on screen and says so, with the time of the
  * read it is showing (I08).
+ *
+ * A fixture still to be played is not settled: a log that grows under it is
+ * play starting (the toss's setup, the first ball), not a correction, so the
+ * poll reads it as a live page would, with no "Updated" to tap (the match-day
+ * bug of 16 Dec 2026: a coach's page opened in Matches before play kept the
+ * fixture as it was then). The page's status follows (MatchView, `behind`).
  */
 function useMatchLog(match, players) {
   const [state, setState] = useState(() => ({ loading: signedIn(), error: null, events: null, recovered: new Map(), head: 0,
@@ -141,12 +147,15 @@ function useMatchLog(match, players) {
   }, [live]);
   // Settled: is there a head beyond ours? Asked only once a read is on screen.
   const settledHead = !live && signedIn() && state.events ? state.head : null;
+  const unplayed = match.status === "upcoming";
   useEffect(() => {
     if (settledHead == null) return undefined;
     const t = setInterval(async () => {
       if (document.hidden) return;
       try {
         const { events: rows } = await api(`/api/matches/${match.id}/events?since=${settledHead}`);
+        // Play has started under a page opened before it: read the log, as a live page does.
+        if (unplayed && (rows ?? []).some((r) => r.seq > settledHead)) { setTick((x) => x + 1); return; }
         // Against the head on screen NOW, not the one this poll was asked
         // from: a poll still in flight when the reader taps refresh answers
         // after the new read, and would otherwise call it stale again.
@@ -156,7 +165,7 @@ function useMatchLog(match, players) {
       }
     }, liveRefreshMs());
     return () => clearInterval(t);
-  }, [match.id, settledHead]);
+  }, [match.id, settledHead, unplayed]);
   useEffect(() => {
     if (!signedIn()) { setState((s) => ({ ...s, loading: false, error: null, events: null })); return undefined; }
     let cancelled = false;
@@ -418,6 +427,21 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // once the log has answered and then kept for as long as the page is open, so a first ball arriving on the poll
   // never moves the page from under him; until it answers, a fixture still to be played is taken as unbowled.
   const bowled = log.innings.some((i) => (i?.ballLog?.length ?? 0) > 0 || (i?.balls ?? 0) > 0);
+  // The fixture this page holds is the Match Centre's list row as it was read when Matches opened (MatchCentreView
+  // `fresh`). A page opened before play kept "upcoming" after the first ball had made the fixture live (db/165), and
+  // with it no live refresh, no Provisional, no Confirm the result, and the pre-play offers (the match-day bug of
+  // 16 Dec 2026). The log says play has started (its own poll, useMatchLog), so the fixture is asked for again
+  // (onChanged: the list re-read), once for this fixture on this page: a list that still said "upcoming" would
+  // otherwise be read again, with everything keyed on it, on every ball (review, #497). No poll of its own.
+  const behind = signedIn() && playStartedUnder(match, log.innings, { demo: log.demo });
+  const askedAgain = useRef(/** @type {string | null} */ (null));
+  useEffect(() => {
+    if (!behind || askedAgain.current === match.id) return;
+    askedAgain.current = match.id;
+    onChanged?.();
+    // onChanged is the caller's arrow, new each render: keyed on it, this would ask on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [behind, match.id]);
   const homeKey = `${match.id}:${staff ? "coach" : ""}`;
   const settledHome = useRef(/** @type {{key: string, tab: string} | null} */ (null));
   if (!log.loading && settledHome.current?.key !== homeKey) settledHome.current = { key: homeKey, tab: homeTab(tabs, bowled) };
@@ -663,14 +687,15 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // fixture, with the switch on). Asked once, never for a demonstration.
   const [checkMay, setCheckMay] = useState(/** @type {any} */ (null));
   const [checkError, setCheckError] = useState(/** @type {string|null} */ (null));
-  const checkAsk = signedIn() && !log.demo && (isLive || match.status === "upcoming") && !provisional && !!onKeepCheckBook;
+  const checkAsk = signedIn() && checkBookAsked(match, { provisional, demo: log.demo }) && !!onKeepCheckBook;
   useEffect(() => {
     if (!checkAsk) return undefined;
     let gone = false;
     checkBookState(match.id).then((r) => { if (!gone) setCheckMay(r); }, () => {});
     return () => { gone = true; };
-  }, [checkAsk, match.id]);
-  const keepsCheck = !!checkMay?.may && checkMay.party !== "pen";
+  }, [checkAsk, match.id, match.status]);
+  // Only while it is asked: an answer read before play is not an offer once the result is to confirm.
+  const keepsCheck = offersCheckBook(checkAsk, checkMay);
   // SCORER_MISSING D1 (db/195): the away side's scorer may take the pen when no home-side pen was held at the
   // scheduled start, and keeps it for the match. The server says when (match_scorers: may_take_pen, away_pen_mine).
   const scorersRead = useScorers(match.id, checkAsk && !opensScorer && checkMay?.may === "away");

@@ -34,7 +34,7 @@ const onDisk = readdirSync(join(ROOT, "tools"))
 // The walks the runner accounts for but never runs: NO_DB ("" is smoke.mjs)
 // and BY_HAND in tools/run-smoke-api.mjs. Anything else on disk must be in
 // exactly one of the two sets below.
-const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep", "browser-matchday-kit"];
+const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep"];
 
 /** @type {{ api: string[], browser: string[] }} */
 const sets = { api: [], browser: [] };
@@ -112,6 +112,35 @@ console.log("\nlive from the pad");
   check("smoke-browser-live-from-pad writes no match row in SQL (no update match, no insert into match)",
     !/\b(update\s+match|insert\s+into\s+match)\b/i.test(src));
   check("...and sets no status in SQL", !/\bset\s+status\b/i.test(src));
+}
+
+// The Plan, t09: the match day end to end. Every state of the fixture is a
+// person's act (the kit, the coach, the scorer, the umpire, the director): the
+// walk sets no status and writes no ball in SQL, or it would prove nothing
+// about the day it walks.
+console.log("\nthe match day, end to end");
+{
+  const src = readFileSync(join(ROOT, "tools", "smoke-browser-matchday-kit.mjs"), "utf8");
+  // Exactly one write of its own: the cast's fixture moved forty days out of the kit's way (starts_at, nothing else).
+  // The rest is the kit's, the cast's and the 330's own files, and every act after them is a person's in the app.
+  const writes = [...src.matchAll(/\b(insert\s+into|update\s+\w+\s+set|delete\s+from|truncate|alter\s+table|drop\s+\w+)\b[^`]*/gi)].map((m) => m[0]);
+  check("smoke-browser-matchday-kit holds exactly one write statement", writes.length === 1, writes.join(" | "));
+  check("...the cast's fixture moved: update match set starts_at, and nothing else",
+    /^update\s+match\s+set\s+starts_at\s*=\s*starts_at\s*\+\s*interval\s+'40 days'\s+where\s+ground_id\s*=\s*\$1\s+and\s+starts_at\s*>/i.test(writes[0] ?? ""), writes[0]);
+  check("...so it sets no status in SQL", !/\bset\s+status\b/i.test(src));
+  check("...and writes no ball (no insert into ball_event)", !/\binsert\s+into\s+ball_event/i.test(src));
+  check("...and is in the browser set, run in CI", sets.browser.includes("browser-matchday-kit"));
+  // CI builds the client with no VITE_API_BASE: a page not told the walk's own API opens as the demo (17 Dec 2026,
+  // 48 failures in shard 2). Every browser context the walk opens is told it.
+  check("...and tells every page its own API (window.__SCRBRD_API_BASE__), signed in or not",
+    /window\.__SCRBRD_API_BASE__ = /.test(src) && (src.match(/addInitScript\([^)]*API_BASE/g) ?? []).length >= 2);
+  // The kit and the readiness check it runs date a link and a role by the school's day, as app_can() does
+  // (sa_today(), db/132): on a UTC database current_date is still yesterday from 00:00 to 02:00 SAST, and a link
+  // made that morning would read as not yet started (16 Dec 2026, every late-night run).
+  for (const f of ["tools/demo/matchday.mjs", "tools/demo/matchday-check.mjs"]) {
+    const t = readFileSync(join(ROOT, f), "utf8");
+    check(`${f} reads the school's day, sa_today(), never current_date`, !/\bcurrent_date\b/i.test(t) && /\bsa_today\(\)/.test(t));
+  }
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

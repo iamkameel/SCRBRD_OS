@@ -32,8 +32,10 @@
  *      marked from U13A when reopened); a boy too old, added from another team,
  *      is refused in the trigger's words beside him and nothing is saved; another
  *      school's boy is never offered.
- *   9. THE AWAY SIDE: the picker makes no readiness read for the away end and
- *      says in one line that availability shows for the home side only.
+ *   9. THE AWAY SIDE: the visiting coach names his eleven; his Coach tab's side
+ *      is that sheet, never "No sheet has been published", and his picker reads
+ *      and draws his own boys' answers; neither coach reads the other's boys
+ *      (the match-day walk, 16 Dec 2026).
  *  10. THE TOSS, once the scorer has recorded it, is one line under the count;
  *      the screen records none. With PICK_SHOTS=<dir>, the coach's dialog is
  *      photographed at 1366 and 390 in both themes.
@@ -586,10 +588,43 @@ try {
   ok("Daylight draws it on a light page", /rgb\((2[0-9]{2}|1[89][0-9]), /.test(f8c.bg), f8c.bg);
   await uph.ctx.close();
 
-  group("9. The away side: no availability read, and one plain line");
+  group("9. The away side: his own sheet on his Coach tab, his own boys' answers in the picker, never the host's");
+  // The match-day walk (16 Dec 2026): the readiness read joined the host's boys alone, so the visiting coach's Coach
+  // tab said "No sheet has been published" over the eleven he had named, and his picker read nothing and said
+  // availability showed for the home side only. It answers for each side's own boys now, as availability does.
   const MA = (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
      values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', now() + interval '5 days', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, WES]))[0].id;
+  // The seed's Westville 1XI (two boys): the whole side, named.
+  const wesXI = await q(`select id, full_name from player where school_id = $1 and team_code = '1XI' order by full_name limit 11`, [WES]);
+  const N = wesXI.length;
+  const hilBoys = (await q(`select full_name from player where school_id = $1`, [HIL])).map((r) => r.full_name);
+  const awayTok = await login("coach.wes@example.invalid");
+  const named = await call(`/api/matches/${MA}/squad`, { method: "POST", token: awayTok,
+    body: { side: "away", players: wesXI.map((b, i) => ({ playerId: b.id, battingNo: i + 1 })) } });
+  ok(`the away school's coach names his side through the route, all ${N} (${named.status})`, named.status === 200 && N >= 2 && named.body?.selected === N, JSON.stringify(named.body));
+  const readinessAs = async (tok) => (await call(`/api/read/readiness?matchId=${MA}`, { token: tok })).body?.rows ?? null;
+  const awayRows = await readinessAs(awayTok);
+  ok("the readiness read answers him for his own side: his boys, selected away, and no Hilton boy",
+     Array.isArray(awayRows) && awayRows.filter((r) => r.selected && r.selected_side === "away").length === N
+     && !awayRows.some((r) => hilBoys.includes(r.full_name)), JSON.stringify(awayRows?.map((r) => [r.full_name, r.selected_side])));
+  // A visiting parent (an invented Westville mother, her link verified and agreed): her own son, and nobody else.
+  const [son, brother] = wesXI;
+  const VISIT_PARENT = "visiting.parent.pick@example.invalid";
+  const vp = (await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'V Parent', 'guardian')
+                         on conflict (email) do update set name = excluded.name returning id`, [WES, VISIT_PARENT]))[0].id;
+  const vpAsg = (await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [vp, WES]))[0].id;
+  await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                           consent_state, consent_version, consent_at, created_by, valid_from)
+           values ($1, $2, 'parent', 'verified', $3, now() - interval '30 days', 'granted', 'popia-2026-01', now() - interval '30 days', $3, current_date - 30)`,
+    [vpAsg, son.id, "88888888-0000-0000-0000-00000000000d"]);
+  const parentRows = await readinessAs(await login(VISIT_PARENT));
+  ok(`a visiting parent reads the readiness of her own son alone (${parentRows?.length} row)`,
+     Array.isArray(parentRows) && parentRows.length === 1 && parentRows[0].player_id === son.id
+     && !parentRows.some((r) => r.player_id === brother?.id || hilBoys.includes(r.full_name)), JSON.stringify(parentRows?.map((r) => r.full_name)));
+  const homeRows = await readinessAs(await login("coach@example.invalid"));
+  ok("...and the host's coach none of Westville's boys", Array.isArray(homeRows) && !homeRows.some((r) => wesXI.some((b) => b.id === r.player_id)),
+     JSON.stringify(homeRows?.map((r) => r.full_name)));
   const aw = await open();
   const reads = [];
   aw.page.on("request", (r) => { const p = new URL(r.url()).pathname; if (/\/api\/read\/readiness$/.test(p)) reads.push(p); });
@@ -598,17 +633,30 @@ try {
   ok("he opens the shared fixture", opened);
   if (opened) {
     await coachTab(aw.page);
+    await aw.page.waitForSelector('[data-testid="coach-side-foot"]', { timeout: 8000 }).catch(() => {});
+    const sideText = await inner(aw.page, "coach-side");
+    const listed = await aw.page.$$eval('[data-testid^="coach-side-"][data-state]', (els) => els.map((e) => e.getAttribute("data-testid").replace("coach-side-", "")));
+    ok(`his Coach tab's side is his sheet, not "No sheet has been published" ("${await inner(aw.page, "coach-side-foot")}")`,
+       !/No sheet has been published/.test(sideText) && new RegExp(`^${N} named\\b`).test(await inner(aw.page, "coach-side-foot")), sideText.slice(0, 300));
+    ok("...each of his side, and nobody else", listed.length === N && wesXI.every((b) => listed.includes(b.id)), JSON.stringify(listed));
+    const tabText = await inner(aw.page, "mc-coach");
+    ok("...and no Hilton boy anywhere on his Coach tab", tabText.length > 0 && !hilBoys.some((n) => tabText.includes(n)), hilBoys.filter((n) => tabText.includes(n)).join(", "));
     const opener = (await tid(aw.page, "pick-side-open").count()) ? "pick-side-open" : null;
-    ok("the Coach tab offers him Pick the side", opener !== null);
+    ok("the Coach tab offers him Change the side", opener !== null && /Change the side/.test(await inner(aw.page, "pick-side-open")));
     if (opener) {
       reads.length = 0;   // the Coach tab's own panels read what they read; only the picker's reads count
       await tid(aw.page, opener).click();
       ok("the dialog opens", await dialog(aw.page));
-      ok("one plain line says availability shows for the home side only for now", /^Availability shows for the home side only for now\.$/.test((await inner(aw.page, "pick-side-away-note")).trim()));
-      ok("no availability word is drawn beside any boy", await aw.page.locator('[data-testid^="pick-state-"]').count() === 0);
-      ok("the readiness read was not made for the away end", reads.length === 0, reads.join(","));
+      await aw.page.waitForSelector('[data-testid^="pick-state-"]', { timeout: 8000 }).catch(() => {});
+      ok("the readiness read is made for the away end", reads.length >= 1, reads.join(","));
+      ok("...his boys' answers are drawn beside them", await aw.page.locator('[data-testid^="pick-state-"]').count() >= N);
+      ok("...and no line says availability is the home side's alone", await tid(aw.page, "pick-side-away-note").count() === 0
+         && !/home side only/i.test(await inner(aw.page, "pick-side")));
+      const dialogText = await inner(aw.page, "pick-side");
+      ok("...and no Hilton boy is offered", dialogText.length > 0 && !hilBoys.some((n) => dialogText.includes(n)), hilBoys.filter((n) => dialogText.includes(n)).join(", "));
       await aw.page.keyboard.press("Escape");
     }
+    ok("no console errors (the away coach)", aw.errors.length === 0, aw.errors.join(" | "));
   }
   await aw.ctx.close();
   const homeCoach = await open();

@@ -14,7 +14,7 @@ import {
   didNotBat, extrasOf, runCounts, dismissalKey, inningsBreak, commentaryByOver, oversOf, boardInnings,
   resultText, revisionNotice, upcomingAndRecent, listSections, nextFixtureOf, deliveryOptions, keepersOfSide,
   inningsSides, withSides, fieldingTeamOf, winnerSideOf, teamNamer, statusSentence, namedInnings, shownName, isUnnamed,
-  figureBand, replayAgrees, logStamp, otherLiveGames,
+  figureBand, replayAgrees, logStamp, otherLiveGames, playStartedUnder, checkBookAsked, offersCheckBook,
 } from "../src/lib/matchCentre.js";
 import { scoresOf } from "../src/lib/matchCard.js";
 
@@ -430,6 +430,27 @@ group("The Matches list in sections: Live, Today, Coming up, Results (the list r
   ok("a fixture with no day yet goes last in Coming up, in the read's order",
      JSON.stringify(nd[0].rows.map((m) => m.id)) === JSON.stringify(["soon", "late", "no-day", "no-day-2"]), nd[0].rows.map((m) => m.id));
   ok("ties keep the read's order", JSON.stringify(listSections([{ id: "a", status: "complete", date: T0 }, { id: "b", status: "complete", date: T0 }], T0)[0].rows.map((m) => m.id)) === JSON.stringify(["a", "b"]));
+}
+
+group("A match page opened before play, left open through it (the match-day bug of 16 Dec 2026)");
+{
+  const before = { id: "m1", status: "upcoming" };
+  const bowledInn = [{ balls: 1, ballLog: [{ runs: 1 }] }];
+  ok("no ball on the log: the page's fixture agrees", playStartedUnder(before, []) === false && playStartedUnder(before, [{ balls: 0, ballLog: [] }]) === false);
+  ok("the toss's setup alone (an innings with no ball) is not play", playStartedUnder(before, [{ balls: 0, ballLog: [], openers: ["a", "b"] }]) === false);
+  ok("a ball on the log of a fixture held as upcoming: play has started under the page", playStartedUnder(before, bowledInn) === true);
+  ok("...a ball counted by the fold alone says so too", playStartedUnder(before, [{ balls: 2 }]) === true);
+  ok("...not once the page holds it live, or finished", playStartedUnder({ ...before, status: "live" }, bowledInn) === false
+     && playStartedUnder({ ...before, status: "complete" }, bowledInn) === false);
+  ok("...and never for a demonstration", playStartedUnder(before, bowledInn, { demo: true }) === false);
+  const kept = { may: "away", party: "check", mine: false };
+  ok("the check book is asked about before play and during it", checkBookAsked(before, { provisional: false }) && checkBookAsked({ status: "live" }, { provisional: false }));
+  ok("...not once the result is the coach's to confirm, nor after", !checkBookAsked({ status: "live" }, { provisional: true }) && !checkBookAsked({ status: "complete" }, { provisional: false }));
+  ok("...nor for a demonstration", !checkBookAsked(before, { provisional: false, demo: true }));
+  ok("Keep the check book is offered while it is asked and the server says he may", offersCheckBook(true, kept) === true);
+  ok("...NOT on an answer read before play, once the result is to confirm", offersCheckBook(checkBookAsked({ status: "live" }, { provisional: true }), kept) === false);
+  ok("...never to the pen's own scorer, nor where the server said no", offersCheckBook(true, { may: "home", party: "pen" }) === false
+     && offersCheckBook(true, { may: false }) === false && offersCheckBook(true, null) === false);
 }
 
 console.log(`\n${"─".repeat(52)}\nMATCH CENTRE SUITE: ${pass} passed, ${fail} failed`);

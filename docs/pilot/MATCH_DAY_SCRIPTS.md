@@ -73,7 +73,7 @@ Times are against the first ball (T). "Window" is from the table above. Each lin
 | 26 | During play | `medical.wes`, `dso.wes`, `fitness.wes` | L7 | 10 | Only if something happens. |
 | 27 | End of each over | `scorer1.wes`, `scorer1.kea` | P1, P2 | 9 | Both pads say whether the books agree. |
 | 28 | After the last ball | `scorer1.wes` | P1 | 9, 12 | **Match Complete**. Wait for **Sent**. |
-| 29 | After the last ball | `official.wes` | L4 | 12 | **Confirm result**. |
+| 29 | After the last ball | `coach.wes.1xi`, then `official.wes` | L2, L4 | 12 | The coach: **Confirm the result** (the match is finished). Then the umpire: **Confirm result**, which confirms and publishes it. |
 | 30 | After the last ball | `dos.wes` | L1 | 12 | **Acknowledge**. It is the official result. |
 | 31 | After the result | `pupil.wes.1xi` | P3 | 12 | If offered, **Player of the Match**. |
 | 32 | After the result | Parents, pupil | P4, P3 | 13 | **Played**. |
@@ -120,9 +120,9 @@ Westville: `coach.wes.1xi`, window L2. Kearsney: `coach.kea.1xi`, window L6. Eac
 - *Step 7, transport.* When the lift there arrives, tap **With us** on the lift. The coach holds this one.
 - *Step 9, live scoring.* Tap **Matches**, then the fixture. A live match refreshes by itself. Read **Summary**, **Scorecard** and **Commentary**.
 - *Step 10, during play.* Open the **Coach** tab. See the board and **Our bowlers this week**. Tap **Signals**. Tap **Seen** on a card to hide it for yourself only.
-- *Step 12, results.* After the umpire confirms, see **Result** on the fixture.
+- *Step 12, results.* After the scorer's last ball the fixture reads Provisional. Open it from **Matches**. Under **Result to confirm** tap **Confirm the result**. See "Confirmed. The match is finished." The umpire then confirms the official result, and the director of sport acknowledges it.
 - *Step 13, past results.* Tap **Matches**, then **Complete**. See today's result.
-- *Step 14, stats.* Tap **Team**, then **Stats**. Tap **This fixture**. See today's figures.
+- *Step 14, stats.* Tap **Team**, then **Stats**, then **Phases**. Tap today's fixture. See both innings, from today's balls.
 - *Step 15, charts.* On the fixture tap **Analytics**. See the manhattan.
 - *Step 16, deep links.* Open a notice from the bell, **Notices**, and follow its link.
 
@@ -216,7 +216,7 @@ Tick: Driver, step 7.
 
 - *Step 8, pre-match.* Tap **Matches**, the fixture, then **Match details**. See yourself named in the **Umpires** row. Find the duty roster's **Scoring session** to see who is scoring.
 - *Step 9 and 10, live scoring and play.* On the match page see **Scorers' books**. At an over's end, if the books differ, settle it: read the over, then tap **Pen stands**, or **The check book was right** (**The pen missed this ball**). See "Both accounts agree" when they match.
-- *Step 12, results.* Tap **Confirm result**, then **Confirm the result**. See "Confirmed. The match is finished." If something is wrong, the same screen offers **Dispute** and **Query**: do not use them in the rehearsal, only look.
+- *Step 12, results.* After the coach has confirmed the result (the match is finished; that act is the coach's, not yours), open the match. If the scorers' books hold anything, settle it first. Then tap **Confirm result**, then **Confirm the result**. See "Confirmed and published." The director of sport then acknowledges it. If something is wrong, the same screen offers **Dispute** and **Query**: do not use them in the rehearsal, only look.
 - *Step 13, past results.* Tap **Matches**, then **Complete**.
 - *Step 15, charts.* Open **Analytics**. See the manhattan, the wagon wheel and **Run rate**.
 - *Step 16, deep links.* Tap **Share**. See "Link copied".
