@@ -1,10 +1,11 @@
-// Dev login only on the pilot seed's database (17 Dec 2026). NODE_ENV and
-// ALLOW_DEV_LOGIN are settings; the server also asks the database whether it
-// is the seed's, and refuses to start with dev login on when it is not.
+// Dev login never against production's database (17 Dec 2026). NODE_ENV and
+// ALLOW_DEV_LOGIN are settings and never enough alone: the server reads where
+// DATABASE_URL points, and refuses to start with dev login on unless it is
+// this machine's database or the demonstration's.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { devLoginAsked, devLoginRefusal, SEED_OWNER_EMAIL, SEED_OWNER_ID } from "./dev-login-guard.mjs";
+import { devLoginAsked, devLoginRefusal, whereUrlPoints, PRODUCTION_REF, DEMO_REF } from "./dev-login-guard.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 let passes = 0, fails = 0;
@@ -14,52 +15,52 @@ const ok = (label, cond) => {
   if (cond) passes++; else fails++;
 };
 
-/** A pool that answers the lookup with this id (or throws), and records what it was asked. */
-const fake = (/** @type {string | null | Error} */ answer) => {
-  /** @type {{ text: string, params?: unknown[] }[]} */
-  const log = [];
-  return {
-    log,
-    query: async (/** @type {string} */ text, /** @type {unknown[] | undefined} */ params) => {
-      log.push({ text, params });
-      if (answer instanceof Error) throw answer;
-      return { rows: [{ id: answer }] };
-    },
-  };
-};
 const ON = { NODE_ENV: "development", ALLOW_DEV_LOGIN: "1" };
+const refused = (/** @type {string} */ url) => /Refusing to start/.test(devLoginRefusal(url, ON) ?? "");
+const starts = (/** @type {string} */ url) => devLoginRefusal(url, ON) === null;
+
+const pooler = (/** @type {string} */ ref) => `postgresql://scrbrd_app.${ref}:secret@aws-1-eu-west-1.pooler.supabase.com:5432/postgres`;
+const direct = (/** @type {string} */ ref) => `postgresql://postgres:secret@db.${ref}.supabase.co:5432/postgres`;
 
 ok("asked only outside production, with ALLOW_DEV_LOGIN=1",
    devLoginAsked(ON) && !devLoginAsked({ NODE_ENV: "production", ALLOW_DEV_LOGIN: "1" })
    && !devLoginAsked({ NODE_ENV: "development" }) && !devLoginAsked({ ALLOW_DEV_LOGIN: "true" }));
 
-let p = fake(SEED_OWNER_ID);
-ok("the seed's database, dev login on: starts", (await devLoginRefusal(p, ON)) === null);
-ok("...asking auth_account_for_email() for the seed's owner, as the route asks",
-   p.log.length === 1 && /auth_account_for_email\(\$1\)/.test(p.log[0].text) && p.log[0].params?.[0] === SEED_OWNER_EMAIL);
+// Production, however its string is shaped.
+ok("production's session pooler (the ref in the user part): refuses", refused(pooler(PRODUCTION_REF)));
+ok("production's direct host (the ref in the host): refuses", refused(direct(PRODUCTION_REF)));
+ok("production's ref upper-cased, or url-encoded in the user: refuses",
+   refused(pooler(PRODUCTION_REF.toUpperCase())) && refused(`postgresql://scrbrd_app%2E${PRODUCTION_REF}:s@aws-1-eu-west-1.pooler.supabase.com:5432/postgres`));
+ok("production's ref anywhere in the string, even past a local host: refuses",
+   refused(`postgres://scrbrd:scrbrd@127.0.0.1:5432/${PRODUCTION_REF}`));
+ok("...and the refusal says why and what to do",
+   /production's project/.test(devLoginRefusal(pooler(PRODUCTION_REF), ON) ?? "")
+   && /ALLOW_DEV_LOGIN/.test(devLoginRefusal(pooler(PRODUCTION_REF), ON) ?? ""));
 
-p = fake(null);
-const msg = await devLoginRefusal(p, ON);
-ok("a database with no seed (production's shape), dev login on: refuses", /Refusing to start/.test(msg ?? ""));
-ok("...and says what to do", /ALLOW_DEV_LOGIN/.test(msg ?? "") && /seeded demonstration database/.test(msg ?? ""));
-ok("the owner's address on another id (a real account): refuses",
-   /Refusing to start/.test((await devLoginRefusal(fake("0b7a3e52-1111-4c1d-9a9e-1f2e3d4c5b6a"), ON)) ?? ""));
-ok("a lookup that fails: refuses, never read as the seed",
-   /Refusing to start/.test((await devLoginRefusal(fake(Object.assign(new Error("x"), { code: "42883" })), ON)) ?? ""));
+// The demonstration and this machine start.
+ok("the demonstration's pooler: starts", starts(pooler(DEMO_REF)));
+ok("the demonstration's direct host: starts", starts(direct(DEMO_REF)));
+ok("this machine's Postgres (every walk): starts",
+   starts("postgres://scrbrd_app:scrbrd_app@127.0.0.1:5432/scrbrd_198b") && starts("postgres://scrbrd_app:x@localhost:5432/scrbrd")
+   && starts("postgres://scrbrd_app:x@db:5432/scrbrd"));
 
-p = fake(null);
-ok("dev login off: starts, and asks nothing",
-   (await devLoginRefusal(p, { NODE_ENV: "development" })) === null
-   && (await devLoginRefusal(p, { NODE_ENV: "production", ALLOW_DEV_LOGIN: "1" })) === null && p.log.length === 0);
+// Anything else is refused: an allowlist, not only production's name.
+ok("another Supabase project: refuses", refused(pooler("abcdefghijklmnopqrst")));
+ok("another remote host: refuses", refused("postgres://u:p@db.example.com:5432/scrbrd"));
+ok("a string that cannot be read: refuses", refused("not a url") && refused(""));
 
-// The id is the seed's, and the server asks before it listens.
-const seed = readFileSync(join(ROOT, "db", "98_seed_pilot.sql"), "utf8");
-ok("db/98 gives the fixture owner that address at that id",
-   seed.replace(/\s+/g, " ").includes(`('${SEED_OWNER_ID}', NULL, '${SEED_OWNER_EMAIL}',`));
+ok("dev login off: starts, wherever it points",
+   devLoginRefusal(pooler(PRODUCTION_REF), { NODE_ENV: "development" }) === null
+   && devLoginRefusal(pooler(PRODUCTION_REF), { NODE_ENV: "production", ALLOW_DEV_LOGIN: "1" }) === null);
+ok("the project is read from the pooler user and the direct host",
+   whereUrlPoints(pooler(DEMO_REF))?.ref === DEMO_REF && whereUrlPoints(direct(DEMO_REF))?.ref === DEMO_REF
+   && whereUrlPoints("postgres://scrbrd:scrbrd@127.0.0.1:5432/scrbrd")?.ref === null);
+
 const server = readFileSync(join(ROOT, "services", "api", "server.mjs"), "utf8");
-ok("server.mjs refuses before it listens",
-   server.includes("await assertDevLoginOnSeed();")
-   && server.indexOf("await assertDevLoginOnSeed();") < server.indexOf("server.listen(PORT"));
+ok("server.mjs reads the URL it connects with, and refuses before it listens",
+   server.includes("devLoginRefusal(DATABASE_URL, process.env)")
+   && server.includes("assertDevLoginNotProduction();")
+   && server.indexOf("assertDevLoginNotProduction();") < server.indexOf("server.listen(PORT"));
 
 console.log(`\nDEV LOGIN GUARD: ${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

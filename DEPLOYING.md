@@ -4422,9 +4422,10 @@ three smaller rules beside them.
   decided her guardian request; a colleague at the office confirms it. Then
   the boy's other verified guardians are told, or his principal when he has
   none (`guardian_claim_notice()`).
-- **Dev login only on the seed's database.** Not SQL: the API refuses to start
-  with `ALLOW_DEV_LOGIN=1` unless the database holds `db/98`'s fixture owner
-  at its fixed id (`services/api/dev-login-guard.mjs`). Production has no seed.
+- **Dev login never against production.** Not SQL: the API refuses to start
+  with `ALLOW_DEV_LOGIN=1` unless `DATABASE_URL` is this machine's Postgres or
+  the demonstration's Supabase project, and refuses production's project by
+  name wherever it appears in the string (`services/api/dev-login-guard.mjs`).
 - **The platform appoints a school's head.** `enrol_person()`'s gate for an
   account with no school is skipped for the platform's key and the owner's
   when the role is `principal` or `schooladmin`. Every other role and caller

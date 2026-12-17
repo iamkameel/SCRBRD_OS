@@ -265,12 +265,12 @@ async function assertSchemaCurrent() {
 }
 
 /**
- * Refuse to start with dev login on against a database that is not the pilot
- * seed's (dev-login-guard.mjs): NODE_ENV and ALLOW_DEV_LOGIN are settings, and
- * the database is asked as well.
+ * Refuse to start with dev login on unless DATABASE_URL is this machine's
+ * database or the demonstration's, never production's (dev-login-guard.mjs):
+ * NODE_ENV and ALLOW_DEV_LOGIN are settings, and never enough alone.
  */
-async function assertDevLoginOnSeed() {
-  const refusal = await devLoginRefusal(pool, process.env);
+function assertDevLoginNotProduction() {
+  const refusal = devLoginRefusal(DATABASE_URL, process.env);
   if (refusal) {
     console.error(refusal);
     process.exit(1);
@@ -2044,9 +2044,9 @@ const server = createServer(async (req, res) => {
   }
 });
 
+assertDevLoginNotProduction();
 await assertRlsApplies();
 await assertSchemaCurrent();
-await assertDevLoginOnSeed();
 
 // The two lapse notices of a grant with an end date (db/178): the database
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
