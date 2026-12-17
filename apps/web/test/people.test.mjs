@@ -282,6 +282,20 @@ group("A refusal is said in words");
   // db/86: the server's refusal of a platform role at a school, in words.
   ok("a platform role at a school is refused in words", enrolWords("platform_role_needs_no_school")
      === "That role belongs to no school, so it cannot be given at one.");
+  // db/198 (Kameel, 17 Dec 2026): a guardian signs in with her own Google account.
+  const g = enrolWords("guardian_signs_in_with_google");
+  ok("a parent's code is refused in words that say what she does instead",
+     /Google/.test(g) && /family list/.test(g) && /request/.test(g) && /coach/.test(g) && !/guardian_signs_in_with_google/.test(g), g);
+}
+
+group("A parent is offered no code (db/198)");
+{
+  const draw = (role, extra = {}) => renderToStaticMarkup(h(EnrolModal, { role, players: [], onClose: () => {}, onEnrolled: () => {}, ...extra }));
+  const parent = draw("schooladmin", { initial: { role: "guardian" } });
+  ok("the office enrolling a parent is not offered a code", !/data-testid="enrol-code"/.test(parent), parent.slice(0, 300));
+  ok("...and is told why, and what the parent does instead", /data-testid="enrol-guardian-no-code"/.test(parent) && /Google/.test(parent));
+  const coach = draw("schooladmin", { initial: { role: "coach" } });
+  ok("a coach's enrolment still offers one", /data-testid="enrol-code"/.test(coach) && !/enrol-guardian-no-code/.test(coach));
 }
 
 group("The tabs a person has are the capabilities they hold");

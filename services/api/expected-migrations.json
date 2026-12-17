@@ -186,5 +186,6 @@
   "194_sheet_captain_view.sql",
   "195_scorer_missing.sql",
   "196_team_invite.sql",
-  "197_access_rules.sql"
+  "197_access_rules.sql",
+  "198_access_followups.sql"
 ]

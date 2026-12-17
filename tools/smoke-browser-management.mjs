@@ -522,6 +522,11 @@ try {
      && await tid(again.page, "enrol-email").getAttribute("readonly") === null);
   await tid(again.page, "enrol-name").fill("W Walker", { timeout: 3000 }).catch(() => {});
   await tid(again.page, "enrol-email").fill(newEmail, { timeout: 3000 }).catch(() => {});
+  // db/198 (Kameel, 17 Dec 2026): a parent signs in with her own Google account.
+  await tid(again.page, "enrol-role").selectOption("guardian");
+  ok("a parent is offered no sign-in code, and the form says why and what she does instead",
+     await tid(again.page, "enrol-code").count() === 0
+     && /Google/.test(await tid(again.page, "enrol-guardian-no-code").innerText().catch(() => "")));
   await tid(again.page, "enrol-role").selectOption("scorer");
   ok("a sign-in code is asked for by default for a new account", await tid(again.page, "enrol-code").isChecked());
   await tid(again.page, "enrol-submit").click({ timeout: 5000 });

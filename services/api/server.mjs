@@ -160,6 +160,7 @@ import { schemaRefusal } from "./schema-guard.mjs";
 import { revisionFromEnv } from "./revision.mjs";
 import { appUrl, port } from "../../tools/db-url.mjs";
 import { safeErr } from "./log-safe.mjs";
+import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -258,6 +259,19 @@ async function assertRlsApplies() {
  */
 async function assertSchemaCurrent() {
   const refusal = await schemaRefusal(pool);
+  if (refusal) {
+    console.error(refusal);
+    process.exit(1);
+  }
+}
+
+/**
+ * Refuse to start with dev login on unless DATABASE_URL is this machine's
+ * database or the demonstration's, never production's (dev-login-guard.mjs):
+ * NODE_ENV and ALLOW_DEV_LOGIN are settings, and never enough alone.
+ */
+function assertDevLoginNotProduction() {
+  const refusal = devLoginRefusal(DATABASE_URL, process.env);
   if (refusal) {
     console.error(refusal);
     process.exit(1);
@@ -2086,6 +2100,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
+assertDevLoginNotProduction();
 await assertRlsApplies();
 await assertSchemaCurrent();
 

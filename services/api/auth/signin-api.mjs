@@ -155,6 +155,9 @@ export const SIGN_IN_REFUSALS = {
   // db/122 §1d (Kameel, 29 Oct 2026): a pupil's claim is answered by the
   // people shown its addresses, the school office and the principal.
   office_only:            [403, "This is a pupil's account. The school office or the principal answers its sign-in requests."],
+  // db/198 (Kameel, 17 Dec 2026): who made or checked a parent's link to a
+  // child does not also confirm whose Google account opens hers.
+  guardian_link_yours:    [403, "You made or checked this parent's link to a child, so a colleague at the office confirms her sign-in."],
   cannot_disable_yourself:[403, "You cannot disable or enable your own account. Ask a colleague at the office."],
   stale_sign_in:          [401, "For your security, sign in with Google again, then add it."],
   // Account lifecycle slice 2 (db/90): disable and enable carry a reason; the
