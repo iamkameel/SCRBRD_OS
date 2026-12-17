@@ -130,6 +130,10 @@ console.log("\nthe match day, end to end");
   check("...so it sets no status in SQL", !/\bset\s+status\b/i.test(src));
   check("...and writes no ball (no insert into ball_event)", !/\binsert\s+into\s+ball_event/i.test(src));
   check("...and is in the browser set, run in CI", sets.browser.includes("browser-matchday-kit"));
+  // CI builds the client with no VITE_API_BASE: a page not told the walk's own API opens as the demo (17 Dec 2026,
+  // 48 failures in shard 2). Every browser context the walk opens is told it.
+  check("...and tells every page its own API (window.__SCRBRD_API_BASE__), signed in or not",
+    /window\.__SCRBRD_API_BASE__ = /.test(src) && (src.match(/addInitScript\([^)]*API_BASE/g) ?? []).length >= 2);
   // The kit and the readiness check it runs date a link and a role by the school's day, as app_can() does
   // (sa_today(), db/132): on a UTC database current_date is still yesterday from 00:00 to 02:00 SAST, and a link
   // made that morning would read as not yet started (16 Dec 2026, every late-night run).

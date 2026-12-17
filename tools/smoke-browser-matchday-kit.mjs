@@ -10,6 +10,7 @@
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-matchday-kit.mjs [--out ./matchday-shots]
+ *   (either build: VITE_API_BASE empty, or unset as CI builds it; every page is told the walk's own API)
  *   MATCHDAY_DEBUG=1 node tools/smoke-browser-matchday-kit.mjs     (a failed check prints its page)
  *
  * In CI through tools/run-smoke-api.mjs --browser. A screenshot a step only
@@ -96,6 +97,10 @@ if (OUT) mkdirSync(OUT, { recursive: true });
 const DEBUG = !!process.env.MATCHDAY_DEBUG;
 const PORT = port(8996);
 const BASE = `http://127.0.0.1:${PORT}`;
+// The client finds its API at VITE_API_BASE, else this, else localhost:8787 (apps/web/src/lib/api.js). CI builds
+// with no VITE_API_BASE, so without this every page looks for a server that is not there and opens as the demo
+// ("No account for that email"), as the other walks that serve the built client say too.
+const API_BASE = `window.__SCRBRD_API_BASE__ = ${JSON.stringify(BASE)};`;
 const WAIT = 20000;
 const GROUND = "ffffffff-0000-0000-0000-000000000002";   // Westville Main
 const WES = "22222222-2222-2222-2222-222222222222";
@@ -249,6 +254,7 @@ async function person(email, { size = PHONE } = {}) {
   watchReads(page);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(API_BASE);
   await page.goto(`${BASE}/app`, { waitUntil: "networkidle" });
   await page.locator("button:not([disabled]), a", { hasText: /Get Started|Log In/ }).first().click({ timeout: 8000 }).catch(() => {});
   await page.locator("#login-email").fill(email, { timeout: 8000 });
@@ -273,7 +279,7 @@ async function stranger(path, init = "") {
   page.on("response", (r) => { const kind = r.request().resourceType();
     if (!["image", "font", "media"].includes(kind)) bodies.push(r.text().then((t) => ({ kind, t }), () => ({ kind, t: "" }))); });
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(`window.__SCRBRD_LIVE_MS__ = 1000; window.__SCRBRD_SOON_MS__ = 2000; ${init}`);
+  await page.addInitScript(`${API_BASE} window.__SCRBRD_LIVE_MS__ = 1000; window.__SCRBRD_SOON_MS__ = 2000; ${init}`);
   const res = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
   const p = { email: "signed out", ctx, page, errors, bodies, status: res?.status() };
   opened.push(p);
