@@ -287,7 +287,10 @@ try {
                                           // db/195 (SCORER_MISSING D1): who holds a match's away pen, one row a match:
                                           // RLS on, nothing granted to scrbrd_app, written by scoring_away_pen_take() and
                                           // its hand-back trigger, read only by db/195's SECURITY DEFINER functions.
-                                          "match_away_pen"]);
+                                          "match_away_pen",
+                                          // db/196: the team links, the bulk decline's ledger and the coach's confirm record:
+                                          // RLS on, nothing granted to scrbrd_app, read and written by db/196's definers alone.
+                                          "team_invite", "team_invite_quiet", "team_invite_confirmation"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

@@ -250,8 +250,10 @@ try {
     // assignment nobody inside a school can create.
     ok("the platform account can appoint a school administrator",
        ALLOWED(await grant(who.platform, who.coach, "schooladmin", HIL)));
-    ok("...and any role in the model",
-       ALLOWED(await grant(who.platform, who.coach, "medical", HIL)));
+    // ...and nothing else at a school (db/197, Kameel 16 Dec 2026): the rest
+    // of a school's work is a support hour, time-boxed and on the record.
+    ok("...and not any other role at a school",
+       REFUSED(await grant(who.platform, who.coach, "medical", HIL)));
     ok("...at a school it holds no assignment at",
        ALLOWED(await grant(who.platform, who.coach, "schooladmin", WES)));
     ok("its own assignment belongs to no school",

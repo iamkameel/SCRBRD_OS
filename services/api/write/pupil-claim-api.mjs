@@ -29,7 +29,8 @@
  *                                           saidOn, sentOn, keepUntil, safeguarding },
  *                                           ownSignIn: { pupil, open } }  (db/169: state 'closed' when a
  *                                           no closed his page again)
- *   POST /api/pupil/claim { schoolId, name, year?, born? }   { ok: true } or { error } (db/174: `born` tries the family list)
+ *   POST /api/pupil/claim { schoolId, name, year?, born?, invite? }   { ok: true, invite } or { error } (db/174: `born` tries
+ *                                         the family list; db/196: `invite`, a team link's token, tags the claim)
  *   POST /api/pupil/remove                his own account, now (only an account that is nothing but a claim);
  *                                         an account kept for a safeguarding concern answers not_a_claim,
  *                                         the same as any other account (re-review S3(a): whoever holds his
@@ -45,6 +46,7 @@
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { safeErr } from "../log-safe.mjs";
 import { bornOf } from "./family-register-api.mjs";
+import { inviteTagClaim } from "./team-invite-api.mjs";
 /** @import { RouteDeps, Handler } from "../api-types.mjs" */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -160,7 +162,8 @@ export function pupilClaimRoutes({ pool, secret }) {
       // compared in the database and dropped (never stored, never logged).
       const born = bornOf(b.born);
       const { rows } = await client.query(`select * from pupil_claim_send($1, $2, $3, $4::date)`, [school, name, year, born]);
-      return verdict(rows[0]);
+      const out = verdict(rows[0]);
+      return b.invite == null ? out : { ...out, invite: await inviteTagClaim(client, b.invite) };
     }),
 
     removeSelf: handle(async (client) => {

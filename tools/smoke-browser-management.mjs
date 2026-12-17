@@ -188,7 +188,7 @@ const WESSELS = "scorer@example.invalid";          // A Wessels: a scorer, one r
 const NDLOVU_B = "registrar.wes@example.invalid";   // T Ndlovu at Westville: not this school's to see
 // The capability that opens each tab. This is the screen's own table, restated
 // so the walk can ask the POLICY who should have each tab and hold the screen to it.
-const TAB_CAP = { users: "user.role.assign",
+const TAB_CAP = { users: "user.role.assign", invites: "user.invite",
                   broadcast: "broadcast.publish", audit: "audit.read", grounds: "facility.manage",
                   // RECOGNITION R8 (db/146): either opens Colours (the coach nominates on Squad).
                   colours: ["recognition.decide", "recognition.manage"] };
@@ -639,7 +639,9 @@ try {
   // nothing, and Settings' Enrol never enabled. These are the checks that were
   // red before the fix (Kameel, 7 Oct: "unable to assign roles ... despite
   // being the super admin and platform admin").
-  group("The platform account appoints a coach at Westville, from Management and from Settings");
+  // At a school the platform appoints its principal and its office alone
+  // (db/197, Kameel 16 Dec 2026); the rest is a support hour.
+  group("The platform account appoints a school office at Westville, from Management and from Settings");
   const [{ id: PLATFORM_ID }] = await q(`select id from app_user where email = 'platform@example.invalid'`);
   const [{ s: WES }] = await q(`select id::text as s from school where name like 'Westville%'`);
   const pf1 = await open();
@@ -655,14 +657,13 @@ try {
      await tid(pf1.page, "enrol-school").inputValue().catch(() => "x") === "");
   const pfOffered = await tid(pf1.page, "enrol-role").locator("option").evaluateAll((os) => os.map((o) => o.value).filter(Boolean)).catch(() => []);
   const atSchool = (list) => [...list].filter((r) => r !== "superadmin" && r !== "platformadmin").sort();
-  ok("the roles offered are the platform's own list at a school: every school role, and neither platform key",
+  ok("the roles offered are the platform's own list at a school: its principal and its office, nothing else",
      JSON.stringify([...pfOffered].sort()) === JSON.stringify(atSchool(GRANTABLE_ROLES.platformadmin))
-     && !pfOffered.includes("superadmin") && !pfOffered.includes("platformadmin"), pfOffered.join());
-  const pfCoach = `walk.platform.coach.${Date.now()}@example.invalid`;
-  await tid(pf1.page, "enrol-name").fill("P Walkcoach").catch(() => {});
+     && JSON.stringify([...pfOffered].sort()) === JSON.stringify(["principal", "schooladmin"]), pfOffered.join());
+  const pfCoach = `walk.platform.office.${Date.now()}@example.invalid`;
+  await tid(pf1.page, "enrol-name").fill("P Walkoffice").catch(() => {});
   await tid(pf1.page, "enrol-email").fill(pfCoach).catch(() => {});
-  await tid(pf1.page, "enrol-role").selectOption("coach").catch(() => {});
-  await tid(pf1.page, "enrol-team").selectOption("U15A").catch(() => {});
+  await tid(pf1.page, "enrol-role").selectOption("schooladmin").catch(() => {});
   await tid(pf1.page, "enrol-code").uncheck().catch(() => {});
   ok("...Add user waits for a school", await tid(pf1.page, "enrol-submit").isDisabled().catch(() => false));
   await tid(pf1.page, "enrol-school").selectOption(WES).catch(() => {});
@@ -670,23 +671,17 @@ try {
   await tid(pf1.page, "enrol-submit").click({ timeout: 5000 }).catch(() => {});
   await afterReads(pf1.page, 2200);
   ok("the server says yes and the dialog closes", await pf1.page.locator('[role="dialog"]').count() === 0
-     && /Opened an account for P Walkcoach as Coach \(U15A\)/.test(await tid(pf1.page, "people-notice").innerText().catch(() => "")));
+     && /Opened an account for P Walkoffice as /.test(await tid(pf1.page, "people-notice").innerText().catch(() => "")));
   const pfDb = await q(`select a.role, a.team_code, a.school_id::text as school, a.active, a.created_by from role_assignment a
                           join app_user u on u.id = a.person_id where u.email = $1`, [pfCoach]);
-  ok("Postgres: a coach of Westville's U15A, live, appointed by the platform account",
-     pfDb.length === 1 && pfDb[0].role === "coach" && pfDb[0].team_code === "U15A" && pfDb[0].school === WES && pfDb[0].active && pfDb[0].created_by === PLATFORM_ID, JSON.stringify(pfDb));
-  ok("...and the new coach's row offers the platform account Add role and End role",
+  ok("Postgres: Westville's school office, live, appointed by the platform account",
+     pfDb.length === 1 && pfDb[0].role === "schooladmin" && pfDb[0].team_code === null && pfDb[0].school === WES && pfDb[0].active && pfDb[0].created_by === PLATFORM_ID, JSON.stringify(pfDb));
+  ok("...and the new office's row offers the platform account Add role and End role",
      await rowOf(pf1.page, pfCoach).locator('[data-testid^="add-role-"]').count() === 1
      && await rowOf(pf1.page, pfCoach).locator('[data-testid="end-role"]').count() === 1);
-  // A pupil's or a parent's role names a child, and the platform does not read
-  // a school's roster (that is support access, db/22). The form says so rather
-  // than offering an empty list.
-  await tid(pf1.page, "add-user").click({ timeout: 5000 }).catch(() => {});
-  await pf1.page.waitForTimeout(600);
-  await tid(pf1.page, "enrol-school").selectOption(WES).catch(() => {});
-  await tid(pf1.page, "enrol-role").selectOption("guardian").catch(() => {});
-  ok("a role for a child, with no roster it may read, is said plainly", /cannot read this school's roster/i.test(await tid(pf1.page, "enrol-no-roster").innerText().catch(() => "")));
-  await click(pf1.page, /^Cancel$/, 4000);
+  // A pupil's, a parent's or a coach's role is not the platform's to give at
+  // a school: it is not offered at all.
+  ok("a coach, a guardian and a pupil are not offered to it", !["coach", "guardian", "player"].some((r) => pfOffered.includes(r)), pfOffered.join());
   ok("no console errors on the platform account's session", pf1.errors.length === 0, pf1.errors.join(" | "));
   await pf1.ctx.close();
 
@@ -695,17 +690,17 @@ try {
   await openSettingsPart(pf2.page, "users", 1200).catch(() => false);
   await tid(pf2.page, "enrol-person").click({ timeout: 6000 }).catch(() => {});
   await pf2.page.waitForTimeout(800);
-  const pfScorer = `walk.platform.scorer.${Date.now()}@example.invalid`;
+  const pfScorer = `walk.platform.office2.${Date.now()}@example.invalid`;
   await tid(pf2.page, "enrol-school").selectOption(WES).catch(() => {});
-  await tid(pf2.page, "enrol-name").fill("P Walkscorer").catch(() => {});
+  await tid(pf2.page, "enrol-name").fill("P Walkofficetwo").catch(() => {});
   await tid(pf2.page, "enrol-email").fill(pfScorer).catch(() => {});
-  await tid(pf2.page, "enrol-role").selectOption("scorer").catch(() => {});
+  await tid(pf2.page, "enrol-role").selectOption("schooladmin").catch(() => {});
   await tid(pf2.page, "enrol-code").uncheck().catch(() => {});
   ok("Settings' Enrol is enabled for it once a school is chosen", await tid(pf2.page, "enrol-submit").isEnabled().catch(() => false));
   await tid(pf2.page, "enrol-submit").click({ timeout: 5000 }).catch(() => {});
   await afterReads(pf2.page, 2200);
-  ok("...and the scorer is appointed at Westville",
-     (await q(`select a.role from role_assignment a join app_user u on u.id = a.person_id where u.email = $1 and a.school_id = $2 and a.active`, [pfScorer, WES])).some((a) => a.role === "scorer"));
+  ok("...and the school office is appointed at Westville",
+     (await q(`select a.role from role_assignment a join app_user u on u.id = a.person_id where u.email = $1 and a.school_id = $2 and a.active`, [pfScorer, WES])).some((a) => a.role === "schooladmin"));
   ok("no console errors on School, People", pf2.errors.length === 0, pf2.errors.join(" | "));
   await pf2.ctx.close();
 

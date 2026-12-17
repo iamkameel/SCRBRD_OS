@@ -180,30 +180,20 @@ try {
     ok("the would-be count is the one good line", r?.wouldInsert === 1);
   }
 
-  group("3b. Anyone but the office reads the same answer for every address (R4, db/176)");
+  group("3b. The platform account sends no guardian file (db/197)");
   {
     // Kameel, 28 Oct 2026 (R4): a pupil's login address is the office's and
-    // the principal's. The platform account holds user.role.assign and may
-    // grant guardian, so it may send the file; whose an address is, it is
-    // never told: another person's, a pupil's own, another school's account
-    // and a new address read alike. (It reads no Hilton boy, so each line
-    // stops at the boy; services/api/io/csv.test.mjs holds the one sentence
-    // for a caller who reads him.)
+    // the principal's, and anyone else who may send the file reads the same
+    // answer for every address (services/api/io/csv.test.mjs holds the one
+    // sentence). The platform account was the one such caller here; since
+    // db/197 (Kameel, 16 Dec 2026) it appoints a school's principal and office
+    // alone, so it may not link a guardian at all, and is refused the file.
     const platform = await login("platform@example.invalid");
-    const emails = ["coach@example.invalid", "pillay@example.invalid", "registrar.wes@example.invalid",
-                    "fake.parent.fourteen@example.invalid"];
-    const lines = [HEAD, ...emails.map((e, i) => `Fake Pupil Alpha,Fake Parent Platform${i},${e},parent`)].join("\n");
+    const lines = [HEAD, "Fake Pupil Alpha,Fake Parent Platform0,fake.parent.fourteen@example.invalid,parent"].join("\n");
     const before = await footprint();
     const r = await importGuardians(platform, lines);
-    ok("the platform account may send the file", r.status === 200, JSON.stringify(r.body).slice(0, 300));
-    // Each line's words with its own address taken out: what is left is all
-    // the file was told of the account behind it.
-    const words = emails.map((e, i) => errAt(r.body, i + 2).map((x) => `${x.column}:${x.message}`).join("|").replace(e, "EMAIL"));
-    ok("another person's, a pupil's own, another school's account and a new address: the same answer",
-       words.every((w) => w.length > 0) && new Set(words).size === 1, words.join(" / "));
-    ok("...saying nothing of whose: no pupil, no name, no school",
-       !words.some((w) => /pupil's own|Hendricks|Pillay|Ndlovu|another school|one email is one person/i.test(w)), words.join(" / "));
-    ok("...and a dry run wrote nothing", same(before, await footprint()));
+    ok("the platform account may not send the file", r.status === 403 && r.body?.error === "not_permitted", JSON.stringify(r.body).slice(0, 300));
+    ok("...and it wrote nothing", same(before, await footprint()));
   }
 
   group("4. Nothing grants more than guardian");

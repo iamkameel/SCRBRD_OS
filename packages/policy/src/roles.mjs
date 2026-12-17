@@ -234,6 +234,8 @@ const BUNDLES = {
     // director of sport cannot appoint their own supervisor.
     "user.role.assign",
     ...READ_TEAM, "school.read", "user.read", "user.invite",
+    // INVITE_LINKS Q1 (db/196): any side's link at his school.
+    "team.invite",
     "team.manage", "team.training.run", "team.select", "fixture.create", "fixture.update", "fixture.cancel",
     "player.profile.manage", "player.performance.read", "player.development.read",
     "player.note.read", "player.note.write",
@@ -265,6 +267,8 @@ const BUNDLES = {
     // configuring the institution — and it can only ever take something away.
     "school.feature.manage",
     ...READ_TEAM, "school.read", "school.manage", "user.read", "user.invite", "user.role.assign",
+    // INVITE_LINKS Q1 (db/196): any side's link at the school.
+    "team.invite",
     "team.manage", "team.training.run", "fixture.create", "fixture.update", "fixture.cancel",
     "sponsorship.read", "sponsorship.manage",
     "player.profile.manage", "player.pii.read", "player.biometric.read",
@@ -345,6 +349,9 @@ const BUNDLES = {
     // RECOGNITION A17 (db/146, R8): he nominates a boy of his side for
     // Colours; the director of sport or the principal decides (D9).
     "recognition.colours.nominate",
+    // INVITE_LINKS Q1 and Q2 (db/196): his own side's link, and the one-tap
+    // confirm of a parent who came through it and named a boy now on it.
+    "team.invite",
   ],
   assistantcoach: ["player.workload.read",
     "player.workload.write", "wellness.read",
@@ -362,6 +369,9 @@ const BUNDLES = {
   teammanager: [
     "availability.read", "availability.declare",
     ...READ_TEAM, "team.select",
+    // INVITE_LINKS Q1 (db/196): his own side's link. Not Q2's confirm, which
+    // is the coach's (the database's row check).
+    "team.invite",
     // GA-I26a (Kameel, 15 Oct): he runs the session — its plan and its
     // register — and not the library, the kit or the calendar (team.manage).
     "team.training.run", "medical.status.read", "medical.nature.read",
@@ -405,8 +415,13 @@ const BUNDLES = {
   // scores for playing in the same XI. His own come through selfaccess,
   // which names him and nobody else — every pupil holds both, and the
   // client draws his menu from both.
+  //
+  // NOR availability.declare (db/197): this role names nobody, so held here
+  // it reached every team-mate's row at the database, and only the route's
+  // statement shape kept it from a write. His own answer goes through
+  // `selfaccess`, which names him alone. Every write this role could make is
+  // gone with it: it holds reads only (policy test, "player writes nothing").
   player: [
-    "availability.declare",
     "fixture.read", "team.read", "news.read", "facility.read", "competition.read",
     "player.profile.read", "player.performance.read",
     "transport.read",
@@ -849,7 +864,15 @@ export const GRANTABLE_ROLES = Object.freeze({
   // from outside a school and fix it, and that somebody is the platform
   // account, holding a tenant-less assignment nobody inside a school can
   // create.
-  platformadmin: Object.keys(ROLE_CAPABILITIES).filter((r) => r !== "superadmin"),
+  //
+  // AT A SCHOOL, ONLY ITS PRINCIPAL AND ITS OFFICE (Kameel, 16 Dec 2026).
+  // Recovering a school that locked itself out needs exactly those two;
+  // anything else the platform does inside a school is a support hour (db/22),
+  // time-boxed and on the record. Whatever belongs to no school (another
+  // platform account, a competition's administrator) is the owner's key's to
+  // appoint. db/197 narrows role_grantable and app_may_grant_at() to match;
+  // GRANTS_WITHDRAWN_SINCE_01 keeps db/01 emitting what it shipped.
+  platformadmin: ["principal", "schooladmin"],
 
   // The owner's key appoints anything, including another owner's key. It is
   // excluded from platformadmin's list above on purpose: a platform account

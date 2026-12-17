@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
@@ -26,6 +26,9 @@ import { sidesLine } from "../lib/matchCentre.js";
 //  its copy (which Settings still draws from) after a write.
 // ══════════════════════════════════════════════════════
 /** `usersAfter`: drawn under the Users tab alone (Settings' Roles, as Access's reference; EXPERIENCE_PASS §1.6). */
+// The office's Invite parents (INVITE_LINKS.md): a chunk of its own, fetched when the tab is first opened.
+const InviteOffice = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InviteOffice })));
+
 function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
@@ -40,6 +43,7 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // gone (2 Dec 2026): the real screens for both are Squad and Matches.
   const TABS = [
     {id:"users",    cap:"user.role.assign",  icon:"users",       label:"Users",        color:D.indigoText},
+    {id:"invites", cap:"user.invite",       icon:"users",       label:"Invite parents", color:D.sky},
     {id:"broadcast",cap:"broadcast.publish", icon:"radio-tower", label:"Broadcast",    color:D.roseText, feature:"broadcast"},
     {id:"audit",    cap:"audit.read",        icon:"search",      label:"Audit log",    color:D.textSecondary},
     {id:"grounds",  cap:"facility.manage",   icon:"ground",      label:"Ground tasks", color:D.teal},
@@ -87,6 +91,13 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
           <PeoplePanel role={role} players={PLAYERS} onDirectoryChanged={onDirectoryChanged}/>
           {usersAfter}
         </div>
+      )}
+
+      {/* ── INVITE PARENTS ── a side's link and QR for its families (INVITE_LINKS.md §7) */}
+      {tab==="invites"&&(
+        <Suspense fallback={<div role="status" style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted}}>Loading…</div>}>
+          <InviteOffice role={role} players={PLAYERS}/>
+        </Suspense>
       )}
 
       {/* ── BROADCAST ── */}
@@ -356,6 +367,8 @@ function RequestsPanel({ role, players }) {
             {roleGrants(r.role, "news.team.read")&&<div data-testid={`request-spectator-reach-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>He'll see every match and every team's posts, but no player's stats or passport.</div>}
             {/* db/174: what the family list found, for the office. Never the date she typed. */}
             {familyLineWords(r.familyLine)&&<div data-testid={`request-family-line-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{familyLineWords(r.familyLine)}</div>}
+            {/* db/196: which team link it came through (the server's own words), so the office sees the Google address, the free text and the link together. */}
+            {r.viaLink&&<div data-testid={`request-via-link-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{r.viaLink}</div>}
             {r.askedUnverified&&<div data-testid={`request-unverified-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.roseText}}>Asked before the email was verified: check with them before granting.</div>}
           </div>
           {needsChild(r)&&(

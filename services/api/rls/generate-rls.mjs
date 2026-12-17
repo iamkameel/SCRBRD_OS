@@ -437,9 +437,10 @@ ALTER TABLE ${t} ADD CONSTRAINT ${t}_team_code_known CHECK (${teamCodeCheck("tea
  * `after` reproduces db/01's ORIGINAL position for the row, not just its
  * presence — the two sit byte-for-byte where they always did, immediately
  * after `medical.nature.read`, so this stays a true reproduction of the
- * shipped file rather than the same rows in a new order.
+ * shipped file rather than the same rows in a new order. `after: null` puts
+ * the row first, where db/01 had a role's opening capability.
  */
-/** @type {Record<string, { after: string, capability: string }[]>} */
+/** @type {Record<string, { after: string | null, capability: string }[]>} */
 export const WITHDRAWN_SINCE_01 = {
   coach:           [{ after: "medical.nature.read", capability: "medical.details.read" }],
   assistantcoach:  [{ after: "medical.nature.read", capability: "medical.details.read" }],
@@ -452,7 +453,11 @@ export const WITHDRAWN_SINCE_01 = {
   // K3 (CSA Safeguarding Policy p52): a pupil no longer reads whether a
   // team-mate is out and until when; db/55 withdraws it. (`enquiry`, a
   // coach-to-coach grant, keeps it: Kameel, 2026-09-28.)
-  player: [{ after: "player.performance.read", capability: "medical.status.read" }],
+  // db/197: availability.declare goes from `player`, which names nobody and
+  // so reached every team-mate's row; `selfaccess` carries the boy's own
+  // answer. db/01 put it first in the bundle (`after: null`).
+  player: [{ after: null, capability: "availability.declare" },
+           { after: "player.performance.read", capability: "medical.status.read" }],
   // READERS_child_data (Kameel, 21 Oct 2026); db/116 withdraws all three.
   // Q16: a child's own ID number is never drawn on his screen.
   selfaccess: [{ after: "player.age.read", capability: "player.identity.read" }],
@@ -469,6 +474,21 @@ export const WITHDRAWN_SINCE_01 = {
   // READERS Q9, 21 Oct 2026, later, keeps it, and db/116 restores it. db/01's
   // row stands, so nothing is recorded here.)
 };
+
+/**
+ * A granter's role_grantable rows as db/01 shipped them, narrowed since by
+ * its own db/NN: the same discipline as WITHDRAWN_SINCE_01, for the grant
+ * list. GRANTABLE_ROLES is the live model; db/01 keeps emitting what it
+ * shipped, and the named file deletes the rows withdrawn. Never retires.
+ *
+ * platformadmin (db/197, Kameel 16 Dec 2026): at a school the platform
+ * appoints its principal and its office alone. db/01 shipped every role but
+ * superadmin, in ROLE_CAPABILITIES order.
+ * @type {Readonly<Record<string, { file: string, shipped: () => string[] }>>}
+ */
+export const GRANTS_WITHDRAWN_SINCE_01 = Object.freeze({
+  platformadmin: { file: "197_access_rules.sql", shipped: () => Object.keys(ROLE_CAPABILITIES).filter((r) => r !== "superadmin") },
+});
 
 /**
  * Roles that did not exist when db/01 shipped. Left out of db/01's bundles,
@@ -575,6 +595,8 @@ export const ADDED_SINCE_01 = {
   "recognition.decide":          "145_recognition_decide.sql",
   // ── RECOGNITION R8 (db/146): Colours, the side's coach nominates (A17) ──
   "recognition.colours.nominate": "146_colours.sql",
+  // ── INVITE_LINKS Q1 (db/196): a side's join link, and Q2's confirm ──
+  "team.invite":                 "196_team_invite.sql",
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 
@@ -583,15 +605,18 @@ function capabilityRows() {
   for (const role of ROLES.filter(roleIn01)) {
     const bundle = [...ROLE_CAPABILITIES[role]].filter(shippedIn01);
     for (const { after, capability } of WITHDRAWN_SINCE_01[role] ?? []) {
-      const at = bundle.indexOf(after);
-      bundle.splice(at === -1 ? bundle.length : at + 1, 0, capability);
+      // `after: null` is the bundle's first row.
+      const at = after === null ? -1 : bundle.indexOf(after);
+      bundle.splice(after === null ? 0 : at === -1 ? bundle.length : at + 1, 0, capability);
     }
     for (const cap of bundle) rows.push(`  (${q(role)}, ${q(cap)})`);
   }
   const catalogue = ALL_CAPABILITIES.filter(shippedIn01).map((c) => `  (${q(c)})`).join(",\n");
   const grantRows = [];
-  for (const [granter, granted] of Object.entries(GRANTABLE_ROLES))
+  for (const [granter, live] of Object.entries(GRANTABLE_ROLES)) {
+    const granted = GRANTS_WITHDRAWN_SINCE_01[granter]?.shipped() ?? live;
     for (const r of granted) if (roleIn01(granter) && roleIn01(r)) grantRows.push(`  (${q(granter)}, ${q(r)})`);
+  }
   return `${banner("The capability catalogue")}
 -- Every capability the model defines, as rows, so a column that stores a
 -- capability NAME can have a foreign key onto it — notification.required_capability

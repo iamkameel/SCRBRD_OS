@@ -4272,6 +4272,123 @@ To paste:
 
 Not pasted yet. Hash: `sha256 9d8dde4dae0358acf7418d2b69955ea566f64ff7a9c2f6b65a4bd7fcf7a6e01b`.
 <!-- ── end db/195 ── -->
+<!-- ── db/196: team invite links ── -->
+#### Team invite links: a side's link, the coach's tap, the flood pause (db/196)
+
+`db/196_team_invite.sql` (branch claude/wip-invite-links-1211, PR #483).
+`docs/design/INVITE_LINKS.md`, on Kameel's accept-all of 11 Dec 2026, 14:09
+SAST (Q1 to Q4 as recommended). A link grants nothing by itself (D3): it names
+the school and the side and opens sign-up with them filled in.
+
+- **New.** The capability `team.invite` (coach and team manager for their own
+  side, school admin and director of sport for any side; the owner's derived
+  bundle holds the name and the row check refuses it). The table
+  `team_invite` (functions only: RLS on, no policy, no privilege), one live
+  link per side, ending at season end, on withdrawal, or when its maker
+  leaves; `team_invite_quiet` (the bulk decline's, emptied in its own
+  transaction). Columns `role_request.invite_id` and `pupil_claim.invite_id`,
+  written by the tagging functions alone (trigger `role_request_invite_frozen`).
+  Fourteen doors for `scrbrd_app`: make, renew, withdraw, resume, list, the
+  signed-out token read (state, school name, side, nothing else), the
+  signed-in prefill, tag a request, tag a claim, count a follow, the parents
+  waiting, the coach's confirm (Q2), the office's bulk decline (Q4), the
+  Requests line.
+- **Re-emitted, md5-guarded.** `role_request_declined_notice()` (db/93) and
+  `role_request_player_declined_notice()` (db/174): the per-request DSO notice
+  is skipped for a request the bulk decline is declining, which sends one
+  notice for all. db/93's cooldown rule still runs for every decline.
+- **The one grant door** has five callers now; `team_invite_confirm()` is the
+  fifth (asserted in the file and in db/99 §149 and §176).
+- **The last-link rule** (Kameel, 11 Dec 2026, 15:41 SAST: "Coach only; and
+  lift the last-link rule for coach-confirmed links"). `role_assignment_end()`
+  and `guardian_link_revoke()`, as db/174 left them, re-emitted md5-guarded:
+  their last-link test leaves out a link the coach confirmed through a team
+  link (`team_invite_made()`, which reads `team_invite_confirmation`: written
+  by `team_invite_confirm()` alone, closed to the application), as db/174 did
+  for list-made links. The office can always end one; every other link keeps
+  db/08's rule.
+- **Only for a boy with no guardian yet** (Kameel, 16 Dec 2026). The coach's
+  tap is refused `has_guardian` when the boy already has a verified, live
+  guardian link; the request waits for the office, which links by hand. A
+  pending or ended link does not count.
+
+Its proof is db/99 §176 (falsified six times; (hasguardian) added 16 Dec) and `tools/smoke-invite.mjs`.
+
+To paste:
+
+- **After db/174, db/180 and db/93** (the guard refuses without them). It does
+  not depend on db/192 to db/195.
+- **As the schema owner, as one run** (the SQL Editor's single run, or
+  `psql -1 -v ON_ERROR_STOP=1 -f`). It adds a nullable column to
+  `role_request` and `pupil_claim` (ten-second `lock_timeout`: a paste that
+  waits longer changes nothing and is run again). Safe at any time. It can be
+  pasted again.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 196; the API refuses to start ahead of it.
+
+Not pasted yet. Hash: `sha256 dcf1258c…`.
+<!-- ── end db/196 ── -->
+
+<!-- ── db/197: who may grant, end, declare and sign in ── -->
+#### Who may grant, end, declare and sign in: the rules held at every door (db/197)
+
+`db/197_access_rules.sql` (branch claude/wip-rt-fixes-1216, PR #490, stacked on
+#483). Parts 1 to 3 hold a table or a second door to a rule already decided.
+Parts 4 to 7 are Kameel's calls of 16 Dec 2026 (on the board).
+
+- **Availability.** `availability.declare` leaves `player`; a pupil's own
+  answer is his `selfaccess`'s. `declared_by` is held to the caller by two
+  RESTRICTIVE policies on `match_availability`.
+- **The last link.** `role_assignment_end()` and `guardian_link_revoke()` (as
+  db/196 left them, md5-guarded) count, for a link that is neither list-made
+  nor coach-confirmed, only other links that are neither
+  (`guardian_link_stands_besides()`).
+- **Ending a role.** RESTRICTIVE `role_assignment_end_rules`: a direct UPDATE
+  also needs `app_may_grant_at()`, and never reaches a guardian's role, a
+  superadmin's, or the caller's own key-holding role.
+- **No self-grant at a school.** `role_request_grant_as()`, `enrol_person()`,
+  `access_request_decide()` and `duty_link()` refuse `own_request`;
+  RESTRICTIVE `role_assignment_not_own` refuses the application's own INSERT
+  of the caller, but for the owner's key writing a role of no school. A
+  union's principal naming himself its selector (db/124 Q7) is left as
+  decided, and only that.
+- **Only the platform's roles belong to no school.** CHECK
+  `role_assignment_school_named`: superadmin, platformadmin and
+  competitionadmin alone may name no school. If a row on the record breaks
+  it, the CHECK is added NOT VALID and the paste names the rows in a WARNING;
+  nothing is deleted.
+- **No office code for an account that has had its own sign-in.**
+  `login_code_issue()` refuses `has_own_sign_in` for an account with any
+  `auth_identity`, live or removed, after `office_only`. The owner's key is
+  not refused. A lost Google account comes back through a new sign-in the
+  office confirms.
+- **The platform at a school.** `app_may_grant_at()` and its twin
+  `app_may_grant_at_for()`: a platformadmin grants only `principal` and
+  `schooladmin`, and only at a school; `role_grantable` keeps those two alone
+  for it. A principal or an office the platform appoints at a school tells
+  that school's principals (`role_platform_notice()`, called by triggers on
+  `role_assignment` and on a `role_request` granted).
+- **An account with no school.** `enrol_person()` gives an existing account
+  with no school a role (and a school) only on an ask of its own waiting there
+  (a request, or a boy's own pupil claim): otherwise `asks_from_own_account`.
+  A session opened in the last day from a code another school's office issued
+  ends when the account gains a role at a school (not a support hour; not a
+  code from the platform or the owner's key). `auth_session`'s reason CHECK
+  takes `role_elsewhere`.
+
+Its proof is db/99 §173.
+
+To paste:
+
+- **After db/196** (the guard refuses without it), and so after db/194 and
+  db/195.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 197.
+
+Not pasted yet. Hash: `sha256 40bc0487…`.
+<!-- ── end db/197 ── -->
 
 ### 5 · Cloud Run, the first time
 

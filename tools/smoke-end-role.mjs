@@ -147,7 +147,9 @@ try {
   group("Nobody locks themselves out, and the owner's key is not ended here");
   const platA = await assignmentOf("platform@example.invalid", "platformadmin");
   const lone = await end(platform, platA, WHY);
-  ok("the platform administrator cannot end his only key", lone.status === 409 && lone.body?.error === "last_admin" && inWords(lone), lone.body);
+  // Since db/197 (Kameel, 16 Dec 2026) the platform appoints no platformadmin,
+  // so it may not end one either: refused before the last-admin rule.
+  ok("the platform administrator cannot end his only key", lone.status === 403 && lone.body?.error === "not_permitted" && inWords(lone), lone.body);
   const ownerA = (await q(`select a.id from role_assignment a join app_user u on u.id = a.person_id
                            where u.email = 'owner@example.invalid' and a.role = 'superadmin' and a.school_id is null`))[0]?.id;
   const key = await end(owner, ownerA, WHY);

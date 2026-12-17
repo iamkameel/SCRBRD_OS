@@ -253,9 +253,13 @@ try {
   ok("the two tenant-less keys the seed writes are still live",
      (await q(`select count(*)::int n from role_assignment
                 where role in ('superadmin', 'platformadmin') and school_id is null and active`))[0].n === 2);
+  // Since db/197 (Kameel, 16 Dec 2026) the platform appoints a school's
+  // principal and office alone; a coach is the school's, or a support hour's.
   const coachWes = await enrol(platform, { email: "v86.coach@example.invalid", name: "V86 Coach", role: "coach",
                                            schoolId: WES, teamCode: "U14A" });
-  ok("the platform account still enrols an ordinary role at a school", coachWes.status === 200 && !!coachWes.body?.userId);
+  ok("the platform account enrols no coach at a school", coachWes.status === 403 && coachWes.body?.error === "not_permitted", coachWes.body);
+  const officeWes = await enrol(platform, { email: "v86.office@example.invalid", name: "V86 Office", role: "schooladmin", schoolId: WES });
+  ok("...and still enrols a school office", officeWes.status === 200 && !!officeWes.body?.userId, officeWes.body);
 
   group("Add role names the account, not its email (db/122)");
   // Kameel, 29 Oct 2026: "Close both doors, and add-role uses the account
