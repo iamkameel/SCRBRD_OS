@@ -27669,6 +27669,17 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 CREATE OR REPLACE FUNCTION _v198_withdraw() RETURNS integer AS $$
   SELECT login_code_guardian_withdraw()
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Who may call onboard_request(), read here, before any section runs: §135
+-- stages a managed host's grants and db/157's sweep, which hand the
+-- application what PUBLIC is given there, so §177 reads this snapshot of the
+-- rights as the migrations left them. '' when nobody but the owner may.
+DO $v198acl$
+BEGIN
+  PERFORM set_config('scrbrd_verify.v198_onboard', coalesce((
+    SELECT string_agg(r, ',' ORDER BY r) FROM unnest(ARRAY['public', 'scrbrd_app', 'anon', 'authenticated', 'service_role']) r
+     WHERE (r = 'public' OR to_regrole(r) IS NOT NULL)
+       AND has_function_privilege(r, 'onboard_request(text,text,text,uuid,text,text)', 'EXECUTE')), ''), true);
+END $v198acl$;
 -- └── db/198 (section 177) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
@@ -64697,10 +64708,9 @@ $m130$;
     SELECT coalesce(x.reason, 'ok') INTO got FROM enrol_person('v197.v198stubbed@example.invalid', 'V198 Stubbed', 'media', HIL) x;
     PERFORM _assert(got = 'ok', format('§177 (unverified): her own request was not granted: %s', got));
     PERFORM set_config('app.user_id', '', true);
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname IN ('scrbrd_app', 'anon', 'authenticated', 'service_role')
-                                   AND has_function_privilege(r.oid, 'onboard_request(text,text,text,uuid,text,text)', 'EXECUTE'))
-                    AND NOT has_function_privilege('public', 'onboard_request(text,text,text,uuid,text,text)', 'EXECUTE'),
-      '§177 (unverified): somebody but the owner may still call onboard_request()');
+    PERFORM _assert(current_setting('scrbrd_verify.v198_onboard', true) = '',
+      format('§177 (unverified): as the migrations left it, onboard_request() may still be called by %s',
+             coalesce(nullif(current_setting('scrbrd_verify.v198_onboard', true), ''), '(no snapshot)')));
 
     -- (sessions) a code redeemed three days ago, at Hilton's office.
     U := _v197_account('v198old', HIL, false);
