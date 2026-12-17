@@ -423,6 +423,27 @@ try {
     const tok = await login("coach@example.invalid");
     const signed = await post(tok, { question: "who is the top scorer?" });
     ok("Stats-Magic with a session is answered by the service, not refused", signed.status === 200 && "answer" in (signed.body ?? {}), `status ${signed.status} ${JSON.stringify(signed.body)}`);
+
+    // Commentary was open to anyone (assessment of 17 Dec 2026, Q3): now a
+    // session or nothing, and a plain sentence with the refusal.
+    const postTo = async (path, token, body) => {
+      const res = await fetch(`${BASE}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+    const ball = { situation: "Over 3.2: PLAYER drives through cover for four.", names: ["A Real Child"] };
+    const anonLine = await postTo("/api/ai/commentary", null, ball);
+    ok("commentary with no session is refused: 401 not_signed_in, with a sentence",
+       anonLine.status === 401 && anonLine.body?.error === "not_signed_in" && typeof anonLine.body?.detail === "string",
+       `status ${anonLine.status} ${JSON.stringify(anonLine.body)}`);
+    const forged = await postTo("/api/ai/commentary", "not.a.token", ball);
+    ok("...and so is a forged token", forged.status === 401, `status ${forged.status}`);
+    const line = await postTo("/api/ai/commentary", tok, ball);
+    ok("commentary with a session is answered by the service", line.status === 200 && "line" in (line.body ?? {}),
+       `status ${line.status} ${JSON.stringify(line.body)}`);
   }
 } catch (e) {
   ok(`the read walk threw: ${e.message?.slice(0, 120)}`, false);
