@@ -779,6 +779,27 @@ group("A. Exports follow the policy's two lists (packages/policy/src/exports.mjs
     const rows = await readResource(pool, SECRET, bearer("uOffice"), "players", {});
     ok("the screen read keeps every column it selected", rows[0]?.address === "14 Ridge Road");
   }
+  // THE FIRST SIX DIGITS AT MOST, NEVER THE REST (Kameel, 17 Dec 2026). The
+  // office reads the ID number on screen, and still never the whole of it:
+  // every read that returns one returns its first six and a mask, whatever
+  // query selected it and whoever asked.
+  {
+    const WHOLE = "1104075800085";
+    const { pool } = fakePool({ "from player_masked pm": [
+      { id: "p1", school_id: "s1", id_number: WHOLE },
+      { id: "p2", school_id: "s1", id_number: null },
+      { id: "p3", school_id: "s1", id_number: "12345" },
+    ] });
+    const rows = await readResource(pool, SECRET, bearer("uOffice"), "players", {});
+    ok("the office's roster read shows an ID number's first six digits and a mask",
+       rows[0]?.id_number === "110407•••••••");
+    ok("...and the last seven are nowhere in the answer", !JSON.stringify(rows).includes(WHOLE.slice(6)));
+    ok("...none on file is still none", rows[1]?.id_number === null);
+    ok("...and a malformed one shows no digit", rows[2]?.id_number === "•".repeat(13));
+    const { pool: reg } = fakePool({ "from official_panel() o": [{ id: "o1", full_name: "A Umpire", id_number: "7904125012084" }] });
+    const officials = await readResource(reg, SECRET, bearer("uOffice"), "official_register", {});
+    ok("the officials register is masked the same", officials[0]?.id_number === "790412•••••••");
+  }
 }
 
 group("A. bowling_spells: the directive only under player.workload.read (GA-I24-I25 A2)");

@@ -29,6 +29,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { anchorFor } from "@scrbrd/scoring";
 import { ROLES as POLICY_ROLES } from "@scrbrd/policy/roles";
+import { luhnCheckDigit } from "@scrbrd/policy/sa-id";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -215,8 +216,26 @@ try {
   group("A guardian sees one child (step 4: the family app)");
   const OTHERS = /Bekker|Naidoo|Cele|Whitfield|Mkhize|Dlamini|Botha|Khumalo|Mahlangu|Sithole/;
   const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
+  // AN INVENTED ID NUMBER ON HIS RECORD, built from his own date of birth
+  // (db/98's are relative to today) with a sequence and check digit no seed
+  // uses, so its last seven digits can be searched for in everything the
+  // page draws and every answer it loads (Kameel, 17 Dec 2026: "Only the
+  // first 6 digits of an ID should be visible … Never the last digits.").
+  // Written as the owner, the one writer the office rule lets through; the
+  // seed's own is put back at the end of the block.
+  const idPool = new pg.Pool({ connectionString: ownerUrl() });
+  const { rows: [pillayWas] } = await idPool.query(
+    `select to_char(born, 'YYMMDD') as six, id_number from player where id = $1`, [PILLAY]);
+  const idBody = `${pillayWas.six}571408`;
+  const INVENTED_ID = `${idBody}${luhnCheckDigit(idBody)}`;
+  await idPool.query(`update player set id_number = $2 where id = $1`, [PILLAY, INVENTED_ID]);
   const parent = await open();
   const ptid = (id) => parent.page.locator(`[data-testid="${id}"]`);
+  // Every API answer her page loads, as text, for the search below.
+  const parentBodies = [];
+  parent.page.on("response", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/")) parentBodies.push(r.text().catch(() => ""));
+  });
   const parentAsked = [];
   parent.page.on("request", (r) => { if (r.url().includes("/api/read/")) parentAsked.push(new URL(r.url()).pathname.replace(/^.*\/api\/read\//, "")); });
   ok("the guardian signs in", await signIn(parent.page, /Parent|Guardian/));
@@ -278,16 +297,25 @@ try {
      (await owner.query(`select active from emergency_contact where id = $1`, [changed[1]?.id])).rows[0]?.active === false
      && !/\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")));
 
-  // ── P7b: his record, the ID number behind a tap ──
+  // ── P7b: his record, the ID number's first six digits and never the rest ──
   await ptid(`family-open-record-${PILLAY}`).click({ timeout: 4000 }).catch(() => {});
   await afterReads(parent.page, 1500);
   const rec = await ptid("their-record").innerText({ timeout: 4000 }).catch(() => "");
   // The seed's birthdays are relative to today (db/98), so the day is read, not pinned.
   const bornWords = (await owner.query(`select to_char(born, 'FMDD Mon YYYY') as d from player where id = $1`, [PILLAY])).rows[0]?.d;
   ok(`his record: his name and date of birth (${bornWords}), on her own screen`, /R Pillay/.test(rec) && !!bornWords && rec.includes(bornWords), rec.slice(0, 200));
-  ok("...the ID number is not on the screen until she asks", await ptid("record-id").count() === 0 && await ptid("record-id-show").count() === 1);
-  await ptid("record-id-show").click({ timeout: 4000 }).catch(() => {});
-  ok("...and is, once she taps Show", await ptid("record-id").count() === 1);
+  const idShown = await ptid("record-id").innerText({ timeout: 4000 }).catch(() => "");
+  ok("...his ID number as its first six digits and a mask, with nothing to tap to see more",
+     idShown.includes(`${INVENTED_ID.slice(0, 6)}•••••••`) && await ptid("record-id-show").count() === 0, idShown);
+  const lastSeven = INVENTED_ID.slice(6);
+  const pageHtml = await parent.page.content();
+  ok("...and its last seven digits are nowhere in the page", !pageHtml.includes(lastSeven) && !rec.includes(lastSeven));
+  const bodies = await Promise.all(parentBodies);
+  ok("...nor in any answer the page loaded",
+     bodies.length > 0 && bodies.some((b) => b.includes(INVENTED_ID.slice(0, 6))) && !bodies.some((b) => b.includes(lastSeven)),
+     `${bodies.length} answers`);
+  await idPool.query(`update player set id_number = $2 where id = $1`, [PILLAY, pillayWas.id_number]);
+  await idPool.end();
 
   // The passport: the family names a school from the child's Consents (P7d,
   // the Settings screen's own PassportTab, as it is), and takes it back. The

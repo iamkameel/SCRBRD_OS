@@ -296,8 +296,11 @@ const SAY = {
 
 /**
  * What the school holds about the child that she may read (§2.1 P7b), from
- * the `players` read, masked per row by the policy. The ID number is behind
- * a tap and never in a list: it is level 4 and a phone is left on tables.
+ * the `players` read, masked per row by the policy. The ID number arrives
+ * as its first six digits and a mask, never whole (Kameel, 17 Dec 2026:
+ * "Only the first 6 digits of an ID should be visible if it should be shown.
+ * Never the last digits."). The server masks it, so there is nothing more to
+ * reveal and no Show: the six are the date of birth already drawn above.
  * The one place a date of birth is drawn — her own child, on her own screen.
  *
  * `self`: the pupil's own Me. His ID number is never drawn there, not even
@@ -310,7 +313,6 @@ export function TheirRecord({ child, role, self = false }) {
   const [nonce, setNonce] = useState(0);
   const { rows, loading, error } = useLive("players", role, nonce);
   const p = rows.find((r) => r.id === child.id) ?? null;
-  const [showId, setShowId] = useState(false);
   if (loading && !rows.length) return <Line quiet>Reading the record…</Line>;
   if (error) return <Unread what="the record" onRetry={() => setNonce((n) => n + 1)}/>;
   if (!p) return <Line quiet>The record could not be read.</Line>;
@@ -336,15 +338,21 @@ export function TheirRecord({ child, role, self = false }) {
           <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, 150px) 1fr", gap: T.space.md, alignItems: "center" }}>
             <dt style={{ ...T.role.label, color: T.content.secondary }}>ID number</dt>
             <dd style={{ margin: 0 }}>
-              {showId
-                ? <span data-testid="record-id" style={{ ...T.role.figure.sm, color: T.content.primary }}>{p.idNumber ?? "Not on record"}</span>
-                : <Action testid="record-id-show" onClick={() => setShowId(true)}>Show</Action>}
+              <span data-testid="record-id" style={{ ...T.role.figure.sm, color: T.content.primary }}>
+                {p.idNumber == null ? "Not on record" : <><span aria-hidden="true">{p.idNumber}</span><span className="sr-only">{idSaid(p.idNumber)}</span></>}
+              </span>
             </dd>
           </div>
         )}
       </dl>
     </div>
   );
+}
+
+/** The masked number as a screen reader should say it, not as thirteen bullets. */
+function idSaid(/** @type {string} */ shown) {
+  const six = /^[0-9]{6}/.exec(shown)?.[0];
+  return six ? `${six.split("").join(" ")}, and seven digits not shown` : "On record, not shown";
 }
 
 // ── Health ─────────────────────────────────────────────

@@ -12,8 +12,8 @@
  * construction, and by the round trip — rather than by trusting the same
  * function twice.
  */
-import { luhnCheckDigit, resolveCentury, readSaId, bornFromSaId, bornAgreesWithSaId }
-  from "@scrbrd/policy/sa-id";
+import { luhnCheckDigit, resolveCentury, readSaId, bornFromSaId, bornAgreesWithSaId,
+         maskIdNumber, redactIdNumbers, ID_MASK, ID_MASKED_WHOLLY } from "@scrbrd/policy/sa-id";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {unknown} c @param {string} [d] */
@@ -125,6 +125,34 @@ ok("an unreadable number is nothing to check, and flags itself",
 // same as the date string a form supplies.
 ok("a timestamp compares by its date half",
    bornAgreesWithSaId("1979-04-12T00:00:00.000Z", "7904125012084", TODAY).agree === true);
+
+// ══════════════════════════════════════════════════════════════════
+group("What may be shown: the first six digits at most, never the rest (Kameel, 17 Dec 2026)");
+
+const WHOLE = "0803145123087";
+const shown = maskIdNumber(WHOLE);
+ok("thirteen digits show the first six and a mask", shown === "080314" + ID_MASK, String(shown));
+ok("...the mask is seven bullets, so the shape is the number's", ID_MASK === "•••••••" && String(shown).length === 13);
+ok("...and none of the last seven digits is in it", !String(shown).includes(WHOLE.slice(6)) && !/[0-9]{7}/.test(String(shown)));
+ok("spaces as a form carries them are read through", maskIdNumber("080314 5123 087") === "080314" + ID_MASK);
+ok("nothing on file stays nothing: null", maskIdNumber(null) === null);
+ok("...undefined", maskIdNumber(undefined) === null);
+ok("...and empty stays empty", maskIdNumber("") === "");
+ok("...and blanks are nothing", maskIdNumber("   ") === null);
+for (const bad of ["123", "08031451230871", "08031451230a7", "passport X1234567", "0803145123087 9"]) {
+  const m = maskIdNumber(bad);
+  ok(`a malformed value (${JSON.stringify(bad)}) shows no digit at all`, m === ID_MASKED_WHOLLY && !/[0-9]/.test(String(m)), String(m));
+}
+ok("a number that lost its leading zero to a spreadsheet is twelve digits, so it shows none",
+   maskIdNumber(Number(WHOLE)) === ID_MASKED_WHOLLY);
+ok("masking is idempotent: a masked value masks to no digit more",
+   maskIdNumber(shown) === ID_MASKED_WHOLLY && !/[0-9]/.test(String(maskIdNumber(shown))));
+
+ok("a database's message names the number by its first six",
+   redactIdNumbers(`Key (id_number)=(${WHOLE}) already exists.`) === `Key (id_number)=(080314${ID_MASK}) already exists.`);
+ok("...every number in it", !/[0-9]{7}/.test(String(redactIdNumbers(`${WHOLE} and 7904125012084`))));
+ok("...a longer run of digits is not an ID number and is left alone", redactIdNumbers("12345678901234") === "12345678901234");
+ok("...and anything not text passes through", redactIdNumbers(null) === null && redactIdNumbers(42) === 42);
 
 console.log(`\n${"─".repeat(52)}\nSA ID: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
