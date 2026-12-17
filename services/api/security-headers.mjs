@@ -20,9 +20,12 @@
  *                              ignored in a report-only policy, so it goes in
  *                              an enforcing one of its own): nothing frames
  *                              the app, so nobody can trick a tap through it.
- *   Permissions-Policy         camera, microphone and geolocation off: the app
- *                              uses none of them (a scorebook photo is a file
- *                              input, not the camera API).
+ *   Permissions-Policy         camera and microphone off: the app uses
+ *                              neither (a scorebook photo is a file input, not
+ *                              the camera API). Geolocation to the site itself
+ *                              only: the practice scorer's "find me"
+ *                              (lib/practice.js locate) asks for it; no frame
+ *                              or other origin may.
  *
  * REPORTED ONLY, FOR NOW
  *   Content-Security-Policy-Report-Only  CSP below. The browser says what it
@@ -100,7 +103,7 @@ export const SECURITY_HEADERS = Object.freeze({
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "x-frame-options": "DENY",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(self)",
   "content-security-policy": CSP_ENFORCED,
   "content-security-policy-report-only": CSP,
 });

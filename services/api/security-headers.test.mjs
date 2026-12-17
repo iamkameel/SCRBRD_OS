@@ -35,8 +35,8 @@ ok("nosniff", set["x-content-type-options"] === "nosniff");
 ok("Referrer-Policy strict-origin-when-cross-origin", set["referrer-policy"] === "strict-origin-when-cross-origin");
 ok("X-Frame-Options DENY", set["x-frame-options"] === "DENY");
 ok("an enforcing CSP that refuses every frame", set["content-security-policy"] === "frame-ancestors 'none'" && CSP_ENFORCED === "frame-ancestors 'none'");
-ok("Permissions-Policy turns off camera, microphone and geolocation",
-   set["permissions-policy"] === "camera=(), microphone=(), geolocation=()");
+ok("Permissions-Policy turns off camera and microphone, and keeps geolocation to the site itself",
+   set["permissions-policy"] === "camera=(), microphone=(), geolocation=(self)");
 ok("the CSP goes out report-only", set["content-security-policy-report-only"] === CSP);
 ok("...and nothing else is set", Object.keys(set).length === 7);
 
