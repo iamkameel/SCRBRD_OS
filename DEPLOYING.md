@@ -4497,7 +4497,8 @@ Not pasted yet. Hash: `sha256 a4516f7a…`.
 `db/200_audit_logs_write_once.sql` (branch claude/wip-audit-append-only-1217).
 `access_log` (who read which child's record) and `scoring_audit` (who held the
 pen) could be edited or erased by anyone holding the schema owner's
-connection. Now neither can, as `ball_event` and `recognition_audit` cannot.
+connection, and the application role held UPDATE on both. Now neither can, as
+`ball_event` and `recognition_audit` cannot.
 
 - **Refused, the owner included.** `audit_log_write_once()` raises on every
   UPDATE, DELETE and TRUNCATE of either table (`check_violation`, "access_log
@@ -4505,6 +4506,14 @@ connection. Now neither can, as `ball_event` and `recognition_audit` cannot.
   `access_log_no_update`, `_no_delete`, `_no_truncate`, and the same three on
   `scoring_audit`. A match holding a `scoring_audit` row can no longer be
   deleted (its cascade meets the trigger), as one with a ball already could not.
+- **Fired always.** All six, and `ball_event_no_update`, `ball_event_no_delete`
+  and `recognition_audit_append_only`, are `ENABLE ALWAYS`: a session in
+  `session_replication_role = replica` is refused too.
+- **Only the owner may ask.** UPDATE, DELETE and TRUNCATE on `access_log`,
+  `scoring_audit`, `ball_event` and `recognition_audit` are revoked from every
+  role but the owner: `scrbrd_app` (which held UPDATE on the first three, from
+  db/06), PUBLIC, and `anon`, `authenticated`, `service_role` where they exist.
+  Nothing in the application updates or deletes any of them.
 - **One way out: the retention purge.** `access_log_purge_expired(p_by uuid)`
   (owner only, SECURITY DEFINER) deletes the `access_log` rows over five years
   old, as INCIDENTS_AND_BREACHES D19 decided (Kameel, 21 Oct 2026), and writes
@@ -4512,16 +4521,19 @@ connection. Now neither can, as `ball_event` and `recognition_audit` cannot.
   many, `person_id` = `p_by`); everything before its own `occurred_at` minus
   five years is gone. The trigger lets a DELETE through only when the
   transaction-local setting `scrbrd.audit_purge` names the purge (only it sets
-  it, and clears it straight after), the purge is on the call stack, and the
-  row is over five years old. Nothing ever deletes a `scoring_audit` row.
+  it, and clears it straight after), the purge is on the call stack and is the
+  only function of that name in the database, and the row is over five years
+  old. Nothing ever deletes a `scoring_audit` row.
 - **Not yet built:** D19's "nothing is purged while an open data event names
   that period" waits for the register (D13). Until then, run no purge while an
   incident is open. No row is five years old yet, so there is nothing to run.
 
 The owner can still `DISABLE TRIGGER`: this makes an edit a deliberate act of
 DDL, not a quiet one. The walks that empty the log between steps do exactly
-that, in one transaction (`tools/clear-access-log.mjs`). No column, policy,
-grant or existing function body changes. Its proof is db/99 §179.
+that, in one transaction (`tools/clear-access-log.mjs`); a walk's fixture whose
+pen was claimed is called off at its end rather than deleted
+(`tools/retire-match.mjs`). No column, policy,
+INSERT or SELECT grant, or existing function body changes. Its proof is db/99 §179.
 
 To paste:
 
@@ -4532,7 +4544,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 200.
 
-Not pasted yet. Hash: `sha256 0c0a9de5…`.
+Not pasted yet. Hash: `sha256 8fb0b269…`.
 <!-- ── end db/200 ── -->
 
 ### 5 · Cloud Run, the first time

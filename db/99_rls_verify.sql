@@ -11582,7 +11582,7 @@ BEGIN
     IF k = 'M3' THEN
       ALTER TABLE ball_event DISABLE TRIGGER ball_event_no_update;
       UPDATE ball_event SET server_ts = server_ts - interval '3 days' WHERE match_id = m;
-      ALTER TABLE ball_event ENABLE TRIGGER ball_event_no_update;
+      ALTER TABLE ball_event ENABLE ALWAYS TRIGGER ball_event_no_update;  -- db/200: always, as it stands
     END IF;
     ids := ids || jsonb_build_object(k, m, k || '_head', match_head_seq(m));
   END LOOP;
@@ -12128,6 +12128,9 @@ BEGIN
           v_seq + 2, now(), 'void', jsonb_build_object('target', v_target.idempotency_key), 'v152-void')
   RETURNING id INTO v_void;
   ALTER TABLE ball_event ENABLE TRIGGER USER;
+  -- db/200: the append-only guards fire always, as they stand (ENABLE TRIGGER USER made them ordinary).
+  ALTER TABLE ball_event ENABLE ALWAYS TRIGGER ball_event_no_update;
+  ALTER TABLE ball_event ENABLE ALWAYS TRIGGER ball_event_no_delete;
   -- A re-judged striker (db/121) on the host's first ball with one, so the
   -- re-judged row's pad guard counts: another player of the fixture's log.
   SELECT * INTO v_first FROM ball_event
@@ -12153,6 +12156,9 @@ BEGIN
   ALTER TABLE ball_event DISABLE TRIGGER USER;
   DELETE FROM ball_event WHERE id IN ((p_plant->>'stray')::bigint, (p_plant->>'void')::bigint);
   ALTER TABLE ball_event ENABLE TRIGGER USER;
+  -- db/200: the append-only guards fire always, as they stand (ENABLE TRIGGER USER made them ordinary).
+  ALTER TABLE ball_event ENABLE ALWAYS TRIGGER ball_event_no_update;
+  ALTER TABLE ball_event ENABLE ALWAYS TRIGGER ball_event_no_delete;
   RETURN NOT EXISTS (SELECT 1 FROM ball_event WHERE id IN ((p_plant->>'stray')::bigint, (p_plant->>'void')::bigint));
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -27853,8 +27859,24 @@ BEGIN
     -- (triggers)
     SELECT count(*) INTO v_n FROM pg_trigger g
      WHERE g.tgrelid IN ('access_log'::regclass, 'scoring_audit'::regclass) AND NOT g.tgisinternal
-       AND g.tgfoid = 'audit_log_write_once()'::regprocedure AND g.tgenabled = 'O' AND (g.tgtype & 2) = 2;
-    PERFORM _assert(v_n = 6, format('§179 (triggers): %s enabled BEFORE triggers run audit_log_write_once(), not 6', v_n));
+       AND g.tgfoid = 'audit_log_write_once()'::regprocedure AND g.tgenabled = 'A' AND (g.tgtype & 2) = 2;
+    PERFORM _assert(v_n = 6, format('§179 (triggers): %s always-enabled BEFORE triggers run audit_log_write_once(), not 6', v_n));
+    SELECT count(*) INTO v_n FROM pg_trigger g
+     WHERE (g.tgrelid, g.tgname) IN (('ball_event'::regclass, 'ball_event_no_update'), ('ball_event'::regclass, 'ball_event_no_delete'),
+                                     ('recognition_audit'::regclass, 'recognition_audit_append_only'))
+       AND g.tgenabled = 'A';
+    PERFORM _assert(v_n = 3, format('§179 (triggers): %s of ball_event''s and recognition_audit''s 3 guards fire always', v_n));
+
+    -- (grants)
+    SELECT string_agg(DISTINCT c.relname || ':' || CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ':' || a.privilege_type, ', ')
+      INTO t
+      FROM pg_class c, aclexplode(c.relacl) a
+     WHERE c.oid IN ('access_log'::regclass, 'scoring_audit'::regclass, 'ball_event'::regclass, 'recognition_audit'::regclass)
+       AND a.grantee <> c.relowner AND a.privilege_type IN ('UPDATE', 'DELETE', 'TRUNCATE');
+    PERFORM _assert(t IS NULL, format('§179 (grants): a role but the owner may change a log: %s', t));
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'access_log', 'UPDATE') AND NOT has_table_privilege('scrbrd_app', 'scoring_audit', 'UPDATE')
+                    AND NOT has_table_privilege('scrbrd_app', 'ball_event', 'UPDATE'),
+      '§179 (grants): the application still holds UPDATE on a log');
 
     INSERT INTO access_log (person_id, resource, occurred_at)
     VALUES (v_by, 'v200-old', now() - interval '6 years') RETURNING id INTO v_old;
@@ -27932,6 +27954,64 @@ BEGIN
       PERFORM _assert(t = 'access_log is write-once: a row is never deleted (db/200)', format('§179 (by hand): refused with %s', t));
     END;
     PERFORM set_config('scrbrd.audit_purge', '', true);
+
+    -- (other schema) a function of the purge's name and signature in another
+    -- schema, reading itself unqualified under its own search_path, that sets
+    -- the setting and deletes the six-year-old row: refused. In a block that
+    -- rolls back.
+    BEGIN
+      CREATE SCHEMA v200_other;
+      CREATE FUNCTION v200_other.access_log_purge_expired(p_by uuid) RETURNS integer AS $o$
+      BEGIN
+        PERFORM set_config('scrbrd.audit_purge', 'access_log_purge_expired', true);
+        DELETE FROM public.access_log WHERE resource = 'v200-old';
+        RETURN 1;
+      END $o$ LANGUAGE plpgsql SET search_path = v200_other, public, pg_temp;
+      BEGIN
+        PERFORM v200_other.access_log_purge_expired(v_by);
+        PERFORM _assert(false, '§179 (other schema): a same-named function in another schema deleted a row');
+      EXCEPTION WHEN check_violation THEN NULL;
+      END;
+      RAISE EXCEPTION USING ERRCODE = 'XV20A', MESSAGE = '§179: the other schema undone';
+    EXCEPTION WHEN SQLSTATE 'XV20A' THEN NULL;
+    END;
+    PERFORM _assert(to_regnamespace('v200_other') IS NULL AND EXISTS (SELECT 1 FROM access_log a WHERE a.id = v_old),
+      '§179 (other schema): the schema outlived its block, or the row went');
+
+    -- (replica) session_replication_role = replica skips an ordinary trigger,
+    -- not one ENABLE ALWAYS: the owner's DELETE and UPDATE of an access_log,
+    -- scoring_audit and ball_event row are still refused. Setting it needs a
+    -- superuser (or a grant of SET on it); where this file's owner has neither,
+    -- the case says so and the (triggers) case above stands for it.
+    BEGIN
+      PERFORM set_config('session_replication_role', 'replica', true);
+      BEGIN
+        DELETE FROM access_log WHERE id = v_young;
+        PERFORM _assert(false, '§179 (replica): the owner deleted an access_log row in replica');
+      EXCEPTION WHEN check_violation THEN NULL;
+      END;
+      BEGIN
+        UPDATE scoring_audit SET event = 'force_release' WHERE id = v_pen;
+        PERFORM _assert(false, '§179 (replica): the owner updated a scoring_audit row in replica');
+      EXCEPTION WHEN check_violation THEN NULL;
+      END;
+      PERFORM _assert(EXISTS (SELECT 1 FROM ball_event), '§179 (replica): no ball to try');
+      BEGIN
+        UPDATE ball_event SET recovered = recovered WHERE id = (SELECT b.id FROM ball_event b ORDER BY b.id LIMIT 1);
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        t := format('the update went through (%s row)', v_n);
+      EXCEPTION WHEN raise_exception THEN
+        GET STACKED DIAGNOSTICS t = MESSAGE_TEXT;
+      END;
+      PERFORM _assert(t ~ '^ball_event is append-only', format('§179 (replica): the owner''s update of a ball in replica: %s', t));
+      PERFORM set_config('session_replication_role', 'origin', true);
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE '§179 (replica): not run: this file''s owner may not set session_replication_role';
+    END;
+    PERFORM _assert(current_setting('session_replication_role') = 'origin', '§179 (replica): the role outlived its case');
+    PERFORM _assert((SELECT count(*) FROM access_log a WHERE a.id IN (v_old, v_young)) = 2
+                    AND (SELECT s2.event = 'claim' FROM scoring_audit s2 WHERE s2.id = v_pen),
+      '§179 (replica): a row changed');
 
     -- (refused)
     BEGIN
@@ -65342,13 +65422,22 @@ $m130$;
   -- the owner's included; one access_log row leaves only by the retention
   -- purge (INCIDENTS_AND_BREACHES D19), and only when it is over five years old ──
   -- Rows are this section's, invented, and go at the file's ROLLBACK. Labels:
-  --   (triggers)  the six triggers stand, enabled, BEFORE, on the one function
+  --   (triggers)  the six triggers stand, BEFORE, on the one function, and
+  --               fire always (ENABLE ALWAYS), as do ball_event's two guards
+  --               and recognition_audit's
+  --   (grants)    no role but the owner holds UPDATE, DELETE or TRUNCATE on
+  --               any of the four logs; scrbrd_app holds no UPDATE
   --   (access)    the owner's UPDATE, DELETE and TRUNCATE of access_log are
   --               refused, each with its message, and the row is unchanged
   --   (pen)       the same for scoring_audit; and a match holding a
   --               scoring_audit row cannot be deleted (the cascade is refused)
   --   (by hand)   the purge's setting set by hand, outside the purge: a
   --               DELETE of a six-year-old row is still refused
+  --   (other schema) a function of the purge's name in another schema, that
+  --               sets the setting: its DELETE is refused
+  --   (replica)   in session_replication_role = replica, the owner's DELETE
+  --               and UPDATE of an access_log, scoring_audit and ball_event
+  --               row are still refused (where the owner may set it)
   --   (purge)     access_log_purge_expired() deletes the six-year-old row, keeps
   --               the four-year-old one, writes one 'access_log.purged' row
   --               counting 1 for the account named, and clears its setting

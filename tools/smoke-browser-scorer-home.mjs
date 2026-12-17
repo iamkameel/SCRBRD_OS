@@ -45,6 +45,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 
@@ -671,10 +672,9 @@ try {
     await dbq(`update pilot.scorer set ended_at = now() where user_id = (select id from app_user where email = 'scorer@example.invalid')`).catch(() => {});
   }
   await dbq(`update pilot.switch set enabled = false`).catch(() => {});
-  for (const id of made.matches) {
-    await dbq(`delete from match_official where match_id = $1`, [id]).catch(() => {});
-    await dbq(`delete from match where id = $1`, [id]).catch(() => {});
-  }
+  for (const id of made.matches) await dbq(`delete from match_official where match_id = $1`, [id]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): it is called off, never left live.
+  for (const p of await retireMatches(dbq, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   for (const id of made.users) {
     await dbq(`delete from role_assignment where person_id = $1`, [id]).catch(() => {});
     await dbq(`delete from app_user where id = $1`, [id]).catch(() => {});
