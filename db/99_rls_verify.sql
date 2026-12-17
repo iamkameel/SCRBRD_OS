@@ -19945,11 +19945,15 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- An account's pending request for a role (owner): its id.
 -- Filed as the account itself, as POST /api/requests files it: since db/198 a
 -- request somebody else filed for a person (asked_unverified, db/84) is not
--- that person's own ask at the enrol gate.
+-- that person's own ask at the enrol gate. A boy whose pupil claim waits may
+-- not ask (db/168's pupil_claim_waiting): his is filed by the caller, as only
+-- somebody else could file it.
 CREATE OR REPLACE FUNCTION _v176_ask(p_account uuid, p_role text, p_team text) RETURNS uuid AS $$
 DECLARE was text := current_setting('app.user_id', true); v uuid;
 BEGIN
-  PERFORM set_config('app.user_id', p_account::text, true);
+  IF NOT pupil_claim_waiting(p_account) THEN
+    PERFORM set_config('app.user_id', p_account::text, true);
+  END IF;
   INSERT INTO role_request (person_id, role, school_id, team_code, note)
   VALUES (p_account, p_role, '11111111-1111-1111-1111-111111111111', p_team, 'v176')
   RETURNING id INTO v;
@@ -20180,16 +20184,19 @@ BEGIN
     -- its boy, so the claim's own grant still goes through ((gate) above).
     -- Since db/197 an account with no school is enrolled only on an ask of
     -- its own there (his pupil claim is one for a pupil's role alone), so
-    -- each enrolment below answers a request the account holds.
+    -- each enrolment below answers a request the account holds. Since db/198
+    -- a request somebody else filed is not his ask, and a claimant whose
+    -- claim waits may not file one himself: the office's enrolment of him is
+    -- refused at the gate (asks_from_own_account), before the grant door.
     K := _v168_account('v176door');
     PERFORM _as(K); PERFORM pupil_claim_send(HIL, 'Verify Door', 'Grade 10');
     PERFORM _as(REG);
     PERFORM _v176_ask(K, 'scorer', NULL);
     SELECT x.ok, x.reason INTO ok_, why FROM enrol_person(_v176_email(K), 'Verify Door', 'scorer', HIL, NULL, NULL, 'v176') x;
-    PERFORM _assert(NOT ok_ AND why = 'pupil_needs_his_roster_row', format('§151 (door): a claimant enrolled as scorer: %s %s', ok_, why));
+    PERFORM _assert(NOT ok_ AND why = 'asks_from_own_account', format('§151 (door): a claimant enrolled as scorer: %s %s', ok_, why));
     PERFORM _v176_ask(K, 'coach', 'U16A');
     SELECT x.ok, x.reason INTO ok_, why FROM enrol_person(_v176_email(K), 'Verify Door', 'coach', HIL, 'U16A', NULL, 'v176') x;
-    PERFORM _assert(NOT ok_ AND why = 'pupil_needs_his_roster_row', format('§151 (door): a claimant enrolled as coach: %s %s', ok_, why));
+    PERFORM _assert(NOT ok_ AND why = 'asks_from_own_account', format('§151 (door): a claimant enrolled as coach: %s %s', ok_, why));
     PERFORM _assert(_v176_holds(K, 'scorer') = '0/0' AND _v176_holds(K, 'coach') = '0/0',
                     format('§151 (door): a refusal left %s scorer and %s coach', _v176_holds(K, 'scorer'), _v176_holds(K, 'coach')));
     U := _v169_noboy('v176door');
@@ -20199,12 +20206,14 @@ BEGIN
     PERFORM _assert(NOT ok_ AND why = 'pupil_needs_his_roster_row', format('§151 (door): a scorer''s request of an account naming no boy: %s %s', ok_, why));
     PERFORM _assert(_v176_holds(U, 'scorer') = '0/0', format('§151 (door): the refusal left %s', _v176_holds(U, 'scorer')));
     -- The controls. A claim the office declined waits for nothing: the account
-    -- takes a side's role as any adult's does.
+    -- takes a side's role as any adult's does, through the grant door. (Its
+    -- request is filed by the office, as he may not file one while his claim
+    -- stands; since db/198 the enrol gate would not count it as his ask, so
+    -- the control is the grant door's answer to the request itself.)
     K2 := _v168_account('v176doordeclined');
     PERFORM _as(K2); PERFORM pupil_claim_send(HIL, 'Verify Door Declined', 'Grade 10');
     PERFORM _as(REG); PERFORM pupil_claim_decline(_v168_claim_id(K2));
-    PERFORM _v176_ask(K2, 'assistantcoach', 'U16A');
-    SELECT x.ok, x.reason INTO ok_, why FROM enrol_person(_v176_email(K2), 'Verify Door Declined', 'assistantcoach', HIL, 'U16A', NULL, 'v176') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM decide_role_request(_v176_ask(K2, 'assistantcoach', 'U16A'), true, 'v176', NULL, NULL) x;
     PERFORM _assert(ok_ AND _v176_holds(K2, 'assistantcoach') = '1/1',
                     format('§151 (door): a declined claimant was refused a side''s role (%s, %s)', why, _v176_holds(K2, 'assistantcoach')));
     U := _v169_bare('v176door');
