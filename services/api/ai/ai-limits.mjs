@@ -18,8 +18,10 @@
  *                catching up after a gap. The address bucket is a ground's:
  *                several scorers on one connection.
  *   statsMagic   a question someone types. Six a minute each.
- *   reader       a scorebook page set to a vision model, an innings at a time.
- *                Four a minute each; it is already one read per import at once.
+ *   reader       a scorebook page set to a vision model, an innings at a time,
+ *                and already one read per import at once. Six a minute each,
+ *                with a burst of ten for an office catching up on a pile of
+ *                imports, or retrying after a refusal; twenty an address.
  */
 import { RateLimit, clientAddress, rateLimited } from "../public/public-api.mjs";
 
@@ -30,7 +32,7 @@ import { RateLimit, clientAddress, rateLimited } from "../public/public-api.mjs"
 export const AI_RATES = Object.freeze({
   commentary: Object.freeze({ perUser: Object.freeze({ perMinute: 12, burst: 12 }), perAddress: Object.freeze({ perMinute: 60, burst: 30 }) }),
   statsMagic: Object.freeze({ perUser: Object.freeze({ perMinute: 6, burst: 6 }),   perAddress: Object.freeze({ perMinute: 30, burst: 15 }) }),
-  reader:     Object.freeze({ perUser: Object.freeze({ perMinute: 4, burst: 4 }),   perAddress: Object.freeze({ perMinute: 12, burst: 6 }) }),
+  reader:     Object.freeze({ perUser: Object.freeze({ perMinute: 6, burst: 10 }),  perAddress: Object.freeze({ perMinute: 20, burst: 20 }) }),
 });
 
 /**
