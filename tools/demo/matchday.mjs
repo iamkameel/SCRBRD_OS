@@ -80,8 +80,8 @@
  *     (db/133's clash, named in the error).
  *
  * It ends with a read-only summary: the fixture's id and start, and each
- * role's sign-in email. Kept out of CI: the walk is
- * tools/smoke-browser-matchday-kit.mjs, run by hand on a local database.
+ * role's sign-in email. The day it makes is walked end to end in CI by
+ * tools/smoke-browser-matchday-kit.mjs, on a local database.
  */
 import { writeFileSync } from "node:fs";
 import { castExtraBody, castExtraCheck, castExtraMissing, EXTRA, SCHOOLS } from "./cast-extra.mjs";
@@ -220,7 +220,7 @@ BEGIN
       FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id AND a.role = 'guardian' AND a.active
       JOIN app_user u ON u.id = a.person_id AND u.active
      WHERE s.player_id = b AND s.relationship IS DISTINCT FROM 'self' AND s.verification_state = 'verified'
-       AND s.valid_from <= current_date AND (s.valid_until IS NULL OR s.valid_until > current_date)
+       AND s.valid_from <= sa_today() AND (s.valid_until IS NULL OR s.valid_until > sa_today())
      ORDER BY s.verified_at NULLS LAST, a.id LIMIT 1;
     IF v IS NULL THEN
       RAISE EXCEPTION 'The % 1XI''s number % has no verified parent (demo-players-330.sql makes one a boy). Nothing was changed.', side, n + 1;
@@ -397,7 +397,12 @@ ${actAs("who").replace(/^/gm, "  ")}
     -- db/192's captain and keeper, only where its columns exist (number 1 and number 5).
     IF kit->>'capcol' IS NOT NULL OR kit->>'keepcol' IS NOT NULL THEN
       BEGIN
-        IF kit->>'capcol' IS NOT NULL THEN
+        -- db/194: the captain is marked through its one door, sheet_captain_set(), as the coach;
+        -- before db/194, the column itself.
+        IF to_regprocedure('sheet_captain_set(uuid,text,uuid)') IS NOT NULL THEN
+          SELECT * INTO r FROM sheet_captain_set(m, side, (kit->'boys'->side->>0)::uuid);
+          IF NOT coalesce(r.ok, false) THEN RAISE EXCEPTION 'the coach could not mark the captain: %', r.reason; END IF;
+        ELSIF kit->>'capcol' IS NOT NULL THEN
           EXECUTE format('UPDATE match_squad SET %I = true WHERE match_id = $1 AND player_id = $2', kit->>'capcol')
             USING m, (kit->'boys'->side->>0)::uuid;
         END IF;
