@@ -35,7 +35,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
       # High or critical advisories in production dependencies fail the job.
       # Dev-only dependencies are not in scope.
