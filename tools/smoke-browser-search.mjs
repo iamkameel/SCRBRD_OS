@@ -11,11 +11,16 @@
  *   4. The arrow keys move through the results (a combobox over a listbox,
  *      aria-activedescendant), and Enter opens the one chosen.
  *   5. A fixture opens the fixture itself; "Show all" lists a type whole.
- *   6. Privacy exactly as before: a Westville coach searching a Hilton boy's
- *      name finds nothing (and finds his own boy, so the nothing is not
- *      vacuous); a guardian finds her own child only; a spectator, signed in
- *      or signed out, finds no boy.
- *   7. The list keeps the floors: 44px rows, nothing under 12px.
+ *   6. A member of staff opens his card, a competition opens on itself, a
+ *      ground opens at its address.
+ *   7. Privacy exactly as before, each "nothing" beside a "something" in the
+ *      same session: a Westville coach finds his own boy and his own side,
+ *      and no Hilton boy, side or member of staff; a spectator, signed in or
+ *      out, finds a fixture and no boy. A signed-in parent is in the family
+ *      app, which has no search at all (neither the button nor Ctrl+K); the
+ *      demonstration's guardian, the only one with the box, finds her own
+ *      child and no other.
+ *   8. The list keeps the floors: 44px rows, nothing under 12px.
  *
  * The seed has two schools, Hilton and Westville: the cross-school case is a
  * Westville coach and a Hilton boy.
@@ -157,7 +162,10 @@ const textOf = (loc) => loc.first().innerText({ timeout: 1500 }).catch(() => "")
 const clickIt = (loc) => loc.first().click({ timeout: 3000 }).then(() => true, () => false);
 
 const all = [];
-const scrub = async () => { await q(`delete from player where full_name like '%Searchwalk'`); };
+const scrub = async () => {
+  await q(`delete from player where full_name like '%Searchwalk'`);
+  await q(`delete from competition where name = 'Searchwalk Cup'`);
+};
 try {
   for (let i = 0; i < 60; i++) {
     try { const r = await fetch(`${API}/api/health`).then((x) => x.json()); if (r?.db === "ok") break; } catch { /* not up */ }
@@ -170,6 +178,9 @@ try {
     await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
              values ($1, '1XI', $2, $3, 'batter', current_date - interval '16 years')`, [HIL, n, 82 + i]);
   }
+  // A second competition, Hilton's own, so opening one is not the screen's default.
+  await q(`insert into competition (school_id, name, comp_type, format, age_group, gender, season_id)
+           select $1, 'Searchwalk Cup', comp_type, format, age_group, gender, season_id from competition where name <> 'Searchwalk Cup' limit 1`, [HIL]);
   // The fixture's day on the SA clock, as the read's asMatch names it, for the "found by its day" case.
   const [westMatch] = await q(`select id, to_char(starts_at at time zone 'Africa/Johannesburg', 'FMDay FMMonth') as day
                                  from match where school_id = $1 and team_code = '1XI' and opponent like 'Westville%' order by starts_at limit 1`, [HIL]);
@@ -276,37 +287,91 @@ try {
     ok("...on the fixture itself, not the list", await tid(coach.page, "match-view").count() === 1);
   }
 
-  // ── 6. Privacy ───────────────────────────────────────────────────
-  group("Privacy: the reads' answer, and nothing wider");
+  // ── 6. A member of staff, a competition, a ground ───────────────
+  group("A member of staff opens his card, a competition itself, a ground at its address");
+  const dir = await open(); all.push(dir);
+  ok("the director of sport is signed in", await signIn(dir.page, "sarah@example.invalid"));
+  await typeSearch(dir.page, "hendricks");
+  const staffName = (await textOf(tid(dir.page, "search-staff"))).split("\n")[0].trim();
+  ok("\"hendricks\" finds the coach on the staff", /Hendricks/.test(staffName), staffName);
+  await clickIt(tid(dir.page, "search-staff"));
+  await afterReads(dir.page, 1500);
+  ok("...and opens his card on Profiles, not the staff list", await tid(dir.page, "coach-profile").count() === 1
+     && (await textOf(tid(dir.page, "coach-profile"))).includes(staffName), staffName);
+  const comps = await q(`select id, name from competition order by name`);
+  for (const c of comps) {
+    await typeSearch(coach.page, c.name.toLowerCase());
+    ok(`"${c.name}" is a competition result`, await tid(coach.page, "search-competition").count() >= 1);
+    await clickIt(tid(coach.page, "search-competition"));
+    await afterReads(coach.page, 1500);
+    ok(`...which opens on ${c.name} itself`, await attr(tid(coach.page, `competition-${c.id}`), "aria-pressed") === "true");
+  }
+  const [ground] = await q(`select id, name from ground where name = 'Gordon Sherwood Oval'`);
+  ok("a seeded ground to find", !!ground);
+  if (ground) {
+    await typeSearch(coach.page, "oval gordon");
+    ok("\"oval gordon\" finds the ground", (await textOf(tid(coach.page, "search-ground"))).includes(ground.name));
+    await clickIt(tid(coach.page, "search-ground"));
+    await afterReads(coach.page, 1500);
+    ok("...which opens at its address on Fields", path(coach.page) === `/app/grounds/${ground.id}`, path(coach.page));
+  }
+
+  // ── 7. Privacy ───────────────────────────────────────────────────
+  group("Privacy: the reads' answer, and nothing wider; each nothing beside a something");
   const wes = await open(); all.push(wes);
   ok("the Westville coach is signed in", await signIn(wes.page, "coach.wes@example.invalid"));
   ok("he finds his own boy (so the nothing below is not vacuous)", (await findPlayers(wes.page, "mkhize")).includes("D Mkhize"));
+  await typeSearch(wes.page, "westville");
+  ok("...and his own side", await tid(wes.page, "search-team").count() >= 1);
+  await closeSearch(wes.page);
   for (const n of ["whitfield", "james whitfield", "pillay", "zoe", "searchwalk"]) {
     const got = await findPlayers(wes.page, n);
     ok(`a Westville coach searching "${n}" finds no Hilton boy`, got.length === 0, got.join(", "));
   }
+  await typeSearch(wes.page, "hilton");
+  ok("a Westville coach searching \"hilton\" finds no Hilton side and no Hilton staff",
+     await tid(wes.page, "search-team").count() === 0 && await tid(wes.page, "search-staff").count() === 0 && (await playerNames(wes.page)).length === 0,
+     `${await tid(wes.page, "search-team").count()} sides, ${await tid(wes.page, "search-staff").count()} staff`);
+  await closeSearch(wes.page);
+
   const watcher = await open(); all.push(watcher);
   ok("a signed-in spectator is signed in", await signIn(watcher.page, "watcher@example.invalid"));
+  await typeSearch(watcher.page, "westville");
+  ok("a signed-in spectator finds a fixture (so the nothing below is not vacuous)", await tid(watcher.page, "search-match").count() >= 1);
+  await closeSearch(watcher.page);
   for (const n of ["whitfield", "mkhize", "searchwalk"]) {
     const got = await findPlayers(watcher.page, n);
-    ok(`a signed-in spectator searching "${n}" finds no boy`, got.length === 0, got.join(", "));
+    ok(`...and searching "${n}" finds no boy`, got.length === 0, got.join(", "));
   }
+
+  const out = await openDemo("spectator"); all.push(out);
+  await typeSearch(out.page, "westville");
+  ok("signed out, a spectator finds a fixture (so the nothing below is not vacuous)", await tid(out.page, "search-match").count() >= 1);
+  await closeSearch(out.page);
+  for (const n of ["pretorius", "whitfield", "th"]) {
+    const got = await findPlayers(out.page, n);
+    ok(`...and searching "${n}" finds no boy`, got.length === 0, got.join(", "));
+  }
+
+  // The seeded parent, signed in: the family app (step 4), whose bar has no search. Nothing to find with, so nothing
+  // found: the box is not drawn and Ctrl+K opens nothing.
+  const parent = await open(); all.push(parent);
+  ok("the seeded parent is signed in, in the family app", await signIn(parent.page, "parent@example.invalid") && await tid(parent.page, "persona-bar").count() === 1);
+  await parent.page.keyboard.press("Control+k");
+  await parent.page.waitForTimeout(500);
+  ok("...which offers no search: no button, and Ctrl+K opens no box",
+     await tid(parent.page, "topbar-search").count() === 0 && await parent.page.locator(FIELD).count() === 0);
+  // The demonstration's guardian is the only guardian with the box (a demonstration lays out the staff header).
   const guardian = await openDemo("guardian"); all.push(guardian);
-  ok("a guardian (demonstration) finds her own child", (await findPlayers(guardian.page, "pretorius")).join("|") === "Theo Pretorius");
+  ok("the demonstration's guardian finds her own child", (await findPlayers(guardian.page, "pretorius")).join("|") === "Theo Pretorius");
   for (const n of ["whitfield", "theo", "th"]) {
     const got = await findPlayers(guardian.page, n);
     ok(`...and searching "${n}" finds no other boy`, got.every((x) => x === "Theo Pretorius"), got.join(", "));
   }
-  const out = await openDemo("spectator"); all.push(out);
-  for (const n of ["pretorius", "whitfield", "th"]) {
-    const got = await findPlayers(out.page, n);
-    ok(`signed out, a spectator searching "${n}" finds no boy`, got.length === 0, got.join(", "));
-  }
   const demoCoach = await openDemo("coach"); all.push(demoCoach);
-  ok("a demonstration's coach still finds his squad (so the nothing above is not vacuous)",
-     (await findPlayers(demoCoach.page, "whitfield")).includes("James Whitfield"));
+  ok("a demonstration's coach still finds his squad", (await findPlayers(demoCoach.page, "whitfield")).includes("James Whitfield"));
 
-  for (const [who, c] of [["coach", coach], ["Westville coach", wes], ["spectator", watcher], ["guardian", guardian], ["signed out", out], ["demonstration coach", demoCoach]]) {
+  for (const [who, c] of [["coach", coach], ["director", dir], ["Westville coach", wes], ["spectator", watcher], ["signed out", out], ["parent", parent], ["guardian", guardian], ["demonstration coach", demoCoach]]) {
     ok(`the ${who}'s session raised no page errors`, c.errors.length === 0, c.errors.slice(0, 2).join(" · "));
   }
 } catch (e) {

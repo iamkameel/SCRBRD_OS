@@ -156,7 +156,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
   const rows = [
     ...results,
     ...more.map((m) => ({ key: `more-${m.type}`, type: m.type, more: true, name: `Show all ${m.total} ${typePlural(m.type)}`,
-      open: () => { setWhole((w) => [...w, m.type]); inputRef.current?.focus(); } })),
+      open: () => { setWhole((w) => [...w, m.type]); setCursor(0); inputRef.current?.focus(); } })),
   ];
   const choosable = rows.filter((r) => r.open);
   const chosen = choosable.length ? choosable[Math.min(cursor, choosable.length - 1)] : null;

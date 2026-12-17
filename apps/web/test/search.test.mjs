@@ -10,6 +10,8 @@ const names = (/** @type {any[]} */ rs) => rs.map((r) => r.name);
 ok("case does not matter", foldForSearch("JOHN Smith") === "john smith");
 ok("accents do not matter (NFD, marks stripped)", foldForSearch("Zoë") === "zoe" && foldForSearch("Andrés Müller") === "andres muller" && foldForSearch("Ç") === "c");
 ok("a precomposed and a decomposed accent fold the same", foldForSearch("Zoë") === foldForSearch("Zoë"));
+ok("another script's vowel signs are kept: राम is not रमा", foldForSearch("राम") !== foldForSearch("रमा")
+  && foldForSearch("राम") === "राम" && tierOf(searchWords("रमा"), "राम") === 0 && tierOf(searchWords("राम"), "राम") === 3);
 ok("letters NFD leaves whole are spelled out", foldForSearch("Søren Łukasz Strauß") === "soren lukasz strauss");
 ok("an apostrophe joins: O'Brien is obrien", foldForSearch("O'Brien") === "obrien" && foldForSearch("O’Brien") === "obrien");
 ok("other punctuation is a space, spaces single", foldForSearch("  Smith-Jones,  K. ") === "smith jones k");

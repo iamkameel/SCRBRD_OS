@@ -37,17 +37,19 @@ const WHOLE = /** @type {Record<string, string>} */ ({ "ß": "ss", "æ": "ae", "
 
 /**
  * A string as search compares it: lower case, no accents, apostrophes
- * dropped ("O'Brien" is "obrien"), anything else that is not a letter or a
- * digit a space, the spaces single.
+ * dropped ("O'Brien" is "obrien"), anything else that is not a letter, a
+ * mark or a digit a space, the spaces single. Only the Latin accents go (the
+ * combining diacritics, U+0300–U+036F): another script's vowel signs are its
+ * letters, so "राम" and "रमा" stay two names.
  * @param {unknown} s
  */
 export function foldForSearch(s) {
   return String(s ?? "")
-    .normalize("NFD").replace(/\p{M}+/gu, "")
+    .normalize("NFD").replace(/[\u0300-\u036f]+/g, "")
     .toLowerCase()
     .replace(/[ßæœøđðłþı]/g, (c) => WHOLE[c] ?? c)
     .replace(/['’‘`ʼ]/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 }
 
