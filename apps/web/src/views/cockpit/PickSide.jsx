@@ -9,7 +9,7 @@ import { sidesOf, tossWords } from "../../lib/matchCentre.js";
 import { takenOffWords } from "@scrbrd/policy/date-of-birth";
 import { loadChipOfRow } from "../../lib/loadChip.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
-import { AWAY_AVAILABILITY_WORDS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, candidates, checkDraft, draftFrom, drop, emptyDraft, findOthers,
+import { SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, candidates, checkDraft, draftFrom, drop, emptyDraft, findOthers,
   move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth } from "../../lib/pickSide.js";
 
 /**
@@ -55,9 +55,9 @@ import { AWAY_AVAILABILITY_WORDS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords
  * (lib/pickSide.js findOthers; no new read) and puts him in the order marked
  * "from U13A". Whether he may play up is the database's answer.
  *
- * AWAY SIDE: `readiness` answers for the fixture's home team only, so for an
- * away coach nothing is read and one line says availability shows for the
- * home side only for now; his reserves are under "Availability not shown".
+ * EITHER SIDE: `readiness` answers for each side's own boys (as `availability`
+ * does, db/191), so an away coach's picker draws his own boys' answers as the
+ * home coach's does, and never the other side's.
  *
  * A dialog, drawn on the page's body: Escape closes it, focus moves in and Tab
  * stays inside, and focus returns to the button that opened it. Nothing
@@ -98,10 +98,9 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     return () => { live = false; };
   }, [match.id]);
   const sides = sidesOf(match);
-  // The readiness read answers for the fixture's home team only (see AWAY_AVAILABILITY_WORDS):
-  // for the away end nothing is read, and the screen says so.
-  const awayBlind = gate.end === "away" && gate.panels.side;
-  const wantsReadiness = gate.panels.side && gate.end === "home";
+  // The readiness read answers for each side's own boys (the match-day walk, 16 Dec 2026: it joined the host's
+  // alone, so the away end was read for nothing and the picker said availability was the host's alone).
+  const wantsReadiness = gate.panels.side;
   const wantsLoad = gate.panels.load === true;
   const teamCode = gate.teamCode ?? null;
 
@@ -316,7 +315,6 @@ export function PickSide({ match, gate, onClose, onSaved }) {
           {ready && wantsReadiness && read.readiness == null && (
             <p style={quiet()}>Who has said they are available could not be read just now. That is not the same as everyone being free.</p>
           )}
-          {ready && awayBlind && <p data-testid="pick-side-away-note" style={quiet()}>{AWAY_AVAILABILITY_WORDS}</p>}
           {ready && wantsLoad && read.workload == null && (
             <div style={{ display: "flex", gap: T.space.sm, alignItems: "center", flexWrap: "wrap" }}>
               <p data-testid="pick-load-failed" style={quiet()}>The week's load did not load.</p>

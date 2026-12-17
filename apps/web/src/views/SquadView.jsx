@@ -185,13 +185,14 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
   const upcoming = useUpcoming(role, team);
   const nextFixture = loadOn ? upcoming.find((m)=>cockpitGate(profile()?.assignments, m)?.school===loadSchool) ?? null : null;
   const nextGate = nextFixture ? cockpitGate(profile()?.assignments, nextFixture) : null;
-  // Chips are possible only at a home fixture whose readiness this reader's grant reaches: only then are
-  // the readiness and the week's load asked for (review, 9 Dec: an away week asks for neither).
-  const chipsPossible = loadOn && !!nextGate?.panels.side && nextGate.end==="home";
+  // Chips are possible only at a fixture whose readiness this reader's grant reaches: only then are the
+  // readiness and the week's load asked for. Home or away: the read answers for each side's own boys (the
+  // match-day walk, 16 Dec 2026; until then an away week asked for neither, review 9 Dec).
+  const chipsPossible = loadOn && !!nextGate?.panels.side;
   const sideReady = useSideReadiness(nextFixture?.id ?? null, chipsPossible);
   const sideLoad = useSideLoad(loadSchool, team, chipsPossible);
-  // Kameel, 9 Dec ("Hide the chips"): no chip until the readiness has answered; an away week, or a read
-  // this reader's grant does not reach or that failed, draws none, and one quiet line instead.
+  // Kameel, 9 Dec ("Hide the chips"): no chip until the readiness has answered; a read this reader's grant
+  // does not reach, or that failed, draws none, and one quiet line instead.
   const loadView = loadOn ? squadLoadView({ nextEnd: nextGate?.end ?? null, mayAsk: !!nextGate?.panels.side, readiness: sideReady.rows, done: sideReady.done }) : "none";
   const marks = loadView==="chips" ? sideLoadMarks(sideLoad.rows, sideReady.rows, { status: nextGate?.panels.status===true }) : new Map();
   const markFor = (p) => (p.school===loadSchool ? marks.get(p.id) ?? null : null);
