@@ -4387,7 +4387,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 197.
 
-Not pasted yet. Hash: `sha256 40bc0487…`.
+Pasted on the demo and production, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 40bc0487…`.
 <!-- ── end db/197 ── -->
 
 <!-- ── db/198: guardians sign in with Google; the platform appoints a school's head ── -->
@@ -4451,7 +4451,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 198.
 
-Not pasted yet. Hash: `sha256 c5a06519…`.
+Pasted on the demo and production, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 c5a06519…`.
 <!-- ── end db/198 ── -->
 
 <!-- ── db/199: a late-starting match stays today's for six hours ── -->
@@ -4488,7 +4488,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 199.
 
-Not pasted yet. Hash: `sha256 a4516f7a…`.
+Pasted on the demo and production, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 a4516f7a…`.
 <!-- ── end db/199 ── -->
 
 <!-- ── db/200: the two audit logs are write-once ── -->
@@ -4544,7 +4544,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 200.
 
-Not pasted yet. Hash: `sha256 8fb0b269…`.
+Pasted on the demo and production, 18 Dec 2026, from 51ad7e53, once CI was green, no match live. Hash-checked: `sha256 8fb0b269…`. Merged in #509 (e4ea5e10). Checked after the paste on both: an UPDATE of access_log is refused, and a DELETE under `session_replication_role = replica` is refused; all nine guards read `tgenabled = 'A'`.
 <!-- ── end db/200 ── -->
 
 ### 5 · Cloud Run, the first time
