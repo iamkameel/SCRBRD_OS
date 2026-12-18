@@ -47,6 +47,8 @@
 --                   when the row was new. Two API instances sweeping at once
 --                   meet on the key; the second waits for the first's commit
 --                   and writes nothing.
+--   * ONE STANDS    the 24-hour reminder takes back her 72-hour one about the
+--                   same boy and fixture (superseded, saying nothing).
 --   * RE-ARMED      a moved fixture has a new start, so a new key: both
 --                   thresholds are due again against it. Its reminders about
 --                   the old start, and any about a fixture postponed or
@@ -231,6 +233,7 @@ DECLARE
   v_day    date := (p_at AT TIME ZONE 'Africa/Johannesburg')::date;
   n        integer := 0;
   r        record;
+  rx       record;
   g        uuid;
   v_new    boolean;
   v_id     uuid;
@@ -311,6 +314,12 @@ BEGIN
       UPDATE availability_reminder SET notice_id = v_id
        WHERE match_id = r.id AND player_id = r.player_id AND guardian_id = g
          AND threshold_hours = r.hrs AND fixture_starts_at = r.starts_at;
+      -- One reminder stands at a time: the 24-hour one replaces the 72-hour one.
+      FOR rx IN SELECT ar.notice_id FROM availability_reminder ar JOIN notification t ON t.id = ar.notice_id
+                 WHERE ar.match_id = r.id AND ar.player_id = r.player_id AND ar.guardian_id = g
+                   AND ar.notice_id <> v_id AND t.retracted_at IS NULL LOOP
+        PERFORM notification_retract(rx.notice_id, 'superseded', false);
+      END LOOP;
       n := n + 1;
     END LOOP;
   END LOOP;

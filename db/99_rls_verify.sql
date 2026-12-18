@@ -28064,6 +28064,137 @@ BEGIN
 END $v200$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/200 (section 179) helpers ──────────────────────────────────────
 
+-- ┌── db/201 (section 180): the availability reminders and the answered-for-you notice ──
+-- Everything below is invented for the proof: Hilton's U16F (boys A, B, C,
+-- D, H), a U16E boy (E) named on U16F's sheet, a U16D boy (G); A's two
+-- guardians, B's mother not verified, C's mother verified with her terms
+-- waiting, D's own account (a pupil with his own sign-in) and his mother, E's,
+-- G's and H's mothers; U16F's coach and team manager; FX, U16F's fixture five
+-- days on at 10:00, and CX, U16D's, nine days on. Written as the owner.
+CREATE OR REPLACE FUNCTION _v201_boy(p_team text, p_tag text) RETURNS uuid AS $$
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'Verify TwoOhOne ' || initcap(p_tag), initcap(p_tag), 201, 'batter',
+          (sa_today() - interval '15 years')::date)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION _v201_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  ids jsonb; a uuid; b uuid; c uuid; d uuid; e uuid; g uuid; h uuid; pu uuid; v uuid; fx uuid; cx uuid;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  a := _v201_boy('U16F', 'a'); b := _v201_boy('U16F', 'b'); c := _v201_boy('U16F', 'c');
+  d := _v201_boy('U16F', 'd'); h := _v201_boy('U16F', 'h');
+  e := _v201_boy('U16E', 'e'); g := _v201_boy('U16D', 'g');
+  ids := _v71_people('v201', ARRAY[
+    ARRAY['coach', 'coach',       HIL::text, 'U16F', ''],
+    ARRAY['tm',    'teammanager', HIL::text, 'U16F', '']]);
+  -- D's own account: his record (selfaccess, a self link), and his own
+  -- sign-in in force (db/169), by the school's yes on enrolment.
+  INSERT INTO app_user (school_id, email, name, role, player_id)
+  VALUES (HIL, 'v201.pupil@example.invalid', 'V201 Pupil', 'player', d) RETURNING id INTO pu;
+  INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (pu, 'selfaccess', HIL, sa_today() - 30)
+  RETURNING id INTO v;
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                  consent_state, consent_version, consent_at, created_by, valid_from)
+  VALUES (v, d, 'self', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'granted', 'popia-2026-01', now(),
+          '88888888-0000-0000-0000-00000000000c', sa_today() - 30);
+  INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (d, 'yes', 'enrolled', 'db/99 fixture', HIL);
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, 'U16F', 'Verify TwoOhOne Opponents',
+          ((sa_today() + 5)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO fx;
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, 'U16D', 'Verify TwoOhOne Others',
+          ((sa_today() + 9)::timestamp + time '10:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled')
+  RETURNING id INTO cx;
+  ids := ids || jsonb_build_object('a', a, 'b', b, 'c', c, 'd', d, 'e', e, 'g', g, 'h', h, 'pupil', pu, 'fx', fx, 'cx', cx,
+    'amum',  _v175_guardian(a, 'v201a',  'granted'),
+    'adad',  _v175_guardian(a, 'v201a2', 'granted'),
+    'bmum',  _v175_guardian(b, 'v201b',  'unverified'),
+    'cmum',  _v175_guardian(c, 'v201c',  'pending'),
+    'dmum',  _v175_guardian(d, 'v201d',  'granted'),
+    'emum',  _v175_guardian(e, 'v201e',  'granted'),
+    'gmum',  _v175_guardian(g, 'v201g',  'granted'),
+    'hmum',  _v175_guardian(h, 'v201h',  'granted'));
+  -- E, a U16E boy, named on U16F's sheet for FX.
+  INSERT INTO match_squad (match_id, player_id, side, selected_by) VALUES (fx, e, 'home', (ids->>'coach')::uuid);
+  RETURN ids;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The sweep as at a moment (the owner's door: the application has only now()).
+CREATE OR REPLACE FUNCTION _v201_remind(p_at timestamptz) RETURNS integer AS $$
+  SELECT availability_reminders_at(p_at)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A fixture's start, n hours before it.
+CREATE OR REPLACE FUNCTION _v201_before(p_match uuid, p_hours int) RETURNS timestamptz AS $$
+  SELECT m.starts_at - make_interval(hours => p_hours) FROM match m WHERE m.id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The office moves the fixture, or calls it off: the owner's write, so the
+-- triggers run as they do live.
+CREATE OR REPLACE FUNCTION _v201_move(p_match uuid, p_by interval) RETURNS void AS $$
+  UPDATE match SET starts_at = starts_at + p_by WHERE id = p_match
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v201_status(p_match uuid, p_status text) RETURNS void AS $$
+  UPDATE match SET status = p_status WHERE id = p_match
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- How many of this file's two notices about a fixture, past row security:
+-- p_title 'ask' (the reminder) or 'told' (answered for your child); for one
+-- recipient (or anybody, NULL), about one boy (or any, NULL); p_state 'live'
+-- (not retracted), 'superseded', or 'any'. The owner's.
+CREATE OR REPLACE FUNCTION _v201_n(p_match uuid, p_title text, p_recipient uuid, p_boy uuid, p_state text) RETURNS int AS $$
+  SELECT count(*)::int FROM notification n
+   WHERE n.subject_kind = 'match' AND n.subject_id = p_match
+     AND n.title = CASE p_title WHEN 'ask' THEN 'Availability: please answer' ELSE 'Availability: answered for your child' END
+     AND (p_recipient IS NULL OR n.recipient_id = p_recipient)
+     AND (p_boy IS NULL OR n.subject_person_id = p_boy)
+     AND CASE p_state WHEN 'live' THEN n.retracted_at IS NULL
+                      WHEN 'superseded' THEN n.retraction_kind = 'superseded' ELSE true END
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- One such notice, whole, for its shape and words (the newest live one).
+CREATE OR REPLACE FUNCTION _v201_one(p_match uuid, p_title text, p_recipient uuid) RETURNS jsonb AS $$
+  SELECT to_jsonb(n) FROM notification n
+   WHERE n.subject_kind = 'match' AND n.subject_id = p_match AND n.recipient_id = p_recipient AND n.retracted_at IS NULL
+     AND n.title = CASE p_title WHEN 'ask' THEN 'Availability: please answer' ELSE 'Availability: answered for your child' END
+   ORDER BY n.published_at DESC, n.id LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Any notice of the two, ever, to this person, about anything. The owner's.
+CREATE OR REPLACE FUNCTION _v201_to(p_person uuid) RETURNS int AS $$
+  SELECT count(*)::int FROM notification n
+   WHERE n.recipient_id = p_person AND n.title IN ('Availability: please answer', 'Availability: answered for your child')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The reminder ledger's rows for a fixture, by threshold. The owner's.
+CREATE OR REPLACE FUNCTION _v201_ledger(p_match uuid, p_hours int) RETURNS int AS $$
+  SELECT count(*)::int FROM availability_reminder r WHERE r.match_id = p_match AND r.threshold_hours = p_hours
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A second ledger row on an existing one's key, written by hand: 'refused'
+-- on the unique key, or 'written'. The owner's, and the key is the guard.
+CREATE OR REPLACE FUNCTION _v201_dup(p_match uuid) RETURNS text AS $$
+BEGIN
+  INSERT INTO availability_reminder (match_id, player_id, guardian_id, threshold_hours, fixture_starts_at)
+  SELECT r.match_id, r.player_id, r.guardian_id, r.threshold_hours, r.fixture_starts_at
+    FROM availability_reminder r WHERE r.match_id = p_match ORDER BY r.written_at LIMIT 1;
+  RETURN 'written';
+EXCEPTION WHEN unique_violation THEN RETURN 'refused';
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- notification_retract() as the system calls it, on a notice: 'ok' or the SQLSTATE.
+CREATE OR REPLACE FUNCTION _v201_retract(p_id uuid, p_kind text) RETURNS text AS $$
+BEGIN
+  PERFORM notification_retract(p_id, p_kind, false);
+  RETURN 'ok';
+EXCEPTION WHEN OTHERS THEN RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- How many of the two notices about a fixture this reader reads, as the
+-- caller: through my_notifications (the list every badge reads, D17).
+CREATE OR REPLACE FUNCTION _v201_reads(p_match uuid, p_title text) RETURNS bigint AS $$
+  SELECT count(*) FROM my_notifications n
+   WHERE n.subject_kind = 'match' AND n.subject_id = p_match
+     AND n.title = CASE p_title WHEN 'ask' THEN 'Availability: please answer' ELSE 'Availability: answered for your child' END
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+-- └── db/201 (section 180) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -65456,6 +65587,239 @@ $m130$;
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   -- └── db/200 (section 179) ─────────────────────────────────────────
+
+  -- ┌── db/201 (section 180) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§180 Availability reminders, and the answered-for-you notice (db/201)');
+  -- ── 180. Reminders 72 and 24 hours before a fixture, to a boy's guardians
+  -- with a live, verified link and agreed terms, never to the boy; once each,
+  -- by the key; taken back by any answer; re-armed by a move; nothing for a
+  -- fixture called off. When the boy or the staff answer, each guardian is
+  -- told once, and a later answer takes that back ──
+  -- Rows are _v201_stage()'s, invented. The clock is availability_reminders_at()
+  -- (the owner's door, _v201_remind); answers go through the route's own
+  -- statement as the person (_v191_declare). Labels:
+  --   (72h)       71 hours before FX: one reminder to each of A's two
+  --               guardians, to D's, E's (named on the sheet from U16E) and
+  --               H's mothers: kind availability, medium, availability.read,
+  --               at Hilton's U16F, about the fixture and the boy, to her; it
+  --               names him and the fixture in the app
+  --   (readers)   A's mother reads her reminder in her notices; the coach
+  --               and H's mother read none of A's
+  --   (consent)   B's mother (not verified) and C's (terms waiting) are sent
+  --               nothing, ever
+  --   (no boy)    D, who has his own sign-in, is sent nothing, ever
+  --   (once)      a second sweep an hour later writes nothing; a second
+  --               ledger row on a key is refused by the key itself
+  --   (answer)    A's mother answers: both of A's reminders are taken back
+  --               (superseded); no "answered for your child" notice
+  --   (boy)       D answers himself: his mother's reminder is taken back, and
+  --               she is told once that he said he is doubtful
+  --   (coach)     the coach answers for E: E's mother's reminder goes, and she
+  --               is told once that the coach said he is not available; the
+  --               coach reads none of it
+  --   (again)     the team manager changes it: the coach's notice is
+  --               superseded, one notice stands, naming the team manager
+  --   (change it) E's mother changes it herself: the team manager's notice is
+  --               superseded, and nobody is told of her own answer
+  --   (24h)       23 hours before: H's mother alone gets the 24-hour reminder,
+  --               which takes back her 72-hour one
+  --   (moved)     FX moves a day later: H's two reminders are taken back at
+  --               the next sweep, and at 71 hours before the new start the
+  --               reminders are due again, the answers given about the old
+  --               start included
+  --   (called off) CX: one reminder to G's mother; postponed, it is taken back
+  --               and nothing new is written; abandoned, nothing at 23 hours
+  --   (retract)   an availability notice is superseded, never a correction
+  --   (doors)     the application may ask availability_reminders() and
+  --               nothing else of this file's, and reads neither ledger
+  --
+  -- Falsified, each with this section and the break made inside its
+  -- transaction (scratchpad harness, 18 Dec 2026):
+  --   availability_guardians()'s 'granted' read as 'any'   → red at (72h): 6
+  --     reminders, C's mother's (terms waiting) among them
+  --   the trigger availability_answer_told dropped          → red at (answer):
+  --     both of A's reminders still stand
+  --   db/89's notification_retract() put back               → red at (answer):
+  --     her answer itself is refused (check_violation: 'superseded' was not
+  --     for an availability notice)
+  --   the NOT availability_fixture_moved() test removed     → red at (moved): 1
+  --     reminder at 71 hours before the new start, not 5
+  --   the unique key availability_reminder_once dropped and
+  --     the sweep's ON CONFLICT removed                      → red at (once): 10
+  DECLARE
+    z    jsonb := _v201_stage();
+    FX   uuid := (z->>'fx')::uuid;
+    CX   uuid := (z->>'cx')::uuid;
+    A    uuid := (z->>'a')::uuid;
+    D    uuid := (z->>'d')::uuid;
+    E    uuid := (z->>'e')::uuid;
+    H    uuid := (z->>'h')::uuid;
+    one  jsonb;
+    got  text;
+    n    int;
+  BEGIN
+    -- (72h)
+    PERFORM _v201_remind(_v201_before(FX, 71));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, NULL, 'any') = 5,
+      format('§180 (72h): %s reminders written for FX, not 5 (A''s two guardians, D''s, E''s and H''s mothers)', _v201_n(FX, 'ask', NULL, NULL, 'any')));
+    PERFORM _assert(_v201_n(FX, 'ask', (z->>'amum')::uuid, A, 'live') = 1 AND _v201_n(FX, 'ask', (z->>'adad')::uuid, A, 'live') = 1,
+      '§180 (72h): each of A''s two guardians does not have one reminder about him');
+    PERFORM _assert(_v201_n(FX, 'ask', (z->>'emum')::uuid, E, 'live') = 1, '§180 (72h): E, named on the sheet from U16E, is not asked about');
+    PERFORM _assert(_v201_n(FX, 'ask', (z->>'dmum')::uuid, D, 'live') = 1 AND _v201_n(FX, 'ask', (z->>'hmum')::uuid, H, 'live') = 1,
+      '§180 (72h): D''s or H''s mother has no reminder');
+    PERFORM _assert(_v201_ledger(FX, 72) = 5 AND _v201_ledger(FX, 24) = 0, '§180 (72h): the ledger does not hold five 72-hour rows and no 24-hour one');
+    one := _v201_one(FX, 'ask', (z->>'amum')::uuid);
+    PERFORM _assert(one->>'kind' = 'availability' AND one->>'urgency' = 'medium' AND one->>'required_capability' = 'availability.read'
+                    AND one->>'school_id' = '11111111-1111-1111-1111-111111111111' AND one->>'team_code' = 'U16F' AND one->>'scope_level' = 'team'
+                    AND one->>'subject_kind' = 'match' AND (one->>'subject_id')::uuid = FX AND (one->>'subject_person_id')::uuid = A
+                    AND NOT (one->>'is_public')::boolean AND (one->>'expires_at')::timestamptz = _v201_before(FX, 0),
+      format('§180 (72h): the reminder''s shape is %s', one));
+    PERFORM _assert(position('Can Verify TwoOhOne A play v Verify TwoOhOne Opponents, ' IN one->>'body') = 1
+                    AND position('Nobody has answered yet. Answer here: available, doubtful or not available.' IN one->>'body') > 0,
+      format('§180 (72h): the reminder reads %s', one->>'body'));
+
+    -- (readers)
+    PERFORM _as((z->>'amum')::uuid);
+    PERFORM _assert(_v201_reads(FX, 'ask') = 1, format('§180 (readers): A''s mother reads %s reminders', _v201_reads(FX, 'ask')));
+    PERFORM _as((z->>'hmum')::uuid);
+    PERFORM _assert(_v201_reads(FX, 'ask') = 1, format('§180 (readers): H''s mother reads %s reminders, not her own one', _v201_reads(FX, 'ask')));
+    PERFORM _as((z->>'coach')::uuid);
+    PERFORM _assert(_v201_reads(FX, 'ask') = 0, format('§180 (readers): the coach reads %s of the families'' reminders', _v201_reads(FX, 'ask')));
+
+    -- (consent), (no boy)
+    PERFORM _assert(_v201_to((z->>'bmum')::uuid) = 0 AND _v201_to((z->>'cmum')::uuid) = 0,
+      '§180 (consent): a mother not verified, or with her terms waiting, was sent a reminder');
+    PERFORM _assert(_v201_to((z->>'pupil')::uuid) = 0, '§180 (no boy): the boy was sent a reminder');
+
+    -- (once)
+    PERFORM _assert(_v201_remind(_v201_before(FX, 70)) >= 0, '§180 (once): the second sweep failed');
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, NULL, 'any') = 5,
+      format('§180 (once): a second sweep an hour later left %s reminders, not 5', _v201_n(FX, 'ask', NULL, NULL, 'any')));
+    PERFORM _assert(_v201_dup(FX) = 'refused', '§180 (once): a second ledger row on a reminder''s key was written');
+
+    -- (answer)
+    PERFORM _as((z->>'amum')::uuid);
+    got := _v191_declare(FX, A, 'available');
+    PERFORM _assert(got = 'ok', format('§180 (answer): A''s mother could not answer (%s)', got));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, A, 'superseded') = 2 AND _v201_n(FX, 'ask', NULL, A, 'live') = 0,
+      format('§180 (answer): %s of A''s reminders still stand after his mother answered', _v201_n(FX, 'ask', NULL, A, 'live')));
+    PERFORM _assert(_v201_reads(FX, 'ask') = 0, '§180 (answer): A''s mother still reads her reminder');
+    PERFORM _assert(_v201_n(FX, 'told', NULL, A, 'any') = 0, '§180 (answer): somebody was told of A''s mother''s own answer');
+
+    -- (boy)
+    PERFORM _as((z->>'pupil')::uuid);
+    got := _v191_declare(FX, D, 'doubtful');
+    PERFORM _assert(got = 'ok', format('§180 (boy): D could not answer for himself (%s)', got));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, D, 'live') = 0, '§180 (boy): his mother''s reminder still stands');
+    PERFORM _assert(_v201_n(FX, 'told', (z->>'dmum')::uuid, D, 'live') = 1 AND _v201_n(FX, 'told', NULL, D, 'any') = 1,
+      format('§180 (boy): %s told notices about D', _v201_n(FX, 'told', NULL, D, 'any')));
+    one := _v201_one(FX, 'told', (z->>'dmum')::uuid);
+    PERFORM _assert(one->>'kind' = 'availability' AND one->>'urgency' = 'medium' AND one->>'required_capability' = 'availability.read'
+                    AND (one->>'subject_person_id')::uuid = D AND (one->>'subject_id')::uuid = FX
+                    AND position('Verify TwoOhOne D said he is doubtful for the fixture v Verify TwoOhOne Opponents, ' IN one->>'body') = 1
+                    AND position('If that is not right, change it here.' IN one->>'body') > 0,
+      format('§180 (boy): the notice to his mother is %s', one));
+    PERFORM _assert(_v201_to((z->>'pupil')::uuid) = 0, '§180 (no boy): the boy was told of his own answer');
+    PERFORM _as((z->>'dmum')::uuid);
+    PERFORM _assert(_v201_reads(FX, 'told') = 1, format('§180 (boy): his mother reads %s told notices', _v201_reads(FX, 'told')));
+
+    -- (coach)
+    PERFORM _as((z->>'coach')::uuid);
+    got := _v191_declare(FX, E, 'unavailable');
+    PERFORM _assert(got = 'ok', format('§180 (coach): the coach could not answer for E (%s)', got));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, E, 'live') = 0, '§180 (coach): E''s mother''s reminder still stands');
+    one := _v201_one(FX, 'told', (z->>'emum')::uuid);
+    PERFORM _assert(position('The coach, V201 Coach, said Verify TwoOhOne E is not available for the fixture v ' IN one->>'body') = 1,
+      format('§180 (coach): E''s mother was told %s', one->>'body'));
+    PERFORM _assert(_v201_reads(FX, 'told') = 0, format('§180 (coach): the coach reads %s told notices', _v201_reads(FX, 'told')));
+
+    -- (again)
+    PERFORM _as((z->>'tm')::uuid);
+    got := _v191_declare(FX, E, 'available');
+    PERFORM _assert(got = 'ok', format('§180 (again): the team manager could not answer for E (%s)', got));
+    PERFORM _assert(_v201_n(FX, 'told', (z->>'emum')::uuid, E, 'live') = 1 AND _v201_n(FX, 'told', (z->>'emum')::uuid, E, 'superseded') = 1,
+      format('§180 (again): E''s mother has %s told notices standing, not one', _v201_n(FX, 'told', (z->>'emum')::uuid, E, 'live')));
+    one := _v201_one(FX, 'told', (z->>'emum')::uuid);
+    PERFORM _assert(position('The team manager, V201 Tm, said Verify TwoOhOne E is available' IN one->>'body') = 1,
+      format('§180 (again): the notice standing reads %s', one->>'body'));
+    PERFORM _as((z->>'emum')::uuid);
+    PERFORM _assert(_v201_reads(FX, 'told') = 1, format('§180 (again): E''s mother reads %s told notices', _v201_reads(FX, 'told')));
+
+    -- (change it)
+    got := _v191_declare(FX, E, 'doubtful');
+    PERFORM _assert(got = 'ok', format('§180 (change it): E''s mother could not change it (%s)', got));
+    PERFORM _assert(_v201_n(FX, 'told', NULL, E, 'live') = 0 AND _v201_n(FX, 'told', NULL, E, 'any') = 2,
+      '§180 (change it): her own answer left a told notice standing, or wrote one');
+    PERFORM _assert(_v201_reads(FX, 'told') = 0, '§180 (change it): she still reads the team manager''s notice');
+
+    -- (24h)
+    PERFORM _v201_remind(_v201_before(FX, 23));
+    PERFORM _assert(_v201_ledger(FX, 24) = 1 AND _v201_n(FX, 'ask', (z->>'hmum')::uuid, H, 'live') = 1
+                    AND _v201_n(FX, 'ask', (z->>'hmum')::uuid, H, 'superseded') = 1,
+      format('§180 (24h): %s 24-hour reminders, not H''s mother''s one standing in place of her 72-hour one', _v201_ledger(FX, 24)));
+    one := _v201_one(FX, 'ask', (z->>'hmum')::uuid);
+    PERFORM _assert(position('It starts within a day and nobody has answered yet.' IN one->>'body') > 0,
+      format('§180 (24h): the 24-hour reminder reads %s', one->>'body'));
+    PERFORM _assert(_v201_to((z->>'bmum')::uuid) = 0 AND _v201_to((z->>'cmum')::uuid) = 0 AND _v201_to((z->>'pupil')::uuid) = 0,
+      '§180 (consent): the 24-hour sweep reached a mother not verified or not agreed, or the boy');
+
+    -- (moved)
+    PERFORM _v201_move(FX, interval '1 day');
+    PERFORM _v201_remind(_v201_before(FX, 80));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, H, 'live') = 0 AND _v201_n(FX, 'ask', NULL, H, 'superseded') = 2,
+      format('§180 (moved): %s of H''s reminders about the old start still stand', _v201_n(FX, 'ask', NULL, H, 'live')));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, NULL, 'live') = 0, '§180 (moved): a reminder was due 80 hours before the new start');
+    PERFORM _v201_remind(_v201_before(FX, 71));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, NULL, 'live') = 5,
+      format('§180 (moved): %s reminders 71 hours before the new start, not 5', _v201_n(FX, 'ask', NULL, NULL, 'live')));
+    PERFORM _assert(_v201_n(FX, 'ask', (z->>'amum')::uuid, A, 'live') = 1 AND _v201_n(FX, 'ask', (z->>'emum')::uuid, E, 'live') = 1,
+      '§180 (moved): an answer about the old start stopped the reminder about the new one');
+    PERFORM _assert(_v201_to((z->>'pupil')::uuid) = 0 AND _v201_to((z->>'bmum')::uuid) = 0, '§180 (moved): the re-armed reminders reached the boy or an unverified mother');
+
+    -- (called off)
+    PERFORM _v201_remind(_v201_before(CX, 71));
+    PERFORM _assert(_v201_n(CX, 'ask', (z->>'gmum')::uuid, NULL, 'live') = 1, '§180 (called off): G''s mother had no reminder before it was postponed');
+    PERFORM _v201_status(CX, 'postponed');
+    PERFORM _v201_remind(_v201_before(CX, 70));
+    PERFORM _assert(_v201_n(CX, 'ask', NULL, NULL, 'live') = 0 AND _v201_n(CX, 'ask', NULL, NULL, 'any') = 1,
+      '§180 (called off): a postponed fixture''s reminder stands, or a new one was written');
+    PERFORM _v201_status(CX, 'abandoned');
+    PERFORM _v201_remind(_v201_before(CX, 23));
+    PERFORM _assert(_v201_n(CX, 'ask', NULL, NULL, 'any') = 1 AND _v201_ledger(CX, 24) = 0,
+      '§180 (called off): an abandoned fixture was reminded about');
+
+    -- (retract)
+    one := _v201_one(FX, 'ask', (z->>'hmum')::uuid);
+    PERFORM _assert(_v201_retract((one->>'id')::uuid, 'correction') = '23514', '§180 (retract): an availability notice was taken back as a correction');
+    PERFORM _assert(_v201_retract((one->>'id')::uuid, 'superseded') = 'ok', '§180 (retract): an availability notice could not be superseded');
+
+    -- (doors)
+    PERFORM _as((z->>'coach')::uuid);
+    n := availability_reminders();
+    PERFORM _assert(n >= 0, '§180 (doors): the application could not ask for the reminders');
+    BEGIN
+      PERFORM availability_reminders_at(now());
+      PERFORM _assert(false, '§180 (doors): the application ran the sweep at a moment of its choosing');
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+      PERFORM count(*) FROM availability_reminder;
+      PERFORM _assert(false, '§180 (doors): the application read the reminder ledger');
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+      PERFORM count(*) FROM availability_answer_told;
+      PERFORM _assert(false, '§180 (doors): the application read the told ledger');
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+      PERFORM availability_guardians(A, sa_today(), 'any');
+      PERFORM _assert(false, '§180 (doors): the application listed a boy''s guardians');
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/201 (section 180) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
