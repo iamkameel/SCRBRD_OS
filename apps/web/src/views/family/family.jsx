@@ -456,7 +456,7 @@ export function FamilyNotices({ role, onNav = null }) {
                 {isOpen && sentence && <p data-testid="notice-sentence" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{sentence}</p>}
                 {ask && (
                   <div data-testid="notice-answer" data-mode={ask.mode} style={{ justifySelf: "stretch", display: "grid", gap: T.space.xs }}>
-                    {ask.mode === "change" && <p style={{ ...T.role.label, color: T.content.primary, margin: 0 }}>Change it: tap another answer.</p>}
+                    {ask.mode === "change" && <p data-testid="notice-change-it" style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>Change it: tap another answer.</p>}
                     <AvailabilityBlock match={{ id: ask.matchId, date: null }} child={i.about} role={role}/>
                   </div>
                 )}

@@ -382,6 +382,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-report", "browser-awards", "browser-grounds",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
+  // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
+  // 390; "Change it" on the coach's answer at 1366 in dark; an answered reminder's address said in one sentence.
+  "browser-availability-remind",
   // RECOGNITION R6 (db/142): Player of the Match on the staff sheet — the
   // suggestions with their figures, none chosen; a guardian's own boy cannot
   // be chosen; the confirm sheet's words; the side told, nobody alone; a
