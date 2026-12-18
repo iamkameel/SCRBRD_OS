@@ -39,6 +39,7 @@ import { spawn } from "node:child_process";
 import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 
 const PORT = port(8829);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -196,7 +197,7 @@ try {
        [403, 404, 400].includes((await api("/api/export/competition_discipline", { token: hl })).status));
   } finally {
     await q(`delete from disciplinary_record where match_id = any($1::uuid[])`, [fixtures]);
-    await q(`delete from match where id = any($1::uuid[])`, [fixtures]);
+    for (const p of await retireMatches(q, fixtures)) { fail++; console.log("  ✗ teardown:", p); }
     await q(`delete from competition_entrant where competition_id = any($1::uuid[])`, [comps]);
     await q(`delete from competition where id = any($1::uuid[])`, [comps]);
     await clearAccessLog(pool, `where person_id = $1`, [U_HL]);

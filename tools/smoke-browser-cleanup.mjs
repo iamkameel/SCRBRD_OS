@@ -38,6 +38,7 @@ import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 
@@ -457,7 +458,8 @@ try {
   console.log("  ✗ the walk threw:", e);
 } finally {
   await q(`delete from match_availability where match_id in (select id from match where opponent = 'Cleanup Walk XI')`).catch(() => {});
-  await q(`delete from match where opponent = 'Cleanup Walk XI'`).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, (await q(`select id from match where opponent = 'Cleanup Walk XI'`)).map((r) => r.id))) { fail++; console.log("  ✗ teardown:", p); }
   if (!movedBack) await q(`update player set team_code = '1XI' where id = $1`, [PILLAY]).catch(() => {});
   for (const c of all) await c.ctx.close().catch(() => {});
   await browser.close();
