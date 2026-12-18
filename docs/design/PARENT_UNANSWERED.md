@@ -47,6 +47,8 @@
 
 **The other half.** When the boy or the coach answers, each guardian gets one notice: "The coach recorded Rohan as available for Saturday v Kearsney. Change it here."
 
+**Decided 18 Dec 2026 (Kameel):** when a boy's availability is answered, by a parent, the boy or a coach, every availability reminder still standing for that boy and fixture is taken back, rather than left to expire. This supersedes NOTIFICATIONS Q12's "expire" for these reminders; unanswered ones still expire at the fixture's start (D2). Built in #518 (db/201).
+
 **Risks.** Notice fatigue. Nothing here touches the lift.
 
 **POPIA and safeguarding.** No new data, no new reader; every notice is inside `availability.read`'s reach. No pupil receives one (SG-9).
