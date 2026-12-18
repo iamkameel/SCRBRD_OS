@@ -75,14 +75,14 @@ jobs:
     name: Unit suites
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager field names
       # the exact pnpm, and action-setup@v4 REFUSES to run when both are set —
       # "Multiple versions of pnpm specified". That refusal was every CI job
       # on main dying at step 3, in twenty seconds, since packageManager was
       # added. Green was a statement about nothing for six merges.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22          # package.json engines says >=22
           cache: pnpm
@@ -166,14 +166,14 @@ jobs:
           --health-interval 2s --health-timeout 3s --health-retries 30
           --shm-size 1g
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager field names
       # the exact pnpm, and action-setup@v4 REFUSES to run when both are set —
       # "Multiple versions of pnpm specified". That refusal was every CI job
       # on main dying at step 3, in twenty seconds, since packageManager was
       # added. Green was a statement about nothing for six merges.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -262,7 +262,7 @@ jobs:
       verifier: ${{ steps.decide.outputs.verifier }}
       code: ${{ steps.code.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Does this run need the RLS verifier?
@@ -340,11 +340,11 @@ jobs:
           --health-interval 2s --health-timeout 3s --health-retries 30
           --shm-size 1g
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager field names
       # the exact pnpm (see the unit job).
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -467,11 +467,11 @@ jobs:
           --health-cmd "pg_isready -U scrbrd -d scrbrd"
           --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager field names
       # the exact pnpm (see the walks job).
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -562,14 +562,14 @@ jobs:
           --health-cmd "pg_isready -U scrbrd -d scrbrd"
           --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager field names
       # the exact pnpm, and action-setup@v4 REFUSES to run when both are set —
       # "Multiple versions of pnpm specified". That refusal was every CI job
       # on main dying at step 3, in twenty seconds, since packageManager was
       # added. Green was a statement about nothing for six merges.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm

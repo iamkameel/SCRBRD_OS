@@ -39,14 +39,14 @@ jobs:
     env:
       FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SCRBRD_OS }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager field names
       # the exact pnpm, and action-setup@v4 REFUSES to run when both are set —
       # "Multiple versions of pnpm specified". That refusal was every CI job
       # on main dying at step 3, in twenty seconds, since packageManager was
       # added. Green was a statement about nothing for six merges.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -85,11 +85,11 @@ jobs:
     env:
       WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Authenticate to Google Cloud
         if: env.WIF_PROVIDER != ''
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
@@ -101,7 +101,7 @@ jobs:
       # deploy that forgot one would ship an API with no session secret.
       - name: Deploy
         if: env.WIF_PROVIDER != ''
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@v3
         with:
           service: scrbrd-api
           region: africa-south1
