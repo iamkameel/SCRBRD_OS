@@ -39,8 +39,9 @@
 --                   this boy (not `self`, not `enquiry`), its terms agreed
 --                   (consent_state = 'granted': not waiting, not withdrawn),
 --                   an active account, and not a pupil (person_is_pupil(),
---                   db/57) nor the boy's own account. Dates are Johannesburg's
---                   (sa_today(), or the run's own day for _at()).
+--                   db/57) nor the boy's own account. The link's dates and
+--                   expiry are asked as at the run's moment (now(), or p_at
+--                   for _at()), its dates on Johannesburg's day of it.
 --   * ONCE          availability_reminder's unique key (match, boy, guardian,
 --                   threshold, the start it was armed against): the row is
 --                   written first, ON CONFLICT DO NOTHING, and the notice only
@@ -67,6 +68,9 @@
 -- on match_availability, first retracts every reminder still standing for that
 -- boy and fixture (superseded, saying nothing), so a reminder written but not
 -- yet pushed is dropped by the push worker (D13 step 3) and leaves the list.
+-- An answer that commits while a sweep is between reading its roster and
+-- writing (so the sweep writes a reminder the trigger never saw) is caught by
+-- the next sweep: a reminder whose boy has an answer standing is taken back.
 --
 -- Q6, THE NOTICE WHEN SOMEONE ELSE ANSWERS. In the same trigger, when the
 -- answer is new or changed (status, who gave it, or the fixture it is about):
@@ -87,7 +91,7 @@
 --   + availability_reminder         the reminders written: one row per
 --                                   (match, boy, guardian, threshold, start)
 --   + availability_answer_told      the Q6 notices written
---   + availability_guardians(player, day, consent)   who a boy's guardians are
+--   + availability_guardians(player, at, consent)   who a boy's guardians are
 --                                   for this file: 'granted', 'counts' or 'any'
 --   + availability_reminders_at(timestamptz)   the sweep as at a moment (the
 --                                   owner's: db/99 §180 runs the clock through it)
@@ -194,21 +198,24 @@ REVOKE ALL ON availability_reminder, availability_answer_told FROM scrbrd_app;
 --  2 · A boy's guardians, for this file
 -- ══════════════════════════════════════════════════════════════════
 -- The people with a live guardian assignment and a live, verified link to
--- the boy on p_day (Johannesburg's), an active account, who are neither a
--- pupil nor the boy's own account. p_consent narrows the link:
+-- the boy at p_at (its dates on Johannesburg's day of p_at, its expiry at p_at
+-- itself, so a sweep run as at a moment asks the links as they stood then),
+-- an active account, who are neither a pupil nor the boy's own account.
+-- p_consent narrows the link:
 --   'granted'  her terms agreed (the reminder: Q4's "agreed terms")
 --   'counts'   not waiting for her agreement (db/175's test: who reads him)
 --   'any'      any consent state (is the answerer one of his guardians?)
-CREATE OR REPLACE FUNCTION availability_guardians(p_player uuid, p_day date, p_consent text)
+CREATE OR REPLACE FUNCTION availability_guardians(p_player uuid, p_at timestamptz, p_consent text)
 RETURNS SETOF uuid AS $$
   SELECT DISTINCT ra.person_id
-    FROM role_assignment ra
+    FROM (SELECT (p_at AT TIME ZONE 'Africa/Johannesburg')::date AS p_day) d
+   CROSS JOIN role_assignment ra
     JOIN assignment_subject s ON s.assignment_id = ra.id
     JOIN app_user u ON u.id = ra.person_id
    WHERE ra.role = 'guardian' AND ra.active
      AND (ra.valid_from  IS NULL OR ra.valid_from  <= p_day)
      AND (ra.valid_until IS NULL OR ra.valid_until >  p_day)
-     AND (ra.expires_at  IS NULL OR ra.expires_at  >  now())
+     AND (ra.expires_at  IS NULL OR ra.expires_at  >  p_at)
      AND s.player_id = p_player AND s.verification_state = 'verified'
      AND s.relationship NOT IN ('self', 'enquiry')
      AND s.valid_from <= p_day
@@ -230,7 +237,6 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- rule; the words are the in-app notice's (the push is D14's pointer).
 CREATE OR REPLACE FUNCTION availability_reminders_at(p_at timestamptz) RETURNS integer AS $$
 DECLARE
-  v_day    date := (p_at AT TIME ZONE 'Africa/Johannesburg')::date;
   n        integer := 0;
   r        record;
   rx       record;
@@ -242,8 +248,12 @@ DECLARE
   v_versus text;
 BEGIN
   -- Reminders that no longer stand as armed: the fixture postponed or
-  -- abandoned, or moved to another start. Taken back, saying nothing (the
-  -- fixture's own notices say what happened; a moved one re-arms below).
+  -- abandoned, or moved to another start, or the boy answered for since. Taken
+  -- back, saying nothing (the fixture's own notices say what happened; a moved
+  -- one re-arms below). The answer arm closes a race: an answer committed
+  -- after a sweep read its roster and before it wrote the reminder finds
+  -- nothing for its trigger to take back, so the next sweep does (an answer
+  -- takes reminders back, PARENT_UNANSWERED (b)).
   FOR r IN
     SELECT ar.notice_id
       FROM availability_reminder ar
@@ -251,7 +261,10 @@ BEGIN
       JOIN notification t ON t.id = ar.notice_id
      WHERE ar.fixture_starts_at > p_at - interval '1 day'
        AND t.retracted_at IS NULL
-       AND (m.status <> 'scheduled' OR m.starts_at IS DISTINCT FROM ar.fixture_starts_at)
+       AND (m.status <> 'scheduled' OR m.starts_at IS DISTINCT FROM ar.fixture_starts_at
+            OR EXISTS (SELECT 1 FROM match_availability a
+                        WHERE a.match_id = ar.match_id AND a.player_id = ar.player_id
+                          AND NOT availability_fixture_moved(a, m)))
   LOOP
     PERFORM notification_retract(r.notice_id, 'superseded', false);
   END LOOP;
@@ -291,7 +304,7 @@ BEGIN
     CONTINUE WHEN v_school IS NULL;
     v_versus := CASE WHEN v_school = r.school_id THEN r.opponent
                      ELSE coalesce(fixture_side_label(r.school_id, r.team_code), r.opponent) END;
-    FOR g IN SELECT x FROM availability_guardians(r.player_id, v_day, 'granted') x ORDER BY x LOOP
+    FOR g IN SELECT x FROM availability_guardians(r.player_id, p_at, 'granted') x ORDER BY x LOOP
       v_new := false;
       INSERT INTO availability_reminder (match_id, player_id, guardian_id, threshold_hours, fixture_starts_at, written_at)
       VALUES (r.id, r.player_id, g, r.hrs, r.starts_at, p_at)
@@ -371,7 +384,7 @@ BEGIN
   SELECT * INTO m FROM match WHERE id = NEW.match_id;
   IF NOT FOUND OR m.status <> 'scheduled' OR m.starts_at <= now() OR v_by IS NULL THEN RETURN NULL; END IF;
   -- One of his guardians answered (for herself, or for the other parent): no notice.
-  IF EXISTS (SELECT 1 FROM availability_guardians(NEW.player_id, sa_today(), 'any') x WHERE x = v_by) THEN RETURN NULL; END IF;
+  IF EXISTS (SELECT 1 FROM availability_guardians(NEW.player_id, now(), 'any') x WHERE x = v_by) THEN RETURN NULL; END IF;
 
   v_school := match_side_school(m.id, NEW.school_id);
   v_team   := match_side_team(m.id, NEW.school_id);
@@ -400,7 +413,7 @@ BEGIN
              || ', said ' || v_name || ' is ' || v_said;
   END IF;
 
-  FOR g IN SELECT x FROM availability_guardians(NEW.player_id, sa_today(), 'counts') x WHERE x <> v_by ORDER BY x LOOP
+  FOR g IN SELECT x FROM availability_guardians(NEW.player_id, now(), 'counts') x WHERE x <> v_by ORDER BY x LOOP
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id,
                               subject_person_id, recipient_id)
@@ -512,7 +525,7 @@ REVOKE ALL ON FUNCTION notification_retract(uuid, text, boolean) FROM PUBLIC;
 DO $grants$
 DECLARE f text; r text;
   app text[] := ARRAY['availability_reminders()'];
-  internal text[] := ARRAY['availability_guardians(uuid,date,text)', 'availability_reminders_at(timestamptz)',
+  internal text[] := ARRAY['availability_guardians(uuid,timestamptz,text)', 'availability_reminders_at(timestamptz)',
                            'availability_answer_told()', 'notification_retract(uuid,text,boolean)'];
 BEGIN
   FOREACH f IN ARRAY app || internal LOOP
@@ -541,7 +554,7 @@ END $grants$;
 DO $check$
 DECLARE f text; v text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['availability_guardians(uuid,date,text)', 'availability_reminders_at(timestamptz)',
+  FOREACH f IN ARRAY ARRAY['availability_guardians(uuid,timestamptz,text)', 'availability_reminders_at(timestamptz)',
                            'availability_reminders()', 'availability_answer_told()', 'notification_retract(uuid,text,boolean)'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND prosecdef
                       AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(proconfig, '{}'))) THEN

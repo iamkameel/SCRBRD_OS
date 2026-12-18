@@ -28140,6 +28140,25 @@ CREATE OR REPLACE FUNCTION _v201_status(p_match uuid, p_status text) RETURNS voi
   UPDATE match SET status = p_status WHERE id = p_match
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- What the sweep's race leaves (PARENT_UNANSWERED (b); the review of #518):
+-- an answer committed after a sweep read its roster and before it wrote, so
+-- the reminder is written after the answer and its trigger never saw it.
+-- Written here as the sweep writes it, for a boy who has answered. The owner's.
+CREATE OR REPLACE FUNCTION _v201_stale(p_match uuid, p_boy uuid, p_guardian uuid) RETURNS uuid AS $$
+DECLARE v_id uuid; m match%ROWTYPE;
+BEGIN
+  SELECT * INTO m FROM match WHERE id = p_match;
+  INSERT INTO availability_reminder (match_id, player_id, guardian_id, threshold_hours, fixture_starts_at)
+  VALUES (p_match, p_boy, p_guardian, 24, m.starts_at);
+  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public,
+                            subject_kind, subject_id, subject_person_id, recipient_id)
+  VALUES (m.school_id, m.team_code, 'team', 'availability', 'medium', 'Availability: please answer', 'Written in the race.',
+          'availability.read', false, 'match', p_match, p_boy, p_guardian)
+  RETURNING id INTO v_id;
+  UPDATE availability_reminder SET notice_id = v_id
+   WHERE match_id = p_match AND player_id = p_boy AND guardian_id = p_guardian AND threshold_hours = 24;
+  RETURN v_id;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- How many of this file's two notices about a fixture, past row security:
 -- p_title 'ask' (the reminder) or 'told' (answered for your child); for one
 -- recipient (or anybody, NULL), about one boy (or any of this section's own,
@@ -65628,6 +65647,9 @@ $m130$;
   --               superseded, and nobody is told of her own answer
   --   (24h)       23 hours before: H's mother alone gets the 24-hour reminder,
   --               which takes back her 72-hour one
+  --   (race)      a reminder written after A's answer (the sweep's race: the
+  --               answer committed between its read and its write, so the
+  --               trigger never saw it) is taken back by the next sweep
   --   (moved)     FX moves a day later: H's two reminders are taken back at
   --               the next sweep, and at 71 hours before the new start the
   --               reminders are due again, the answers given about the old
@@ -65651,6 +65673,8 @@ $m130$;
   --     reminder at 71 hours before the new start, not 5
   --   the unique key availability_reminder_once dropped and
   --     the sweep's ON CONFLICT removed                      → red at (once): 10
+  --   the cleanup's "an answer that stands" arm removed      → red at (race):
+  --     the reminder written after the answer still stands
   DECLARE
     z    jsonb := _v201_stage();
     FX   uuid := (z->>'fx')::uuid;
@@ -65768,6 +65792,13 @@ $m130$;
     PERFORM _assert(_v201_to((z->>'bmum')::uuid) = 0 AND _v201_to((z->>'cmum')::uuid) = 0 AND _v201_to((z->>'pupil')::uuid) = 0,
       '§180 (consent): the 24-hour sweep reached a mother not verified or not agreed, or the boy');
 
+    -- (race)
+    PERFORM _v201_stale(FX, A, (z->>'adad')::uuid);
+    PERFORM _assert(_v201_n(FX, 'ask', (z->>'adad')::uuid, A, 'live') = 1, '§180 (race): the race''s reminder was not written');
+    PERFORM _v201_remind(_v201_before(FX, 22));
+    PERFORM _assert(_v201_n(FX, 'ask', NULL, A, 'live') = 0 AND _v201_n(FX, 'ask', (z->>'adad')::uuid, A, 'superseded') = 2,
+      format('§180 (race): %s reminders about A stand after the next sweep, his mother having answered', _v201_n(FX, 'ask', NULL, A, 'live')));
+
     -- (moved)
     PERFORM _v201_move(FX, interval '1 day');
     PERFORM _v201_remind(_v201_before(FX, 80));
@@ -65818,7 +65849,7 @@ $m130$;
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     BEGIN
-      PERFORM availability_guardians(A, sa_today(), 'any');
+      PERFORM availability_guardians(A, now(), 'any');
       PERFORM _assert(false, '§180 (doors): the application listed a boy''s guardians');
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
