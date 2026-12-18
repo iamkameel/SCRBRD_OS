@@ -73,6 +73,7 @@
 4. **Reminders: when, and to whom?** *Recommend:* 72 and 24 hours before the start, to parents with a live, verified link and agreed terms. Never to the boy.
 5. **The one-tap answer: lock screen or app?** *Recommend:* the app. The push stays a pointer; the tap opens the notice with three answers.
 6. **Is the parent told when the boy or the coach answers for her child?** *Recommend:* **Yes.** One medium notice per guardian: who answered, what, and "Change it".
+   **Decided 18 Dec 2026 (Kameel):** the notice names the staff member who answered, for example "The coach, C Hendricks". "Yes parent should see the name. For accountability." In the app only; the push stays a pointer with no name. Built in #518 (db/201).
 7. **Does their answer still clear her to-do?** *Recommend:* **Yes**, as GA-I20 R1 decided, now that Q6 tells her.
 8. **"Call the parent": whose numbers?** *Recommend:* the boy's active emergency contacts, through `player.emergency.read`, which the coach and team manager already hold. Each opening logged. No new reader.
 9. **The bus: a passenger list, or a parent's yes per trip?** *Recommend:* **Not here.** The school runs the bus and the DSO clears it (K6); the school's own forms stand. Raise it if a school asks.
