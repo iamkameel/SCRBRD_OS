@@ -37,6 +37,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { inningsStart, batters, bowler, ball, BALL_TYPE } from "@scrbrd/scoring";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 
 const WEB_PORT = port(5331);
@@ -80,6 +81,18 @@ await new Promise((r) => web.listen(WEB_PORT, r));
 
 const pool = new pg.Pool({ connectionString: ownerUrl() });
 const dbq = async (text, params) => (await pool.query(text, params)).rows;
+/**
+ * The walk's own fixtures, put away: their pad credentials and sessions, then each match through retireMatches
+ * (db/200: a match whose pen was claimed keeps its scoring_audit, so it is called off, never left live or
+ * scheduled). Nothing is swallowed: whatever cannot be put away fails the walk.
+ */
+async function retireMade() {
+  for (const t of ["pad_resume_credential", "scoring_session"]) {
+    await dbq(`delete from ${t} where match_id = any($1::uuid[])`, [made]).catch((e) => { fail++; console.log(`  ✗ teardown: ${t}:`, e.message); });
+  }
+  for (const p of await retireMatches(dbq, made)) { fail++; console.log("  ✗ teardown:", p); }
+  made.length = 0;
+}
 const browser = await chromium.launch({ ...launchOptions() });
 const errors = [];
 const made = [];
@@ -296,17 +309,14 @@ try {
     ok(`${at}: 1. ...for that fixture`, /Today Walk Future XI/.test(await S.text()), (await S.text()).slice(0, 300));
     await S.ctx.close();
     // This width's fixtures go before the next width's are written (one ground, one time).
-    for (const t of ["pad_resume_credential", "scoring_session"]) await dbq(`delete from ${t} where match_id = any($1::uuid[])`, [made]).catch(() => {});
-    await dbq(`delete from match where id = any($1::uuid[])`, [made]);
-    made.length = 0;
+    await retireMade();
   }
   ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {
   fail++;
   console.log("  ✗ the walk threw:", e?.stack ?? e);
 } finally {
-  for (const t of ["pad_resume_credential", "scoring_session"]) await dbq(`delete from ${t} where match_id = any($1::uuid[])`, [made]).catch(() => {});
-  await dbq(`delete from match where id = any($1::uuid[])`, [made]).catch((e) => console.log("  (cleanup)", e.message));
+  await retireMade();
   await browser.close().catch(() => {});
   await pool.end().catch(() => {});
   api.kill();

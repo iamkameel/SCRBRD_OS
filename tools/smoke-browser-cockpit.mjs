@@ -71,6 +71,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { bowler as bowlerEvent, capWords } from "@scrbrd/scoring";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { ATTACK, PLAY, captainLogs, fixConditions } from "./fixture-captain.mjs";
 import { writeEvents } from "./fixture-matchcentre.mjs";
 import { entryTable, LOAD_SENTENCE } from "../apps/web/src/lib/cockpit.js";
@@ -857,7 +858,7 @@ try {
         if (SHOTS) { await tid(aw.page, "squad-load-sentence").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
         await aw.ctx.close();
       } finally {
-        await q(`delete from match where id = $1`, [AWAYDAY]);
+        for (const p of await retireMatches(q, [AWAYDAY])) { fail++; console.log("  ✗ teardown:", p); }
       }
     }
     for (const [who, email] of [["the team manager", "manager.cockpit@example.invalid"], ["a pupil", "pillay@example.invalid"], ["a parent", "parent@example.invalid"]]) {
@@ -992,7 +993,7 @@ try {
     ok("a second tap folds them again", (await ids()).length === 3 && await tog.getAttribute("aria-expanded") === "false");
     ok("no page errors on the Dashboard", f.errors.length === 0 && f.refusals.length === 0, [...f.errors, ...f.refusals].join(" | "));
     await f.ctx.close();
-    await q(`delete from match where id = any($1::uuid[])`, [X]);
+    for (const p of await retireMatches(q, X)) { fail++; console.log("  ✗ teardown:", p); }
   }
 
   // ══ 6c · To resolve (was Readiness): a row opens its fixture's duties ═══

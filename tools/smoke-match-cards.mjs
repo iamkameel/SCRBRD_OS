@@ -22,6 +22,7 @@ import { spawn } from "node:child_process";
 import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { cardInnings } from "../services/api/write/match-cards.mjs";
 
@@ -168,7 +169,8 @@ try {
   fail++;
   console.log("  ✗ the walk crashed —", /** @type {any} */ (e)?.stack ?? e);
 } finally {
-  await q(`delete from match where id = any($1)`, [made]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, made)) { fail++; console.log("  ✗ teardown:", p); }
   server.kill();
   await pool.end().catch(() => {});
   if (fail && serverErr.length) console.log("\nserver stderr:\n" + serverErr.join("").slice(-1500));
