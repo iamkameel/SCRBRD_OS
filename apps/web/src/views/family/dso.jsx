@@ -15,13 +15,12 @@
  * (SAFEGUARDING_DSO §2.6, SG-1 and SG-8), which is not built. The card says
  * whom to call instead, as Q7 allows ("or let the card say whom to call").
  *
- * "REPORT ANONYMOUSLY" IS ALWAYS ON THE CARD (SAFEGUARDING_DSO §2.5, §3.6;
- * Q7). Where the deployment has set The Guardian's link it is a link; where
- * it has not, the card still names the way and says the link is not set yet,
- * so a parent or a pupil learns an anonymous route exists and is not left to
- * think there is none. The remedy for the unset link is setting
- * GUARDIAN_APP_URL before the pilot (Q7), not hiding the route. The no-DSO
- * line names the app only where its link is set.
+ * WHILE THE GUARDIAN'S LINK IS NOT SET, IT IS NOT OFFERED (Kameel, 17 Dec
+ * 2026: "Report anonymously … Its link has not been set on this platform
+ * yet"). The card then says what a person can do: the DSO by name, "Raise a
+ * concern", and SAPS and Childline. Presentation only: who may raise a
+ * concern and where it goes are the Safeguarding screen's and the server's,
+ * unchanged (SAFEGUARDING_DSO.md §2.5, §3).
  *
  * The same words as the Safeguarding screen's own DSO card
  * (views/SafeguardingView.jsx), so a parent reads one thing in two places.
@@ -77,14 +76,13 @@ export function DsoCard({ onRaise = null, testid = "dso-card" }) {
       ))}
       <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
         {onRaise && <Action testid={`${testid}-raise`} onClick={onRaise}>Raise a concern</Action>}
-        {/* Always said (§2.5): a link where the deployment has set it, otherwise the way named and the link said to be unset. */}
+        {/* Offered only where the deployment has set its link: a way in that does not open is not offered. */}
         {c.guardianAppUrl
-          ? <a href={c.guardianAppUrl} target="_blank" rel="noopener noreferrer" data-testid={`${testid}-anonymous`} className="pressBtn os-state"
+          && <a href={c.guardianAppUrl} target="_blank" rel="noopener noreferrer" data-testid={`${testid}-anonymous`} className="pressBtn os-state"
               style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, display: "inline-flex", alignItems: "center",
                 gap: T.space.xs, border: `1px solid ${T.line.normal}`, color: T.content.primary, textDecoration: "none", ...T.role.control, fontSize: "15px" }}>
               Report anonymously <Icon name="arrow-up-right"/>
-            </a>
-          : <Line quiet testid={`${testid}-anonymous-unset`}>Report anonymously: The Guardian&apos;s app, Cricket South Africa&apos;s safeguarding partner. Its link has not been set on this platform yet.</Line>}
+            </a>}
       </div>
       <Line quiet testid={`${testid}-danger`}>If a child is in danger now, phone SAPS on 10111 or Childline on 116.</Line>
     </Card>
