@@ -31,7 +31,7 @@
  *      coach confirms the result"). The scorer's result screen says "Your part
  *      is done. All N balls are sent. The coach confirms the result." with
  *      Back to Today, and no Finish. Until the coach confirms, the score reads
- *      provisional on his Today (Now and This week), on Matches and on the
+ *      provisional on his Today (drawn once, under Now), on Matches and on the
  *      public page, and nothing offers the pad or a take-over. db/171: the
  *      end screen puts the pen down (the pad's own key, once everything is
  *      sent: "The coach can confirm the result now."), the server's session
@@ -417,18 +417,22 @@ try {
   const rowState = tid(P, `fixture-${MATCH}`);
   ok("he is back on Today", await until(P, () => !!document.querySelector('[data-testid="scorer-home"]'), 10000), (await text(P)).slice(0, 300));
   if (DEBUG) note(`Today: ${(await text(P)).slice(0, 1500)}`);
-  ok("This week: the fixture is provisional, his part done",
-     await until(P, (id) => document.querySelector(`[data-testid="fixture-${id}"]`)?.getAttribute("data-state") === "provisional", 12000, MATCH),
-     await rowState.first().getAttribute("data-state").catch(() => "?"));
-  const weekLine = await inner(P, `fixture-${MATCH}-state`);
-  ok(`...in words: "${weekLine}"`, weekLine === "Your part is done · the result is confirmed next", weekLine);
-  ok(`...its sentence says provisional ("${await inner(P, `fixture-${MATCH}-sentence`)}")`, /· provisional$/.test(await inner(P, `fixture-${MATCH}-sentence`)));
-  ok("...and offers neither the pad nor a take-over", !(await has(P, `fixture-${MATCH}-open`)) && !/no device is scoring|takes the scoring/i.test(await text(P)));
+  // Today draws the match once (17 Dec 2026, #508 item 8): Now holds his side's live fixture, so This week does not
+  // list it again. Whichever card holds it says provisional, in words and in its sentence.
   const nowCard = tid(P, `now-live-${MATCH}`);
-  if (await nowCard.count()) {
-    ok("Now: the same match card, provisional, with no pad", (await nowCard.first().getAttribute("data-state")) === "provisional"
-       && !(await has(P, `now-live-${MATCH}-open`)) && /^Provisional/i.test((await nowCard.first().innerText()).trim()), (await nowCard.first().innerText()).slice(0, 200));
-  } else note("Now does not hold it: the phone's log is cleared and the fixture is listed in This week");
+  await until(P, (id) => !!document.querySelector(`[data-testid="now-live-${id}"], [data-testid="fixture-${id}"]`), 12000, MATCH);
+  const at = (await nowCard.count()) ? `now-live-${MATCH}` : `fixture-${MATCH}`;
+  ok(`Today: the fixture is provisional, his part done (${at.startsWith("now") ? "Now" : "This week"})`,
+     await until(P, (id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute("data-state") === "provisional", 12000, at),
+     await tid(P, at).first().getAttribute("data-state").catch(() => "?"));
+  ok("...drawn once: not under both Now and This week", (await tid(P, `now-live-${MATCH}`).count()) + (await tid(P, `fixture-${MATCH}`).count()) === 1);
+  const weekLine = await inner(P, `${at}-state`);
+  ok(`...in words: "${weekLine}"`, weekLine.startsWith("Your part is done · the result is confirmed next"), weekLine);
+  const todaySentence = await inner(P, `${at}-sentence`);
+  ok(`...its sentence says provisional ("${todaySentence}")`, /· provisional$/.test(todaySentence), todaySentence);
+  ok("...and offers neither the pad nor a take-over", !(await has(P, `fixture-${MATCH}-open`)) && !(await has(P, `now-live-${MATCH}-open`))
+     && !/no device is scoring|takes the scoring/i.test(await text(P)));
+  if (at.startsWith("now")) ok("Now: the match card, provisional, with no pad", /^Provisional/i.test((await nowCard.first().innerText()).trim()), (await nowCard.first().innerText()).slice(0, 200));
   await shot(P, "today-provisional");
 
   // Matches, on the same phone: the row is provisional, and its one action opens the match.

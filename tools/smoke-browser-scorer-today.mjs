@@ -13,8 +13,9 @@
  *      come says "Not started" once; one "Open the pad"; sentence case; the
  *      start words say what happens plainly; matches saved on an earlier day
  *      are under Unfinished on this phone, a practice match's Discard asks on
- *      the page (no window.confirm) and removes it; the DSO card offers no
- *      link that is not set, and says Raise a concern, SAPS and Childline.
+ *      the page (no window.confirm) and removes it; the DSO card keeps
+ *      "Report anonymously" (no dead link: unset, it says so), and says Raise
+ *      a concern, SAPS and Childline.
  *   C. Signed in as a scorer, Matches: a fixture whose day has passed is under
  *      Needs an outcome, with what is needed and whose it is, never under
  *      Coming up; a match over with no result reads "To confirm", not
@@ -219,7 +220,10 @@ try {
     ok(`${at}: 11. what happens, plainly, not a fault`, /A practice match stays on this phone and isn't sent or counted\./.test(note) && !/could not be asked|not switched on/.test(note), note);
     // 12
     const dso = await inner("dso-card");
-    ok(`${at}: 12. the DSO card offers no link that is not set`, (await tid("dso-card-anonymous-unset").count()) === 0 && !/has not been set/.test(dso) && !/Guardian/.test(dso), dso);
+    // Report anonymously stays on the card (SAFEGUARDING_DSO §2.5): a link where it is set, and never a link to nowhere.
+    ok(`${at}: 12. the DSO card keeps Report anonymously, and links it only where it is set`, /Report anonymously/.test(dso)
+       && ((await tid("dso-card-anonymous").count()) === 1 || (await tid("dso-card-anonymous-unset").count()) === 1)
+       && await page.locator('[data-testid="dso-card-anonymous"]').evaluateAll((els) => els.every((e) => /^https:\/\//.test(e.getAttribute("href") ?? ""))), dso);
     ok(`${at}: 12. ...and says Raise a concern, SAPS 10111 and Childline 116`, (await tid("dso-card-raise").count()) === 1 && /10111/.test(dso) && /116/.test(dso), dso);
     // 7, Discard asks first, on the page
     if (!wide) {
