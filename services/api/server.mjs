@@ -74,6 +74,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { join, extname, resolve, sep } from "node:path";
 import pg from "pg";
+import { setSecurityHeaders } from "./security-headers.mjs";
 import { askStatsMagic, describeDelivery, statsMagicContext, aiConfigured } from "./ai/ai-service.mjs";
 import { readerConfig } from "./ai/scorebook-reader.mjs";
 import { sessionProfile, runAsPrincipal, issueLoginCode, redeemMagicLink, mintToken, afterCommit } from "./auth/auth-db.mjs";
@@ -1849,6 +1850,9 @@ for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...
 }
 
 const server = createServer(async (req, res) => {
+  // The browser protections, on every answer, before anything writes one
+  // (security-headers.mjs). A route's own value for one of them wins.
+  setSecurityHeaders(res);
   if (req.method === "OPTIONS") return json(res, 204, {});
 
   // The signed-out pages, before anything reads a credential: they run as
