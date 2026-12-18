@@ -77,6 +77,8 @@ group("Two never overlap");
 group("Who sweeps");
 ok("production (no dev login) sweeps", remindersOn({ NODE_ENV: "production" }) === true);
 ok("a dev-login server does not, unless asked", remindersOn({ ALLOW_DEV_LOGIN: "1" }) === false);
+ok("production sweeps even with ALLOW_DEV_LOGIN=1, which it never honours",
+   remindersOn({ NODE_ENV: "production", ALLOW_DEV_LOGIN: "1" }) === true);
 ok("...and does when asked", remindersOn({ ALLOW_DEV_LOGIN: "1", AVAILABILITY_REMINDERS: "on" }) === true);
 ok("off stops it anywhere", remindersOn({ AVAILABILITY_REMINDERS: "off" }) === false && remindersOn({ AVAILABILITY_REMINDERS: " OFF " }) === false);
 

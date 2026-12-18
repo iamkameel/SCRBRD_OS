@@ -26,6 +26,8 @@
  * server, and it holds no connection between runs.
  */
 
+import { devLoginAsked } from "../dev-login-guard.mjs";
+
 /** Every fifteen minutes. */
 export const SWEEP_EVERY_MS = 15 * 60 * 1000;
 
@@ -38,7 +40,9 @@ export function remindersOn(env) {
   const asked = String(env.AVAILABILITY_REMINDERS ?? "").trim().toLowerCase();
   if (asked === "off") return false;
   if (asked === "on") return true;
-  return env.ALLOW_DEV_LOGIN !== "1";
+  // Dev login as the server itself reads it: NODE_ENV=production keeps it off,
+  // so a production server sweeps even with a stray ALLOW_DEV_LOGIN=1.
+  return !devLoginAsked(env);
 }
 
 /**
