@@ -474,6 +474,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // holds, a match resumed after a reload with its unsent events counted,
   // the empty state, and a coach kept on the day sheet.
   "browser-scorer-home",
+  // Kameel's Today and Matches of 17 Dec: Start scoring opens the fixture, Needs an outcome, To confirm, one of
+  // each on Today, Unfinished on this phone with a Discard that asks, the DSO card's links; demo and signed in.
+  "browser-scorer-today",
   // SCRBRD-094 item 1: the pad's penalty runs sheet — five to either side,
   // a short run, a credit the next innings opens on, a target raised
   // mid-chase, a refusal said in place — held to the API's live score.

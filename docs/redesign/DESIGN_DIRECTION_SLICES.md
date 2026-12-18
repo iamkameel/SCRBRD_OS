@@ -345,8 +345,8 @@ shown as a line to read, not asked.
   last match on this phone. Never the toss, never the openers (question 4 covers names).
 - **Back** names the step it returns to; a draft survives a reload and reopens on its step.
 - **One primary per step,** named for what it does next ("Next: the sides", "Start the match").
-  The words the walks assert stay: "Start Pilot Match", "Start Practice Match", "stays on this
-  phone", "Resume scoring".
+  The words the walks assert stay: "Start pilot match", "Start practice match" (sentence case
+  since 17 Dec 2026, on Kameel's word), "stays on this phone", "Resume scoring".
 - **Another phone holds the match:** slice 13's screen comes first, never this flow. Unchanged.
 
 **States.** Offline: a Practice Match always starts. A fixture starts if this phone read the

@@ -169,8 +169,8 @@ const PIN = new Map([
   ["Summary", { in: ["views/matchcentre/MatchView.jsx"] }],
   ["Commentary", { in: ["views/matchcentre/MatchView.jsx"] }],
   ["Practice match", { in: ["views/MatchCentreView.jsx"] }],     // the Matches header's way to the pad's own start screen
-  ["Start Practice Match", { in: ["scorer/setup.jsx"] }],
-  ["Practice Matches", { in: ["scorer/setup.jsx"] }],         // the start screen's link to the list
+  ["Start practice match", { in: ["scorer/setup.jsx"] }],
+  ["Practice matches", { in: ["scorer/setup.jsx"] }],         // the start screen's link to the list
   ["Delete all practice matches", { in: ["scorer/practice.jsx"] }],
   ["Use my location", { in: ["scorer/practice.jsx"] }],       // the practice setup's weather hint
   // The coach's Pick the side dialog (REHEARSAL.md looks at it, never saves).

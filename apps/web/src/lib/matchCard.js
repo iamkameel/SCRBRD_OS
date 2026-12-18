@@ -123,6 +123,18 @@ export function demoScore(line) {
 }
 
 /**
+ * A demonstration fixture's two scores, as the card takes them (`scores`), from its stored scorecard; null where it
+ * has none. One function for every screen that lists the demonstration's fixtures, so Today and Matches say the
+ * same score (Kameel, 17 Dec 2026: the live match read 142/3 on Matches and nothing on Today).
+ * @param {any} m
+ */
+export function demoScores(m) {
+  if (!m?.scorecard) return null;
+  return { home: demoScore(m.scorecard.home), away: demoScore(m.scorecard.away),
+           batting: m.status === "live" && m.scorecard.home ? "home" : null };
+}
+
+/**
  * The result read's words (GET /api/matches/:id/result), only where they say
  * what the data says. "No result" is a cricket outcome (play started and could
  * not finish): it is said only where something on record decided it, a decision
@@ -221,7 +233,11 @@ export function cardModel({ match, fold = null, innings = null, resultSaid = nul
   // One "Provisional" (slice 4): for a live match, exactly decidedOn()'s. A tie whose super over is still to be
   // played is in play, not a result waiting for the coach.
   const state = said.kind === "provisional" && match?.status === "live" && fold?.innings?.length && !decidedOn(match, fold)
-    ? { kind: /** @type {const} */ ("live"), words: "Live" } : said;
+    ? { kind: /** @type {const} */ ("live"), words: "Live" }
+    // A match over with no result on record is not labelled one: "To confirm", over "Result to confirm" (Kameel,
+    // 17 Dec 2026: rows said "RESULT" above "Result to confirm").
+    : said.kind === "result" && sentence.state === "complete" ? { kind: said.kind, words: "To confirm" }
+    : said;
   const raw = scores ?? scoresOf(match, fold?.innings?.length ? fold.innings : innings);
   // Both sides' scores or none (the lead, 19 Nov): a match not in play with one side's total alone is a log that does
   // not hold the match, and half a score reads as the whole of it. In play, the side yet to bat has none yet.

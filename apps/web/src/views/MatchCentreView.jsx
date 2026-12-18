@@ -10,12 +10,12 @@ import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from
 import { appointmentOf } from "../lib/scorerHome.js";
 import { Btn, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { MatchCard } from "../ui/matchCard.jsx";
-import { decidedOn, demoScore, resultSaidOf } from "../lib/matchCard.js";
+import { decidedOn, demoScores, resultSaidOf } from "../lib/matchCard.js";
 import { useLiveFolds } from "../lib/liveFolds.js";
 import { MatchView } from "./matchcentre/MatchView.jsx";
 import { Inspector } from "./matchcentre/inspector/Inspector.jsx";
 import { SideName } from "./matchcentre/bits.jsx";
-import { listSections, sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
+import { UNPLAYED_NOTE, listSections, sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
 import { saDate } from "../lib/saTime.js";
 import { PostMatchReport } from "./postmatch.jsx";
 import { OppositionDossier } from "./dossier.jsx";
@@ -404,13 +404,15 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             {sections.map((sec)=>(
               <div key={sec.key} data-testid={`mc-section-${sec.key}`} style={{display:"grid",gap:T.space.sm}}>
                 <h3 id={`mc-section-${sec.key}-h`} style={{...T.role.label,color:T.content.secondary,margin:0}}>{sec.label}</h3>
+                {/* A fixture whose day has gone by, still marked to be played: what is needed, and whose it is. */}
+                {sec.key==="unplayed"&&<p data-testid="mc-section-unplayed-note" style={{...T.role.body,color:T.content.secondary,margin:0}}>{UNPLAYED_NOTE}</p>}
                 <div role="list" aria-labelledby={`mc-section-${sec.key}-h`}
                   style={{background:T.surface.raised,border:`1px solid ${T.line.normal}`,borderRadius:T.radius.lg,overflow:"hidden"}}>
                   {sec.rows.map((m,n)=>{
                     const isLive = m.status==="live";
                     const sides = sidesOf(m);
                     const said = results[m.id] ?? null;
-                    const scores = !signedIn() && m.scorecard ? { home: demoScore(m.scorecard.home), away: demoScore(m.scorecard.away), batting: isLive && m.scorecard.home ? "home" : null } : null;
+                    const scores = !signedIn() ? demoScores(m) : null;
                     // A scheduled fixture is offered too, because that is when scoring actually begins — you open the pad
                     // at the toss. Whether this person MAY score it is decided by the database when the scorer claims it;
                     // scoresHere() only decides whether to offer the button (over this fixture, by the routes' own

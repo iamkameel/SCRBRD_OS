@@ -30,7 +30,7 @@ Tap **Matches**, then the fixture's card. A live match refreshes by itself. Read
 
 ## Practice match
 
-Tap **Matches**, then **Practice match**, then **Start Practice Match**. Type the sides and names, and score a few balls. A practice match is kept on this phone only. It is never sent anywhere or counted. The scorer's own sheet is `docs/pilot/SCORER_HELP.md`.
+Tap **Matches**, then **Practice match**, then **Start practice match**. Type the sides and names, and score a few balls. A practice match is kept on this phone only. It is never sent anywhere or counted. The scorer's own sheet is `docs/pilot/SCORER_HELP.md`.
 
 ## A boy's workload
 
