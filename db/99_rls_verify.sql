@@ -28142,10 +28142,13 @@ $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- How many of this file's two notices about a fixture, past row security:
 -- p_title 'ask' (the reminder) or 'told' (answered for your child); for one
--- recipient (or anybody, NULL), about one boy (or any, NULL); p_state 'live'
--- (not retracted), 'superseded', or 'any'. The owner's.
+-- recipient (or anybody, NULL), about one boy (or any of this section's own,
+-- NULL: earlier sections leave boys of their own on Hilton's U16 sides, and
+-- their families are reminded too); p_state 'live' (not retracted),
+-- 'superseded', or 'any'. The owner's.
 CREATE OR REPLACE FUNCTION _v201_n(p_match uuid, p_title text, p_recipient uuid, p_boy uuid, p_state text) RETURNS int AS $$
   SELECT count(*)::int FROM notification n
+    JOIN player pl ON pl.id = n.subject_person_id AND pl.full_name LIKE 'Verify TwoOhOne %'
    WHERE n.subject_kind = 'match' AND n.subject_id = p_match
      AND n.title = CASE p_title WHEN 'ask' THEN 'Availability: please answer' ELSE 'Availability: answered for your child' END
      AND (p_recipient IS NULL OR n.recipient_id = p_recipient)
@@ -28165,9 +28168,11 @@ CREATE OR REPLACE FUNCTION _v201_to(p_person uuid) RETURNS int AS $$
   SELECT count(*)::int FROM notification n
    WHERE n.recipient_id = p_person AND n.title IN ('Availability: please answer', 'Availability: answered for your child')
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
--- The reminder ledger's rows for a fixture, by threshold. The owner's.
+-- The reminder ledger's rows for a fixture, by threshold, about this
+-- section's own boys. The owner's.
 CREATE OR REPLACE FUNCTION _v201_ledger(p_match uuid, p_hours int) RETURNS int AS $$
-  SELECT count(*)::int FROM availability_reminder r WHERE r.match_id = p_match AND r.threshold_hours = p_hours
+  SELECT count(*)::int FROM availability_reminder r JOIN player pl ON pl.id = r.player_id AND pl.full_name LIKE 'Verify TwoOhOne %'
+   WHERE r.match_id = p_match AND r.threshold_hours = p_hours
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A second ledger row on an existing one's key, written by hand: 'refused'
 -- on the unique key, or 'written'. The owner's, and the key is the guard.
