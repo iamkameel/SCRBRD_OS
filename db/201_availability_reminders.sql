@@ -130,8 +130,11 @@ SET lock_timeout = '10s';
 DO $guard$
 DECLARE
   h text;
-  -- notification_retract(): db/89's body, and this file's own.
-  want CONSTANT text[] := ARRAY['f8414fed72b3826efc60485206b81263', '3c4adb93de3a998499588029c17b0001'];
+  -- notification_retract(): db/89's body, and this file's own, each as written
+  -- and as pasted with its comment lines taken out (the live databases hold
+  -- db/89's body that way).
+  want CONSTANT text[] := ARRAY['f8414fed72b3826efc60485206b81263', '9c3ca4640bb017f1c24074a3e7bd7c41',
+                                '3c4adb93de3a998499588029c17b0001', 'f0cad2decbdab71840c928eec726f4cd'];
 BEGIN
   IF to_regclass('match_availability') IS NULL OR to_regclass('match_squad') IS NULL OR to_regclass('notification') IS NULL
      OR to_regprocedure('notification_retract(uuid,text,boolean)') IS NULL

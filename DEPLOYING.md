@@ -4601,7 +4601,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 201.
 
-Not pasted yet. Hash: `sha256 9fd7c0ec…`.
+Not pasted yet. Hash: `sha256 f61a6b9a…`. Its guard accepts `notification_retract()` as db/89 wrote it or as pasted with its comment lines taken out, which is how the demo and production hold it.
 <!-- ── end db/201 ── -->
 
 ### 5 · Cloud Run, the first time
