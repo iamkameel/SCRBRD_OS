@@ -1,0 +1,23 @@
+# Monthly dependency updates, all of one kind grouped into a single PR, so a
+# month costs at most two full CI runs rather than one per package: Actions
+# minutes are paid since the repository went private (17 Dec 2026). Security
+# advisories are not on this schedule: pnpm audit runs in security-scan.yml.
+# Nothing merges without review and a green CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"          # the pnpm workspace root
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]

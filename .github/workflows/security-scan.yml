@@ -1,0 +1,42 @@
+# Security scan: secrets in the commits, and known-vulnerable production
+# dependencies. Free tooling only. Kept in its own file so a scan failure says
+# "security", not "CI".
+name: Security scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  scan:
+    name: Security scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # gitleaks reads the commits in the push or PR
+
+      # Pinned to a commit SHA (v2.3.9). Reads .gitleaks.toml at the root.
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # High or critical advisories in production dependencies fail the job.
+      # Dev-only dependencies are not in scope.
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=high
