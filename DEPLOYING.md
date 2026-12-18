@@ -4547,6 +4547,63 @@ To paste:
 Pasted on the demo and production, 18 Dec 2026, from 51ad7e53, once CI was green, no match live. Hash-checked: `sha256 8fb0b269…`. Merged in #509 (e4ea5e10). Checked after the paste on both: an UPDATE of access_log is refused, and a DELETE under `session_replication_role = replica` is refused; all nine guards read `tgenabled = 'A'`.
 <!-- ── end db/200 ── -->
 
+<!-- ── db/201: availability reminders, and the answered-for-you notice ── -->
+#### A parent who hasn't answered: reminders, and the notice when someone else answers (db/201)
+
+`db/201_availability_reminders.sql` (branch claude/wip-parent-remind-1218).
+docs/design/PARENT_UNANSWERED.md build step 2, on Kameel's decisions of 16 Dec
+2026 (Q4 to Q7, all as recommended).
+
+- **The reminders.** `availability_reminders()` writes one notice to each
+  guardian of a boy nobody has answered for, 72 hours before a scheduled
+  fixture's start and again 24 hours before (the 24-hour one takes the
+  72-hour one back). The boys are those the availability read lists for the
+  fixture, and anybody named on its team sheet. The guardian has a live,
+  verified link with her terms agreed (`consent_state = 'granted'`), an
+  active account, and is not a pupil nor the boy's own account: never the
+  boy. Kind `availability`, `medium`, `availability.read`, at the boy's side,
+  about the fixture and the boy, to her; the push is D14's pointer.
+- **Once.** `availability_reminder`'s unique key (fixture, boy, guardian,
+  threshold, the start it was armed against) is written first, `ON CONFLICT
+  DO NOTHING`, and the notice only when the row was new: two API instances
+  sweeping at once write it once. A moved fixture has a new start, so its
+  reminders are due again; those about the old start, about a fixture since
+  postponed or abandoned, or about a boy answered for since (an answer that
+  committed while the sweep ran), are taken back at the next sweep. Postponed,
+  abandoned, live and finished fixtures send nothing.
+- **Any answer takes it back.** A trigger on `match_availability`
+  (`availability_answer_told`) retracts the boy's standing reminders
+  (`superseded`, saying nothing), so one written and not yet pushed is not.
+- **Q6.** When the boy, a coach, a team manager or any other non-guardian
+  answers (or changes the answer), each guardian whose link counts gets one
+  medium notice: who said what ("The coach, C Hendricks, said R Pillay is
+  doubtful for the fixture v …"), and "If that is not right, change it here."
+  A later answer takes it back; a guardian's own answer tells nobody.
+- **`notification_retract()`** (db/89's, md5-guarded) also supersedes an
+  `availability` notice; every other line is unchanged.
+- **The clock** is the API's: `services/api/notify/availability-sweep.mjs`
+  asks at boot and every fifteen minutes, as the lapse and result sweeps do.
+  A server with `ALLOW_DEV_LOGIN=1` (walks, a laptop, the demonstration) does
+  not sweep unless `AVAILABILITY_REMINDERS=on`; `AVAILABILITY_REMINDERS=off`
+  stops it anywhere. Production needs no setting.
+
+The two ledgers are the owner's (RLS on, no policy, no privilege); the
+application may call `availability_reminders()` and nothing else of this
+file's. No capability, role or policy changes. Its proof is db/99 §180, the
+walks `availability-remind` and `browser-availability-remind`.
+
+To paste:
+
+- **After db/200** (the guard asks for db/57, db/65, db/89, db/175 and db/191).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 201.
+
+Not pasted yet. Hash: `sha256 9fd7c0ec…`.
+<!-- ── end db/201 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

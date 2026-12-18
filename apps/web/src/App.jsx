@@ -687,6 +687,14 @@ export default function SCRBRD_OS() {
     setThing({ kind, id });
   };
 
+  // D16: a pushed notice opens /app?notice=<id> (firebase-messaging-sw.js). For a parent, whose menu has Notices,
+  // arriving on it opens Notices, which opens that notice and then drops the id from the address (FamilyNotices).
+  useEffect(() => {
+    if (appState !== "app" || !reach.includes("notices")) return;
+    try { if (new URLSearchParams(window.location.search).get("notice")) replacePage("notices"); } catch { /* stays where it is */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appState, role, reachKey]);
+
   // PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as the Match Centre does at /app/matches.
   // Arriving on it opens the home for a reader whose menu reaches it; anyone else is left at /app. While the home
   // is open the address says so (written in place, never over another page's own address), and leaving it leaves

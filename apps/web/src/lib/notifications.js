@@ -53,6 +53,49 @@ export const confirmsResult = (n) =>
   n?.type === "fixture" && n?.subjectKind === "match" && !!n?.subjectId && typeof n?.title === "string" && n.title.endsWith(DECIDED_TITLE_END);
 
 /**
+ * The two availability notices of db/201 (PARENT_UNANSWERED decisions 4 to 6),
+ * by their titles, which the database writes word for word: the reminder, 72
+ * and 24 hours before a fixture nobody has answered for, and the notice that
+ * the boy or the staff answered for her child. Both name the fixture as their
+ * subject and the boy as their person.
+ */
+export const AVAILABILITY_ASK_TITLE = "Availability: please answer";
+export const AVAILABILITY_TOLD_TITLE = "Availability: answered for your child";
+
+/**
+ * Does this notice open the one-tap answer (Q5: in the app, never on the lock
+ * screen)? `ask` for the reminder, `change` for "answered for your child"
+ * ("Change it"); null for any other notice. The answer itself is the ordinary
+ * POST /api/matches/:id/availability, as the parent: the server's policy
+ * decides, as everywhere else.
+ * @param {{ type?: string, title?: string, subjectKind?: string | null, subjectId?: string | null, subjectPerson?: string | null, retracts?: string | null } | null | undefined} n
+ * @returns {{ matchId: string, playerId: string, mode: "ask" | "change" } | null}
+ */
+export function answersAvailability(n) {
+  if (!n || n.type !== "availability" || n.subjectKind !== "match" || !n.subjectId || !n.subjectPerson || n.retracts) return null;
+  const mode = n.title === AVAILABILITY_ASK_TITLE ? "ask" : n.title === AVAILABILITY_TOLD_TITLE ? "change" : null;
+  return mode ? { matchId: n.subjectId, playerId: n.subjectPerson, mode } : null;
+}
+
+/**
+ * The notice a push opened the app on (D16: /app?notice=<id>), or null.
+ * @returns {string | null}
+ */
+export function noticeInAddress() {
+  try { return new URLSearchParams(window.location.search).get("notice") || null; } catch { return null; }
+}
+
+/** The pushed notice's id leaves the address once it is open, so a reload does not open it again. */
+export function dropNoticeFromAddress() {
+  try {
+    const u = new URL(window.location.href);
+    if (!u.searchParams.has("notice")) return;
+    u.searchParams.delete("notice");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  } catch { /* the address stays as it was */ }
+}
+
+/**
  * A notification row from GET /api/read/notifications or from opening one,
  * in the shape the screens draw.
  * @param {any} r

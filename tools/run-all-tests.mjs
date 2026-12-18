@@ -567,6 +567,7 @@ const SUITES = [
   // db/178 (PLATFORM_CONTROLS slice 1): the lapse notices' hourly sweep.
   ["lapse-sweep", "services/api/notify/lapse-sweep.test.mjs"],
   ["result-ack-sweep", "services/api/notify/result-ack-sweep.test.mjs"],
+  ["availability-sweep", "services/api/notify/availability-sweep.test.mjs"],
   // Notifications S2 (D9, D11): a post's urgency is never high; withdrawing
   // one asks news_post_withdraw() (db/91).
   ["news-api", "services/api/write/news-api.test.mjs"],
