@@ -52,6 +52,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 
@@ -554,7 +555,8 @@ try {
   await q(`delete from assignment_subject where assignment_id = any($1) or player_id = any($2)`, [made.assignments, p]).catch(() => {});
   await q(`delete from role_assignment where id = any($1) or person_id = any($2)`, [made.assignments, u]).catch(() => {});
   await clearAccessLog(pool, `where person_id = any($1)`, [u]).catch(() => {});
-  await q(`delete from match where id = any($1)`, [m]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, m)) { fail++; console.log("  ✗ teardown:", p); }
   await q(`delete from app_user where id = any($1)`, [u]).catch(() => {});
   await q(`delete from player where id = any($1)`, [p]).catch(() => {});
   await browser.close();

@@ -64,6 +64,7 @@ import { join } from "node:path";
 import { generateKeyPairSync, createSign } from "node:crypto";
 import pg from "pg";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { writeEvents } from "./fixture-matchcentre.mjs";
 import { ball, inningsStart, BALL_TYPE } from "@scrbrd/scoring";
@@ -700,7 +701,8 @@ try {
   }
   const stillLive = made.matches.length ? await q(`select id from match where id = any($1::uuid[]) and status = 'live'`, [made.matches]).catch((e) => [{ id: `(unread: ${e.message})` }]) : [];
   if (stillLive.length) { fail++; console.log(`  ✗ cleanup: live fixtures left behind: ${stillLive.map((r) => r.id).join(", ")}`); }
-  for (const m of made.matches) await q(`delete from match where id = $1`, [m]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   for (const g of made.grounds) await q(`delete from ground where id = $1`, [g]).catch(() => {});
   await q(`delete from school_add_request where person_id in (select id from app_user where email like 'walk.firstrun.ask.%')`).catch(() => {});
   await browser.close();

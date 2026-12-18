@@ -25,20 +25,27 @@
 # nothing. Both "API walks" and "Browser walks" wait for it and fail when it
 # fails, as they did when each walk job ran the verifier itself. On a pull
 # request it runs only when the PR touches what it proves ("What changed",
-# below); on main it always runs.
+# below); on the nightly run of main it always runs.
 #
 # They run in parallel; none gates another. A broken browser install must not
 # hide a failing authorisation test.
 name: CI
 
 on:
-  # Pushes run CI on main only (Kameel, 30 Oct). A PR's own pull_request run
-  # checks every commit pushed to its branch, so a second run for the same
-  # commit only queued behind the first. Branches with no PR are proved
-  # locally by their builders and by CI once their PR opens.
-  push:
-    branches: [main]
+  # A PR's own pull_request run checks every commit pushed to its branch.
+  # Branches with no PR are proved locally by their builders and by CI once
+  # their PR opens.
+  #
+  # Main is no longer run on every merge (Kameel, 17 Dec 2026): the repository
+  # went private, so Actions minutes are paid, and a full run is about 550
+  # runner-minutes. Every PR already passed the same suite before it merged.
+  # Main runs in full once a night instead, verifier included, which catches
+  # two PRs that pass alone and fail together. Run it by hand from the Actions
+  # tab (workflow_dispatch) after a risky merge.
   pull_request:
+  schedule:
+    - cron: '17 22 * * *'   # 00:17 SAST
+  workflow_dispatch:
 
 # A second push supersedes the first. The old run is telling you about a commit
 # nobody is looking at any more.
@@ -134,6 +141,8 @@ jobs:
   # fail-fast is off on purpose: one red shard must not cancel the other three.
   api-shard:
     name: API walks (${{ matrix.shard }}/4)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -238,8 +247,8 @@ jobs:
   # Nothing else reaches the database the verifier builds or the SQL it runs,
   # so a PR touching only the client, the docs or a walk cannot change what it
   # proves, and making it wait hours for a verdict on code it did not change
-  # held up every merge. On a push to main it always runs in full, so every
-  # merged commit is still verified. Anything this job cannot decide (no merge
+  # held up every merge. The nightly run of main always runs it in full, so
+  # every merged commit is still verified within a day. Anything this job cannot decide (no merge
   # commit, a failed diff) runs it.
   #
   # The diff: a pull_request run checks out the PR merged into its base, so
@@ -251,6 +260,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       verifier: ${{ steps.decide.outputs.verifier }}
+      code: ${{ steps.code.outputs.code }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -268,14 +278,35 @@ jobs:
           echo "$(printf '%s\n' "$files" | grep -c .) files changed against the base."
           while IFS= read -r f; do
             case "$f" in
-              db/*|packages/policy/*|services/api/*|.github/workflows/*|\
-              tools/migrate.mjs|tools/db-url.mjs|tools/reset-objects.mjs|\
-              package.json|pnpm-lock.yaml|pnpm-workspace.yaml)
+              db/*|packages/policy/*|services/api/rls/*|.github/workflows/ci.yml|\
+              tools/migrate.mjs|tools/db-url.mjs|tools/reset-objects.mjs)
                 need "the PR changes $f" ;;
             esac
           done <<< "$files"
           echo "verifier=false" >> "$GITHUB_OUTPUT"
           echo "RLS verifier skipped: the PR changes nothing it proves."
+      # A PR that changes only documents and records (docs/, audit/, any .md)
+      # cannot change what the walks prove, so their shards are skipped and
+      # "API walks" and "Browser walks" pass on that skip. Anything this step
+      # cannot decide runs them.
+      - name: Does this run need the walks?
+        id: code
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          need() { echo "code=true" >> "$GITHUB_OUTPUT"; echo "Walks run: $1"; exit 0; }
+          [ "$EVENT" = "pull_request" ] || need "a $EVENT run always runs them"
+          git rev-parse -q --verify HEAD^2 >/dev/null || need "HEAD is not a merge commit, so the PR's diff is unknown"
+          files=$(git diff --no-renames --name-only HEAD^1 HEAD) || need "git diff failed"
+          [ -n "$files" ] || need "the diff is empty"
+          while IFS= read -r f; do
+            case "$f" in
+              docs/*|audit/*|*.md) ;;
+              *) need "the PR changes $f" ;;
+            esac
+          done <<< "$files"
+          echo "code=false" >> "$GITHUB_OUTPUT"
+          echo "Walks skipped: the PR changes only documents."
 
   # The live policy assertions, db/99, against a database built by the migrator
   # from nothing — the same file the Supabase verify bundle is cut from. Its own
@@ -284,8 +315,8 @@ jobs:
   #
   # It took two to three and a half hours a run by Nov 2026 and held up every
   # merge. So on a pull request it runs only when the PR can change what it
-  # proves (Kameel, 25 Nov 2026), which "What changed" below decides; on every
-  # push to main it runs in full, whatever changed. Skipped, it is reported
+  # proves (Kameel, 25 Nov 2026), which "What changed" below decides; the
+  # nightly run of main runs it in full, whatever changed. Skipped, it is reported
   # as skipped, and "API walks" and "Browser walks" read that skip as a pass
   # only when "What changed" succeeded and said the verifier was not needed.
   verifier:
@@ -393,7 +424,12 @@ jobs:
           VERIFIER: ${{ needs.verifier.result }}
           CHANGES: ${{ needs.changes.result }}
           WANTED: ${{ needs.changes.outputs.verifier }}
+          CODE: ${{ needs.changes.outputs.code }}
         run: |
+          if [ "$SHARDS" = "skipped" ] && [ "$CHANGES" = "success" ] && [ "$CODE" = "false" ] && [ "$VERIFIER" = "skipped" ]; then
+            echo "API walks skipped: this PR changes only documents."
+            exit 0
+          fi
           if [ "$SHARDS" != "success" ]; then
             echo "::error::API walks: the shards finished as '$SHARDS', not 'success'"
             exit 1
@@ -507,6 +543,8 @@ jobs:
   # or the first run tells you about one failure and hides the rest.
   browser-shard:
     name: Browser walks (${{ matrix.shard }}/4)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -619,7 +657,12 @@ jobs:
           VERIFIER: ${{ needs.verifier.result }}
           CHANGES: ${{ needs.changes.result }}
           WANTED: ${{ needs.changes.outputs.verifier }}
+          CODE: ${{ needs.changes.outputs.code }}
         run: |
+          if [ "$SHARDS" = "skipped" ] && [ "$CHANGES" = "success" ] && [ "$CODE" = "false" ] && [ "$VERIFIER" = "skipped" ]; then
+            echo "Browser walks skipped: this PR changes only documents."
+            exit 0
+          fi
           if [ "$SHARDS" != "success" ]; then
             echo "::error::Browser walks: the shards finished as '$SHARDS', not 'success'"
             exit 1
