@@ -550,6 +550,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // name; the analytics switch starts nothing there; a listed fixture's card
   // with no ground, nofollow, landing on /live/:id.
   "browser-home",
+  // What analytics sends about the page (lib/analyticsScrub.js): said yes, a player's, a match's and a team's
+  // address and moves inside the app reach Google's hosts (caught and aborted) as /app/players/:id and the like,
+  // with no UUID, id or email in any URL or body, and a page_view for each; never said yes, no request at all.
+  "browser-analytics-scrub",
   // CRI-0.3: the seed's own fixture, scored live, reached signed out from the
   // home page; every response the browser receives (shells, bundles, every
   // /api/public/ body) scanned for a seeded pupil's name, date of birth,
