@@ -37,6 +37,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator, openSettingsPart } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
@@ -393,7 +394,7 @@ try {
 } finally {
   // Leave the seed as found: no listing row, no fixture, no extra grounds, no side publisher.
   try {
-    if (today) await q(`delete from match where id = $1`, [today]);
+    if (today) for (const p of await retireMatches(q, [today])) { fail++; console.log("  ✗ teardown:", p); }
     await q(`delete from public_listing where school_id = $1`, [HIL]);
     await q(`delete from ground where school_id = $1 and name in ($2, $3, $4)`, [HIL, FIELD, PITCH, STRIP]);
     await clearAccessLog(pool, `where person_id = $1`, [SIDEBOARD]);
