@@ -305,7 +305,7 @@ BEGIN
                 || availability_fixture_words(r.starts_at, r.ground_id, r.format, r.overs) || '? '
                 || CASE WHEN r.hrs = 24 THEN 'It starts within a day and nobody has answered yet. '
                         ELSE 'Nobody has answered yet. ' END
-                || 'Answer here: available, not available or not sure.',
+                || 'Answer here: available, doubtful or not available.',
               'availability.read', false, 'match', r.id, r.player_id, g)
       RETURNING id INTO v_id;
       UPDATE availability_reminder SET notice_id = v_id
