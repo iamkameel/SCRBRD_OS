@@ -13,6 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8802);
@@ -63,7 +64,7 @@ try {
   const watcher = await login("watcher@example.invalid");
   const head    = await login("sarah@example.invalid");   // directorofsport, holds audit.read
 
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
 
   group("A disclosure is logged");
   await read("injuries", medic);
@@ -80,7 +81,7 @@ try {
   // Masking is per row and per capability, so the same query returns different
   // columns to different people. Logging the query would record a disclosure
   // that never happened.
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await read("injuries", coach);
   const coachEntry = (await q(`select * from access_log where resource='injuries'`))[0];
   ok("the coach's read is logged too", !!coachEntry);
@@ -94,19 +95,19 @@ try {
   // A spectator receives no injury rows at all, so nothing was disclosed and
   // nothing should be written. A log that records attempts rather than
   // disclosures fills with noise and stops being read.
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await read("injuries", watcher);
   ok("a read that returned nothing writes no entry",
      (await q(`select count(*)::int n from access_log`))[0].n === 0);
 
   group("Opening a screen is not a disclosure");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await read("matches", coach);
   ok("a fixture list writes no entry",
      (await q(`select count(*)::int n from access_log`))[0].n === 0);
 
   group("The log cannot be forged, suppressed, or read by its subject");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await read("players", coach);
   const before = (await q(`select count(*)::int n from access_log`))[0].n;
   ok("a roster read carrying dates of birth is logged", before > 0);
@@ -144,6 +145,19 @@ try {
     ok(`the application role cannot ${what}`, refused);
   }
 
+  // db/200: nor the owner. The log is write-once for the role that owns it too;
+  // only the retention purge removes a row, and only one over five years old.
+  for (const [what, sql] of [
+    ["alter an entry", `update access_log set fields = '{}'`],
+    ["delete an entry", `delete from access_log`],
+    ["empty the log", `truncate access_log`],
+  ]) {
+    let msg = "";
+    try { await q(sql); } catch (e) { msg = /** @type {Error} */ (e).message; }
+    ok(`nor can the owner ${what} (${msg || "it went through"})`, /^access_log is write-once/.test(msg));
+  }
+  ok("...and the log is as it was", (await q(`select count(*)::int n from access_log`))[0].n === before);
+
   // A log the reader can read tells them exactly what to avoid next time.
   ok("the coach cannot read the log", (await read("access_log", coach)).length === 0);
   ok("nor a spectator", (await read("access_log", watcher)).length === 0);
@@ -165,7 +179,7 @@ try {
     // school it touched, so each school's auditor finds it in THEIR log.
     const HIL = "11111111-1111-1111-1111-111111111111";
     const owner = await login("owner@example.invalid");
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     const everyone = await read("players", owner);
     const schools = new Set(everyone.map((p) => p.school_id));
     ok("the owner reads more than one school's roster", schools.size > 1);
@@ -177,7 +191,7 @@ try {
 
     // An unrestricted read — a fixture list — is nobody's disclosure when a
     // coach reads their own, and the whole platform's when the owner does.
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     await read("matches", coach);
     ok("a coach's fixture list writes nothing, as before",
        (await q(`select count(*)::int n from access_log`))[0].n === 0);
@@ -187,14 +201,14 @@ try {
 
     // The flag is about the reader's reach, decided by the database at write
     // time — not about the resource, and not the caller's word.
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     await read("injuries", medic);
     ok("a school's own restricted read is not marked platform-wide",
        (await q(`select bool_or(platform_wide) w from access_log`))[0].w === false);
 
     // The school's auditor sees the owner's read of their children in their
     // own log, says it came from outside, and does not see the other school's.
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     await read("players", owner);
     const seen = await read("access_log", head);
     ok("the school's auditor sees the owner's read in their own log",
@@ -204,17 +218,17 @@ try {
     // Reading the log is itself on the record (Kameel, 2026-10-02:
     // "transparency and accountability"). The raw log and the support
     // sessions are no quieter a door than the audit log tab.
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     await read("players", owner);
     await read("access_log", head);
     ok("the auditor's read of the log is itself logged",
        (await q(`select count(*)::int n from access_log where resource = 'access_log' and school_id = $1`, [HIL]))[0].n === 1);
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     await read("players", owner);
     await api(`/api/read/access_log?playerId=${P_INJURED}`, { token: head });
     ok("...and a read about one child names him",
        (await q(`select count(*)::int n from access_log where resource = 'access_log' and record_ids @> array[$1::uuid]`, [P_INJURED]))[0].n === 1);
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     await read("access_log", coach);
     ok("a coach's empty read of the log writes nothing",
        (await q(`select count(*)::int n from access_log`))[0].n === 0);

@@ -23,6 +23,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { WEIGHT_KEYS, weightAt, weightsFor } from "../services/api/rewards/weights.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
@@ -298,7 +299,7 @@ try {
     ok("a spectator reads none", (await figures(await login("watcher@example.invalid"))).length === 0);
     ok("a parent reads none", (await figures(await login("parent@example.invalid"))).length === 0);
     // On the record, as the ratings are: one row per call, naming the boys.
-    await q(`delete from access_log where resource = 'rewards'`);
+    await clearAccessLog(pool, `where resource = 'rewards'`);
     await figures(coach);
     const logged = await q(`select record_ids, fields from access_log where resource = 'rewards'`);
     ok("a read of the figures is logged once, with the figure as its field",

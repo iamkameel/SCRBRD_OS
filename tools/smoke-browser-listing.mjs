@@ -35,6 +35,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator, openSettingsPart } from "./walk-nav.mjs";
@@ -395,7 +396,7 @@ try {
     if (today) await q(`delete from match where id = $1`, [today]);
     await q(`delete from public_listing where school_id = $1`, [HIL]);
     await q(`delete from ground where school_id = $1 and name in ($2, $3, $4)`, [HIL, FIELD, PITCH, STRIP]);
-    await q(`delete from access_log where person_id = $1`, [SIDEBOARD]);
+    await clearAccessLog(pool, `where person_id = $1`, [SIDEBOARD]);
     await q(`delete from role_assignment where person_id = $1`, [SIDEBOARD]);
     await q(`delete from app_user where id = $1`, [SIDEBOARD]);
   } catch (e) { console.log("  (cleanup:", e?.message, ")"); }

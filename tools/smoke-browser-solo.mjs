@@ -51,6 +51,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
@@ -656,7 +657,8 @@ try {
 } finally {
   const quiet = (p) => p.catch(() => {});
   await quiet(q(`delete from trip where match_id = any($1)`, [made.matches]));
-  await quiet(q(`delete from match where id = any($1)`, [made.matches]));
+  // A fixture whose pen was claimed cannot be deleted (db/200): it is called off, never left live.
+  for (const p of await retireMatches(q, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   await quiet(q(`delete from vehicle where registration like 'SOLO WALK%'`));
   await quiet(q(`delete from assignment_subject where assignment_id in (select id from role_assignment where person_id = any($1))`, [made.users]));
   await quiet(q(`delete from role_assignment where person_id = any($1)`, [made.users]));

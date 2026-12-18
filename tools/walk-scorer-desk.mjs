@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { narrowAudit } from "./a11y-narrow.mjs";
 import { afterReads } from "./walk-wait.mjs";
 import { openDetails } from "./walk-tabs.mjs";
+import { retireMatches } from "./retire-match.mjs";
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const SCORER = "88888888-0000-0000-0000-000000000006";
@@ -169,6 +170,7 @@ export async function scorerDeskWalk({ open, signIn, q, ok, group, tid, PHONE, D
       ok(`slice 27 screenshots saved to ${shots}`, true);
     }
   } finally {
-    await q(`delete from match where id = any($1::uuid[])`, [[LIVE, NEXT]]).catch(() => {});
+    // A fixture whose pen was claimed cannot be deleted (db/200): it is called off, never left live.
+    for (const p of await retireMatches(q, [LIVE, NEXT])) ok(`teardown: ${p}`, false);
   }
 }
