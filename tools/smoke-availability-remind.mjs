@@ -10,7 +10,8 @@
  *      before the start and again 24 hours before; the 24-hour one stands in
  *      place of the 72-hour one. Opened, it names the boy and the fixture.
  *   2. NOBODY ELSE. Not the boy, not a guardian whose link is not verified,
- *      not one whose terms are waiting.
+ *      not one whose terms are waiting or withdrawn, not one whose link was
+ *      revoked; and a parent about her own son, never another boy on his side.
  *   3. AN ANSWER STOPS IT. A boy answered for is not reminded about again.
  *   4. A MOVE RE-ARMS; A FIXTURE CALLED OFF SENDS NOTHING.
  *   5. Q6. The boy's answer, and the coach's, each tell his guardian once,
@@ -114,6 +115,13 @@ try {
   };
   const unverified = await family("Unverified", "pending", "granted");
   const waiting = await family("Waiting", "verified", "pending");
+  // Her terms agreed, then withdrawn (db/175 Q1: she still reads him; she is not reminded).
+  const withdrawn = await family("Withdrawn", "verified", "granted");
+  await q(`update assignment_subject set consent_state = 'withdrawn' where player_id = $1`, [withdrawn.boy]);
+  // A link the office ended yesterday, and her guardian role revoked with it.
+  const revoked = await family("Revoked", "verified", "granted");
+  await q(`update assignment_subject set valid_until = current_date - 1 where player_id = $1`, [revoked.boy]);
+  await q(`update role_assignment set active = false, revoked_at = now() where person_id = $1 and role = 'guardian'`, [revoked.mum]);
 
   const parent = await login("parent@example.invalid");          // D Pillay, R Pillay's parent
   const bekker = await login("parent.bekker@example.invalid");   // A Bekker, T Bekker's parent
@@ -147,6 +155,13 @@ try {
   ok("R Pillay, who has his own sign-in, has no reminder", (await listed(boy, FX, ASK)).length === 0 && (await everTo(boyUser.id)) === 0);
   ok("a mother whose link is not verified has none", (await listed(unvMum, FX, ASK)).length === 0 && (await everTo(unverified.mum)) === 0);
   ok("a mother whose terms are waiting has none", (await listed(waitMum, FX, ASK)).length === 0 && (await everTo(waiting.mum)) === 0);
+  ok("a mother who withdrew her agreement has none", (await everTo(withdrawn.mum)) === 0);
+  ok("a mother whose link was revoked has none", (await everTo(revoked.mum)) === 0);
+  const bekkerAll = ((await api("/api/read/notifications", { token: bekker })).body?.rows ?? []).filter((r) => r.title === ASK);
+  ok("A Bekker is reminded about her own son and nobody else on his side",
+     bekkerAll.length > 0 && bekkerAll.every((r) => r.subject_person_id === BEKKER)
+       && (await q(`select count(*)::int c from notification n join app_user u on u.id = n.recipient_id
+                     where u.email = 'parent.bekker@example.invalid' and n.subject_person_id = $1`, [PILLAY]))[0].c === 0, bekkerAll);
 
   group("An answer stops it");
   ok("A Bekker answers for T Bekker", (await declare(FX, bekker, { playerId: BEKKER, status: "available" })).status === 200);
