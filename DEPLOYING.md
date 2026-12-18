@@ -4600,7 +4600,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 201.
 
-Not pasted yet. Hash: `sha256 HASHPLACEHOLDER…`.
+Not pasted yet. Hash: `sha256 4c920dd5…`.
 <!-- ── end db/201 ── -->
 
 ### 5 · Cloud Run, the first time
