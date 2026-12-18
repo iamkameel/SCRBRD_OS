@@ -4567,8 +4567,9 @@ docs/design/PARENT_UNANSWERED.md build step 2, on Kameel's decisions of 16 Dec
   threshold, the start it was armed against) is written first, `ON CONFLICT
   DO NOTHING`, and the notice only when the row was new: two API instances
   sweeping at once write it once. A moved fixture has a new start, so its
-  reminders are due again; those about the old start, or about a fixture since
-  postponed or abandoned, are taken back at the next sweep. Postponed,
+  reminders are due again; those about the old start, about a fixture since
+  postponed or abandoned, or about a boy answered for since (an answer that
+  committed while the sweep ran), are taken back at the next sweep. Postponed,
   abandoned, live and finished fixtures send nothing.
 - **Any answer takes it back.** A trigger on `match_availability`
   (`availability_answer_told`) retracts the boy's standing reminders
@@ -4600,7 +4601,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 201.
 
-Not pasted yet. Hash: `sha256 4c920dd5…`.
+Not pasted yet. Hash: `sha256 9fd7c0ec…`.
 <!-- ── end db/201 ── -->
 
 ### 5 · Cloud Run, the first time
