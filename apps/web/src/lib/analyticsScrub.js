@@ -8,7 +8,9 @@
  *
  *   - the origin stays;
  *   - after a known prefix (/app/players, /app/teams, /app/grounds,
- *     /app/matches) everything becomes one placeholder, /app/players/:id;
+ *     /app/matches, and /j, a team's invite link) everything becomes one
+ *     placeholder, /app/players/:id, /j/:id; an invite token is base64url and
+ *     can be all letters, which the plain-word rule below would keep;
  *   - any other path keeps its first two segments, and a kept segment that is
  *     not a plain word (letters and hyphens, at most 32) becomes :id too;
  *   - the query and the hash are dropped whole.
@@ -40,6 +42,8 @@ export function scrubForAnalytics(url) {
   let path;
   if (segs[0] === "app" && KNOWN.includes(segs[1])) {
     path = `/app/${segs[1]}` + (segs.length > 2 ? "/:id" : "");
+  } else if (segs[0] === "j") {
+    path = "/j" + (segs.length > 1 ? "/:id" : "");
   } else {
     path = "/" + segs.slice(0, 2).map(plain).join("/");
   }

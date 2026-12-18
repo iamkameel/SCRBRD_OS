@@ -20,6 +20,11 @@ is(`${O}/app/teams/${SCHOOL}.U15A`, `${O}/app/teams/:id`);
 is(`${O}/app/teams/${encodeURIComponent(`${SCHOOL}.1XI`)}`, `${O}/app/teams/:id`);
 is(`${O}/app/grounds/${UUID}`, `${O}/app/grounds/:id`);
 is(`${O}/app/matches/${UUID}`, `${O}/app/matches/:id`);
+// A team's invite link (/j/<22 base64url>): the token is a secret, and can be all letters.
+is(`${O}/j/abcdefghijklmnopqrstuv`, `${O}/j/:id`);
+is(`${O}/j/Abc-defGhi_jkl0mnopqrs`, `${O}/j/:id`);
+is(`${O}/j/abcdefghijklmnopqrstuv/`, `${O}/j/:id`);
+is(`${O}/j`, `${O}/j`);
 // Deeper under a known prefix: one placeholder, nothing after it.
 is(`${O}/app/matches/${UUID}/scorecard`, `${O}/app/matches/:id`);
 is(`${O}/app/players/${UUID}/${SCHOOL}/x`, `${O}/app/players/:id`);
