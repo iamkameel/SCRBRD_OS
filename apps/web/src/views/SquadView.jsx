@@ -192,16 +192,17 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // move to another side, can never leave a boy of the old one on show.
   const selected = PLAYERS.find(p=>p.id===selectedId && p.team===team) ?? null;
   const setSelected = (p) => setSelectedId(p ? p.id : null);
-  const chooseTeam = (t) => { setChosenTeam(t); setSelectedId(null); setAct(null); setPickedFixture(""); setFollow(null); };
+  const chooseTeam = (t) => { setChosenTeam(t); setSelectedId(null); setAct(null); setPickedFixture(""); };
   // Squad at a desk (Stitch slice 28): from 1200 wide the chosen boy's page stands beside the list as its panel.
   const desk = useMedia("(min-width: 1200px)");
   // A boy the desk panel moved to another side: the list follows him there once the roster has read him again,
-  // as the row's own panel does (it is told the side; the page's panel is not).
-  const [follow, setFollow] = useState(/** @type {string | null} */ (null));
-  const followed = follow ? PLAYERS.find((p) => p.id === follow) : null;
+  // through chooseTeam, as the row's own panel's move does (it is told the side; the page's panel is not). A side
+  // chosen by hand drops it.
+  const [follow, setFollow] = useState(/** @type {{id: string, from: string} | null} */ (null));
+  const followed = follow ? PLAYERS.find((p) => p.id === follow.id) : null;
   useEffect(() => {
-    if (followed && followed.team !== team) { setChosenTeam(followed.team); setFollow(null); }
-  }, [followed, team]);
+    if (followed && followed.team !== follow.from) { setFollow(null); chooseTeam(followed.team); }
+  }, [followed, follow]);
   // The fixture the lead is about: the side's next, unless he picked another of its coming ones.
   const [pickedFixture, setPickedFixture] = useState("");
   // Which of the player panel's two actions is open: "edit" | "availability".
@@ -469,7 +470,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
           <PlayerPage key={selected.id} player={selected} role={role} form="panel"
             skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsAsHeld(role,"player.development.read")}
             seesFitness={false} figuresFailed={careerFailed} load={loadOn ? rowMark(selected) : null} teams={teams}
-            onChanged={()=>{ setFollow(selected.id); retryRoster(); }}
+            onChanged={()=>{ setFollow({ id: selected.id, from: selected.team }); retryRoster(); }}
             onLeft={()=>{ retryRoster(); setSelectedId(null); }}
             onOpenPage={onOpenPlayer ? ()=>onOpenPlayer(selected.id) : null}
             onClose={()=>setSelectedId(null)}/>
@@ -493,7 +494,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
           </button>
         )}/>
       <div style={{display:"grid",gap:T.space.lg}}>
-        <SideSwitch teams={teams} mine={mine} team={team} onChoose={chooseTeam}/>
+        <SideSwitch teams={teams} mine={mine} team={team} onChoose={(t)=>{ setFollow(null); chooseTeam(t); }}/>
         {/* Nothing is said about the squad until the roster read has answered,
             and a failure, a refusal or an empty answer each says what it is. A
             career read that failed beside a roster that arrived says so once

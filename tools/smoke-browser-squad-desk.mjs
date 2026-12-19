@@ -17,6 +17,8 @@
  *   4. "Left the school" is the office's alone, under the list at a desk and
  *      where it was on a phone; the coach sees none of it.
  *   5. A parent never reaches the Squad page, by the menu or by a side's address.
+ *   6. The office moves a boy from the panel's "Edit profile": the list follows
+ *      him to his new side, and back. (It writes: reseed before another walk.)
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-squad-desk.mjs
@@ -304,6 +306,33 @@ try {
       && await tid(a.page, "squad-desk-panel").count() === 0, `${pathOf(a.page)} ${await pageNow(a.page)}`);
     ok("...with no page errors", a.errors.length === 0, a.errors.slice(0, 3).join(" | "));
     await a.ctx.close();
+  }
+
+  group("6 · A move from the desk panel: the list follows him to his new side");
+  {
+    const o = await open({ width: 1366, height: 900 });
+    await signIn(o.page, "registrar@example.invalid");
+    await squad(o.page);
+    const [mover] = await q(`select id, full_name from player where school_id = $1 and team_code = '1XI' and id <> $2 order by full_name limit 1`, [HIL, chosen]);
+    const moveTo = async (team) => {
+      await openRow(o.page, mover.id);
+      await tid(o.page, "player-page-edit-profile").click({ timeout: 4000 });
+      await o.page.waitForTimeout(400);
+      await tid(o.page, "edit-side-select").selectOption(team);
+      await tid(o.page, "edit-side-save").click({ timeout: 4000 });
+      await afterReads(o.page, 2500);
+    };
+    await moveTo("U16B");
+    const [now] = await q(`select team_code from player where id = $1`, [mover.id]);
+    ok("the office moves a 1XI boy to the U16B from his panel", now?.team_code === "U16B", now);
+    ok("...and the list follows him: the U16B is on show, with his row", (await tid(o.page, "squad-team-U16B").getAttribute("aria-pressed")) === "true"
+      && await tid(o.page, `squad-row-${mover.id}`).count() === 1, await tid(o.page, "squad-team-U16B").getAttribute("aria-pressed"));
+    await moveTo("1XI");
+    const [back] = await q(`select team_code from player where id = $1`, [mover.id]);
+    ok("...and back to the 1XI the same way, the list following again", back?.team_code === "1XI"
+      && (await tid(o.page, "squad-team-1XI").getAttribute("aria-pressed")) === "true" && await tid(o.page, `squad-row-${mover.id}`).count() === 1);
+    ok("...with no page errors", o.errors.length === 0, o.errors.slice(0, 3).join(" | "));
+    await o.ctx.close();
   }
 } catch (e) {
   fail++;
