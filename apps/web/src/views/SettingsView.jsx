@@ -1233,7 +1233,11 @@ function PassportTab({ role, only = null }) {
     catch (e) { setSaid(e?.status === 403 ? PASSPORT_WITHDRAW_REFUSED : (e.message || "Refused.")); setNudge((n) => n + 1); }
   };
   // §3.5: 44px to tap (T.floor.target); the two selects were 34 tall (the parent's Consents, slice 6).
-  const sel = { minHeight: px(T.floor.target), background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.sm, padding: "7px 10px", fontFamily: D.body, fontSize: T.role.control.fontSize, color: D.textPrimary };
+  // Slice 24d review: the field edge is the one the app's fields use (T.content.tertiary, 3:1 and more on every
+  // surface, both themes), and each select shrinks to the width it is given and wraps under the other, so it fits a
+  // pupil's Me at 320 and at 200% zoom as well as Settings.
+  const sel = { minHeight: px(T.floor.target), background: D.surf2, border: `1px solid ${T.content.tertiary}`, borderRadius: D.sm, padding: "7px 10px", fontFamily: D.body, fontSize: T.role.control.fontSize, color: D.textPrimary,
+                flex: "1 1 12rem", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", textOverflow: "ellipsis" };
   const open = rows.filter((r) => !r.withdrawnAt), closed = rows.filter((r) => r.withdrawnAt);
   return (
     <>
