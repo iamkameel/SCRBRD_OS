@@ -243,7 +243,8 @@ try {
       await mastheadAt(c.page, "coach, 1366 light", ["all", "school", "team"]);
       ok("the masthead names his school", /Hilton College/i.test(await tid(c.page, "news-masthead-school").innerText().catch(() => "")));
       ok("...and offers him the desk's button: Post a notice", (await tid(c.page, "news-compose").count()) === 1);
-      await filtersHold(c.page, "coach", { schools: [HIL], sides: [`${HIL}|2XI`], mustTeam: [SECOND] });
+      const held = await filtersHold(c.page, "coach", { schools: [HIL], sides: [`${HIL}|2XI`], mustTeam: [SECOND] });
+      ok("the school's own post is under My school and not My team", held.seen.school?.includes(SCHOOL) && !held.seen.team?.includes(SCHOOL));
       ok("Westville's side post never reaches him", !(await idsOn(c.page)).includes(WESPOST));
       await c.page.emulateMedia({ reducedMotion: "reduce" });
       const still = await c.page.$$eval(".os-news-in", (els) => els.length > 0 && els.every((e) => getComputedStyle(e).animationName === "none"));
