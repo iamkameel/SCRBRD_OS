@@ -26,11 +26,14 @@ import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SideSwitch, SideWithFixture, SideWithoutFixture } from "./squadParts.jsx";
 import { EditProfile, mayEditProfile } from "./playeredit.jsx";
 import { LeftTheSchool } from "./playerleave.jsx";
+import { useMedia } from "../ui/useMedia.js";
 // SCRBRD-124 (db/70): lifts on the side's fixture.
 import { LiftDayStaff, LiftsPanel } from "./lifts.jsx";
 import { ColoursPanel } from "./colours.jsx";
 // Invite parents (INVITE_LINKS.md): the side's link and QR, a chunk of its own, fetched when the section is opened.
 const InvitePanel = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
+// Squad at a desk (Stitch slice 28): his page's 320 panel (slice 24c), the same chunk Players draws.
+const PlayerPage = lazy(() => import("./profiles/player.jsx"));
 import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { ageAtCutoff, compareTeams, isEligible, parseTeam, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
 
@@ -155,8 +158,11 @@ function InviteSection({ role, team, players, schoolId }) {
   );
 }
 
-/** `onOpenTeam(school, code)`: the side's own page, by its address (EXPERIENCE_PASS Q11, review S4). */
-function SquadView({ role, onOpenTeam = null, onNav = null }) {
+/**
+ * `onOpenTeam(school, code)`: the side's own page, by its address (EXPERIENCE_PASS Q11, review S4).
+ * `onOpenPlayer(id)`: his page, by its address; the shell passes it only to a reader whose menu reaches Players.
+ */
+function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null }) {
   const [rosterNonce, setRosterNonce] = useState(0);
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
@@ -186,7 +192,16 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
   // move to another side, can never leave a boy of the old one on show.
   const selected = PLAYERS.find(p=>p.id===selectedId && p.team===team) ?? null;
   const setSelected = (p) => setSelectedId(p ? p.id : null);
-  const chooseTeam = (t) => { setChosenTeam(t); setSelectedId(null); setAct(null); setPickedFixture(""); };
+  const chooseTeam = (t) => { setChosenTeam(t); setSelectedId(null); setAct(null); setPickedFixture(""); setFollow(null); };
+  // Squad at a desk (Stitch slice 28): from 1200 wide the chosen boy's page stands beside the list as its panel.
+  const desk = useMedia("(min-width: 1200px)");
+  // A boy the desk panel moved to another side: the list follows him there once the roster has read him again,
+  // as the row's own panel does (it is told the side; the page's panel is not).
+  const [follow, setFollow] = useState(/** @type {string | null} */ (null));
+  const followed = follow ? PLAYERS.find((p) => p.id === follow) : null;
+  useEffect(() => {
+    if (followed && followed.team !== team) { setChosenTeam(followed.team); setFollow(null); }
+  }, [followed, team]);
   // The fixture the lead is about: the side's next, unless he picked another of its coming ones.
   const [pickedFixture, setPickedFixture] = useState("");
   // Which of the player panel's two actions is open: "edit" | "availability".
@@ -391,7 +406,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
   const rowProps = (p, answer, group) => ({
     player: p, answer, group, ...rowExtras(p, { statusTier: seesFitness, loadOn, mark: rowMark(p), injured, careerFailed }),
     open: selected?.id === p.id,
-    onOpen: () => { setSelected(selected?.id === p.id ? null : p); setAct(null); }, panel: selected?.id === p.id ? panel : null,
+    onOpen: () => { setSelected(selected?.id === p.id ? null : p); setAct(null); },
+    panel: !desk && selected?.id === p.id ? panel : null, asideId: desk ? "squad-desk-panel" : null,
   });
   const openAdd = () => { setNp(n=>({...n,teamCode:""})); setAddModal(true); };
   // Quiet at the head of the list; the filled button only when the side is empty.
@@ -402,6 +418,66 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
       border:`1px solid ${sideEmpty?T.content.primary:T.line.strong}`,fontWeight:sideEmpty?700:500}}>Add a player</button></div>
   ) : null;
   const side = onOpenTeam && team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
+
+  // The side's own business: its lifts, its parents' link, its Colours. Beside the list until a desk, where the
+  // chosen boy's page takes that place and these follow the list (Stitch slice 28).
+  const business = (
+    <>
+      {/* Lifts to the same fixture (SCRBRD-124), under their own heading:
+          the offers on the side, a seat asked for, the driver's own card,
+          the office's counts; and the day (db/76): the office's lift
+          exceptions by name, the coach's expected list with "with us".
+          Nothing where the module is not live, and then no heading. */}
+      {team&&(
+        <section className="os-sec" aria-labelledby="squad-lifts-h" data-testid="squad-lifts" style={{display:"grid",gap:T.space.sm}}>
+          <h2 id="squad-lifts-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Lifts</h2>
+          <div className="os-sec-body" style={{display:"grid",gap:T.space.md}}>
+            <LiftsPanel key={`lifts-${team}`} role={role} team={team}/>
+            <LiftDayStaff key={`day-${team}`} role={role} team={team}/>
+          </div>
+        </section>
+      )}
+      {/* INVITE_LINKS D4: the coach and team manager make their own side's link; the office does it in Management. */}
+      {team&&holdsAsHeld(role,"team.invite")&&signedIn()&&sideSchool(PLAYERS,team,profile()?.assignments??[])&&(
+        <InviteSection key={`invite-${team}`} role={role} team={team} players={PLAYERS} schoolId={sideSchool(PLAYERS,team,profile()?.assignments??[])}/>
+      )}
+      {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,
+          on his side's page; Management is not his (it is user.role.assign's),
+          and the deciders decide there. */}
+      {holdsAsHeld(role,"recognition.colours.nominate")&&(
+        <section aria-labelledby="squad-colours-h" data-testid="squad-colours" style={{display:"flex",flexDirection:"column",gap:T.space.sm}}>
+          <h2 id="squad-colours-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Colours</h2>
+          <ColoursPanel role={role} players={PLAYERS}/>
+        </section>
+      )}
+    </>
+  );
+  // The pupils who have left the school (db/180): the office's list, with "He has come back". Nothing for anyone
+  // else, nothing when none. At a desk, under the list.
+  const leaving = canEdit&&signedIn() ? <LeftTheSchool role={role} teams={teams} nonce={rosterNonce}
+    onReturned={()=>setRosterNonce(x=>x+1)}/> : null;
+  // At a desk, his page as the 320 panel beside the list (slice 24c's): only for a boy the squad read returned on
+  // the side on show (`selected` is looked up there), each figure from a read the reader already makes, his load
+  // the row's own mark (no second read), and each action only for a reader who may do it already.
+  const deskAside = (
+    <div id="squad-desk-panel" data-testid="squad-desk-panel" style={{position:"sticky",top:T.space.lg,alignSelf:"start",minWidth:0,
+      maxHeight:`calc(100vh - 2 * ${T.space.lg})`,overflowY:"auto",overscrollBehavior:"contain"}}>
+      {selected ? (
+        <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
+          <PlayerPage key={selected.id} player={selected} role={role} form="panel"
+            skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsAsHeld(role,"player.development.read")}
+            seesFitness={seesFitness} figuresFailed={careerFailed} load={loadOn ? rowMark(selected) : null} teams={teams}
+            onChanged={()=>{ setFollow(selected.id); retryRoster(); }}
+            onLeft={()=>{ retryRoster(); setSelectedId(null); }}
+            onOpenPage={onOpenPlayer ? ()=>onOpenPlayer(selected.id) : null}
+            onClose={()=>setSelectedId(null)}/>
+        </Suspense>
+      ) : team&&!sideEmpty&&(
+        <p data-testid="squad-desk-none" style={{...T.role.body,fontSize:"14px",color:T.content.secondary,margin:0,padding:T.space.lg,
+          border:`1px dashed ${T.line.normal}`,borderRadius:T.radius.lg}}>Choose a boy to see his page here.</p>
+      )}
+    </div>
+  );
 
   return (
     <div className="os-page">
@@ -455,40 +531,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null }) {
               <LoadSentence testid="squad-load-sentence"/>
               {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}
             </div>}
+            {/* At a desk the office's leavers sit under the list, and the side's own business under them (slice 28). */}
+            {desk&&<div style={{display:"grid",gap:T.space.xl,minWidth:0}}>{leaving}{business}</div>}
           </div>
-          <div style={{display:"grid",gap:T.space.xl,alignContent:"start",minWidth:0}}>
-            {/* Lifts to the same fixture (SCRBRD-124), under their own heading:
-                the offers on the side, a seat asked for, the driver's own card,
-                the office's counts; and the day (db/76): the office's lift
-                exceptions by name, the coach's expected list with "with us".
-                Nothing where the module is not live, and then no heading. */}
-            {team&&(
-              <section className="os-sec" aria-labelledby="squad-lifts-h" data-testid="squad-lifts" style={{display:"grid",gap:T.space.sm}}>
-                <h2 id="squad-lifts-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Lifts</h2>
-                <div className="os-sec-body" style={{display:"grid",gap:T.space.md}}>
-                  <LiftsPanel key={`lifts-${team}`} role={role} team={team}/>
-                  <LiftDayStaff key={`day-${team}`} role={role} team={team}/>
-                </div>
-              </section>
-            )}
-            {/* INVITE_LINKS D4: the coach and team manager make their own side's link; the office does it in Management. */}
-            {team&&holdsAsHeld(role,"team.invite")&&signedIn()&&sideSchool(PLAYERS,team,profile()?.assignments??[])&&(
-              <InviteSection key={`invite-${team}`} role={role} team={team} players={PLAYERS} schoolId={sideSchool(PLAYERS,team,profile()?.assignments??[])}/>
-            )}
-            {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,
-                on his side's page; Management is not his (it is user.role.assign's),
-                and the deciders decide there. */}
-            {holdsAsHeld(role,"recognition.colours.nominate")&&(
-              <section aria-labelledby="squad-colours-h" data-testid="squad-colours" style={{display:"flex",flexDirection:"column",gap:T.space.sm}}>
-                <h2 id="squad-colours-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Colours</h2>
-                <ColoursPanel role={role} players={PLAYERS}/>
-              </section>
-            )}
-            {/* The pupils who have left the school (db/180): the office's list,
-                with "He has come back". Nothing for anyone else, nothing when none. */}
-            {canEdit&&signedIn()&&<LeftTheSchool role={role} teams={teams} nonce={rosterNonce}
-              onReturned={()=>setRosterNonce(x=>x+1)}/>}
-          </div>
+          {desk ? deskAside : <div style={{display:"grid",gap:T.space.xl,alignContent:"start",minWidth:0}}>{business}{leaving}</div>}
         </div>
       </div>
       {addModal&&(
