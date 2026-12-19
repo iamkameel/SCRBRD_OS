@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { INJURIES } from "../src/data/mock.js";
 import {
-  AVAILABILITY_ONLY, injuryReach, injuryShown, reachLine,
+  AVAILABILITY_ONLY, injuryMasked, injuryReach, injuryShown, reachLine,
   NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, REASON_ORDER, REFUSAL, SEVERITY_WORDS, addDaysIso, hasLeftSchool, injuryCounts, injurySay,
   isOpenInjury, phaseWord, reasonLine, saToday, seenWord, severityWord,
 } from "../src/lib/injury.js";
@@ -122,6 +122,9 @@ ok("no row with its injury: availability only", injuryReach([statusRow, { ...sta
 ok("some of each: mixed (the mask is per boy, as an enquiry grant is)", injuryReach([natureRow, statusRow]) === "mixed");
 ok("no rows, or no answer: nothing to say about a tier", injuryReach([]) === "none" && injuryReach(null) === "none" && injuryReach(undefined) === "none");
 ok("an empty or blank type is not an injury shown", !injuryShown({ type: "" }) && !injuryShown({ type: "  " }) && !injuryShown({}) && !injuryShown(null) && injuryShown(natureRow));
+ok("only a NULL type is the mask: a blank one was sent, and is not 'not shown to you'",
+   injuryMasked({ type: null }) && injuryMasked({}) && !injuryMasked({ type: "" }) && !injuryMasked({ type: "  " })
+   && injuryReach([natureRow, { ...natureRow, id: "e", type: "" }]) === "nature");
 ok("the status line is the decided sentence, word for word", reachLine("status") === "Availability only. The injury is not shown to you." && AVAILABILITY_ONLY === reachLine("status"));
 ok("...mixed says it is so for some players", /^For some players, availability only\. The injury is not shown to you for them\.$/.test(String(reachLine("mixed"))));
 ok("...the nature tier says what it sees", /what each injury is/.test(String(reachLine("nature"))));
