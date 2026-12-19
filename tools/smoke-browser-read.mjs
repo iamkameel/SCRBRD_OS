@@ -3681,12 +3681,17 @@ try {
       ok("K Dlamini's card and D Mkhize's each carry their own count ('1 to do' each: one fixture owed), and nothing sums them",
          kd === "1 to do" && dm === "1 to do" && !/2 to do/.test(await st("family-file").innerText()), [kd, dm]);
       await st(`family-todo-${DM}`).click({ timeout: 4000 }).catch(() => {});
-      await S.page.waitForSelector('[data-testid="family-child"]', { timeout: 8000 }).catch(() => {});
+      // Home is a section per child (STITCH_FULL_MAP Q2): his count opens Home at his section, focus on it.
+      const dmSec = S.page.locator(`[data-testid="family-home-body"][data-child="${DM}"]`);
+      await dmSec.locator('[data-testid="family-child"]').waitFor({ timeout: 8000 }).catch(() => {});
       await afterReads(S.page, 1500);
       // Slice 8 (§2.6): his one owed answer is his next fixture's, asked in the lead; the list would only count it, so it is not drawn.
-      const dmHome = [(await st("family-child").innerText().catch(() => "")).trim(), (await st("next-fixture").innerText().catch(() => "")).trim()];
-      ok("D Mkhize's count opens D Mkhize's Home, where the one thing owed leads: his fixture, his answer not yet given", dmHome[0] === "D Mkhize"
-         && await st("next-fixture").getAttribute("data-weight") === "lead" && /No answer yet/.test(dmHome[1]) && await todo(S.page).count() === 0, [...dmHome, (await text(S.page)).slice(0, 300)]);
+      const dmNext = dmSec.locator('[data-testid="next-fixture"]');
+      const dmHome = [(await dmSec.locator('[data-testid="family-child"]').innerText().catch(() => "")).trim(), (await dmNext.innerText().catch(() => "")).trim()];
+      ok("D Mkhize's count opens Home at D Mkhize's section, where the one thing owed leads: his fixture, his answer not yet given", dmHome[0] === "D Mkhize"
+         && await S.page.evaluate(() => document.activeElement?.id ?? "") === `family-section-${DM}`
+         && await dmNext.getAttribute("data-weight") === "lead" && /No answer yet/.test(dmHome[1]) && await dmSec.locator('[data-testid="todo-card"]').count() === 0,
+         [...dmHome, (await text(S.page)).slice(0, 300)]);
       ok("no scoping refusals or page errors for her", S.refusals.length === 0 && S.errors.length === 0, S.errors.join(" | "));
       await S.ctx.close();
 

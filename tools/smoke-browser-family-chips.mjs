@@ -22,7 +22,8 @@
  *      and the revoked links are said on Family as they are today, plainly,
  *      and are never a chip or a section, and name nobody.
  *
- * Leaves the database as it found it.
+ * Leaves the database as it found it. CHIPS_SHOTS=<dir> keeps a picture of
+ * the top of her Home at each width and theme.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-family-chips.mjs
@@ -276,6 +277,8 @@ try {
         sideways: document.documentElement.scrollWidth > window.innerWidth + 1,
       };
     });
+    // CHIPS_SHOTS=<dir> keeps a picture of the top of her Home, at each width and theme.
+    if (process.env.CHIPS_SHOTS) await s.page.screenshot({ path: join(process.env.CHIPS_SHOTS, `family-chips-${width}-${scheme}.png`) }).catch(() => {});
     ok(`${at}: two chips, each named and at least 44 px tall, nothing under 12 px, no sideways scroll (${JSON.stringify(f)})`,
        !f.missing && f.chips === 2 && f.unnamed === 0 && f.short === 0 && f.small === 0 && !f.sideways);
     const d = await jump(s.page, DM);
