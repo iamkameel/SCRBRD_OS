@@ -876,7 +876,10 @@ const WEIGHTS = {
 const API_DEFAULT_COST = 19;
 /** @type {Record<string, number>} */
 const API_WEIGHTS = {
-  "free-hit": 170, "fold-figures": 130, "reset-objects": 80, "derby": 40,
+  // fold-figures re-measured 19 Dec 2026: about 18 minutes on CI (17m40s on #533), not 130 s. At 130 its
+  // run limit (five times its weight, twenty minutes at least) stopped it just short of the end.
+  "fold-figures": 1080,
+  "free-hit": 170, "reset-objects": 80, "derby": 40,
   "rewards": 36, "scorebook": 25, "cockpit": 25, "recognition": 23,
   "rating": 22, "summary": 22, "workload": 22,
 };
