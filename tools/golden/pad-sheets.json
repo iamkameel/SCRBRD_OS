@@ -1,0 +1,200 @@
+[
+ {
+  "battingTeam": "1XI",
+  "bowlingSquad": [],
+  "bowlingTeam": "Michaelhouse",
+  "bowlingTeamKey": "Michaelhouse",
+  "captureProfile": "quick",
+  "id": "#0",
+  "innings": 0,
+  "kind": "innings_start",
+  "overs": 20,
+  "squad": [
+   {
+    "batHand": "R",
+    "id": "#15",
+    "name": "James Whitfield"
+   },
+   {
+    "batHand": "R",
+    "id": "#16",
+    "name": "M Cele"
+   },
+   {
+    "batHand": "R",
+    "id": "#17",
+    "name": "R Pillay"
+   },
+   {
+    "batHand": "L",
+    "id": "#18",
+    "name": "S Naidoo"
+   },
+   {
+    "batHand": "R",
+    "id": "#19",
+    "name": "T Bekker"
+   }
+  ],
+  "target": null,
+  "teamKey": "1XI",
+  "twelfthMan": null
+ },
+ {
+  "id": "#1",
+  "innings": 0,
+  "kind": "batters",
+  "nonStriker": null,
+  "striker": "#15"
+ },
+ {
+  "id": "#2",
+  "innings": 0,
+  "kind": "batters",
+  "nonStriker": "#16",
+  "striker": null
+ },
+ {
+  "bowler": "A Nel",
+  "id": "#3",
+  "innings": 0,
+  "kind": "bowler"
+ },
+ {
+  "bowler": "A Nel",
+  "bowlerApproach": null,
+  "captureProfile": "quick",
+  "dismissed": null,
+  "fielder": null,
+  "freeHit": false,
+  "id": "#4",
+  "innings": 0,
+  "kind": "ball",
+  "nonStriker": "#16",
+  "placementNull": "not_required",
+  "striker": "#15",
+  "type": "run",
+  "value": 1
+ },
+ {
+  "bowler": "A Nel",
+  "bowlerApproach": null,
+  "captureProfile": "quick",
+  "dismissed": null,
+  "fielder": null,
+  "freeHit": false,
+  "id": "#5",
+  "innings": 0,
+  "kind": "ball",
+  "nonStriker": "#15",
+  "placementNull": "not_required",
+  "striker": "#16",
+  "type": "run",
+  "value": 0
+ },
+ {
+  "id": "#6",
+  "innings": 0,
+  "kind": "penalty",
+  "reason": "helmet_struck",
+  "runs": 5,
+  "toBattingTeam": true
+ },
+ {
+  "bowler": "A Nel",
+  "bowlerApproach": null,
+  "captureProfile": "quick",
+  "dismissed": null,
+  "facesNext": "striker",
+  "fielder": null,
+  "freeHit": false,
+  "id": "#7",
+  "innings": 0,
+  "kind": "ball",
+  "nonStriker": "#15",
+  "placementNull": "not_required",
+  "striker": "#16",
+  "type": "run",
+  "value": 0
+ },
+ {
+  "id": "#8",
+  "innings": 0,
+  "kind": "penalty",
+  "reason": "short_running",
+  "runs": 5,
+  "toBattingTeam": false
+ },
+ {
+  "bowler": "A Nel",
+  "bowlerApproach": null,
+  "captureProfile": "quick",
+  "dismissed": null,
+  "fielder": null,
+  "freeHit": false,
+  "id": "#9",
+  "innings": 0,
+  "kind": "ball",
+  "nonStriker": "#15",
+  "notInOver": "illegal_fielding",
+  "placementNull": "not_required",
+  "striker": "#16",
+  "type": "run",
+  "value": 2
+ },
+ {
+  "id": "#10",
+  "innings": 0,
+  "kind": "penalty",
+  "reason": "illegal_fielding",
+  "runs": 5,
+  "toBattingTeam": true
+ },
+ {
+  "boundary": false,
+  "bowler": "A Nel",
+  "bowlerApproach": null,
+  "captureProfile": "quick",
+  "dismissed": null,
+  "fielder": null,
+  "freeHit": false,
+  "id": "#11",
+  "innings": 0,
+  "kind": "ball",
+  "nonStriker": "#15",
+  "placementNull": "not_required",
+  "striker": "#16",
+  "type": "run",
+  "value": 5
+ },
+ {
+  "batter": "#15",
+  "id": "#12",
+  "innings": 0,
+  "kind": "retire",
+  "reason": "hurt"
+ },
+ {
+  "id": "#13",
+  "innings": 0,
+  "kind": "batters",
+  "nonStriker": null,
+  "striker": "#17"
+ },
+ {
+  "bowler": "A Nel",
+  "bowlerApproach": null,
+  "captureProfile": "quick",
+  "dismissed": null,
+  "fielder": null,
+  "freeHit": false,
+  "id": "#14",
+  "innings": 0,
+  "kind": "ball",
+  "nonStriker": "#16",
+  "placementNull": "not_required",
+  "striker": "#17",
+  "type": "run",
+  "value": 0
+ }
+]

@@ -495,6 +495,8 @@ const SUITES = [
   ["pad-open", "apps/web/test/pad-open.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 22: the pad's menu by what happened, one pure function of the innings state, each handler pinned.
   ["pad-menu", "apps/web/test/pad-menu.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 22 (b): every sheet takes one shape: the penalty family, retired hurt, the suspension's reason.
+  ["pad-sheets-shape", "apps/web/test/pad-sheets-shape.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 13: the pad when another phone holds the match (Flow E).
   ["other-phone", "apps/web/test/other-phone.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // GA-I07: Squad and Analytics open on the person's own side, and a gate

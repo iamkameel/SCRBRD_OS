@@ -522,6 +522,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // "retired hurt", and his return with his line going on — held to the
   // API's live score and SQL's player_innings at 390 × 844.
   "browser-retire",
+  // Redesign slice 22 (b): the reshaped sheets write the log main's sheets wrote (tools/golden/pad-sheets.json).
+  "browser-sheets-golden",
   // Safeguarding, phase 1 (db/57): a parent raises a concern and keeps a
   // reference; the DSO finds it in her inbox; a coach sees nothing of it.
   "browser-safeguarding",

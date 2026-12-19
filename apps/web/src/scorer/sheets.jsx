@@ -1564,21 +1564,39 @@ function DeclareSheet({runs,wickets,team,onDeclare,onClose}){
  * run keys never offered, are here too. One tap records, as a run key does.
  */
 function NotBoundarySheet({onRuns,onClose}){
+  // Redesign slice 22 (§7): one question, the read-back, and one button named
+  // for the act at the foot; ✕ and Escape leave. The runs are chosen, then
+  // recorded: the same onRuns(n), and so the same ball, as the one tap was.
+  const [runs,setRuns]=useState(null);
+  const foot=(
+    <>
+      {runs!=null
+        ?<p data-testid="sheet-readback" style={{margin:0,color:D.textPrimary,fontSize:"15px",fontWeight:500,fontFamily:D.body,lineHeight:1.4}}>
+          {runs} runs to the batter and the bowler. Not a four or a six.</p>
+        :<p id="not-boundary-missing" data-testid="not-boundary-hint" style={{margin:0,color:D.textSecondary,fontSize:"14px",fontFamily:D.body,lineHeight:1.4}}>
+          Choose the runs.</p>}
+      <Btn variant="primary" full data-testid="not-boundary-confirm" disabled={runs==null}
+        aria-describedby={runs==null?"not-boundary-missing":undefined}
+        onClick={()=>{if(runs!=null)onRuns(runs);}} sx={{minHeight:"56px",fontSize:"17px"}}>
+        {runs!=null?`Record ${runs} runs, not a boundary`:"Record the runs"}
+      </Btn>
+    </>
+  );
   return (
-    <Sheet title="Runs, not a boundary" accent={D.sky} onClose={onClose}>
+    <Sheet title="Runs, not a boundary" accent={D.sky} onClose={onClose} foot={foot} clearBoard>
       <div style={{paddingTop:"10px",display:"grid",gap:"12px"}}>
         <div style={{color:D.textSecondary,fontSize:"14px",fontFamily:D.body,lineHeight:1.4}}>
           All run, or with overthrows. The runs count to the batter; it is not a four or a six.
         </div>
-        <div role="group" aria-label="Runs off the bat" style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:"8px"}}>
+        <div role="radiogroup" aria-label="Runs off the bat" style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:"8px"}}>
           {[4,5,6,7].map(n=>(
-            <button key={n} type="button" data-testid={`not-boundary-${n}`} aria-label={`${n} runs, not a boundary`}
-              className="pressBtn" onClick={()=>onRuns(n)}
-              style={{minHeight:"56px",borderRadius:D.md,border:"1px solid "+D.border,background:D.surf2,color:D.textPrimary,
-                fontFamily:D.body,fontSize:"24px",fontWeight:600,cursor:"pointer"}}>{n}</button>
+            <button key={n} type="button" role="radio" aria-checked={runs===n} data-testid={`not-boundary-${n}`} aria-label={`${n} runs, not a boundary`}
+              className="pressBtn" onClick={()=>setRuns(n)}
+              style={{minHeight:"56px",borderRadius:D.md,border:`${runs===n?2:1}px solid ${runs===n?T.content.primary:D.border}`,
+                background:runs===n?T.surface.raised:D.surf2,color:D.textPrimary,
+                fontFamily:D.body,fontSize:"24px",fontWeight:runs===n?700:600,cursor:"pointer"}}>{n}</button>
           ))}
         </div>
-        <Btn variant="ghost" full onClick={onClose} data-testid="not-boundary-cancel" sx={{minHeight:"48px"}}>Cancel</Btn>
       </div>
     </Sheet>
   );
