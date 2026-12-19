@@ -489,6 +489,8 @@ const SUITES = [
   ["scorer-day", "apps/web/test/scorer-day.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Where "Start scoring" opens the pad, for one fixture: the demonstration's sample at the toss (Kameel, 17 Dec 2026).
   ["pad-open", "apps/web/test/pad-open.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 22 (b): every sheet takes one shape: the penalty family, retired hurt, the suspension's reason.
+  ["pad-sheets-shape", "apps/web/test/pad-sheets-shape.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 13: the pad when another phone holds the match (Flow E).
   ["other-phone", "apps/web/test/other-phone.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // GA-I07: Squad and Analytics open on the person's own side, and a gate

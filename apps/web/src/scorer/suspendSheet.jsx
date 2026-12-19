@@ -38,7 +38,7 @@ const body = () => ({ fontFamily: T.type.body, fontSize: "15px", lineHeight: 1.4
 
 /** A choice: 48 tall, 16px, a border that says it is chosen. */
 const choice = (on) => ({
-  width: "100%", minHeight: "48px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md,
+  width: "100%", minHeight: "56px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md,
   cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: T.space.sm,
   fontFamily: T.type.body, fontSize: "16px", fontWeight: on ? 600 : 500, lineHeight: 1.3,
   color: T.content.primary, background: on ? T.surface.raised : T.surface.interactive,
@@ -168,8 +168,23 @@ export function SuspendSheet({ view: startView = "reason", innings, events, curI
   const words = suspensionRefusalWords(code);
   const ready = reason != null && !code;
   const hint = !code && reason == null ? "Choose the reason the umpire gave." : null;
+  // Redesign slice 22 (§7): the read-back, the line of what is missing, and
+  // the one button that records, pinned at the foot.
+  const foot = (
+    <>
+      {ready && who != null && <p data-testid="sheet-readback" style={{ ...body(), color: T.content.primary, fontWeight: 500 }}>
+        {nameOf(who)} suspended: {suspensionReasonWords(/** @type {string} */ (reason))}. Next, who finishes the over.</p>}
+      {hint && <p id={hintId} data-testid="suspend-hint" style={{ ...body(), fontSize: "14px" }}>{hint}</p>}
+      <button type="button" data-testid="suspend-confirm" disabled={!ready}
+        aria-describedby={code ? refusalId : hint ? hintId : undefined}
+        onClick={() => { if (ready) { onSuspend(/** @type {string} */ (reason)); setView("replace"); } }}
+        className="os-state" style={commit(ready)}>
+        Record the suspension
+      </button>
+    </>
+  );
   return (
-    <Sheet title="Umpire suspended the bowler" onClose={onClose}>
+    <Sheet title="Umpire suspended the bowler" onClose={onClose} foot={foot} clearBoard>
       <div data-testid="suspend-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
         <p style={body()}>
           {who != null
@@ -194,15 +209,6 @@ export function SuspendSheet({ view: startView = "reason", innings, events, curI
             </p>
           )}
         </section>
-        <div style={{ display: "grid", gap: T.space.sm }}>
-          <button type="button" data-testid="suspend-confirm" disabled={!ready}
-            aria-describedby={code ? refusalId : hint ? hintId : undefined}
-            onClick={() => { if (ready) { onSuspend(/** @type {string} */ (reason)); setView("replace"); } }}
-            className="os-state" style={commit(ready)}>
-            Record the suspension
-          </button>
-          {hint && <p id={hintId} data-testid="suspend-hint" style={{ ...body(), fontSize: "14px" }}>{hint}</p>}
-        </div>
         <p style={{ ...body(), fontSize: "13px", color: T.content.tertiary }}>
           The umpires report a suspension after the match. The pad's menu has the report once it is recorded.
         </p>
