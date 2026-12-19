@@ -336,6 +336,8 @@ const SUITES = [
   ["journey", "apps/web/test/journey.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // ...and the coach, the umpire and scorer, the groundsperson and the school, from the reads other screens make.
   ["person-profile", "apps/web/test/person-profile.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 24c: a player's page, as a page and as the 320 panel; the shared "You can't see this page".
+  ["player-page", "apps/web/test/player-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // RECOGNITION R9: school record boards — holders, joint and former, the
   // spec's empty states, the staff-only season list and none for a pupil.
   ["records", "apps/web/test/records.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
