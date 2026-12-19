@@ -586,6 +586,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // office's answer is one notice (db/161); the DSO card last on both Homes;
   // the live card leads; the eleven on her child's fixture (Q10).
   "browser-slice4",
+  // Stitch wave 5, the XP-4 follow-up (STITCH_FULL_MAP Q2: the chip jumps to his
+  // section): two children, two chips and two sections, a tap scrolls and
+  // focuses his; one child, no chips; never another family's child; Family's
+  // count opens Home at his section; reduced motion is not smooth.
+  "browser-family-chips",
   // EXPERIENCE_PASS Slice 5: each persona's menu is its homes (Today, Matches,
   // Team, Logistics), no More on a phone; the header; To resolve only for who can
   // act (Q17); the coach's next fixture first with its chips; the DSO card last
@@ -866,6 +871,8 @@ const WEIGHTS = {
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,
+  // Not yet measured on CI: about 60 s locally (19 Dec 2026), eight sign-ins.
+  "browser-family-chips": 60,
   // Not yet measured on CI: four sign-ins and a signed-out visit; re-measure from its first log.
   "browser-news": 90,
 };
@@ -876,7 +883,10 @@ const WEIGHTS = {
 const API_DEFAULT_COST = 19;
 /** @type {Record<string, number>} */
 const API_WEIGHTS = {
-  "free-hit": 170, "fold-figures": 130, "reset-objects": 80, "derby": 40,
+  // fold-figures re-measured 19 Dec 2026: about 18 minutes on CI (17m40s on #533), not 130 s. At 130 its
+  // run limit (five times its weight, twenty minutes at least) stopped it just short of the end.
+  "fold-figures": 1080,
+  "free-hit": 170, "reset-objects": 80, "derby": 40,
   "rewards": 36, "scorebook": 25, "cockpit": 25, "recognition": 23,
   "rating": 22, "summary": 22, "workload": 22,
 };
