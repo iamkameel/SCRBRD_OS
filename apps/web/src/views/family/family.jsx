@@ -16,7 +16,7 @@
 import { useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
-import { useNotifications, report, reportable } from "../../lib/notifications.js";
+import { useNotifications, report, reportable, answersAvailability, noticeInAddress, dropNoticeFromAddress } from "../../lib/notifications.js";
 import { signedIn } from "../../lib/api.js";
 import { useNav } from "../../lib/features.js";
 import { tenantWords } from "../../lib/words.js";
@@ -25,7 +25,7 @@ import { AGENDA_QUERY, byChild } from "../../lib/agenda.js";
 import { useMedia } from "../../ui/useMedia.js";
 import { WeekAgenda } from "../agenda/WeekAgenda.jsx";
 import { agreedWords } from "../../lib/guardianLink.js";
-import { Action, Card, ChildSwitcher, Line, NoneOr, Page, RetryBtn, Title } from "./parts.jsx";
+import { Action, AvailabilityBlock, Card, ChildSwitcher, Line, NoneOr, Page, RetryBtn, Title } from "./parts.jsx";
 import { pageName } from "../../lib/backStack.js";
 import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard } from "./cards.jsx";
@@ -354,6 +354,18 @@ export function FamilyMatches({ role }) {
  * NOTIFICATIONS.md D17): read state is the server's, on every device. Opening
  * a notice marks it read; a notice behind more than news.read lists its title
  * and is read on open. "Mark all read" marks every notice.
+ *
+ * AN AVAILABILITY NOTICE IS ANSWERED HERE (db/201; PARENT_UNANSWERED Q5, Q6).
+ * The reminder ("Availability: please answer") and "answered for your child"
+ * open with the child's answer keys under them: the same block as his fixture
+ * (AvailabilityBlock), so one tap is her answer, as her, through the ordinary
+ * route, and the line under the keys says who said what. The push only
+ * pointed here (D14); nothing is answered from a lock screen.
+ *
+ * A PUSH OPENS ITS NOTICE (D16). The app arrives on /app?notice=<id>: once the
+ * list has read, that notice is opened and brought into view, and the id
+ * leaves the address. A notice no longer in her list (taken back, expired, or
+ * never hers) is said in one sentence.
  */
 export function FamilyNotices({ role, onNav = null }) {
   const [nonce, setNonce] = useState(0);
@@ -364,6 +376,9 @@ export function FamilyNotices({ role, onNav = null }) {
   const [got, setGot] = useState(/** @type {Record<string, any>} */ ({}));
   const [reported, setReported] = useState(/** @type {Record<string, { done: boolean, words: string }>} */ ({}));
   const [reporting, setReporting] = useState(/** @type {string | null} */ (null));
+  // D16: the notice a push opened the app on, until it is open (or said to be gone).
+  const [pushed, setPushed] = useState(() => noticeInAddress());
+  const [pushedGone, setPushedGone] = useState(false);
   // Flow C (3): with two schools, each notice names its own; with one, none does. Never a sum across them (D7).
   const schoolFor = schoolOf(notes, schoolNames(kids));
   const items = notes.map((n) => ({ key: `n-${n.id}`, id: n.id, at: n.time, title: n.title, body: n.body, unread: !n.read, tiered: n.tiered,
@@ -379,6 +394,18 @@ export function FamilyNotices({ role, onNav = null }) {
     const r = await open(i.id);
     setGot((m) => ({ ...m, [i.id]: r }));
   };
+  useEffect(() => {
+    if (!pushed) return;
+    const i = items.find((x) => x.id === pushed);
+    if (i) {
+      setPushed(null); dropNoticeFromAddress();
+      if (openKey !== i.key) void toggle(i);
+      requestAnimationFrame(() => document.querySelector(`[data-notice-id="${i.id}"]`)?.scrollIntoView?.({ block: "nearest" }));
+    } else if (answered) {
+      setPushed(null); dropNoticeFromAddress(); setPushedGone(true);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushed, items.length, answered]);
   const sendReport = async (/** @type {string} */ id) => {
     setReporting(id);
     const r = await report(id);
@@ -389,6 +416,8 @@ export function FamilyNotices({ role, onNav = null }) {
     <Page testid="family-notices">
       <Title>Notices</Title>
       {answered && <Line quiet>{counted ? `${counted} unread` : "Nothing unread"}</Line>}
+      {pushedGone && <p role="status" data-testid="notice-pushed-gone" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>
+        That notice is no longer here: it was answered, taken back or its fixture has started.</p>}
       {answered && counted > 0 && <div><Action onClick={() => { void markAll(); }} testid="family-notices-mark-all">Mark all read</Action></div>}
       {!items.length && <Card label="Notices"><NoneOr read={notesRead} what="notices" none="No notices yet." onRetry={() => setNonce((n) => n + 1)} testid="notices-none"/></Card>}
       {/* Day groups (Flow C): Today, Yesterday, then the weekday and the date, by Johannesburg's day. */}
@@ -404,8 +433,10 @@ export function FamilyNotices({ role, onNav = null }) {
             // history"), once its open answered with the notice itself; never on a withdrawn one.
             const settled = o ? !(o.gone || o.withdrawn || o.failed) : (!i.unread && !i.tiered);
             const link = onNav && isOpen && settled ? subjectLink(i.n, { persona: "family", nav, kids }) : null;
+            // db/201: the reminder and "answered for your child" open on his answer keys, once opened and only for her own child.
+            const ask = isOpen && settled && i.about ? answersAvailability(i.n) : null;
             return (
-              <article key={i.key} data-testid="notice" data-unread={i.unread ? "true" : undefined}
+              <article key={i.key} data-testid="notice" data-notice-id={i.id} data-unread={i.unread ? "true" : undefined}
                 style={{ background: T.surface.raised, border: `1px solid ${i.unread ? T.line.strong : T.line.normal}`,
                   borderRadius: T.radius.lg, padding: `${T.space.md} ${T.space.lg}`, display: "grid", gap: T.space.xs, justifyItems: "start" }}>
                 <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
@@ -423,6 +454,12 @@ export function FamilyNotices({ role, onNav = null }) {
                 {body && (isOpen || !i.tiered) && <p data-testid="notice-body" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{body}</p>}
                 {!body && i.tiered && !isOpen && <p style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>Open to read.</p>}
                 {isOpen && sentence && <p data-testid="notice-sentence" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{sentence}</p>}
+                {ask && (
+                  <div data-testid="notice-answer" data-mode={ask.mode} style={{ justifySelf: "stretch", display: "grid", gap: T.space.xs }}>
+                    {ask.mode === "change" && <p data-testid="notice-change-it" style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>Change it: tap another answer.</p>}
+                    <AvailabilityBlock match={{ id: ask.matchId, date: null }} child={i.about} role={role}/>
+                  </div>
+                )}
                 {link && <SubjectLink link={link} onFollow={() => followSubject(link, onNav)}/>}
                 {/* Flow C (4): Report stays one tap (D11), a quiet text button at the notice's foot. */}
                 {i.reportable && !reported[i.id]?.done && (

@@ -399,6 +399,12 @@ export const NEVER_PUBLIC = Object.freeze({
   // db/196 §5c: which guardian link the side's coach confirmed through a team
   // link, for which boy. team_invite_confirm()'s alone; never public as a whole.
   team_invite_confirmation: "N4",
+  // db/201 (PARENT_UNANSWERED step 2): which guardian was reminded about which
+  // boy's unanswered fixture, and when. The sweep's alone; never public as a whole.
+  availability_reminder: "N4",
+  // db/201 (Q6): which guardian was told that the boy or the staff answered for
+  // him, and the answer, available or not. The trigger's alone; never public as a whole.
+  availability_answer_told: "N2",
 });
 
 /**

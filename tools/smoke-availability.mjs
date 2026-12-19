@@ -266,9 +266,12 @@ try {
        (lastSilent === -1 || lastSilent < firstAsked) && (firstSettled === -1 || firstAsked < firstSettled));
 
     const toParent = await notices(parent);
+    // db/201 (PARENT_UNANSWERED Q6): the boy's own answer above told her once, in its own notice.
+    const askedAgain = toParent.filter((n) => /please answer again/.test(n.title));
     ok("his guardian is asked to answer again, about him and nobody else",
-       toParent.length === 1 && toParent[0].subject_person_id === CHILD
-       && /please answer again/.test(toParent[0].title) && toParent[0].body.includes("R Pillay"));
+       askedAgain.length === 1 && toParent.every((n) => n.subject_person_id === CHILD) && askedAgain[0].body.includes("R Pillay"));
+    ok("...beside the one notice that he answered for himself (db/201), and nothing else",
+       toParent.length === 2 && toParent.filter((n) => n.title === "Availability: answered for your child").length === 1);
     const toBoy = await notices(boy);
     ok("...and so is the boy, who answered for himself, as the system's own notice",
        toBoy.length === 1 && toBoy[0].kind === "system" && toBoy[0].subject_person_id === CHILD);

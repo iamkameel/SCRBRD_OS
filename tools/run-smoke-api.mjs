@@ -72,6 +72,11 @@ const WALKS = [
   // Pre-match: who can play, naming the side, calling the toss, and the
   // conditions both sides play in.
   "availability", "squad", "toss", "conditions",
+  // A parent who hasn't answered (PARENT_UNANSWERED step 2, db/201): the 72-
+  // and 24-hour reminders to verified, agreed guardians and never the boy, an
+  // answer stopping them, a move re-arming them, a fixture called off sending
+  // none; the notice when the boy or the coach answers, and "Change it".
+  "availability-remind",
   // A competition's playing conditions (SCRBRD-114, db/61): versions,
   // citations, the fixture's competition, the document fixed on the first
   // event (live and on the pad's credential), the handover's hash.
@@ -377,6 +382,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-report", "browser-awards", "browser-grounds",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
+  // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
+  // 390; "Change it" on the coach's answer at 1366 in dark; an answered reminder's address said in one sentence.
+  "browser-availability-remind",
   // RECOGNITION R6 (db/142): Player of the Match on the staff sheet — the
   // suggestions with their figures, none chosen; a guardian's own boy cannot
   // be chosen; the confirm sheet's words; the side told, nobody alone; a
