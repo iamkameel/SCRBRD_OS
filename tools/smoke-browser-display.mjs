@@ -701,6 +701,17 @@ try {
          m.total >= 0.25 * m.vmin && m.sentence >= 0.045 * m.vmin && m.figure >= 0.05 * m.vmin && m.label >= Math.max(12, 0.02 * m.vmin), JSON.stringify(m));
       ok(`${w}×${h}: CRR and RRR in the band (no par in a chase that rain did not touch), one panel beneath it (${m.figures.join()}; ${m.panels})`,
          m.figures.join() === "display-band-crr,display-band-rrr" && m.panels <= 1);
+      // One panel beneath the band, and the whole of it on the screen: the worm (the cycle's first) down to its source line.
+      ok(`${w}×${h}: the worm comes round`, await until(v.page, () => !!document.querySelector('[data-testid="source-line-display-worm"]'), 15000));
+      const foot = await v.page.evaluate(() => {
+        const els = [...document.querySelectorAll('[data-testid="display-panel-worm"] *')].filter((e) => e.children.length === 0 && (e.textContent ?? "").trim());
+        const low = Math.max(...els.map((e) => e.getBoundingClientRect().bottom));
+        // The panel clips (overflow hidden): what is below its own bottom edge is not drawn.
+        const edge = /** @type {Element} */ (document.querySelector('[data-testid="display-panel"]')).getBoundingClientRect().bottom;
+        return { low: Math.round(low), edge: Math.round(edge), h: innerHeight };
+      });
+      ok(`${w}×${h}: ...all of it drawn, its source line too (lowest text at ${foot.low}, the panel's edge ${foot.edge}, of ${foot.h})`,
+         foot.low <= Math.min(foot.edge, foot.h), JSON.stringify(foot));
       if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-band-${w}x${h}.png` });
       ok(`${w}×${h}: no console errors`, v.errors.length === 0, v.errors.join(" | "));
       await v.ctx.close();

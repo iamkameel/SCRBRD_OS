@@ -60,11 +60,12 @@ function WormPanel({ match, played, index, events, report }) {
   return (
     <section data-testid="display-panel-worm" aria-label="Worm">
       <h2 className="dv-title">Worm</h2>
-      {/* CRI-2.2: the line in the display's own ink and class, under the worm. */}
+      {/* CRI-2.2: the line in the display's own ink and class, under the worm. The worm is 22vmin high (30 before slice
+          23): the band's sentence row took the rest, and the line under it must stay on a 16:9 screen. */}
       <SourcedPlain line={ballsLine(played.filter(Boolean).length > 1 ? "Both innings" : "This innings", played.reduce((n, x) => n + (x?.balls ?? 0), 0))}
         className="dv-small" testid="source-line-display-worm">
         <Worm lines={w.lines} balls={w.balls} target={w.target} par={w.par} revised={w.revised} umpiresPar={w.umpiresPar}
-          palette={BOARD_PALETTE} said={w.said} height="max(110px, 30vmin)" textClass="dv-small" testid="display-worm"/>
+          palette={BOARD_PALETTE} said={w.said} height="max(110px, 22vmin)" textClass="dv-small" testid="display-worm"/>
       </SourcedPlain>
     </section>
   );
