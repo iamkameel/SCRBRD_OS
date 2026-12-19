@@ -613,6 +613,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // principal reads status only; the parent's and the boy's Health history;
   // 12px, 44px, Daylight, reduced motion.
   "browser-injuries",
+  // Stitch slice 33: Training as Schedule, Drills and Register, with the DD-19 load chip.
+  "browser-training",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
   // league pre-filled from its conditions; the pad's words; the bowled after
   // a no-ball standing where the league says no free hit.
@@ -864,6 +866,8 @@ const WEIGHTS = {
   // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
   "browser-matchday-kit": 420,
   "browser-field-tap": 400,
+  // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
+  "browser-training": 50,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,

@@ -1548,7 +1548,8 @@ try {
     await (await destLocator(c.page, "training")).click({ timeout: 6000 }); await afterReads(c.page, 1500);
     ok("the coach sees his side's load", await c.page.locator('[data-testid="load-panel"]').count() === 1);
     const body = await c.page.locator('[data-testid="load-panel"]').innerText();
-    ok("...one row per boy, with the server's word", /S Naidoo/.test(body) && /no bowling|rested|steady|light|rising|spike/i.test(body));
+    // The word is DD-19's chip now (Stitch slice 33): one of the seven, never a ratio.
+    ok("...one row per boy, with the server's word", /S Naidoo/.test(body) && /no load|rested|too little to say|light|steady|rising|spike/i.test(body) && !/\b\d+\.\d+\b/.test(body));
     ok("...and the band beside each — a 1XI boy is Open", /open/.test(body) && !/U1[789]/.test(body));
     await c.ctx.close();
     const p = await open();
