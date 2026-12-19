@@ -4601,7 +4601,7 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 201.
 
-Not pasted yet. Hash: `sha256 f61a6b9a…`. Its guard accepts `notification_retract()` as db/89 wrote it or as pasted with its comment lines taken out, which is how the demo and production hold it.
+Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 f61a6b9a…`. Merged in #518 (f13478bd), with the guard fix in #520 (0f228ce9): the guard accepts `notification_retract()` as db/89 wrote it or as pasted with its comment lines taken out, which is how the demo and production held it (the first try, on the demo, stopped at the guard and changed nothing). Checked after the paste on both: the ledger row, both tables with RLS on and nothing granted to scrbrd_app, anon or authenticated; only `availability_reminders()` is executable by scrbrd_app; the answer trigger is in place.
 <!-- ── end db/201 ── -->
 
 ### 5 · Cloud Run, the first time

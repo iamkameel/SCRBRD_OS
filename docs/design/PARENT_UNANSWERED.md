@@ -47,6 +47,8 @@
 
 **The other half.** When the boy or the coach answers, each guardian gets one notice: "The coach recorded Rohan as available for Saturday v Kearsney. Change it here."
 
+**Decided 18 Dec 2026 (Kameel):** when a boy's availability is answered, by a parent, the boy or a coach, every availability reminder still standing for that boy and fixture is taken back, rather than left to expire. This supersedes NOTIFICATIONS Q12's "expire" for these reminders; unanswered ones still expire at the fixture's start (D2). Built in #518 (db/201).
+
 **Risks.** Notice fatigue. Nothing here touches the lift.
 
 **POPIA and safeguarding.** No new data, no new reader; every notice is inside `availability.read`'s reach. No pupil receives one (SG-9).
@@ -71,6 +73,7 @@
 4. **Reminders: when, and to whom?** *Recommend:* 72 and 24 hours before the start, to parents with a live, verified link and agreed terms. Never to the boy.
 5. **The one-tap answer: lock screen or app?** *Recommend:* the app. The push stays a pointer; the tap opens the notice with three answers.
 6. **Is the parent told when the boy or the coach answers for her child?** *Recommend:* **Yes.** One medium notice per guardian: who answered, what, and "Change it".
+   **Decided 18 Dec 2026 (Kameel):** the notice names the staff member who answered, for example "The coach, C Hendricks". "Yes parent should see the name. For accountability." In the app only; the push stays a pointer with no name. Built in #518 (db/201).
 7. **Does their answer still clear her to-do?** *Recommend:* **Yes**, as GA-I20 R1 decided, now that Q6 tells her.
 8. **"Call the parent": whose numbers?** *Recommend:* the boy's active emergency contacts, through `player.emergency.read`, which the coach and team manager already hold. Each opening logged. No new reader.
 9. **The bus: a passenger list, or a parent's yes per trip?** *Recommend:* **Not here.** The school runs the bus and the DSO clears it (K6); the school's own forms stand. Raise it if a school asks.

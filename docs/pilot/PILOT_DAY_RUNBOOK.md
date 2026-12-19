@@ -51,7 +51,7 @@ These are roles, not names. The numbers for each role are on the printed card ea
 ### Pavilion screen
 
 1. Someone who may publish Westville Boys' High School's side (the director of sport or the office) taps the fixture's card on Matches, then **Match details**. Under **Public page** they tap **Publish** for the home side. If Westville Boys' High School is the away side, the home school publishes its own side.
-2. A **Ground display** section appears with a link and a QR code. Choose **Floodlit** or **Daylight**, **Normal (12 s)** or **Long (24 s)**, and tick **Reduce motion** if wanted. The choices travel in the link.
+2. A **Ground display** section appears in three steps, with **Copy the display link**, **Open it here** and a QR code. Switch on **Daylight**, **Long panels (24 seconds)** or **Reduce motion** if wanted. The choices travel in the link.
 3. Open that link in the pavilion screen's browser: [match link from Matches]. Nobody signs in on it and nothing on it can be pressed.
 4. Before the toss it shows **Before the toss** and "The board opens with the first ball."
 5. If it says "This page is not available", the link is wrong or the match is not public (the side is not published, or public pages are off).

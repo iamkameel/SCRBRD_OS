@@ -58,13 +58,15 @@ function WormPanel({ match, played, index, events, report }) {
   const w = useMemo(() => wormOf({ match, played, index, events, overs: match?.overs ?? 20, report }), [match, played, index, events, report]);
   if (!w) return null;
   return (
-    <section data-testid="display-panel-worm" aria-label="Worm">
+    <section data-testid="display-panel-worm" aria-label="Worm" className="dv-fill">
       <h2 className="dv-title">Worm</h2>
-      {/* CRI-2.2: the line in the display's own ink and class, under the worm. */}
+      {/* CRI-2.2: the line in the display's own ink and class, under the worm. The plot takes the room the panel has
+          left (DisplayView.jsx .dv-fill, slice 23), between 48px and 30vmin, so the axis, the legend and this line stay
+          on the screen at every size — a phone at 320 wide as much as a 1440p TV. */}
       <SourcedPlain line={ballsLine(played.filter(Boolean).length > 1 ? "Both innings" : "This innings", played.reduce((n, x) => n + (x?.balls ?? 0), 0))}
         className="dv-small" testid="source-line-display-worm">
         <Worm lines={w.lines} balls={w.balls} target={w.target} par={w.par} revised={w.revised} umpiresPar={w.umpiresPar}
-          palette={BOARD_PALETTE} said={w.said} height="max(110px, 30vmin)" textClass="dv-small" testid="display-worm"/>
+          palette={BOARD_PALETTE} said={w.said} height="auto" textClass="dv-small" testid="display-worm"/>
       </SourcedPlain>
     </section>
   );
