@@ -7,9 +7,10 @@
  *
  *   1. The principal signs the school's lift policy on Settings → School,
  *      starting from the template, with the school's meeting point.
- *   2. H Whitfield reads the policy and makes her declaration on Settings →
- *      Me, choosing her own number from her son's contact card, and her
- *      standing line says she may drive.
+ *   2. H Whitfield reads the policy and makes her declaration on Family
+ *      (slice 24d: it was Settings → Me, which keeps a row that opens it),
+ *      choosing her own number from her son's contact card, and her
+ *      standing line says she may drive; her clearances then show on Me.
  *   3. On the Squad screen she offers a round trip to her son's fixture in one
  *      form, and her driver's card appears.
  *   4. A Bekker sees the offer — the driver's name, the school's point, the
@@ -29,7 +30,9 @@
  *      and she confirms collected; R Pillay, not collected, is on the
  *      office's exceptions by name and resolved there; the office purges a
  *      lift of three years ago from Settings → School.
- *   7. With the platform's grant taken back, no family sees a lifts block.
+ *   7. With the platform's grant taken back, no family sees a lifts block,
+ *      nor her lift club on Family, nor its row on Settings → Me. The coach
+ *      and the pupil, who arrange no lift, see neither at any time.
  *   8. On the lift screens nothing read is under 12px and nothing pressed is
  *      under 44px.
  *
@@ -134,6 +137,15 @@ async function go(page, nav) {
   await afterReads(page, 1600);
   return true;
 }
+const pageNow = (page) => page.locator('[data-testid="os-main"]').getAttribute("data-page").catch(() => null);
+/** The lift club, and its row, wherever this reader is: Settings → Me, then Family if he reaches it (slice 24d). */
+async function liftClubSeen(page) {
+  await settingsTab(page, "me");
+  const atMe = { row: await tid(page, "lift-club-moved").count(), panel: await tid(page, "lift-declaration-panel").count() };
+  const reached = await go(page, "family") && (await pageNow(page)) === "family";
+  const atFamily = reached ? await tid(page, "lift-declaration-panel").count() : 0;
+  return { atMe, reached, atFamily };
+}
 /** What was Settings' tab `id`, where it lives now (Slice 6): School is School, Record; Me is the person's own. */
 async function settingsTab(page, id) {
   if (!(await openSettingsPart(page, id))) return false;
@@ -214,10 +226,21 @@ try {
   ok("the policy screen keeps the floors", pf.small.length === 0 && pf.tiny.length === 0, [...pf.small, ...pf.tiny].join(" · "));
 
   // ── 2. The driver declares ────────────────────────────────────────
-  group("A parent declares (Settings → Me)");
+  group("A parent declares (Family; Settings → Me keeps a row that opens it, slice 24d)");
   const drv = await open(); all.push(drv);
   ok("H Whitfield signs in", await signIn(drv.page, "parent.whitfield@example.invalid"));
-  ok("...and finds her lift club on Me", await settingsTab(drv.page, "me") && await tid(drv.page, "lift-declaration-panel").count() === 1);
+  ok("...Settings → Me keeps a row where her lift club was, and not the panel",
+     await settingsTab(drv.page, "me") && await tid(drv.page, "lift-club-moved").count() === 1
+     && await tid(drv.page, "lift-declaration-panel").count() === 0
+     && /Lift club at .*Family now/s.test(await tid(drv.page, "lift-club-moved").innerText().catch(() => "")));
+  ok("...not her clearances yet: no declaration stands for her", await tid(drv.page, "my-clearances").count() === 0);
+  const rowFloors = await floors(drv.page, "lift-club-moved");
+  ok("...the row keeps the floors", rowFloors.small.length === 0 && rowFloors.tiny.length === 0, [...rowFloors.small, ...rowFloors.tiny].join(" · "));
+  await tid(drv.page, "lift-club-moved-open").click({ timeout: 6000 }).catch(() => {});
+  await afterReads(drv.page, 1600);
+  await tid(drv.page, "lift-declaration-panel").first().waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...which opens Family, and finds her lift club there, on her family's file",
+     (await pageNow(drv.page)) === "family" && await drv.page.locator('[data-testid="family-file"] [data-testid="lift-declaration-panel"]').count() === 1);
   ok("...whose standing line asks for a declaration, in the school's words",
      /declaration/.test(await tid(drv.page, "lift-standing").innerText()));
   ok("...and shows the school's policy to read first", /Chapel|arranged between families/.test(await tid(drv.page, "lift-policy-text").innerText()));
@@ -232,6 +255,10 @@ try {
   ok("...and may drive, in the car she declared", /may offer lifts.*Fortuner.*ND 123 456/.test(await tid(drv.page, "lift-standing").innerText()));
   const df = await floors(drv.page, "lift-declaration-panel");
   ok("the declaration keeps the floors", df.small.length === 0 && df.tiny.length === 0, [...df.small, ...df.tiny].join(" · "));
+  await settingsTab(drv.page, "me");
+  await tid(drv.page, "my-clearances").waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...and, a declaration standing for her, her clearances show on Me as before, read from the row's standing",
+     await tid(drv.page, "my-clearances").count() === 1 && await tid(drv.page, "lift-club-moved").count() === 1);
 
   // ── 3. She offers a round trip ────────────────────────────────────
   group("She offers a round trip on the Squad screen");
@@ -294,6 +321,11 @@ try {
   ok("the 1XI coach signs in", await signIn(co.page, "coach@example.invalid"));
   await go(co.page, "squad");
   ok("...and his Squad screen has no lifts block", await tid(co.page, "lifts-panel").count() === 0);
+  {
+    const seen = await liftClubSeen(co.page);
+    ok("...nor a lift club, nor its row, on his Me; and no Family to find one on (slice 24d)",
+       seen.atMe.row === 0 && seen.atMe.panel === 0 && !seen.reached && seen.atFamily === 0, JSON.stringify(seen));
+  }
 
   // ── 6b. A pupil of eighteen still at school (Kameel, 2026-10-01) ──
   group("A pupil of eighteen still at school asks for himself on his fixture");
@@ -325,6 +357,11 @@ try {
   await afterReads(boy.page, 1500);
   ok("...and withdraws it", (await q(`select state from lift_seat where offer_id = $1 and player_id = $2`, [out?.id, PILLAY]))[0]?.state === "withdrawn");
   await q(`update player set born = $2::date where id = $1`, [PILLAY, pillayBorn]);
+  {
+    const seen = await liftClubSeen(boy.page);
+    ok("the pupil has no lift club and no row on his Settings, and no Family (slice 24d)",
+       seen.atMe.row === 0 && seen.atMe.panel === 0 && !seen.reached && seen.atFamily === 0, JSON.stringify(seen));
+  }
   await go(boy.page, "settings");
   await toFixture(boy.page, m.id);
   await afterReads(boy.page, 1500);
@@ -482,6 +519,11 @@ try {
   await toFixture(fam.page, m.id);
   await afterReads(fam.page, 1500);
   ok("Bekker's fixture has no lifts block", await tid(fam.page, "lifts-panel").count() === 0);
+  {
+    const seen = await liftClubSeen(drv.page);
+    ok("...and Whitfield's lift club is on neither Family nor Settings → Me, row or panel (slice 24d)",
+       seen.atMe.row === 0 && seen.atMe.panel === 0 && seen.reached && seen.atFamily === 0, JSON.stringify(seen));
+  }
 
   for (const [who, c] of [["principal", head], ["driver", drv], ["family", fam], ["office", off], ["coach", co], ["pupil", boy]]) {
     ok(`the ${who}'s session raised no page errors`, c.errors.length === 0, c.errors.slice(0, 2).join(" · "));
