@@ -202,7 +202,9 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
                     onClick={(e) => { if (onOpenMatch && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); onOpenMatch(r.matchId); } }}
                     style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: T.space.md, minHeight: `${T.floor.target}px`,
                       padding: `0 ${T.space.sm}`, borderRadius: T.radius.sm, color: T.content.primary, textDecoration: "none", border: `1px solid ${T.line.subtle}` }}>
-                    <span style={{ ...T.role.figure.sm, color: T.content.primary }}>{r.words}{r.scorebook ? " · scorebook" : ""}</span>
+                    <span style={{ ...body("15px"), fontVariantNumeric: "tabular-nums", minWidth: 0 }}>
+                      {r.words}{r.scorebook && <span style={{ color: T.content.secondary }}> · scorebook</span>}
+                    </span>
                     <span style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, flexShrink: 0 }}>{r.startsAt ? humanDay(r.startsAt) : ""}</span>
                   </a>
                 </li>

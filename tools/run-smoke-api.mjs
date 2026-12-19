@@ -586,6 +586,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // on Today (Q7); the team, player and ground addresses (Q11); the director's
   // first Needs you row lands on the fix.
   "browser-homes",
+  // Redesign slice 24c: a player's page. The 320 panel beside the list at 1366 and the page alone at 390, both
+  // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
+  // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.
+  "browser-profile",
   // EXPERIENCE_PASS Slice 6: the office's and the director's five homes (School),
   // the platform's (Platform); Settings taken apart, a parent's name opening only
   // her own; "A parent is waiting" first, landing on her request; a new school's
