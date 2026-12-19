@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { roleGrants } from "@scrbrd/policy/roles";
-import { NAV_ALSO, NAV_CAPABILITY, ROLES } from "../src/design/roles.js";
+import { NAV_ALSO, NAV_CAPABILITY, ROLES, navForRoles } from "../src/design/roles.js";
 import { HOMES, homeParts } from "../src/design/homes.js";
 import { forgetSetup, learnSetup, setupKey, setupLearned, setupLines } from "../src/lib/setupList.js";
 import { fixFor } from "../src/lib/fixNote.js";
@@ -27,7 +27,9 @@ group("Settings, taken apart (§1.6): a person's own Settings is theirs");
 {
   const settings = src("../src/views/SettingsView.jsx");
   const own = settings.slice(settings.indexOf("function OwnSettings("), settings.indexOf("/** Settings' Roles"));
-  ok("own Settings offers Me, and a Passport only for a reader with his own record", /\{ id: "me"/.test(settings) && /id: "passport".*offered: \(\) => ownRecordsOf\(\)\.size > 0/.test(settings));
+  ok("own Settings offers Me, and a Passport only for a reader with his own record and no pupil's Me to hold it (slice 24d)",
+     /\{ id: "me"/.test(settings) && /id: "passport".*offered: \(role\) => ownRecordsOf\(\)\.size > 0 && !passportOnMe\(role\)/.test(settings)
+     && /const passportOnMe = \(role\) => personaOf\(role\) === "pupil";/.test(settings));
   ok("...and reads nothing of anybody else's: no accounts, roster, staff or claims read in it",
      !/useRows\(|useLive\(/.test(own), own.slice(0, 200));
   ok("the parts are named, and each draws one thing", ["people", "roles", "record", "roadmap", "support", "dls"].every((p) => settings.includes(`part === "${p}"`)));
@@ -46,7 +48,8 @@ group("Settings, taken apart (§1.6): a person's own Settings is theirs");
      && /management:\s+<ManagementView\s+role=\{role\} onDirectoryChanged=\{refreshDirectory\} usersAfter=\{<SettingsView role=\{role\} part="roles"/.test(app)
      && /support:\s+<SettingsView\s+role=\{role\} part="support"\/>/.test(app) && /dls:\s+<SettingsView\s+role=\{role\} part="dls"\/>/.test(app)
      && /roadmap:\s+<SettingsView\s+role=\{role\} part="roadmap"\/>/.test(app));
-  ok("...and Settings itself is the person's own", /settings:\s+<SettingsView\s+role=\{role\} onSignOut=\{handleSignOut\}\/>/.test(app));
+  ok("...and Settings itself is the person's own, with the way to where its moved parts are (slice 24d)",
+     /settings:\s+<SettingsView\s+role=\{role\} onSignOut=\{handleSignOut\} onNav=\{setPage\}\/>/.test(app));
   const profiles = src("../src/views/ProfilesView.jsx");
   ok("the office's Passport is on the player page, behind a tap, so opening a boy reads none of it",
      /<PassportConsentPart key=\{p\.id\} player=\{p\} role=\{role\}\/>/.test(profiles) && /\{open&&\(/.test(profiles) && /lazy\(\(\) => import\("\.\/SettingsView\.jsx"\)/.test(profiles));
@@ -66,8 +69,9 @@ group("Settings for a pupil, a parent and a coach (DESIGN_DIRECTION §5 Q4 (a), 
      order.every((t) => persona.includes(t)) && order.map((t) => persona.indexOf(t)).every((at, i, a) => i === 0 || at > a[i - 1]), persona.slice(0, 300));
   ok("...with no access list, no boundaries and no profile card",
      !/My access|BoundariesSection|assignments\.map|<Avatar /.test(persona));
-  ok("...the lift club for a parent alone, where she offers to drive",
-     /\{persona === "family" && <LiftDeclarationPanel onDeclared=\{onDeclared\}\/>\}/.test(persona));
+  ok("...the lift club for a parent alone: a row where it was, opening Family, and telling Me whether she drives (slice 24d)",
+     /\{persona === "family" && <LiftClubMoved onOpen=\{onNav \? \(\) => onNav\("family"\) : undefined\} onDeclared=\{onDeclared\}\/>\}/.test(persona)
+     && !/LiftDeclarationPanel/.test(settings.slice(settings.indexOf("// ═══"))));
   ok("...and her clearances only once a declaration stands for her (the standing's declaration)",
      /const drives = persona === "family" && Object\.values\(declared\)\.some\(Boolean\);/.test(persona) && /\{drives && <MyClearancesSection role=\{role\}\/>\}/.test(persona)
      && (persona.match(/MyClearancesSection/g) ?? []).length === 1
@@ -80,6 +84,38 @@ group("Settings for a pupil, a parent and a coach (DESIGN_DIRECTION §5 Q4 (a), 
   ok("...and Where your access stops behind one link, closed until it is opened",
      /useState\(false\)/.test(bounds) && /aria-expanded=\{open\}/.test(bounds) && /data-testid="boundaries-open"/.test(bounds) && /\{open && \(/.test(bounds));
   ok("...said in words: no capability code on the screen", !/\{b\.capability\}<\/div>/.test(bounds) && !/MONO\(\)/.test(bounds));
+}
+
+group("What slice 12 left for later (DESIGN_DIRECTION_SLICES §9 24d): each part moved whole, a row where it was");
+{
+  const settings = src("../src/views/SettingsView.jsx");
+  const lifts = src("../src/views/lifts.jsx");
+  const family = src("../src/views/family/family.jsx");
+  const pupil = src("../src/views/family/pupil.jsx");
+  const fileView = family.slice(family.indexOf("export function FamilyFile("));
+  const pupilMe = pupil.slice(pupil.indexOf("export function PupilMe("), pupil.indexOf("function MyRatings("));
+  const moved = lifts.slice(lifts.indexOf("export function LiftClubMoved("), lifts.indexOf("const childrenAt"));
+  const panel = lifts.slice(lifts.indexOf("export function LiftDeclarationPanel("), lifts.indexOf("Phase 2 (db/76)"));
+  ok("the lift club is on Family: the same panel, beside the children and on the empty state",
+     /\n\s*<LiftDeclarationPanel\/>\n\s*<\/Page>/.test(fileView) && /after=\{signedIn\(\) && !loading \? <LiftDeclarationPanel\/> : null\}/.test(fileView));
+  ok("...and Settings keeps a row where it was, for the same schools under the same test as the panel",
+     /schoolsWhere\("transport\.lift\.arrange"\)/.test(moved) && /if \(!standing\?\.moduleLive\) return null;/.test(moved)
+     && /schoolsWhere\("transport\.lift\.arrange"\)/.test(panel) && /if \(!standing\?\.moduleLive\) return null;/.test(panel.slice(panel.indexOf("function LiftDeclarationForSchool("))));
+  ok("...the row reads only the standing the panel read, and writes nothing",
+     !/api\(`\/api\/lifts\/(declaration|policy)/.test(moved.slice(moved.indexOf("function LiftClubMovedFor("))) && /useStanding\(school\.id\)/.test(moved));
+  ok("...a parent on staff too: his Me draws the row, not the panel", /<LiftClubMoved onOpen=\{onNav \? \(\) => onNav\("family"\) : undefined\}\/>/.test(settings));
+  ok("only a guardian arranges lifts, and every guardian reaches Family (her bar, or beside a staff menu)",
+     roleGrants("guardian", "transport.lift.arrange")
+     && ["player", "selfaccess", "coach", "registrar", "principal", "transportcoordinator"].every((r) => !roleGrants(r, "transport.lift.arrange"))
+     && navForRoles(["guardian"]).includes("family") && navForRoles(["guardian", "coach"]).includes("family")
+     && !navForRoles(["player", "selfaccess"]).includes("family"));
+  ok("a pupil's Passport is on his own Me: the tab's own panel, unnarrowed, under the tab's test",
+     /\{ownRecordsOf\(\)\.size > 0 && <div data-testid="me-passport"[^>]*><PassportTab role=\{role\}\/><\/div>\}/.test(pupilMe));
+  ok("...and Settings keeps a row where the tab was, opening Me, under the same test",
+     /const passportMoved = passportOnMe\(role\) && ownRecordsOf\(\)\.size > 0;/.test(settings)
+     && /<MovedRow testid="passport-moved" [^>]*onOpen=\{onNav \? \(\) => onNav\("me"\) : null\}/.test(settings));
+  ok("...never on a parent's screens but where it already was (the child's file, narrowed to him)",
+     !/<PassportTab/.test(family) && (src("../src/views/family/childfile.jsx").match(/<PassportTab role=\{role\} only=\{\[child\]\}\/>/g) ?? []).length === 2);
 }
 
 group("The School and Platform homes keep each part's gate (or the home's, never wider)");
