@@ -148,11 +148,11 @@ export function DisplaySheet({ onClose }) {
       <div data-testid="pad-display-sheet" style={{ display: "grid", gap: T.space.lg, paddingTop: T.space.sm }}>
         <section aria-label="Appearance">
           <h3 style={menuHeading()}>Appearance</h3>
-          <ThemeChoice testid="pad-theme-choice" label="Pad appearance"/>
+          <ThemeChoice testid="pad-theme-choice" label="Pad appearance" tall={48}/>
         </section>
         <section aria-label="Colours">
           <h3 style={menuHeading()}>Colours</h3>
-          <VisionChoice testid="pad-vision-choice" label="Pad colours"/>
+          <VisionChoice testid="pad-vision-choice" label="Pad colours" tall={48}/>
         </section>
         <section aria-label="Feel">
           <h3 style={menuHeading()}>Feel</h3>
