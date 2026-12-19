@@ -16,6 +16,8 @@ import { HOMES, homeParts } from "../src/design/homes.js";
 import { forgetSetup, learnSetup, setupKey, setupLearned, setupLines } from "../src/lib/setupList.js";
 import { fixFor } from "../src/lib/fixNote.js";
 import { doorsFor } from "../src/views/queueDoors.js";
+import { officeTiles, tileSchools } from "../src/lib/officeTiles.js";
+import { officeReader, officeRows, resultRows } from "../src/lib/queue.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 300)}` : ""); } };
@@ -191,6 +193,69 @@ group("The Safeguarding Officer's route (Q7): Today, then the bell's notice, the
   ok("Today's alerts and Home's notices never list a safeguarding notice", /NOTIFICATIONS\.filter\(\(n\) => !n\.read && n\.type !== "safeguarding"\)/.test(src("../src/views/DashboardView.jsx"))
      && /mine\.filter\(\(n\) => !n\.read && n\.type !== "safeguarding"\)/.test(src("../src/views/family/cards.jsx")));
   ok("the DSO card is still drawn last on Today", /dso && <div style=\{\{ marginTop: T\.space\.lg \}\}>\{dso\}<\/div>\}\s*<\/div>/.test(src("../src/views/DashboardView.jsx")));
+}
+
+group("The office's tiles (Stitch wave 5, XP-6 follow-up): a count, its source, owner and age, one door; no read of their own");
+{
+  const NOW = Date.parse("2026-12-19T08:00:00Z");
+  const H = "hil", K = "kes";
+  const A = (role, school, o = {}) => ({ role, school, team: null, ...o });
+  const list = (assignments, reads) => officeReader(assignments).map((o) => ({ ...o, loading: false,
+    ...officeRows({ school: o.school, may: o.may, now: NOW, ...reads(o.school) }) }));
+  const req = (id, role, o = {}) => ({ id, role, state: "pending", decidable: true, school: H, requestedAt: "2026-12-16T08:00:00Z", ...o });
+  const reads = () => ({ requests: [req("r1", "guardian"), req("r2", "guardian"), req("r3", "coach")], claims: [{ school_id: H, requested_at: "2026-12-18T08:00:00Z" }], pupils: 1 });
+
+  // Who gets them: the office, the director, the principal; never a coach, a team manager, a parent, a pupil,
+  // a sports administrator or a transport coordinator (both read their rows only on a tap), or a DSO.
+  for (const role of ["schooladmin", "directorofsport", "principal"]) ok(`${role} gets the tiles`, tileSchools(officeReader([A(role, H)])).length === 1);
+  for (const role of ["coach", "assistantcoach", "teammanager", "sportsadmin", "transportcoordinator", "dso"])
+    ok(`${role} gets no tiles`, officeTiles({ offices: officeReader([A(role, H)]) }) === null);
+  ok("a parent (subject-scoped) gets no tiles", officeTiles({ offices: officeReader([A("guardian", H, { subjects: ["p1"] })]) }) === null);
+  ok("a pupil gets no tiles", officeTiles({ offices: officeReader([A("player", H, { subjects: ["p1"] })]) }) === null);
+  ok("a coach of one side (team-scoped) gets no tiles", officeTiles({ offices: officeReader([{ role: "schooladmin", school: H, team: "U15A" }]) }) === null);
+
+  const office = officeTiles({ offices: list([A("schooladmin", H)], reads) }) ?? [];
+  ok("the office: parents, requests, sign-ins, pupils, in GA-I09 §3.3's order", eq(office.map((t) => t.key), ["parents", "requests", "signins", "pupils"]), office.map((t) => t.key).join());
+  const t = Object.fromEntries(office.map((x) => [x.key, x]));
+  ok("each count is the queue's own row's count", t.parents.count === 2 && t.requests.count === 1 && t.signins.count === 1 && t.pupils.count === 1,
+    office.map((x) => `${x.key}=${x.count}`).join());
+  ok("...with its source, its owner, and no deadline but its age (GA-I09 §2.4)", t.parents.source === "from the requests read" && t.signins.source === "from the sign-ins read"
+     && t.pupils.source === "from the pupil claims read" && office.every((x) => x.owner === "the office") && t.parents.when === "no deadline · oldest 3 days", JSON.stringify(t.parents));
+  ok("...and one door each: the parents' lands on the oldest request, the others on their list", t.parents.action?.kind === "requests" && t.parents.action?.requestId === "r1"
+     && t.requests.action?.kind === "requests" && t.signins.action?.kind === "claims" && t.pupils.action?.kind === "pupils");
+  const doors = doorsFor({ nav: ["management", "staff"], byId: new Map(), assignments: [], onNav: () => {} });
+  ok("...which open Access (Decide) and People (Confirm, Open), as Needs you's rows do", eq(office.map((x) => doors(/** @type {any} */ ({ action: x.action }))?.label), ["Decide", "Decide", "Confirm", "Open"]));
+
+  const zero = officeTiles({ offices: list([A("schooladmin", H)], () => ({ requests: [], claims: [], pupils: 0 })) }) ?? [];
+  ok("zero is said as zero, each still opening its list", zero.length === 4 && zero.every((x) => x.state === "none" && x.count === 0 && !!x.action) && t.parents.state === "open",
+    zero.map((x) => `${x.key}:${x.state}`).join());
+  const broken = officeTiles({ offices: list([A("schooladmin", H)], () => ({ requests: null, claims: [], pupils: 0, errors: { requests: "unreachable" } })) }) ?? [];
+  ok("a failed read is a failed read, never 0, with Try again (I08)", broken.filter((x) => x.state === "could_not_read").length === 2
+     && broken.filter((x) => x.state === "could_not_read").every((x) => x.count === null && x.action?.kind === "retry" && /unreachable/.test(x.fact)));
+  ok("nothing is drawn while a list is still being read", officeTiles({ offices: officeReader([A("schooladmin", H)]).map((o) => ({ ...o, loading: true, rows: [], unread: [] })) }) === null);
+
+  // The director: the results he may confirm, one tile; the office alone has no results tile.
+  const res = resultRows({ now: NOW, rows: [{ matchId: "m1", home: "U15A", away: "Kearsney", startsAt: "2026-12-12T08:00:00Z", kind: "confirm" }] });
+  const dir = officeTiles({ offices: list([A("directorofsport", H)], reads), results: { loading: false, ...res } }) ?? [];
+  ok("the director: requests and sign-ins (no pupils: no guardian.link.manage), and the results", eq(dir.map((x) => x.key), ["parents", "requests", "signins", "results"]), dir.map((x) => x.key).join());
+  const r = dir.find((x) => x.key === "results");
+  ok("...one result opens its fixture", r?.count === 1 && r.action?.kind === "result" && r.action?.matchId === "m1");
+  const two = officeTiles({ offices: list([A("directorofsport", H)], reads), results: { loading: false, ...resultRows({ now: NOW, rows: [
+    { matchId: "m1", home: "U15A", away: "Kearsney", startsAt: "2026-12-12T08:00:00Z", kind: "confirm" },
+    { matchId: "m2", home: "U14A", away: "Clifton", startsAt: "2026-12-13T08:00:00Z", kind: "confirm" }] }) } }) ?? [];
+  ok("...several open To resolve, where each is its own row", two.find((x) => x.key === "results")?.action?.kind === "resolve");
+
+  // Two schools never blend (GA-I07): a tile each, named, counted from that school's rows alone.
+  const both = officeTiles({ offices: list([A("schooladmin", H, { schoolName: "Hilton" }), A("schooladmin", K, { schoolName: "Kearsney" })], (s) => (s === H ? reads() : { requests: [], claims: [], pupils: 0 })) }) ?? [];
+  ok("two schools: a tile per school, each named and counted alone", both.length === 8 && both.find((x) => x.key === `parents:${H}`)?.count === 2
+     && both.find((x) => x.key === `parents:${K}`)?.count === 0 && /Kearsney$/.test(both.find((x) => x.key === `parents:${K}`)?.label ?? ""));
+
+  // A tile is a count: no name, no list, no row's detail (GA-I09 §5), and no read of its own.
+  const FIELDS = ["key", "school", "label", "state", "count", "fact", "source", "owner", "when", "action"];
+  ok("a tile carries only its count and words, never items or a name", [...office, ...dir, ...both].every((x) => Object.keys(x).every((k) => FIELDS.includes(k))));
+  const tilesSrc = src("../src/lib/officeTiles.js") + src("../src/views/officeTiles.jsx");
+  ok("the tiles make no read: no api(, readOnce, readShared, useLive or fetch", !/\b(api|readOnce|readShared|useLive|fetch)\(/.test(tilesSrc.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
+  ok("...and draw under Needs you, from the queue Today already made", /officeTiles\(\{ offices: q\.offices, results: q\.results \}\)/.test(src("../src/views/needsyou.jsx")));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
