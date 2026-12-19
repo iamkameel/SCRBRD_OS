@@ -385,6 +385,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
   // 390; "Change it" on the coach's answer at 1366 in dark; an answered reminder's address said in one sentence.
   "browser-availability-remind",
+  // Stitch slice 34: the Newsfeed's masthead and its filters (All, My school, My team), each showing only the
+  // reader's own posts, for a coach, a pupil, a parent and a director; publishing and the deep link unchanged;
+  // no button for a reader who may not post; and signed out, the home page's news naming no pupil. 390 and 1366, both themes.
+  "browser-news",
   // RECOGNITION R6 (db/142): Player of the Match on the staff sheet — the
   // suggestions with their figures, none chosen; a guardian's own boy cannot
   // be chosen; the confirm sheet's words; the side told, nobody alone; a
@@ -588,6 +592,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // on Today (Q7); the team, player and ground addresses (Q11); the director's
   // first Needs you row lands on the fix.
   "browser-homes",
+  // Redesign slice 24c: a player's page. The 320 panel beside the list at 1366 and the page alone at 390, both
+  // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
+  // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.
+  "browser-profile",
   // EXPERIENCE_PASS Slice 6: the office's and the director's five homes (School),
   // the platform's (Platform); Settings taken apart, a parent's name opening only
   // her own; "A parent is waiting" first, landing on her request; a new school's
@@ -858,6 +866,8 @@ const WEIGHTS = {
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,
+  // Not yet measured on CI: four sign-ins and a signed-out visit; re-measure from its first log.
+  "browser-news": 90,
 };
 // The same for the API set (WALKS), which CI also runs in shards. Measured
 // from CI run 40890874044 (29 Oct 2026, API walks, one job): almost every
@@ -944,7 +954,12 @@ if (listOnly) {
   process.exit(0);
 }
 
-const sh = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const sh = (cmd, args, timeout = 0) => spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024,
+  ...(timeout ? { timeout, killSignal: "SIGKILL" } : {}) });
+// A walk's bound: five times its measured cost, and never under twenty minutes. A walk that hangs is stopped and
+// counted failed, with what it said so far, rather than holding a CI shard until the job's own six hours (19 Dec 2026:
+// shard 2/4 sat in browser-matchday-kit for over an hour, the job with no timeout of its own).
+const walkLimitMs = (/** @type {string} */ walk) => Math.max(20 * 60e3, weightOf(walk) * 5e3);
 
 // ── The live RLS verifier, once, before any walk ────────────────
 //
@@ -1001,8 +1016,9 @@ for (const walk of run) {
     allPass = false; summary.push({ walk, ok: false, passed: 0 });
     continue;
   }
-  const r = sh("node", [`tools/smoke-${walk}.mjs`]);
-  const out = (r.stdout || "") + (r.stderr || "");
+  const r = sh("node", [`tools/smoke-${walk}.mjs`], walkLimitMs(walk));
+  const hung = r.error?.code === "ETIMEDOUT" || (r.status === null && r.signal === "SIGKILL");
+  const out = (r.stdout || "") + (r.stderr || "") + (hung ? `\n✗ ${walk} did not finish in ${walkLimitMs(walk) / 60e3} minutes, and was stopped\n` : "");
   const m = out.match(/(\d+) passed, (\d+) failed/);
   const passed = m ? Number(m[1]) : 0;
   const failed = m ? Number(m[2]) : (r.status === 0 ? 0 : "?");
