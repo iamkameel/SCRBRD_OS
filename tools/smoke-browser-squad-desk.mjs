@@ -286,6 +286,8 @@ try {
     ok("a tap opens his row's own panel, under the row, as today", await c.page.locator(`[data-testid="squad-row-${chosen}"] [data-testid="squad-panel"]`).count() === 1
       && await tid(c.page, "player-page").count() === 0);
     ok("...and the row says it is open, naming that panel", (await tid(c.page, `squad-open-${chosen}`).getAttribute("aria-controls")) === `squad-panel-${chosen}`);
+    const phoneWords = await c.page.locator(`[data-testid="squad-row-${chosen}"] [data-testid="squad-panel"]`).innerText({ timeout: 4000 }).catch(() => "");
+    ok("...and no fitness word in it (player.fitness can say \"Fit\" beside an injury)", phoneWords !== "" && !/\b(fit|rehab)\b/i.test(phoneWords), phoneWords.match(/\b(fit|rehab)\b/i)?.[0]);
     ok("no sideways scroll", (await sideways(c.page)) <= 1, await sideways(c.page));
     if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/squad-desk-390.png`, fullPage: false });
     ok("no page errors on the phone", c.errors.length === 0, c.errors.slice(0, 3).join(" | "));

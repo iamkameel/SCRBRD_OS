@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
-import { fitnessColor, humanDay, humanDob, stat } from "../lib/format.js";
+import { humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
@@ -304,7 +304,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             </div>
             <div style={{display:"flex",gap:"5px",flexWrap:"wrap",marginBottom:"14px"}}>
               <Badge color={roleColor(selected.role)}>{selected.role}</Badge>
-              {seesFitness&&<Badge color={fitnessColor(selected.fitness)}>{selected.fitness}</Badge>}
+              {/* No fitness word: player.fitness moves only on an injury's review (db/111), not when one is recorded, so
+                  beside the row's "Injured · back …" it could say "Fit". The row's status line is the one kept (slice 28). */}
               <Badge color={selected.batHand==="L"?D.amber:D.sky}>{selected.batHand}HB</Badge>
               <Badge color={selected.bowlArm==="L"?D.violet:D.emerald}>{selected.bowlArm==="L"?"LA":"RA"}{selected.bowlStyle}</Badge>
             </div>
@@ -460,8 +461,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // At a desk, his page as the 320 panel beside the list (slice 24c's): only for a boy the squad read returned on
   // the side on show (`selected` is looked up there), each figure from a read the reader already makes, his load
   // the row's own mark (no second read), and each action only for a reader who may do it already. No fitness word:
-  // player.fitness is written by no route and disagrees with the injury rows (read-api's readiness note), so beside
-  // the row's "Injured · back …" it could only say "Fit" wrongly. The row's status line is the one that is kept.
+  // player.fitness moves only on an injury's review (db/111), not when one is recorded, so beside the row's
+  // "Injured · back …" it could say "Fit" wrongly. The row's status line is the one that is kept.
   const deskAside = (
     <div id="squad-desk-panel" data-testid="squad-desk-panel" style={{position:"sticky",top:T.space.lg,alignSelf:"start",minWidth:0,
       maxHeight:`calc(100vh - 2 * ${T.space.lg})`,overflowY:"auto",overscrollBehavior:"contain"}}>
