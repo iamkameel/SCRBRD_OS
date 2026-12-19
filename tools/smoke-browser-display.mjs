@@ -46,6 +46,12 @@
  *      is one card, FIFTY "with a six", never a six's; a four's card comes
  *      once and never on a reload; seven deliveries in one read cut to the
  *      state with no card; Reduce motion leaves nothing animating.
+ *  23. Redesign slice 23 (Kameel, 9 Dec, Q3: one panel, Stitch's top band):
+ *      the band — the public page's sentence, the total, CRR, RRR and par
+ *      with its margin — at 1366 and 2560 wide; before the first ball; a stale
+ *      feed and an unreachable one; and CRI-1.8's par estimate, labelled, only
+ *      where par defines one, with no other percentage anywhere (group 3's
+ *      sweep, 8b and the CRI-1.8 group).
  *  10. EXPERIENCE_PASS Slice 2 (Q18, Q19), signed in: the Match Centre links
  *      the ground display for a fixture Hilton has published and for none it
  *      has withdrawn, and its Share hands over the public page's link where
@@ -114,11 +120,13 @@ let ipN = 0;
 /**
  * A fresh TV: a context of its own, from an address of its own, signed out,
  * with the page's test hooks set before its script runs.
- * @param {string} path @param {{width?: number, height?: number, hooks?: Record<string, number>, script?: string}} [o]
+ * @param {string} path @param {{width?: number, height?: number, hooks?: Record<string, number>, script?: string, unreachable?: boolean}} [o]
  */
-async function tv(path, { width = 1920, height = 1080, hooks = {}, script = "" } = {}) {
+async function tv(path, { width = 1920, height = 1080, hooks = {}, script = "", unreachable = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, extraHTTPHeaders: { "x-forwarded-for": `10.85.0.${++ipN}` } });
   await offline(ctx);
+  // A TV whose reads never arrive (slice 23's "could not read"): the shell and bundle load, /api/public/ does not.
+  if (unreachable) await ctx.route("**/api/public/**", (r) => r.abort());
   const page = await ctx.newPage();
   const init = Object.entries({ __SCRBRD_LIVE_MS__: 1000, ...hooks }).map(([k, v]) => `window.${k} = ${JSON.stringify(v)};`).join("\n");
   await page.addInitScript(init);
@@ -341,6 +349,7 @@ try {
   for (const [w, h] of SIZES) {
     const small = new Set();
     const seen = new Set();
+    const odds = new Set(), estimates = new Set();
     for (const [id, label] of [[ROT.id, "the cycle"], [BRK.id, "the break"], [FT.id, "the result"], [PAR1.id, "par"], [PARC.id, "the chase"]]) {
       const v = await tv(`/display/${id}`, { width: w, height: h, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 1200 } });
       await until(v.page, () => !!document.querySelector('[data-testid="display"]'));
@@ -350,6 +359,16 @@ try {
         if (SHOTS && !seen.has(key)) await v.page.screenshot({ path: `${SHOTS}/display-${key.replace(/\W+/g, "-")}-${w}x${h}.png` });
         seen.add(key);
         for (const s of await smallText(v.page)) small.add(s);
+        // CRI-1.8 (Kameel, 23 Oct; as shipped): the par estimate, labelled, where par defines one (the par ground's two
+        // live innings); no other percentage on any panel or hold, and nowhere else an estimate.
+        const t = await text(v.page);
+        // Read in the page, not by locator: a locator waits for an element that may rightly never come.
+        const est = (await v.page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="display-estimate"]'))?.innerText ?? "")).trim();
+        if (est) estimates.add(label);
+        const rest = t.split("\n").filter((l) => l.trim() && l.trim() !== est);
+        if (est && !/^Par estimate: \S.* \d+% · \S.* \d+%$/.test(est)) odds.add(`${key}: unlabelled "${est}"`);
+        if (est && !["par", "the chase"].includes(label)) odds.add(`${key}: an estimate where par defines none`);
+        for (const l of rest) if (/estimate|probab|\d\s?%/i.test(l)) odds.add(`${key}: ${l}`);
         await sleep(500);
       }
       const box = await v.page.evaluate(() => {
@@ -360,6 +379,8 @@ try {
       await v.ctx.close();
     }
     ok(`${w}×${h}: no text under 12px across ${[...seen].join(", ")}`, small.size === 0, [...small].slice(0, 8).join(" · "));
+    ok(`${w}×${h}: the par estimate, labelled, only where par defines one (${[...estimates].join(", ")}), and no other percentage`,
+       odds.size === 0 && estimates.has("par") && estimates.has("the chase"), [...odds].slice(0, 4).join(" · "));
     ok(`${w}×${h}: the walk saw all three panels of the cycle and both holds`,
        ["the cycle:partnership", "the cycle:overs", "the cycle:bowling", "the break:break", "the result:result"].every((p) => seen.has(p)), [...seen].join(", "));
     ok(`${w}×${h}: ...and the worm, with its par line and the rate track, in the sweep (G2)`,
@@ -563,13 +584,17 @@ try {
     }
   }
 
-  group("8b. Par and pressure (G2): the second line, the rate track, the worm's par");
+  group("8b. Par and pressure (G2), in the band (slice 23): the band's figures, the rate track, the worm's par");
   {
-    const sub = (/** @type {any} */ page) => tid(page, "display-sub").innerText().catch(() => "");
+    /** The band's figures as drawn: "CRR 10.00 | Par 24+6" — each label, its figure and its note. */
+    const band = (/** @type {any} */ page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="display-band"] > div')]
+      .map((d) => `${d.querySelector("dt")?.textContent} ${d.querySelector("dd")?.textContent}`).join(" | "));
+    const bandIs = (/** @type {string} */ w) => document.querySelector('[data-testid="display-band"]')
+      && [...document.querySelectorAll('[data-testid="display-band"] > div')].map((d) => `${d.querySelector("dt")?.textContent} ${d.querySelector("dd")?.textContent}`).join(" | ") === w;
     const p1 = await tv(`/display/${PAR1.id}`, { hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 1500 } });
-    const want1 = "6 ahead of par for this ground · CRR 10.00";
-    ok(`a first innings at 30 after three overs, par here 24: "${want1}"`,
-       await until(p1.page, (/** @type {string} */ w) => document.querySelector('[data-testid="display-sub"]')?.textContent === w, 15000, want1), await sub(p1.page));
+    const want1 = "CRR 10.00 | Par 24+6";
+    ok(`a first innings at 30 after three overs, par here 24: the band says "${want1}"`,
+       await until(p1.page, bandIs, 15000, want1), await band(p1.page));
     const rt = await p1.page.evaluate(() => {
       const t = document.querySelector('[data-testid="display-rate-track"]');
       return t && { kind: t.getAttribute("data-kind"), from: t.querySelector('[data-testid="display-rate-track-from"]')?.textContent,
@@ -609,9 +634,15 @@ try {
     await p1.ctx.close();
 
     const pc = await tv(`/display/${PARC.id}`, { hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 1500 } });
-    const wantC = "Need 69 off 42 · RRR 9.86, climbing";
-    ok(`a chase of 81 at 12 after three overs: "${wantC}"`,
-       await until(pc.page, (/** @type {string} */ w) => document.querySelector('[data-testid="display-sub"]')?.textContent === w, 15000, wantC), await sub(pc.page));
+    const wantC = "CRR 4.00 | RRR 9.86climbing";
+    ok(`a chase of 81 at 12 after three overs: the band says "${wantC}"`, await until(pc.page, bandIs, 15000, wantC), await band(pc.page));
+    const sentC = await tid(pc.page, "display-sentence").innerText().catch(() => "");
+    ok(`...and the chase as a sentence, over the total: "${sentC}"`, sentC === "Kearsney College 1XI need 69 runs off 42 balls", sentC);
+    const pubC = await (await tv(`/live/${PARC.id}`, { width: 390, height: 844 })).page;
+    await until(pubC, () => !!document.querySelector('[data-testid="mc-status-line"], [data-testid="mc-result"]'), 15000);
+    const liveC = await pubC.evaluate(() => (document.querySelector('[data-testid="mc-status-line"], [data-testid="mc-result"]')?.textContent ?? "").trim());
+    ok(`...the public page's own sentence, word for word: "${liveC}"`, liveC === sentC, `${liveC} | ${sentC}`);
+    await pubC.context().close();
     const rc = await pc.page.evaluate(() => {
       const t = document.querySelector('[data-testid="display-rate-track"]');
       return t && { kind: t.getAttribute("data-kind"), from: t.querySelector('[data-testid="display-rate-track-from"]')?.textContent,
@@ -630,9 +661,8 @@ try {
     await pc.ctx.close();
 
     const pf = await tv(`/display/${FEW.id}`, { hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 1500 } });
-    ok('a ground with no record: the line as it was — "CRR 10.00 · At this rate: 100" — nothing about par',
-       await until(pf.page, () => /^CRR 10\.00/.test(document.querySelector('[data-testid="display-sub"]')?.textContent ?? ""), 15000)
-       && !/par/i.test(await sub(pf.page)), await sub(pf.page));
+    ok('a ground with no record: the band is "CRR 10.00" alone — nothing about par',
+       await until(pf.page, bandIs, 15000, "CRR 10.00") && !/par/i.test(await band(pf.page)), await band(pf.page));
     ok("...no rate track", await tid(pf.page, "display-rate-track").count() === 0);
     ok("...the worm draws no par line", await until(pf.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-panel") === "worm", 12000)
        && await tid(pf.page, "display-worm-par").count() === 0 && await tid(pf.page, "display-worm-line").count() === 1);
@@ -651,6 +681,105 @@ try {
     const moving = await tick(""), still = await tick("?motion=reduce");
     ok(`the ticks slide by transform (${moving}); under Reduce motion they cut (${still})`,
        /transform/.test(moving) && !/^(none|all) 0s$/.test(moving) && (/^none\b/.test(still) || / 0s$/.test(still)), `${moving} | ${still}`);
+  }
+
+  group("23. Slice 23: the band at 1366 and on a large screen; before the first ball; a stale feed; could not read");
+  {
+    // The band (Kameel, 9 Dec, Q3: "One panel, Stitch's top band"), readable from the boundary: the chase.
+    for (const [w, h] of [[1366, 768], [1024, 768], [2560, 1440]]) {
+      const v = await tv(`/display/${PARC.id}`, { width: w, height: h, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 60000 } });
+      ok(`${w}×${h}: the band draws`, await until(v.page, () => !!document.querySelector('[data-testid="display-band-rrr"]'), 15000));
+      const m = await v.page.evaluate(() => {
+        const r = (/** @type {string} */ id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect() ?? null;
+        const fs = (/** @type {string} */ sel) => { const e = document.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : 0; };
+        const inView = (/** @type {DOMRect | null} */ b) => !!b && b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1;
+        const band = r("display-band"), total = r("display-total"), sentence = r("display-sentence");
+        const vmin = Math.min(innerWidth, innerHeight);
+        return {
+          vmin, inView: inView(band) && inView(total) && inView(sentence),
+          overflow: document.documentElement.scrollWidth > innerWidth + 1,
+          apart: !!band && !!total && (band.right <= total.left + 1 || band.bottom <= total.top + 1),
+          total: fs('[data-testid="display-total"]'), sentence: fs('[data-testid="display-sentence"]'),
+          figure: fs('[data-testid="display-band-rrr"] .dv-bfig'), label: fs('[data-testid="display-band-rrr"] dt'),
+          figures: [...document.querySelectorAll('[data-testid="display-band"] > div')].map((d) => d.getAttribute("data-testid")),
+          panels: document.querySelectorAll('[data-testid="display-panel"] > div').length,
+        };
+      });
+      ok(`${w}×${h}: the sentence, the total and the band all on the screen, apart, nothing wider than it (${JSON.stringify({ inView: m.inView, apart: m.apart, overflow: m.overflow })})`,
+         m.inView && m.apart && !m.overflow);
+      ok(`${w}×${h}: big from the boundary — total ${m.total}px, the sentence ${m.sentence}px, a band figure ${m.figure}px, its label ${m.label}px`,
+         m.total >= 0.25 * m.vmin && m.sentence >= 0.045 * m.vmin && m.figure >= 0.05 * m.vmin && m.label >= Math.max(12, 0.02 * m.vmin), JSON.stringify(m));
+      ok(`${w}×${h}: CRR and RRR in the band (no par in a chase that rain did not touch), one panel beneath it (${m.figures.join()}; ${m.panels})`,
+         m.figures.join() === "display-band-crr,display-band-rrr" && m.panels <= 1);
+      // One panel beneath the band, and the whole of it on the screen: the worm (the cycle's first) down to its source line.
+      ok(`${w}×${h}: the worm comes round`, await until(v.page, () => !!document.querySelector('[data-testid="source-line-display-worm"]'), 15000));
+      const foot = await v.page.evaluate(() => {
+        const els = [...document.querySelectorAll('[data-testid="display-panel-worm"] *')].filter((e) => e.children.length === 0 && (e.textContent ?? "").trim());
+        const low = Math.max(...els.map((e) => e.getBoundingClientRect().bottom));
+        // The panel clips (overflow hidden): what is below its own bottom edge is not drawn.
+        const edge = /** @type {Element} */ (document.querySelector('[data-testid="display-panel"]')).getBoundingClientRect().bottom;
+        return { low: Math.round(low), edge: Math.round(edge), h: innerHeight };
+      });
+      ok(`${w}×${h}: ...all of it drawn, its source line too (lowest text at ${foot.low}, the panel's edge ${foot.edge}, of ${foot.h})`,
+         foot.low <= Math.min(foot.edge, foot.h), JSON.stringify(foot));
+      if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-band-${w}x${h}.png` });
+      ok(`${w}×${h}: no console errors`, v.errors.length === 0, v.errors.join(" | "));
+      await v.ctx.close();
+    }
+
+    // Before the first ball: both sides large, the card's words, and what happens next.
+    const PRE = await fixture("scheduled", () => [], { ago: "-2 hours" });
+    for (const [w, h] of [[1366, 768], [390, 844]]) {
+      const v = await tv(`/display/${PRE.id}`, { width: w, height: h });
+      ok(`${w}×${h} before the first ball: the board opens on the sides`, await until(v.page, () => !!document.querySelector('[data-testid="display-opens"]'), 15000),
+         (await text(v.page)).slice(0, 200));
+      const pre = await v.page.evaluate(() => ({
+        sides: [...document.querySelectorAll('[data-testid^="display-side-"]')].map((e) => e.textContent),
+        sideSize: parseFloat(getComputedStyle(/** @type {Element} */ (document.querySelector('[data-testid="display-side-home"]'))).fontSize),
+        sentence: document.querySelector('[data-testid="display-sentence"]')?.textContent ?? null,
+        opens: document.querySelector('[data-testid="display-opens"]')?.textContent ?? null,
+        total: !!document.querySelector('[data-testid="display-total"]'), band: !!document.querySelector('[data-testid="display-band"]'),
+        vmin: Math.min(innerWidth, innerHeight),
+      }));
+      ok(`...both sides, large (${pre.sideSize}px), "${pre.sentence}", "${pre.opens}"`, pre.sides.length === 2 && /Hilton College 1XI/.test(pre.sides[0] ?? "")
+         && /Kearsney College 1XI/.test(pre.sides[1] ?? "") && pre.sideSize >= Math.max(20, 0.05 * pre.vmin)
+         && /^Starts at \d\d:\d\d/.test(pre.sentence ?? "") && pre.opens === "The board opens with the first ball.", JSON.stringify(pre));
+      ok("...no total and no band before there is a ball", !pre.total && !pre.band);
+      const live = await tv(`/live/${PRE.id}`, { width: 390, height: 844 });
+      await until(live.page, () => !!document.querySelector('[data-testid="mc-status-line"]'), 15000);
+      const said = (await tid(live.page, "mc-status-line").innerText().catch(() => "")).trim();
+      ok(`...the public page's own words: "${said}"`, said === pre.sentence, `${said} | ${pre.sentence}`);
+      await live.ctx.close();
+      ok("no console errors (before the first ball)", v.errors.length === 0, v.errors.join(" | "));
+      await v.ctx.close();
+    }
+
+    // A stale feed: the reads stop arriving; the board holds and says how old it is, then recovers.
+    {
+      const v = await tv(`/display/${PARC.id}`, { hooks: { __SCRBRD_DISPLAY_STALE_MS__: 2000, __SCRBRD_DISPLAY_DWELL_MS__: 60000 } });
+      await until(v.page, () => !!document.querySelector('[data-testid="display-band"]'), 15000);
+      ok("a live read in: nothing said about staleness", await tid(v.page, "display-stale").count() === 0);
+      await v.ctx.route("**/api/public/**", (r) => r.abort());
+      ok("the reads stop: \"Last updated HH:MM · reconnecting\"", await until(v.page, () => /^Last updated \d\d:\d\d · reconnecting$/.test(
+        document.querySelector('[data-testid="display-stale"]')?.textContent ?? ""), 15000), await tid(v.page, "display-stale").innerText().catch(() => ""));
+      const held = await v.page.evaluate(() => ({ stale: document.querySelector('[data-testid="display"]')?.getAttribute("data-stale"),
+        total: !!document.querySelector('[data-testid="display-total"]'), band: !!document.querySelector('[data-testid="display-band"]'),
+        size: parseFloat(getComputedStyle(/** @type {Element} */ (document.querySelector('[data-testid="display-stale"]'))).fontSize) }));
+      ok(`...the board holds what it last read, marked stale, the notice ${held.size}px`, held.stale === "true" && held.total && held.band && held.size >= 12, JSON.stringify(held));
+      await v.ctx.unroute("**/api/public/**");
+      ok("the reads come back: the notice goes by itself", await until(v.page, () => !document.querySelector('[data-testid="display-stale"]'), 15000));
+      await v.ctx.close();
+    }
+
+    // Could not read at all: one plain line that says it keeps trying.
+    {
+      const v = await tv(`/display/${PARC.id}`, { unreachable: true });
+      ok("could not read: \"The display could not reach the match. It keeps trying.\"",
+         await until(v.page, () => document.querySelector('[data-testid="display-error"]')?.textContent === "The display could not reach the match. It keeps trying.", 15000),
+         (await text(v.page)).slice(0, 200));
+      ok("...and nothing on it to press", (await tappable(v.page)).length === 0);
+      await v.ctx.close();
+    }
   }
 
   group("CRI-1.8: the par estimate, labelled, on the ground display, the public page and the signed-in Summary — and nothing where par is not defined");
@@ -676,6 +805,11 @@ try {
       const w = await said(d.page, "display-estimate");
       ok(`the ground display, ${label}: "${w}"`, want.test(w), w);
       ok("...team names only: no player, no pseudonym", leaks(w).length === 0 && !/Typed/.test(w));
+      const under = await d.page.evaluate(() => {
+        const b = document.querySelector('[data-testid="display-band"]'), e = document.querySelector('[data-testid="display-estimate"]');
+        return !!b && !!e && (b.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      });
+      ok("...under the band, as before slice 23", under);
       await d.ctx.close();
       const l = await tv(`/live/${id}`, { width: 390, height: 844 });
       await until(l.page, () => !!document.querySelector('[data-testid="mc-board-estimate"]'), 15000);
@@ -746,14 +880,36 @@ try {
     ok("the link is the display's own address, plain", (await link()) === `${BASE}/display/${pub}`, await link());
     const qr0 = await qr();
     ok("...with a QR code drawn for it", (qr0 ?? "").length > 500);
-    await tid(page, "display-setup-theme-daylight").click();
-    await tid(page, "display-setup-dwell-long").click();
+    // Slice 23: three plain steps and one primary.
+    const steps = await page.locator('[data-testid="display-setup-steps"] > li').allInnerTexts();
+    ok(`three steps: publish, open the link, leave it (${steps.length})`, steps.length === 3 && /^Publish the fixture\./.test(steps[0])
+       && /^Open this link on the screen\./.test(steps[1])
+       && steps[2] === "Leave it. It runs itself, updates every 15 seconds, and sleeps ten minutes after the result.", steps.join(" | "));
+    const prim = await page.evaluate(() => [...document.querySelectorAll('[data-testid="display-setup"] button')].map((b) => b.textContent));
+    ok(`one button, the primary: "Copy the display link" (${JSON.stringify(prim)})`, prim.length === 1 && prim[0] === "Copy the display link");
+    ok("...and the quiet \"Open it here\", at the display's address", (await tid(page, "display-setup-open").getAttribute("href")) === `${BASE}/display/${pub}`
+       && (await tid(page, "display-setup-open").innerText()).trim() === "Open it here");
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE }).catch(() => {});
+    await tid(page, "display-setup-copy").click();
+    ok("Copy says it copied", await until(page, () => /^Copied\./.test(document.querySelector('[data-testid="display-setup-copied"]')?.textContent ?? ""), 4000),
+       await tid(page, "display-setup-copied").innerText().catch(() => ""));
+    const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => null));
+    ok("...the display's link, exactly", clip === null || clip === `${BASE}/display/${pub}`, String(clip));
+    const sw = await page.evaluate(() => [...document.querySelectorAll('[data-testid="display-setup"] label')].map((l) => l.innerText.replace(/\n+/g, " — ")));
+    ok(`three switches, each with one line (${JSON.stringify(sw)})`, sw.length === 3 && /^Daylight — \S/.test(sw[0]) && /^Long panels \(24 seconds\) — \S/.test(sw[1])
+       && /^Reduce motion — \S/.test(sw[2]));
+    ok("...and the one sentence: \"No sign-in. It shows only what the public page shows.\"",
+       (await tid(page, "display-setup-promise").innerText()).trim() === "No sign-in. It shows only what the public page shows.");
+    const taps = await page.evaluate(() => [...document.querySelectorAll('[data-testid="display-setup"] button, [data-testid="display-setup"] a, [data-testid="display-setup"] label, [data-testid="display-setup"] summary')]
+      .map((e) => [e.textContent?.trim().slice(0, 24), Math.round(e.getBoundingClientRect().height)]).filter(([, hgt]) => hgt < 44));
+    ok(`every tap 44px or more (${JSON.stringify(taps)})`, taps.length === 0);
+    await tid(page, "display-setup-daylight").check();
+    await tid(page, "display-setup-long").check();
     await tid(page, "display-setup-motion").check();
-    ok("Daylight, Long and Reduce motion travel in the link", (await link()) === `${BASE}/display/${pub}?theme=daylight&dwell=long&motion=reduce`, await link());
+    ok("Daylight, Long panels and Reduce motion travel in the link", (await link()) === `${BASE}/display/${pub}?theme=daylight&dwell=long&motion=reduce`, await link());
     ok("...and the QR code follows the link", (await qr()) !== qr0);
-    ok("...the choices are radios that say which is chosen",
-       await tid(page, "display-setup-theme-daylight").getAttribute("aria-checked") === "true"
-       && await tid(page, "display-setup-theme-floodlit").getAttribute("aria-checked") === "false");
+    ok("...the switches say they are on", await tid(page, "display-setup-daylight").getAttribute("role") === "switch"
+       && await tid(page, "display-setup-daylight").isChecked() && await tid(page, "display-setup-long").isChecked());
     // What the live page names of Hilton's side right now, from the public answer itself.
     const l = await (await fetch(`${BASE}/api/public/matches/${pub}/log`, { headers: { "x-forwarded-for": "10.85.2.1" } })).json();
     const s0 = l.events.find((/** @type {any} */ e) => e.kind === "innings_start" && e.innings === 0);

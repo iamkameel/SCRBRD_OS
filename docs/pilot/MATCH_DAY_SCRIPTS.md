@@ -276,7 +276,7 @@ Tick: DSO, steps 7, 10.
 
 Nobody signs in. Window L8, a private window, and the TV.
 
-- *Step 11, spectating.* Open `/live/<id>` (the summary table prints the address). See the match page with **Summary**, **Scorecard**, **Commentary** and **Analytics**. It follows the ball as the pen scores it. Open `/scorecard/<id>`. Open the TV's ground display (**Ground display** on the match, **Floodlit** or **Daylight**). See **This over** and **Batting**.
+- *Step 11, spectating.* Open `/live/<id>` (the summary table prints the address). See the match page with **Summary**, **Scorecard**, **Commentary** and **Analytics**. It follows the ball as the pen scores it. Open `/scorecard/<id>`. Open the TV's ground display (**Ground display** on the match; switch **Daylight** on or leave it off). See **This over** and **Batting**.
 - *Step 12, results.* After the umpire confirms, see **Result** on the page.
 - *Step 13, past results.* `/scorecard/<id>` still opens after the match.
 - *Step 15, charts.* Tap **Analytics**. See **Run rate**, **Dot balls**, **Boundaries** and **Extras**, and a **Runs by sector for the side**. There is no manhattan here; that is by design.

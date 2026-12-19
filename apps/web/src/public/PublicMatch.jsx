@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { T, GLOBAL_CSS } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import { boardInnings, boundaryCount, matchLine, revisionNotice, sideOfTeam, sidesOf, teamOf, tossWords } from "../lib/matchCentre.js";
-import { cardModel, paceWords } from "../lib/matchCard.js";
+import { paceWords } from "../lib/matchCard.js";
 import { MatchCardCore, UpdatedAgo } from "../ui/matchCardCore.jsx";
 import { FollowOffer } from "./followOffer.jsx";
 import { humanDateTime } from "../lib/format.js";
@@ -15,7 +15,7 @@ import { Panel, Quiet } from "../views/matchcentre/bits.jsx";
 import { RevisionBanner } from "../views/matchcentre/banners.jsx";
 import { liveRefreshMs, soonRefreshMs, useAnnouncement, useMoments, useTicker } from "../views/matchcentre/live.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
-import { publicStory, read, readPar, samePeople, switchedOff } from "./reads.js";
+import { publicStory, read, readPar, samePeople, storyCard, switchedOff } from "./reads.js";
 import { dottedNames } from "./publicLog.js";
 import { LOW_LIVE_FACTOR, LOW_SOON_FACTOR, useLowData } from "./lowData.js";
 import { publicOfficial } from "../lib/official.js";
@@ -356,8 +356,8 @@ export function PublicMatch({ matchId, view }) {
   // Redesign slice 2 (DESIGN_DIRECTION §2.2, §3.5): the match card at its board size heads the page, the one way
   // every signed-in screen draws a match — the state ("Live", the day, "Result"), both sides with their scores, the
   // status sentence — made once here so Share says the very sentence the card does.
-  const card = cardModel({ match, fold: folded ? { innings: played, result: folded.result, conditions: data.fold?.conditions } : null,
-    resultSaid: result });
+  // The same model the ground display's sentence is (public/reads.js storyCard(), redesign slice 23).
+  const card = storyCard(/** @type {NonNullable<typeof story>} */ (story), data.fold?.conditions);
   const st = card.sentence;
   const decided = st.state === "result" || st.state === "super_over";
   // A ground, a time and an age group the card has not said already: while play is on, or after it. Before the
