@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { INJURIES } from "../src/data/mock.js";
 import {
+  AVAILABILITY_ONLY, injuryReach, injuryShown, reachLine,
   NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, REASON_ORDER, REFUSAL, SEVERITY_WORDS, addDaysIso, hasLeftSchool, injuryCounts, injurySay,
   isOpenInjury, phaseWord, reasonLine, saToday, seenWord, severityWord,
 } from "../src/lib/injury.js";
@@ -109,5 +110,23 @@ ok("left the school: only an explicit true from the injuries read marks", hasLef
 ok("...NULL is no mark (still enrolled, or a reader who cannot read his memberships), never 'at school'",
    !hasLeftSchool({ leftSchool: null }) && !hasLeftSchool({ leftSchool: false }) && !hasLeftSchool({}) && !hasLeftSchool(null) && !hasLeftSchool(undefined));
 ok("...and a date alone is not the mark", !hasLeftSchool({ leftOn: "2026-10-01" }));
+
+group("Who's out says first what this reader may see, from the rows (Stitch slice 33)");
+// The premise: the table never holds an injury without its type, so a NULL
+// type in an answer is the mask and nothing else.
+ok("injury_type is NOT NULL in the table, so a NULL type is the server's mask", /\n\s*injury_type text NOT NULL/.test(injuryTable));
+const natureRow = { id: "a", type: "Grade 2 hamstring strain", phase: "rehab", severity: "moderate", restricted: true };
+const statusRow = { id: "b", type: null, phase: null, severity: null, restricted: true, rtw: "2026-12-30" };
+ok("every row with its injury: the nature tier", injuryReach([natureRow, { ...natureRow, id: "c" }]) === "nature");
+ok("no row with its injury: availability only", injuryReach([statusRow, { ...statusRow, id: "d" }]) === "status");
+ok("some of each: mixed (the mask is per boy, as an enquiry grant is)", injuryReach([natureRow, statusRow]) === "mixed");
+ok("no rows, or no answer: nothing to say about a tier", injuryReach([]) === "none" && injuryReach(null) === "none" && injuryReach(undefined) === "none");
+ok("an empty or blank type is not an injury shown", !injuryShown({ type: "" }) && !injuryShown({ type: "  " }) && !injuryShown({}) && !injuryShown(null) && injuryShown(natureRow));
+ok("the status line is the decided sentence, word for word", reachLine("status") === "Availability only. The injury is not shown to you." && AVAILABILITY_ONLY === reachLine("status"));
+ok("...mixed says it is so for some players", /^For some players, availability only\. The injury is not shown to you for them\.$/.test(String(reachLine("mixed"))));
+ok("...the nature tier says what it sees", /what each injury is/.test(String(reachLine("nature"))));
+ok("...and an empty answer says nothing", reachLine("none") === null);
+ok("no line names a diagnosis, a tier, a capability or a review",
+   ["nature", "status", "mixed"].every((r) => !/diagnos|clinical|medical\.|tier|review|withheld|hidden|RLS|RBAC/i.test(String(reachLine(/** @type {any} */ (r))))));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
