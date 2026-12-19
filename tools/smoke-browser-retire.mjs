@@ -196,13 +196,13 @@ const pad = async () => { await page.locator('nav[aria-label="Scorer views"] but
 async function shoot(name, open, close = closeSheet) {
   if (!SHOTS) return;
   for (const theme of ["daylight", "floodlit"]) {
-    await tap("pad-menu"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    await tap("pad-menu"); await tap("pad-display"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     await open();
     await page.waitForTimeout(450);
     await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
     await close();
   }
-  await tap("pad-menu"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  await tap("pad-menu"); await tap("pad-display"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
 }
 
 try {
