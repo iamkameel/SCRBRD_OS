@@ -211,17 +211,17 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
       <ChildChips kids={kids} counts={counts} onJump={jump}/>
       {/* Q2: her own appointment to score, if she has one: hers, not a child's, so above the sections. */}
       <AppointedCard role={role} onOpenScorer={onOpenScorer}/>
-      {kids.map((c) => (termsGated(c)
+      {kids.map((c, i) => (termsGated(c)
         // The terms not agreed on her own link: his section is the card alone.
         ? (
           <section key={c.id} id={sectionId(c.id)} tabIndex={-1} aria-label={c.knownAs || c.name} data-testid="family-home-gated" data-child={c.id}
-            style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", scrollMarginTop: T.space.md }}>
+            style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", scrollMarginTop: T.space.md, ...apart(i) }}>
             <TermsGate child={c} w={tenantWords({ kind: c.schoolKind, relationship: c.relationship })}
               onAgreed={() => { setAgreed((a) => [...a, c.id]); retry(); }}/>
           </section>
         )
         : <FamilyHomeBody key={c.id} role={role} onNav={onNav} child={c} matches={matches} matchesRead={matchesRead} matchesSaid={matchesSaid}
-            retry={retry} nav={nav} setOpen={(o) => setOpen({ ...o, child: c })} onCount={countFor} justAgreed={agreed.includes(c.id)}/>
+            retry={retry} nav={nav} setOpen={(o) => setOpen({ ...o, child: c })} onCount={countFor} justAgreed={agreed.includes(c.id)} style={apart(i)}/>
       ))}
       {/* Q7: the DSO card, last on her Home, outside every section: it is the school's, not a child's. */}
       <DsoCard onRaise={raise}/>
@@ -229,12 +229,15 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
   );
 }
 
+/** Each child's section after the first starts under a hairline, so two sections never read as one list (§6). */
+const apart = (/** @type {number} */ i) => (i > 0 ? { borderTop: `1px solid ${T.line.normal}`, paddingTop: T.space.xl, marginTop: T.space.sm } : null);
+
 /**
  * One child's section of her Home: its own component, so the day's reads (a hook) are made for him alone.
  * One lead, chosen by his match day (redesign slice 8; lib/homeLead.js), then what is asked of her, then the quiet rest.
  * Every card is handed him and narrows what it reads to him, so nothing in his section names the other child.
  */
-function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid, retry, nav, setOpen, onCount, justAgreed = false }) {
+function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid, retry, nav, setOpen, onCount, justAgreed = false, style = null }) {
   const now = Date.now();
   // The day's lift cards, read once and shared by the list (R7) and the day cards (GA-I20 A1, D8).
   const { day, reload: reloadDay } = useLiftDay(child, matches, now);
@@ -264,7 +267,7 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
   return (
     // His section: the chip's target, so it takes focus (tabIndex -1) and is named by his name.
     <section id={sectionId(child.id)} tabIndex={-1} aria-label={name} data-testid="family-home-body" data-child={child.id}
-      style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, scrollMarginTop: T.space.md }}>
+      style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, scrollMarginTop: T.space.md, ...style }}>
       <header style={{ display: "grid", gap: "2px" }}>
         <Title testid="family-child">{name}</Title>
         <Line quiet testid="family-child-school">{schoolLine(child)}</Line>
