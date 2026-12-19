@@ -36,7 +36,7 @@ import { Sheet } from "./ui.jsx";
 const label = () => ({ ...T.role.label, color: T.content.secondary, margin: `0 0 ${T.space.sm}` });
 const body = () => ({ fontFamily: T.type.body, fontSize: "15px", lineHeight: 1.45, color: T.content.secondary, margin: 0 });
 
-/** A choice: 48 tall, 16px, a border that says it is chosen. */
+/** A choice: 56 tall (§7 item 2), 16px, a border that says it is chosen. */
 const choice = (on) => ({
   width: "100%", minHeight: "56px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md,
   cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: T.space.sm,

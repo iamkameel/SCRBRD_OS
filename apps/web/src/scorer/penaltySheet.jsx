@@ -68,11 +68,11 @@ const NOT_IN_OVER_DELIVERIES = [
   { type: "Wd", label: "Wide" },
 ];
 
-/** What the umpire called, for the runs-disallowed view, in words. */
 /** A delivery, as the read-back says it. */
 const DELIVERY_WORDS = Object.freeze({ run: "A fair ball", Nb: "A no ball", Wd: "A wide", B: "Byes", LB: "Leg byes" });
 const runsWord = (n) => `${n} ${n === 1 ? "run" : "runs"}`;
 
+/** What the umpire called, for the runs-disallowed view, in words. */
 const DISALLOWED_WORDS = Object.freeze({
   short_running: "Deliberate short running",
   pitch_damage: "A batter on the pitch again, after the warning",
