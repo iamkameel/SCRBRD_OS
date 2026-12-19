@@ -8,8 +8,9 @@
 //   3. The band: CRR; RRR and its direction in a chase; par with its margin
 //      where par applies; a super over's block and the umpires' revisions as
 //      a note (display/data.js bandOf()).
-//   4. No win probability on the ground display: no estimate, no percentage.
-//      (The signed-in big screen keeps CRI-1.8's labelled line.)
+//   4. CRI-1.8's par estimate (Kameel, 23 Oct; "leave it as shipped"),
+//      labelled, only where par defines one; no other percentage. Stitch's
+//      own win-probability widget stays parked (9 Dec, Q3).
 //
 //   node --import ./tools/register-jsx.mjs apps/web/test/display-band.test.mjs
 import { readFileSync } from "node:fs";
@@ -155,22 +156,25 @@ group("3. The band");
   ok(`play stopped: the band says nothing of why, and "Play stopped" is the sentence's (${JSON.stringify(b)})`, b?.note === null && !/rain|hurt|injur/i.test(JSON.stringify(b)));
 }
 
-group("4. No win probability on the ground display");
+group("4. CRI-1.8's par estimate, labelled, only where par defines one; no other percentage");
 {
   seq = 0;
   const evs = STATES["a first innings"].events();
   const report = { at: { innings: 0, balls: 14, wickets: 0, overs: 5, stops: 0 }, venue: { par: 40, n: 9, range: { low: 20, high: 60 }, parAt: 10, sufficient: true } };
   const pub = drawn("live", evs, { par: report });
-  const text = plain(pub.html);
-  ok("a par report that makes an estimate: none on /display — no estimate, no percentage", !/estimate/i.test(text) && !/\d\s?%/.test(text) && !/display-estimate/.test(pub.html),
-     text.slice(0, 300));
+  const est = textOf(pub.html, "display-estimate");
+  ok(`a par report that makes an estimate: on /display, labelled, the sides by name only: "${est}"`,
+     /^Par estimate: \S.* \d+% · \S.* \d+%$/.test(est ?? "") && !/Erasmus|Batter|Bowler/.test(est ?? ""), est);
+  const pcts = plain(pub.html).match(/\d+\s?%/g) ?? [];
+  ok(`...and the only percentages on it are the estimate's two (${pcts.join(", ")})`, pcts.length === 2 && pcts.every((p) => (est ?? "").includes(p)));
+  ok("...under the band, as before slice 23", pub.html.indexOf('data-testid="display-band"') < pub.html.indexOf('data-testid="display-estimate"'));
   seq = 0;
   const big = drawn("live", STATES["a first innings"].events(), { par: report, onClose: () => {} });
-  ok("...the signed-in big screen keeps CRI-1.8's labelled line", /data-testid="mc-bigscreen-estimate"/.test(big.html) && /Par estimate: /.test(plain(big.html)));
+  ok("...the signed-in big screen says the same line", textOf(big.html, "mc-bigscreen-estimate") === est);
   for (const [label, { status, events }] of Object.entries(STATES)) {
     seq = 0;
-    const t = plain(drawn(status, events(), { par: report }).html);
-    ok(`${label}: no percentage, no "win" figure`, !/\d\s?%/.test(t) && !/win (prob|chance)|probability/i.test(t), t.slice(0, 200));
+    const t = plain(drawn(status, events()).html);
+    ok(`${label}, no par: no estimate and no percentage`, !/estimate/i.test(t) && !/\d\s?%/.test(t), t.slice(0, 200));
   }
 }
 

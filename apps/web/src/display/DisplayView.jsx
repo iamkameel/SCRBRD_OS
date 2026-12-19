@@ -28,8 +28,9 @@ import { FOW_MS } from "./rotation.js";
  *
  * It reads nothing itself: what it is given is all it can show. No sponsor
  * (D13), no broadcast_state() (083 §5.2), no retirement card and no reason
- * (D8), no pressure figure (D4), and on the ground display no estimate of
- * who wins (parked; Kameel, 9 Dec, Q3).
+ * (D8), no pressure figure (D4). The one percentage is CRI-1.8's par
+ * estimate (Kameel, 23 Oct), labelled, where par defines one; Stitch's own
+ * win-probability widget stays parked (9 Dec, Q3).
  *
  * THE BAND (redesign slice 23; Kameel, 9 Dec: "One panel, Stitch's top
  * band"): the status sentence — the public page's own, the chase said as a
@@ -198,10 +199,10 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
   const side = teamOf(match, state.inn);
   const track = trackOf(state, par, side.short);
   const band = bandOf(state, par, track);
-  // CRI-1.8's par estimate stays on the signed-in big screen only: on the ground display who wins is never
-  // estimated (parked; Kameel, 9 Dec, Q3). `announce` is the big screen's mark (it alone has a reader).
-  const estimate = announce ? estimateLine({ inn: state.inn, target: state.target, par,
-    sides: { batting: side.short, fielding: fieldingTeamOf(match, state.inn).short } }) : null;
+  // CRI-1.8 (Kameel, 23 Oct; SCENARIO_AND_TREND Q1 "Leave it as shipped"): the par estimate, labelled, where par
+  // defines one, the sides by name only — under the band, as before slice 23. Not Stitch's widget (Q3: parked).
+  const estimate = estimateLine({ inn: state.inn, target: state.target, par,
+    sides: { batting: side.short, fielding: fieldingTeamOf(match, state.inn).short } });
   const insight = aboutWhom(boardInsights(state.inn, { target: state.target, overs: state.overs, format: match?.format }));
   const marked = props.batters.some((b) => b.onStrike);
   return (
@@ -227,7 +228,7 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
           {/* The line and its ticks under the band, whose figures it draws: said once, in the band (slice 23). */}
           <RateTrack track={track} textClass="dv-small dv-track" testid={`${tp}-rate-track`} words={!band?.figures.length}
             palette={{ line: "var(--dv-dim)", bar: "var(--dv-lime)", dot: "var(--dv-figure)", text: "var(--dv-dim)", gap: "var(--dv-lime)" }}/>
-          {/* CRI-1.8: the win estimate off the par line, labelled; the signed-in big screen only (above). */}
+          {/* CRI-1.8: the win estimate off the par line, labelled as the estimate it is; the sides by name only. */}
           {estimate && <div className="dv-small dv-dim" data-testid={`${tp}-estimate`}>{estimate}</div>}
         </div>
         <div className="dv-total" data-testid={`${tp}-total`}>

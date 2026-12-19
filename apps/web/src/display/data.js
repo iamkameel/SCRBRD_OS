@@ -110,8 +110,9 @@ export const trackOf = (state, par, side) => (par && state.inn
  *
  * `note` is what the umpires changed, in the rain line's words ("16 overs
  * (revised from 20)"; "Play stopped" is the sentence's to say), or a super
- * over's own block in place of the rates. No percentage, no estimate of who
- * wins (parked, Kameel 9 Dec), no projection: figures the log proves.
+ * over's own block in place of the rates. No percentage and no projection
+ * here: figures the log proves. (CRI-1.8's labelled par estimate is its own
+ * line under the band, DisplayView.jsx.)
  * @param {any} state  displayState()'s  @param {any} [par]  parOf()'s  @param {any} [track]  trackOf()'s
  * @returns {{figures: {key: string, label: string, figure: string, note: string | null}[], note: string | null} | null}
  */

@@ -256,7 +256,7 @@ const SUITES = [
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
   // Redesign slice 23: the ground display's sentence is the public page's in
   // each state, the band's figures (CRR, RRR, par and its margin), before the
-  // first ball, and no win probability on /display (Kameel, 9 Dec, Q3).
+  // first ball, and CRI-1.8's par estimate only where par defines one.
   ["display-band",      "apps/web/test/display-band.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Par and pressure (SCRBRD-133 G2): every row of §3.3 against hand figures —
   // the server's report (@scrbrd/scoring parReport()), the Board's words, the

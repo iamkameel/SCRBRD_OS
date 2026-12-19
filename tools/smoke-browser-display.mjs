@@ -49,7 +49,8 @@
  *  23. Redesign slice 23 (Kameel, 9 Dec, Q3: one panel, Stitch's top band):
  *      the band — the public page's sentence, the total, CRR, RRR and par
  *      with its margin — at 1366 and 2560 wide; before the first ball; a stale
- *      feed and an unreachable one; and no win probability anywhere (group 3's
+ *      feed and an unreachable one; and CRI-1.8's par estimate, labelled, only
+ *      where par defines one, with no other percentage anywhere (group 3's
  *      sweep, 8b and the CRI-1.8 group).
  *  10. EXPERIENCE_PASS Slice 2 (Q18, Q19), signed in: the Match Centre links
  *      the ground display for a fixture Hilton has published and for none it
@@ -348,7 +349,7 @@ try {
   for (const [w, h] of SIZES) {
     const small = new Set();
     const seen = new Set();
-    const odds = new Set();
+    const odds = new Set(), estimates = new Set();
     for (const [id, label] of [[ROT.id, "the cycle"], [BRK.id, "the break"], [FT.id, "the result"], [PAR1.id, "par"], [PARC.id, "the chase"]]) {
       const v = await tv(`/display/${id}`, { width: w, height: h, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 1200 } });
       await until(v.page, () => !!document.querySelector('[data-testid="display"]'));
@@ -358,9 +359,15 @@ try {
         if (SHOTS && !seen.has(key)) await v.page.screenshot({ path: `${SHOTS}/display-${key.replace(/\W+/g, "-")}-${w}x${h}.png` });
         seen.add(key);
         for (const s of await smallText(v.page)) small.add(s);
-        // Q3 (Kameel, 9 Dec): win probability stays parked — no estimate and no percentage on any panel or hold.
+        // CRI-1.8 (Kameel, 23 Oct; as shipped): the par estimate, labelled, where par defines one (the par ground's two
+        // live innings); no other percentage on any panel or hold, and nowhere else an estimate.
         const t = await text(v.page);
-        if (/estimate|probab|\d\s?%/i.test(t)) odds.add(`${key}: ${t.split("\n").find((l) => /estimate|probab|\d\s?%/i.test(l))}`);
+        const est = (await tid(v.page, "display-estimate").innerText().catch(() => "")).trim();
+        if (est) estimates.add(label);
+        const rest = t.split("\n").filter((l) => l.trim() && l.trim() !== est);
+        if (est && !/^Par estimate: \S.* \d+% · \S.* \d+%$/.test(est)) odds.add(`${key}: unlabelled "${est}"`);
+        if (est && !["par", "the chase"].includes(label)) odds.add(`${key}: an estimate where par defines none`);
+        for (const l of rest) if (/estimate|probab|\d\s?%/i.test(l)) odds.add(`${key}: ${l}`);
         await sleep(500);
       }
       const box = await v.page.evaluate(() => {
@@ -371,7 +378,8 @@ try {
       await v.ctx.close();
     }
     ok(`${w}×${h}: no text under 12px across ${[...seen].join(", ")}`, small.size === 0, [...small].slice(0, 8).join(" · "));
-    ok(`${w}×${h}: no win probability anywhere — no estimate, no percentage, on any panel or hold`, odds.size === 0, [...odds].slice(0, 4).join(" · "));
+    ok(`${w}×${h}: the par estimate, labelled, only where par defines one (${[...estimates].join(", ")}), and no other percentage`,
+       odds.size === 0 && estimates.has("par") && estimates.has("the chase"), [...odds].slice(0, 4).join(" · "));
     ok(`${w}×${h}: the walk saw all three panels of the cycle and both holds`,
        ["the cycle:partnership", "the cycle:overs", "the cycle:bowling", "the break:break", "the result:result"].every((p) => seen.has(p)), [...seen].join(", "));
     ok(`${w}×${h}: ...and the worm, with its par line and the rate track, in the sweep (G2)`,
@@ -607,9 +615,10 @@ try {
        worm1.par && !!worm1.dash && worm1.label === "Par here 80 (6 innings)" && /Par: this ground, 6 innings \(dashed\) · proportion of overs; no DLS table loaded/.test(worm1.legend ?? "")
        && /Par here 80 \(6 innings\), dashed/.test(worm1.said ?? ""), JSON.stringify(worm1));
     const body1 = await text(p1.page);
-    // D4; and on the ground display no estimate of who wins at all (Kameel, 9 Dec, Q3: win probability stays parked).
-    ok("...no pressure figure, no estimate and no percentage (D4; Q3)",
-       !/pressure|estimate/i.test(body1) && !/\d\s?%/.test(body1) && leaks(body1).length === 0, body1.slice(0, 300));
+    // D4, as CRI-1.8 changed it (Kameel, 23 Oct): no pressure figure, and the one percentage is the par estimate, labelled.
+    const pcts = body1.split("\n").filter((l) => /\d\s?%/.test(l));
+    ok("...no pressure figure, and no percentage but the par estimate's own line (D4, as CRI-1.8 changed it)",
+       !/pressure/i.test(body1) && pcts.length === 1 && /^Par estimate: /.test(pcts[0].trim()) && leaks(body1).length === 0, pcts.join(" | ") || body1.slice(0, 300));
     const parRead = p1.requests.find((r) => /\/api\/public\/matches\/[^/]+\/par$/.test(r.url));
     ok("...read from /api/public/…/par, with no Authorization header", !!parRead && parRead.auth == null);
     const pj = await fetch(`${BASE}/api/public/matches/${PAR1.id}/par`, { headers: { "x-forwarded-for": "10.85.2.8" } });
@@ -772,7 +781,7 @@ try {
     }
   }
 
-  group("CRI-1.8 and Q3: the par estimate, labelled, on the public page and the signed-in Summary — never on the ground display");
+  group("CRI-1.8: the par estimate, labelled, on the ground display, the public page and the signed-in Summary — and nothing where par is not defined");
   {
     // What the estimate must say, from the server's own par read (the same report each surface reads) and the fold.
     const expectOf = async (/** @type {string} */ id, /** @type {boolean} */ chasing) => {
@@ -790,13 +799,16 @@ try {
     ok(`PARC's, the chase: 69 needed where par leaves 56 — ${ec?.batting} / ${ec?.fielding}, never below ${5}`, ec?.batting === 5 && ec.fielding === 95, JSON.stringify(ec));
     const said = async (/** @type {any} */ page, /** @type {string} */ testid) => (await tid(page, testid).innerText({ timeout: 15000 }).catch(() => "")).trim();
     for (const [id, want, label] of [[PAR1.id, /^Par estimate: \S.* 70% · \S.* 30%$/, "a first innings"], [PARC.id, /^Par estimate: \S.* 5% · \S.* 95%$/, "the chase"]]) {
-      // Q3 (Kameel, 9 Dec): win probability stays parked on the ground display — where the page has one, it has none.
       const d = await tv(`/display/${id}`);
-      await until(d.page, () => !!document.querySelector('[data-testid="display-band"]'), 15000);
-      await sleep(1500);
-      const dt = await text(d.page);
-      ok(`the ground display, ${label}: no estimate, no percentage, though par makes one`, await tid(d.page, "display-estimate").count() === 0
-         && !/estimate/i.test(dt) && !/\d\s?%/.test(dt), dt.slice(0, 300));
+      await until(d.page, () => !!document.querySelector('[data-testid="display-estimate"]'), 15000);
+      const w = await said(d.page, "display-estimate");
+      ok(`the ground display, ${label}: "${w}"`, want.test(w), w);
+      ok("...team names only: no player, no pseudonym", leaks(w).length === 0 && !/Typed/.test(w));
+      const under = await d.page.evaluate(() => {
+        const b = document.querySelector('[data-testid="display-band"]'), e = document.querySelector('[data-testid="display-estimate"]');
+        return !!b && !!e && (b.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      });
+      ok("...under the band, as before slice 23", under);
       await d.ctx.close();
       const l = await tv(`/live/${id}`, { width: 390, height: 844 });
       await until(l.page, () => !!document.querySelector('[data-testid="mc-board-estimate"]'), 15000);
