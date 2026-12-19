@@ -184,13 +184,13 @@ async function shoot(name, open) {
   const wasOpen = (await page.locator('[role="dialog"]').count()) > 0;
   if (wasOpen) await closeSheet();
   for (const theme of ["daylight", "floodlit"]) {
-    await tap("pad-menu"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    await tap("pad-menu"); await tap("pad-display"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     if (open) await open();
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
     if (open) await closeSheet();
   }
-  await tap("pad-menu"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  await tap("pad-menu"); await tap("pad-display"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
   if (wasOpen && open) await open();
 }
 
