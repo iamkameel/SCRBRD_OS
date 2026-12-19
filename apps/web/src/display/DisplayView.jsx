@@ -80,7 +80,10 @@ const sheet = () => `
 .dv-band dd{margin:0;display:flex;align-items:baseline;gap:max(4px,1vmin);white-space:nowrap}
 .dv-band .dv-bfig{font-size:max(20px,5.4vmin);line-height:1}
 .dv-band .dv-bnote{font-family:${T.type.body};font-size:max(12px,2.4vmin);color:var(--dv-lime);font-weight:600}
-.dv-track{max-width:max(240px,48vmin)}
+.dv-trackrow{display:flex;flex-wrap:wrap;align-items:center;gap:max(4px,0.8vmin) max(12px,2.4vmin);min-width:0}
+.dv-track{flex:1 1 max(160px,24vmin);max-width:max(240px,48vmin)}
+.dv-trackrow:has(.dv-estimate) .dv-track{flex-grow:0}
+.dv-estimate{white-space:nowrap}
 .dv-note{font-family:${T.type.body};font-size:max(12px,2.4vmin);line-height:1.3;color:var(--dv-figure);margin:0}
 .dv-total{font-size:max(56px,26vmin);line-height:.92;font-weight:500;white-space:nowrap}
 .dv-total .dv-slash{color:var(--dv-dim)}
@@ -226,10 +229,15 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
           )}
           {band?.note && <p className="dv-note" data-testid={`${tp}-note`}>{band.note}</p>}
           {/* The line and its ticks under the band, whose figures it draws: said once, in the band (slice 23). */}
-          <RateTrack track={track} textClass="dv-small dv-track" testid={`${tp}-rate-track`} words={!band?.figures.length}
-            palette={{ line: "var(--dv-dim)", bar: "var(--dv-lime)", dot: "var(--dv-figure)", text: "var(--dv-dim)", gap: "var(--dv-lime)" }}/>
-          {/* CRI-1.8: the win estimate off the par line, labelled as the estimate it is; the sides by name only. */}
-          {estimate && <div className="dv-small dv-dim" data-testid={`${tp}-estimate`}>{estimate}</div>}
+          {(track || estimate) && (
+            // The track and the estimate share a row where there is room, so the band adds no height to the Board.
+            <div className="dv-trackrow">
+              <RateTrack track={track} textClass="dv-small dv-track" testid={`${tp}-rate-track`} words={!band?.figures.length}
+                palette={{ line: "var(--dv-dim)", bar: "var(--dv-lime)", dot: "var(--dv-figure)", text: "var(--dv-dim)", gap: "var(--dv-lime)" }}/>
+              {/* CRI-1.8: the win estimate off the par line, labelled as the estimate it is; the sides by name only. */}
+              {estimate && <div className="dv-small dv-dim dv-estimate" data-testid={`${tp}-estimate`}>{estimate}</div>}
+            </div>
+          )}
         </div>
         <div className="dv-total" data-testid={`${tp}-total`}>
           <Figure value={shownRuns ?? props.total}/><span className="dv-slash">/</span><Figure value={props.wickets}/>

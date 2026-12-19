@@ -362,7 +362,8 @@ try {
         // CRI-1.8 (Kameel, 23 Oct; as shipped): the par estimate, labelled, where par defines one (the par ground's two
         // live innings); no other percentage on any panel or hold, and nowhere else an estimate.
         const t = await text(v.page);
-        const est = (await tid(v.page, "display-estimate").innerText().catch(() => "")).trim();
+        // Read in the page, not by locator: a locator waits for an element that may rightly never come.
+        const est = (await v.page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="display-estimate"]'))?.innerText ?? "")).trim();
         if (est) estimates.add(label);
         const rest = t.split("\n").filter((l) => l.trim() && l.trim() !== est);
         if (est && !/^Par estimate: \S.* \d+% · \S.* \d+%$/.test(est)) odds.add(`${key}: unlabelled "${est}"`);
