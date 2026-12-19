@@ -108,6 +108,15 @@ const sheet = () => `
 .dv-panel{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;border-top:var(--dv-rule-w) solid var(--dv-rule);padding-top:max(8px,1.6vmin);transition:opacity 1100ms ${T.motion.ease}}
 .dv-panel section{display:grid;gap:max(4px,1vmin);align-content:start}
 .dv-panel p{margin:0}
+.dv-panel>div{height:100%}
+/* A panel that fits the room left (the worm, slice 23): every row its own height; the plot 30vmin, shrinking to 48px
+   where the room is less, so the source line under it is never cut. The figure and the
+   sourced wrapper are grids by their own inline style, so the column is set over them here, for this panel alone. */
+.dv-panel section.dv-fill{height:100%;display:flex;flex-direction:column}
+.dv-fill>h2,.dv-fill [data-sourced]>p,.dv-fill figure>:not([role="img"]){flex-shrink:0}
+.dv-fill>[data-sourced]{flex:1 1 auto;min-height:0;display:flex !important;flex-direction:column}
+.dv-fill figure{flex:0 1 auto;min-height:0;display:flex !important;flex-direction:column}
+.dv-fill figure>[role="img"]{flex:0 1 max(110px,30vmin);min-height:48px}
 .dv-title{display:block;font-family:${T.type.body};font-weight:700;font-size:max(14px,3.2vmin);line-height:1.2;letter-spacing:.06em;text-transform:uppercase;color:var(--dv-dim);margin:0}
 .dv-text{font-size:max(16px,3.6vmin);line-height:1.3}
 .dv-small{font-size:max(12px,2.4vmin);line-height:1.3}
