@@ -590,6 +590,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
   // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.
   "browser-profile",
+  // Stitch slice 28: Squad at a desk. The list beside the chosen boy's page panel at 1366 in both themes, the phone
+  // unchanged at 390, each panel action only where the reader may already do it, "Left the school" the office's
+  // alone and under the list, and a parent never reaching Squad.
+  "browser-squad-desk",
   // EXPERIENCE_PASS Slice 6: the office's and the director's five homes (School),
   // the platform's (Platform); Settings taken apart, a parent's name opening only
   // her own; "A parent is waiting" first, landing on her request; a new school's

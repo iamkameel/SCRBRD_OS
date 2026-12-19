@@ -458,7 +458,9 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
     onReturned={()=>setRosterNonce(x=>x+1)}/> : null;
   // At a desk, his page as the 320 panel beside the list (slice 24c's): only for a boy the squad read returned on
   // the side on show (`selected` is looked up there), each figure from a read the reader already makes, his load
-  // the row's own mark (no second read), and each action only for a reader who may do it already.
+  // the row's own mark (no second read), and each action only for a reader who may do it already. No fitness word:
+  // player.fitness is written by no route and disagrees with the injury rows (read-api's readiness note), so beside
+  // the row's "Injured · back …" it could only say "Fit" wrongly. The row's status line is the one that is kept.
   const deskAside = (
     <div id="squad-desk-panel" data-testid="squad-desk-panel" style={{position:"sticky",top:T.space.lg,alignSelf:"start",minWidth:0,
       maxHeight:`calc(100vh - 2 * ${T.space.lg})`,overflowY:"auto",overscrollBehavior:"contain"}}>
@@ -466,7 +468,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
           <PlayerPage key={selected.id} player={selected} role={role} form="panel"
             skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsAsHeld(role,"player.development.read")}
-            seesFitness={seesFitness} figuresFailed={careerFailed} load={loadOn ? rowMark(selected) : null} teams={teams}
+            seesFitness={false} figuresFailed={careerFailed} load={loadOn ? rowMark(selected) : null} teams={teams}
             onChanged={()=>{ setFollow(selected.id); retryRoster(); }}
             onLeft={()=>{ retryRoster(); setSelectedId(null); }}
             onOpenPage={onOpenPlayer ? ()=>onOpenPlayer(selected.id) : null}
