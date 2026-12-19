@@ -34,7 +34,7 @@ import { PersonalBests } from "./bests.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { ChildMatches, FixtureDetail, MatchFor, PastMatches } from "./matches.jsx";
 import { ChildFileCard, ClosedChildCard } from "./childfile.jsx";
-import { LiftsToday, useLiftDay } from "../lifts.jsx";
+import { LiftDeclarationPanel, LiftsToday, useLiftDay } from "../lifts.jsx";
 import { TodoCard, TodoCount, useTodoList } from "./todo.jsx";
 import { leadOf } from "../../lib/homeLead.js";
 import { owes } from "../../lib/todo.js";
@@ -525,6 +525,11 @@ export function FamilyNotices({ role, onNav = null }) {
  * Every child as a section: Family is the one screen about all of them
  * (§3.1). Each child's card is its own component (childfile.jsx), so a later
  * card — lifts, consents, the account — is added beside it, not into it.
+ *
+ * Her lift club (slice 24d; Kameel: "Move them later: the lift club to
+ * Family"): the panel Settings → Me drew, moved whole, under its own test — a
+ * school where she arranges lifts and the module is live — with its routes,
+ * its words and its test ids. Settings keeps a row where it was.
  */
 export function FamilyFile({ role, onNav }) {
   // Agreeing the terms (N6) reads her links again, so the card says the record's words.
@@ -534,7 +539,9 @@ export function FamilyFile({ role, onNav }) {
   const matchesRead = useLive("matches", role);
   const links = useLinkLines(kids.length > 0);
   useForgetGated(kids);
-  if (!kids.length) return <NoChild loading={loading} error={error} onRetry={() => setNonce((n) => n + 1)} testid="family-file"/>;
+  // With no child to draw, her lift club still is, as it was on Settings (a declaration withdrawn when her son left, db/187).
+  if (!kids.length) return <NoChild loading={loading} error={error} onRetry={() => setNonce((n) => n + 1)} testid="family-file"
+    after={signedIn() && !loading ? <LiftDeclarationPanel/> : null}/>;
   const now = Date.now();
   // His count opens his Home at his section (Q2): the child is chosen as the chip chooses him.
   const openHome = (c) => { rememberChild(c.id); homeDoorTo(c.id); onNav?.("children"); };
@@ -559,6 +566,8 @@ export function FamilyFile({ role, onNav }) {
           {links.failed && <Line quiet testid="family-links-failed">Couldn't load your other links just now.</Line>}
         </Card>
       )}
+      {/* Slice 24d: her lift club, from Settings → Me — one per school where it is live. */}
+      <LiftDeclarationPanel/>
     </Page>
   );
 }
