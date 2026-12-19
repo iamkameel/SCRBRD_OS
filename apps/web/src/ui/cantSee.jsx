@@ -14,12 +14,12 @@ import { Icon } from "./iconCore.jsx";
  */
 export function CantSeePage({ testid = "cant-see", action = null }) {
   return (
-    <section data-testid={testid} aria-labelledby="cant-see-h" style={{
+    <section data-testid={testid} role="status" aria-labelledby="cant-see-h" style={{
       display: "grid", gap: T.space.md, justifyItems: "start", padding: `${T.space.xl} ${T.space.lg}`,
       background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, boxSizing: "border-box", maxWidth: "560px",
     }}>
       <span aria-hidden="true" style={{ color: T.content.secondary, fontSize: "24px", lineHeight: 1 }}><Icon name="lock" size="24px"/></span>
-      <h2 id="cant-see-h" role="status" style={{ ...T.role.title.md, color: T.content.primary, margin: 0 }}>You can&apos;t see this page</h2>
+      <h2 id="cant-see-h" style={{ ...T.role.title.md, color: T.content.primary, margin: 0 }}>You can&apos;t see this page</h2>
       <p style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>
         It is not one this account can open, or there is nothing at this address. If you think you should see it, ask your school&apos;s office.
       </p>

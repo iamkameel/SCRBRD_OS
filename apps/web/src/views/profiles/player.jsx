@@ -240,7 +240,7 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
                     {g.items.map((s) => (
                       <li key={s.key} style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm, ...body("14px") }}>
                         <span style={{ color: T.content.secondary }}>{s.label}</span>
-                        <span style={{ ...T.role.figure.sm }} aria-label={`${s.score} out of 20`}>{s.score}</span>
+                        <span style={{ ...T.role.figure.sm }}>{s.score}<span className="sr-only"> out of 20</span></span>
                       </li>
                     ))}
                   </ul>
