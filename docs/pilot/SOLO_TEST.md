@@ -228,7 +228,7 @@ A failure: both phones able to score; a wrong figure accepted at the takeover.
 
 Before the toss, as `dos.wes` (a coach may not publish): today's fixture, **Match details**, **Public page**, **Publish** for Westville. The **Ground display** section shows a link and a QR code.
 
-1. Open the link in laptop tab 2. Try **Floodlit**, then **Daylight**. Score a ball on the pad: the display follows within seconds.
+1. Open the link in laptop tab 2. Try it with **Daylight** off, then on. Score a ball on the pad: the display follows within seconds.
 2. Laptop tab 1, as `parent.001`: **Home** shows the **Live** card. Tap **Open v** and the other side. His son's line shows when he bats.
 3. Switch off the laptop's Wi-Fi for a minute: the display shows **Last updated**, then catches up.
 4. Afterwards, as `dos.wes`, tap **Withdraw**.

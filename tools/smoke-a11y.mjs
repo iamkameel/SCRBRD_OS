@@ -1732,6 +1732,24 @@ async function practiceWalk(theme) {
       await page.waitForTimeout(400);
       ok(`${T_} @${NARROW.width}: Escape closes Display and feel`, await page.locator('[role="dialog"]').count() === 0);
       await back("Display and feel", "pad-menu");
+      // Slice 22 (b): the reshaped sheets at 320, each with its answers given so the read-back and the
+      // enabled button are measured too, then left by Escape with focus back on "⋯". Nothing is recorded.
+      for (const [item, id, answer] of [["pad-penalty", "padpenalty", ["penalty-side-batting", "penalty-reason-helmet_struck"]],
+                                        ["pad-not-boundary", "padnotboundary", ["not-boundary-5"]],
+                                        ["pad-retire-hurt", "padretire", ["retire-pick-striker"]],
+                                        ["pad-suspend", "padsuspend", ["suspend-reason-deliberate_no_ball"]]]) {
+        await tid("pad-menu").click({ timeout: 3000 }).catch(() => {});
+        await tid(item).first().scrollIntoViewIfNeeded().catch(() => {});
+        await tid(item).click({ timeout: 3000 }).catch(() => {});
+        await page.waitForSelector('[data-testid="sheet-foot"]', { timeout: 4000 }).catch(() => {});
+        for (const a of answer) await tid(a).click({ timeout: 3000 }).catch(() => {});
+        await page.waitForTimeout(400);
+        ok(`${T_} @${NARROW.width}: ${id} has its foot, one button in it`, await page.locator('[data-testid="sheet-foot"] button').count() === 1);
+        await check(id, { label: false, root: '[role="dialog"]' });
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(400);
+        await back(id, "pad-menu");
+      }
       await tap("run-1", 1900);
       await tap("run-4", 1900);
       await check("padover", { label: false });

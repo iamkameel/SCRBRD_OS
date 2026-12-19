@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
 import { isOut } from "./format.js";
 
@@ -231,6 +231,9 @@ const SignalBar = ({ label, value, pct, color, center }) => (
   </div>
 );
 
+/** Below this much room under the board, a sheet takes the screen as it always did (§7 item 8). */
+const SHEET_MIN_ROOM = 360;
+
 /* ── Bottom Sheet ──────────────────────────────────────────────
    Every blocking decision in the scorer comes through here: who is opening
    the batting, who is bowling the next over, how a batter was dismissed. It
@@ -251,8 +254,19 @@ const SignalBar = ({ label, value, pct, color, center }) => (
        and the scorer starts tabbing from the beginning of the page.
      - Tab is trapped, so the only things reachable are inside the sheet.
 */
-const Sheet = ({ children, title, accent, onClose }) => {
+const Sheet = ({ children, title, accent, onClose, foot = null, back = null, clearBoard = false }) => {
   const panel = useRef(null);
+  // Redesign slice 22, §7 item 8: where the phone's height allows, the sheet
+  // stops short of the board, so the score stays in sight. Measured once, on
+  // open: the board's foot to the screen's, less a gap. Under MIN_ROOM it
+  // keeps the old 92vh, and the board goes under the scrim as before.
+  const [room] = useState(() => {
+    if (!clearBoard || typeof document === "undefined") return null;
+    const b = document.querySelector('[data-testid="pad-board"]')?.getBoundingClientRect();
+    if (!b || b.bottom <= 0) return null;
+    const free = Math.floor(window.innerHeight - b.bottom - 8);
+    return free >= SHEET_MIN_ROOM ? free : null;
+  });
   const titleId = useId();
   const returnTo = useRef(null);
 
@@ -290,17 +304,28 @@ const Sheet = ({ children, title, accent, onClose }) => {
   <div style={{position:"fixed",inset:0,zIndex:200,display:"flex",flexDirection:"column",justifyContent:"flex-end"}}>
     {/* The scrim is decorative and is not a control: a keyboard user closes
         with Escape, and giving this a tab stop would just add a mystery one. */}
-    <div onClick={onClose} aria-hidden="true" style={{position:"absolute",inset:0,background:T.glass.scrim,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)"}}/>
+    <div onClick={onClose} aria-hidden="true" style={{position:"absolute",inset:0,background:T.glass.scrim,
+      ...(room?{}:{backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)"})}}/>
     <div ref={panel} className="slideUp" role="dialog" aria-modal="true" tabIndex={-1}
       {...(title ? { "aria-labelledby": titleId } : {})}
       style={{position:"relative",background:D.glass,backdropFilter:"blur(28px) saturate(1.8)",
       WebkitBackdropFilter:"blur(28px) saturate(1.8)",border:`1px solid ${D.borderMed}`,
       borderBottom:"none",borderRadius:`${D.xxl} ${D.xxl} 0 0`,
       boxShadow:`${T.elevation.xl},${T.elevation.sheen}`,
-      maxHeight:"92vh",display:"flex",flexDirection:"column"}}>
+      maxHeight:room?`${room}px`:"92vh",display:"flex",flexDirection:"column"}}>
       <div aria-hidden="true" style={{display:"flex",justifyContent:"center",paddingTop:"12px",paddingBottom:"4px",flexShrink:0}}>
         <div style={{width:"36px",height:"4px",borderRadius:"2px",background:D.borderMed}}/>
       </div>
+      {/* §7 item 6: inside a sheet with more than one view, Back names the view it goes to ("‹ Penalty runs"). */}
+      {back&&(
+        <div style={{padding:"0 14px",flexShrink:0}}>
+          <button type="button" onClick={back.onBack} data-testid={back.testid} aria-label={back.name??undefined} className="pressBtn os-state"
+            style={{minHeight:px(T.floor.target),padding:"0 10px",background:"transparent",border:"none",borderRadius:D.md,cursor:"pointer",
+              fontFamily:D.body,fontSize:"16px",fontWeight:600,color:D.textSecondary}}>
+            <span aria-hidden="true">‹ </span>{back.label}
+          </button>
+        </div>
+      )}
       {title&&(
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 24px 4px",flexShrink:0}}>
           <h2 id={titleId} style={{fontFamily:D.head,fontSize:"18px",fontWeight:700,color:accent||D.textPrimary,margin:0}}>{title}</h2>
@@ -308,7 +333,12 @@ const Sheet = ({ children, title, accent, onClose }) => {
           <button onClick={onClose} aria-label={`Close ${title}`} style={{width:px(T.floor.target),height:px(T.floor.target),flexShrink:0,marginRight:"-10px",display:"flex",alignItems:"center",justifyContent:"center",background:"transparent",border:"none",color:D.textSecondary,fontSize:"26px",cursor:"pointer",lineHeight:1,padding:0}}>&times;</button>
         </div>
       )}
-      <div style={{overflow:"auto",padding:"0 24px 32px"}}>{children}</div>
+      <div style={{overflow:"auto",padding:foot?"0 24px 16px":"0 24px 32px",minHeight:0}}>{children}</div>
+      {/* §7 items 3 and 4: the read-back and the one button that records, at the foot, always in reach of the thumb. */}
+      {foot&&(
+        <div data-testid="sheet-foot" style={{flexShrink:0,display:"grid",gap:"10px",padding:"12px 24px",
+          paddingBottom:"max(16px, env(safe-area-inset-bottom))",borderTop:`1px solid ${D.border}`}}>{foot}</div>
+      )}
     </div>
   </div>
   );
