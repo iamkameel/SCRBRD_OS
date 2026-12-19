@@ -77,8 +77,23 @@ export function RetireSheet({ innings, events, curIn, onRetire, onClose }) {
   const words = retireRefusalWords(code);
   const ready = chosen != null && !code;
   const hint = !code && chosen == null && choices.length > 0 ? "Choose the batter who is going off." : null;
+  // Redesign slice 22 (§7): the read-back, the line of what is missing, and
+  // the one button that records, pinned at the foot.
+  const foot = (
+    <>
+      {ready && <p data-testid="sheet-readback" style={{ ...body(), color: T.content.primary, fontWeight: 500 }}>
+        {chosen.name} goes off on {chosen.runs}, not out. It is not a wicket.</p>}
+      {hint && <p id={hintId} data-testid="retire-hint" style={{ ...body(), fontSize: "14px" }}>{hint}</p>}
+      <button type="button" data-testid="retire-confirm" disabled={!ready}
+        aria-describedby={code ? refusalId : hint ? hintId : undefined}
+        onClick={() => { if (ready) onRetire(/** @type {string} */ (picked)); }}
+        className="os-state" style={commit(ready)}>
+        {chosen ? `Record: ${chosen.name} retired hurt` : "Record the retirement"}
+      </button>
+    </>
+  );
   return (
-    <Sheet title="Batter retired hurt" onClose={onClose}>
+    <Sheet title="Batter retired hurt" onClose={onClose} foot={foot} clearBoard>
       <div data-testid="retire-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
         <p style={body()}>
           Retired hurt is not out, and not a wicket. He may come back later in the innings, and his score goes on from where he left it.
@@ -102,15 +117,6 @@ export function RetireSheet({ innings, events, curIn, onRetire, onClose }) {
             </div>
           </section>
         )}
-        <div style={{ display: "grid", gap: T.space.sm }}>
-          <button type="button" data-testid="retire-confirm" disabled={!ready}
-            aria-describedby={code ? refusalId : hint ? hintId : undefined}
-            onClick={() => { if (ready) onRetire(/** @type {string} */ (picked)); }}
-            className="os-state" style={commit(ready)}>
-            {chosen ? `Record: ${chosen.name} retired hurt` : "Record the retirement"}
-          </button>
-          {hint && <p id={hintId} data-testid="retire-hint" style={{ ...body(), fontSize: "14px" }}>{hint}</p>}
-        </div>
         <p style={{ ...body(), fontSize: "13px", color: T.content.tertiary }}>
           Next, choose who comes in.
         </p>

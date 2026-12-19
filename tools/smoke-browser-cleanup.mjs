@@ -222,10 +222,12 @@ try {
   group("Injuries offers no control that does nothing");
   ok("Injuries opens", await go(dir.page, "injuries"));
   await dir.page.waitForTimeout(800);
-  const card = dir.page.locator("text=/Phase:/").first();
+  // Any injury on the list (Stitch slice 33: a status-only row has no "Phase:" line).
+  const card = dir.page.locator('ul[aria-label="Injuries"] button[data-testid^="injury-"]').first();
   if (await card.count()) { await card.click({ timeout: 4000 }).catch(() => {}); await dir.page.waitForTimeout(500); }
   const injText = await main(dir.page);
-  ok("an injury can be read (the detail panel opens)", /Injury Report/.test(injText));
+  // The panel's heading is "The injury" or "Availability" since slice 33, by what the read sent.
+  ok("an injury can be read (the detail panel opens)", await dir.page.locator('[data-testid="injury-detail"]').count() === 1 && /The injury|Availability/.test(injText));
   ok("no Update Progress, Clear for Training or Refer to Physio", !/Update Progress|Clear for Training|Refer to Physio/.test(injText));
   ok("no Log Injury button or form", !/Log Injury/.test(injText) && await dir.page.locator('[role="dialog"], input[type="date"]').count() === 0);
   // GA-I19 slice B: recording is the physio's now (tools/smoke-browser-injuries.mjs

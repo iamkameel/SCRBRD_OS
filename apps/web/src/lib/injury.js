@@ -248,8 +248,66 @@ function injuredAnswer(rows, child, fixtureDay) {
   return back && day < back ? { status: "unavailable", back } : null;
 }
 
+// ══════════════════════════════════════════════════════
+//  WHAT THIS READER WAS GIVEN (Stitch slice 33, "Who's out"; STITCH_REVIEW
+//  adopt 7 and adjust 9)
+//
+//  Who's out says first what this reader may see, and decides it from the
+//  rows the `injuries` read returned, never from the reader's role: a role
+//  is a guess, the masked view is the answer. `injury_type` is NOT NULL in
+//  the table (db/00), so a row whose type came back null is one the server
+//  masked to the status tier for this reader (injury_masked, db/111). The
+//  mask is per boy (an enquiry grant reaches one boy on another side at the
+//  status tier), so the answer is per row, and a list can be mixed.
+//
+//  The line never says more than that the injury is not shown: not that a
+//  diagnosis is on file, not what tier would show it, not who holds it.
+// ══════════════════════════════════════════════════════
+
+/** The line for a reader who was given availability and not the injury. */
+const AVAILABILITY_ONLY = "Availability only. The injury is not shown to you.";
+
+/** Is there an injury to draw on this row? @param {{type?: unknown} | null | undefined} i */
+const injuryShown = (i) => typeof i?.type === "string" && i.type.trim() !== "";
+
+/**
+ * Did the server mask the injury on this row? Only a NULL type is the mask: a
+ * blank one (a row written by hand, outside record_injury, which refuses one)
+ * was still sent, and must not be told "not shown to you".
+ * @param {{type?: unknown} | null | undefined} i
+ */
+const injuryMasked = (i) => i?.type == null;
+
+/**
+ * What the read gave, over a list of rows: "none" (no rows, so nothing to say
+ * about a tier), "nature" (every row carries the injury), "status" (no row
+ * does) or "mixed".
+ * @param {any[] | null | undefined} rows
+ * @returns {"none" | "nature" | "status" | "mixed"}
+ */
+function injuryReach(rows) {
+  const list = (rows ?? []).filter(Boolean);
+  if (list.length === 0) return "none";
+  const shown = list.filter((i) => !injuryMasked(i)).length;
+  return shown === list.length ? "nature" : shown === 0 ? "status" : "mixed";
+}
+
+/**
+ * The sentence Who's out opens with, for a reach. Null for "none": an empty
+ * answer says nothing about a tier, and the screen says nobody is out.
+ * @param {"none" | "nature" | "status" | "mixed"} reach
+ */
+function reachLine(reach) {
+  switch (reach) {
+    case "nature": return "You see what each injury is, and when each player is back.";
+    case "status": return AVAILABILITY_ONLY;
+    case "mixed":  return "For some players, availability only. The injury is not shown to you for them.";
+    default:       return null;
+  }
+}
+
 export {
-  NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, REASON_ORDER, REFUSAL, SEVERITY_WORDS,
+  AVAILABILITY_ONLY, NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, REASON_ORDER, REFUSAL, SEVERITY_WORDS,
   addDaysIso, day10, daysBetween, hasLeftSchool, injuryCounts, injurySay, isOpenInjury,
-  homeInjuryRows, injuredAnswer, injuredLine, phaseWord, reasonLine, saToday, seenWord, severityWord,
+  homeInjuryRows, injuredAnswer, injuredLine, injuryMasked, injuryReach, injuryShown, phaseWord, reachLine, reasonLine, saToday, seenWord, severityWord,
 };

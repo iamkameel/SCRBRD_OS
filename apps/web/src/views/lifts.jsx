@@ -646,7 +646,7 @@ function LiftPolicyForSchool({ school }) {
 }
 
 // ══════════════════════════════════════════════════════════════════
-//  Settings → Me: the parent's standing and declaration
+//  Family (Settings → Me until slice 24d): the parent's standing and declaration
 // ══════════════════════════════════════════════════════════════════
 
 /**
@@ -658,6 +658,40 @@ export function LiftDeclarationPanel({ onDeclared } = {}) {
   const schools = schoolsWhere("transport.lift.arrange");
   if (!schools.length) return null;
   return <>{schools.map((s) => <LiftDeclarationForSchool key={s.id} school={s} onDeclared={onDeclared}/>)}</>;
+}
+
+/**
+ * Where the lift club was, on Settings → Me (redesign slice 24d; Kameel: "Move them later: the lift club to
+ * Family"). The panel itself is drawn on Family now; this row says so where it used to be, for the same schools and
+ * under the same test: a school where she arranges lifts (transport.lift.arrange, which only a guardian holds) and
+ * the module is live there (the standing's `moduleLive`), so a reader who had no lift club in Settings has no row
+ * here either. The standing is the read the panel made in Settings, made once more here; it still tells Me, per
+ * school, whether a driver's declaration stands for her (`onDeclared`), as the panel did, so her clearances show
+ * where they did.
+ * @param {{ onOpen?: () => void, onDeclared?: (schoolId: string, declared: boolean) => void }} [props]
+ */
+export function LiftClubMoved({ onOpen, onDeclared } = {}) {
+  const schools = schoolsWhere("transport.lift.arrange");
+  if (!schools.length) return null;
+  return <>{schools.map((s) => <LiftClubMovedFor key={s.id} school={s} onOpen={onOpen} onDeclared={onDeclared}/>)}</>;
+}
+
+function LiftClubMovedFor({ school, onOpen, onDeclared }) {
+  const standing = useStanding(school.id);
+  const declared = !!standing?.declaration;
+  useEffect(() => { onDeclared?.(school.id, declared); }, [school.id, declared, onDeclared]);
+  if (!standing?.moduleLive) return null;
+  return (
+    <Card sx={{ padding: "16px", marginTop: "16px" }} data-testid="lift-club-moved" data-school={school.id}>
+      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+          <div style={{ fontFamily: D.head, fontSize: "13px", fontWeight: 700, color: D.textPrimary }}>Lift club at {school.name}</div>
+          <div style={{ ...muted(), marginTop: "3px" }}>Your lift club is on Family now: the school&apos;s lift policy and your yearly driver&apos;s declaration.</div>
+        </div>
+        {onOpen && <Btn variant="ghost" onClick={onOpen} data-testid="lift-club-moved-open">Open Family</Btn>}
+      </div>
+    </Card>
+  );
 }
 
 /**

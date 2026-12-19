@@ -167,7 +167,8 @@ try {
   ok("the load panel is drawn for the director of sport", await tid(dos.page, "load-panel").count() === 1);
   const row = await tid(dos.page, `load-row-${KHUMALO}`).innerText().catch(() => "");
   if (DEBUG) console.log("[debug] Khumalo row:\n" + row);
-  ok("B Khumalo's row reads U13 · 5/10", /B Khumalo/.test(row) && /U13 · 5\/10/.test(row), row);
+  // The directive's limit in words (Stitch slice 33): never "5/10", which reads as a load out of a limit.
+  ok("B Khumalo's row reads U13 · 5 overs a spell, 10 a day", /B Khumalo/.test(row) && /U13 · 5 overs a spell, 10 a day/.test(row) && !/\d+\s*\/\s*\d+/.test(row), row);
   const cite = tid(dos.page, `load-clause-${KHUMALO}`);
   ok("...with PACE-U13 and its title beside it",
      (await cite.innerText().catch(() => "")).trim() === "PACE-U13 · Pace bowling limits: U13");

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { deriveMatch } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { resultText, teamNamer, withSides } from "../lib/matchCentre.js";
+import { cardModel } from "../lib/matchCard.js";
 import { liveSuperOverLine, superOverCommentary } from "../lib/superOver.js";
 import { asPublicMatch, foldable, unnamedToPositions } from "./publicLog.js";
 
@@ -79,6 +80,19 @@ export function publicStory({ header, fold = {}, events = [], people = {} }) {
   const pending = r && r.outcome === "tie" && r.decidedBy === null && fold?.conditions?.["result.tie_break"] === "super_over";
   const settled = !liveSO && (!!server || (!!r && !pending));
   return { match, events: evs, folded, played, commentary, liveSO, result, settled };
+}
+
+/**
+ * What the match card says for a public story (lib/matchCard.js cardModel()):
+ * the public page's card and the ground display's sentence are both this, so
+ * the places a spectator can look say one thing (redesign slice 23, "the same
+ * match"; apps/web/test/display-band.test.mjs holds the two equal).
+ * @param {NonNullable<ReturnType<typeof publicStory>>} story  @param {any} [conditions]  the fold context's conditions
+ * @param {number} [now]
+ */
+export function storyCard(story, conditions = null, now = Date.now()) {
+  const { match, folded, played, result } = story;
+  return cardModel({ match, fold: folded ? { innings: played, result: folded.result, conditions } : null, resultSaid: result, now });
 }
 
 /**

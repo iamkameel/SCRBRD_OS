@@ -254,6 +254,10 @@ const SUITES = [
   // under a never-public mark by his position, fails closed before the
   // server answers, and leaves every other name as the log has it.
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
+  // Redesign slice 23: the ground display's sentence is the public page's in
+  // each state, the band's figures (CRR, RRR, par and its margin), before the
+  // first ball, and CRI-1.8's par estimate only where par defines one.
+  ["display-band",      "apps/web/test/display-band.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Par and pressure (SCRBRD-133 G2): every row of §3.3 against hand figures —
   // the server's report (@scrbrd/scoring parReport()), the Board's words, the
   // rate track and the worm's par line — and no resource computed by a page.
@@ -336,6 +340,8 @@ const SUITES = [
   ["journey", "apps/web/test/journey.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // ...and the coach, the umpire and scorer, the groundsperson and the school, from the reads other screens make.
   ["person-profile", "apps/web/test/person-profile.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 24c: a player's page, as a page and as the 320 panel; the shared "You can't see this page".
+  ["player-page", "apps/web/test/player-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // RECOGNITION R9: school record boards — holders, joint and former, the
   // spec's empty states, the staff-only season list and none for a pupil.
   ["records", "apps/web/test/records.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -491,6 +497,8 @@ const SUITES = [
   ["pad-open", "apps/web/test/pad-open.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 22: the pad's menu by what happened, one pure function of the innings state, each handler pinned.
   ["pad-menu", "apps/web/test/pad-menu.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 22 (b): every sheet takes one shape: the penalty family, retired hurt, the suspension's reason.
+  ["pad-sheets-shape", "apps/web/test/pad-sheets-shape.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 13: the pad when another phone holds the match (Flow E).
   ["other-phone", "apps/web/test/other-phone.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // GA-I07: Squad and Analytics open on the person's own side, and a gate
