@@ -12,6 +12,8 @@ import { doorsFor } from "./queueDoors.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { setupLines } from "../lib/setupList.js";
+import { officeTiles } from "../lib/officeTiles.js";
+import { OfficeTiles } from "./officeTiles.jsx";
 
 // The sheet is read only when its door is tapped (the bundle ceiling, tools/check-bundle.mjs).
 const ContactParentSheet = lazy(() => import("./ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
@@ -148,7 +150,19 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players })
   // The register is read on a tap, so Today offers the tap instead of a count it did not read.
   const register = q.registerOnTap.length > 0 && reach.includes("staff")
     ? { label: "The register", go: () => { const n = fixFor("register"); if (n) requestFix(n); onNav("staff"); } } : null;
-  if (!rows.length && !failed && !q.header.loading) return setupCard;
+  // The office's tiles (Stitch wave 5, XP-6 follow-up): the same office and results rows as counts, zero and a
+  // failed read included, for the office, the director and the principal only. No read of their own.
+  const tiles = officeTiles({ offices: q.offices, results: q.results });
+  /** @param {import("../lib/officeTiles.js").Tile} t */
+  const tileDoor = (t) => {
+    const a = t.action;
+    if (!a) return null;
+    if (a.kind === "retry") return { label: a.label, go: t.key === "results" ? q.retryResults : q.retryOffice };
+    if (a.kind === "resolve") return reach.includes("readiness") ? { label: a.label, go: () => onNav("readiness") } : null;
+    return doorOf(/** @type {any} */ ({ action: a }));
+  };
+  const tilesCard = tiles ? <OfficeTiles tiles={tiles} doorOf={tileDoor}/> : null;
+  if (!rows.length && !failed && !q.header.loading) return <>{setupCard}{tilesCard}</>;
   const shown = rows.slice(0, NEEDS_YOU_SHOWN);
   const line = { ...T.role.body, color: T.content.secondary, margin: 0 };
   return (
@@ -214,6 +228,7 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players })
         )}
       </div>
     </BentoCard>
+    {tilesCard}
     {contacting && (
       <Suspense fallback={null}>
         <ContactParentSheet matchId={contacting.matchId} boys={contacting.boys} onClose={stopContacting}/>
