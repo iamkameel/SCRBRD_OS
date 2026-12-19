@@ -58,7 +58,7 @@ import { shellHtml } from "../services/api/public/public-api.mjs";
 import { inningsStart, batters, bowler, ball, BALL_TYPE } from "@scrbrd/scoring";
 import { moreMenuKeys, openDetails, pickTab } from "./walk-tabs.mjs";
 import { afterReads } from "./walk-wait.mjs";
-import { destLocator, destByWord, openSettingsPart } from "./walk-nav.mjs";
+import { destLocator, destByWord, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 
 const PORT = port(4331);
 const SIGNUP_PORT = port(4332);   // the walk's own build for the sign-in screens (tools/web-test-build.mjs)
@@ -1583,13 +1583,16 @@ async function signupWalk(theme) {
     ({ ctx, page } = await fresh("coach"));
     await staffIn(page, "coach@example.invalid");
     await toSettings(page, "me");
+    // Slice 24d: a coach's Me is a list of rows, each opening its own page.
+    ok("his Me is a list of rows: Ways to sign in opens its own page", await openSettingsRow(page, "sign-in"));
     await page.waitForSelector('[data-testid="sign-ins"]', { timeout: 6000 }).catch(() => {});
     await page.waitForTimeout(600);
     await page.locator('[data-testid="sign-in-remove"]').first().click({ timeout: 4000 }).catch(() => {});
     ok("Me carries Ways to sign in, with the remove question open", await page.locator('[data-testid="sign-ins"]').count() === 1 && await page.locator('[data-testid="sign-in-remove-confirm"]').count() === 1);
     await check(page, "signupme", '[data-testid="sign-ins"]');
-    // NOTIFICATIONS S4: What reaches your phone, on the same Me — all his
+    // NOTIFICATIONS S4: What reaches your phone, on the same Me (its Alerts row, slice 24d) — all his
     // notices and his son's, each a switch with its name, the locked kinds in words.
+    ok("...and Alerts opens its own page", await openSettingsRow(page, "alerts"));
     await page.waitForSelector('[data-testid="alert-prefs"] [role="switch"]', { timeout: 6000 }).catch(() => {});
     ok("Me carries What reaches your phone: six switches, grouped, and the kinds always on in words",
        await page.locator('[data-testid="alert-prefs"] [role="switch"]').count() === 6
@@ -2224,6 +2227,17 @@ async function walk(theme) {
       await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "tab" && document.activeElement?.textContent?.trim() === "Me",
         null, { timeout: 4000 }).catch(() => {});
     }
+    // Slice 24d: the Head Coach's Me is a list of rows; the theme is on Appearance's own page. The row is opened with
+    // the keyboard, focus goes to the page's title, and the next Tab reaches the theme's first radio.
+    const rowFocused = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? "");
+    ok("the first control on his Me is its first row", /^settings-row-/.test(rowFocused), rowFocused);
+    await page.locator('[data-testid="settings-row-appearance"]').first().focus({ timeout: 4000 }).catch(() => {});
+    await page.keyboard.press("Enter");
+    await page.locator('[data-testid="settings-page-appearance"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+    ok("...Appearance opens its own page, and focus goes to its title",
+       await page.evaluate(() => document.activeElement?.id === "settings-page-title"));
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "radio", null, { timeout: 4000 }).catch(() => {});
     const focusNow = () => page.evaluate(() => {
       const a = document.activeElement;
       return a && a !== document.body && document.querySelector("main")?.contains(a) ? `${a.getAttribute("role") ?? a.tagName.toLowerCase()}:${a.textContent?.trim()}` : "";

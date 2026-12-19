@@ -82,6 +82,28 @@ group("Settings for a pupil, a parent and a coach (DESIGN_DIRECTION §5 Q4 (a), 
   ok("...said in words: no capability code on the screen", !/\{b\.capability\}<\/div>/.test(bounds) && !/MONO\(\)/.test(bounds));
 }
 
+group("Staff Settings as a list of rows (DESIGN_DIRECTION_SLICES §9 24d): each part whole, on its own page");
+{
+  const settings = src("../src/views/SettingsView.jsx");
+  const staff = settings.slice(settings.indexOf("function StaffMe("), settings.indexOf("// What each school holds on ME"));
+  const ids = [...staff.matchAll(/\{ id: "([a-z-]+)", title: "([^"]+)"/g)].map((m) => m[1]);
+  ok("one row a part, in the order the parts were drawn", ids.join() === "clearances,health,appearance,sign-in,sign-out,alerts,access", ids.join());
+  ok("...each part the one Me drew before, whole",
+     ["<MyClearancesSection role={role}/>", "<EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>",
+      "<HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>", "<Appearance/>",
+      "<Panel><WaysToSignIn/></Panel>", "<Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel>",
+      "<AlertsSection role={role}/><AlertPrefsSection role={role}/>"].every((t) => staff.includes(t)));
+  ok("...under the gates they had: health with keepConsent, the sign-ins when signed in",
+     /keepConsent && \{ id: "health"/.test(staff) && /live && \{ id: "sign-in"/.test(staff) && /live && onSignOut && \{ id: "sign-out"/.test(staff));
+  ok("a row opens its page, which has Back, and draws only that part",
+     /data-testid=\{`settings-row-\$\{r\.id\}`\} onClick=\{\(\) => setOpen\(r\.id\)\}/.test(staff) && /data-testid=\{`settings-page-\$\{shown\.id\}`\}/.test(staff)
+     && /data-testid="settings-page-back"/.test(staff) && /\{shown\.page\}/.test(staff));
+  ok("Where your access stops stays the row it was, and the lift club where it was, under the list",
+     staff.indexOf("<BoundariesSection role={role}/>") > staff.indexOf('data-testid="settings-rows"')
+     && staff.indexOf("<LiftDeclarationPanel/>") > staff.indexOf("<BoundariesSection role={role}/>"));
+  ok("a pupil's and a parent's Me are not rows", !/settings-row/.test(settings.slice(settings.indexOf("function PersonaMe("), settings.indexOf("\nfunction MeTab("))));
+}
+
 group("The School and Platform homes keep each part's gate (or the home's, never wider)");
 {
   ok("Record: user.read, or a capability one of its panels is drawn under", NAV_CAPABILITY.record === "user.read"

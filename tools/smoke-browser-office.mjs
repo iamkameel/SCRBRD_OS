@@ -17,6 +17,11 @@
  *      table, What's built and the Pitch deck last, for the platform alone.
  *   3. You'll know: the demo parent taps her name and gets her own Settings,
  *      with no People tab and nobody else's accounts read. So does a coach.
+ *   3b. Slice 24d: a coach's Settings → Me is a list of rows, each opening its
+ *      own page with the part it drew before, by its own test id; Back returns
+ *      to the list, focus on the row; nothing of a part is read until it is
+ *      opened; at 390 and 1366, in both themes, 12px, 44px and no sideways
+ *      scroll. A parent's Me has no rows: her parts are drawn whole, as before.
  *   4. You'll know: the office on a phone. Five seconds: "A parent is waiting" is
  *      the first Needs you row. Two steps to the claim's pupil when the request
  *      names him (the row lands on her request, his name chosen, Grant offered);
@@ -43,6 +48,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { destLocator, openSettingsRow } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4383);
 const API_PORT = port(8933);
@@ -275,8 +281,8 @@ try {
     const mine = await s.page.$$eval('[data-testid="own-settings"] [data-testid]', (els) => els.map((e) => e.getAttribute("data-testid")));
     ok("...Me is hers: appearance with colours, alerts and quiet hours, ways to sign in, sign out everywhere",
        ["appearance", "appearance-colours", "alert-prefs", "ways-to-sign-in", "sign-out-everywhere"].every((t) => mine.includes(t)), mine.join());
-    ok("...and nothing else: no access list, no boundaries, no clearances",
-       !["my-clearances", "boundaries-open", "boundaries-section"].some((t) => mine.includes(t)) && !/My access|Where your access stops|My clearances/.test(await inner(s.page, "own-settings")));
+    ok("...and nothing else: no access list, no boundaries, no clearances, and no staff rows (slice 24d)",
+       !["my-clearances", "boundaries-open", "boundaries-section", "settings-rows"].some((t) => mine.includes(t)) && !/My access|Where your access stops|My clearances/.test(await inner(s.page, "own-settings")));
     ok("...Ways to sign in is one line, then More, which opens the list", await tid(s.page, "sign-ins").count() === 0
        && await (async () => { await tap(s.page, "ways-to-sign-in-more-toggle", 1200); return await tid(s.page, "sign-ins").count() === 1; })());
     ok("no console errors for the parent", s.errors.length === 0, s.errors.join(" | "));
@@ -286,6 +292,76 @@ try {
     await tap(c.page, "nav-settings", 2000);
     ok("a coach's name opens his own Settings, no People tab either", await tid(c.page, "own-settings").count() === 1 && await c.page.locator("#settings-tab-users").count() === 0);
     await c.ctx.close();
+  }
+
+  group("3b. A coach's Me is a list of rows, each opening its own page (slice 24d)");
+  {
+    // Each row, and the part its page draws, by the test id the part had on Me before.
+    const PARTS = [["clearances", "my-clearances"], ["appearance", "appearance"], ["sign-in", "sign-ins"],
+                   ["sign-out", "sign-out-everywhere"], ["alerts", "alert-prefs"], ["access", "settings-page-access"]];
+    const measure = (page, sel) => page.evaluate((s) => {
+      const small = [], tiny = [];
+      for (const root of document.querySelectorAll(s)) {
+        for (const n of [root, ...root.querySelectorAll("*")]) {
+          const cs = getComputedStyle(n);
+          if (cs.display === "none" || n.closest(".sr-only")) continue;
+          const own = [...n.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim());
+          if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
+          if (/^(BUTTON|SELECT)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
+            const r = n.getBoundingClientRect();
+            if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          }
+        }
+      }
+      return { small, tiny, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    }, sel);
+    for (const width of [390, 1366]) {
+      const c = await open(width);
+      const clearanceReads = [];
+      c.page.on("request", (r) => { if (/\/api\/read\/my_clearances\b/.test(r.url())) clearanceReads.push(r.url()); });
+      await signIn(c.page, "coach@example.invalid");
+      const l = await destLocator(c.page, "settings");
+      await l.click({ timeout: 6000 }).catch(() => {});
+      await afterReads(c.page, 1500);
+      await tid(c.page, "settings-rows").first().waitFor({ timeout: 8000 }).catch(() => {});
+      const rows = await c.page.$$eval('[data-testid="settings-rows"] [data-testid^="settings-row-"]', (els) => els.map((e) => e.getAttribute("data-testid").replace("settings-row-", ""))).catch(() => []);
+      ok(`at ${width}: his Me is a list of rows, clearances first, in the order the parts were drawn`,
+         rows.join() === PARTS.map(([r]) => r).join(), rows.join());
+      ok(`...no part drawn on the list, and no clearance read until its row is opened`,
+         await c.page.locator('[data-testid="my-clearances"], [data-testid="appearance"], [data-testid="sign-ins"], [data-testid="sign-out-everywhere"], [data-testid="alert-prefs"]').count() === 0
+         && clearanceReads.length === 0, clearanceReads.join());
+      ok(`...and "Where your access stops" stays the row it was, under the list`, await tid(c.page, "boundaries-open").count() === 1);
+      for (const theme of ["light", "dark"]) {
+        await c.page.emulateMedia({ colorScheme: theme });
+        await c.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+        await c.page.waitForTimeout(200);
+        const m = await measure(c.page, '[data-testid="settings-rows"]');
+        ok(`...the list at ${width}, ${theme}: 12px (${m.small.length}), 44px (${m.tiny.length}), no sideways scroll (${m.sideways})`,
+           m.small.length === 0 && m.tiny.length === 0 && m.sideways <= 0, [...m.small, ...m.tiny].slice(0, 4).join(" · "));
+      }
+      for (const [row, part] of PARTS) {
+        const opened = await openSettingsRow(c.page, row);
+        await tid(c.page, part).first().waitFor({ timeout: 8000 }).catch(() => {});
+        ok(`${row}: its row opens its own page, with the part it drew before (${part}), and the list is gone`,
+           opened && await tid(c.page, part).count() >= 1 && await tid(c.page, "settings-rows").count() === 0
+           && await c.page.evaluate(() => document.activeElement?.id === "settings-page-title"));
+        if (row === "clearances") ok("...and his clearances are read now, on opening it", clearanceReads.length >= 1);
+        for (const theme of ["light", "dark"]) {
+          await c.page.emulateMedia({ colorScheme: theme });
+          await c.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+          await c.page.waitForTimeout(150);
+          const m = await measure(c.page, `[data-testid="settings-page-${row}"]`);
+          ok(`...its page at ${width}, ${theme}: 12px (${m.small.length}), 44px (${m.tiny.length}), no sideways scroll (${m.sideways})`,
+             m.small.length === 0 && m.tiny.length === 0 && m.sideways <= 0, [...m.small, ...m.tiny].slice(0, 4).join(" · "));
+        }
+        await tid(c.page, "settings-page-back").click({ timeout: 4000 }).catch(() => {});
+        await tid(c.page, "settings-rows").first().waitFor({ timeout: 6000 }).catch(() => {});
+        ok(`...Back returns to the list, focus on its row`,
+           await c.page.evaluate((r) => document.activeElement?.getAttribute("data-testid") === `settings-row-${r}`, row));
+      }
+      ok(`no console errors for the coach at ${width}`, c.errors.length === 0, c.errors.join(" | "));
+      await c.ctx.close();
+    }
   }
 
   group("4. You'll know: the office, \"A parent is waiting\" first; two steps to the pupil named, three in free text");

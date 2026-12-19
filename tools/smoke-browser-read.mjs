@@ -39,7 +39,7 @@ import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { bookCard, writeBookInnings } from "./book-innings.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
-import { destByWord, destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { destByWord, destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 
@@ -1330,7 +1330,13 @@ try {
     const meTab = coach.page.locator('[role="tab"]', { hasText: /^Me$/ }).first();
     if (await meTab.count()) await meTab.click({ timeout: 4000 });
     await afterReads(coach.page, 1200);
-    const mine = await coach.page.locator('[data-testid="my-clearances"]').innerText().catch(() => "");
+    // Slice 24d: his Me is a list of rows; "My clearances" is the first, and opens its own page.
+    ok("his Me is a list of rows, My clearances first, and nothing of them read until one is opened",
+       (await coach.page.locator('[data-testid^="settings-row-"]').first().getAttribute("data-testid").catch(() => "")) === "settings-row-clearances"
+       && await coach.page.locator('[data-testid="my-clearances"]').count() === 0);
+    ok("...My clearances opens its own page", await openSettingsRow(coach.page, "clearances"));
+    await afterReads(coach.page, 1200);
+    const mine = await coach.page.locator('[data-testid="my-clearances"]').innerText({ timeout: 6000 }).catch(() => "");
     ok("...but he sees his own in settings", /first aid certificate/i.test(mine) && /expiring/i.test(mine));
     ok("...and only his own", !/P Moodley|B Ngcobo/.test(mine));
 
@@ -1338,10 +1344,12 @@ try {
     // written per role — so the assertions are about a coach's REAL boundary
     // and would go red if the capability moved.
     // Behind one link, in words (DESIGN_DIRECTION §5 Q4 (a)): closed until he opens it, and no capability code on it.
-    ok("his clearances come before where his access stops, which is one link, closed",
+    await coach.page.locator('[data-testid="settings-page-back"]').click({ timeout: 4000 }).catch(() => {});
+    await coach.page.locator('[data-testid="settings-rows"]').waitFor({ timeout: 6000 }).catch(() => {});
+    ok("Back returns to the list; his clearances' row comes before where his access stops, which is one link, closed",
        await coach.page.locator('[data-testid="boundaries-section"]').count() === 0 && await coach.page.locator('[data-testid="boundaries-open"]').count() === 1
        && await coach.page.evaluate(() => {
-         const a = document.querySelector('[data-testid="my-clearances"]'), b = document.querySelector('[data-testid="boundaries-open"]');
+         const a = document.querySelector('[data-testid="settings-row-clearances"]'), b = document.querySelector('[data-testid="boundaries-open"]');
          return !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
        }));
     await coach.page.locator('[data-testid="boundaries-open"]').click({ timeout: 4000 }).catch(() => {});

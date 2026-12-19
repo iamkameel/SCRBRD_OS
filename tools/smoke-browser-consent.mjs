@@ -411,8 +411,9 @@ try {
   const coach = await open();
   ok("the coach signs in", await signIn(coach.page, "coach@example.invalid"));
   ok("Settings → Me opens", await toMe(coach.page));
-  ok("...with no health-monitoring section and no eighteen card",
-     (await tid(coach.page, "health-consent-section").count()) === 0 && (await tid(coach.page, "eighteen-card").count()) === 0);
+  ok("...with no health-monitoring section and no eighteen card, nor a row to open one (slice 24d)",
+     (await tid(coach.page, "health-consent-section").count()) === 0 && (await tid(coach.page, "eighteen-card").count()) === 0
+     && (await tid(coach.page, "settings-row-health").count()) === 0 && (await tid(coach.page, "settings-rows").count()) === 1);
   await coach.ctx.close();
 
   // ── 5. Sign-up ──────────────────────────────────────────────────

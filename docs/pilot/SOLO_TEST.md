@@ -296,7 +296,7 @@ A failure: a full name, a photo or a date of birth of any boy; a page that names
 
 1. Two tabs in one browser, both `coach.wes.1xi`. **Sign out** in one. The other is signed out on its next step.
 2. A second browser profile as the same coach stays signed in: it is another device.
-3. In the first tab: **Settings**, then **Me**, then **Sign out everywhere**. The page asks "This signs you out on every device, including this one." Tap **Stay signed in** first: nothing changes. Tap **Sign out everywhere** again and **Yes, sign out everywhere**. This tab goes to the sign-in screen. The second browser profile is signed out on its next step. Sign in again as the coach: it works.
+3. In the first tab: **Settings**, then **Me**, then the **Sign out everywhere** row, which opens its own page. Tap **Sign out everywhere** on it. The page asks "This signs you out on every device, including this one." Tap **Stay signed in** first: nothing changes. Tap **Sign out everywhere** again and **Yes, sign out everywhere**. This tab goes to the sign-in screen. The second browser profile is signed out on its next step. Sign in again as the coach: it works.
 
 A failure: a signed-out tab still reading data; this tab still signed in after the page said it was done; someone else signed out.
 
