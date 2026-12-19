@@ -54,7 +54,7 @@ import pg from "pg";
 import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { destLocator, openSettingsRow } from "./walk-nav.mjs";
 
 const WEB_PORT = port(5631);
 const API_PORT = port(5632);
@@ -612,7 +612,12 @@ try {
   const meTab = me.page.getByRole("tab", { name: /^Me/ });
   if (await meTab.count()) await meTab.click();
   await afterReads(me.page, 800);
-  ok("Sign out everywhere is on Me, beside Ways to sign in", await wait(me.page, "sign-out-everywhere") && await tid(me.page, "sign-ins").count() === 1);
+  // Slice 24d: his Me is a list of rows, each opening its own page; Sign out everywhere's is beside Ways to sign in's.
+  ok("Sign out everywhere is a row on Me, beside Ways to sign in",
+     await tid(me.page, "settings-row-sign-out").count() === 1 && await tid(me.page, "settings-row-sign-in").count() === 1
+     && await me.page.evaluate(() => document.querySelector('[data-testid="settings-row-sign-in"]')?.closest("li")?.nextElementSibling
+       ?.querySelector('[data-testid="settings-row-sign-out"]') != null));
+  ok("...which opens its own page", await openSettingsRow(me.page, "sign-out") && await wait(me.page, "sign-out-everywhere"));
   ok("it says what it does before it is pressed", /every phone, tablet and computer/.test(await inner(me.page, "sign-out-everywhere")));
   ok("the question has not been asked yet", await tid(me.page, "sign-out-everywhere-confirm").count() === 0);
   await keepsFloors("Sign out everywhere", me.page, "sign-out-everywhere");

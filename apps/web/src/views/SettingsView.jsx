@@ -847,8 +847,11 @@ function MeTab({ role, onSignOut, onNav }) {
 }
 
 /**
- * Everybody else's Me (Q4 (a), slice 12): who you are here, then your clearances near the top, then this device,
- * how you sign in, your appointments, and "Where your access stops" behind one link, in words.
+ * Everybody else's Me (Q4 (a), slice 12), as a list of rows (slice 24d; Kameel: "The rows in a later slice"): who
+ * you are here, then a row for each part, each opening its own page — your clearances near the top, then this
+ * device, how you sign in, your alerts and your appointments — and "Where your access stops", which was a row
+ * already. Each part is the one this screen drew before, whole: its control, its words and its test ids. A part's
+ * reads are made when its page is open, never on the list.
  */
 function StaffMe({ role, onSignOut, onNav }) {
   const me = profile();
@@ -859,43 +862,40 @@ function StaffMe({ role, onSignOut, onNav }) {
   const consentChanged = () => setConsentNonce((n) => n + 1);
   const live = signedIn();
   const assignments = me?.assignments ?? [];
-  return (
-    <div style={{ display: "grid", gap: "16px" }}>
-      <Panel>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
-          <Avatar name={me?.user?.name || ROLES[role]?.label || "You"} size={48} color={ROLES[role]?.color || D.violet}/>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ ...H(), fontSize: "15px" }}>{me?.user?.name || (live ? "Signed in" : "Not signed in")}</div>
-            <div style={MONO()}>{me?.user?.email || (live ? "" : "Nothing on these screens is yours, and nothing is saved.")}</div>
-          </div>
-          {live ? <Badge color={D.emerald}>Signed in</Badge> : <StateLabel kind="demo" compact/>}
-        </div>
-      </Panel>
-
-      {/* Health monitoring's consent, its one-time ask and the eighteen card
-          moved whole to Family, on each child's file, and to the pupil's Me
-          (EXPERIENCE_PASS Q16, §1.6, decided 13 Nov). Nothing about them
-          changed but where they are found. A pupil who is not in the pupil's
-          app keeps his own here. */}
-      {keepConsent && <EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>}
-      {keepConsent && <HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>}
-
-      {/* Clearances near the top (Q4 (a)): what the school has checked, and when it will ask again. */}
-      <MyClearancesSection role={role}/>
-
-      <Appearance/>
-
-      {/* SCRBRD-140: the Google accounts on this account, and adding another. */}
-      {live && <Panel><WaysToSignIn/></Panel>}
-
-      {/* GA-I03: every sign-in this person holds, ended in one act. */}
-      {live && onSignOut && <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel>}
-
-      <AlertsSection role={role}/>
-      {/* NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child. */}
-      <AlertPrefsSection role={role}/>
-
-      <Panel>
+  // The row whose page is open, and the row to give focus back to on Back.
+  const [open, setOpen] = useState(/** @type {string | null} */ (null));
+  const [cameFrom, setCameFrom] = useState(/** @type {string | null} */ (null));
+  useEffect(() => {
+    if (open) document.getElementById("settings-page-title")?.focus();
+    else if (cameFrom) document.getElementById(`settings-row-${cameFrom}`)?.focus();
+  }, [open, cameFrom]);
+  const rows = [
+    // Clearances near the top (Q4 (a)): what the school has checked, and when it will ask again.
+    { id: "clearances", title: "My clearances", sub: "What the school has checked, and when it will ask again.",
+      page: <MyClearancesSection role={role}/> },
+    // Health monitoring's consent, its one-time ask and the eighteen card
+    // moved whole to Family, on each child's file, and to the pupil's Me
+    // (EXPERIENCE_PASS Q16, §1.6, decided 13 Nov). Nothing about them
+    // changed but where they are found. A pupil who is not in the pupil's
+    // app keeps his own here.
+    keepConsent && { id: "health", title: "Health monitoring", sub: "Your own row, and what changes at eighteen.",
+      page: <>
+        <EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>
+        <HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>
+      </> },
+    { id: "appearance", title: "Appearance", sub: "Daylight, Floodlit or System, and colours, on this device.",
+      page: <Appearance/> },
+    // SCRBRD-140: the Google accounts on this account, and adding another.
+    live && { id: "sign-in", title: "Ways to sign in", sub: "The code from your school office, and Google.",
+      page: <Panel><WaysToSignIn/></Panel> },
+    // GA-I03: every sign-in this person holds, ended in one act.
+    live && onSignOut && { id: "sign-out", title: "Sign out everywhere", sub: "Every phone, tablet and computer, at once.",
+      page: <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel> },
+    // NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child.
+    { id: "alerts", title: "Alerts", sub: "Notices on this device, and what reaches your phone.",
+      page: <><AlertsSection role={role}/><AlertPrefsSection role={role}/></> },
+    { id: "access", title: "My access", sub: "Every appointment you hold.",
+      page: <Panel>
         <CardHead title="My access"
           sub="Every appointment you hold, as the database sees it. Revoking one takes effect on your next request, not your next sign-in; ask the school office if one is wrong."/>
         {assignments.length === 0
@@ -918,9 +918,57 @@ function StaffMe({ role, onSignOut, onNav }) {
               })}
             </div>
           )}
+      </Panel> },
+  ].filter(Boolean);
+  const shown = rows.find((r) => r && r.id === open);
+  if (shown) return (
+    <div style={{ display: "grid", gap: "16px" }} data-testid={`settings-page-${shown.id}`}>
+      <div style={{ display: "flex", alignItems: "center", gap: T.space.md, flexWrap: "wrap" }}>
+        <button type="button" onClick={() => { setCameFrom(shown.id); setOpen(null); }} className="pressBtn os-state" data-testid="settings-page-back"
+          aria-label="Back to Me"
+          style={{ minHeight: px(T.floor.target), minWidth: px(T.floor.target), padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
+            background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
+          <span aria-hidden="true">‹ </span>Me
+        </button>
+        <h2 id="settings-page-title" tabIndex={-1} style={{ ...H(), fontSize: "15px", margin: 0, outline: "none" }}>{shown.title}</h2>
+      </div>
+      {shown.page}
+    </div>
+  );
+  return (
+    <div style={{ display: "grid", gap: "16px" }}>
+      <Panel>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+          <Avatar name={me?.user?.name || ROLES[role]?.label || "You"} size={48} color={ROLES[role]?.color || D.violet}/>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ ...H(), fontSize: "15px" }}>{me?.user?.name || (live ? "Signed in" : "Not signed in")}</div>
+            <div style={MONO()}>{me?.user?.email || (live ? "" : "Nothing on these screens is yours, and nothing is saved.")}</div>
+          </div>
+          {live ? <Badge color={D.emerald}>Signed in</Badge> : <StateLabel kind="demo" compact/>}
+        </div>
       </Panel>
 
-      {/* "Where your access stops", behind one link, in words. */}
+      {/* One row a part, each opening its own page (slice 24d). */}
+      <Panel data-testid="settings-rows" sx={{ padding: "4px 16px" }}>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          {rows.map((r, i) => r && (
+            <li key={r.id} style={{ borderTop: i ? `1px solid ${T.line.normal}` : "none" }}>
+              <button type="button" id={`settings-row-${r.id}`} data-testid={`settings-row-${r.id}`} onClick={() => setOpen(r.id)}
+                className="pressBtn os-state"
+                style={{ width: "100%", minHeight: px(T.floor.target), display: "flex", alignItems: "center", gap: T.space.md, padding: `${T.space.sm} 0`,
+                  background: "transparent", border: "none", cursor: "pointer", textAlign: "left", borderRadius: T.radius.md }}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ ...H(), display: "block" }}>{r.title}</span>
+                  <span style={{ ...SUB(), display: "block", marginTop: "3px" }}>{r.sub}</span>
+                </span>
+                <span aria-hidden="true" style={{ ...T.role.body, color: T.content.secondary, flexShrink: 0 }}>›</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      {/* "Where your access stops", behind one link, in words: a row already, opened where it is. */}
       <BoundariesSection role={role}/>
 
       {/* SCRBRD-124: lift clubs — where she stands, and her yearly
