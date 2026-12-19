@@ -385,6 +385,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
   // 390; "Change it" on the coach's answer at 1366 in dark; an answered reminder's address said in one sentence.
   "browser-availability-remind",
+  // Stitch slice 34: the Newsfeed's masthead and its filters (All, My school, My team), each showing only the
+  // reader's own posts, for a coach, a pupil, a parent and a director; publishing and the deep link unchanged;
+  // no button for a reader who may not post; and signed out, the home page's news naming no pupil. 390 and 1366, both themes.
+  "browser-news",
   // RECOGNITION R6 (db/142): Player of the Match on the staff sheet — the
   // suggestions with their figures, none chosen; a guardian's own boy cannot
   // be chosen; the confirm sheet's words; the side told, nobody alone; a
@@ -856,6 +860,8 @@ const WEIGHTS = {
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,
+  // Not yet measured on CI: four sign-ins and a signed-out visit; re-measure from its first log.
+  "browser-news": 90,
 };
 // The same for the API set (WALKS), which CI also runs in shards. Measured
 // from CI run 40890874044 (29 Oct 2026, API walks, one job): almost every

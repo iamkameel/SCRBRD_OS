@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { D, T, textOn, themed } from "../design/tokens.js";
-import { Badge, Btn, Card, EmptyState, Input, Modal, SectionHeader, Select } from "../ui/primitives.jsx";
+import { Badge, Btn, Card, EmptyState, Input, Modal, Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { NewsCover } from "../ui/NewsCover.jsx";
 import { useLive } from "../lib/live.js";
 import { api } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
-import { BAND_LABEL, bandOf, deskOf, kickerOf, longWhenSa, bodyParagraphs, readStore, sideLabel, standfirst, whenSa } from "../lib/newsFeed.js";
+import { BAND_LABEL, bandOf, deskOf, kickerOf, longWhenSa, bodyParagraphs, readStore, standfirst, whenSa } from "../lib/newsFeed.js";
+import { FILTER_EMPTY, filtersOf, readerOf, underFilter } from "../lib/newsFilters.js";
 import { holdsCapability } from "../rbac/index.js";
 import { backTo, useCameFrom } from "../lib/backStack.js";
 
@@ -29,9 +30,18 @@ import { backTo, useCameFrom } from "../lib/backStack.js";
  * photograph), the kicker ("1st XI · Westville"), the headline, a standfirst
  * from the body, the SA date and the desk that wrote it, and "Read more",
  * which opens the full read in place (#read-<id>, so the phone's back button
- * closes it). The chips narrow what is on screen to a side, the school or the
- * league; they never widen what the policy sent. A post stays marked New until
- * this viewer opens it, remembered in this browser only (lib/newsFeed.js).
+ * closes it). A post stays marked New until this viewer opens it, remembered
+ * in this browser only (lib/newsFeed.js).
+ *
+ * THE MASTHEAD AND THE FILTERS (Stitch slice 34, 19 Dec: "News reads like a
+ * school's match report, and a reader finds his own side's first"): the page
+ * opens on a masthead (the day, the paper's name, who it is for, and the
+ * desk's one button for a reader allowed to post), then All, My school and My
+ * team (lib/newsFilters.js). The filters narrow the rows the read sent, from
+ * the session's own assignments; they never widen what the policy sent, and
+ * add no read. The Stitch screen's Saved is left out: it would need a store
+ * the schema does not have. Its result line is left out too: a post carries
+ * no result, and the news read sends none.
  *
  * THE PUBLIC HOME PAGE (SCRBRD-142 §3.5, db/83): a sent team or school post
  * carries a line saying whether it is on the SCRBRD home page, with the one
@@ -160,11 +170,12 @@ function NewsView({ role }) {
     setReadingId(null);
   };
 
-  // ── The chips: narrow what is on screen; never widen what the policy sent ──
+  // ── All, My school, My team: narrow what is on screen; never widen what the policy sent ──
   const [filter, setFilter] = useState("all");
-  const chips = useMemo(() => chipsOf(rows, isNew), [rows, opened]); // eslint-disable-line react-hooks/exhaustive-deps
-  const active = chips.some(c => c.key === filter) ? filter : "all";
-  const shown = useMemo(() => rows.filter(n => matches(n, chips.find(c => c.key === active), isNew)), [rows, chips, active, opened]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reader = useMemo(() => readerOf(profile()?.assignments), [viewer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filters = useMemo(() => filtersOf(rows, reader), [rows, reader]);
+  const active = filters.some(f => f.key === filter) ? filter : "all";
+  const shown = useMemo(() => rows.filter(n => underFilter(n, active, reader)), [rows, active, reader]);
   const unreadCount = rows.filter(isNew).length;
   const lead = shown[0] || null;
   const bands = useMemo(() => {
@@ -193,9 +204,8 @@ function NewsView({ role }) {
 
   return (
     <div>
-      <SectionHeader title="Newsfeed"
-        sub="Notices for your side, your school and the leagues you play in"
-        actions={canPublish && <Btn size="sm" data-testid="news-compose" onClick={()=>{setError(null);setComposing(true);}}>Post a notice</Btn>}/>
+      <Masthead schools={schools} unread={unreadCount}
+        action={canPublish && <Btn size="sm" data-testid="news-compose" onClick={()=>{setError(null);setComposing(true);}}>Post a notice</Btn>}/>
 
       {waiting.length>0 && (
         <Card data-testid="news-approvals" sx={{padding:"14px",marginBottom:"12px"}}>
@@ -230,17 +240,17 @@ function NewsView({ role }) {
         </Card>
       )}
 
-      {/* The chips: what is on screen, by audience. Only audiences that have a post here. */}
-      {rows.length>0 && chips.length>1 && (
-        <div role="group" aria-label="Show posts for" className="os-news-chips" data-testid="news-chips" style={{marginBottom:"14px"}}>
-          {chips.map(c=>(
-            <button key={c.key} type="button" className="pressBtn" data-testid={`news-chip-${c.key}`} aria-pressed={active===c.key}
-              onClick={()=>setFilter(c.key)}
+      {/* All, My school, My team: what is on screen. A filter this reader can never fill is not drawn. */}
+      {rows.length>0 && filters.length>1 && (
+        <div role="group" aria-label="Show posts for" className="os-news-chips" data-testid="news-filters" style={{marginBottom:"16px"}}>
+          {filters.map(f=>(
+            <button key={f.key} type="button" className="pressBtn" data-testid={`news-filter-${f.key}`} aria-pressed={active===f.key}
+              onClick={()=>setFilter(f.key)}
               style={{flexShrink:0,minHeight:"44px",padding:"0 16px",borderRadius:D.pill,cursor:"pointer",whiteSpace:"nowrap",
-                border:`1px solid ${active===c.key?D.textPrimary:D.border}`,
-                background:active===c.key?D.textPrimary:"transparent",
-                color:active===c.key?D.bg:D.textSecondary,fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.04em"}}>
-              {c.label}<span style={{marginLeft:"8px",fontFamily:D.mono,fontWeight:500,opacity:0.85}}>{c.count}</span>
+                border:`1px solid ${active===f.key?D.textPrimary:D.border}`,
+                background:active===f.key?D.textPrimary:"transparent",
+                color:active===f.key?D.bg:D.textSecondary,fontFamily:D.head,fontSize:"13px",fontWeight:700,letterSpacing:"0.02em"}}>
+              {f.label}<span style={{marginLeft:"8px",fontFamily:D.mono,fontSize:"12px",fontWeight:500,opacity:0.85}}>{f.count}</span>
             </button>
           ))}
           {unreadCount>0 && (
@@ -275,7 +285,7 @@ function NewsView({ role }) {
 
       {rows.length>0 && shown.length===0 && (
         <Card data-testid="news-filter-empty" className="" sx={{padding:"20px"}}>
-          <p style={{fontFamily:D.body,fontSize:"14px",color:D.textSecondary,marginBottom:"10px"}}>Nothing here under this filter.</p>
+          <p style={{fontFamily:D.body,fontSize:"14px",color:D.textSecondary,marginBottom:"10px"}}>{FILTER_EMPTY[active]}</p>
           <Btn size="sm" variant="ghost" onClick={()=>setFilter("all")}>Show everything</Btn>
         </Card>
       )}
@@ -356,35 +366,31 @@ function NewsView({ role }) {
   );
 }
 
-/** The chips this feed's own posts call for: All, each side, the school, the league, New. */
-function chipsOf(rows, isNew) {
-  const out = [{ key: "all", label: "All", count: rows.length }];
-  const sides = new Map();
-  const schoolsSeen = new Set(rows.map(n => n.schoolId).filter(Boolean));
-  for (const n of rows) {
-    if (n.scope !== "team" || !n.teamCode) continue;
-    const key = `side-${n.schoolId || "x"}-${n.teamCode}`.replace(/[^A-Za-z0-9-]/g, "");
-    const label = schoolsSeen.size > 1 && n.schoolName ? `${sideLabel(n.teamCode)} · ${n.schoolName}` : sideLabel(n.teamCode);
-    const s = sides.get(key) || { key, label, count: 0, match: { schoolId: n.schoolId, teamCode: n.teamCode } };
-    s.count++; sides.set(key, s);
-  }
-  out.push(...[...sides.values()].sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true })));
-  const school = rows.filter(n => n.scope === "school").length;
-  if (school) out.push({ key: "school", label: "Whole school", count: school });
-  const league = rows.filter(n => n.scope === "competition").length;
-  if (league) out.push({ key: "league", label: "League", count: league });
-  const fresh = rows.filter(isNew).length;
-  if (fresh) out.push({ key: "new", label: "New", count: fresh });
-  return out;
-}
-
-/** Is this post under this chip? A narrowing of rows already sent, never a widening. */
-function matches(n, chip, isNew) {
-  if (!chip || chip.key === "all") return true;
-  if (chip.key === "school") return n.scope === "school";
-  if (chip.key === "league") return n.scope === "competition";
-  if (chip.key === "new") return isNew(n);
-  return !!chip.match && n.scope === "team" && n.teamCode === chip.match.teamCode && n.schoolId === chip.match.schoolId;
+/**
+ * The masthead: the day on the SA clock, the paper's name, whose paper it is,
+ * and the desk's one button. A rule under it, as a paper's, in the text
+ * colour of either theme.
+ */
+function Masthead({ schools, unread, action }) {
+  const today = longWhenSa(Date.now()).replace(/, \d\d:\d\d$/, "");
+  const whose = schools.length === 1 ? schools[0].name : null;
+  return (
+    <header data-testid="news-masthead" style={{marginBottom:"16px",paddingBottom:"12px",borderBottom:`3px double ${D.textPrimary}`}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px 12px",flexWrap:"wrap",
+        paddingBottom:"8px",marginBottom:"10px",borderBottom:`1px solid ${D.border}`}}>
+        <span data-testid="news-masthead-date" style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,letterSpacing:"0.06em",textTransform:"uppercase"}}>{today}</span>
+        {unread>0 && <span data-testid="news-masthead-new" style={{fontFamily:D.mono,fontSize:"12px",color:textOn(D.emerald),letterSpacing:"0.06em",textTransform:"uppercase"}}>{unread} new</span>}
+      </div>
+      <div style={{display:"flex",alignItems:"flex-end",justifyContent:"space-between",gap:"12px",flexWrap:"wrap"}}>
+        <div style={{minWidth:0}}>
+          {whose && <div data-testid="news-masthead-school" style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textSecondary,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:"2px",overflowWrap:"anywhere"}}>{whose}</div>}
+          <h2 data-testid="news-masthead-title" style={{fontFamily:D.head,fontSize:"clamp(30px, 6vw, 44px)",fontWeight:800,color:D.textPrimary,lineHeight:1.05,letterSpacing:"-0.02em"}}>Newsfeed</h2>
+          <p style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginTop:"6px",lineHeight:1.5}}>Notices for your side, your school and the leagues you play in</p>
+        </div>
+        {action && <div style={{display:"flex",gap:"8px"}}>{action}</div>}
+      </div>
+    </header>
+  );
 }
 
 /** The kicker's colour, and its words. */
