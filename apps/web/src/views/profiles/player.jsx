@@ -38,15 +38,16 @@ import { PlayerAvailability, stateOf, useUpcoming, vs } from "../availability.js
 import { EditProfile, mayEditProfile } from "../playeredit.jsx";
 import { useReadIf } from "./parts.jsx";
 
-const label = { ...T.role.label, color: T.content.secondary, margin: 0 };
+// Read at render, never at import: the tokens follow the theme (design.test).
+const label = () => ({ ...T.role.label, color: T.content.secondary, margin: 0 });
 const body = (size = "15px") => ({ ...T.role.body, fontSize: size, color: T.content.primary, margin: 0 });
-const quiet = { ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 };
+const quiet = () => ({ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 });
 
 /** One titled part of the page. */
 function Part({ title, testid, children }) {
   return (
     <section data-testid={testid} aria-label={title} style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${T.line.subtle}` }}>
-      <h3 style={label}>{title}</h3>
+      <h3 style={label()}>{title}</h3>
       {children}
     </section>
   );
@@ -138,9 +139,9 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
         }}>{mono.text}</div>
         <div style={{ minWidth: 0, flex: 1, display: "grid", gap: T.space.xs }}>
           <h2 id={`player-page-h-${p.id}`} data-testid="player-page-name" style={{ ...T.role.title.lg, fontSize: panel ? "20px" : "24px", color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{p.name}</h2>
-          {sideWords(p) && <p data-testid="player-page-side" style={quiet}>{sideWords(p)}</p>}
+          {sideWords(p) && <p data-testid="player-page-side" style={quiet()}>{sideWords(p)}</p>}
           {(p.cap || (seesFitness && p.fitness)) && (
-            <p style={{ ...quiet, display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
+            <p style={{ ...quiet(), display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
               {p.cap && <span>{p.cap === "c" ? "Captain" : "Vice-captain"}</span>}
               {seesFitness && p.fitness && <span data-testid="player-page-fitness">{String(p.fitness)[0].toUpperCase() + String(p.fitness).slice(1)}</span>}
             </p>
@@ -156,12 +157,12 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
 
       {/* His answer for the next fixture. */}
       <Part title="Next fixture" testid="player-page-next">
-        {!next ? <p style={quiet}>{FIGURE_WORDS.noFixture}</p> : (
+        {!next ? <p style={quiet()}>{FIGURE_WORDS.noFixture}</p> : (
           <>
             <p style={body()}>{humanDay(next.date ?? next.startsAt)} v {vs(next)}</p>
             {mayAnswers && (
-              answers.loading ? <p style={quiet}>Reading his answer…</p>
-              : answers.error ? <p style={quiet}>His answer did not load</p>
+              answers.loading ? <p style={quiet()}>Reading his answer…</p>
+              : answers.error ? <p style={quiet()}>His answer did not load</p>
               : <p data-testid="player-page-answer" data-status={his?.status ?? "none"} style={{ ...body(), fontWeight: 600 }}>
                   {his?.status ? stateOf(his.status).label : FIGURE_WORDS.noAnswer}
                 </p>
@@ -173,12 +174,12 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
       {/* His figures, in the reader's voice, with their counts. */}
       {(figures || figuresFailed) && (
         <Part title="His figures" testid="player-page-figures">
-          {figuresFailed ? <p style={quiet}>{FIGURE_WORDS.failed}</p>
-           : !figures?.bat && !figures?.bowl ? <p style={quiet}>{FIGURE_WORDS.none}</p>
+          {figuresFailed ? <p style={quiet()}>{FIGURE_WORDS.failed}</p>
+           : !figures?.bat && !figures?.bowl ? <p style={quiet()}>{FIGURE_WORDS.none}</p>
            : (
             <>
               {figures.bat && <p data-testid="player-page-bat" style={body()}>{figures.bat}</p>}
-              {figures.sr && <p style={quiet}>{figures.sr}</p>}
+              {figures.sr && <p style={quiet()}>{figures.sr}</p>}
               {figures.bowl && <p data-testid="player-page-bowl" style={body()}>{figures.bowl}{figures.econ ? ` · ${figures.econ}` : ""}</p>}
             </>
           )}
@@ -188,13 +189,13 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
       {/* His form, last innings first, each a link to its match. */}
       {signedIn() && (
         <Part title="His form" testid="player-page-form">
-          {innings.loading ? <p style={quiet}>Reading his innings…</p>
+          {innings.loading ? <p style={quiet()}>Reading his innings…</p>
            : innings.error ? (
             <div style={{ display: "flex", gap: T.space.sm, alignItems: "center", flexWrap: "wrap" }}>
-              <p style={quiet}>{FIGURE_WORDS.formFailed}</p>
+              <p style={quiet()}>{FIGURE_WORDS.formFailed}</p>
               {actionBtn("Try again", "player-page-form-retry", () => setNonce((n) => n + 1))}
             </div>
-           ) : !rows.length ? <p style={quiet}>{FIGURE_WORDS.form}</p> : (
+           ) : !rows.length ? <p style={quiet()}>{FIGURE_WORDS.form}</p> : (
             <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.xs }}>
               {rows.map((r) => (
                 <li key={r.key}>
@@ -217,9 +218,9 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
       {/* His load, for the coach of his side and staff who hold the load read; nobody else asks. */}
       {loadView !== "none" && (
         <Part title="This week's load" testid="player-page-load">
-          {loadView === "wait" ? <p style={quiet}>Reading the week&apos;s load…</p>
-           : loadView === "coach-tab" ? <p style={quiet}>{SQUAD_LOAD_ELSEWHERE}</p>
-           : !mark ? <p style={quiet}>No load to show for him this week</p>
+          {loadView === "wait" ? <p style={quiet()}>Reading the week&apos;s load…</p>
+           : loadView === "coach-tab" ? <p style={quiet()}>{SQUAD_LOAD_ELSEWHERE}</p>
+           : !mark ? <p style={quiet()}>No load to show for him this week</p>
            : mark.restricted ? <p data-testid="player-page-restricted" style={{ ...body("14px"), fontWeight: 600 }}>{mark.text ?? restrictedWords(mark.back, (d) => humanDay(d))}</p>
            : <div><LoadChip chip={mark.chip} testid="player-page-load-chip"/></div>}
           {loadView === "chips" && mark && !mark.restricted && <LoadSentence/>}
@@ -231,7 +232,7 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
         <Part title="Skills snapshot" testid="player-page-skills">
           {!groups.length ? <ReadState testId="player-page-skills-read-state" compact icon="target" read={skillsSaid}/> : (
             <>
-              <p style={quiet}>The coach&apos;s score for each skill, out of 20.</p>
+              <p style={quiet()}>The coach&apos;s score for each skill, out of 20.</p>
               {groups.map((g) => (
                 <div key={g.key} data-testid={`player-page-skills-${g.key}`} style={{ display: "grid", gap: T.space.xs }}>
                   <h4 style={{ ...body("14px"), fontWeight: 600 }}>{g.label}</h4>
