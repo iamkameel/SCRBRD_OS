@@ -508,14 +508,42 @@ try {
   await tap("run-0");
   ok("a ball under reduced motion: no buzz", (await vibes()) === v0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Redesign slice 22: the menu by what happened, at 390 × 667, and the switch one row down, in Display and feel.
+  await page.setViewportSize({ width: 390, height: 667 });
   await tap("pad-menu");
-  ok("the pad's menu has the switch, on", (await attr("pad-haptic", "aria-checked")) === "true");
+  const menu = await page.evaluate(() => [...document.querySelectorAll('[data-testid="pad-menu-panel"] section')]
+    .map((s) => ({ title: s.getAttribute("aria-label"), ids: [...s.querySelectorAll("button[data-testid]")].map((b) => b.dataset.testid),
+      short: [...s.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 48).length })));
+  const idsOf = (title) => menu.find((g) => g.title === title)?.ids.join() ?? "";
+  ok("slice 22 @390: the menu's groups, by what happened", menu.map((g) => g.title).join() === "On the field,The innings,This match,This phone",
+     menu.map((g) => `${g.title}: ${g.ids.join(" ")}`).join(" · "));
+  ok("...On the field: retired hurt, keeper, not a boundary, penalty, short run, suspended",
+     idsOf("On the field") === "pad-retire-hurt,pad-keeper,pad-not-boundary,pad-penalty,pad-short-run,pad-suspend", idsOf("On the field"));
+  ok("...The innings: play stopped, drinks, revise", idsOf("The innings") === "pad-play-stopped,pad-drinks,revise-innings", idsOf("The innings"));
+  ok("...This match: the captains", idsOf("This match") === "pad-captains", idsOf("This match"));
+  ok("...This phone: Basic Scoring, Pro mode, Display and feel", idsOf("This phone") === "pad-basic-scoring,pad-pro-mode,pad-display", idsOf("This phone"));
+  ok("...every row 48 or more", menu.every((g) => g.short === 0), menu.map((g) => `${g.title}:${g.short}`).join());
+  ok("...On the field is whole on screen without a scroll", await page.evaluate(() => {
+    const p = document.querySelector('[data-testid="pad-menu-panel"]'), last = p?.querySelector('[data-testid="pad-suspend"]');
+    return !!last && p.scrollTop === 0 && last.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom; }));
+  ok("...the theme, the colours and the buzz are no longer on the menu itself",
+     await page.locator('[data-testid="pad-menu-panel"] [data-testid="pad-haptic"], [data-testid="pad-menu-panel"] [data-testid="pad-theme-choice"], [data-testid="pad-menu-panel"] [data-testid="pad-vision-choice"]').count() === 0);
+  await tap("pad-display");
+  ok("Display and feel: one sheet, named, with Appearance, Colours and the switch, on",
+     await page.locator('[role="dialog"][aria-labelledby]', { hasText: "Display and feel" }).count() === 1
+     && await page.locator('[data-testid="pad-display-sheet"] [data-testid="pad-theme-choice"][role="radiogroup"]').count() === 1
+     && await page.locator('[data-testid="pad-display-sheet"] [data-testid="pad-vision-choice"][role="radiogroup"]').count() === 1
+     && (await attr("pad-haptic", "aria-checked")) === "true");
+  ok("...the menu closed behind it", (await attr("pad-menu", "aria-expanded")) === "false");
   await tap("pad-haptic");
   await page.keyboard.press("Escape");
+  ok("...Escape closes it, and focus is back on the menu's button",
+     await page.locator('[role="dialog"]').count() === 0 && await page.evaluate(() => document.activeElement?.dataset.testid) === "pad-menu");
+  await page.setViewportSize({ width: 390, height: 844 });
   await tap("run-0");
   ok("switched off: no buzz", (await vibes()) === v0);
   ok("...remembered on this device", await page.evaluate(() => localStorage.getItem("scrbrd:haptic")) === "off");
-  await tap("pad-menu"); await tap("pad-haptic"); await page.keyboard.press("Escape");
+  await tap("pad-menu"); await tap("pad-display"); await tap("pad-haptic"); await page.keyboard.press("Escape");
   await tap("run-0");
   ok("back on: one buzz for the ball", (await vibes()) === v0 + 1);
   // ── G ────────────────────────────────────────────────────────
