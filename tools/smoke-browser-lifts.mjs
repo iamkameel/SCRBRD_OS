@@ -255,6 +255,22 @@ try {
   ok("...and may drive, in the car she declared", /may offer lifts.*Fortuner.*ND 123 456/.test(await tid(drv.page, "lift-standing").innerText()));
   const df = await floors(drv.page, "lift-declaration-panel");
   ok("the declaration keeps the floors", df.small.length === 0 && df.tiny.length === 0, [...df.small, ...df.tiny].join(" · "));
+  // Slice 24d: on Family now, at a phone's width and the desktop's, in both themes.
+  for (const width of [390, 1366]) {
+    await drv.page.setViewportSize({ width, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      await drv.page.emulateMedia({ colorScheme: theme });
+      await drv.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await drv.page.waitForTimeout(200);
+      const wf = await floors(drv.page, "lift-declaration-panel");
+      const sideways = await drv.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(`...on Family at ${width} wide, ${theme}: 12px (${wf.small.length}), 44px (${wf.tiny.length}), no sideways scroll (${sideways})`,
+         wf.small.length === 0 && wf.tiny.length === 0 && sideways <= 0, [...wf.small, ...wf.tiny].join(" · "));
+    }
+  }
+  await drv.page.setViewportSize({ width: 1280, height: 900 });
+  await drv.page.emulateMedia({ colorScheme: "light" });
+  await drv.page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   await settingsTab(drv.page, "me");
   await tid(drv.page, "my-clearances").waitFor({ timeout: 8000 }).catch(() => {});
   ok("...and, a declaration standing for her, her clearances show on Me as before, read from the row's standing",

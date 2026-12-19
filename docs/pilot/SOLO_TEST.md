@@ -191,7 +191,7 @@ Sign in as `parent.106` (the U14A boy's father) on the laptop.
 1. The bar shows **Home**, **Matches**, **Family**. **Family** shows one boy, his own.
 2. Tap his card, then **Consents**. Turn **Show [name] on public match pages** to **On**.
 3. On his card, add a number to his emergency contacts, and save.
-4. **Settings**, then **Me**: make the yearly driver's declaration. Choose the number you just added.
+4. **Family**, below his card: make the yearly driver's declaration. Choose the number you just added.
 5. **Matches**, the U14A fixture on 15 October: offer a lift for this fixture.
 6. Sign in as another U14A parent in another tab (`parent.107`). Ask for a seat on that lift. Back as `parent.106`, accept it.
 
