@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { D } from "../design/tokens.js";
-import { pctDays, severityColor, today } from "../lib/format.js";
+import { humanDay, pctDays, severityColor, today } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { holds } from "../lib/family.js";
 import { Avatar, Badge, Card, KPICard, ProgressBar, ReadState, SectionHeader } from "../ui/primitives.jsx";
@@ -192,8 +192,8 @@ function InjuryView({ role }) {
                         </span>
                       )}
                       <span style={{display:"flex",justifyContent:"space-between",gap:"8px",flexWrap:"wrap"}}>
-                        <span style={{...text,color:D.textMuted}}>Injured on {inj.dateInj}</span>
-                        <span style={{...text,color:daysLeft!==null&&daysLeft<=3?D.emerald:D.textMuted}}>{hasRtw?`Back ${inj.rtw}${daysLeft===0?" (today)":daysLeft<=3?` (in ${daysLeft} day${daysLeft===1?"":"s"})`:""}`:"No return date set"}</span>
+                        <span style={{...text,color:D.textMuted}}>Injured on {humanDay(inj.dateInj)}</span>
+                        <span style={{...text,color:daysLeft!==null&&daysLeft<=3?D.emerald:D.textMuted}}>{hasRtw?`Back ${humanDay(inj.rtw)}${daysLeft===0?" (today)":daysLeft<=3?` (in ${daysLeft} day${daysLeft===1?"":"s"})`:""}`:"No return date set"}</span>
                       </span>
                     </span>
                   </span>
@@ -215,8 +215,8 @@ function InjuryView({ role }) {
           const facts = [
             ...(phaseWord(sel.phase) ? [["Phase",phaseWord(sel.phase)]] : []),
             ...(sel.physio ? [["Physio",sel.physio]] : []),
-            ["Injured on",sel.dateInj],
-            ["Back on",hasRtw?sel.rtw:"Not set"],
+            ["Injured on",humanDay(sel.dateInj)],
+            ["Back on",hasRtw?humanDay(sel.rtw):"Not set"],
             ["Days to go",daysLeft===null?"—":`${daysLeft} day${daysLeft===1?"":"s"}`],
             // The physio's clock: hers alone (D5). Nobody else is shown a review date.
             ...(physio && open_ && sel.nextReviewOn ? [["Next review",sel.nextReviewOn]] : []),

@@ -4,7 +4,7 @@ import { holdsAsHeld } from "../lib/held.js";
 import { signedIn } from "../lib/api.js";
 import { PlanList, PlanEditor, RegisterSheet } from "./training/PlanRegister.jsx";
 import { D, T, px, textOn } from "../design/tokens.js";
-import { dateStr, today } from "../lib/format.js";
+import { dateStr, humanDay, today } from "../lib/format.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
@@ -333,7 +333,7 @@ function RegisterPart({ sessions, register, players, canRun, failed, said, onRet
             <div style={{display:"flex",alignItems:"center",gap:"10px",flexWrap:"wrap",marginBottom:"8px"}}>
               <div style={{flex:"1 1 200px",minWidth:0}}>
                 <div style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary,overflowWrap:"anywhere"}}>{s.title}</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{s.team} · {s.date}{s.time?` · ${s.time}`:""}</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{s.team} · {humanDay(s.date)}{s.time?` · ${s.time}`:""}</div>
               </div>
               {canRun&&<button type="button" data-testid={`register-take-${s.id}`} className="pressBtn" onClick={()=>onTake(s)}
                 style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>
