@@ -686,7 +686,7 @@ try {
   group("23. Slice 23: the band at 1366 and on a large screen; before the first ball; a stale feed; could not read");
   {
     // The band (Kameel, 9 Dec, Q3: "One panel, Stitch's top band"), readable from the boundary: the chase.
-    for (const [w, h] of [[1366, 768], [2560, 1440]]) {
+    for (const [w, h] of [[1366, 768], [1024, 768], [2560, 1440]]) {
       const v = await tv(`/display/${PARC.id}`, { width: w, height: h, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 60000 } });
       ok(`${w}×${h}: the band draws`, await until(v.page, () => !!document.querySelector('[data-testid="display-band-rrr"]'), 15000));
       const m = await v.page.evaluate(() => {
