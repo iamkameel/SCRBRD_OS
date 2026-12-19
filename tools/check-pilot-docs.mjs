@@ -178,7 +178,7 @@ const PIN = new Map([
   ["Save the team sheet", { in: ["views/cockpit/PickSide.jsx"] }],
   ["Close", { in: ["views/cockpit/PickSide.jsx"] }],
   ["Training", { in: ["design/roles.js"] }],                  // the nav label
-  ["Bowlers' load this week", { in: ["views/TrainingView.jsx"] }],
+  ["Bowling & training load", { in: ["views/TrainingView.jsx"] }],
   // The parent's sheet: the family app, the consent switch, the Safeguarding screen.
   ["Join a school", { in: ["auth/NoSchool.jsx"] }],
   ["I am a parent or guardian", { in: ["lib/joinSchool.js"] }],

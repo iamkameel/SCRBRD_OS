@@ -34,7 +34,7 @@ Tap **Matches**, then **Practice match**, then **Start practice match**. Type th
 
 ## A boy's workload
 
-Tap **Training**. **Bowlers' load this week** gives each bowler one word and his overs this week: spike, rising, steady, light or rested (or no load, or too little to say). It says "A guide to a conversation, not a diagnosis."
+Tap **Training**. **Bowling & training load** lists each boy's overs this week and this month, his longest spell, his sessions, and one word: spike, rising, steady, light or rested. It says "A guide to a conversation, not a diagnosis."
 
 **Our bowlers this week** on the Coach tab shows the same, for your side.
 

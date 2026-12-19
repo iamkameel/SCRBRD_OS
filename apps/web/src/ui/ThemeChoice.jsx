@@ -4,12 +4,9 @@ import { THEME_CHOICES, VISION_CHOICES, useTheme } from "../design/theme.js";
 /**
  * One row of choices as a radiogroup, so a screen reader says "Daylight, radio
  * button, 2 of 3" and the arrow keys move between them; each option is 44px
- * tall, the tap floor, because on the pad it is reached one-handed. `tall`
- * raises it: the pad's Display and feel sheet asks 48, the height of its
- * rows (slice 22), and a sheet anchored to the foot of the screen sits on a
- * fractional pixel, where 44 measured 43.99997.
+ * tall, the tap floor, because on the pad it is reached one-handed.
  */
-function Choices({ choices, value, onChoose, testid, label, extra, tall = 44 }) {
+function Choices({ choices, value, onChoose, testid, label, extra }) {
   const onKey = (e) => {
     const i = choices.findIndex((c) => c.value === value);
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
@@ -29,7 +26,7 @@ function Choices({ choices, value, onChoose, testid, label, extra, tall = 44 }) 
           <button key={c.value} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
             data-value={c.value} data-testid={`${testid}-${c.value}`} title={c.hint}
             onClick={() => onChoose(c.value)} className="pressBtn os-state" data-selected={on}
-            style={{ minHeight: `${tall}px`, padding: `${T.space.xs} ${T.space.sm}`, borderRadius: T.radius.sm, cursor: "pointer",
+            style={{ minHeight: "44px", padding: `${T.space.xs} ${T.space.sm}`, borderRadius: T.radius.sm, cursor: "pointer",
               border: `1px solid ${on ? T.line.strong : "transparent"}`,
               background: on ? T.surface.raised : "transparent",
               boxShadow: on ? T.elevation.sm : "none",
@@ -52,11 +49,11 @@ const note = () => ({ fontFamily: T.type.body, fontSize: "12px", lineHeight: 1.4
  * It changes THIS device only (design/theme.js stores it locally): the office
  * desktop and the scorer's phone in the sun are different places.
  */
-export function ThemeChoice({ testid = "theme-choice", label = "Appearance", tall }) {
+export function ThemeChoice({ testid = "theme-choice", label = "Appearance" }) {
   const { preference, theme, setPreference } = useTheme();
   return (
     <div>
-      <Choices choices={THEME_CHOICES} value={preference} onChoose={setPreference} testid={testid} label={label} tall={tall}
+      <Choices choices={THEME_CHOICES} value={preference} onChoose={setPreference} testid={testid} label={label}
         extra={{ "data-theme-in-use": theme }}/>
       <div style={note()}>
         {preference === "system"
@@ -74,12 +71,12 @@ export function ThemeChoice({ testid = "theme-choice", label = "Appearance", tal
  * chips, saved / held / refused, the wagon wheel) and combines with either
  * theme. Kept on this device, like the theme.
  */
-export function VisionChoice({ testid = "vision-choice", label = "Colours", tall }) {
+export function VisionChoice({ testid = "vision-choice", label = "Colours" }) {
   const { vision, setVision } = useTheme();
   const chosen = VISION_CHOICES.find((c) => c.value === vision) ?? VISION_CHOICES[0];
   return (
     <div>
-      <Choices choices={VISION_CHOICES} value={chosen.value} onChoose={setVision} testid={testid} label={label} tall={tall}
+      <Choices choices={VISION_CHOICES} value={chosen.value} onChoose={setVision} testid={testid} label={label}
         extra={{ "data-vision-in-use": chosen.value }}/>
       <div style={note()}>
         {chosen.value === "standard"

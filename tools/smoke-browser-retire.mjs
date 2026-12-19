@@ -196,13 +196,13 @@ const pad = async () => { await page.locator('nav[aria-label="Scorer views"] but
 async function shoot(name, open, close = closeSheet) {
   if (!SHOTS) return;
   for (const theme of ["daylight", "floodlit"]) {
-    await tap("pad-menu"); await tap("pad-display"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    await tap("pad-menu"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     await open();
     await page.waitForTimeout(450);
     await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
     await close();
   }
-  await tap("pad-menu"); await tap("pad-display"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  await tap("pad-menu"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
 }
 
 try {
@@ -272,11 +272,8 @@ try {
   await tap("pad-menu");
   await tid("pad-retire-hurt").first().scrollIntoViewIfNeeded();
   const item = await said("pad-retire-hurt");
-  // Slice 22: first under "On the field", in the same group as the suspension (the menu by what happened).
-  ok("the menu has it, first on the field, with the suspension, in words", /^Batter retired hurt/.test(item) && /Not out, and not a wicket/.test(item)
-     && await page.evaluate(() => { const s = document.querySelector('[data-testid="pad-suspend"]'), r = document.querySelector('[data-testid="pad-retire-hurt"]');
-       const g = r?.closest("section"); return !!s && !!r && g?.getAttribute("aria-label") === "On the field" && g.contains(s)
-         && g.querySelector("button[data-testid]") === r; }),
+  ok("the menu has it, beside the suspension, in words", /^Batter retired hurt/.test(item) && /Not out, and not a wicket/.test(item)
+     && await page.evaluate(() => { const s = document.querySelector('[data-testid="pad-suspend"]'), r = document.querySelector('[data-testid="pad-retire-hurt"]'); return !!s && !!r && s.nextElementSibling === r; }),
      item);
   await closeSheet();
   await shoot("1-menu", async () => { await tap("pad-menu"); await tid("pad-retire-hurt").first().scrollIntoViewIfNeeded(); },

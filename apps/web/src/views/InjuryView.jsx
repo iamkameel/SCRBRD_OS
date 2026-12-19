@@ -6,7 +6,7 @@ import { holds } from "../lib/family.js";
 import { Avatar, Badge, Card, KPICard, ProgressBar, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { useLive } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
-import { AVAILABILITY_ONLY, hasLeftSchool, injuryCounts, injuryMasked, injuryReach, injuryShown, isOpenInjury, phaseWord, reachLine, severityWord } from "../lib/injury.js";
+import { AVAILABILITY_ONLY, hasLeftSchool, injuryCounts, injuryReach, injuryShown, isOpenInjury, phaseWord, reachLine, severityWord } from "../lib/injury.js";
 import { InjuryHistory, RecordInjuryForm, ReviewForm, ReviewsDue } from "./injuryreview.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -176,7 +176,7 @@ function InjuryView({ role }) {
                         ? <span style={{display:"block",...text,fontWeight:500,color:sc,marginBottom:"4px",overflowWrap:"anywhere"}}>{inj.type}</span>
                         // Said on the row only where the list is mixed; where every row is
                         // availability only, the line at the top has said it once.
-                        : reach==="mixed"&&injuryMasked(inj)&&<span data-testid={`injury-availability-only-${inj.id}`} style={{display:"block",...text,color:D.textSecondary,marginBottom:"4px"}}>{AVAILABILITY_ONLY}</span>}
+                        : reach==="mixed"&&<span data-testid={`injury-availability-only-${inj.id}`} style={{display:"block",...text,color:D.textSecondary,marginBottom:"4px"}}>{AVAILABILITY_ONLY}</span>}
                       {(phaseWord(inj.phase)||inj.physio)&&(
                         <span style={{display:"block",...text,color:D.textMuted,marginBottom:"8px"}}>
                           {phaseWord(inj.phase)&&<>Phase: <span style={{color:D.textSecondary,fontWeight:500}}>{phaseWord(inj.phase)}</span></>}{phaseWord(inj.phase)&&inj.physio?" · ":""}{inj.physio ? `Physio: ${inj.physio}` : ""}
@@ -224,15 +224,15 @@ function InjuryView({ role }) {
           return (
             <Card sx={{padding:"16px",position:"sticky",top:"16px"}} data-testid="injury-detail" role="region" aria-labelledby="injury-detail-title">
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"16px"}}>
-                <h3 id="injury-detail-title" ref={heading} tabIndex={-1} style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,margin:0}}>{injuryMasked(sel) ? "Availability" : "The injury"}</h3>
+                <h3 id="injury-detail-title" ref={heading} tabIndex={-1} style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,margin:0}}>{injuryShown(sel) ? "The injury" : "Availability"}</h3>
                 <button type="button" onClick={close} aria-label="Close" data-testid="injury-close"
                   style={{minWidth:"44px",minHeight:"44px",background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"18px"}}><span aria-hidden="true">✕</span></button>
               </div>
               <div style={{textAlign:"center",padding:"16px",background:sc+"10",borderRadius:D.md,border:`1px solid ${sc}22`,marginBottom:"14px"}}>
                 <Avatar name={player?.name||"?"} size={56} color={sc}/>
                 <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary,marginTop:"10px"}}>{player?.name}</div>
-                {!injuryMasked(sel)
-                  ? injuryShown(sel)&&<div style={{...text,fontSize:"13px",color:sc,marginTop:"3px",fontWeight:500}}>{sel.type}</div>
+                {injuryShown(sel)
+                  ? <div style={{...text,fontSize:"13px",color:sc,marginTop:"3px",fontWeight:500}}>{sel.type}</div>
                   : <div data-testid="injury-detail-availability-only" style={{...text,fontSize:"13px",color:D.textSecondary,marginTop:"3px"}}>{AVAILABILITY_ONLY}</div>}
                 <div style={{display:"flex",justifyContent:"center",gap:"6px",flexWrap:"wrap",marginTop:"6px"}}>
                   {severityWord(sel.severity)&&<Badge color={sc}>{severityWord(sel.severity)}</Badge>}

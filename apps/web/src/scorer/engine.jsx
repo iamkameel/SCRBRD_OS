@@ -47,8 +47,7 @@ import { ReportOffer, SuspendSheet } from "./suspendSheet.jsx";
 import { RetireSheet } from "./retireSheet.jsx";
 import { retireHurtEvent, resumeChoices, consentChoices } from "./retire.js";
 import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords, suspensionsInMatch } from "./suspension.js";
-import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
-import { padMenuGroups } from "./padMenuModel.js";
+import { MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
 import { ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard } from "./pad.jsx";
 import { SyncBanner, clockOf } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
@@ -2711,10 +2710,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onConfirm={reviseInnings}/>
     );
 
-    // Display and feel (slice 22): the theme, the colours and the buzz, out
-    // of the menu so it fits a phone. It records nothing.
-    if(modal==="display")return <DisplaySheet onClose={()=>setModal(null)}/>;
-
     if(modal==="captains"&&fixtureLive)return (
       <CaptainSheet matchId={resume.cfg.matchId}
         home={nameSide(match?.team1)||"Home"} away={nameSide(match?.team2)||"Away"}
@@ -3345,41 +3340,85 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {takeOver?"Take over":"Hand over"}
             </button>
           )}
-          {/* The menu, ordered by what happened (redesign slice 22): its
-              contents are padMenuGroups(), one pure function of the innings
-              state; each item's handler is the one it always had. */}
-          <PadMenu>{close=>{
-            const act={
-              "pad-basic-scoring":()=>{toggleBasic();close();},
-              "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
-              "pad-display":()=>{close();setModal("display");},
-              "pad-captains":()=>{close();setModal("captains");},
-              "pad-play-stopped":()=>{close();setModal("stop");},
-              "pad-drinks":()=>{close();markDrinks();},
-              "pad-play-resume":()=>{close();setModal("resume");},
-              "revise-innings":()=>{close();setModal("revise");},
-              "pad-declare":()=>{close();setModal("declare");},
-              "pad-penalty":()=>{close();setModal("penalty");},
-              "pad-short-run":()=>{close();setModal("shortRun");},
-              "pad-not-boundary":()=>{close();if(guardReady())setModal("notBoundary");},
-              "pad-suspend":()=>{close();setModal("suspend");},
-              "pad-retire-hurt":()=>{close();setModal("retire");},
-              "pad-keeper":()=>{close();setModal("keeper");},
-              "pad-suspend-report":()=>{close();setModal("suspendReport");},
-              "pad-practice-weather":()=>{close();setModal("practiceWeather");},
-              "pad-practice-save":()=>{close();saveScorecard();},
-            };
-            return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,practice:practiceMode,pilot:pilotMode,
-              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,suspensions:suspensions.length,
-              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint}).map(g=>(
-              <MenuSection key={g.title} title={g.title}>
-                {g.items.map(it=>(
-                  <MenuItem key={it.id} testid={it.id} label={it.label} hint={it.hint} checked={it.checked}
-                    disabled={it.disabled} onClick={act[it.id]}/>
-                ))}
+          <PadMenu>{close=>(
+            <>
+              <MenuSection title="Scoring">
+                <MenuItem testid="pad-basic-scoring" label="Basic Scoring" checked={basic&&uiMode==="focus"} hint={basicHint}
+                  onClick={()=>{toggleBasic();close();}}/>
+                <MenuItem testid="pad-pro-mode" label="Pro mode — full capture" checked={uiMode==="pro"}
+                  hint="Approach, shot and the exact point, with the scorecards beside the pad."
+                  onClick={()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();}}/>
               </MenuSection>
-            ));
-          }}</PadMenu>
+              {/* SEASON_ROLLOVER D4 (db/194): who captains each side today, one
+                  tap a side, through the same door as the coach's sheet. A real
+                  fixture only, and the pen's pad, not the check book's. */}
+              {fixtureLive&&!checkBook&&(
+                <MenuSection title="This match">
+                  <MenuItem testid="pad-captains" label="Captains today" hint="Who captains each side in this match. It shows on the team sheet as (c)."
+                    onClick={()=>{close();setModal("captains");}}/>
+                </MenuSection>
+              )}
+              <MenuSection title="This innings">
+                {/* SCRBRD-130 R1: rain stops play; the pad waits for Resume. */}
+                {inn&&!inn.complete&&!stopped&&!isSuperOver(inn)&&(
+                  <MenuItem testid="pad-play-stopped" label="Play stopped" hint="Rain, bad light or a wet ground. No ball until play resumes."
+                    onClick={()=>{close();setModal("stop");}}/>
+                )}
+                {/* SECOND_SCORER (Kameel, 23:25; the marker 11 Dec): Drinks
+                    marks the break in the book, and brings the differences
+                    left for the umpires up on both pads. Not in a Pilot
+                    Match, whose closed list of events has no drinks. */}
+                {inn&&!inn.complete&&!inn.sealed&&!stopped&&!isSuperOver(inn)&&!pilotMode&&(
+                  <MenuItem testid="pad-drinks" label="Drinks"
+                    hint={bookFlagged?"Marks the drinks break. The differences left for the umpires come up, to settle with them. Scoring carries on."
+                      :"Marks the drinks break in the book. Scoring carries on after it."}
+                    onClick={()=>{close();markDrinks();}}/>
+                )}
+                {stopped&&(
+                  <MenuItem testid="pad-play-resume" label="Resume play" hint="With the umpires' overs, and in the chase their target."
+                    onClick={()=>{close();setModal("resume");}}/>
+                )}
+                <MenuItem testid="revise-innings" label="Revise overs or target"
+                  hint={isSuperOver(inn)?"A super over is not shortened. If it cannot be finished, it is left incomplete.":"Rain, or the umpires' decision"}
+                  disabled={isSuperOver(inn)}
+                  onClick={()=>{close();setModal("revise");}}/>
+                {inn&&!inn.complete&&!isSuperOver(inn)&&inn.freeHits===false&&(
+                  <MenuItem testid="pad-declare" label="Declare the innings" hint={`The captain closes the innings at ${inn.runs} for ${inn.wickets}.`}
+                    onClick={()=>{close();setModal("declare");}}/>
+                )}
+                <MenuItem testid="pad-penalty" label="Penalty runs" hint="Five runs the umpires award to either side"
+                  onClick={()=>{close();setModal("penalty");}}/>
+                <MenuItem testid="pad-short-run" label="Short run" hint="The umpire gave five to the fielding side. The ball counts, with no runs."
+                  onClick={()=>{close();setModal("shortRun");}}/>
+                {/* The Laws audit, F7 (Kameel, 28 Oct 2026): a four or a six
+                    is a boundary. Four all run, or runs with overthrows, are
+                    the runs and no boundary. */}
+                <MenuItem testid="pad-not-boundary" label="Runs, not a boundary" hint="All run, or with overthrows: the runs count, but no four or six."
+                  onClick={()=>{close();if(guardReady())setModal("notBoundary");}}/>
+                <MenuItem testid="pad-suspend" label="Umpire suspended the bowler" hint="He may not bowl again. Another bowler finishes the over."
+                  onClick={()=>{close();setModal("suspend");}}/>
+                <MenuItem testid="pad-retire-hurt" label="Batter retired hurt" hint="Not out, and not a wicket. He may come back later. Then choose who comes in."
+                  onClick={()=>{close();setModal("retire");}}/>
+                {inn&&(
+                  <MenuItem testid="pad-keeper" label="Change keeper"
+                    hint={keeperNow?`${keeperNow.name} is keeping. The gloves can change hands at any time.`:"Who is keeping wicket? A stumping is his alone."}
+                    onClick={()=>{close();setModal("keeper");}}/>
+                )}
+                {suspensions.length>0&&(
+                  <MenuItem testid="pad-suspend-report" label="Umpires' report" hint="The suspension, for the school's discipline record"
+                    onClick={()=>{close();setModal("suspendReport");}}/>
+                )}
+              </MenuSection>
+              {practiceMode&&(
+                <MenuSection title="Practice match">
+                  <MenuItem testid="pad-practice-weather" label="Weather" hint="Your own look at the sky, with the over and ball it changed at"
+                    onClick={()=>{close();setModal("practiceWeather");}}/>
+                  <MenuItem testid="pad-practice-save" label="Save the scorecard" hint="A file with the names in it. You choose where it goes."
+                    onClick={()=>{close();saveScorecard();}}/>
+                </MenuSection>
+              )}
+            </>
+          )}</PadMenu>
           {/* The score, announced.
               Tapping a key on the pad changes numbers in three places and
               says nothing. For a screen-reader user that is the entire

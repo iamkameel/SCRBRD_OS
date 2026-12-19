@@ -267,16 +267,8 @@ function injuredAnswer(rows, child, fixtureDay) {
 /** The line for a reader who was given availability and not the injury. */
 const AVAILABILITY_ONLY = "Availability only. The injury is not shown to you.";
 
-/** Is there an injury to draw on this row? @param {{type?: unknown} | null | undefined} i */
+/** Did the server hand this reader the injury on this row? @param {{type?: unknown} | null | undefined} i */
 const injuryShown = (i) => typeof i?.type === "string" && i.type.trim() !== "";
-
-/**
- * Did the server mask the injury on this row? Only a NULL type is the mask: a
- * blank one (a row written by hand, outside record_injury, which refuses one)
- * was still sent, and must not be told "not shown to you".
- * @param {{type?: unknown} | null | undefined} i
- */
-const injuryMasked = (i) => i?.type == null;
 
 /**
  * What the read gave, over a list of rows: "none" (no rows, so nothing to say
@@ -288,7 +280,7 @@ const injuryMasked = (i) => i?.type == null;
 function injuryReach(rows) {
   const list = (rows ?? []).filter(Boolean);
   if (list.length === 0) return "none";
-  const shown = list.filter((i) => !injuryMasked(i)).length;
+  const shown = list.filter(injuryShown).length;
   return shown === list.length ? "nature" : shown === 0 ? "status" : "mixed";
 }
 
@@ -309,5 +301,5 @@ function reachLine(reach) {
 export {
   AVAILABILITY_ONLY, NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, REASON_ORDER, REFUSAL, SEVERITY_WORDS,
   addDaysIso, day10, daysBetween, hasLeftSchool, injuryCounts, injurySay, isOpenInjury,
-  homeInjuryRows, injuredAnswer, injuredLine, injuryMasked, injuryReach, injuryShown, phaseWord, reachLine, reasonLine, saToday, seenWord, severityWord,
+  homeInjuryRows, injuredAnswer, injuredLine, injuryReach, injuryShown, phaseWord, reachLine, reasonLine, saToday, seenWord, severityWord,
 };
