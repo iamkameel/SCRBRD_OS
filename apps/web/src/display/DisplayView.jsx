@@ -7,7 +7,7 @@ import { cardModel } from "../lib/matchCard.js";
 import { MomentMark, OverSummary } from "../views/matchcentre/spectator.jsx";
 import { boardTags } from "../lib/moments.js";
 import { useArrivals, useMoments, useTicker } from "../views/matchcentre/live.js";
-import { DAYLIGHT_DIM, boardOf, clockAt, displayState, parOf, trackOf } from "./data.js";
+import { DAYLIGHT_DIM, bandOf, boardOf, clockAt, displayState, parOf, trackOf } from "./data.js";
 import { RateTrack } from "../ui/parTrack.jsx";
 import { estimateLine } from "../lib/par.js";
 import { Chips, DisplayPanel } from "./panels.jsx";
@@ -28,9 +28,16 @@ import { FOW_MS } from "./rotation.js";
  *
  * It reads nothing itself: what it is given is all it can show. No sponsor
  * (D13), no broadcast_state() (083 §5.2), no retirement card and no reason
- * (D8), no pressure figure (D4): the second line says the gap to par or the
- * required rate's direction, and the rate track draws the two figures it
- * compares (G2, §3), from the par report it is given.
+ * (D8), no pressure figure (D4), and on the ground display no estimate of
+ * who wins (parked; Kameel, 9 Dec, Q3).
+ *
+ * THE BAND (redesign slice 23; Kameel, 9 Dec: "One panel, Stitch's top
+ * band"): the status sentence — the public page's own, the chase said as a
+ * sentence ("… need 16 runs off 21 balls") — then the total, and beside it
+ * the labelled figures: CRR, RRR in a chase, and par with its margin where
+ * par applies (data.js bandOf()), over the rate track that draws the two
+ * figures it compares (G2, §3), from the par report it is given. One panel at
+ * a time beneath it, as before; no second, denser mode.
  *
  * SIZES (§2.6): every one is max(floor, vmin) — the 12px floor is the max()'s
  * first argument everywhere, so a phone in portrait never goes under it and a
@@ -64,6 +71,15 @@ const sheet = () => `
 .dv-overs{font-size:max(32px,10vmin);line-height:1}
 .dv-overs small{font-family:${T.type.body};font-size:max(12px,2.4vmin);color:var(--dv-dim);margin-left:max(4px,1vmin)}
 .dv-sub{font-family:${T.type.body};font-size:max(20px,6vmin);line-height:1.12;color:var(--dv-lime);overflow-wrap:anywhere}
+.dv-sentence{font-family:${T.type.body};font-weight:600;font-size:max(18px,5vmin);line-height:1.15;color:var(--dv-lime);margin:0;overflow-wrap:anywhere}
+.dv-opens{font-family:${T.type.body};font-size:max(16px,3.6vmin);line-height:1.25;color:var(--dv-dim);margin:0}
+.dv-band{display:flex;flex-wrap:wrap;gap:max(6px,1.2vmin) max(16px,4vmin);margin:0;padding:0}
+.dv-band>div{display:grid;gap:max(2px,0.3vmin);min-width:0}
+.dv-band dt{font-family:${T.type.body};font-weight:700;font-size:max(12px,2.2vmin);line-height:1.1;letter-spacing:.06em;text-transform:uppercase;color:var(--dv-dim)}
+.dv-band dd{margin:0;display:flex;align-items:baseline;gap:max(4px,1vmin);white-space:nowrap}
+.dv-band .dv-bfig{font-size:max(20px,5.4vmin);line-height:1}
+.dv-band .dv-bnote{font-family:${T.type.body};font-size:max(12px,2.4vmin);color:var(--dv-lime);font-weight:600}
+.dv-note{font-family:${T.type.body};font-size:max(12px,2.4vmin);line-height:1.3;color:var(--dv-figure);margin:0}
 .dv-total{font-size:max(56px,26vmin);line-height:.92;font-weight:500;white-space:nowrap}
 .dv-total .dv-slash{color:var(--dv-dim)}
 .dv-row{display:flex;flex-wrap:wrap;align-items:center;gap:max(4px,0.8vmin) max(12px,3vmin);border-top:var(--dv-rule-w) solid var(--dv-rule);padding-top:max(4px,0.8vmin)}
@@ -163,36 +179,53 @@ function SidesTitle({ match, batting = null, tp }) {
 }
 
 /** The Board band (§2.2 B): both sides, then total, overs, the second line, the pair, the stand, the bowler, this over. */
-function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, announce, tp, par, tags = [] }) {
+function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, announce, tp, par, card, tags = [] }) {
   const props = boardOf(state, par);
   if (!props) {
-    // Before the first ball: both sides large, and where the match stands in the card's own words — "Starts 19:06 ·
-    // Hilton Oval", "in 12 min" in its last hour, or the toss — never a source line, never a projection.
-    const m = cardModel({ match });
-    const said = [m.sentence.text, m.soon].filter(Boolean).join(" · ");
+    // Before the first ball (slice 23): both sides large, where the match stands in the card's own words — "Starts
+    // at 09:30 · Main Oval", "in 12 min" in its last hour, or the toss — and what happens next. Never a source line,
+    // never a projection.
+    const said = [card.sentence.text, card.soon].filter(Boolean).join(" · ");
     return (
       <div className="dv-board" data-testid="display-board" data-pre="true">
         <SidesTitle match={match} tp={tp}/>
-        <p className="dv-sub" data-testid={`${tp}-sentence`} style={{ margin: 0 }}>{said || "The board opens with the first ball."}</p>
+        {said && <p className="dv-sub" data-testid={`${tp}-sentence`} style={{ margin: 0 }}>{said}</p>}
+        <p className="dv-opens" data-testid={`${tp}-opens`}>The board opens with the first ball.</p>
       </div>
     );
   }
   const side = teamOf(match, state.inn);
-  const estimate = estimateLine({ inn: state.inn, target: state.target, par,
-    sides: { batting: side.short, fielding: fieldingTeamOf(match, state.inn).short } });
+  const track = trackOf(state, par, side.short);
+  const band = bandOf(state, par, track);
+  // CRI-1.8's par estimate stays on the signed-in big screen only: on the ground display who wins is never
+  // estimated (parked; Kameel, 9 Dec, Q3). `announce` is the big screen's mark (it alone has a reader).
+  const estimate = announce ? estimateLine({ inn: state.inn, target: state.target, par,
+    sides: { batting: side.short, fielding: fieldingTeamOf(match, state.inn).short } }) : null;
   const insight = aboutWhom(boardInsights(state.inn, { target: state.target, overs: state.overs, format: match?.format }));
   const marked = props.batters.some((b) => b.onStrike);
   return (
     <div className="dv-board" data-testid="display-board" aria-label={`Scoreboard: ${side.full}, ${props.total} for ${props.wickets}, ${props.overs} overs`}>
       <MomentMark moment={moment} big announce={announce}/>
       <SidesTitle match={match} batting={sideOfTeam(match, state.inn)} tp={tp}/>
+      {/* The status sentence, exactly the public page's (public/reads.js storyCard()): a chase said as a sentence. */}
+      <p className="dv-sentence" data-testid={`${tp}-sentence`}>{card.sentence.text}</p>
       <div className="dv-top">
         <div className="dv-left">
           <div className="dv-overs"><Figure value={props.overs} testid="display-overs"/><small>overs</small></div>
-          {props.sub && <div className="dv-sub" data-testid={`${tp}-sub`}>{props.sub}</div>}
-          <RateTrack track={trackOf(state, par, side.short)} textClass="dv-small" testid={`${tp}-rate-track`}
+          {band && band.figures.length > 0 && (
+            <dl className="dv-band" data-testid={`${tp}-band`}>
+              {band.figures.map((f) => (
+                <div key={f.key} data-testid={`${tp}-band-${f.key}`}>
+                  <dt>{f.label}</dt>
+                  <dd><span className="dv-bfig"><Figure value={f.figure}/></span>{f.note && <span className="dv-bnote">{f.note}</span>}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {band?.note && <p className="dv-note" data-testid={`${tp}-note`}>{band.note}</p>}
+          <RateTrack track={track} textClass="dv-small" testid={`${tp}-rate-track`}
             palette={{ line: "var(--dv-dim)", bar: "var(--dv-lime)", dot: "var(--dv-figure)", text: "var(--dv-dim)", gap: "var(--dv-lime)" }}/>
-          {/* CRI-1.8: the win estimate off the par line, labelled as the estimate it is; the sides by name only. */}
+          {/* CRI-1.8: the win estimate off the par line, labelled; the signed-in big screen only (above). */}
           {estimate && <div className="dv-small dv-dim" data-testid={`${tp}-estimate`}>{estimate}</div>}
         </div>
         <div className="dv-total" data-testid={`${tp}-total`}>
@@ -256,10 +289,14 @@ const GAP = 6;
  * @param {(() => void) | null} [p.onClose]  the signed-in big screen's way out; none on the ground display
  * @param {boolean} [p.paused]     the signed-in big screen's Space
  * @param {any} [p.par]            the par report (GET …/par, G2), or null
+ * @param {any} [p.card]           the match card's model (lib/matchCard.js cardModel()) — on /display the public
+ *                                 page's own (public/reads.js storyCard()), so the sentence is its; else made here
  */
 export function DisplayView({ match, events, fold, innings, result, settled, commentary, ready, settings, status = {}, onClose = null, paused = false,
-                              par = null }) {
+                              par = null, card = null }) {
   const state = useMemo(() => displayState({ match, innings, settled }), [match, innings, settled]);
+  const said = useMemo(() => card ?? cardModel({ match, fold: innings?.length ? { innings, conditions: fold?.conditions } : null, resultSaid: result }),
+    [card, match, innings, fold, result]);
   // Par and pressure for the Board (G2): folded once per read, not per paint.
   const pressure = useMemo(() => parOf({ state, events, fold, report: par, result, settled }), [state, events, fold, par, result, settled]);
   // The result, as one moment, only once play has decided it — through the
@@ -297,7 +334,7 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
       {onClose && <ExitButton onClose={onClose}/>}
       <DisplayBoard match={match} state={state} shownRuns={shownRuns} moment={status.sleeping ? null : moment} tags={boardTags(state.inn, commentary, state.index)}
         overSummary={status.sleeping ? null : overSummary} paused={paused || !!status.sleeping} announce={announce}
-        tp={onClose ? "mc-bigscreen" : "display"} par={pressure}/>
+        tp={onClose ? "mc-bigscreen" : "display"} par={pressure} card={said}/>
       <div className="dv-panel" data-testid="display-panel">
         {panel && (
           <div key={panel} className="os-panel-in">

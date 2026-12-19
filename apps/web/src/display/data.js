@@ -1,9 +1,9 @@
 import { deriveMatch } from "@scrbrd/scoring";
-import { boardBall, boardFromInnings } from "../scorer/boardData.js";
+import { boardBall, boardFromInnings, chaseLine, rainLine } from "../scorer/boardData.js";
 import { RR, fmtOv, isOut } from "../scorer/format.js";
 import { boardInnings, inningsBreak, oversOf, revisionNotice, sidesOf, teamOf, fieldingTeamOf } from "../lib/matchCentre.js";
-import { chaseOf, matchInningsOf, superOverInPlay, superOverTitle, superOversOf, twoInningsPlayed } from "../lib/superOver.js";
-import { chaseRates, rainTouched, rateTrack, reportFor } from "../lib/par.js";
+import { chaseOf, matchInningsOf, superOverBlock, superOverInPlay, superOverTitle, superOversOf, twoInningsPlayed } from "../lib/superOver.js";
+import { TWO_OVERS, chaseRates, rainTouched, rateTrack, reportFor } from "../lib/par.js";
 
 /**
  * What the ground display shows, from the fold (SCRBRD-133 §2.2) — pure, so
@@ -95,6 +95,47 @@ export function parOf({ state, events, fold, report, result = null, settled = fa
 export const trackOf = (state, par, side) => (par && state.inn
   ? rateTrack({ inn: state.inn, chasing: par.chasing, target: state.target, overs: state.overs, report: par.report,
                 rates: par.rates, rained: par.rained, side }) : null);
+
+// ── The band (redesign slice 23; Kameel, 9 Dec, Q3: "One panel, Stitch's top band") ──
+
+/**
+ * The labelled figures under the total, as the band of Stitch's pavilion
+ * layout has them and nothing more: the current rate; in a chase the
+ * required rate, with its direction once two overs are bowled; and par with
+ * its margin where par applies — the ground's par in a first innings, the
+ * DLS par in a chase rain touched ("Par 24 · +6"), each the rate track's own
+ * figure (lib/par.js rateTrack()), so the two never differ. The chase itself
+ * is the status sentence above the total ("… need 16 runs off 21 balls"),
+ * not a figure here.
+ *
+ * `note` is what the umpires changed, in the rain line's words ("16 overs
+ * (revised from 20)"; "Play stopped" is the sentence's to say), or a super
+ * over's own block in place of the rates. No percentage, no estimate of who
+ * wins (parked, Kameel 9 Dec), no projection: figures the log proves.
+ * @param {any} state  displayState()'s  @param {any} [par]  parOf()'s  @param {any} [track]  trackOf()'s
+ * @returns {{figures: {key: string, label: string, figure: string, note: string | null}[], note: string | null} | null}
+ */
+export function bandOf(state, par = null, track = null) {
+  const inn = state?.inn;
+  if (!inn) return null;
+  const block = superOverBlock(inn, { target: state.target });
+  if (block) return { figures: [], note: block.line };
+  /** @type {{key: string, label: string, figure: string, note: string | null}[]} */
+  const figures = [];
+  const crr = RR(inn.runs, inn.balls);
+  if (crr !== "—") figures.push({ key: "crr", label: "CRR", figure: crr, note: null });
+  const chase = chaseLine(inn, state.target, state.overs);
+  if (chase?.rrr) {
+    const trend = (inn.balls ?? 0) >= TWO_OVERS ? par?.rates?.trend ?? null : null;
+    figures.push({ key: "rrr", label: "RRR", figure: chase.rrr, note: trend });
+  }
+  if (track?.kind === "par") {
+    figures.push({ key: "par", label: track.from.label === "par" ? "Par" : "DLS par", figure: track.from.text, note: track.gap ?? null });
+  }
+  const rain = rainLine(inn, state.target);
+  const note = rain ? rain.split(" · ").filter((p) => p !== "Play stopped").join(" · ") || null : null;
+  return { figures, note };
+}
 
 // ── Panel 2 · the partnership ──
 
