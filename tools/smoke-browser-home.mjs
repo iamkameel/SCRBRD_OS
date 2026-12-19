@@ -744,7 +744,9 @@ try {
       // Stitch slice 34: All, My school, My team (lib/newsFilters.js); tools/smoke-browser-news.mjs walks them for four readers.
       await coach.page.locator('[data-testid="news-filter-team"]').click({ timeout: 4000 });
       const shown = await coach.page.$$eval('[data-testid="news-list"] article[data-testid^="news-"]', (els) => els.map((e) => e.getAttribute("data-testid")?.slice(5)));
-      ok("My team narrows to his side's posts", SIDE_POSTS.every((id) => shown.includes(id)) && SCHOOL_POSTS.every((id) => !shown.includes(id)), shown.join());
+      const hisSide = (await q(`select id::text from news_post where scope = 'team' and school_id = $1 and team_code = '2XI' and published_at is not null`, [HIL])).map((r) => r.id);
+      ok("My team narrows to his side's posts", shown.length > 0 && shown.every((id) => hisSide.includes(id))
+         && SIDE_POSTS.every((id) => shown.includes(id)) && SCHOOL_POSTS.every((id) => !shown.includes(id)), shown.join());
       await coach.page.locator('[data-testid="news-filter-all"]').click({ timeout: 4000 }).catch(() => {});
       ok("no console errors on the feed or the full read", coach.errors.length === 0, coach.errors.join(" | "));
     } finally { await coach.ctx.close(); }
