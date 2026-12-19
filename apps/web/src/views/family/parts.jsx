@@ -175,6 +175,46 @@ export function ChildSwitcher({ kids, chosen, onChoose }) {
   );
 }
 
+/**
+ * The parent's Home with two or more children (Stitch wave 5, the XP-4
+ * follow-up; STITCH_FULL_MAP Q2, Kameel 9 Dec 2026: "Chip jumps to his
+ * section"): one chip per child, his name, and a count where something is
+ * due for him. Both children's sections stay on the page (DESIGN_DIRECTION
+ * §6, two sections, never one merged list); a tap brings his into view and
+ * moves focus to it. Nothing is lit: no chip hides the other child.
+ *
+ * `counts` is each section's own To-do count (todo.jsx useTodoList, the
+ * reads his section already makes), keyed by child; a count still being read,
+ * or none due, draws no number. Never a sum. With one child, nothing is drawn.
+ * @param {{ kids: any[], counts?: Record<string, number | null | undefined>, onJump: (c: any) => void }} p
+ */
+export function ChildChips({ kids, counts = {}, onJump }) {
+  if (!kids || kids.length < 2) return null;
+  return (
+    <div role="group" aria-label="Go to a child" data-testid="child-chips" style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
+      {kids.map((c) => {
+        const name = c.knownAs || c.name;
+        const n = counts[c.id];
+        const due = typeof n === "number" && n > 0;
+        return (
+          <Action key={c.id} testid={`child-chip-${c.id}`} onClick={() => onJump(c)} label={due ? `${name}, ${n} to do` : name}
+            style={{ fontWeight: 600, maxWidth: "100%", overflowWrap: "anywhere", textAlign: "left" }}>
+            <span>{name}</span>
+            {due && (
+              <span data-testid={`child-chip-count-${c.id}`} aria-hidden="true"
+                style={{ minWidth: "24px", minHeight: "24px", padding: `0 ${T.space.xs}`, borderRadius: T.radius.pill, display: "inline-flex",
+                  alignItems: "center", justifyContent: "center", background: T.content.primary, color: T.surface.canvas,
+                  ...T.role.control, fontSize: "13px", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                {n > 99 ? "99+" : n}
+              </span>
+            )}
+          </Action>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── Availability (P3, S1, S3) ──────────────────────────
 
 /** The three answers in the family's words (the role reviews' direction §3.1 Flow A: "Available, Doubtful, Not available"). */
