@@ -7,6 +7,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BAND_LABEL, bandOf, deskOf, hashOf, kickerOf, longWhenSa, bodyParagraphs, readStore, sideLabel, standfirst, whenSa } from "../src/lib/newsFeed.js";
 import { NewsCover, coverPlan, monogram } from "../src/ui/NewsCover.jsx";
+import { FILTER_EMPTY, filtersOf, readerOf, underFilter } from "../src/lib/newsFilters.js";
 
 let pass = 0, fail = 0;
 const ok = (name, cond, detail) => {
@@ -85,6 +86,42 @@ group("E. The covers: deterministic, decorative, and only what the card shows");
   ok("two covers on one page do not share gradient ids",
      (() => { const m = renderToStaticMarkup(h("div", null, h(NewsCover, { seed: "a" }), h(NewsCover, { seed: "a" }))); const ids = [...m.matchAll(/id="(nc[^"]+)"/g)].map((x) => x[1]); return new Set(ids).size === ids.length; })());
   ok("hashOf is stable", hashOf("abc") === hashOf("abc") && hashOf("abc") !== hashOf("abd"));
+}
+
+group("G. All, My school, My team (Stitch slice 34): a narrowing of what was sent, from the session's own assignments");
+{
+  const H = "hil", W = "wes";
+  const feed = [
+    { id: "a", scope: "team", schoolId: H, teamCode: "1XI" },
+    { id: "b", scope: "team", schoolId: H, teamCode: "2XI" },
+    { id: "c", scope: "school", schoolId: H },
+    { id: "d", scope: "competition", schoolId: null, competitionId: "k" },
+    { id: "e", scope: "team", schoolId: W, teamCode: "1XI" },
+    { id: "f", scope: "team", schoolId: H, teamCode: "U16B" },
+  ];
+  const ids = (r, key) => feed.filter((n) => underFilter(n, key, r)).map((n) => n.id).join("");
+  const coach = readerOf([{ role: "coach", school: H, team: "2XI" }]);
+  ok("a coach's My team is his side's posts alone", ids(coach, "team") === "b", ids(coach, "team"));
+  ok("...his My school is his school's posts, side and school alike, never a league's or another school's", ids(coach, "school") === "abcf", ids(coach, "school"));
+  ok("...and All is everything sent", ids(coach, "all") === "abcdef");
+  const pupil = readerOf([{ role: "player", school: H, team: "1xi" }, { role: "selfaccess", school: H, team: null }]);
+  ok("a pupil's side matches whatever case the code was stored in", ids(pupil, "team").includes("a"));
+  const parent = readerOf([{ role: "guardian", school: H, team: null }]);
+  ok("a parent's My team is every side post at the school he reaches only through his boy (db/101 sends him no other)", ids(parent, "team") === "abf", ids(parent, "team"));
+  const director = readerOf([{ role: "guardian", school: H }, { role: "directorofsport", school: H }, { role: "coach", school: H, team: "U16B" }, { role: "guardian", school: W }]);
+  ok("a director who also coaches: My team is her side, not every side she reads", ids(director, "team").includes("f") && !ids(director, "team").includes("a") && !ids(director, "team").includes("b"), ids(director, "team"));
+  ok("...while at a school where she is only a parent, her boy's side counts", ids(director, "team").includes("e"));
+  const fan = readerOf([{ role: "spectator", school: H }]);
+  ok("a follower with no side has no My team to offer", filtersOf(feed, fan).map((f) => f.key).join() === "all,school");
+  const platform = readerOf([{ role: "superadmin", school: null }]);
+  ok("a tenant-less account is offered All only", filtersOf(feed, platform).map((f) => f.key).join() === "all");
+  ok("no assignments (the demo): All only", filtersOf(feed, readerOf(undefined)).map((f) => f.key).join() === "all");
+  const counts = filtersOf(feed, coach);
+  ok("each filter carries what it shows", counts.map((f) => `${f.key}:${f.count}`).join() === "all:6,school:4,team:1", counts);
+  ok("no filter is called Saved", !counts.some((f) => /saved/i.test(f.label)));
+  ok("a filter never widens: every post under it is in the feed", ["school", "team"].every((k) => feed.filter((n) => underFilter(n, k, director)).every((n) => feed.includes(n))));
+  ok("a team post with no side is under nobody's My team", !underFilter({ scope: "team", schoolId: H, teamCode: null }, "team", parent));
+  ok("an empty filter says where else to look", /under All/.test(FILTER_EMPTY.school) && /My school/.test(FILTER_EMPTY.team));
 }
 
 console.log(`\n${"─".repeat(52)}\nNEWS FEED: ${pass} passed, ${fail} failed`);

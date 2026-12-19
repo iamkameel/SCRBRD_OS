@@ -853,7 +853,9 @@ export default function SCRBRD_OS() {
     leagues:      <CompetitionsHome  role={role} section="leagues"/>,
     squad:        thing?.kind === "teams" ? <TeamPage role={role} id={thing.id} onNav={setPage}/> : <SquadView role={role} onNav={setPage} onOpenTeam={(school, code)=>openThing("teams", teamId(school, code))}/>,
     profiles:     <ProfilesView      role={role} profileTarget={profileTarget} onClearTarget={()=>setProfileTarget(null)}
-                    addressed={thing?.kind === "players" ? thing.id : null} onSelectPlayer={(id)=>followThing("players", id)}/>,
+                    addressed={thing?.kind === "players" ? thing.id : null} onSelectPlayer={(id)=>followThing("players", id)}
+                    onClearAddress={()=>{ if (thing) { setThing(null); if (thingOf(window.location.pathname)) toApp(); } }}
+                    onOpenMatch={(id)=>openFound("matches", id)}/>,
     analytics:    <AnalyticsView     role={role}/>,
     skills:       <SkillsView        role={role}/>,
     training:     <TrainingView      role={role}/>,
