@@ -183,7 +183,10 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
     if (jumpToSection(el, jumpTo.still || stillMotion()) || !loading) setJumpTo(null);
   }, [jumpTo, open, many, loading]);
   if (!child) return <NoChild loading={loading} error={error} testid="family-home" onRetry={retry} onRaise={raise} role={role} onOpenScorer={onOpenScorer} departed={departed}/>;
-  const shown = open && kids.find((c) => c.id === open.child.id) && !termsGated(open.child) ? open : null;
+  // Judged on his link as read now, not as it was when the fixture opened: a link that has ended or gone
+  // behind the terms since closes what was opened under it.
+  const current = open ? kids.find((c) => c.id === open.child.id) : null;
+  const shown = current && !termsGated(current) ? { ...open, child: current } : null;
   const back = () => { if (shown && many) setJumpTo({ id: shown.child.id, still: true }); setOpen(null); };
   if (shown?.kind === "match") {
     return (
