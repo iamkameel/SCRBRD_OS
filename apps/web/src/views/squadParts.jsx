@@ -131,9 +131,9 @@ function Lead({ match, upcoming, onPickFixture, fx, team, mayPick, onPickSide })
  * his answer for the fixture and the keys to give it; for a pace bowler his
  * load chip (slice 19), or the restricted line in its place. An injured boy's
  * status line stands in place of the keys, never the injury (slice 9, call 3). The name opens his
- * panel, below the row.
+ * panel, below the row; at a desk (Stitch slice 28) `asideId` names the panel beside the list instead.
  */
-function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, said, onAnswer, open, onOpen, panel }) {
+function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, said, onAnswer, open, onOpen, panel, asideId = null }) {
   const id = player.id;
   const st = fixture ? stateOf(answer?.status ?? null) : null;
   const role = roleWords(player);
@@ -142,7 +142,8 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
     <li data-testid={`squad-row-${id}`} data-group={group} style={{ listStyle: "none", display: "grid", gap: T.space.sm,
       padding: `${T.space.md} 0`, borderTop: `1px solid ${T.line.subtle}` }}>
       <button type="button" className="pressBtn os-state" data-testid={`squad-open-${id}`} aria-expanded={open}
-        aria-controls={open ? `squad-panel-${id}` : undefined}
+        data-selected={asideId && open ? "true" : undefined}
+        aria-controls={open ? (asideId ?? `squad-panel-${id}`) : undefined}
         onClick={onOpen} style={{ ...T.role.control, width: "100%", minHeight: "44px", display: "flex", alignItems: "flex-start", gap: T.space.sm,
           textAlign: "left", background: "transparent", border: 0, padding: `${T.space.xs} 0`, borderRadius: T.radius.md, cursor: "pointer", color: T.content.primary }}>
         <span style={{ flex: 1, minWidth: 0, display: "grid", gap: "2px", overflowWrap: "anywhere" }}>
@@ -151,7 +152,7 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
           <span data-testid={`squad-figure-${id}`} style={quiet()}>{figure}</span>
         </span>
         {st && <span data-testid={`availability-state-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, flex: "0 1 auto", textAlign: "right" }}>{st.label}</span>}
-        <Icon name="chevron-down" style={{ transform: open ? "none" : "rotate(-90deg)", color: T.content.tertiary, flexShrink: 0, marginTop: "4px" }}/>
+        <Icon name="chevron-down" style={{ transform: open && !asideId ? "none" : "rotate(-90deg)", color: T.content.tertiary, flexShrink: 0, marginTop: "4px" }}/>
       </button>
       {mark && <div>{mark.restricted
           ? <span data-testid={`squad-load-status-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary }}>{mark.text}</span>
@@ -169,7 +170,7 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
         <p role={said.ok ? "status" : "alert"} data-testid={`availability-saved-${id}`}
           style={{ ...quiet(), color: said.ok ? T.content.secondary : T.semantic.criticalText }}>{said.text}</p>
       )}
-      {open && <div id={`squad-panel-${id}`}>{panel}</div>}
+      {open && panel && <div id={`squad-panel-${id}`}>{panel}</div>}
     </li>
   );
 }
