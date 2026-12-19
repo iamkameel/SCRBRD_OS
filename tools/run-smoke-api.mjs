@@ -598,6 +598,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // principal reads status only; the parent's and the boy's Health history;
   // 12px, 44px, Daylight, reduced motion.
   "browser-injuries",
+  // Stitch slice 33: Training as Schedule, Drills and Register, with the DD-19 load chip.
+  "browser-training",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
   // league pre-filled from its conditions; the pad's words; the bowled after
   // a no-ball standing where the league says no free hit.
