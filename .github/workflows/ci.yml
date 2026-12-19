@@ -144,6 +144,8 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
+    # A walk that hangs fails the job here, not after GitHub's six hours.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -324,6 +326,8 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.verifier == 'true' }}
     runs-on: ubuntu-latest
+    # The verifier takes about 3h15; a hang fails here, not after GitHub's six hours.
+    timeout-minutes: 300
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine
@@ -546,6 +550,8 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
+    # A walk that hangs fails the job here, not after GitHub's six hours.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

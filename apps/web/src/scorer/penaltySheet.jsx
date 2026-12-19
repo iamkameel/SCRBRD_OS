@@ -68,6 +68,10 @@ const NOT_IN_OVER_DELIVERIES = [
   { type: "Wd", label: "Wide" },
 ];
 
+/** A delivery, as the read-back says it. */
+const DELIVERY_WORDS = Object.freeze({ run: "A fair ball", Nb: "A no ball", Wd: "A wide", B: "Byes", LB: "Leg byes" });
+const runsWord = (n) => `${n} ${n === 1 ? "run" : "runs"}`;
+
 /** What the umpire called, for the runs-disallowed view, in words. */
 const DISALLOWED_WORDS = Object.freeze({
   short_running: "Deliberate short running",
@@ -78,9 +82,9 @@ const DISALLOWED_WORDS = Object.freeze({
 const label = () => ({ ...T.role.label, color: T.content.secondary, margin: `0 0 ${T.space.sm}` });
 const body = () => ({ fontFamily: T.type.body, fontSize: "15px", lineHeight: 1.45, color: T.content.secondary, margin: 0 });
 
-/** A choice: 48 tall, 16px, a border that says it is chosen and a tick that says it twice. */
+/** A choice: 56 tall (§7 item 2), 16px, a border that says it is chosen and a tick that says it twice. */
 const choice = (on) => ({
-  width: "100%", minHeight: "48px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md,
+  width: "100%", minHeight: "56px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md,
   cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: T.space.sm,
   fontFamily: T.type.body, fontSize: "16px", fontWeight: on ? 600 : 500, lineHeight: 1.3,
   color: T.content.primary, background: on ? T.surface.raised : T.surface.interactive,
@@ -111,7 +115,17 @@ function Refusal({ id, words }) {
   );
 }
 
-/** What the scorer still has to choose, said under the button it is holding back. */
+/**
+ * What will be recorded, read back in words above the button (redesign slice
+ * 22, §7 item 3). Shown once the answers are complete; until then the line
+ * says what is missing instead.
+ */
+function ReadBack({ words }) {
+  if (!words) return null;
+  return <p data-testid="sheet-readback" style={{ ...body(), color: T.content.primary, fontWeight: 500 }}>{words}</p>;
+}
+
+/** What the scorer still has to choose, said just above the button it is holding back (§7 item 4). */
 function Hint({ id, words }) {
   if (!words) return null;
   return <p id={id} data-testid="penalty-hint" style={{ ...body(), fontSize: "14px", color: T.content.secondary }}>{words}</p>;
@@ -212,8 +226,22 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
       names.bowler && `bowled by ${names.bowler}`].filter(Boolean).join(", ");
     const called = why === "short_running" ? "The umpire called deliberate short running." : "The umpire disallowed the runs.";
     const ends = chooses ? "The fielding captain chooses who faces the next ball." : "The batters go back to the ends they started from.";
+    const readBack = ready ? `${DELIVERY_WORDS[delivery]} with no runs off the bat, then 5 to ${fielding}. ${whereTheRunsGo(shown, curIn, false) ?? ""}`.trim() : null;
+    const foot = (
+      <>
+        <Refusal id={refusalId} words={words}/>
+        <ReadBack words={readBack}/>
+        <Hint id={hintId} words={!code && !ready ? "Choose who faces the next ball." : null}/>
+        <button type="button" data-testid="short-run-confirm" disabled={!ready}
+          aria-describedby={code ? refusalId : !ready ? hintId : undefined}
+          onClick={() => { if (ready) onShortRun(delivery, kind, { reason: why, facesNext }); }} className="os-state" style={commit(ready)}>
+          Record the ball and 5 to {fielding}
+        </button>
+      </>
+    );
     return (
-      <Sheet title={why === "short_running" ? "Short run" : "Runs disallowed"} onClose={onClose}>
+      <Sheet title={why === "short_running" ? "Short run" : "Runs disallowed"} onClose={onClose} foot={foot} clearBoard
+        back={mode === "award" ? { label: "Penalty runs", name: "Back to penalty runs", testid: "penalty-back", onBack: () => setView("award") } : null}>
         <div data-testid="short-run-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
           <p style={body()}>
             {called} The delivery counts, with no runs. {ends} Five penalty runs go to {fielding}.
@@ -264,20 +292,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
           )}
           {who && <p data-testid="short-run-crease" style={body()}>{who}.</p>}
           {chooses && <FacesNext who="The fielding captain chooses." names={names} value={faces} onChange={setFaces}/>}
-          <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(shown, curIn, false)}</p>
-          <Refusal id={refusalId} words={words}/>
-          <button type="button" data-testid="short-run-confirm" disabled={!ready}
-            aria-describedby={code ? refusalId : !ready ? hintId : undefined}
-            onClick={() => { if (ready) onShortRun(delivery, kind, { reason: why, facesNext }); }} className="os-state" style={commit(ready)}>
-            Record the ball and 5 to {fielding}
-          </button>
-          <Hint id={hintId} words={!code && !ready ? "Choose who faces the next ball." : null}/>
-          {mode === "award" && (
-            <button type="button" data-testid="penalty-back" onClick={() => setView("award")} className="pressBtn os-state"
-              style={{ ...choice(false), justifyContent: "center", background: "transparent" }}>
-              Back to penalty runs
-            </button>
-          )}
+          {!ready && <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(shown, curIn, false)}</p>}
           {pendingLines}
           {reportLine}
         </div>
@@ -296,8 +311,23 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
     const words = refusalWords(code);
     const ready = notIn != null && !code && (!chooses || faces != null);
     const hint = notIn == null ? "Choose what the fielder did." : !code && !ready ? "Choose who faces the next ball." : null;
+    const readBack = ready ? `${DELIVERY_WORDS[delivery]}, not one of the over, with ${runsWord(runsStand)} standing, then 5 to ${batting}. ${whereTheRunsGo(shown, curIn, true) ?? ""}`.trim() : null;
+    const foot = (
+      <>
+        <Refusal id={refusalId} words={words}/>
+        <ReadBack words={readBack}/>
+        <Hint id={hintId} words={hint}/>
+        <button type="button" data-testid="not-in-over-confirm" disabled={!ready}
+          aria-describedby={code ? refusalId : hint ? hintId : undefined}
+          onClick={() => { if (ready) onNotInOver({ type: delivery, value: runsStand, nbType: kind, reason: /** @type {string} */ (notIn), facesNext }); }}
+          className="os-state" style={commit(ready)}>
+          Record the ball and 5 to {batting}
+        </button>
+      </>
+    );
     return (
-      <Sheet title="Delivery not counted" onClose={onClose}>
+      <Sheet title="Delivery not counted" onClose={onClose} foot={foot} clearBoard
+        back={mode === "award" ? { label: "Penalty runs", name: "Back to penalty runs", testid: "penalty-back", onBack: () => setView("award") } : null}>
         <div data-testid="not-in-over-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
           <p style={body()}>
             A fielder's offence on the delivery. It does not count as one of the over. The runs completed stand.
@@ -352,7 +382,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
               {keys.map((r) => (
                 <button key={r} type="button" role="radio" aria-checked={runsStand === r} data-testid={`not-in-over-runs-${r}`}
                   onClick={() => setRunsStand(r)} className="pressBtn os-state"
-                  style={{ ...choice(runsStand === r), width: "auto", minWidth: "48px", justifyContent: "center" }}>
+                  style={{ ...choice(runsStand === r), width: "auto", minWidth: "56px", justifyContent: "center" }}>
                   {r}
                 </button>
               ))}
@@ -362,21 +392,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
             </p>
           </section>
           {chooses && <FacesNext who="The batters choose." names={names} value={faces} onChange={setFaces}/>}
-          <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(shown, curIn, true)}</p>
-          <Refusal id={refusalId} words={words}/>
-          <button type="button" data-testid="not-in-over-confirm" disabled={!ready}
-            aria-describedby={code ? refusalId : hint ? hintId : undefined}
-            onClick={() => { if (ready) onNotInOver({ type: delivery, value: runsStand, nbType: kind, reason: /** @type {string} */ (notIn), facesNext }); }}
-            className="os-state" style={commit(ready)}>
-            Record the ball and 5 to {batting}
-          </button>
-          <Hint id={hintId} words={hint}/>
-          {mode === "award" && (
-            <button type="button" data-testid="penalty-back" onClick={() => setView("award")} className="pressBtn os-state"
-              style={{ ...choice(false), justifyContent: "center", background: "transparent" }}>
-              Back to penalty runs
-            </button>
-          )}
+          {!ready && <p style={{ ...body(), color: T.content.primary }}>{whereTheRunsGo(shown, curIn, true)}</p>}
           {pendingLines}
           {reportLine}
         </div>
@@ -397,9 +413,22 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
   const hint = side == null ? "Choose who gets the five runs." : reason == null && !code ? "Choose what the runs are for." : null;
   const pick = (s) => { if (s !== side) { setSide(s); setReason(null); } };
   const to = side == null ? null : side ? batting : fielding;
+  const readBack = ready ? `5 to ${to}: ${reasonWords(/** @type {string} */ (reason))}. ${whereTheRunsGo(shown, curIn, /** @type {boolean} */ (side)) ?? ""}`.trim() : null;
+  const foot = (
+    <>
+      <ReadBack words={readBack}/>
+      <Hint id={hintId} words={hint}/>
+      <button type="button" data-testid="penalty-award" disabled={!ready}
+        aria-describedby={code ? refusalId : hint ? hintId : undefined}
+        onClick={() => { if (ready) onAward({ toBattingTeam: /** @type {boolean} */ (side), reason: /** @type {string} */ (reason) }); }}
+        className="os-state" style={commit(ready)}>
+        {to ? `Award 5 to ${to}` : "Award 5 penalty runs"}
+      </button>
+    </>
+  );
 
   return (
-    <Sheet title="Penalty runs" onClose={onClose}>
+    <Sheet title="Penalty runs" onClose={onClose} foot={foot} clearBoard>
       <div data-testid="penalty-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
         <p style={body()}>Five runs, awarded by the umpires.</p>
         <section aria-label="Who gets the five runs?">
@@ -457,15 +486,6 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
           </section>
         )}
 
-        <div style={{ display: "grid", gap: T.space.sm }}>
-          <button type="button" data-testid="penalty-award" disabled={!ready}
-            aria-describedby={code ? refusalId : hint ? hintId : undefined}
-            onClick={() => { if (ready) onAward({ toBattingTeam: /** @type {boolean} */ (side), reason: /** @type {string} */ (reason) }); }}
-            className="os-state" style={commit(ready)}>
-            {to ? `Award 5 to ${to}` : "Award 5 penalty runs"}
-          </button>
-          <Hint id={hintId} words={hint}/>
-        </div>
         {pendingLines}
         {reportLine}
       </div>

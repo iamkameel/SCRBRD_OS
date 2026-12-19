@@ -30,5 +30,12 @@ export async function load(url, context, next) {
     });
     return { format: "module", source: code, shortCircuit: true };
   }
+  // A component that shows the app's version imports package.json the way Vite allows, with no import
+  // attribute (Sidebar, Settings). Node wants one; a test of a screen that reaches such a file gets the JSON
+  // as Vite would give it.
+  if (url.endsWith(".json") && !context.importAttributes?.type) {
+    const source = await readFile(fileURLToPath(url), "utf8");
+    return { format: "module", source: `export default ${source};`, shortCircuit: true };
+  }
   return next(url, context);
 }
