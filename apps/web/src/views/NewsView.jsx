@@ -204,7 +204,7 @@ function NewsView({ role }) {
 
   return (
     <div>
-      <Masthead schools={schools} unread={unreadCount}
+      <Masthead schools={schools} unread={unreadCount} onMarkAll={()=>setOpened(store.mark(rows.filter(isNew).map(n=>n.id)))}
         action={canPublish && <Btn size="sm" data-testid="news-compose" onClick={()=>{setError(null);setComposing(true);}}>Post a notice</Btn>}/>
 
       {waiting.length>0 && (
@@ -253,14 +253,6 @@ function NewsView({ role }) {
               {f.label}<span style={{marginLeft:"8px",fontFamily:D.mono,fontSize:"12px",fontWeight:500,opacity:0.85}}>{f.count}</span>
             </button>
           ))}
-          {unreadCount>0 && (
-            <button type="button" className="pressBtn" data-testid="news-mark-all"
-              onClick={()=>setOpened(store.mark(rows.filter(isNew).map(n=>n.id)))}
-              style={{flexShrink:0,marginLeft:"auto",minHeight:"44px",padding:"0 14px",borderRadius:D.pill,cursor:"pointer",whiteSpace:"nowrap",
-                border:"1px solid transparent",background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px",textDecoration:"underline",textUnderlineOffset:"3px"}}>
-              Mark all as read
-            </button>
-          )}
         </div>
       )}
 
@@ -371,15 +363,21 @@ function NewsView({ role }) {
  * and the desk's one button. A rule under it, as a paper's, in the text
  * colour of either theme.
  */
-function Masthead({ schools, unread, action }) {
+function Masthead({ schools, unread, onMarkAll, action }) {
   const today = longWhenSa(Date.now()).replace(/, \d\d:\d\d$/, "");
   const whose = schools.length === 1 ? schools[0].name : null;
   return (
     <header data-testid="news-masthead" style={{marginBottom:"16px",paddingBottom:"12px",borderBottom:`3px double ${D.textPrimary}`}}>
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px 12px",flexWrap:"wrap",
-        paddingBottom:"8px",marginBottom:"10px",borderBottom:`1px solid ${D.border}`}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0 12px",flexWrap:"wrap",
+        minHeight:"44px",marginBottom:"10px",borderBottom:`1px solid ${D.border}`}}>
         <span data-testid="news-masthead-date" style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,letterSpacing:"0.06em",textTransform:"uppercase"}}>{today}</span>
-        {unread>0 && <span data-testid="news-masthead-new" style={{fontFamily:D.mono,fontSize:"12px",color:textOn(D.emerald),letterSpacing:"0.06em",textTransform:"uppercase"}}>{unread} new</span>}
+        {unread>0 && (
+          <button type="button" className="pressBtn" data-testid="news-mark-all" onClick={onMarkAll}
+            style={{minHeight:"44px",padding:"0 0 0 8px",marginLeft:"auto",background:"transparent",border:"none",cursor:"pointer",display:"inline-flex",alignItems:"center",gap:"8px",whiteSpace:"nowrap"}}>
+            <span data-testid="news-masthead-new" style={{fontFamily:D.mono,fontSize:"12px",color:textOn(D.emerald),letterSpacing:"0.06em",textTransform:"uppercase"}}>{unread} new</span>
+            <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,textDecoration:"underline",textUnderlineOffset:"3px"}}>Mark all as read</span>
+          </button>
+        )}
       </div>
       <div style={{display:"flex",alignItems:"flex-end",justifyContent:"space-between",gap:"12px",flexWrap:"wrap"}}>
         <div style={{minWidth:0}}>

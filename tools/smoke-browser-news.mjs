@@ -8,16 +8,18 @@
  *      the paper's name, All / My school / My team on 44px targets, nothing
  *      under 12px, no sideways scroll, and the cards still rising in (and not
  *      with reduced motion).
- *   2. EACH FILTER SHOWS ONLY THE READER'S OWN POSTS, for four readers: the
- *      2nd XI coach, a 1st XI pupil, a 1st XI pupil's parent (whose sides
- *      come through his boy), and a director of sport who coaches the U16B
- *      (her My team is the U16B's alone, not every side she can read). No
- *      filter ever shows a post the reader's All does not.
+ *   2. EACH FILTER SHOWS ONLY THE READER'S OWN POSTS, for three readers: the
+ *      2nd XI coach, a 1st XI pupil, and a director of sport who coaches the
+ *      U16B and is a parent at Westville (her My team is the U16B's and her
+ *      boy's side's, not every side she can read). No filter ever shows a
+ *      post the reader's All does not.
  *   3. PUBLISHING still works for a reader allowed to: the coach posts to his
  *      side from the masthead's button, and the post is on his feed and
  *      under My team, written as him. The deep link (#read-<id>) opens and
  *      the back button closes it.
- *   4. A READER NOT ALLOWED to post has no button: the pupil and the parent.
+ *   4. A READER NOT ALLOWED to post has no button: the pupil on the Newsfeed;
+ *      a parent, who is offered no Newsfeed at all (the posts reach him as
+ *      notices), finds none anywhere.
  *   5. SIGNED OUT, the home page's news (/api/public/news, db/83) shows the
  *      side's approved post and no pupil's name: a post naming a boy is
  *      refused at approval, and none of the seed's players' names is on the
@@ -158,6 +160,8 @@ async function mastheadAt(/** @type {import("playwright-core").Page} */ page, /*
      && (await tid(page, "news-filter-all").getAttribute("aria-pressed")) === "true", keys);
   const labels = await page.$$eval('[data-testid="news-filters"] [data-testid^="news-filter-"]', (els) => els.map((e) => (e.textContent ?? "").replace(/\d+$/, "").trim()));
   ok(`${label}: ...worded All, My school, My team (no Saved)`, labels.every((l) => ["All", "My school", "My team"].includes(l)) && !/Saved/.test(labels.join()), labels);
+  // NEWS_SHOTS=<dir>: a picture of each width and scheme, for review; nothing is asserted on it.
+  if (process.env.NEWS_SHOTS) await page.screenshot({ path: `${process.env.NEWS_SHOTS}/${label.replace(/[^a-z0-9]+/gi, "-")}.png` }).catch(() => {});
   const f = await floors(page, MASTHEAD_AND_FILTERS);
   ok(`${label}: nothing under 12px, nothing tapped under 44px, no sideways scroll`, f.length === 0, f.slice(0, 5));
 }
@@ -286,14 +290,12 @@ try {
     } finally { await p.ctx.close(); }
   }
 
-  group("2. A 1st XI pupil's parent at 390, light: his boy's side is his team");
+  group("4. A 1st XI pupil's parent at 390, light: no Newsfeed, so no button (his boy's side's posts reach him as notices)");
   {
     const g = await reader("parent@example.invalid", PHONE, "light");
     try {
-      await mastheadAt(g.page, "parent, 390 light", ["all", "school", "team"]);
-      ok("4. a parent is not offered Post a notice", (await tid(g.page, "news-compose").count()) === 0 && (await tid(g.page, "news-empty-compose").count()) === 0);
-      await filtersHold(g.page, "parent", { schools: [HIL], sides: [], familySchools: [HIL], mustTeam: [FIRST] });
-      ok("the 2nd XI's post never reaches him", !(await idsOn(g.page)).includes(SECOND));
+      ok("a parent is offered no Newsfeed, and so no Post a notice", (await (await destLocator(g.page, "news")).count()) === 0
+         && (await tid(g.page, "news-masthead").count()) === 0 && (await tid(g.page, "news-compose").count()) === 0);
       ok("no console errors for the parent", g.errors.length === 0, g.errors);
     } finally { await g.ctx.close(); }
   }
