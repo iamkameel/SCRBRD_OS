@@ -80,10 +80,10 @@ jobs:
           [ -n "$SRC" ] || { echo "::error::SCRBRD_PROD_OWNER_URL is not set in the backup-drill environment"; exit 1; }
           [ "${#PASS}" -ge 16 ] || { echo "::error::BACKUP_PASSPHRASE is missing or shorter than 16 characters"; exit 1; }
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager names pnpm's.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -130,7 +130,7 @@ jobs:
           echo "BACKUP VERIFIED and sealed: $(du -h "$SEALED" | cut -f1) encrypted; the plain dump is deleted"
 
       - name: Hand back the sealed dump
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scrbrd-backup-${{ github.run_number }}
           path: ${{ runner.temp }}/out/
