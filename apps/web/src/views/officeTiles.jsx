@@ -16,7 +16,8 @@ import { BentoCard } from "../ui/surfaces.jsx";
 export function OfficeTiles({ tiles, doorOf }) {
   const line = { ...T.role.body, color: T.content.secondary, margin: 0, display: "block", overflowWrap: /** @type {const} */ ("anywhere") };
   return (
-    <BentoCard level="b" title="At a glance" data-testid="office-tiles">
+    // The width of the day, as Needs you and the set-up list are: a row of tiles, not a half-width block of four.
+    <BentoCard level="a" title="At a glance" data-testid="office-tiles">
       <ul style={{ margin: 0, padding: T.space.md, display: "grid", gap: T.space.sm, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))" }}>
         {tiles.map((t) => {
           const door = doorOf(t);
