@@ -240,10 +240,10 @@ const openMenu = async (item) => { await clearBlockers(); await tap("pad-menu");
 async function shoot(name) {
   if (!SHOTS) return;
   for (const theme of ["daylight", "floodlit"]) {
-    await tap("pad-menu"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    await tap("pad-menu"); await tap("pad-display"); await tap(`pad-theme-choice-${theme}`); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
   }
-  await tap("pad-menu"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  await tap("pad-menu"); await tap("pad-display"); await tap("pad-theme-choice-system"); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
 }
 
 try {

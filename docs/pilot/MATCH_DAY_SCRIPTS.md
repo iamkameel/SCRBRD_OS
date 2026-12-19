@@ -258,8 +258,8 @@ Tick: Ground staff, steps 2, 8. (After #480 merges the day screen is grouped by 
 
 `medical.wes`, window L7.
 
-- *Step 3, pick the side.* Tap **Team**, then **Who's out**. See each boy as **Restricted** or **Not restricted**, with a return date. The app says "Details withheld" where it must.
-- *Step 10, during play.* If a boy is hurt, tap **Team**, **Who's out**, then **Injury Report**.
+- *Step 3, pick the side.* Tap **Team**, then **Who's out**. See each boy as **Restricted** or **Not restricted**, with a return date. Where you may not see the injury, the page says "Availability only. The injury is not shown to you."
+- *Step 10, during play.* If a boy is hurt, tap **Team**, **Who's out**, then **Record an injury**.
 
 Tick: Medical, steps 3, 10.
 

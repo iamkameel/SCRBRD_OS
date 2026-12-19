@@ -2500,7 +2500,11 @@ async function walk(theme) {
     await menu.click({ timeout: 3000 });
     await page.waitForTimeout(300);
     ok("...which opens, and says so", (await menu.getAttribute("aria-expanded")) === "true"
-       && await page.locator('[data-testid="pad-theme-choice"][role="radiogroup"]').count() === 1);
+       && await page.locator('[data-testid="pad-display"]').count() === 1);
+    // Slice 22: the theme is one row down, in Display and feel.
+    await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 });
+    await page.waitForTimeout(300);
+    ok("...Display and feel holds the theme", await page.locator('[role="dialog"] [data-testid="pad-theme-choice"][role="radiogroup"]').count() === 1);
     const other = flipTo;
     await page.locator(`[data-testid="pad-theme-choice-${other}"]`).click({ timeout: 3000 });
     await page.waitForTimeout(400);
@@ -2516,7 +2520,8 @@ async function walk(theme) {
     ok("...and the browser's theme-color follows", afterOverride.meta === (other === "daylight" ? DAYLIGHT_CANVAS : FLOODLIT_CANVAS));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
-    ok("Escape closes the menu", (await menu.getAttribute("aria-expanded")) === "false");
+    ok("Escape closes Display and feel, and focus is back on the menu", (await menu.getAttribute("aria-expanded")) === "false"
+       && await page.locator('[role="dialog"]').count() === 0 && await page.evaluate(() => document.activeElement?.dataset.testid) === "pad-menu");
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
     ok("the override survives a reload", await page.evaluate(() => document.documentElement.dataset.theme) === other);
@@ -2525,6 +2530,7 @@ async function walk(theme) {
     if (await page.locator('[data-testid="pad-menu"]').count()) {
       await page.locator('[data-testid="pad-menu"]').click({ timeout: 3000 });
       await page.waitForTimeout(300);
+      await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 });
       await page.locator('[data-testid="pad-theme-choice-system"]').click({ timeout: 3000 });
     } else {
       await page.evaluate(() => { try { localStorage.removeItem("scrbrd:theme"); } catch { /* nothing to remove */ } });
@@ -2542,7 +2548,10 @@ async function walk(theme) {
     const standardFills = await chipFills();
     const padMenu = page.locator('[data-testid="pad-menu"]');
     await page.waitForTimeout(300);
-    if ((await padMenu.getAttribute("aria-expanded").catch(() => null)) !== "true") await padMenu.click({ timeout: 3000 }).catch(() => {});
+    if (!(await page.locator('[data-testid="pad-display-sheet"]').count())) {
+      await padMenu.click({ timeout: 3000 }).catch(() => {});
+      await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 }).catch(() => {});
+    }
     await page.locator('[data-testid="pad-vision-choice"][role="radiogroup"]').waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
     ok("the menu offers Colours as one radiogroup: Standard, Red-green safe, Blue-yellow safe",
        await page.evaluate(() => [...document.querySelectorAll('[data-testid="pad-vision-choice"][role="radiogroup"] [role="radio"]')]
@@ -2564,6 +2573,7 @@ async function walk(theme) {
     ok("Colours survives a reload", await page.evaluate(() => document.documentElement.dataset.vision) === "redgreen");
     if (await page.locator('[data-testid="pad-menu"]').count()) {
       await page.locator('[data-testid="pad-menu"]').click({ timeout: 3000 });
+      await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 });
       await page.locator('[data-testid="pad-vision-choice-standard"]').waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
       await page.locator('[data-testid="pad-vision-choice-standard"]').click({ timeout: 3000 });
     } else {
