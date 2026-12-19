@@ -87,6 +87,8 @@ trigger sets when the writer leaves it null (D4).
 | `lift` | db/70:782, db/76:179-260 | `transport.*` as db/70 and db/76 draw them | `recipient_id` (the asker, the driver, each live guardian) | seat medium; day-safety high | yes; preference allowed for medium; high always | no (a changed seat writes a new notice, SCRBRD-124 decision 13) | the lift's `meet_at` + 1 day |
 | `notice` | **only** the `news_post` trigger (D10); never a route | `news.read`, forced | team, school or competition; **no** `subject_person_id`, **no** `recipient_id` | low or medium, the author's choice; never high | low: no; medium: yes; preference allowed | yes, by the author or a `news.publish.school` holder, through the post's withdrawal | 60 days |
 
+*Availability row: Superseded for availability reminders, 18 Dec 2026 (Kameel): a parent's answer takes them back (PARENT_UNANSWERED (b), db/201). Unanswered ones still expire at the start.*
+
 Three rules fall out of the table and are enforced, not promised:
 
 - **D3 · Push is decided by urgency alone.** `low` is in-app only. `medium` is
@@ -517,6 +519,8 @@ they are `high`).
 | Q10 | FCM service-account token minting in `node:crypto`, or an operator-refreshed `FCM_ACCESS_TOKEN` for the pilot? | **Both:** the access token for the pilot if S3 is not in; minting in S3, no dependency. The key is a Render secret. |
 | Q11 | The one-tap "Report this notice" (D11) in S2, or later? | **S2.** It is one function and one button, and it is the SG-9 rule that makes a person-written notice acceptable to a child. |
 | Q12 | Should `availability` notices be retracted when the answer lands, or expire at the fixture's start (D2)? | **Expire.** GA-I20's list already leaves when the source changes; a retraction here is mechanism for a row that is about to expire. |
+
+*Superseded for availability reminders, 18 Dec 2026 (Kameel): a parent's answer takes them back (PARENT_UNANSWERED (b), db/201). Unanswered ones still expire at the start.*
 
 ### Assumptions
 
