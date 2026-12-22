@@ -35,7 +35,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, destLocator } from "./walk-nav.mjs";
 import { CORRECT_OWN_CHILD, LIMITS_FOLLOW, SIGNIN_WAITS, correctedWords, previewWords } from "../packages/policy/src/date-of-birth.mjs";
 
 const WEB_PORT = port(5671);
@@ -156,7 +156,7 @@ async function openSheet(page, team, boy) {
   if ((await side.count()) && (await side.getAttribute("aria-pressed")) !== "true") { await side.click(); await page.waitForTimeout(500); }
   await tid(page, `squad-open-${boy}`).click({ timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(600);
-  await tid(page, "player-edit-profile").click({ timeout: 6000 }).catch(() => {});
+  await boyAction(page, "edit-profile").click({ timeout: 6000 }).catch(() => {});
   return wait(page, "edit-dob-correct");
 }
 
