@@ -251,6 +251,12 @@ try {
   ok("the board still counts them — the disagreement this is about", (await board()) === "11 for 0, 1.2 overs", await board());
   ok("...while the server has 5 in one over", figures(s0.inn) === "5/0 in 6 balls", figures(s0.inn));
 
+  const line = await page.evaluate(() => {
+    const h = (q) => document.querySelector(q)?.getBoundingClientRect();
+    return { target: Math.round(h('[data-testid="held-open"]').height), row: Math.round(h('[data-testid="pad-state"]').height) };
+  });
+  ok("the refused line is tapped at 44, and its row is the height it is for any other word (slice 22c)", line.target >= 44 && line.row === 28, JSON.stringify(line));
+
   await tap("held-open");
   ok("tapping the pill opens the sheet", await tid("held-sheet").count() === 1);
   ok("...listing all three", await tid("held-item").count() === 3);

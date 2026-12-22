@@ -413,6 +413,22 @@ menu's contents become one pure function of the innings state, so a test can lis
 screen while the scorer scrolls (question 1). The bar gets no sync words: at 390 it has no room,
 and the words are decided where they are.
 
+**Kameel, 21 Dec 2026, on the sync line:** "Yes pin it on the board". **On the menu, the board the
+same day:** the pad's menu may scroll; "On the field" stays fully visible. This replaces "without
+scrolling" above and "the menu does not scroll" under Tests.
+
+**22c is built.** The line is one row 28 tall in the pinned block, whatever it says; the refused
+one, which opens its list, is tapped at 44. Where the room is short:
+
+- **A phone held sideways, or a desktop at 200%:** the line sits beside the board and takes no
+  height.
+- **Upright,** it is pinned unless that leaves no room for the tallest key above the docked strip,
+  or for the smallest field on the Area step. Then the board is pinned alone and the line scrolls
+  with the page, as before; nothing moves on the page. It is pinned at 390 × 667, and not at
+  320 × 568 under a tall board.
+- **"Your scoring stands"** (the line about another phone's balls) is not pinned: it comes, goes
+  and wraps, and it does not say whether these balls are safe.
+
 **Every sheet takes one shape:**
 
 1. A title that says what happened ("Penalty runs").
@@ -454,7 +470,8 @@ The events and their order; the Laws check; the sync, the lease and the handover
 
 **High.** Large, in three PRs: (a) the menu's model, groups and "Display and feel"; (b) the
 sheets' shape, one family per PR; (c) the pinned line, if Kameel says so. Opus builds, a second
-Opus reviews. **After the pilot**, read against Saturday's notes first.
+Opus reviews. **After the pilot**, read against Saturday's notes first. (c) is built, on Kameel's
+answer of 21 Dec 2026 above.
 
 ---
 
@@ -641,6 +658,8 @@ only if it is green by Thursday night.
    the board in its words and is pinned with the board, or its words move into the title bar.
    **Recommend: pin it under the board.** The bar has no room at 390, and the 25 Sep direction
    and the walks both place the line under the board.
+   **Answered 21 Dec 2026 (Kameel):** "Yes pin it on the board". Built as 22c. The same day, on the
+   board: the pad's menu may scroll; "On the field" stays fully visible.
 2. **The load chip's colour (slice 19).** "Rising" and "spike" in the warning tone with a mark,
    and no chip ever red. Or "spike" in red. **Recommend: no red.** Red means refused or out
    everywhere else, and beside a boy's name it reads as a diagnosis, which the chip's own sentence

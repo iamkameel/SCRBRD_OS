@@ -36,7 +36,9 @@
  *      each one row the server stores as the event Basic Scoring always sent
  *      (no shot, no placement, profile quick), folding to the over's total on
  *      the board, the server and the API. The board stays pinned and whole
- *      under the title bar when the page scrolls. Pro mode and the menu's
+ *      under the title bar when the page scrolls, and the sync line with it
+ *      (slice 22c), waiting and sent, at 390 and 1366; no key moves when its
+ *      words change. Pro mode and the menu's
  *      switch still offer the shot and the field, and record nothing by
  *      being opened.
  *   H  Pro mode per fixture (db/170): the 1XI coach ticks "Record every shot
@@ -595,6 +597,74 @@ try {
     ok(`the board is pinned under the title bar and whole, scrolled or not (${JSON.stringify(pin)})`,
        pin.top != null && pin.top >= pin.bar && pin.top - pin.bar <= 8 && pin.bottom <= pin.h && pin.bottom <= pin.strip && !pin.over);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+
+    // The sync line is pinned with the board (slice 22c): on screen while the scorer scrolls, waiting and sent.
+    const line = async (y) => {
+      await page.evaluate((to) => scrollTo({ top: to === "end" ? document.documentElement.scrollHeight : 0, behavior: "instant" }), y);
+      await page.waitForTimeout(250);
+      return page.evaluate(() => {
+        const r = (e) => { const x = e?.getBoundingClientRect(); return x && x.width ? { top: x.top, bottom: x.bottom, left: x.left, right: x.right } : null; };
+        const pill = document.querySelector('[data-testid="pad-state"] [aria-label^="Sync status:"]'), p = r(pill);
+        const board = r(document.querySelector('[data-testid="pad-board"]')), pin = r(document.querySelector('[data-testid="pad-pin"]'));
+        const strip = r(document.querySelector('[data-testid="pad-strip"]'));
+        const on = p && document.elementFromPoint((p.left + p.right) / 2, (p.top + p.bottom) / 2);
+        return { y: Math.round(scrollY), say: pill?.innerText.trim() ?? "", px: parseFloat(getComputedStyle(pill?.lastElementChild ?? document.body).fontSize),
+          seen: !!on && pill.contains(on) && p.top >= board.bottom && p.bottom <= innerHeight, pin: pin && Math.round((pin.bottom - pin.top) * 10) / 10,
+          clear: !strip || pin.bottom <= strip.top || pin.right <= strip.left, over: document.documentElement.scrollWidth > innerWidth,
+          // Where every key sits on the page, whatever the scroll.
+          keys: [...document.querySelectorAll('[data-testid="basic-pad"] button')].map((k) => `${k.dataset.testid}@${Math.round(k.getBoundingClientRect().top + (k.closest('[data-testid="pad-strip"]') ? 0 : scrollY))}`).join(" ") };
+      });
+    };
+    const says = async (re, ms = 20000) => {
+      for (let t = 0; t < ms; t += 250) { if (re.test(await tid("pad-state").innerText().catch(() => ""))) return true; await page.waitForTimeout(250); }
+      return false;
+    };
+    const SIZES = [[390, 667], [1366, 768]];
+    const tab = async (re) => { await page.locator('[data-testid="pad-tabs"] button', { hasText: re }).first().click({ timeout: 3000 }); await page.waitForTimeout(400); };
+    /** Both sizes: the pad at its top and its end, then the scorecard, the longest page there is, at its end. */
+    const lines = async () => {
+      const out = [];
+      for (const [width, height] of SIZES) {
+        await page.setViewportSize({ width, height }); await page.waitForTimeout(400);
+        const top = await line(0), end = await line("end");
+        await tab(/Cards/);
+        const cards = await line("end");
+        await tab(/Score/);
+        out.push({ width, top, end, cards });
+      }
+      return out;
+    };
+    const sentAt0 = await says(/^Sent$/);
+    const sent0 = await lines();
+    await page.context().setOffline(true);
+    await tap("run-1");
+    ok("a ball with no signal: the line says it is waiting", sentAt0 && await says(/^No signal · 1 to send$/), await tid("pad-state").innerText().catch(() => ""));
+    const waiting = await lines();
+    await page.context().setOffline(false);
+    ok("...the signal back, it says Sent", await says(/^Sent$/, 60000), await tid("pad-state").innerText().catch(() => ""));
+    const sent = await lines();
+    for (const [i, [width]] of SIZES.entries()) for (const [word, m] of [["waiting", waiting[i]], ["sent", sent[i]]]) {
+      const all = [m.top, m.end, m.cards], brief = JSON.stringify(all.map(({ keys: _, ...rest }) => rest));
+      ok(`@${width} ${word}: the line is on screen under the board, scrolled or not, on the pad and the scorecard`,
+         all.every((x) => x.seen && !x.over && x.px >= 12 && (word === "sent" ? x.say === "Sent" : /^No signal · 1 to send$/.test(x.say))) && m.cards.y > 0
+           && (width > 390 || m.end.y > 0), brief);
+      ok(`@${width} ${word}: the pinned block leaves the strip clear`, m.top.clear && m.end.clear, brief);
+    }
+    ok("no key moves when the line's words change, and the pinned block keeps its height",
+       SIZES.every((_, i) => [sent0[i], waiting[i]].every((m) => m.top.keys !== "" && m.top.keys === sent[i].top.keys && m.end.keys === sent[i].end.keys && m.top.pin === sent[i].top.pin)),
+       JSON.stringify([sent0, waiting, sent].map((s) => s.map((m) => [m.top.pin, m.top.keys]))));
+    // Held sideways the line sits beside the board: on screen, and no height taken.
+    await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(400);
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })); await page.waitForTimeout(250);
+    const side = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q)?.getBoundingClientRect();
+      const b = r('[data-testid="pad-board"]'), p = r('[data-testid="pad-pin"]'), l = r('[data-testid="pad-state"] [aria-label^="Sync status:"]');
+      return { y: Math.round(scrollY), beside: l.left >= b.right && l.top >= p.top - 1 && l.bottom <= b.bottom && l.right <= innerWidth, extra: Math.round(p.height - b.height) };
+    });
+    ok(`held sideways, the line is beside the board and takes no height (${JSON.stringify(side)})`, side.y > 0 && side.beside && side.extra === 0);
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await agree("the ball sent when the signal came back");
 
     // Pro mode, and the switch, still offer the shot and where it went.
     const rowsPro = (await serverLog(0)).rows.length;

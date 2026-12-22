@@ -63,7 +63,24 @@ const GS = () => (
     .pad-sides-short{display:none}
     @media(max-width:480px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}
     .pad-pin{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
+      box-shadow:0 0 0 ${T.space.sm} ${T.surface.canvas};border-radius:${T.radius.lg};
+      display:grid;grid-template-columns:minmax(0,1fr);gap:${T.space.sm}}
+    /* The sync line, pinned with the board (slice 22c): one row of fixed
+       height whatever it says, so the keys never move; its pill is drawn in
+       it and tapped at 44 (engine.jsx SyncPill). */
+    .pad-pin-line{display:flex;align-items:center;height:28px;min-width:0;white-space:nowrap}
+    /* No room for a key under both (pad.jsx fitPin): the board stays pinned
+       alone and the line scrolls with the page. Nothing moves: each sits
+       where it did. */
+    .pad-layout[data-line="loose"] .pad-pin{display:contents}
+    .pad-layout[data-line="loose"] .pad-pin-board{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
       box-shadow:0 0 0 ${T.space.sm} ${T.surface.canvas};border-radius:${T.radius.lg}}
+    /* A phone held sideways, or a desktop at 200%: wide and short, so the line
+       sits beside the board and takes no height at all. */
+    @media(min-width:600px) and (max-width:1023px) and (max-height:480px){
+      .pad-pin{grid-template-columns:minmax(0,1fr) 184px;align-items:start}
+      .pad-pin-line{height:auto;white-space:normal}
+    }
     /* The pad moves the page itself (pad.jsx useClearOfStrip): the browser's
        scroll anchoring may not move it too. With the board pinned, the anchor
        it chose was a key of the phase being replaced, and a step from Shot to
