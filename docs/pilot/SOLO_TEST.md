@@ -191,7 +191,7 @@ Sign in as `parent.106` (the U14A boy's father) on the laptop.
 1. The bar shows **Home**, **Matches**, **Family**. **Family** shows one boy, his own.
 2. Tap his card, then **Consents**. Turn **Show [name] on public match pages** to **On**.
 3. On his card, add a number to his emergency contacts, and save.
-4. **Settings**, then **Me**: make the yearly driver's declaration. Choose the number you just added.
+4. **Family**, below his card: make the yearly driver's declaration. Choose the number you just added.
 5. **Matches**, the U14A fixture on 15 October: offer a lift for this fixture.
 6. Sign in as another U14A parent in another tab (`parent.107`). Ask for a seat on that lift. Back as `parent.106`, accept it.
 
@@ -228,7 +228,7 @@ A failure: both phones able to score; a wrong figure accepted at the takeover.
 
 Before the toss, as `dos.wes` (a coach may not publish): today's fixture, **Match details**, **Public page**, **Publish** for Westville. The **Ground display** section shows a link and a QR code.
 
-1. Open the link in laptop tab 2. Try **Floodlit**, then **Daylight**. Score a ball on the pad: the display follows within seconds.
+1. Open the link in laptop tab 2. Try it with **Daylight** off, then on. Score a ball on the pad: the display follows within seconds.
 2. Laptop tab 1, as `parent.001`: **Home** shows the **Live** card. Tap **Open v** and the other side. His son's line shows when he bats.
 3. Switch off the laptop's Wi-Fi for a minute: the display shows **Last updated**, then catches up.
 4. Afterwards, as `dos.wes`, tap **Withdraw**.
@@ -296,7 +296,7 @@ A failure: a full name, a photo or a date of birth of any boy; a page that names
 
 1. Two tabs in one browser, both `coach.wes.1xi`. **Sign out** in one. The other is signed out on its next step.
 2. A second browser profile as the same coach stays signed in: it is another device.
-3. In the first tab: **Settings**, then **Me**, then **Sign out everywhere**. The page asks "This signs you out on every device, including this one." Tap **Stay signed in** first: nothing changes. Tap **Sign out everywhere** again and **Yes, sign out everywhere**. This tab goes to the sign-in screen. The second browser profile is signed out on its next step. Sign in again as the coach: it works.
+3. In the first tab: **Settings**, then **Me**, then the **Sign out everywhere** row, which opens its own page. Tap **Sign out everywhere** on it. The page asks "This signs you out on every device, including this one." Tap **Stay signed in** first: nothing changes. Tap **Sign out everywhere** again and **Yes, sign out everywhere**. This tab goes to the sign-in screen. The second browser profile is signed out on its next step. Sign in again as the coach: it works.
 
 A failure: a signed-out tab still reading data; this tab still signed in after the page said it was done; someone else signed out.
 

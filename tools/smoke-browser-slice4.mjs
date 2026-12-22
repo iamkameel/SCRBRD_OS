@@ -13,7 +13,7 @@
  *      the innings-by-innings panel says the same in its Average cell.
  *   3. DESIGN_DIRECTION §6. A parent with children at two schools: Family is
  *      two sections, each its own child at its own school, neither naming the
- *      other; Home is one child at a time, never the two merged.
+ *      other; Home is two sections too (STITCH_FULL_MAP Q2), never the two merged.
  *   4. Q15. A waiting parent: a link the office has not checked, and a
  *      request to be linked from the no-school home. Each may open the terms
  *      and read them whole, and neither is offered "I agree". When the office
@@ -52,6 +52,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 
@@ -292,9 +293,13 @@ try {
     ok("...K Dlamini's at Hilton College, naming nobody else", /K Dlamini/.test(kd) && /Hilton College/.test(kd) && !/D Mkhize|Westville/.test(kd), kd.slice(0, 200));
     ok("...D Mkhize's at Westville Boys' High, naming nobody else", /D Mkhize/.test(dm) && /Westville/.test(dm) && !/K Dlamini|Hilton College/.test(dm), dm.slice(0, 200));
     await go(s.page, "children");
-    await tid(s.page, "family-home-body").waitFor({ timeout: 12000 }).catch(() => {});
-    const body = await inner(s.page, "family-home-body");
-    ok("Home is one child at a time, never the two in one list", /K Dlamini|D Mkhize/.test(body) && !(/K Dlamini/.test(body) && /D Mkhize/.test(body)), body.slice(0, 200));
+    // STITCH_FULL_MAP Q2 (Kameel, 9 Dec 2026): Home keeps both sections on the page, a chip per child jumping to his.
+    const sec = (id) => s.page.locator(`[data-testid="family-home-body"][data-child="${id}"]`);
+    await sec(DM).waitFor({ timeout: 12000 }).catch(() => {});
+    const hk = await sec(KD).first().innerText({ timeout: 6000 }).catch(() => ""), hd = await sec(DM).first().innerText({ timeout: 6000 }).catch(() => "");
+    ok("Home is two sections, never the two in one list: each names its own child alone",
+       await sec(KD).count() === 1 && await sec(DM).count() === 1
+       && /K Dlamini/.test(hk) && !/D Mkhize/.test(hk) && /D Mkhize/.test(hd) && !/K Dlamini/.test(hd), `${hk.slice(0, 120)} | ${hd.slice(0, 120)}`);
     await s.ctx.close();
   }
 
@@ -554,7 +559,8 @@ try {
   await q(`delete from assignment_subject where assignment_id = any($1) or player_id = any($2)`, [made.assignments, p]).catch(() => {});
   await q(`delete from role_assignment where id = any($1) or person_id = any($2)`, [made.assignments, u]).catch(() => {});
   await clearAccessLog(pool, `where person_id = any($1)`, [u]).catch(() => {});
-  await q(`delete from match where id = any($1)`, [m]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, m)) { fail++; console.log("  ✗ teardown:", p); }
   await q(`delete from app_user where id = any($1)`, [u]).catch(() => {});
   await q(`delete from player where id = any($1)`, [p]).catch(() => {});
   await browser.close();

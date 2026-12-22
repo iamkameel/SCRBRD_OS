@@ -112,21 +112,39 @@ const em = (local) => `${local}@example.invalid`;
 const AHEAD = 22 * 60e3;          // the kit refuses a start under 20 minutes away (tools/demo/matchday.mjs)
 
 let pass = 0, fail = 0, shot = 0;
+// Where the walk is, for the watchdog below: the group, then the act.
+let at = "the start";
+/**
+ * THE WATCHDOG. Every wait in this walk has its own bound, and the whole walk has one more: past WALK_LIMIT_MS it
+ * says where it stopped and exits, failed, so a hang reads as a failure in minutes and never holds a CI shard for
+ * hours (19 Dec 2026: shard 2/4 sat in this walk for over an hour). Its children (the API, the browser) go with it.
+ */
+const WALK_LIMIT_MS = Number(process.env.MATCHDAY_LIMIT_MS) || 20 * 60e3;
+setTimeout(() => {
+  console.log(`  ✗ the walk did not finish in ${WALK_LIMIT_MS / 60e3} minutes: it stopped at ${at}`);
+  console.log(`\n${"─".repeat(60)}\nMATCH DAY, END TO END: ${pass} passed, ${fail + 1} failed · stopped at ${at}`);
+  try { api?.kill("SIGKILL"); } catch { /* gone */ }
+  process.exit(1);
+}, WALK_LIMIT_MS).unref();
 const ok = (name, cond, detail = "") => {
   if (cond) { pass++; console.log(`  ✓ ${name}`); }
   else { fail++; console.log(`  ✗ ${name}${detail !== "" ? ` — ${String(detail).replace(/\s+/g, " ").slice(0, 400)}` : ""}`); }
   return !!cond;
 };
-const group = (t) => console.log(`\n${t}`);
+const group = (t) => { at = t; console.log(`\n${t}`); };
 const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
-const owner = new pg.Client({ connectionString: ownerUrl() });
+// A query that waits on a lock fails in two minutes, with its words, rather than holding the shard (CI, 19 Dec: a
+// shard sat in this walk for over an hour with nothing to say).
+const owner = new pg.Client({ connectionString: ownerUrl(), options: "-c lock_timeout=120000" });
 await owner.connect();
 const q = async (t, p = []) => (await owner.query(t, p)).rows;
-const node = (cmd, args) => new Promise((res, rej) => {
+/** A tool of the kit's, run to its end: three minutes at most, then stopped and said. */
+const node = (cmd, args, ms = 180e3) => new Promise((res, rej) => {
   const c = spawn(process.execPath, [cmd, ...args], { stdio: ["ignore", "pipe", "pipe"] });
   let err = ""; c.stderr.on("data", (d) => { err += d; });
-  c.on("exit", (code) => (code === 0 ? res() : rej(new Error(`${cmd} exited ${code}: ${err.slice(-400)}`))));
+  const stop = setTimeout(() => { c.kill("SIGKILL"); rej(new Error(`${cmd} did not finish in ${ms / 1000} s: ${err.slice(-400)}`)); }, ms);
+  c.on("exit", (code) => { clearTimeout(stop); code === 0 ? res() : rej(new Error(`${cmd} exited ${code}: ${err.slice(-400)}`)); });
 });
 const tmp = `/tmp/scrbrd-matchday-kit-${dbName()}`;
 mkdirSync(tmp, { recursive: true });
@@ -314,6 +332,7 @@ async function snap(p, name) {
 }
 /** One act: its checks, and a throw counted as one failure, with the page when MATCHDAY_DEBUG is set. */
 async function act(name, p, fn) {
+  at = `${at.split(" › ")[0]} › ${name}`;
   try { await fn(); } catch (e) {
     ok(`${name}: the walk could not go on`, false, e?.message ?? e);
     if (DEBUG && p) console.log(`    [${p.email}] ${squash(await text(p.page)).slice(0, 1200)}`);
@@ -330,7 +349,9 @@ const INITIAL_SURNAME = /\b[A-Z] \d{3}\b/;
  * nor the loose initial-and-surname shape, is on the page or in anything the page received.
  */
 async function nameless(pub) {
-  const bodies = await Promise.all(pub.bodies);
+  // Each body read with a bound: a response still loading when the page moved on is read as nothing, never waited for.
+  const bounded = (/** @type {Promise<{kind: string, t: string}>} */ b) => Promise.race([b, new Promise((r) => setTimeout(() => r({ kind: "", t: "" }), 10e3))]);
+  const bodies = await Promise.all(pub.bodies.map(bounded));
   const got = bodies.map((b) => b.t).join("\n");
   const data = bodies.filter((b) => !["script", "stylesheet"].includes(b.kind)).map((b) => b.t).join("\n");
   const page = await text(pub.page);
@@ -671,7 +692,11 @@ try {
     await parent.page.locator('[data-testid="os-main"] button:not([disabled])', { hasText: /^Raise a concern$/ }).first().click({ timeout: 6000 });
     await seen(parent.page, "sg-form");
     await tid(parent.page, "sg-about-child").click();
-    const pupils = await parent.page.$$eval("#sg-child option", (os) => os.map((o) => o.value).filter(Boolean)).catch(() => []);
+    // The child list fills from her reads after the choice is made: wait for it (it was read at once, and found
+    // empty on a slow runner, 18 Dec), then read it as it stands.
+    const options = () => parent.page.$$eval("#sg-child option", (os) => os.map((o) => o.value).filter(Boolean)).catch(() => []);
+    await until(async () => (await options()).length > 0);
+    const pupils = await options();
     ok("the form offers her own son, and no other pupil", pupils.length === 1 && pupils[0] === B1.id, JSON.stringify(pupils));
     await tid(parent.page, "sg-nature-bullying").click();
     await tid(parent.page, "sg-certainty-suspicion").click();

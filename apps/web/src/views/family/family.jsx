@@ -5,27 +5,28 @@
  *
  * A parent's screen is about one child and is calm (DESIGN_DIRECTION §6).
  * The children come from `my_children` (G1) — her own live guardian links
- * and nothing else — and the switcher (§3.1) shows one child per Home: every
- * card below is handed that child and narrows what it reads to him, so
- * nothing on the screen names another child, even for a parent whose staff
- * role reads the whole side.
+ * and nothing else. Home is one section per child, with a chip per child
+ * that jumps to his (STITCH_FULL_MAP Q2); Matches shows one child at a time,
+ * by the switcher (§3.1). Every card is handed its child and narrows what it
+ * reads to him, so no section names another child, even for a parent whose
+ * staff role reads the whole side.
  *
  * NOTHING HERE DECIDES ACCESS. Every read is the server's, under the
  * reader's own policy; the screens only choose what to draw.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
-import { useNotifications, report, reportable } from "../../lib/notifications.js";
+import { useNotifications, report, reportable, answersAvailability, noticeInAddress, dropNoticeFromAddress } from "../../lib/notifications.js";
 import { signedIn } from "../../lib/api.js";
 import { useNav } from "../../lib/features.js";
 import { tenantWords } from "../../lib/words.js";
-import { atSchool, chooseChild, doorTo, fixtureDoorTo, fixturesOf, forgetChild, hasLeft, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, termsGated } from "../../lib/family.js";
+import { atSchool, chooseChild, doorTo, fixtureDoorTo, fixturesOf, forgetChild, hasLeft, homeDoorTo, jumpToSection, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, sectionId, stillMotion, takeHomeDoor, termsGated } from "../../lib/family.js";
 import { AGENDA_QUERY, byChild } from "../../lib/agenda.js";
 import { useMedia } from "../../ui/useMedia.js";
 import { WeekAgenda } from "../agenda/WeekAgenda.jsx";
 import { agreedWords } from "../../lib/guardianLink.js";
-import { Action, Card, ChildSwitcher, Line, NoneOr, Page, RetryBtn, Title } from "./parts.jsx";
+import { Action, AvailabilityBlock, Card, ChildChips, ChildSwitcher, Line, NoneOr, Page, RetryBtn, Title } from "./parts.jsx";
 import { pageName } from "../../lib/backStack.js";
 import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard } from "./cards.jsx";
@@ -33,7 +34,7 @@ import { PersonalBests } from "./bests.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { ChildMatches, FixtureDetail, MatchFor, PastMatches } from "./matches.jsx";
 import { ChildFileCard, ClosedChildCard } from "./childfile.jsx";
-import { LiftsToday, useLiftDay } from "../lifts.jsx";
+import { LiftDeclarationPanel, LiftsToday, useLiftDay } from "../lifts.jsx";
 import { TodoCard, TodoCount, useTodoList } from "./todo.jsx";
 import { leadOf } from "../../lib/homeLead.js";
 import { owes } from "../../lib/todo.js";
@@ -145,60 +146,109 @@ function NoChild({ loading, error, testid, onRetry = null, onRaise = null, role 
 /** "Hilton College · 1XI" — the school line under his name. */
 const schoolLine = (c) => [c.schoolName, c.team].filter(Boolean).join(" · ");
 
-// ── P1 · Home — one child ──────────────────────────────
+// ── P1 · Home — each child his own section ─────────────
 
+/**
+ * Her Home: one section per child, in her links' order, each about him alone
+ * (DESIGN_DIRECTION §6: two children are two sections, never one merged list).
+ * With two or more, a chip per child above them (Stitch wave 5, the XP-4
+ * follow-up; STITCH_FULL_MAP Q2, Kameel 9 Dec 2026: "Chip jumps to his
+ * section"): a tap brings his section into view and moves focus to it, and
+ * the other child's section stays where it is. The chip's count is his
+ * section's own To-do count, from the reads his section makes; nothing more
+ * is read for the chips. Two children at two schools are two sections, each
+ * under its own school line.
+ */
 export function FamilyHome({ role, onNav, onOpenScorer }) {
   const { kids, departed, child, choose, loading, error, matches, matchesRead, matchesSaid, retry } = useChildren(role);
   const nav = useNav(role);
-  const [open, setOpen] = useState(null);
+  // A fixture or a match opened from one child's section: { kind, match, child }.
+  const [open, setOpen] = useState(/** @type {{ kind: string, match: any, child: any } | null} */ (null));
   // The children she has just agreed the terms for, on this visit: his section
   // then opens under the record's own words ("Agreed · time · version").
   const [agreed, setAgreed] = useState(/** @type {string[]} */ ([]));
+  // Each section's To-do count, as his own list read it: the chip's number.
+  const [counts, setCounts] = useState(/** @type {Record<string, number | null>} */ ({}));
+  const countFor = useCallback((/** @type {string} */ id, /** @type {number | null} */ n) => setCounts((c) => (c[id] === n ? c : { ...c, [id]: n })), []);
+  // A section to bring into view once it is drawn: a door from Family, or the way back from his fixture.
+  // Both arrive without motion: the reader did not ask for a scroll, so none is played.
+  const [jumpTo, setJumpTo] = useState(() => { const id = takeHomeDoor(); return id ? { id, still: true } : null; });
   const raise = onNav ? () => onNav("safeguarding") : null;
+  const many = kids.length > 1;
+  useEffect(() => {
+    if (!jumpTo || open) return;
+    // Only where there is more than one section: with one child his section is the page's top.
+    if (!many) { if (!loading) setJumpTo(null); return; }
+    const el = document.getElementById(sectionId(jumpTo.id));
+    if (jumpToSection(el, jumpTo.still || stillMotion()) || !loading) setJumpTo(null);
+  }, [jumpTo, open, many, loading]);
   if (!child) return <NoChild loading={loading} error={error} testid="family-home" onRetry={retry} onRaise={raise} role={role} onOpenScorer={onOpenScorer} departed={departed}/>;
-  // The terms not agreed on her own link: his section is the card alone, and the DSO card under it.
-  if (termsGated(child)) {
-    return (
-      <Page testid="family-home">
-        <ChildSwitcher kids={kids} chosen={child} onChoose={(c) => { setOpen(null); choose(c); }}/>
-        <AppointedCard role={role} onOpenScorer={onOpenScorer}/>
-        <TermsGate key={child.id} child={child} w={tenantWords({ kind: child.schoolKind, relationship: child.relationship })}
-          onAgreed={() => { setAgreed((a) => [...a, child.id]); retry(); }}/>
-        <DsoCard onRaise={raise}/>
-      </Page>
-    );
-  }
-  if (open?.kind === "match") {
+  // Judged on his link as read now, not as it was when the fixture opened: a link that has ended or gone
+  // behind the terms since closes what was opened under it.
+  const current = open ? kids.find((c) => c.id === open.child.id) : null;
+  const shown = current && !termsGated(current) ? { ...open, child: current } : null;
+  const back = () => { if (shown && many) setJumpTo({ id: shown.child.id, still: true }); setOpen(null); };
+  if (shown?.kind === "match") {
     return (
       <>
-        <AppointedOnMatch role={role} match={open.match} onOpenScorer={onOpenScorer}/>
-        <MatchFor match={open.match} child={child} role={role} matches={matches} backLabel={pageName("children")} onBack={() => setOpen(null)}/>
+        <AppointedOnMatch role={role} match={shown.match} onOpenScorer={onOpenScorer}/>
+        <MatchFor match={shown.match} child={shown.child} role={role} matches={matches} backLabel={pageName("children")} onBack={back}/>
       </>
     );
   }
-  if (open?.kind === "fixture") {
+  if (shown?.kind === "fixture") {
     return (
       <Page testid="family-home">
-        <AppointedOnMatch role={role} match={open.match} onOpenScorer={onOpenScorer}/>
-        <FixtureDetail match={open.match} child={child} role={role} backLabel={pageName("children")} onBack={() => setOpen(null)}/>
+        <AppointedOnMatch role={role} match={shown.match} onOpenScorer={onOpenScorer}/>
+        <FixtureDetail match={shown.match} child={shown.child} role={role} backLabel={pageName("children")} onBack={back}/>
       </Page>
     );
   }
-  return <FamilyHomeBody role={role} onNav={onNav} kids={kids} child={child} choose={choose} matches={matches}
-    matchesRead={matchesRead} matchesSaid={matchesSaid} retry={retry} nav={nav} setOpen={setOpen} onOpenScorer={onOpenScorer} onRaise={raise}
-    justAgreed={agreed.includes(child.id)}/>;
+  // The chip: his section into view and focus on it. He is remembered as the chosen child, so Matches opens on him.
+  const jump = (c) => {
+    choose(c);
+    jumpToSection(document.getElementById(sectionId(c.id)), stillMotion());
+  };
+  return (
+    <Page testid="family-home">
+      <ChildChips kids={kids} counts={counts} onJump={jump}/>
+      {/* Q2: her own appointment to score, if she has one: hers, not a child's, so above the sections. */}
+      <AppointedCard role={role} onOpenScorer={onOpenScorer}/>
+      {kids.map((c, i) => (termsGated(c)
+        // The terms not agreed on her own link: his section is the card alone.
+        ? (
+          <section key={c.id} id={sectionId(c.id)} tabIndex={-1} aria-label={c.knownAs || c.name} data-testid="family-home-gated" data-child={c.id}
+            style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", scrollMarginTop: T.space.md, ...apart(i) }}>
+            <TermsGate child={c} w={tenantWords({ kind: c.schoolKind, relationship: c.relationship })}
+              onAgreed={() => { setAgreed((a) => [...a, c.id]); retry(); }}/>
+          </section>
+        )
+        : <FamilyHomeBody key={c.id} role={role} onNav={onNav} child={c} matches={matches} matchesRead={matchesRead} matchesSaid={matchesSaid}
+            retry={retry} nav={nav} setOpen={(o) => setOpen({ ...o, child: c })} onCount={countFor} justAgreed={agreed.includes(c.id)} style={apart(i)}/>
+      ))}
+      {/* Q7: the DSO card, last on her Home, outside every section: it is the school's, not a child's. */}
+      <DsoCard onRaise={raise}/>
+    </Page>
+  );
 }
 
+/** Each child's section after the first starts under a hairline, so two sections never read as one list (§6). */
+const apart = (/** @type {number} */ i) => (i > 0 ? { borderTop: `1px solid ${T.line.normal}`, paddingTop: T.space.xl, marginTop: T.space.sm } : null);
+
 /**
- * The Home for the chosen child: its own component, so the day's reads (a hook) are made for him alone.
+ * One child's section of her Home: its own component, so the day's reads (a hook) are made for him alone.
  * One lead, chosen by his match day (redesign slice 8; lib/homeLead.js), then what is asked of her, then the quiet rest.
+ * Every card is handed him and narrows what it reads to him, so nothing in his section names the other child.
  */
-function FamilyHomeBody({ onNav, role, kids, child, choose, matches, matchesRead, matchesSaid, retry, nav, setOpen, onOpenScorer, onRaise, justAgreed = false }) {
+function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid, retry, nav, setOpen, onCount, justAgreed = false, style = null }) {
   const now = Date.now();
   // The day's lift cards, read once and shared by the list (R7) and the day cards (GA-I20 A1, D8).
   const { day, reload: reloadDay } = useLiftDay(child, matches, now);
   // GA-I20 A0: what is owed for him, read once; the lead asks it whether the next fixture's answer is owed.
   const todo = useTodoList({ child, matches, matchesRead, now, day });
+  // The chip's number is this list's own count, said once it has read: never a second read, never a sum.
+  const counted = todo.t.reading ? null : todo.t.open;
+  useEffect(() => { onCount?.(child.id, counted); }, [child.id, counted, onCount]);
   const next = fixturesOf(matches, child, now).upcoming[0] ?? null;
   // Slice 9: an answer given in the lead keeps the lead where it is for this visit (the row does not move), while the
   // list reads again so its count is true.
@@ -216,58 +266,52 @@ function FamilyHomeBody({ onNav, role, kids, child, choose, matches, matchesRead
   const lastCard = (weight) => <LastMatchCard child={child} matches={matches} now={now} onOpen={toMatch} weight={weight}/>;
   // A door from the list into his card on Family: Consents, or Who to ring.
   const toFamily = (panel) => { doorTo(child.id, panel); onNav?.("family"); };
+  const name = child.knownAs || child.name;
   return (
-    <Page testid="family-home">
-      <ChildSwitcher kids={kids} chosen={child} onChoose={(c) => { setOpen(null); choose(c); }}/>
-      {/* Q2: her own appointment to score, if she has one: hers, not her child's, so above his section. */}
-      <AppointedCard role={role} onOpenScorer={onOpenScorer}/>
-      {/* Keyed on the child: a switch starts every card afresh, so nothing
-          read for one child is ever drawn under the other's name. */}
-      <div key={child.id} data-testid="family-home-body" data-child={child.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md }}>
-        <header style={{ display: "grid", gap: "2px" }}>
-          <Title testid="family-child">{child.knownAs || child.name}</Title>
-          <Line quiet testid="family-child-school">{schoolLine(child)}</Line>
-          {/* Question 6 (a): his open injury, one quiet line, opening his Health on Family. */}
-          <InjuryLine child={child} role={role} onOpen={onNav ? () => toFamily("health") : null}/>
-        </header>
-        {/* Just agreed, on this visit: the record's words, from her link as read again. */}
-        {justAgreed && child.consent === "granted" && (
-          <p role="status" data-testid="family-terms-agreed" style={{ ...T.role.body, margin: 0, fontWeight: 600, color: T.content.primary }}>
-            {agreedWords(child.consentAt, child.consentVersion)}
-          </p>
-        )}
-        {/* The lead: exactly one block (§2.6). */}
-        {lead.kind === "live" && <LiveCard child={child} matches={matches} now={now} onFollow={toMatch}/>}
-        {lead.kind === "result" && lastCard("lead")}
-        {(lead.kind === "next" || lead.kind === "none") && nextCard("lead")}
-        {lead.kind !== "next" && lead.kind !== "none" && (next || lead.kind !== "live") && nextCard("standard")}
-        {/* GA-I20 A0: what is owed for him, under the next fixture: his fixtures'
-            answers, narrowed to him, and the one door of each row. The fixture's
-            own answer is in its card above, and is not asked twice (§2.6). */}
-        <TodoCard todo={todo} matches={matches} lead={next?.id ?? null}
-          onOpen={toFixture} onDayRetry={reloadDay} onDoor={onNav ? toFamily : undefined}/>
-        {/* SCRBRD-124 phase 2 (db/76): his lifts on the day — the driver's
-            number and car, the marks, "confirm collected"; her own card when
-            she drives. */}
-        <LiftsToday child={child} matches={matches} day={day ?? undefined} onReload={reloadDay}/>
-        {/* The quiet rest: what there is to read. */}
-        {lead.kind !== "result" && lastCard("quiet")}
-        <SeasonCard child={child} role={role}/>
-        {/* GA-I23 slice 2 (B2, Q8): her child's season, innings by innings,
-            one child at a time, read for him alone (innings_by_season's
-            family arm: a verified, live link). */}
-        {/* Quiet when he has no innings at all, as his Bests are below. */}
-        {signedIn() && (
-          <SeasonTrend role={role} playerId={child.id} who={child.knownAs || child.name} bare quietWhenNone
-            frame={(panel) => <Card label="Innings by innings" testid="family-trend" weight="quiet">{panel}</Card>}/>
-        )}
-        {/* RECOGNITION R5 (D23): her child's own bests; no board, nobody else's child. */}
-        <PersonalBests role={role} playerId={child.id} who={`${child.knownAs || child.name}'s`} testid="family-bests" quietWhenNone weight="quiet"/>
-        <NoticesCard child={child} role={role} onOpen={nav.includes("notices") ? () => onNav?.("notices") : null}/>
-      </div>
-      {/* Q7: the DSO card, last on her Home, outside his section: it is the school's, not his. */}
-      <DsoCard onRaise={onRaise}/>
-    </Page>
+    // His section: the chip's target, so it takes focus (tabIndex -1) and is named by his name.
+    <section id={sectionId(child.id)} tabIndex={-1} aria-label={name} data-testid="family-home-body" data-child={child.id}
+      style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, scrollMarginTop: T.space.md, ...style }}>
+      <header style={{ display: "grid", gap: "2px" }}>
+        <Title testid="family-child">{name}</Title>
+        <Line quiet testid="family-child-school">{schoolLine(child)}</Line>
+        {/* Question 6 (a): his open injury, one quiet line, opening his Health on Family. */}
+        <InjuryLine child={child} role={role} onOpen={onNav ? () => toFamily("health") : null}/>
+      </header>
+      {/* Just agreed, on this visit: the record's words, from her link as read again. */}
+      {justAgreed && child.consent === "granted" && (
+        <p role="status" data-testid="family-terms-agreed" style={{ ...T.role.body, margin: 0, fontWeight: 600, color: T.content.primary }}>
+          {agreedWords(child.consentAt, child.consentVersion)}
+        </p>
+      )}
+      {/* The lead: exactly one block (§2.6). */}
+      {lead.kind === "live" && <LiveCard child={child} matches={matches} now={now} onFollow={toMatch}/>}
+      {lead.kind === "result" && lastCard("lead")}
+      {(lead.kind === "next" || lead.kind === "none") && nextCard("lead")}
+      {lead.kind !== "next" && lead.kind !== "none" && (next || lead.kind !== "live") && nextCard("standard")}
+      {/* GA-I20 A0: what is owed for him, under the next fixture: his fixtures'
+          answers, narrowed to him, and the one door of each row. The fixture's
+          own answer is in its card above, and is not asked twice (§2.6). */}
+      <TodoCard todo={todo} matches={matches} lead={next?.id ?? null}
+        onOpen={toFixture} onDayRetry={reloadDay} onDoor={onNav ? toFamily : undefined}/>
+      {/* SCRBRD-124 phase 2 (db/76): his lifts on the day — the driver's
+          number and car, the marks, "confirm collected"; her own card when
+          she drives. */}
+      <LiftsToday child={child} matches={matches} day={day ?? undefined} onReload={reloadDay}/>
+      {/* The quiet rest: what there is to read. */}
+      {lead.kind !== "result" && lastCard("quiet")}
+      <SeasonCard child={child} role={role}/>
+      {/* GA-I23 slice 2 (B2, Q8): her child's season, innings by innings,
+          one child at a time, read for him alone (innings_by_season's
+          family arm: a verified, live link). */}
+      {/* Quiet when he has no innings at all, as his Bests are below. */}
+      {signedIn() && (
+        <SeasonTrend role={role} playerId={child.id} who={name} bare quietWhenNone
+          frame={(panel) => <Card label="Innings by innings" testid="family-trend" weight="quiet">{panel}</Card>}/>
+      )}
+      {/* RECOGNITION R5 (D23): her child's own bests; no board, nobody else's child. */}
+      <PersonalBests role={role} playerId={child.id} who={`${name}'s`} testid="family-bests" quietWhenNone weight="quiet"/>
+      <NoticesCard child={child} role={role} onOpen={nav.includes("notices") ? () => onNav?.("notices") : null}/>
+    </section>
   );
 }
 
@@ -354,6 +398,18 @@ export function FamilyMatches({ role }) {
  * NOTIFICATIONS.md D17): read state is the server's, on every device. Opening
  * a notice marks it read; a notice behind more than news.read lists its title
  * and is read on open. "Mark all read" marks every notice.
+ *
+ * AN AVAILABILITY NOTICE IS ANSWERED HERE (db/201; PARENT_UNANSWERED Q5, Q6).
+ * The reminder ("Availability: please answer") and "answered for your child"
+ * open with the child's answer keys under them: the same block as his fixture
+ * (AvailabilityBlock), so one tap is her answer, as her, through the ordinary
+ * route, and the line under the keys says who said what. The push only
+ * pointed here (D14); nothing is answered from a lock screen.
+ *
+ * A PUSH OPENS ITS NOTICE (D16). The app arrives on /app?notice=<id>: once the
+ * list has read, that notice is opened and brought into view, and the id
+ * leaves the address. A notice no longer in her list (taken back, expired, or
+ * never hers) is said in one sentence.
  */
 export function FamilyNotices({ role, onNav = null }) {
   const [nonce, setNonce] = useState(0);
@@ -364,6 +420,9 @@ export function FamilyNotices({ role, onNav = null }) {
   const [got, setGot] = useState(/** @type {Record<string, any>} */ ({}));
   const [reported, setReported] = useState(/** @type {Record<string, { done: boolean, words: string }>} */ ({}));
   const [reporting, setReporting] = useState(/** @type {string | null} */ (null));
+  // D16: the notice a push opened the app on, until it is open (or said to be gone).
+  const [pushed, setPushed] = useState(() => noticeInAddress());
+  const [pushedGone, setPushedGone] = useState(false);
   // Flow C (3): with two schools, each notice names its own; with one, none does. Never a sum across them (D7).
   const schoolFor = schoolOf(notes, schoolNames(kids));
   const items = notes.map((n) => ({ key: `n-${n.id}`, id: n.id, at: n.time, title: n.title, body: n.body, unread: !n.read, tiered: n.tiered,
@@ -379,6 +438,18 @@ export function FamilyNotices({ role, onNav = null }) {
     const r = await open(i.id);
     setGot((m) => ({ ...m, [i.id]: r }));
   };
+  useEffect(() => {
+    if (!pushed) return;
+    const i = items.find((x) => x.id === pushed);
+    if (i) {
+      setPushed(null); dropNoticeFromAddress();
+      if (openKey !== i.key) void toggle(i);
+      requestAnimationFrame(() => document.querySelector(`[data-notice-id="${i.id}"]`)?.scrollIntoView?.({ block: "nearest" }));
+    } else if (answered) {
+      setPushed(null); dropNoticeFromAddress(); setPushedGone(true);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushed, items.length, answered]);
   const sendReport = async (/** @type {string} */ id) => {
     setReporting(id);
     const r = await report(id);
@@ -389,6 +460,8 @@ export function FamilyNotices({ role, onNav = null }) {
     <Page testid="family-notices">
       <Title>Notices</Title>
       {answered && <Line quiet>{counted ? `${counted} unread` : "Nothing unread"}</Line>}
+      {pushedGone && <p role="status" data-testid="notice-pushed-gone" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>
+        That notice is no longer here: it was answered, taken back or its fixture has started.</p>}
       {answered && counted > 0 && <div><Action onClick={() => { void markAll(); }} testid="family-notices-mark-all">Mark all read</Action></div>}
       {!items.length && <Card label="Notices"><NoneOr read={notesRead} what="notices" none="No notices yet." onRetry={() => setNonce((n) => n + 1)} testid="notices-none"/></Card>}
       {/* Day groups (Flow C): Today, Yesterday, then the weekday and the date, by Johannesburg's day. */}
@@ -404,8 +477,10 @@ export function FamilyNotices({ role, onNav = null }) {
             // history"), once its open answered with the notice itself; never on a withdrawn one.
             const settled = o ? !(o.gone || o.withdrawn || o.failed) : (!i.unread && !i.tiered);
             const link = onNav && isOpen && settled ? subjectLink(i.n, { persona: "family", nav, kids }) : null;
+            // db/201: the reminder and "answered for your child" open on his answer keys, once opened and only for her own child.
+            const ask = isOpen && settled && i.about ? answersAvailability(i.n) : null;
             return (
-              <article key={i.key} data-testid="notice" data-unread={i.unread ? "true" : undefined}
+              <article key={i.key} data-testid="notice" data-notice-id={i.id} data-unread={i.unread ? "true" : undefined}
                 style={{ background: T.surface.raised, border: `1px solid ${i.unread ? T.line.strong : T.line.normal}`,
                   borderRadius: T.radius.lg, padding: `${T.space.md} ${T.space.lg}`, display: "grid", gap: T.space.xs, justifyItems: "start" }}>
                 <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
@@ -423,6 +498,12 @@ export function FamilyNotices({ role, onNav = null }) {
                 {body && (isOpen || !i.tiered) && <p data-testid="notice-body" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{body}</p>}
                 {!body && i.tiered && !isOpen && <p style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>Open to read.</p>}
                 {isOpen && sentence && <p data-testid="notice-sentence" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>{sentence}</p>}
+                {ask && (
+                  <div data-testid="notice-answer" data-mode={ask.mode} style={{ justifySelf: "stretch", display: "grid", gap: T.space.xs }}>
+                    {ask.mode === "change" && <p data-testid="notice-change-it" style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>Change it: tap another answer.</p>}
+                    <AvailabilityBlock match={{ id: ask.matchId, date: null }} child={i.about} role={role}/>
+                  </div>
+                )}
                 {link && <SubjectLink link={link} onFollow={() => followSubject(link, onNav)}/>}
                 {/* Flow C (4): Report stays one tap (D11), a quiet text button at the notice's foot. */}
                 {i.reportable && !reported[i.id]?.done && (
@@ -444,6 +525,11 @@ export function FamilyNotices({ role, onNav = null }) {
  * Every child as a section: Family is the one screen about all of them
  * (§3.1). Each child's card is its own component (childfile.jsx), so a later
  * card — lifts, consents, the account — is added beside it, not into it.
+ *
+ * Her lift club (slice 24d; Kameel: "Move them later: the lift club to
+ * Family"): the panel Settings → Me drew, moved whole, under its own test — a
+ * school where she arranges lifts and the module is live — with its routes,
+ * its words and its test ids. Settings keeps a row where it was.
  */
 export function FamilyFile({ role, onNav }) {
   // Agreeing the terms (N6) reads her links again, so the card says the record's words.
@@ -453,10 +539,12 @@ export function FamilyFile({ role, onNav }) {
   const matchesRead = useLive("matches", role);
   const links = useLinkLines(kids.length > 0);
   useForgetGated(kids);
-  if (!kids.length) return <NoChild loading={loading} error={error} onRetry={() => setNonce((n) => n + 1)} testid="family-file"/>;
+  // With no child to draw, her lift club still is, as it was on Settings (a declaration withdrawn when her son left, db/187).
+  if (!kids.length) return <NoChild loading={loading} error={error} onRetry={() => setNonce((n) => n + 1)} testid="family-file"
+    after={signedIn() && !loading ? <LiftDeclarationPanel/> : null}/>;
   const now = Date.now();
-  // His count opens his Home: the child is chosen as the switcher chooses him.
-  const openHome = (c) => { rememberChild(c.id); onNav?.("children"); };
+  // His count opens his Home at his section (Q2): the child is chosen as the chip chooses him.
+  const openHome = (c) => { rememberChild(c.id); homeDoorTo(c.id); onNav?.("children"); };
   return (
     <Page testid="family-file">
       <Title>Family</Title>
@@ -478,6 +566,8 @@ export function FamilyFile({ role, onNav }) {
           {links.failed && <Line quiet testid="family-links-failed">Couldn't load your other links just now.</Line>}
         </Card>
       )}
+      {/* Slice 24d: her lift club, from Settings → Me — one per school where it is live. */}
+      <LiftDeclarationPanel/>
     </Page>
   );
 }

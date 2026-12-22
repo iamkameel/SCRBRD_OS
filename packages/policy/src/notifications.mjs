@@ -48,7 +48,9 @@ export const CONTRACT = Object.freeze({
   welfare:      Object.freeze({ lives: 30,        retract: Object.freeze(["correction"]) }),
   safeguarding: Object.freeze({ lives: 30,        retract: Object.freeze([]) }),
   system:       Object.freeze({ lives: 180,       retract: Object.freeze([]) }),
-  availability: Object.freeze({ lives: "start",   retract: Object.freeze([]) }),
+  // db/201 (PARENT_UNANSWERED (b), Kameel 16 Dec 2026): a reminder is taken
+  // back by any answer, and an "answered for your child" notice by the next.
+  availability: Object.freeze({ lives: "start",   retract: Object.freeze(["superseded"]) }),
   fixture:      Object.freeze({ lives: "start+7", retract: Object.freeze(["superseded"]) }),
   lift:         Object.freeze({ lives: "meet+1",  retract: Object.freeze([]) }),
   notice:       Object.freeze({ lives: 60,        retract: Object.freeze(["withdrawn"]) }),

@@ -58,7 +58,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ☐ On a phone, open the fixture's **Match details**. Under **Public page** tap **Publish** for the home side. A Ground display section shows a link and QR code. Publishing is public: use the real fixture only if you accept that, answer nothing at the toss, and tap **Withdraw** afterwards unless you leave it until 14 October. The page names no boy while no family consent is recorded. If it names one, tap **Withdraw** and log it.
 
-☐ Open the link on the TV. Choose **Floodlit**, then **Daylight**, and the 12-second or 24-second setting, and tick **Reduce motion** once. Reopen the new link each time. See **Before the toss**, readable from the back of the room.
+☐ Open the link on the TV. Try it with **Daylight** off, then on, then **Long panels (24 seconds)**, and switch **Reduce motion** on once. Reopen the new link each time. See **Before the toss**, readable from the back of the room.
 
 ☐ (S) Score balls on A. The TV follows within seconds. Switch off the TV's Wi-Fi: see **Last updated** and "reconnecting".
 

@@ -43,7 +43,8 @@ import { NamesOffPanel } from "./publicname.jsx";
 // SCRBRD-142 phase 2: the school lists its published matches on the home page.
 import { ListingPanel } from "./listing.jsx";
 // SCRBRD-124 (db/70): the principal's lift policy, and a parent's standing and declaration.
-import { LiftDeclarationPanel, LiftPolicyPanel, LiftPurgePanel } from "./lifts.jsx";
+// Slice 24d: her standing and declaration are on Family now; Me keeps a row where they were.
+import { LiftClubMoved, LiftPolicyPanel, LiftPurgePanel } from "./lifts.jsx";
 import { ThemeChoice, VisionChoice } from "../ui/ThemeChoice.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
@@ -60,9 +61,11 @@ import { StateLabel } from "../ui/stateLabel.jsx";
 //    Roadmap          — Platform, What's built
 //    Support, DLS     — Platform, Support access and DLS table
 //    Passport         — the player page (the office, his coach), Family on the
-//                       child's file (a parent), and here for a pupil's own record
+//                       child's file (a parent), a pupil's own on his Me (slice
+//                       24d), and here only for a pupil outside the pupil's app
+//    Lift club        — Family (slice 24d), a row on Me where it was
 //  What is left under the person's own name is theirs: Me, and the passport of
-//  their own record. `part` names one of the moved parts, drawn where it now
+//  their own record when he has no Me of his own to hold it. `part` names one of the moved parts, drawn where it now
 //  lives; with none, this is the person's own Settings.
 //
 //  Everything drawn here is live and row-scoped: the reads go through the
@@ -75,9 +78,14 @@ import { StateLabel } from "../ui/stateLabel.jsx";
 // The person's own Settings: Me, and where his own record may travel when he
 // has one (a pupil's self-access link; under eighteen his guardian decides,
 // and he may take a school's name back himself).
+// Slice 24d (Kameel: "the Passport to his Me"): a pupil in the pupil's app has
+// his Passport on his own Me, and a row here where the tab was. A pupil outside
+// it (he also holds a staff role) has no Me of his own, so keeps the tab, as
+// he keeps the eighteen card (keepsConsentInSettings, Q16).
+const passportOnMe = (role) => personaOf(role) === "pupil";
 const OWN_TABS = [
   { id: "me",       label: "Me",       hint: "This device, what reaches you, and how you sign in" },
-  { id: "passport", label: "Passport", hint: "Where my record may travel", offered: () => ownRecordsOf().size > 0 },
+  { id: "passport", label: "Passport", hint: "Where my record may travel", offered: (role) => ownRecordsOf().size > 0 && !passportOnMe(role) },
 ];
 
 // ── Small shared pieces ────────────────────────────────
@@ -137,7 +145,8 @@ const day = (t) => (t ? String(t).slice(0, 10) : "—");
  * Settings, or one of the parts it held (EXPERIENCE_PASS §1.6). No hooks here:
  * each part holds its own, so a part reads only what it draws.
  * @param {{ role: string, part?: "people" | "roles" | "record" | "roadmap" | "support" | "dls" | null,
- *           users?: any[], setUsers?: Function, onDirectoryChanged?: Function, onSignOut?: Function }} props
+ *           users?: any[], setUsers?: Function, onDirectoryChanged?: Function, onSignOut?: Function,
+ *           onNav?: (page: string) => void }} props
  */
 function SettingsView({ part = null, ...props }) {
   if (part === "people") return <PeoplePart {...props}/>;
@@ -146,7 +155,7 @@ function SettingsView({ part = null, ...props }) {
   if (part === "roadmap") return <PartPage title="What's built" sub="Built, built underneath, and planned, against the walks that prove each." testid="part-roadmap"><RoadmapTab/></PartPage>;
   if (part === "support") return <PartPage title="Support access" sub="Reach one school, for an hour, on the record." testid="part-support"><SupportAccessPanel role={props.role}/></PartPage>;
   if (part === "dls") return <PartPage title="DLS table" sub="Load, publish and withdraw the rain rule's table." testid="part-dls"><DlsTablesPanel role={props.role}/></PartPage>;
-  return <OwnSettings role={props.role} onSignOut={props.onSignOut}/>;
+  return <OwnSettings role={props.role} onSignOut={props.onSignOut} onNav={props.onNav}/>;
 }
 
 /** A moved part, under a header of its own, as a section of its home. */
@@ -160,8 +169,10 @@ function PartPage({ title, sub, testid, children }) {
 }
 
 /** The person's own Settings: under their name in the header, and only what is theirs. */
-function OwnSettings({ role, onSignOut }) {
-  const tabs = OWN_TABS.filter((t) => !t.offered || t.offered());
+function OwnSettings({ role, onSignOut, onNav }) {
+  const tabs = OWN_TABS.filter((t) => !t.offered || t.offered(role));
+  // Where the Passport tab was, for a pupil whose Passport is on his Me now (slice 24d): the same test the tab had.
+  const passportMoved = passportOnMe(role) && ownRecordsOf().size > 0;
   const [tab, setTab] = useState("me");
   const shown = tabs.some((t) => t.id === tab) ? tab : "me";
   return (
@@ -187,11 +198,39 @@ function OwnSettings({ role, onSignOut }) {
           })}
         </div>
       )}
+      {passportMoved && (
+        <MovedRow testid="passport-moved" title="Passport" words="Where your record may travel is on your Me now."
+          open="Open Me" onOpen={onNav ? () => onNav("me") : null}/>
+      )}
       <div {...(tabs.length > 1 ? { role: "tabpanel", "aria-labelledby": `settings-tab-${shown}` } : {})} id={`settings-panel-${shown}`}>
-        {shown === "me" && <MeTab role={role} onSignOut={onSignOut}/>}
+        {shown === "me" && <MeTab role={role} onSignOut={onSignOut} onNav={onNav}/>}
         {shown === "passport" && <PassportTab role={role}/>}
       </div>
     </div>
+  );
+}
+
+/**
+ * A part that moved out of Settings (slice 24d), said where it was, with the way to it: Settings keeps a link where
+ * each part used to be, so no one loses it. Without `onOpen` it still says where.
+ */
+function MovedRow({ testid, title, words, open, onOpen }) {
+  return (
+    <Panel data-testid={testid} sx={{ marginBottom: "16px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: T.space.md, flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+          <div style={H()}>{title}</div>
+          <div style={{ ...SUB(), marginTop: "3px" }}>{words}</div>
+        </div>
+        {onOpen && (
+          <button type="button" onClick={onOpen} className="pressBtn os-state" data-testid={`${testid}-open`}
+            style={{ minHeight: px(T.floor.target), padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
+              background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
+            {open}
+          </button>
+        )}
+      </div>
+    </Panel>
   );
 }
 
@@ -776,12 +815,12 @@ function WaysToSignInRow() {
 /**
  * A pupil's and a parent's Me (DESIGN_DIRECTION §5 Q4 (a), decided; slice 12): Appearance with Colours, Alerts and
  * quiet hours, Ways to sign in, and Sign out everywhere. No access list, no boundaries and no clearances: those were
- * forty rows of codes on a child's phone. A parent's lift club is drawn where it is live at her child's school, as
- * it was, since it is where she offers to drive; her clearances appear once she has: once a yearly driver's
- * declaration stands for her at one of her schools (GET /api/lifts/standing's `declaration`, my_lift_standing()'s
- * declaration_id, db/70).
+ * forty rows of codes on a child's phone. A parent's lift club is on Family now (slice 24d), with a row here where
+ * it was, drawn where it is live at her child's school as the panel was; her clearances appear once she drives:
+ * once a yearly driver's declaration stands for her at one of her schools (GET /api/lifts/standing's
+ * `declaration`, my_lift_standing()'s declaration_id, db/70), read by that row as the panel read it.
  */
-function PersonaMe({ role, onSignOut, persona }) {
+function PersonaMe({ role, onSignOut, onNav, persona }) {
   const live = signedIn();
   const [declared, setDeclared] = useState(/** @type {Record<string, boolean>} */ ({}));
   const onDeclared = useCallback((/** @type {string} */ schoolId, /** @type {boolean} */ has) =>
@@ -795,23 +834,26 @@ function PersonaMe({ role, onSignOut, persona }) {
       <AlertPrefsSection role={role}/>
       {live && <Panel><WaysToSignInRow/></Panel>}
       {live && onSignOut && <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel>}
-      {persona === "family" && <LiftDeclarationPanel onDeclared={onDeclared}/>}
+      {persona === "family" && <LiftClubMoved onOpen={onNav ? () => onNav("family") : undefined} onDeclared={onDeclared}/>}
       {drives && <MyClearancesSection role={role}/>}
     </div>
   );
 }
 
-function MeTab({ role, onSignOut }) {
+function MeTab({ role, onSignOut, onNav }) {
   const persona = personaOf(role);
-  if (persona) return <PersonaMe role={role} onSignOut={onSignOut} persona={persona}/>;
-  return <StaffMe role={role} onSignOut={onSignOut}/>;
+  if (persona) return <PersonaMe role={role} onSignOut={onSignOut} onNav={onNav} persona={persona}/>;
+  return <StaffMe role={role} onSignOut={onSignOut} onNav={onNav}/>;
 }
 
 /**
- * Everybody else's Me (Q4 (a), slice 12): who you are here, then your clearances near the top, then this device,
- * how you sign in, your appointments, and "Where your access stops" behind one link, in words.
+ * Everybody else's Me (Q4 (a), slice 12), as a list of rows (slice 24d; Kameel: "The rows in a later slice"): who
+ * you are here, then a row for each part, each opening its own page — your clearances near the top, then this
+ * device, how you sign in, your alerts and your appointments — and "Where your access stops", which was a row
+ * already. Each part is the one this screen drew before, whole: its control, its words and its test ids. A part's
+ * reads are made when its page is open, never on the list.
  */
-function StaffMe({ role, onSignOut }) {
+function StaffMe({ role, onSignOut, onNav }) {
   const me = profile();
   // Q16's one exception: a pupil outside the pupil's app (he also holds a staff
   // role) keeps his own row and the eighteen card here, or he would lose them.
@@ -820,43 +862,40 @@ function StaffMe({ role, onSignOut }) {
   const consentChanged = () => setConsentNonce((n) => n + 1);
   const live = signedIn();
   const assignments = me?.assignments ?? [];
-  return (
-    <div style={{ display: "grid", gap: "16px" }}>
-      <Panel>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
-          <Avatar name={me?.user?.name || ROLES[role]?.label || "You"} size={48} color={ROLES[role]?.color || D.violet}/>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ ...H(), fontSize: "15px" }}>{me?.user?.name || (live ? "Signed in" : "Not signed in")}</div>
-            <div style={MONO()}>{me?.user?.email || (live ? "" : "Nothing on these screens is yours, and nothing is saved.")}</div>
-          </div>
-          {live ? <Badge color={D.emerald}>Signed in</Badge> : <StateLabel kind="demo" compact/>}
-        </div>
-      </Panel>
-
-      {/* Health monitoring's consent, its one-time ask and the eighteen card
-          moved whole to Family, on each child's file, and to the pupil's Me
-          (EXPERIENCE_PASS Q16, §1.6, decided 13 Nov). Nothing about them
-          changed but where they are found. A pupil who is not in the pupil's
-          app keeps his own here. */}
-      {keepConsent && <EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>}
-      {keepConsent && <HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>}
-
-      {/* Clearances near the top (Q4 (a)): what the school has checked, and when it will ask again. */}
-      <MyClearancesSection role={role}/>
-
-      <Appearance/>
-
-      {/* SCRBRD-140: the Google accounts on this account, and adding another. */}
-      {live && <Panel><WaysToSignIn/></Panel>}
-
-      {/* GA-I03: every sign-in this person holds, ended in one act. */}
-      {live && onSignOut && <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel>}
-
-      <AlertsSection role={role}/>
-      {/* NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child. */}
-      <AlertPrefsSection role={role}/>
-
-      <Panel>
+  // The row whose page is open, and the row to give focus back to on Back.
+  const [open, setOpen] = useState(/** @type {string | null} */ (null));
+  const [cameFrom, setCameFrom] = useState(/** @type {string | null} */ (null));
+  useEffect(() => {
+    if (open) document.getElementById("settings-page-title")?.focus();
+    else if (cameFrom) document.getElementById(`settings-row-${cameFrom}`)?.focus();
+  }, [open, cameFrom]);
+  const rows = [
+    // Clearances near the top (Q4 (a)): what the school has checked, and when it will ask again.
+    { id: "clearances", title: "My clearances", sub: "What the school has checked, and when it will ask again.",
+      page: <MyClearancesSection role={role}/> },
+    // Health monitoring's consent, its one-time ask and the eighteen card
+    // moved whole to Family, on each child's file, and to the pupil's Me
+    // (EXPERIENCE_PASS Q16, §1.6, decided 13 Nov). Nothing about them
+    // changed but where they are found. A pupil who is not in the pupil's
+    // app keeps his own here.
+    keepConsent && { id: "health", title: "Health monitoring", sub: "Your own row, and what changes at eighteen.",
+      page: <>
+        <EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>
+        <HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>
+      </> },
+    { id: "appearance", title: "Appearance", sub: "Daylight, Floodlit or System, and colours, on this device.",
+      page: <Appearance/> },
+    // SCRBRD-140: the Google accounts on this account, and adding another.
+    live && { id: "sign-in", title: "Ways to sign in", sub: "The code from your school office, and Google.",
+      page: <Panel><WaysToSignIn/></Panel> },
+    // GA-I03: every sign-in this person holds, ended in one act.
+    live && onSignOut && { id: "sign-out", title: "Sign out everywhere", sub: "Every phone, tablet and computer, at once.",
+      page: <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel> },
+    // NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child.
+    { id: "alerts", title: "Alerts", sub: "Notices on this device, and what reaches your phone.",
+      page: <><AlertsSection role={role}/><AlertPrefsSection role={role}/></> },
+    { id: "access", title: "My access", sub: "Every appointment you hold.",
+      page: <Panel>
         <CardHead title="My access"
           sub="Every appointment you hold, as the database sees it. Revoking one takes effect on your next request, not your next sign-in; ask the school office if one is wrong."/>
         {assignments.length === 0
@@ -879,14 +918,65 @@ function StaffMe({ role, onSignOut }) {
               })}
             </div>
           )}
+      </Panel> },
+  ].filter(Boolean);
+  const shown = rows.find((r) => r && r.id === open);
+  if (shown) return (
+    <div style={{ display: "grid", gap: "16px" }} data-testid={`settings-page-${shown.id}`}>
+      <div style={{ display: "flex", alignItems: "center", gap: T.space.md, flexWrap: "wrap" }}>
+        <button type="button" onClick={() => { setCameFrom(shown.id); setOpen(null); }} className="pressBtn os-state" data-testid="settings-page-back"
+          aria-label="Back to Me"
+          style={{ minHeight: px(T.floor.target), minWidth: px(T.floor.target), padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
+            background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
+          <span aria-hidden="true">‹ </span>Me
+        </button>
+        <h2 id="settings-page-title" tabIndex={-1} style={{ ...H(), fontSize: "15px", margin: 0, outline: "none" }}>{shown.title}</h2>
+      </div>
+      {shown.page}
+    </div>
+  );
+  return (
+    <div style={{ display: "grid", gap: "16px" }}>
+      <Panel>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+          <Avatar name={me?.user?.name || ROLES[role]?.label || "You"} size={48} color={ROLES[role]?.color || D.violet}/>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ ...H(), fontSize: "15px" }}>{me?.user?.name || (live ? "Signed in" : "Not signed in")}</div>
+            <div style={MONO()}>{me?.user?.email || (live ? "" : "Nothing on these screens is yours, and nothing is saved.")}</div>
+          </div>
+          {live ? <Badge color={D.emerald}>Signed in</Badge> : <StateLabel kind="demo" compact/>}
+        </div>
       </Panel>
 
-      {/* "Where your access stops", behind one link, in words. */}
+      {/* One row a part, each opening its own page (slice 24d). */}
+      <Panel data-testid="settings-rows" sx={{ padding: "4px 16px" }}>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          {rows.map((r, i) => r && (
+            <li key={r.id} style={{ borderTop: i ? `1px solid ${T.line.normal}` : "none" }}>
+              <button type="button" id={`settings-row-${r.id}`} data-testid={`settings-row-${r.id}`} onClick={() => setOpen(r.id)}
+                className="pressBtn os-state"
+                style={{ width: "100%", minHeight: px(T.floor.target), display: "flex", alignItems: "center", gap: T.space.md, padding: `${T.space.sm} 0`,
+                  background: "transparent", border: "none", cursor: "pointer", textAlign: "left", borderRadius: T.radius.md }}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ ...H(), display: "block" }}>{r.title}</span>
+                  <span style={{ ...SUB(), display: "block", marginTop: "3px" }}>{r.sub}</span>
+                </span>
+                <span aria-hidden="true" style={{ ...T.role.body, color: T.content.secondary, flexShrink: 0 }}>›</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      {/* "Where your access stops", behind one link, in words: a row already, opened where it is. */}
       <BoundariesSection role={role}/>
 
       {/* SCRBRD-124: lift clubs — where she stands, and her yearly
-          declaration. Drawn only where the module is live at her son's school. */}
-      <LiftDeclarationPanel/>
+          declaration — are on Family now (slice 24d): a parent on staff
+          reaches Family beside his homes (PERSONA_NAV.family.alongside), and
+          only a guardian arranges lifts. The row is drawn only where the
+          module is live at his son's school, as the panel was. */}
+      <LiftClubMoved onOpen={onNav ? () => onNav("family") : undefined}/>
     </div>
   );
 }
@@ -1191,7 +1281,11 @@ function PassportTab({ role, only = null }) {
     catch (e) { setSaid(e?.status === 403 ? PASSPORT_WITHDRAW_REFUSED : (e.message || "Refused.")); setNudge((n) => n + 1); }
   };
   // §3.5: 44px to tap (T.floor.target); the two selects were 34 tall (the parent's Consents, slice 6).
-  const sel = { minHeight: px(T.floor.target), background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.sm, padding: "7px 10px", fontFamily: D.body, fontSize: T.role.control.fontSize, color: D.textPrimary };
+  // Slice 24d review: the field edge is the one the app's fields use (T.content.tertiary, 3:1 and more on every
+  // surface, both themes), and each select shrinks to the width it is given and wraps under the other, so it fits a
+  // pupil's Me at 320 and at 200% zoom as well as Settings.
+  const sel = { minHeight: px(T.floor.target), background: D.surf2, border: `1px solid ${T.content.tertiary}`, borderRadius: D.sm, padding: "7px 10px", fontFamily: D.body, fontSize: T.role.control.fontSize, color: D.textPrimary,
+                flex: "1 1 12rem", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", textOverflow: "ellipsis" };
   const open = rows.filter((r) => !r.withdrawnAt), closed = rows.filter((r) => r.withdrawnAt);
   return (
     <>

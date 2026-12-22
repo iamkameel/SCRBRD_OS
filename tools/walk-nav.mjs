@@ -147,3 +147,24 @@ export async function destByWord(page, label) {
   const hit = OLD_WORDS.find(([w]) => re.test(w));
   return hit ? destLocator(page, hit[1]) : l;
 }
+
+/**
+ * Staff Settings → Me is a list of rows, each opening its own page (redesign slice 24d): open row `id`
+ * ("clearances", "health", "appearance", "sign-in", "sign-out", "alerts", "access") from the list, Back first if
+ * another row's page is open. Resolves false when the row is not drawn for this reader: a pupil's or a parent's Me
+ * has no rows, its parts drawn whole as before, so a walk that reaches those calls this and carries on.
+ * @param {import("playwright-core").Page} page @param {string} id @param {number} [wait]
+ */
+export async function openSettingsRow(page, id, wait = 600) {
+  const back = page.locator('[data-testid="settings-page-back"]').first();
+  if (await back.count()) {
+    await back.click({ timeout: 4000 }).catch(() => {});
+    await page.locator('[data-testid="settings-rows"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+  }
+  const row = page.locator(`[data-testid="settings-row-${id}"]`).first();
+  if (!(await row.count())) return false;
+  await row.click({ timeout: 4000 }).catch(() => {});
+  const opened = await page.locator(`[data-testid="settings-page-${id}"]`).first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false);
+  await page.waitForTimeout(wait);
+  return opened;
+}

@@ -69,12 +69,13 @@ const lifeArms = (/** @type {string} */ sql) => {
 const retractRules = (/** @type {string} */ sql) => {
   const body = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION notification_retract("), sql.indexOf("REVOKE ALL ON FUNCTION notification_retract("));
   const correction = body.match(/p_kind = 'correction' AND n\.kind NOT IN \(([^)]*)\)/)?.[1];
-  const superseded = body.match(/p_kind = 'superseded' AND n\.kind <> '([a-z]+)'/)?.[1];
+  // One kind (db/89: `<> 'fixture'`) or a list (db/201: `NOT IN ('fixture', 'availability')`).
+  const superseded = body.match(/p_kind = 'superseded' AND n\.kind (?:<> '([a-z]+)'|NOT IN \(([^)]*)\))/);
   const withdrawn = body.match(/IF n\.kind <> '([a-z]+)' THEN\s+RAISE EXCEPTION 'only a notice a person wrote is withdrawn/)?.[1];
   const never = body.match(/IF n\.kind = '([a-z]+)' THEN\s+RAISE EXCEPTION 'a safeguarding notice is never retracted/)?.[1];
   return {
     correction: correction ? [...correction.matchAll(/'([^']+)'/g)].map((x) => x[1]) : null,
-    superseded: superseded ? [superseded] : null,
+    superseded: superseded ? (superseded[1] ? [superseded[1]] : [...superseded[2].matchAll(/'([^']+)'/g)].map((x) => x[1])) : null,
     withdrawn: withdrawn ? [withdrawn] : null,
     never,
   };
@@ -118,7 +119,8 @@ const rules = retractRules(RETRACT_SQL.text);
 const byWord = (/** @type {string} */ w) => Object.keys(CONTRACT).filter((k) => CONTRACT[k].retract.includes(w));
 ok("a correction is for recognition and welfare, in both places",
    same(rules.correction ?? [], byWord("correction")), `${rules.correction} vs ${byWord("correction")}`);
-ok("superseded is for a fixture notice, in both places", same(rules.superseded ?? [], byWord("superseded")));
+ok("superseded is for a fixture or an availability notice, in both places", same(rules.superseded ?? [], byWord("superseded")),
+   `${rules.superseded} vs ${byWord("superseded")}`);
 ok("withdrawn is for a person's notice, in both places", same(rules.withdrawn ?? [], byWord("withdrawn")));
 ok("a safeguarding notice is never retracted, in both places",
    rules.never === "safeguarding" && CONTRACT.safeguarding.retract.length === 0);

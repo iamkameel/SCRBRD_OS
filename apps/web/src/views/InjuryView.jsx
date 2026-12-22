@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { D } from "../design/tokens.js";
-import { pctDays, severityColor, today, withheld } from "../lib/format.js";
-import { holdsCapability } from "../rbac/index.js";
+import { humanDay, pctDays, severityColor, today } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { holds } from "../lib/family.js";
 import { Avatar, Badge, Card, KPICard, ProgressBar, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { useLive } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
-import { hasLeftSchool, injuryCounts, isOpenInjury, phaseWord, severityWord } from "../lib/injury.js";
+import { AVAILABILITY_ONLY, hasLeftSchool, injuryCounts, injuryMasked, injuryReach, injuryShown, isOpenInjury, phaseWord, reachLine, severityWord } from "../lib/injury.js";
 import { InjuryHistory, RecordInjuryForm, ReviewForm, ReviewsDue } from "./injuryreview.jsx";
 
 // ══════════════════════════════════════════════════════
-//  INJURIES VIEW
+//  WHO'S OUT (the injuries view; Stitch slice 33)
+//
+//  It says first what this reader may see, from what the read returned
+//  (lib/injury.js injuryReach): the injury, or "Availability only. The injury
+//  is not shown to you." A masked column is left out, never drawn as a
+//  placeholder, so nothing on the screen hints at what was not sent.
 //
 //  Everybody who reads an injury reads it here, at their own tier: the
 //  database masks the columns (db/09, db/111) and this screen draws what came
@@ -40,14 +44,17 @@ function InjuryView({ role }) {
   const plSaid = readState(playersRead, { what: "the players" });
   const plAnswered = plSaid.state === "ok" || plSaid.state === "empty";
   const n = (answered, v) => (answered ? v : "—");
-  // A pupil reaches this screen through his own record (selfaccess) and reads
-  // his own injuries only; the side's fitness count is the team-mates' health
-  // (K3, db/55), drawn only for a role reading the status tier itself.
-  const seesSide = holdsCapability(role, "medical.status.read");
-  // Phase and severity are the nature tier; a status-only reader gets them NULL
-  // from the view, so for that reader the first tile counts who is out
-  // (restricted) and there is no phase tile (GA-I19 D7).
-  const seesNature = holdsCapability(role, "medical.nature.read");
+  // The side's fitness count is the team-mates' health (K3, db/55): drawn only
+  // where the players read handed this reader a fitness word at all. A pupil's
+  // comes back NULL for every team-mate, so he has no tile.
+  const seesSide = PLAYERS.some((p) => p.fitness != null);
+  // What the injuries read gave this reader, row by row (slice 33): never the
+  // role's guess. Phase and severity are the nature tier and arrive NULL with
+  // the injury, so where any row is availability only the first tile counts
+  // who is out (restricted) and there is no phase tile (GA-I19 D7).
+  const reach = injAnswered ? injuryReach(injV) : "none";
+  const seesNature = reach === "nature";
+  const saysReach = reachLine(reach);
   const counts = injuryCounts(injV, { natureTier: seesNature, now: today });
   // The physio's three pieces. A courtesy to everybody else's screen, not a
   // gate: the functions behind the two forms refuse the same write from anyone.
@@ -94,7 +101,7 @@ function InjuryView({ role }) {
   const text = { fontFamily: D.body, fontSize: "12px" };
   return (
     <div className="os-page">
-      <SectionHeader title="Injury Management" sub="Tracker, return-to-play & rehab status" color={D.rose}
+      <SectionHeader title="Who's out" sub="Who cannot play, and when each player is back" color={D.rose}
         actions={physio && (
           <button type="button" ref={recordBtn} className="pressBtn" data-testid="record-injury-open" aria-expanded={recording}
             onClick={() => { setSaved(""); setRecording((r) => !r); }}
@@ -102,6 +109,14 @@ function InjuryView({ role }) {
             Record an injury
           </button>
         )}/>
+
+      {/* What this reader may see, said first and from the rows themselves. */}
+      {saysReach && (
+        <p data-testid="injury-reach" data-reach={reach}
+          style={{...text,fontSize:"14px",lineHeight:1.5,color:D.textPrimary,margin:"0 0 16px",padding:"10px 14px",borderRadius:D.md,border:`1px solid ${D.border}`,background:D.surf2}}>
+          {saysReach}
+        </p>
+      )}
 
       {saved && <p role="status" data-testid="injury-saved" style={{...text,fontSize:"14px",color:D.textPrimary,margin:"0 0 16px"}}>{saved}</p>}
 
@@ -125,7 +140,7 @@ function InjuryView({ role }) {
           ? <KPICard label="Injured"        value={n(injAnswered, counts.injured)} icon="bandage" color={D.rose}/>
           : <KPICard label="Out"            value={n(injAnswered, counts.out)}     icon="bandage" color={D.rose}/>}
         {seesNature&&<KPICard label="Rehabilitating" value={n(injAnswered, counts.rehab)} icon="dumbbell" color={D.orange}/>}
-        <KPICard label="Returning Soon"  value={n(injAnswered, counts.returningSoon)} icon="circle-check" color={D.amber}/>
+        <KPICard label="Back within a week"  value={n(injAnswered, counts.returningSoon)} icon="circle-check" color={D.amber}/>
         {seesSide&&<KPICard label="Available"       value={n(plAnswered, PLAYERS.filter(p=>p.fitness==="fit").length)} icon="footprints" color={D.emerald}/>}
       </div>
       {injSaid.state!=="ok"&&<Card sx={{marginBottom:"16px"}}><ReadState read={injSaid} onRetry={()=>setNonce(x=>x+1)} icon="bandage" testId="injuries-read-state"/></Card>}
@@ -157,22 +172,28 @@ function InjuryView({ role }) {
                         <Badge color={inj.restricted?D.rose:D.emerald}>{inj.restricted?"Restricted":"Not restricted"}</Badge>
                         {hasLeftSchool(inj)&&<Badge color={D.textMuted} data-testid={`left-school-${inj.id}`}>Left the school</Badge>}
                       </span>
-                      <span style={{display:"block",...text,fontWeight:500,color:inj.type?sc:D.textMuted,marginBottom:"4px",overflowWrap:"anywhere",fontStyle:inj.type?"normal":"italic"}}>{withheld(inj.type,"Details withheld")}</span>
-                      <span style={{display:"block",...text,color:D.textMuted,marginBottom:"8px"}}>
-                        Phase: <span style={{color:D.textSecondary,fontWeight:500}}>{withheld(phaseWord(inj.phase),"—")}</span>{inj.physio ? ` · Physio: ${inj.physio}` : ""}
-                      </span>
+                      {injuryShown(inj)
+                        ? <span style={{display:"block",...text,fontWeight:500,color:sc,marginBottom:"4px",overflowWrap:"anywhere"}}>{inj.type}</span>
+                        // Said on the row only where the list is mixed; where every row is
+                        // availability only, the line at the top has said it once.
+                        : reach==="mixed"&&injuryMasked(inj)&&<span data-testid={`injury-availability-only-${inj.id}`} style={{display:"block",...text,color:D.textSecondary,marginBottom:"4px"}}>{AVAILABILITY_ONLY}</span>}
+                      {(phaseWord(inj.phase)||inj.physio)&&(
+                        <span style={{display:"block",...text,color:D.textMuted,marginBottom:"8px"}}>
+                          {phaseWord(inj.phase)&&<>Phase: <span style={{color:D.textSecondary,fontWeight:500}}>{phaseWord(inj.phase)}</span></>}{phaseWord(inj.phase)&&inj.physio?" · ":""}{inj.physio ? `Physio: ${inj.physio}` : ""}
+                        </span>
+                      )}
                       {pct!==null&&(
                         <span style={{display:"block",marginBottom:"4px"}}>
                           <span style={{display:"flex",justifyContent:"space-between",marginBottom:"4px"}}>
-                            <span style={{fontFamily:D.mono,...{fontSize:"12px"},color:D.textMuted}}>Recovery progress</span>
+                            <span style={{fontFamily:D.mono,...{fontSize:"12px"},color:D.textMuted}}>Towards his return</span>
                             <span style={{fontFamily:D.mono,fontSize:"12px",color:sc,fontWeight:600}}>{pct}%</span>
                           </span>
                           <ProgressBar pct={pct} color={sc} height={6}/>
                         </span>
                       )}
                       <span style={{display:"flex",justifyContent:"space-between",gap:"8px",flexWrap:"wrap"}}>
-                        <span style={{...text,color:D.textMuted}}>Injured: {inj.dateInj}</span>
-                        <span style={{...text,color:daysLeft!==null&&daysLeft<=3?D.emerald:D.textMuted}}>{hasRtw?`RTW: ${inj.rtw} ${daysLeft===0?"TODAY":daysLeft<=3?`(${daysLeft}d)`:""}`:"RTW: not set"}</span>
+                        <span style={{...text,color:D.textMuted}}>Injured on {humanDay(inj.dateInj)}</span>
+                        <span style={{...text,color:daysLeft!==null&&daysLeft<=3?D.emerald:D.textMuted}}>{hasRtw?`Back ${humanDay(inj.rtw)}${daysLeft===0?" (today)":daysLeft<=3?` (in ${daysLeft} day${daysLeft===1?"":"s"})`:""}`:"No return date set"}</span>
                       </span>
                     </span>
                   </span>
@@ -190,26 +211,29 @@ function InjuryView({ role }) {
           const pct = sel.phase==="cleared" ? 100 : hasRtw ? pctDays(sel.dateInj, sel.rtw) : null;
           const daysLeft = hasRtw ? Math.max(0,Math.ceil((new Date(sel.rtw)-today)/(1000*60*60*24))) : null;
           const open_ = isOpenInjury(sel);
+          // A fact the read did not send is left out, not drawn as "—".
           const facts = [
-            ["Phase",withheld(phaseWord(sel.phase),"—")],
-            ["Physio",withheld(sel.physio,"—")],
-            ["Date Injured",sel.dateInj],
-            ["Est. RTW",hasRtw?sel.rtw:"Not set"],
-            ["Days Remaining",daysLeft===null?"—":`${daysLeft} days`],
+            ...(phaseWord(sel.phase) ? [["Phase",phaseWord(sel.phase)]] : []),
+            ...(sel.physio ? [["Physio",sel.physio]] : []),
+            ["Injured on",humanDay(sel.dateInj)],
+            ["Back on",hasRtw?humanDay(sel.rtw):"Not set"],
+            ["Days to go",daysLeft===null?"—":`${daysLeft} day${daysLeft===1?"":"s"}`],
             // The physio's clock: hers alone (D5). Nobody else is shown a review date.
             ...(physio && open_ && sel.nextReviewOn ? [["Next review",sel.nextReviewOn]] : []),
           ];
           return (
             <Card sx={{padding:"16px",position:"sticky",top:"16px"}} data-testid="injury-detail" role="region" aria-labelledby="injury-detail-title">
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"16px"}}>
-                <h3 id="injury-detail-title" ref={heading} tabIndex={-1} style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,margin:0}}>Injury Report</h3>
-                <button type="button" onClick={close} aria-label="Close the injury report" data-testid="injury-close"
+                <h3 id="injury-detail-title" ref={heading} tabIndex={-1} style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,margin:0}}>{injuryMasked(sel) ? "Availability" : "The injury"}</h3>
+                <button type="button" onClick={close} aria-label="Close" data-testid="injury-close"
                   style={{minWidth:"44px",minHeight:"44px",background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"18px"}}><span aria-hidden="true">✕</span></button>
               </div>
               <div style={{textAlign:"center",padding:"16px",background:sc+"10",borderRadius:D.md,border:`1px solid ${sc}22`,marginBottom:"14px"}}>
                 <Avatar name={player?.name||"?"} size={56} color={sc}/>
                 <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary,marginTop:"10px"}}>{player?.name}</div>
-                <div style={{...text,fontSize:"13px",color:sel.type?sc:D.textMuted,marginTop:"3px",fontWeight:500,fontStyle:sel.type?"normal":"italic"}}>{withheld(sel.type,"Details withheld")}</div>
+                {!injuryMasked(sel)
+                  ? injuryShown(sel)&&<div style={{...text,fontSize:"13px",color:sc,marginTop:"3px",fontWeight:500}}>{sel.type}</div>
+                  : <div data-testid="injury-detail-availability-only" style={{...text,fontSize:"13px",color:D.textSecondary,marginTop:"3px"}}>{AVAILABILITY_ONLY}</div>}
                 <div style={{display:"flex",justifyContent:"center",gap:"6px",flexWrap:"wrap",marginTop:"6px"}}>
                   {severityWord(sel.severity)&&<Badge color={sc}>{severityWord(sel.severity)}</Badge>}
                   {hasLeftSchool(sel)&&<Badge color={D.textMuted} data-testid="left-school-detail">Left the school</Badge>}
@@ -221,7 +245,7 @@ function InjuryView({ role }) {
                 {facts.map(([l,v])=>(
                   <div key={l} style={{display:"flex",justifyContent:"space-between",gap:"8px",padding:"7px 0",borderBottom:`1px solid ${D.border}`}}>
                     <dt style={{...text,color:D.textMuted}}>{l}</dt>
-                    <dd style={{fontFamily:D.mono,fontSize:"12px",margin:0,color:l==="Days Remaining"&&daysLeft!==null&&daysLeft<=3?D.emerald:D.textPrimary,fontWeight:500}}>{v}</dd>
+                    <dd style={{fontFamily:D.mono,fontSize:"12px",margin:0,color:l==="Days to go"&&daysLeft!==null&&daysLeft<=3?D.emerald:D.textPrimary,fontWeight:500}}>{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -229,7 +253,7 @@ function InjuryView({ role }) {
               {pct!==null&&(
                 <div style={{marginTop:"12px",marginBottom:"12px"}}>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:"6px"}}>
-                    <span style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.06em"}}>RECOVERY</span>
+                    <span style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.06em"}}>TOWARDS HIS RETURN</span>
                     <span style={{fontFamily:D.mono,fontSize:"12px",color:sc}}>{pct}%</span>
                   </div>
                   <ProgressBar pct={pct} color={sc} height={8}/>

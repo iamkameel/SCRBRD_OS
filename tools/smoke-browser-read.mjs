@@ -39,7 +39,7 @@ import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { bookCard, writeBookInnings } from "./book-innings.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
-import { destByWord, destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { destByWord, destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 
@@ -247,7 +247,7 @@ try {
   if (DEBUG) console.log("[debug] guardian home:\n" + home.slice(0, 700));
   ok("Home is about her child", /R Pillay/.test(home) && await ptid("family-home-body").getAttribute("data-child") === PILLAY);
   ok("...and names no other child", !OTHERS.test(home), home.match(OTHERS)?.[0]);
-  ok("...with one child, no switcher", await ptid("child-switcher").count() === 0);
+  ok("...with one child, no switcher and no chips", await ptid("child-switcher").count() === 0 && await ptid("child-chips").count() === 0);
   // Kameel's question 6 (a): his open injury is "Injured · back …" on her Home,
   // drawn from the narrow `injury_status` read; the clinical `injuries` read
   // is his Health history's, and the Home never asks for it.
@@ -651,43 +651,46 @@ try {
     await ctx.close();
   }
 
-  // ── §3.1: the two-school guardian — one child per Home ──
+  // ── §3.1: the two-school guardian — a section per child on Home ──
   // Sarah is a director of sport and a coach at Hilton, and the guardian of
   // K Dlamini (Hilton U16B) and D Mkhize (Westville): db/98's two-school
   // guardian. She keeps the staff menu and gains the family's Home and Family.
+  // Home is one section per child, with a chip per child that jumps to his
+  // (STITCH_FULL_MAP Q2, Kameel 9 Dec 2026); each section names him alone.
   {
     const s = await open();
     const st = (id) => s.page.locator(`[data-testid="${id}"]`);
+    const sec = (id) => s.page.locator(`[data-testid="family-home-body"][data-child="${id}"]`);
     ok("the two-school guardian signs in", await signIn(s.page, /sarah@example\.invalid/));
     ok("...her staff menu carries the family's Home and Family",
        await st("nav-children").count() === 1 && await st("nav-family").count() === 1 && await st("nav-dashboard").count() === 1);
     await st("nav-children").click({ timeout: 6000 }).catch(() => {});
     // Home reads my_children on arrival and says "Reading your family…"
-    // until it answers; the switcher is drawn only once it has. A fixed 2 s
+    // until it answers; the chips are drawn only once it has. A fixed 2 s
     // clock judged the placeholder on a loaded machine, the same race as the
-    // Family check below. Wait for the read to answer (his Home drawn, or a
+    // Family check below. Wait for the read to answer (his section drawn, or a
     // refusal said), then judge what it drew.
     await s.page.locator('[data-testid="family-home-body"], [data-testid="family-none"]:not(:has-text("Reading your family"))')
       .first().waitFor({ timeout: 15000 }).catch(() => {});
     await s.page.waitForTimeout(500);
-    const switcher = await st("child-switcher").innerText().catch(() => "");
-    ok("the child switcher shows her two children",
-       await s.page.locator('[data-testid^="child-chip-"]').count() === 2
-       && /K Dlamini/.test(switcher) && /D Mkhize/.test(switcher),
-       `${switcher.replace(/\s+/g, " ")} · ${(await st("family-home").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`);
+    const chips = await st("child-chips").innerText().catch(() => "");
+    ok("a chip per child: her two children",
+       await s.page.locator('[data-testid="child-chips"] button[data-testid^="child-chip-"]').count() === 2
+       && /K Dlamini/.test(chips) && /D Mkhize/.test(chips),
+       `${chips.replace(/\s+/g, " ")} · ${(await st("family-home").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`);
     const KD = "aaaaaaaa-0000-0000-0000-000000000006", DM = "bbbbbbbb-0000-0000-0000-000000000001";
     const SCHOOL_OTHERS = /Pillay|Bekker|Naidoo|Cele|Whitfield|Botha|Khumalo|Mahlangu|Sithole/;
     for (const [id, name, other, school] of [[KD, "K Dlamini", "D Mkhize", "Hilton College"], [DM, "D Mkhize", "K Dlamini", "Westville Boys' High"]]) {
       await st(`child-chip-${id}`).click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 1800);
-      const body = await st("family-home-body").innerText({ timeout: 4000 }).catch(() => "");
-      ok(`${name}'s Home names ${name}, at ${school}`, await st("family-home-body").getAttribute("data-child") === id
-         && body.includes(name) && body.includes(school), body.slice(0, 160));
+      const body = await sec(id).innerText({ timeout: 4000 }).catch(() => "");
+      ok(`${name}'s section names ${name}, at ${school}`, body.includes(name) && body.includes(school), body.slice(0, 160));
       ok(`...and not ${other}, nor any child her staff role reads`, !body.includes(other) && !SCHOOL_OTHERS.test(body),
          body.match(SCHOOL_OTHERS)?.[0] ?? other);
-      ok(`...the chip for ${name} is the lit one`, await st(`child-chip-${id}`).getAttribute("aria-pressed") === "true");
+      ok(`...the chip for ${name} moves focus to his section`, await s.page.evaluate(() => document.activeElement?.id ?? "") === `family-section-${id}`);
     }
-    ok("D Mkhize has no fixture: the card says so, plainly", /No fixture is arranged for D Mkhize yet/.test(await st("next-fixture").innerText().catch(() => "")));
+    ok("both sections stay on the page", await sec(KD).count() === 1 && await sec(DM).count() === 1);
+    ok("D Mkhize has no fixture: the card says so, plainly", /No fixture is arranged for D Mkhize yet/.test(await sec(DM).locator('[data-testid="next-fixture"]').innerText().catch(() => "")));
     // Remembered on the device, as the theme is (§3.1) — the choice, never
     // the child's record: an id in this browser's own storage.
     ok("the chosen child is remembered on this device",
@@ -1330,7 +1333,13 @@ try {
     const meTab = coach.page.locator('[role="tab"]', { hasText: /^Me$/ }).first();
     if (await meTab.count()) await meTab.click({ timeout: 4000 });
     await afterReads(coach.page, 1200);
-    const mine = await coach.page.locator('[data-testid="my-clearances"]').innerText().catch(() => "");
+    // Slice 24d: his Me is a list of rows; "My clearances" is the first, and opens its own page.
+    ok("his Me is a list of rows, My clearances first, and nothing of them read until one is opened",
+       (await coach.page.locator('[data-testid^="settings-row-"]').first().getAttribute("data-testid").catch(() => "")) === "settings-row-clearances"
+       && await coach.page.locator('[data-testid="my-clearances"]').count() === 0);
+    ok("...My clearances opens its own page", await openSettingsRow(coach.page, "clearances"));
+    await afterReads(coach.page, 1200);
+    const mine = await coach.page.locator('[data-testid="my-clearances"]').innerText({ timeout: 6000 }).catch(() => "");
     ok("...but he sees his own in settings", /first aid certificate/i.test(mine) && /expiring/i.test(mine));
     ok("...and only his own", !/P Moodley|B Ngcobo/.test(mine));
 
@@ -1338,10 +1347,12 @@ try {
     // written per role — so the assertions are about a coach's REAL boundary
     // and would go red if the capability moved.
     // Behind one link, in words (DESIGN_DIRECTION §5 Q4 (a)): closed until he opens it, and no capability code on it.
-    ok("his clearances come before where his access stops, which is one link, closed",
+    await coach.page.locator('[data-testid="settings-page-back"]').click({ timeout: 4000 }).catch(() => {});
+    await coach.page.locator('[data-testid="settings-rows"]').waitFor({ timeout: 6000 }).catch(() => {});
+    ok("Back returns to the list; his clearances' row comes before where his access stops, which is one link, closed",
        await coach.page.locator('[data-testid="boundaries-section"]').count() === 0 && await coach.page.locator('[data-testid="boundaries-open"]').count() === 1
        && await coach.page.evaluate(() => {
-         const a = document.querySelector('[data-testid="my-clearances"]'), b = document.querySelector('[data-testid="boundaries-open"]');
+         const a = document.querySelector('[data-testid="settings-row-clearances"]'), b = document.querySelector('[data-testid="boundaries-open"]');
          return !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
        }));
     await coach.page.locator('[data-testid="boundaries-open"]').click({ timeout: 4000 }).catch(() => {});
@@ -1545,7 +1556,8 @@ try {
     await (await destLocator(c.page, "training")).click({ timeout: 6000 }); await afterReads(c.page, 1500);
     ok("the coach sees his side's load", await c.page.locator('[data-testid="load-panel"]').count() === 1);
     const body = await c.page.locator('[data-testid="load-panel"]').innerText();
-    ok("...one row per boy, with the server's word", /S Naidoo/.test(body) && /no bowling|rested|steady|light|rising|spike/i.test(body));
+    // The word is DD-19's chip now (Stitch slice 33): one of the seven, never a ratio.
+    ok("...one row per boy, with the server's word", /S Naidoo/.test(body) && /no load|rested|too little to say|light|steady|rising|spike/i.test(body) && !/\b\d+\.\d+\b/.test(body));
     ok("...and the band beside each — a 1XI boy is Open", /open/.test(body) && !/U1[789]/.test(body));
     await c.ctx.close();
     const p = await open();
@@ -3479,32 +3491,35 @@ try {
       S.page.on("response", async (r) => { if (r.url().includes(`/api/read/availability?matchId=${KEARSNEY}`)) { try { sideRows.push((await r.json()).rows ?? []); } catch { /* not json */ } } });
       const st = (id) => S.page.locator(`[data-testid="${id}"]`);
       ok("the two-school guardian signs in", await signIn(S.page, /sarah@example\.invalid/));
+      // Home is a section per child (STITCH_FULL_MAP Q2): each check reads inside his own section.
+      const sec = (id) => S.page.locator(`[data-testid="family-home-body"][data-child="${id}"]`);
+      const in_ = (id, t) => sec(id).locator(`[data-testid="${t}"]`);
       await st("nav-children").click({ timeout: 6000 }).catch(() => {});
       await S.page.waitForTimeout(1500);
       await st(`child-chip-${KD}`).click({ timeout: 4000 }).catch(() => {});
       // Redesign slice 8 (§2.6): each boy's one owed answer is his next fixture's, asked in its own card, the lead;
       // the list would only count it, so it is not drawn, and the row is not repeated.
       await S.page.waitForTimeout(1500);
-      const kdCard = (await st("family-home-body").innerText().catch(() => ""));
-      ok("K Dlamini's Home: his own side's Kearsney fixture leads, his answer owed in it, and not asked a second time",
-         /v Kearsney|Kearsney/.test(await st("next-fixture").innerText().catch(() => "")) && await st("next-fixture").getAttribute("data-weight") === "lead"
+      const kdCard = (await sec(KD).innerText().catch(() => ""));
+      ok("K Dlamini's section: his own side's Kearsney fixture leads, his answer owed in it, and not asked a second time",
+         /v Kearsney|Kearsney/.test(await in_(KD, "next-fixture").innerText().catch(() => "")) && await in_(KD, "next-fixture").getAttribute("data-weight") === "lead"
          // Slice 9: "no answer" is the keys' state; K Dlamini's open injury may suggest Not available (still unanswered).
-         && await S.page.locator(`[data-testid="next-fixture"] [data-testid="availability-state-${KD}"]`).first().getAttribute("data-status").catch(() => "") === "none"
-         && await todo(S.page).count() === 0 && await st(`todo-row-${KEARSNEY}`).count() === 0, kdCard.slice(0, 300));
-      ok("...and no row of D Mkhize's: not his Westville fixture, not his name", await st(`todo-row-${DMF}`).count() === 0 && !/Westville|Mkhize/.test(kdCard), kdCard);
+         && await sec(KD).locator(`[data-testid="next-fixture"] [data-testid="availability-state-${KD}"]`).first().getAttribute("data-status").catch(() => "") === "none"
+         && await in_(KD, "todo-card").count() === 0 && await in_(KD, `todo-row-${KEARSNEY}`).count() === 0, kdCard.slice(0, 300));
+      ok("...and no row of D Mkhize's: not his Westville fixture, not his name", await in_(KD, `todo-row-${DMF}`).count() === 0 && !/Westville|Mkhize/.test(kdCard), kdCard);
       ok("COACH-PARENT: her coach's read of K Dlamini's fixture returned the side (more than one boy), yet his Home shows his answer alone and no other boy",
          sideRows.some((rows) => rows.length >= 2 && rows.some((x) => x.player_id === WHITFIELD))
-         && !/Whitfield/.test(await st(`availability-${KD}`).innerText().catch(() => "Whitfield?")) && await st(`availability-state-${KD}`).count() === 1 && await st(`availability-state-${WHITFIELD}`).count() === 0,
+         && !/Whitfield/.test(await in_(KD, `availability-${KD}`).innerText().catch(() => "Whitfield?")) && await st(`availability-state-${KD}`).count() === 1 && await st(`availability-state-${WHITFIELD}`).count() === 0,
          sideRows.map((r) => r.length));
       await st(`child-chip-${DM}`).click({ timeout: 4000 }).catch(() => {});
       await S.page.waitForTimeout(600);
       await S.page.waitForTimeout(1500);
-      const dmCard = await st("next-fixture").innerText().catch(() => "");
-      ok("D Mkhize's Home is his own: his Westville fixture leads, his answer owed in it, and not asked a second time",
-         /Verify GA-I20 Westville XI/.test(await st("next-fixture").innerText().catch(() => "")) && /No answer yet/.test(await st("next-fixture").innerText().catch(() => ""))
-         && await todo(S.page).count() === 0 && await st(`todo-row-${DMF}`).count() === 0, dmCard.slice(0, 300));
-      ok("...and no row of K Dlamini's: not the Kearsney fixture, not his name; the two counts are never one", await st(`todo-row-${KEARSNEY}`).count() === 0
-         && !/Kearsney|Dlamini|Whitfield/.test(dmCard) && !/2 to do/.test(await st("family-home-body").innerText().catch(() => "")), dmCard);
+      const dmCard = await in_(DM, "next-fixture").innerText().catch(() => "");
+      ok("D Mkhize's section is his own: his Westville fixture leads, his answer owed in it, and not asked a second time",
+         /Verify GA-I20 Westville XI/.test(dmCard) && /No answer yet/.test(dmCard)
+         && await in_(DM, "todo-card").count() === 0 && await in_(DM, `todo-row-${DMF}`).count() === 0, dmCard.slice(0, 300));
+      ok("...and no row of K Dlamini's: not the Kearsney fixture, not his name; the two counts are never one", await in_(DM, `todo-row-${KEARSNEY}`).count() === 0
+         && !/Kearsney|Dlamini|Whitfield/.test(await sec(DM).innerText().catch(() => "Dlamini?")) && !/2 to do/.test(await sec(DM).innerText().catch(() => "")), dmCard);
       ok("no scoping refusals or page errors for her", S.refusals.length === 0 && S.errors.length === 0, S.errors.join(" | "));
       await S.ctx.close();
     } finally {
@@ -3675,12 +3690,17 @@ try {
       ok("K Dlamini's card and D Mkhize's each carry their own count ('1 to do' each: one fixture owed), and nothing sums them",
          kd === "1 to do" && dm === "1 to do" && !/2 to do/.test(await st("family-file").innerText()), [kd, dm]);
       await st(`family-todo-${DM}`).click({ timeout: 4000 }).catch(() => {});
-      await S.page.waitForSelector('[data-testid="family-child"]', { timeout: 8000 }).catch(() => {});
+      // Home is a section per child (STITCH_FULL_MAP Q2): his count opens Home at his section, focus on it.
+      const dmSec = S.page.locator(`[data-testid="family-home-body"][data-child="${DM}"]`);
+      await dmSec.locator('[data-testid="family-child"]').waitFor({ timeout: 8000 }).catch(() => {});
       await afterReads(S.page, 1500);
       // Slice 8 (§2.6): his one owed answer is his next fixture's, asked in the lead; the list would only count it, so it is not drawn.
-      const dmHome = [(await st("family-child").innerText().catch(() => "")).trim(), (await st("next-fixture").innerText().catch(() => "")).trim()];
-      ok("D Mkhize's count opens D Mkhize's Home, where the one thing owed leads: his fixture, his answer not yet given", dmHome[0] === "D Mkhize"
-         && await st("next-fixture").getAttribute("data-weight") === "lead" && /No answer yet/.test(dmHome[1]) && await todo(S.page).count() === 0, [...dmHome, (await text(S.page)).slice(0, 300)]);
+      const dmNext = dmSec.locator('[data-testid="next-fixture"]');
+      const dmHome = [(await dmSec.locator('[data-testid="family-child"]').innerText().catch(() => "")).trim(), (await dmNext.innerText().catch(() => "")).trim()];
+      ok("D Mkhize's count opens Home at D Mkhize's section, where the one thing owed leads: his fixture, his answer not yet given", dmHome[0] === "D Mkhize"
+         && await S.page.evaluate(() => document.activeElement?.id ?? "") === `family-section-${DM}`
+         && await dmNext.getAttribute("data-weight") === "lead" && /No answer yet/.test(dmHome[1]) && await dmSec.locator('[data-testid="todo-card"]').count() === 0,
+         [...dmHome, (await text(S.page)).slice(0, 300)]);
       ok("no scoping refusals or page errors for her", S.refusals.length === 0 && S.errors.length === 0, S.errors.join(" | "));
       await S.ctx.close();
 

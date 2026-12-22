@@ -17,6 +17,11 @@
  *      table, What's built and the Pitch deck last, for the platform alone.
  *   3. You'll know: the demo parent taps her name and gets her own Settings,
  *      with no People tab and nobody else's accounts read. So does a coach.
+ *   3b. Slice 24d: a coach's Settings → Me is a list of rows, each opening its
+ *      own page with the part it drew before, by its own test id; Back returns
+ *      to the list, focus on the row; nothing of a part is read until it is
+ *      opened; at 390 and 1366, in both themes, 12px, 44px and no sideways
+ *      scroll. A parent's Me has no rows: her parts are drawn whole, as before.
  *   4. You'll know: the office on a phone. Five seconds: "A parent is waiting" is
  *      the first Needs you row. Two steps to the claim's pupil when the request
  *      names him (the row lands on her request, his name chosen, Grant offered);
@@ -25,6 +30,10 @@
  *      and going as it becomes true; opening Today reads nothing for it.
  *   6. Q7. The DSO lands on Today; nothing on it says a concern exists; the bell's
  *      high safeguarding notice opens his inbox in one tap; the DSO card is last.
+ *   7. Stitch wave 5, the XP-6 follow-up: the office's tiles on Today. Each count is
+ *      the database's for that reader (and the reader's own read of it); each action
+ *      opens its place; no child is named; the floors hold at 390 and 1366, in both
+ *      themes and under reduced motion; a coach, a parent and a pupil get none.
  *
  * Its own school, accounts, requests, register row, players and fixtures, all
  * removed at the end (a concern raised is the safeguarding record's, and stays).
@@ -41,7 +50,9 @@ import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { destLocator, openSettingsRow } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4383);
 const API_PORT = port(8933);
@@ -85,8 +96,8 @@ const pool = new pg.Pool({ connectionString: ownerUrl() });
 const q = async (t, p) => (await pool.query(t, p)).rows;
 const browser = await chromium.launch({ ...launchOptions() });
 
-async function open(width = 1280, path = "/") {
-  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
+async function open(width = 1280, path = "/", o = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, ...o });
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -274,8 +285,8 @@ try {
     const mine = await s.page.$$eval('[data-testid="own-settings"] [data-testid]', (els) => els.map((e) => e.getAttribute("data-testid")));
     ok("...Me is hers: appearance with colours, alerts and quiet hours, ways to sign in, sign out everywhere",
        ["appearance", "appearance-colours", "alert-prefs", "ways-to-sign-in", "sign-out-everywhere"].every((t) => mine.includes(t)), mine.join());
-    ok("...and nothing else: no access list, no boundaries, no clearances",
-       !["my-clearances", "boundaries-open", "boundaries-section"].some((t) => mine.includes(t)) && !/My access|Where your access stops|My clearances/.test(await inner(s.page, "own-settings")));
+    ok("...and nothing else: no access list, no boundaries, no clearances, and no staff rows (slice 24d)",
+       !["my-clearances", "boundaries-open", "boundaries-section", "settings-rows"].some((t) => mine.includes(t)) && !/My access|Where your access stops|My clearances/.test(await inner(s.page, "own-settings")));
     ok("...Ways to sign in is one line, then More, which opens the list", await tid(s.page, "sign-ins").count() === 0
        && await (async () => { await tap(s.page, "ways-to-sign-in-more-toggle", 1200); return await tid(s.page, "sign-ins").count() === 1; })());
     ok("no console errors for the parent", s.errors.length === 0, s.errors.join(" | "));
@@ -285,6 +296,76 @@ try {
     await tap(c.page, "nav-settings", 2000);
     ok("a coach's name opens his own Settings, no People tab either", await tid(c.page, "own-settings").count() === 1 && await c.page.locator("#settings-tab-users").count() === 0);
     await c.ctx.close();
+  }
+
+  group("3b. A coach's Me is a list of rows, each opening its own page (slice 24d)");
+  {
+    // Each row, and the part its page draws, by the test id the part had on Me before.
+    const PARTS = [["clearances", "my-clearances"], ["appearance", "appearance"], ["sign-in", "sign-ins"],
+                   ["sign-out", "sign-out-everywhere"], ["alerts", "alert-prefs"], ["access", "settings-page-access"]];
+    const measure = (page, sel) => page.evaluate((s) => {
+      const small = [], tiny = [];
+      for (const root of document.querySelectorAll(s)) {
+        for (const n of [root, ...root.querySelectorAll("*")]) {
+          const cs = getComputedStyle(n);
+          if (cs.display === "none" || n.closest(".sr-only")) continue;
+          const own = [...n.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim());
+          if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
+          if (/^(BUTTON|SELECT)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
+            const r = n.getBoundingClientRect();
+            if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          }
+        }
+      }
+      return { small, tiny, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    }, sel);
+    for (const width of [390, 1366]) {
+      const c = await open(width);
+      const clearanceReads = [];
+      c.page.on("request", (r) => { if (/\/api\/read\/my_clearances\b/.test(r.url())) clearanceReads.push(r.url()); });
+      await signIn(c.page, "coach@example.invalid");
+      const l = await destLocator(c.page, "settings");
+      await l.click({ timeout: 6000 }).catch(() => {});
+      await afterReads(c.page, 1500);
+      await tid(c.page, "settings-rows").first().waitFor({ timeout: 8000 }).catch(() => {});
+      const rows = await c.page.$$eval('[data-testid="settings-rows"] [data-testid^="settings-row-"]', (els) => els.map((e) => e.getAttribute("data-testid").replace("settings-row-", ""))).catch(() => []);
+      ok(`at ${width}: his Me is a list of rows, clearances first, in the order the parts were drawn`,
+         rows.join() === PARTS.map(([r]) => r).join(), rows.join());
+      ok(`...no part drawn on the list, and no clearance read until its row is opened`,
+         await c.page.locator('[data-testid="my-clearances"], [data-testid="appearance"], [data-testid="sign-ins"], [data-testid="sign-out-everywhere"], [data-testid="alert-prefs"]').count() === 0
+         && clearanceReads.length === 0, clearanceReads.join());
+      ok(`...and "Where your access stops" stays the row it was, under the list`, await tid(c.page, "boundaries-open").count() === 1);
+      for (const theme of ["light", "dark"]) {
+        await c.page.emulateMedia({ colorScheme: theme });
+        await c.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+        await c.page.waitForTimeout(200);
+        const m = await measure(c.page, '[data-testid="settings-rows"]');
+        ok(`...the list at ${width}, ${theme}: 12px (${m.small.length}), 44px (${m.tiny.length}), no sideways scroll (${m.sideways})`,
+           m.small.length === 0 && m.tiny.length === 0 && m.sideways <= 0, [...m.small, ...m.tiny].slice(0, 4).join(" · "));
+      }
+      for (const [row, part] of PARTS) {
+        const opened = await openSettingsRow(c.page, row);
+        await tid(c.page, part).first().waitFor({ timeout: 8000 }).catch(() => {});
+        ok(`${row}: its row opens its own page, with the part it drew before (${part}), and the list is gone`,
+           opened && await tid(c.page, part).count() >= 1 && await tid(c.page, "settings-rows").count() === 0
+           && await c.page.evaluate(() => document.activeElement?.id === "settings-page-title"));
+        if (row === "clearances") ok("...and his clearances are read now, on opening it", clearanceReads.length >= 1);
+        for (const theme of ["light", "dark"]) {
+          await c.page.emulateMedia({ colorScheme: theme });
+          await c.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+          await c.page.waitForTimeout(150);
+          const m = await measure(c.page, `[data-testid="settings-page-${row}"]`);
+          ok(`...its page at ${width}, ${theme}: 12px (${m.small.length}), 44px (${m.tiny.length}), no sideways scroll (${m.sideways})`,
+             m.small.length === 0 && m.tiny.length === 0 && m.sideways <= 0, [...m.small, ...m.tiny].slice(0, 4).join(" · "));
+        }
+        await tid(c.page, "settings-page-back").click({ timeout: 4000 }).catch(() => {});
+        await tid(c.page, "settings-rows").first().waitFor({ timeout: 6000 }).catch(() => {});
+        ok(`...Back returns to the list, focus on its row`,
+           await c.page.evaluate((r) => document.activeElement?.getAttribute("data-testid") === `settings-row-${r}`, row));
+      }
+      ok(`no console errors for the coach at ${width}`, c.errors.length === 0, c.errors.join(" | "));
+      await c.ctx.close();
+    }
   }
 
   group("4. You'll know: the office, \"A parent is waiting\" first; two steps to the pupil named, three in free text");
@@ -460,12 +541,158 @@ try {
        && !/safeguarding concern has been raised/i.test(await inner(c.page, "os-main")));
     await c.ctx.close();
   }
+
+  group("7. The office's tiles (Stitch wave 5, XP-6 follow-up): a count each, the database's for that reader, and one door");
+  {
+    /** The reader's own read, as the app makes it: the database decides what comes back to him. */
+    const tokenOf = async (email) => (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, deviceId: "browser-office-tiles" }), signal: AbortSignal.timeout(8000) }).then((r) => r.json())).token;
+    const readAs = async (tok, path) => (await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(8000) }).then((r) => r.json())).rows ?? null;
+    const tiles = (page) => page.$$eval('[data-testid="office-tile"]', (els) => els.map((e) => ({ key: e.getAttribute("data-key"), state: e.getAttribute("data-state"),
+      count: e.getAttribute("data-count"), kind: e.getAttribute("data-kind"), text: e.innerText }))).catch(() => []);
+    const waitTiles = (page) => tid(page, "office-tile").first().waitFor({ timeout: 12000 }).catch(() => {});
+
+    const [p1] = await q(`insert into app_user (email, name, role) values ('office.tiles.p1@example.invalid', 'Office Tiles One', 'parent') returning id`);
+    const [p2] = await q(`insert into app_user (email, name, role) values ('office.tiles.p2@example.invalid', 'Office Tiles Two', 'parent') returning id`);
+    const [c1] = await q(`insert into app_user (email, name, role) values ('office.tiles.c1@example.invalid', 'Office Tiles Coach', 'coach') returning id`);
+    made.users.push(p1.id, p2.id, c1.id);
+    const [t1] = await q(`insert into role_request (person_id, role, school_id, player_id, requested_at) values ($1, 'guardian', $2, $3, now() - interval '3 days') returning id`, [p1.id, HIL, PILLAY]);
+    const [t2] = await q(`insert into role_request (person_id, role, school_id, note, requested_at) values ($1, 'guardian', $2, 'My son plays U13', now() - interval '1 day') returning id`, [p2.id, HIL]);
+    const [t3] = await q(`insert into role_request (person_id, role, school_id, requested_at) values ($1, 'coach', $2, now() - interval '2 days') returning id`, [c1.id, HIL]);
+    made.requests.push(t1.id, t2.id, t3.id);
+
+    // What the database holds for the office at Hilton, and what his own reads answer him.
+    const tok = await tokenOf("registrar@example.invalid");
+    const [db] = await q(`select count(*) filter (where role = 'guardian')::int as parents, count(*) filter (where role <> 'guardian')::int as others
+                            from role_request where state = 'pending' and school_id = $1`, [HIL]);
+    const reqs = (await readAs(tok, "/api/read/role_requests")) ?? [];
+    const mine = reqs.filter((r) => r.state === "pending" && r.decidable === true && (r.school_id == null || r.school_id === HIL));
+    const claims = ((await readAs(tok, "/api/read/sign_in_claims")) ?? []).filter((c) => c.school_id == null || c.school_id === HIL);
+    const pupilsRow = await readAs(tok, `/api/read/pupil_accounts_waiting?schoolId=${HIL}`);
+    const want = { parents: mine.filter((r) => r.role === "guardian").length, requests: mine.filter((r) => r.role !== "guardian").length,
+      signins: claims.length, pupils: Number(pupilsRow?.[0]?.n ?? 0) };
+    ok("the office's own reads agree with the database: parents and other requests waiting", want.parents === db.parents && want.requests === db.others,
+      `${JSON.stringify(want)} db ${JSON.stringify(db)}`);
+
+    const s = await open(1366);
+    await signIn(s.page, "registrar@example.invalid");
+    await waitTiles(s.page);
+    await afterReads(s.page, 1500);
+    const got = await tiles(s.page);
+    ok("the office gets four tiles: parents, requests, sign-ins, pupils", got.map((t) => t.key).join() === "parents,requests,signins,pupils", got.map((t) => t.key).join());
+    for (const k of Object.keys(want)) {
+      const t = got.find((x) => x.key === k);
+      ok(`...${k}: the tile's count is the database's for the office (${want[k]})`, !!t && Number(t.count) === want[k] && t.state === (want[k] > 0 ? "open" : "none"), JSON.stringify(t));
+    }
+    ok("...each says its source and its owner", got.every((t) => /from the (requests|sign-ins|pupil claims) read/.test(t.text) && /the office/.test(t.text)));
+    ok("...a list with something in it says no deadline, and its age", /no deadline · oldest 3 days/.test(got.find((t) => t.key === "parents")?.text ?? ""));
+    ok("...and no tile names a child or a parent", !/Pillay|Office Tiles|U13/.test(got.map((t) => t.text).join(" ")));
+    const order = await s.page.evaluate(() => {
+      const n = document.querySelector('[data-testid="needs-you"]'), t = document.querySelector('[data-testid="office-tiles"]');
+      return !!n && !!t && n.getBoundingClientRect().top < t.getBoundingClientRect().top;
+    });
+    ok("...under Needs you, which still leads", order);
+    const wide = await s.page.$$eval('[data-testid="office-tile"]', (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size).catch(() => 0);
+    ok("...one row of tiles at 1366", wide === 1, String(wide));
+
+    // Each action opens the place it is dealt with.
+    await tap(s.page, "office-tile-open-parents", 3000);
+    ok("Parents waiting · Decide opens Access on the oldest parent's request", await pageNow(s.page) === "management"
+       && await tid(s.page, `request-row-${t1.id}`).getAttribute("data-fix", { timeout: 6000 }).catch(() => null) === "here");
+    await tap(s.page, "nav-dashboard", 2500); await waitTiles(s.page);
+    await tap(s.page, "office-tile-open-requests", 3000);
+    ok("Requests to decide · Decide opens Access at the requests", await pageNow(s.page) === "management"
+       && await tid(s.page, "requests-panel").getAttribute("data-fix", { timeout: 6000 }).catch(() => null) === "here");
+    await tap(s.page, "nav-dashboard", 2500); await waitTiles(s.page);
+    await tap(s.page, "office-tile-open-signins", 3000);
+    ok("Sign-ins to confirm · Confirm opens School, People", await pageNow(s.page) === "staff");
+    await tap(s.page, "nav-dashboard", 2500); await waitTiles(s.page);
+    await tap(s.page, "office-tile-open-pupils", 3000);
+    ok("Pupil accounts to open · Open opens School, People", await pageNow(s.page) === "staff");
+    ok("no console errors for the office's tiles", s.errors.length === 0, s.errors.join(" | "));
+    await s.ctx.close();
+
+    // The floors at 390, in both themes, and nothing moving under reduced motion.
+    for (const colorScheme of /** @type {const} */ (["dark", "light"])) {
+      const m = await open(390, "/", { colorScheme, reducedMotion: "reduce" });
+      await signIn(m.page, "registrar@example.invalid");
+      await waitTiles(m.page);
+      await afterReads(m.page, 1500);
+      const f = await m.page.evaluate(() => {
+        const els = [...document.querySelectorAll('[data-testid="office-tile"]')];
+        const texts = [...document.querySelectorAll('[data-testid="office-tiles"] *')].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+        const btn = els.map((e) => e.querySelector("button")).filter(Boolean);
+        const count = document.querySelector('[data-testid="office-tile-count"]');
+        const card = document.querySelector('[data-testid="office-tiles"]');
+        return { n: els.length, cols: new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size,
+          minFont: Math.min(...texts.map((e) => parseFloat(getComputedStyle(e).fontSize))),
+          minTap: Math.min(...btn.map((b) => Math.min(b.getBoundingClientRect().height, b.getBoundingClientRect().width))),
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+          moving: els.some((e) => getComputedStyle(e).animationName !== "none"),
+          theme: document.documentElement.getAttribute("data-theme"),
+          ink: count ? getComputedStyle(count).color : null, ground: card ? getComputedStyle(card).backgroundColor : null };
+      });
+      ok(`390, ${colorScheme}: four tiles, two across, no sideways scroll`, f.n === 4 && f.cols === 2 && !f.overflow, JSON.stringify(f));
+      ok(`...nothing read under 12px, nothing tapped under 44px`, f.minFont >= 12 && f.minTap >= 44, JSON.stringify(f));
+      ok(`...nothing animates under reduced motion`, !f.moving);
+      ok(`...drawn in the ${colorScheme === "light" ? "daylight" : "floodlit"} theme, the count's ink not its ground`,
+        f.theme === (colorScheme === "light" ? "daylight" : "floodlit") && !!f.ink && f.ink !== f.ground, JSON.stringify(f));
+      ok(`no console errors at 390, ${colorScheme}`, m.errors.length === 0, m.errors.join(" | "));
+      await m.ctx.close();
+    }
+
+    // The director: the same lists he works, and the results he may confirm.
+    const dtok = await tokenOf("sarah@example.invalid");
+    const results = (await readAs(dtok, "/api/results/to-confirm")) ?? [];
+    const d = await open(1366);
+    await signIn(d.page, "sarah@example.invalid");
+    await waitTiles(d.page);
+    await d.page.locator('[data-testid="office-tile"][data-key="results"]').first().waitFor({ timeout: 10000 }).catch(() => {});
+    const dt = await tiles(d.page);
+    ok("the director: parents, requests, sign-ins and results (no pupils: not his to open)", dt.map((t) => t.key).join() === "parents,requests,signins,results", dt.map((t) => t.key).join());
+    // His own read is the database for him: the requests he may decide (role_requests' `decidable`, app_may_grant_at).
+    const dreqs = ((await readAs(dtok, "/api/read/role_requests")) ?? []).filter((r) => r.state === "pending" && r.decidable === true && (r.school_id == null || r.school_id === HIL));
+    // The database's own answer for him: the pending requests at Hilton he may grant, asked as him (app.user_id).
+    const cl = await pool.connect();
+    let ddb = null;
+    try {
+      await cl.query("begin");
+      await cl.query(`select set_config('app.user_id', (select id::text from app_user where email = 'sarah@example.invalid'), true)`);
+      ddb = (await cl.query(`select count(*) filter (where r.role = 'guardian')::int as parents, count(*) filter (where r.role <> 'guardian')::int as others
+                               from role_request r where r.state = 'pending' and r.school_id = $1 and app_may_grant_at(r.role, r.school_id)`, [HIL])).rows[0];
+    } finally { await cl.query("rollback").catch(() => {}); cl.release(); }
+    const dwant = { parents: dreqs.filter((r) => r.role === "guardian").length, requests: dreqs.filter((r) => r.role !== "guardian").length };
+    ok("...his own read agrees with the database: only what he may grant", !!ddb && (ddb.parents === dwant.parents && ddb.others === dwant.requests), `${JSON.stringify(dwant)} db ${JSON.stringify(ddb)}`);
+    ok(`...his parents and requests are what he may decide (${dwant.parents}, ${dwant.requests}), not the office's (${db.parents})`,
+      Number(dt.find((t) => t.key === "parents")?.count) === dwant.parents && Number(dt.find((t) => t.key === "requests")?.count) === dwant.requests,
+      JSON.stringify(dt.filter((t) => t.key === "parents" || t.key === "requests")));
+    ok(`...his results tile is his own read of the results to confirm (${results.length})`, Number(dt.find((t) => t.key === "results")?.count) === results.length,
+      JSON.stringify(dt.find((t) => t.key === "results")));
+    const rk = dt.find((t) => t.key === "results")?.kind;
+    await tap(d.page, "office-tile-open-results", 3000);
+    ok("...and its action opens the fixture (one) or To resolve (several, or none)", results.length === 1 ? rk === "result" && await pageNow(d.page) === "matches"
+      : rk === "resolve" && await pageNow(d.page) === "readiness", `${rk} ${await pageNow(d.page)}`);
+    ok("no console errors for the director's tiles", d.errors.length === 0, d.errors.join(" | "));
+    await d.ctx.close();
+
+    // A coach, a parent and a pupil get no tiles.
+    for (const email of ["coach@example.invalid", "parent@example.invalid", "pillay@example.invalid"]) {
+      const x = await open(390);
+      await signIn(x.page, email);
+      await afterReads(x.page, 2500);
+      ok(`${email.split("@")[0]} gets no tiles`, await pageNow(x.page) !== null && await tid(x.page, "office-tiles").count() === 0 && await tid(x.page, "office-tile").count() === 0);
+      await x.ctx.close();
+    }
+    await q(`delete from role_request where id = any($1)`, [made.requests]);
+    made.requests = [];
+  }
 } catch (e) {
   fail++;
   console.log("  ✗ the walk threw:", e.message);
 } finally {
   await q(`delete from role_request where id = any($1)`, [made.requests]).catch(() => {});
-  await q(`delete from match where id = any($1)`, [made.matches]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   await q(`delete from school_register where id = any($1)`, [made.register]).catch(() => {});
   await q(`delete from player where id = any($1)`, [made.players]).catch(() => {});
   await q(`delete from public_listing where school_id = any($1)`, [made.schools]).catch(() => {});

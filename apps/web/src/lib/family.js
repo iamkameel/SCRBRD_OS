@@ -221,6 +221,7 @@ export function forgetChild(childId, store) {
   try { if (s?.getItem(KEY) === childId) s.removeItem(KEY); } catch { /* storage blocked */ }
   try { s?.removeItem(healthPromptKey(childId)); } catch { /* storage blocked */ }
   if (_door?.childId === childId) _door = null;
+  if (_homeDoor?.child === childId) _homeDoor = null;
 }
 
 
@@ -321,4 +322,44 @@ export function takeFixtureDoor(matches, child, now) {
   if (ahead) return { kind: "fixture", match: ahead };
   const went = [...f.live, ...f.played].find((m) => m.id === door.match);
   return went ? { kind: "match", match: went } : null;
+}
+
+/**
+ * A door from Family into one child's section of Home (STITCH_FULL_MAP Q2;
+ * Kameel, 9 Dec 2026: "Chip jumps to his section"): his count on Family
+ * opens Home at his section, with both children's sections still on the
+ * page. In memory for the one hop, never on the device, and good for a few
+ * seconds only, as the fixture door is.
+ */
+let _homeDoor = /** @type {{ child: string, at: number } | null} */ (null);
+/** @param {string} childId */
+export function homeDoorTo(childId) { _homeDoor = childId ? { child: childId, at: Date.now() } : null; }
+/** The child the last door asked Home to open at, once; null if none is waiting. */
+export function takeHomeDoor() {
+  const d = _homeDoor;
+  _homeDoor = null;
+  return d && Date.now() - d.at <= FIXTURE_DOOR_MS ? d.child : null;
+}
+
+/** The id of one child's section on the parent's Home: the chip's target. @param {string} childId */
+export const sectionId = (childId) => `family-section-${childId}`;
+
+/** Has the reader asked for reduced motion? A browser that cannot say is read as no. */
+export function stillMotion() {
+  try { return !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches; } catch { return false; }
+}
+
+/**
+ * Bring one child's section into view and move focus to it (Q2: the chip
+ * jumps; both sections stay on the page). Smooth only where the reader has
+ * not asked for reduced motion; the focus itself never scrolls a second time.
+ * @param {{ scrollIntoView?: (o: any) => void, focus?: (o: any) => void } | null | undefined} el
+ * @param {boolean} still  reduced motion asked for
+ * @returns {boolean} whether there was a section to jump to
+ */
+export function jumpToSection(el, still) {
+  if (!el) return false;
+  el.scrollIntoView?.({ behavior: still ? "auto" : "smooth", block: "start" });
+  el.focus?.({ preventScroll: true });
+  return true;
 }

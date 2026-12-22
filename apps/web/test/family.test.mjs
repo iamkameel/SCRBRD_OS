@@ -15,6 +15,7 @@ import { inningsStart, batters, bowler, ball, retire, deriveInnings, BALL_TYPE }
 import {
   howOutWord, fixturesOf, isTheirs, opponentOf, chooseChild, noticesFor, linkEndWords, longDate,
   pendingWords, linkWords, doorTo, takeDoor, termsGated, forgetChild, recallChild, rememberChild,
+  homeDoorTo, takeHomeDoor, sectionId, jumpToSection,
   hasLeft, atSchool, closedCardWords, noChildAtSchoolWords, shortDate, endOf,
 } from "../src/lib/family.js";
 import { healthPromptKey } from "../src/lib/childKeys.js";
@@ -23,7 +24,7 @@ import { TermsGate } from "../src/views/family/terms.jsx";
 import { asLink } from "../src/lib/live.js";
 import { todoOf, countWords } from "../src/lib/todo.js";
 import { tenantWords } from "../src/lib/words.js";
-import { AvailabilityBlock, ChildSwitcher, answerIsMine, isHisRow, ownWords, sheetName, stateWords } from "../src/views/family/parts.jsx";
+import { AvailabilityBlock, ChildChips, ChildSwitcher, answerIsMine, isHisRow, ownWords, sheetName, stateWords } from "../src/views/family/parts.jsx";
 import { basisWords } from "../src/lib/compare.js";
 import { ScorecardTab } from "../src/views/matchcentre/scorecard.jsx";
 import { AnalyticsTab } from "../src/views/matchcentre/tabs.jsx";
@@ -167,6 +168,40 @@ group("The child switcher (§3.1): hidden with one child, one lit chip per child
   ok("...the chosen one pressed, the other not",
      /data-testid="child-chip-p-anika" aria-pressed="true"/.test(two) && /data-testid="child-chip-p-rohan" aria-pressed="false"/.test(two));
   ok("...a group a screen reader names", /role="group" aria-label="Which child"/.test(two));
+}
+
+group("The parent's chip per child on Home (Stitch wave 5, XP-4; Q2: the chip jumps to his section)");
+{
+  ok("one child: no chip row", renderToStaticMarkup(h(ChildChips, { kids: [ROHAN], counts: { [ROHAN.id]: 2 }, onJump: () => {} })) === "");
+  ok("no children: no chip row", renderToStaticMarkup(h(ChildChips, { kids: [], onJump: () => {} })) === "");
+  const two = renderToStaticMarkup(h(ChildChips, { kids: [ROHAN, ANIKA], counts: { [ROHAN.id]: 2, [ANIKA.id]: 0 }, onJump: () => {} }));
+  ok("two children: two chips, one per child", (two.match(/data-testid="child-chip-p-/g) ?? []).length === 2
+     && /R Pillay/.test(two) && /D Mkhize/.test(two));
+  ok("...a count where something is due, and none where nothing is",
+     /data-testid="child-chip-count-p-rohan"[^>]*>2</.test(two) && !/child-chip-count-p-anika/.test(two));
+  ok("...the count said in words to a screen reader, after his name", /aria-label="R Pillay, 2 to do"/.test(two) && /aria-label="D Mkhize"/.test(two));
+  ok("...nothing lit: a jump, not a switch, so no chip is pressed", !/aria-pressed/.test(two));
+  ok("...a group a screen reader names", /role="group" aria-label="Go to a child"/.test(two));
+  const reading = renderToStaticMarkup(h(ChildChips, { kids: [ROHAN, ANIKA], counts: { [ROHAN.id]: null }, onJump: () => {} }));
+  ok("a count still being read draws no number", !/child-chip-count-/.test(reading));
+  const many = renderToStaticMarkup(h(ChildChips, { kids: [ROHAN, ANIKA], counts: { [ROHAN.id]: 140 }, onJump: () => {} }));
+  ok("a huge count stays one short mark", /child-chip-count-p-rohan"[^>]*>99\+</.test(many));
+
+  ok("his section's id is his own", sectionId("p-rohan") === "family-section-p-rohan" && sectionId("p-anika") !== sectionId("p-rohan"));
+  const calls = [];
+  const el = { scrollIntoView: (o) => calls.push(["scroll", o]), focus: (o) => calls.push(["focus", o]) };
+  ok("the jump scrolls his section to the top, smoothly, then moves focus without a second scroll",
+     jumpToSection(el, false) && calls[0][0] === "scroll" && calls[0][1].behavior === "smooth" && calls[0][1].block === "start"
+     && calls[1][0] === "focus" && calls[1][1].preventScroll === true);
+  calls.length = 0;
+  ok("...with reduced motion asked for, no smooth scroll", jumpToSection(el, true) && calls[0][1].behavior === "auto");
+  ok("...and no section, no jump", jumpToSection(null, false) === false);
+
+  homeDoorTo("p-anika");
+  ok("Family's door to Home names his section, once", takeHomeDoor() === "p-anika" && takeHomeDoor() === null);
+  homeDoorTo("p-anika");
+  forgetChild("p-anika", null);
+  ok("...and a child whose section closes takes his door with him", takeHomeDoor() === null);
 }
 
 group("A state is a word, never a colour alone (§3.7)");

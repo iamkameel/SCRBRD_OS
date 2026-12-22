@@ -164,6 +164,7 @@ import { safeErr } from "./log-safe.mjs";
 import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
+import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { Handler, IdHandler, ExactHandler } from "./api-types.mjs" */
 
@@ -2117,6 +2118,15 @@ server.on("close", () => lapseSweep.stop());
 // it (result_ack_reminders(), idempotent), this asks at boot and hourly.
 const resultAckSweep = startResultAckSweep(pool);
 server.on("close", () => resultAckSweep.stop());
+// db/201 (PARENT_UNANSWERED, Kameel 16 Dec 2026): the availability reminders,
+// 72 and 24 hours before a fixture, to the guardians of a boy nobody has
+// answered for. The database writes each once; this asks at boot and every
+// fifteen minutes. Not on a dev-login server unless AVAILABILITY_REMINDERS=on
+// (notify/availability-sweep.mjs says why).
+if (remindersOn(process.env)) {
+  const availabilitySweep = startAvailabilitySweep(pool);
+  server.on("close", () => availabilitySweep.stop());
+}
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);
