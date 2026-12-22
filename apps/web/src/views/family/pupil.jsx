@@ -46,6 +46,9 @@ import { figureStates, rateWords, seasonLine } from "../../lib/figureWords.js";
 import { AppointedCard, AppointedOnMatch } from "./scoring.jsx";
 import { DsoCard } from "./dso.jsx";
 import { EighteenCard, HealthConsentSection } from "../healthconsent.jsx";
+// Slice 24d: his Passport tab, from Settings, under the same test (ownRecordsOf). childfile.jsx imports it already.
+import { PassportTab } from "../SettingsView.jsx";
+import { ownRecordsOf } from "../../lib/held.js";
 
 // His Skills door (GA-I26a §4, STEP4 item 7): the staff Skills screen, read
 // under his own assignments, which reach him alone. Its own chunk, loaded
@@ -496,6 +499,9 @@ export function PupilMe({ role, onNav }) {
         aside={!show.conduct && <Action testid="me-conduct-show" onClick={() => setShow((s) => ({ ...s, conduct: true }))}>Show</Action>}>
         {show.conduct ? <MyConduct me={me} role={role}/> : <Line quiet>Anything the school has recorded about your conduct. Yours to read.</Line>}
       </Card>
+      {/* Slice 24d (Kameel: "the Passport to his Me"): where his record may travel, moved whole from Settings, the
+          tab's own panel, its routes, words and test ids, under the test the tab had: a self-access link of his own. */}
+      {ownRecordsOf().size > 0 && <div data-testid="me-passport" style={{ display: "grid", gap: "16px" }}><PassportTab role={role}/></div>}
       {onNav && <div><Action testid="me-settings" onClick={() => onNav("settings")}>Settings: dark or light, colours, devices</Action></div>}
     </Page>
   );

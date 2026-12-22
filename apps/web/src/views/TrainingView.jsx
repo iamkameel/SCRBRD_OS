@@ -1,20 +1,27 @@
-
 import { Fragment, useState } from "react";
 import { holdsCapability } from "../rbac/index.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { signedIn } from "../lib/api.js";
 import { PlanList, PlanEditor, RegisterSheet } from "./training/PlanRegister.jsx";
-import { D, T, px, textOn, themed } from "../design/tokens.js";
-import { dateStr, today } from "../lib/format.js";
+import { D, T, px, textOn } from "../design/tokens.js";
+import { dateStr, humanDay, today } from "../lib/format.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
 import { Icon } from "../ui/icons.jsx";
+import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
+import { loadChipOfRow } from "../lib/loadChip.js";
 
 // ══════════════════════════════════════════════════════
-//  TRAINING VIEW
+//  TRAINING VIEW (Stitch slice 33)
+//
+//  Three parts: Schedule, Drills and Register. The Register part is drawn for
+//  a reader who may take one (team.training.run) or who was sent a register
+//  at all; a parent, sent none, has Schedule and Drills. A bowler's load is
+//  DD-19's chip (ui/loadChip.jsx): the server's word, never a ratio or a
+//  figure out of a limit.
 // ══════════════════════════════════════════════════════
 function TrainingView({ role }) {
   // Read through the choke point: row-scoped and column-masked for this
@@ -40,7 +47,8 @@ function TrainingView({ role }) {
   const registerFailed = registerSaid.state === "failed";
   // Each boy's load, with the server's word for it. Empty for anyone the
   // server does not hand it to (player.workload.read), and the panel is not
-  // drawn; nothing here derives a state from a number.
+  // drawn; nothing here derives a state from a number, and no number is
+  // drawn as his load (DD-19: the chip is the word).
   const LOAD = useRows("workload", role);
   // The drill library from the server; the constant below is the demo's.
   const [drillNonce, setDrillNonce] = useState(0);
@@ -62,6 +70,10 @@ function TrainingView({ role }) {
   // ask); a signed-out demo has no session to write with.
   const canRun = signedIn() && holdsAsHeld(role, "team.training.run");
   const [view, setView] = useState("schedule");
+  // The Register part: for whoever may take one, or was sent one. Nobody else
+  // is shown an empty register that would read as "nobody came".
+  const seesRegister = canRun || REGISTER.length > 0;
+  const parts = seesRegister ? ["schedule", "drills", "register"] : ["schedule", "drills"];
   const [addModal, setAddModal] = useState(false);
   const canEdit = holdsCapability(role,"team.manage");   // the training API writes under team.manage
   const [ns, setNs] = useState({ title:"", teamCode:"1XI", sessionType:"batting", date:"", time:"", durationMin:"90", venue:"Nets 1-3", notes:"" });
@@ -84,12 +96,12 @@ function TrainingView({ role }) {
 
   return (
     <div className="os-page">
-      <SectionHeader title="Training" sub="Session planner, drills library & attendance" color={D.emerald}
+      <SectionHeader title="Training" sub="The schedule, the drills and who was there" color={D.emerald}
         actions={
-          <div style={{display:"flex",gap:"6px"}}>
-            <div style={{display:"flex",background:D.surf2,borderRadius:D.pill,padding:"3px",border:`1px solid ${D.border}`}}>
-              {["schedule","drills"].map(v=>(
-                <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" style={{
+          <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
+            <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",background:D.surf2,borderRadius:D.pill,padding:"3px",border:`1px solid ${D.border}`}}>
+              {parts.map(v=>(
+                <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" aria-pressed={view===v} data-testid={`training-part-${v}`} style={{
                   // §3.5: 44px to tap (T.floor.target); the two were 36 tall.
                   minHeight:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,border:"none",cursor:"pointer",
                   background:view===v?D.gradLive:"transparent",
@@ -170,6 +182,11 @@ function TrainingView({ role }) {
         </div>
       )}
 
+      {view==="register"&&seesRegister&&(
+        <RegisterPart sessions={TRAINING_SESSIONS} register={REGISTER} players={PLAYERS} canRun={canRun}
+          failed={registerFailed} said={registerSaid} onRetry={()=>setSessionNonce(n=>n+1)} onTake={setRegistering}/>
+      )}
+
       {view==="drills"&&(
         <div>
           {drillsLive&&drillSchools.length>0&&(
@@ -241,60 +258,104 @@ function TrainingView({ role }) {
   );
 }
 
-// One row per boy, the breaches and spikes first because the server put
-// them there. The word is the server's; the colour is ours.
-const LOAD_TONE = themed(() => ({ spike:D.rose, rising:D.amber, steady:D.emerald, light:D.sky, rested:D.textMuted, "no bowling":D.textMuted }));
+// One row per boy, in the server's order (breaches and spikes first). A pace
+// bowler's load is DD-19's chip: the server's word and his overs this week,
+// never the ratio behind the word and never a figure out of a limit. A boy
+// under no directive has no chip (lib/loadChip.js loadChipOfRow). The
+// directive's own limit and its clause are the rule, said in words.
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 function LoadPanel({ rows }) {
-  const flagged = rows.filter(r=>r.breaches28d>0||r.loadState==="spike").length;
+  const marks = rows.map((r) => ({ r, chip: loadChipOfRow(r) }));
+  const flagged = marks.filter(({ r, chip }) => chip?.tone === "warning" || r.breaches28d > 0).length;
   // Whose clause is open. The citation is the server's (workload → db/32);
   // the screen only decides whether its text is showing.
   const [openClause, setOpenClause] = useState(null);
   return (
     <Card sx={{padding:"16px",marginBottom:"14px"}} data-testid="load-panel">
-      <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"10px"}}>
-        <div style={{fontFamily:D.head,fontSize:"13px",fontWeight:700,color:D.textPrimary}}>Bowling & training load</div>
-        <Badge color={flagged?D.rose:D.emerald}>{flagged?`${flagged} to look at`:"nothing flagged"}</Badge>
-        <span style={{marginLeft:"auto",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>overs this week · this month · longest spell · sessions</span>
+      <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"6px",flexWrap:"wrap"}}>
+        <h3 style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary,margin:0}}>Bowlers' load this week</h3>
+        <Badge color={flagged?D.amber:D.emerald}>{flagged?`${flagged} to look at`:"Nothing to look at"}</Badge>
       </div>
-      <div style={{overflowX:"auto"}}>
-        <table style={{width:"100%",borderCollapse:"collapse",fontFamily:D.body,fontSize:"12px"}}>
-          <tbody>
-            {rows.map(r=>(
-              <Fragment key={r.playerId}>
-              <tr data-testid={`load-row-${r.playerId}`} style={{borderTop:`1px solid ${D.border}`}}>
-                <td style={{padding:"6px 8px",color:D.textPrimary,fontWeight:600,whiteSpace:"nowrap"}}>{r.name}
-                  <span style={{marginLeft:"6px",fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{r.ageBand}{r.pace&&r.maxSpell?` · ${r.maxSpell}/${r.maxDay}`:""}</span>
-                  {r.clause&&<button type="button" data-testid={`load-clause-${r.playerId}`}
-                    aria-expanded={openClause===r.playerId}
-                    onClick={()=>setOpenClause(openClause===r.playerId?null:r.playerId)}
-                    title={`${r.clause.code} — ${r.clause.title}`}
-                    // §3.5: 44px to tap (T.floor.target). The chip keeps its size; the button around it is the 44px.
-                    style={{marginLeft:"6px",display:"inline-flex",alignItems:"center",minHeight:px(T.floor.target),verticalAlign:"middle",padding:0,cursor:"pointer",
-                      border:"none",background:"transparent",fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>
-                    <span style={{padding:"1px 6px",borderRadius:D.pill,border:`1px solid ${D.border}`}}>{r.clause.code} · {r.clause.title}</span></button>}</td>
-                <td style={{padding:"6px 8px",fontFamily:D.mono,color:D.textSecondary,whiteSpace:"nowrap"}}>{r.overs7d} · {r.overs28d} · {r.longestSpell7d}</td>
-                <td style={{padding:"6px 8px",fontFamily:D.mono,color:D.textSecondary,whiteSpace:"nowrap"}}>{r.sessions7d} ({r.minutes7d}m)</td>
-                <td style={{padding:"6px 8px"}}>
-                  <span style={{fontFamily:D.mono,fontSize:"12px",textTransform:"uppercase",padding:"2px 7px",borderRadius:D.pill,
-                    background:(LOAD_TONE[r.loadState]??D.textMuted)+"14",border:`1px solid ${(LOAD_TONE[r.loadState]??D.textMuted)}33`,color:textOn(LOAD_TONE[r.loadState]??D.textMuted)}}>{r.loadState}{r.acwr!=null?` ${r.acwr}`:""}</span>
-                  {r.breaches28d>0&&<span style={{marginLeft:"6px",fontFamily:D.mono,fontSize:"12px",color:D.roseText}}>{r.breaches28d} directive breach{r.breaches28d>1?"es":""}</span>}
-                </td>
-              </tr>
-              {r.clause&&openClause===r.playerId&&(
-                <tr data-testid={`load-clause-text-${r.playerId}`}>
-                  <td colSpan={4} style={{padding:"4px 8px 10px",color:D.textSecondary,lineHeight:1.5,whiteSpace:"normal"}}>
-                    <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary}}>
-                      {r.clause.code} · {r.clause.title} <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,fontWeight:400}}>{r.clause.severity}</span></div>
-                    <div style={{marginTop:"2px"}}>{r.clause.body}</div>
-                  </td>
-                </tr>
-              )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <div style={{marginBottom:"10px"}}><LoadSentence testid="load-sentence"/></div>
+      <ul style={{listStyle:"none",margin:0,padding:0}}>
+        {marks.map(({ r, chip })=>(
+          <Fragment key={r.playerId}>
+          <li data-testid={`load-row-${r.playerId}`} style={{borderTop:`1px solid ${D.border}`,padding:"8px 0",display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 10px"}}>
+            <span style={{flex:"1 1 180px",minWidth:0}}>
+              <span style={{fontFamily:D.body,fontSize:"14px",color:D.textPrimary,fontWeight:600,overflowWrap:"anywhere"}}>{r.name}</span>
+              <span style={{marginLeft:"6px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{r.ageBand}{r.pace&&r.maxSpell?` · ${plural(r.maxSpell,"over")} a spell, ${r.maxDay} a day`:""}</span>
+              {r.clause&&<button type="button" data-testid={`load-clause-${r.playerId}`}
+                aria-expanded={openClause===r.playerId}
+                onClick={()=>setOpenClause(openClause===r.playerId?null:r.playerId)}
+                title={`${r.clause.code} — ${r.clause.title}`}
+                // §3.5: 44px to tap (T.floor.target). The chip keeps its size; the button around it is the 44px.
+                style={{marginLeft:"6px",display:"inline-flex",alignItems:"center",minHeight:px(T.floor.target),verticalAlign:"middle",padding:0,cursor:"pointer",
+                  border:"none",background:"transparent",fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>
+                <span style={{padding:"1px 6px",borderRadius:D.pill,border:`1px solid ${D.border}`}}>{r.clause.code} · {r.clause.title}</span></button>}
+            </span>
+            <span style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 10px"}}>
+              <LoadChip chip={chip} testid={`load-chip-${r.playerId}`}/>
+              <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{plural(r.sessions7d??0,"session")} this week</span>
+              {r.breaches28d>0&&<span data-testid={`load-breach-${r.playerId}`} style={{fontFamily:D.body,fontSize:"12px",color:T.semantic.warningText,fontWeight:600}}>Past the directive's limit in the last four weeks</span>}
+            </span>
+          </li>
+          {r.clause&&openClause===r.playerId&&(
+            <li data-testid={`load-clause-text-${r.playerId}`} style={{padding:"4px 0 10px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5}}>
+              <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary}}>
+                {r.clause.code} · {r.clause.title} <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,fontWeight:400}}>{r.clause.severity}</span></div>
+              <div style={{marginTop:"2px"}}>{r.clause.body}</div>
+            </li>
+          )}
+          </Fragment>
+        ))}
+      </ul>
     </Card>
+  );
+}
+
+// The Register part: each session and who was there, in the register's four
+// words (present, late, excused, absent; never a health word, AH-D9). A boy
+// left unmarked is not listed: that is "no register taken" for him, not an
+// absence. Taking one opens the same sheet as the session's Register button.
+// An old `injured` row reads as excused (GA-I26a AH-D9): never a health word here.
+const REGISTER_WORD = { present: "Present", late: "Late", excused: "Excused", absent: "Absent", injured: "Excused" };
+function RegisterPart({ sessions, register, players, canRun, failed, said, onRetry, onTake }) {
+  if (failed) return <Card sx={{marginBottom:"12px"}}><ReadState read={said} testId="register-part-read-state" onRetry={onRetry}/></Card>;
+  if (!sessions.length) return <Card sx={{padding:"16px"}}><p style={{fontFamily:D.body,fontSize:"14px",color:D.textSecondary,margin:0}}>No sessions on the schedule.</p></Card>;
+  const nameOf = (pid) => players.find((p) => p.id === pid)?.name ?? register.find((a) => a.playerId === pid)?.name ?? null;
+  return (
+    <div data-testid="register-part" style={{display:"flex",flexDirection:"column",gap:"12px"}}>
+      {sessions.map((s) => {
+        const marks = register.filter((a) => a.sessionId === s.id && REGISTER_WORD[a.status]);
+        const there = marks.filter((a) => a.status === "present" || a.status === "late").length;
+        return (
+          <Card key={s.id} sx={{padding:"14px 16px"}} data-testid={`register-part-${s.id}`}>
+            <div style={{display:"flex",alignItems:"center",gap:"10px",flexWrap:"wrap",marginBottom:"8px"}}>
+              <div style={{flex:"1 1 200px",minWidth:0}}>
+                <div style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary,overflowWrap:"anywhere"}}>{s.title}</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{s.team} · {humanDay(s.date)}{s.time?` · ${s.time}`:""}</div>
+              </div>
+              {canRun&&<button type="button" data-testid={`register-take-${s.id}`} className="pressBtn" onClick={()=>onTake(s)}
+                style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>
+                {marks.length?"Change the register":"Take the register"}</button>}
+            </div>
+            {marks.length===0
+              ? <p style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,margin:0}}>No register taken.</p>
+              : <>
+                  <p style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,margin:"0 0 6px"}}>{plural(there,"player")} there, of {plural(marks.length,"mark")}.</p>
+                  <ul style={{listStyle:"none",margin:0,padding:0,display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:"4px 12px"}}>
+                    {marks.map((a)=>(
+                      <li key={a.playerId} data-testid={`register-mark-${s.id}-${a.playerId}`} style={{display:"flex",justifyContent:"space-between",gap:"8px",fontFamily:D.body,fontSize:"12px",color:D.textPrimary,padding:"4px 0",borderBottom:`1px solid ${D.border}`}}>
+                        <span style={{overflowWrap:"anywhere"}}>{nameOf(a.playerId) ?? "A player"}</span>
+                        <span style={{color:D.textSecondary}}>{REGISTER_WORD[a.status]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>}
+          </Card>
+        );
+      })}
+    </div>
   );
 }
 

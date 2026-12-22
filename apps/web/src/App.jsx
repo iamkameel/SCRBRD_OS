@@ -876,8 +876,9 @@ export default function SCRBRD_OS() {
     news:         <NewsView          role={role}/>,
     notifications:<NotificationsView role={role} onNav={setPage}/>,
     safeguarding: <SafeguardingView  role={role}/>,
-    // The person's own Settings, under their name in the header (§1.6): Me, and their own record's passport.
-    settings:     <SettingsView      role={role} onSignOut={handleSignOut}/>,
+    // The person's own Settings, under their name in the header (§1.6): Me, and their own record's passport. Slice 24d:
+    // the lift club is on Family and a pupil's Passport on his Me; Settings opens each from a row where it was.
+    settings:     <SettingsView      role={role} onSignOut={handleSignOut} onNav={setPage}/>,
     management:   <ManagementView    role={role} onDirectoryChanged={refreshDirectory} usersAfter={<SettingsView role={role} part="roles" users={users}/>}/>,
     rulebook:     <RulebookView      role={role}/>,
     // Platform (§1.3; PLATFORM_CONTROLS §7): the platform's home first, then what no school holds, each under the

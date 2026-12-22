@@ -59,7 +59,7 @@ import pg from "pg";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { SIGNIN_NOTICE } from "../apps/web/src/lib/signinNotice.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4385);
 const API_PORT = port(8985);
@@ -393,6 +393,7 @@ try {
     ok("her next Google sign-in is the school's shell", await inShell(h.page), (await text(h.page)).slice(0, 160));
     ok("...not the no-school screen", (await tid(h.page, "pending-requests").count()) === 0);
     ok("Settings → Me opens", await settingsTab(h.page, "me"));
+    ok("...a list of rows, Ways to sign in opening its own page (slice 24d)", await openSettingsRow(h.page, "sign-in"));
     await h.page.waitForSelector('[data-testid="sign-ins"]', { timeout: 6000 }).catch(() => {});
     await afterReads(h.page, 800);
     ok("Me carries Ways to sign in, with her Google account and no uid", (await tid(h.page, "sign-in-live").count()) === 1 && (await tid(h.page, "sign-in-email").first().innerText()) === NEW_EMAIL && !(await tid(h.page, "sign-ins").innerText()).includes(NEW_UID));
