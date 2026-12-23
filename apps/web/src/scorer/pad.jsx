@@ -229,7 +229,7 @@ const keyBase = (h) => ({
 });
 
 /** Between one row of the pad's keys and the next: 8, and 4 on a small phone upright (`--pad-row-gap`, ui.jsx). */
-const ROW_GAP = `var(--pad-row-gap, ${T.space.sm})`;
+const rowGap = () => `var(--pad-row-gap, ${T.space.sm})`;
 
 /** One key. `say` is its name when the face is a figure or a mark. */
 function Key({ face, say, onClick, h = px(T.floor.target), style, testid, pressed, disabled }) {
@@ -420,7 +420,7 @@ const runKey = (r, onRun, h, style) => (
  */
 function OutcomeKeys({ onRun, onWicket, note, blockRef }) {
   return (
-    <div ref={blockRef} data-testid="phase-outcome" style={{ display: "grid", gap: ROW_GAP }}>
+    <div ref={blockRef} data-testid="phase-outcome" style={{ display: "grid", gap: rowGap() }}>
       {/* The wicket's own colour, T.run.wicket — the board's W chip — not
           critical: a wicket is not an error ("State, never sport", tokens.js).
           Its icon, its place at the head of the block and its weight are
@@ -566,7 +566,7 @@ function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, panel = null,
     // undocks it for a phase whose keys or field cannot fit above it
     // (useClearOfStrip): the strip then follows them, and is never over them.
     <div ref={stripRef} data-testid="pad-strip" data-docked={free ? "free" : undefined}
-      className={free ? "pad-strip-dock pad-strip-free" : "pad-strip-dock"} style={{ display: "grid", gap: ROW_GAP }}>
+      className={free ? "pad-strip-dock pad-strip-free" : "pad-strip-dock"} style={{ display: "grid", gap: rowGap() }}>
       {/* An extra's runs sit on the strip's top edge, over the keys above
           it: the strip never moves, docked or in its place. */}
       {panel && <div style={{ position: "absolute", left: 0, right: 0, bottom: `calc(100% + ${T.space.sm})` }}>{panel}</div>}
@@ -901,7 +901,7 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   const behind = extra ? { visibility: "hidden" } : undefined;
 
   if (basic) return (
-    <div data-testid="basic-pad" style={{ display: "grid", gap: ROW_GAP }}>
+    <div data-testid="basic-pad" style={{ display: "grid", gap: rowGap() }}>
       <h2 style={{ ...sectionLabel(), margin: 0 }}>Basic Scoring</h2>
       <div style={behind}><OutcomeKeys onRun={basicRun} onWicket={() => onWicketCtx(null, null, null)}/></div>
       {strip}
