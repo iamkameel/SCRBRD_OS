@@ -14,6 +14,7 @@ export function asSideSeason(r) {
   return {
     matchId: r.match_id, startsAt: r.starts_at ?? null, season: r.season ?? null, currentSeason: r.current_season === true,
     side: r.side ?? null, opponent: r.opponent ?? null, scheduledOvers: num(r.scheduled_overs),
+    forInnings: num(r.for_innings), againstInnings: num(r.against_innings),
     forRuns: num(r.for_runs), forWickets: num(r.for_wickets), forBalls: num(r.for_balls), forOvers: num(r.for_overs), forRevised: r.for_revised === true,
     againstRuns: num(r.against_runs), againstWickets: num(r.against_wickets), againstBalls: num(r.against_balls), againstOvers: num(r.against_overs), againstRevised: r.against_revised === true,
     result: r.result ?? null, marginKind: r.margin_kind ?? null, margin: num(r.margin),
