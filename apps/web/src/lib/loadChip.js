@@ -155,6 +155,17 @@ export function restrictedWords(back, dayWords) {
 }
 
 /**
+ * THE RULE, once (Kameel, 9 Dec: "a restricted boy is never shown with a load
+ * word"; 21 Dec: on Training too): a boy who is out has his status line and no
+ * chip; any other has his chip. Squad, the player's page and Training all mark
+ * a boy through here.
+ * @template C
+ * @param {C} chip  @param {{out: boolean, back: string | null}} status
+ * @returns {{restricted: true, back: string | null} | {restricted: false, chip: C}}
+ */
+const markOf = (chip, { out, back }) => (out ? { restricted: true, back } : { restricted: false, chip });
+
+/**
  * Each pace bowler's mark on a side's list (Squad, slice 19, Kameel 9 Dec:
  * "Read it now in 19"): his chip, or, where the side's next-fixture
  * `readiness` says the physio has him restricted AND this reader holds the
@@ -175,8 +186,7 @@ export function sideLoadMarks(workload, readiness, may) {
     const chip = loadChipOfRow(w);
     if (!chip) continue;
     const a = answers.get(w.playerId);
-    out.set(w.playerId, may.status === true && a?.clinicallyRestricted === true
-      ? { restricted: true, back: a.returnDate ?? null } : { restricted: false, chip });
+    out.set(w.playerId, markOf(chip, { out: may.status === true && a?.clinicallyRestricted === true, back: a?.returnDate ?? null }));
   }
   return out;
 }
@@ -202,6 +212,71 @@ export function squadLoadView({ nextEnd, mayAsk, readiness, done }) {
 
 /** The quiet line in the chips' place on Squad. */
 export const SQUAD_LOAD_ELSEWHERE = "The week's load is on the Coach tab.";
+
+/**
+ * Training's marks (Kameel, 21 Dec: "Hide it while he's injured, as Squad does
+ * (one small change, using the check Squad already uses)"). Its panel lists
+ * every side the reader coaches, with or without a next fixture, so a boy's
+ * status comes from the `injury_status` read Squad already makes (whose, and
+ * the return date; never the injury) and not from one fixture's `readiness`.
+ *
+ *   - An open injury: his status line, whatever he bowls.
+ *   - None: his chip (null for a boy under no directive).
+ *   - Not known: NO entry in the map, and the screen draws no load for him.
+ *     That is every boy until the read has answered or when it failed or is
+ *     switched off, and a boy whose status this reader may not read, since the
+ *     server sends no row for him and no row would otherwise read as "fit".
+ * @param {any[] | null | undefined} workload  the `workload` read, adapted
+ * @param {{rows: any[], live?: boolean, loading?: boolean, error?: any, disabled?: any}} status  the `injury_status` read (useLive)
+ * @param {(w: any) => boolean} mayKnow  may this reader read this boy's status (mayReadStatus)
+ * @returns {Map<string, {restricted: true, back: string | null} | {restricted: false, chip: ReturnType<typeof loadChipOfRow>}>}
+ */
+export function trainingLoadMarks(workload, status, mayKnow) {
+  /** @type {Map<string, any>} */
+  const out = new Map();
+  if (status.live !== true || status.loading || status.error || status.disabled) return out;
+  for (const w of workload ?? []) {
+    if (!mayKnow(w)) continue;
+    const open = status.rows.filter((i) => i.player === w.playerId && i.open);
+    // Back when the last of them ends; an injury with no return date leaves it unsaid.
+    const back = open.every((i) => i.rtw) ? open.map((i) => i.rtw).sort().at(-1) ?? null : null;
+    out.set(w.playerId, markOf(loadChipOfRow(w), { out: open.length > 0, back }));
+  }
+  return out;
+}
+
+/**
+ * Training's rows in order: the boys with a load as the server sent them
+ * (breaches and spikes first), then everybody else by name, so an injured
+ * boy's place says nothing of his load.
+ * @template {{playerId: string, name: string}} W
+ * @param {W[]} workload  @param {ReturnType<typeof trainingLoadMarks>} known
+ */
+export function trainingLoadOrder(workload, known) {
+  const all = workload.map((r) => ({ r, mark: known.get(r.playerId) ?? null }));
+  const shown = all.filter(({ mark }) => mark && !mark.restricted);
+  return { shown, marks: [...shown, ...all.filter((m) => !shown.includes(m)).sort((a, b) => a.r.name.localeCompare(b.r.name))] };
+}
+
+/** Why Training draws no load, under a read that did not answer. The same words for every boy. */
+export const LOAD_NEEDS_STATUS = "The week's load is shown only once it is known who is injured.";
+
+/**
+ * May this person read this boy's injury status (medical.status.read), by one
+ * assignment that covers him: his school and side, and him if it names anybody.
+ * Fails closed: an assignment for a single fixture, or a family role that names
+ * nobody, covers no one. So does a boy in no side now: the server hides the
+ * injury of a boy who has left (db/116 injury_departed_cut), so no row about him
+ * is not "fit". Layout, not authority: the server decides each row.
+ * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
+ * @param {{playerId: string, school?: string | null, team?: string | null}} w  a `workload` row, adapted
+ */
+export function mayReadStatus(assignments, w) {
+  if (!w.team) return false;
+  return (assignments ?? []).some((a) => !!a?.role && !a.fixture && roleGrants(a.role, "medical.status.read")
+    && (a.subjects?.length ? a.subjects.includes(w.playerId) : !SUBJECT_SCOPED_ROLES.includes(a.role))
+    && (!a.school || a.school === w.school) && (!a.team || a.team === w.team));
+}
 
 /**
  * Does one of the person's assignments let a screen ASK for a side's load?
