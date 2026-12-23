@@ -342,6 +342,50 @@ const ANSWER_WORDS_SEEN = (row, school, team, fixture) =>
  *                                                           (22023); answered 422 with the word, not 500
  */
 
+/**
+ * WHOSE GUARDIAN HAS AGREED TO THE TERMS (Kameel, 23 Dec 2026: "Count
+ * guardians' consent to the terms now"). The one text behind the office's
+ * figure and its list, so the two cannot count differently.
+ *
+ * WHO COUNTS: a boy under 18 (is_minor, the server's word, so no date of birth
+ * reads as under 18) whose record is at this school and who has not left it.
+ * AGREED: at least one link that is live as the terms gate means it (app_can(),
+ * db/175 and my_terms_due(): a guardian's, on an appointment in force,
+ * verified, started, not ended) and whose terms are agreed ('granted'). One
+ * yes is enough; a yes later withdrawn is not one, though the gate still lets
+ * that parent read him (db/175 Q1).
+ *
+ * WHO MAY ASK: guardian.link.manage held school-wide at $1, no team, fixture
+ * or child behind it; and never platform-wide, except inside a live support
+ * session at that school (child_links' line).
+ */
+const TERMS_BOYS = `
+      select s.player_id, s.school_id, s.full_name, s.team_code,
+             coalesce(l.agreed, false) as agreed, coalesce(l.confirmed, false) as confirmed,
+             coalesce(l.linked, false) as linked, coalesce(l.withdrew, false) as withdrew
+        from player_guardian_status s
+        left join lateral (
+          select true as linked,
+                 bool_or(g.verification_state = 'verified') as confirmed,
+                 bool_or(g.verification_state = 'verified' and g.consent_state = 'granted') as agreed,
+                 bool_or(g.verification_state = 'verified' and g.consent_state = 'withdrawn') as withdrew
+            from assignment_subject g
+            join role_assignment a on a.id = g.assignment_id
+           where g.player_id = s.player_id
+             and a.role = 'guardian' and a.active and (a.school_id is null or a.school_id = s.school_id)
+             and (a.valid_from is null or a.valid_from <= sa_today())
+             and (a.valid_until is null or a.valid_until > sa_today())
+             and (a.expires_at is null or a.expires_at > now())
+             and not exists (select 1 from duty_suspension d where d.assignment_id = a.id and d.lifted_at is null)
+             and g.relationship is distinct from 'self' and g.relationship is distinct from 'enquiry'
+             and g.verification_state in ('pending', 'verified')
+             and g.valid_from <= sa_today() and (g.valid_until is null or g.valid_until > sa_today())
+          having count(*) > 0) l on true
+       where s.school_id = $1::uuid and s.is_minor and not player_left_own_school(s.player_id)`;
+const TERMS_OFFICE = `
+      (select app_can('guardian.link.manage', $1::uuid, null::text, null::uuid, null::uuid))
+      and (not (select app_is_platform_wide()) or (select app_support_access_id($1::uuid)) is not null)`;
+
 /** @type {Record<string, ReadQuery>} */
 export const READ_QUERIES = {
   matches: {
@@ -861,6 +905,38 @@ export const READ_QUERIES = {
       return [id];
     },
     logsReads: (q) => (q?.playerId ? [q.playerId] : []),
+  },
+
+  /**
+   * The office's figure on Today: how many boys, and how many of them have a
+   * guardian who has agreed to the terms (TERMS_BOYS above). Two numbers, no
+   * name and no id, so it is not a read of a child and is not logged for the
+   * school's own office. No row at all to anybody else: never a 0.
+   */
+  guardian_terms_count: {
+    text: `select count(*)::int as boys, (count(*) filter (where b.agreed))::int as agreed
+             from (${TERMS_BOYS} and ${TERMS_OFFICE}) b
+           having ${TERMS_OFFICE}`,
+    params: (q) => [uuidParam(q, "schoolId", true)],
+  },
+
+  /**
+   * The boys that figure leaves out, by what the office does next: 'link' (no
+   * guardian linked), 'confirm' (linked, waiting for the office to confirm)
+   * or 'agree' (confirmed, and none has agreed; `withdrew`: one had, and
+   * took it back). Asked only when the office opens the list, and logged
+   * every time, naming the boys, as child_links is: it says of each named
+   * child how his family stands. No guardian is named.
+   */
+  guardian_terms_missing: {
+    text: `select b.player_id, b.school_id, b.full_name, b.team_code,
+                  case when b.confirmed then 'agree' when b.linked then 'confirm' else 'link' end as step,
+                  b.withdrew
+             from (${TERMS_BOYS} and ${TERMS_OFFICE}) b
+            where not b.agreed
+            order by b.full_name, b.player_id`,
+    params: (q) => [uuidParam(q, "schoolId", true)],
+    logsReads: () => [],
   },
 
   /**
@@ -4648,7 +4724,7 @@ const SUBJECT_ID = { players: "id", injuries: "player_id", skills: "player_id",
                      // which is always logged, names the child it counted.
                      emergency_contact_count: "player_id",
                      clearance_register: "person_id", clearances: "person_id",
-                     users: "id", accounts: "id", child_links: "player_id", departures: "player_id", ratings: "player_id", notes: "player_id",
+                     users: "id", accounts: "id", child_links: "player_id", guardian_terms_missing: "player_id", departures: "player_id", ratings: "player_id", notes: "player_id",
                      skills_history: "player_id", coaching_points: "player_id",
                      targets: "player_id", development_since: "player_id",
                      disciplinary_records: "player_id",

@@ -38,6 +38,9 @@
  *      he still reads the school (its grounds, its news) through the younger;
  *      his notice is §6's second body, naming nothing else. The elder's
  *      sheets are readable to him (child_sheets), nobody else's.
+ *   8. Whose guardian has agreed to the terms (Kameel, 23 Dec 2026): the
+ *      office's figure and its list, on a boy for each case. What counts, who
+ *      may ask, two numbers and no name in the figure, the list logged.
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-family-links.mjs
@@ -325,6 +328,102 @@ try {
   r = await api(`/api/read/child_sheets?playerId=${S.boy}`, { token: coach });
   ok("...and a coach of another side reads none of his sheets through it", (r.body?.rows ?? []).length === 0 || r.status === 403, JSON.stringify(r.body).slice(0, 160));
   ok("child_sheets with no playerId is refused, not every sheet", (await api("/api/read/child_sheets", { token: dad })).status === 400);
+
+  // ── 8. The terms, counted ─────────────────────────────────────
+  group("guardian_terms_count and guardian_terms_missing: how many boys have a guardian who has agreed");
+  const count = async (token, school = HILTON) => {
+    const x = await api(`/api/read/guardian_terms_count?schoolId=${school}`, { token });
+    return { status: x.status, rows: x.body?.rows ?? null };
+  };
+  const missing = async (token, school = HILTON) => (await api(`/api/read/guardian_terms_missing?schoolId=${school}`, { token })).body?.rows ?? null;
+  const figure = async () => (await count(office)).rows?.[0];
+  const start = await figure();
+  // The database's own count, as the owner, by the plain facts: a check on the read, not a copy of its text.
+  const truth = (await q(`select p.id, p.born > current_date - interval '18 years' as minor,
+      exists (select 1 from player_departure d where d.player_id = p.id and d.returned_on is null) as gone,
+      exists (select 1 from assignment_subject g join role_assignment a on a.id = g.assignment_id
+               where g.player_id = p.id and a.role = 'guardian' and a.active and g.verification_state = 'verified'
+                 and g.consent_state = 'granted' and (g.valid_until is null or g.valid_until > current_date)) as yes
+    from player p where p.school_id = $1`, [HILTON])).filter((x) => x.minor && !x.gone);
+  ok("the office reads the figure: the database's boys, and those with a yes", start?.boys === truth.length && start?.agreed === truth.filter((x) => x.yes).length && start.boys > 0,
+     `${JSON.stringify(start)} db ${truth.length}, ${truth.filter((x) => x.yes).length}`);
+  ok("...two numbers and nothing else: no name, no id", Object.keys(start ?? {}).sort().join() === "agreed,boys", JSON.stringify(start));
+  ok("...and the elder brother, who left above, is not in it", !truth.some((x) => x.id === S.boy) && !(await missing(office)).some((x) => x.player_id === S.boy));
+
+  const guardians = [];
+  /** A boy, and the links to put on him: [verification, consent, extra]. Counted against the figure before him. */
+  const boyWith = async (name, links, { age = "14 years" } = {}) => {
+    const [p] = await q(`insert into player (school_id, team_code, full_name, born) values ($1, 'U14A', $2, current_date - $3::interval) returning id`, [HILTON, name, age]);
+    for (const [state, consent, o = {}] of links) {
+      const n = guardians.length;
+      const [u] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, $3, 'parent') returning id`, [HILTON, `fl.terms${n}@example.invalid`, `FL Terms ${n}`]);
+      const [a] = await q(`insert into role_assignment (person_id, role, school_id, active) values ($1, 'guardian', $2, $3) returning id`, [u.id, HILTON, o.active !== false]);
+      const [l] = await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, created_by, valid_from, valid_until)
+          values ($1, $2, 'parent', $3, case when $3 = 'verified' then $5::uuid end, case when $3 = 'verified' then now() end, $4, case when $4 <> 'pending' then 'popia-2026-01' end,
+                  case when $4 <> 'pending' then now() end, $5, current_date - 5, $6::date) returning id`, [a.id, p.id, state, consent, OFFICE_ID, o.until ?? null]);
+      guardians.push({ user: u.id, link: l.id });
+    }
+    return p.id;
+  };
+  const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA", { timeZone: "Africa/Johannesburg" });
+  /** @type {[string, any[], any, [number, number], [string, boolean] | null][]}  name, links, options, what the figure moves by, his row on the list */
+  const cases = [
+    ["Walk Termsnone", [], {}, [1, 0], ["link", false]],
+    ["Walk Termswaiting", [["pending", "pending"]], {}, [1, 0], ["confirm", false]],
+    ["Walk Termssilent", [["verified", "pending"]], {}, [1, 0], ["agree", false]],
+    ["Walk Termswithdrew", [["verified", "withdrawn"]], {}, [1, 0], ["agree", true]],
+    ["Walk Termstwo", [["verified", "pending"], ["verified", "granted"]], {}, [1, 1], null],
+    ["Walk Termsoneleft", [["verified", "withdrawn"], ["verified", "granted"]], {}, [1, 1], null],
+    ["Walk Termsover", [["verified", "granted", { until: day(-1) }]], {}, [1, 0], ["link", false]],
+    ["Walk Termsroleended", [["verified", "granted", { active: false }]], {}, [1, 0], ["link", false]],
+    ["Walk Termseighteen", [], { age: "18 years" }, [0, 0], null],
+  ];
+  let was = start;
+  for (const [name, kin, opts, [boys, agreed], row] of cases) {
+    const id = await boyWith(name, kin, opts);
+    const now = await figure();
+    ok(`${name}: the figure moves by ${boys} and ${agreed}`, now?.boys - was.boys === boys && now?.agreed - was.agreed === agreed, `${JSON.stringify(was)} to ${JSON.stringify(now)}`);
+    const mineNow = (await missing(office)).find((x) => x.player_id === id);
+    ok(`...and he is ${row ? `on the list, to ${row[0]}` : "not on the list"}`, row ? mineNow?.step === row[0] && mineNow?.withdrew === row[1] : !mineNow, JSON.stringify(mineNow));
+    was = now;
+  }
+  const list = await missing(office);
+  ok("the list is exactly the boys the figure leaves out", list.length === was.boys - was.agreed, `${list.length} of ${JSON.stringify(was)}`);
+  ok("...by name and side, with no guardian and no date of birth", list.every((x) => Object.keys(x).sort().join() === "full_name,player_id,school_id,step,team_code,withdrew"), Object.keys(list[0] ?? {}).join());
+  const silent = list.find((x) => x.full_name === "Walk Termssilent")?.player_id;
+
+  const logOf = (res, person) => q(`select record_ids, school_id, support_access_id from access_log where resource = $1 and person_id = $2 order by occurred_at desc`, [res, person]);
+  const seen = await logOf("guardian_terms_missing", OFFICE_ID);
+  ok("the list is on the access log, at Hilton, naming the boys", seen.length > 0 && seen.every((x) => x.school_id === HILTON) && seen[0].record_ids.includes(silent) && seen[0].record_ids.length === list.length, JSON.stringify(seen[0]));
+  ok("...and the figure, which names nobody, is not", (await logOf("guardian_terms_count", OFFICE_ID)).length === 0);
+
+  ok("the principal, who manages guardian links too, reads both", (await count(principal)).rows?.[0]?.boys === was.boys && (await missing(principal)).length === list.length);
+  const pupil = await tokenFor("pillay@example.invalid");
+  // A registrar's appointment narrowed to one side is not the school's office.
+  const [sideUser] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'fl.side@example.invalid', 'FL Side Office', 'schooladmin') returning id`, [HILTON]);
+  await q(`insert into role_assignment (person_id, role, school_id, team_code) values ($1, 'schooladmin', $2, 'U14A')`, [sideUser.id, HILTON]);
+  const side = await tokenFor("fl.side@example.invalid");
+  for (const [name, token] of [["the director of sport", sarah], ["a coach", coach], ["the DSO", dso], ["a parent", dad], ["a pupil", pupil], ["Westville's office", wesOffice],
+                               ["an office role for one side only", side], ["the platform administrator, no support session", platform], ["the owner's key, no support session", await tokenFor("owner@example.invalid")]]) {
+    const c = await count(token);
+    ok(`${name} is signed in, and gets no figure (no row, not a 0) and no list`, !!token && c.status === 200 && c.rows?.length === 0 && (await missing(token))?.length === 0, JSON.stringify(c));
+  }
+  ok("signed out: refused", (await count(undefined)).status === 401);
+  ok("Westville's office reads Westville's own, never Hilton's boys", (await count(wesOffice, "22222222-2222-2222-2222-222222222222")).rows?.length === 1
+     && !(await missing(wesOffice, "22222222-2222-2222-2222-222222222222")).some((x) => x.school_id === HILTON));
+  ok("no school named, or not one: 400", (await api("/api/read/guardian_terms_count", { token: office })).status === 400 && (await count(office, "nope")).status === 400);
+  const help = await session(HILTON, "Hilton asked for help with the terms count");
+  ok("inside a support session at Hilton, the platform administrator reads the office's figure and list, the boy who left still out",
+     (await count(platform)).rows?.[0]?.boys === was.boys && (await count(platform)).rows?.[0]?.agreed === was.agreed && (await missing(platform)).length === list.length, JSON.stringify(help.body));
+  const helped = await q(`select support_access_id from access_log where resource = 'guardian_terms_missing' and support_access_id is not null`);
+  ok("...logged under the session", helped.length > 0 && helped.every((x) => x.support_access_id === help.body?.id));
+  await endSession(help.body?.id);
+
+  // The acts themselves move it: the office records a signed form; the parent takes a yes back.
+  const g = guardians[1];                                      // Termssilent's own
+  r = await api(`/api/players/${silent}/guardians/consent`, { method: "POST", token: office, body: { guardianId: g.user, consentVersion: "popia-2026-01" } });
+  const agreedNow = await figure();
+  ok("the office records his guardian's signed form: one more, and he leaves the list", r.status === 200 && agreedNow?.agreed === was.agreed + 1 && !(await missing(office)).some((x) => x.player_id === silent), JSON.stringify([r.body, agreedNow]));
 } catch (e) {
   fail++;
   console.log("\n  ✗ the walk threw:", e.message);

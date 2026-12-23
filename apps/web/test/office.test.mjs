@@ -18,6 +18,7 @@ import { fixFor } from "../src/lib/fixNote.js";
 import { doorsFor } from "../src/views/queueDoors.js";
 import { officeTiles, tileSchools } from "../src/lib/officeTiles.js";
 import { officeReader, officeRows, resultRows } from "../src/lib/queue.js";
+import { termsGroups } from "../src/lib/termsMissing.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 300)}` : ""); } };
@@ -308,9 +309,44 @@ group("The office's tiles (Stitch wave 5, XP-6 follow-up): a count, its source, 
   ok("two schools: a tile per school, each named and counted alone", both.length === 8 && both.find((x) => x.key === `parents:${H}`)?.count === 2
      && both.find((x) => x.key === `parents:${K}`)?.count === 0 && /Kearsney$/.test(both.find((x) => x.key === `parents:${K}`)?.label ?? ""));
 
+  // The guardians' agreement (Kameel, 23 Dec 2026): two numbers from Today's read, said in full.
+  const quiet = () => ({ requests: [], claims: [], pupils: 0 });
+  const withTerms = (/** @type {any} */ terms, a = [A("schooladmin", H)]) => (officeTiles({ offices: list(a, quiet).map((o) => ({ ...o, terms: typeof terms === "function" ? terms(o.school) : terms })) }) ?? []).filter((x) => /^terms/.test(x.key));
+  const some = withTerms({ boys: 184, agreed: 182 })[0];
+  ok("some agreed: \"182 of 184 boys\", open, with its source, owner and the door to who is missing", some?.figure === "182 of 184 boys" && some.count === 182 && some.state === "open"
+     && some.fact === "Boys under 18 with a guardian who has agreed to the terms" && some.source === "from the family links" && some.owner === "the office" && some.when === "no deadline"
+     && eq(some.action, { kind: "terms", label: "See who is missing", school: H }), JSON.stringify(some));
+  ok("...which opens People, on that school's list, opened", doors(/** @type {any} */ ({ action: some?.action }))?.label === "See who is missing"
+     && fixFor("terms", { school: H })?.page === "staff" && fixFor("terms", { school: H })?.click === true && fixFor("terms", { school: H })?.find[0].includes(`[data-school="${H}"]`));
+  const none = withTerms({ boys: 3, agreed: 0 })[0];
+  ok("none agreed is a true 0, not a gap", none?.figure === "0 of 3 boys" && none.count === 0 && none.state === "open");
+  const all = withTerms({ boys: 184, agreed: 184 })[0];
+  ok("all agreed is said as done", all?.figure === "184 of 184 boys" && all.state === "none" && /^Done:/.test(all.fact) && all.when === null);
+  ok("one boy is one boy", withTerms({ boys: 1, agreed: 0 })[0]?.figure === "0 of 1 boy");
+  const empty = withTerms({ boys: 0, agreed: 0 })[0];
+  ok("no boys yet is said so, never \"0 of 0\"", empty?.state === "empty" && empty.count === null && !empty.figure && empty.fact === "No boys under 18 at the school yet" && !empty.action);
+  const bad = withTerms({ error: "unreachable" })[0];
+  ok("a failed read is said as failed, never a 0, with Try again", bad?.state === "could_not_read" && bad.count === null && !bad.figure && bad.action?.kind === "retry"
+     && bad.fact === "Couldn't load the guardians' agreements (unreachable)", bad?.fact);
+  ok("nothing answered (the read is not his): no tile", withTerms(undefined).length === 0);
+  ok("the director does not manage guardian links: no tile, whatever came back", withTerms({ boys: 9, agreed: 1 }, [A("directorofsport", H)]).length === 0);
+  const pair = withTerms((/** @type {string} */ s) => (s === H ? { boys: 184, agreed: 182 } : { boys: 40, agreed: 40 }), [A("schooladmin", H, { schoolName: "Hilton" }), A("schooladmin", K, { schoolName: "Kearsney" })]);
+  const [onItsWay] = withTerms({ reading: true });
+  ok("while it is read its tile holds its place, with no figure and no door, and the other tiles are drawn", onItsWay?.state === "reading" && onItsWay.count === null && onItsWay.figure === undefined
+     && onItsWay.fact === "Reading…" && onItsWay.action === null
+     && (officeTiles({ offices: list([A("schooladmin", H)], quiet).map((o) => ({ ...o, terms: { reading: true } })) }) ?? []).length === 5);
+  ok("two schools: one tile each, named, counted alone", eq(pair.map((x) => [x.key, x.label, x.figure]), [[`terms:${H}`, "Guardians agreed · Hilton", "182 of 184 boys"], [`terms:${K}`, "Guardians agreed · Kearsney", "40 of 40 boys"]]), JSON.stringify(pair));
+  const hook = src("../src/views/cockpit/useQueue.js");
+  ok("the count is asked on Today only, where guardian links are managed, and the list of names never is",
+     /if \(!signedIn\(\) \|\| !onOpen \|\| !pupilsKey\) return undefined;[\s\S]{0,300}ask\("guardian_terms_count"/.test(hook) && !/await[^;]*guardian_terms_count/.test(hook) && !/guardian_terms_missing/.test(hook));
+  const groups = termsGroups([{ player_id: "a", full_name: "A Boy", team_code: "U14A", step: "agree", withdrew: true }, { player_id: "b", full_name: "B Boy", team_code: null, step: "link", withdrew: false }]);
+  ok("the list groups the boys by what the office does next, linking first, empty groups left out", eq(groups.map((g) => [g.id, g.title, g.boys.map((b) => b.id)]),
+     [["link", "No guardian linked", ["b"]], ["agree", "Guardian confirmed, not yet agreed", ["a"]]]) && groups[1].boys[0].tookBack === true);
+  ok("...and is asked only once opened", /useLive\(open \? "guardian_terms_missing" : null/.test(src("../src/views/termsMissing.jsx")));
+
   // A tile is a count: no name, no list, no row's detail (GA-I09 §5), and no read of its own.
-  const FIELDS = ["key", "school", "label", "state", "count", "fact", "source", "owner", "when", "action"];
-  ok("a tile carries only its count and words, never items or a name", [...office, ...dir, ...both].every((x) => Object.keys(x).every((k) => FIELDS.includes(k))));
+  const FIELDS = ["key", "school", "label", "state", "count", "figure", "fact", "source", "owner", "when", "action"];
+  ok("a tile carries only its count and words, never items or a name", [...office, ...dir, ...both, ...pair, some, all, empty, bad].every((x) => Object.keys(x).every((k) => FIELDS.includes(k))));
   const tilesSrc = src("../src/lib/officeTiles.js") + src("../src/views/officeTiles.jsx");
   ok("the tiles make no read: no api(, readOnce, readShared, useLive or fetch", !/\b(api|readOnce|readShared|useLive|fetch)\(/.test(tilesSrc.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
   ok("...and draw under Needs you, from the queue Today already made", /officeTiles\(\{ offices: q\.offices, results: q\.results \}\)/.test(src("../src/views/needsyou.jsx")));
