@@ -53,19 +53,20 @@ export function AlertsHere() {
   /** @param {() => Promise<string>} act */
   const run = async (act) => { setBusy(true); setSaid(""); setSaid(await act()); setBusy(false); setNudge((n) => n + 1); };
   const flip = () => run(async () => {
-    if (on) { await disablePush(); return "Alerts are off on this device."; }
+    if (on) { await disablePush(); return "Turned off."; }
     const r = await enablePush();
-    return r.ok ? "Alerts are on for this device." : enableRefusal(r.reason);
+    return r.ok ? "Turned on." : enableRefusal(r.reason);
   });
   // One of the OTHERS, by row id rather than by token: a phone that has been
   // lost is not the phone you are holding.
   const signOut = (/** @type {string} */ id) => run(async () => {
-    if (id === here.id) { await disablePush(); return "Alerts are off on this device."; }
+    if (id === here.id) { await disablePush(); return "Turned off."; }
     try { await api("/api/devices/retire", { method: "POST", body: { id } }); return "That device gets no more alerts."; }
     catch { return "That device could not be signed out. Try again."; }
   });
 
-  const devices = read?.rows ?? [];
+  // The ones that are on, then the last five that are not: each signing out leaves a row.
+  const devices = [...(read?.rows ?? []).filter((/** @type {any} */ d) => !d.retired_at), ...(read?.rows ?? []).filter((/** @type {any} */ d) => d.retired_at).slice(0, 5)];
   return (
     <section data-testid="alerts-here" data-state={s.state} aria-labelledby="alerts-here-title"
       style={{ background: D.surf1, border: `1px solid ${D.border}`, borderRadius: D.lg, padding: "16px" }}>
