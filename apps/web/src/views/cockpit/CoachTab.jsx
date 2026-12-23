@@ -8,9 +8,9 @@ import { boardInnings, sidesOf, teamOf } from "../../lib/matchCentre.js";
 import { matchChaseOf } from "../../lib/superOver.js";
 import { bandLine, bandOfTeam, bowlerRows, matchupTypes, matchupWords, notYetBowled, overStory, pitchWords, sheetOf } from "../../lib/captain.js";
 import {
-  busOf, limitWords, liftCounts, ourInnings, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, stateOf, weatherWords, weekRows,
+  busOf, limitWords, liftCounts, ourInnings, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, weatherWords, weekOrder, weekRows,
 } from "../../lib/cockpit.js";
-import { dayLimitOf, limitChips, loadChipOf, restrictedWords, weekCount } from "../../lib/loadChip.js";
+import { LOAD_NEEDS_STATUS, dayLimitOf, limitChips, restrictedWords, weekCount } from "../../lib/loadChip.js";
 import { clockWords } from "../../lib/corrections.js";
 import { useOnline } from "../../lib/useOnline.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
@@ -87,7 +87,7 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
   // What the live reads are asked again on: the log's head seq where it is known (GA-I27 §4.1), else its length.
   const grown = head ?? eventCount;
   const cockpit = useCockpit({ match, gate, lifts: true, matchups: true, seen: grown });
-  const { reads, loading } = cockpit;
+  const { reads, marks, loading } = cockpit;
   const played = innings.length > 0;
   const decided = match.status === "complete" || !!result;
 
@@ -170,7 +170,7 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
             {/* Flow A (slice 10): the side first, its answers' count leading it, then the day. */}
             {panels.side && <TheSide reads={reads} gate={gate} onPick={mayPick ? () => setPicking(true) : null} opener={picker}/>}
             {panels.day && <TheDay match={match} gate={gate} reads={reads} terms={termsNow} sheet={sheet} headerWeather={!!weather}/>}
-            {panels.load && <TheWeek reads={reads} sheet={sheet} gate={gate} onRetry={cockpit.reload}/>}
+            {panels.load && <TheWeek reads={reads} marks={marks} sheet={sheet} onRetry={cockpit.reload}/>}
             {panels.opposition && reads.opposition && (
               <Part label={`${reads.opposition.theirLabel ?? "The opposition"} · dossier`} testid="coach-opposition">
                 <p style={body()}>{reads.opposition.open
@@ -282,11 +282,13 @@ function TheSide({ reads, gate, onPick, opener }) {
 /**
  * Slice 19: each pace bowler's week as one load chip (ui/loadChip.jsx), the
  * directive's figures beneath it, and the decided sentence once under the
- * list. A restricted boy (the status tier, where this reader's grant reaches
- * it: D4) shows his status line in place of his chip; his own side's rows may
- * name him (slice 11, call 3).
+ * list. A boy with an open injury, restricted or cleared to play, shows his
+ * status line in place of his load (Kameel, 23 Dec: "Hide it everywhere until
+ * his injury is closed"); his own side's rows may name him (slice 11, call 3).
+ * His directive's limits stay. Where it is not known who is injured, nobody has
+ * a load, and one line says why.
  */
-function TheWeek({ reads, sheet, gate, onRetry }) {
+function TheWeek({ reads, marks, sheet, onRetry }) {
   const online = useOnline();
   if (reads.workload == null) {
     return (
@@ -297,24 +299,21 @@ function TheWeek({ reads, sheet, gate, onRetry }) {
     );
   }
   const onSheet = sheet.length ? new Set(sheet.map((r) => r.playerId)) : null;
-  const rows = weekRows(reads.workload, onSheet);
-  const may = { status: gate.panels.status === true };
-  const answers = new Map((reads.readiness ?? []).map((r) => [r.playerId, r]));
+  const rows = weekOrder(weekRows(reads.workload, onSheet), marks);
   const at = reads.at?.workload ?? null;
   return (
     <Part label="Our bowlers this week" testid="coach-week">
       {rows.length === 0 ? <p style={quiet()}>No pace bowler to show.</p> : (
         <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.sm }}>
           {rows.map((r) => {
-            const a = answers.get(r.id);
-            const restricted = a && stateOf(a, may) === "restricted";
+            const mark = marks.get(r.id);
             return (
               <li key={r.id} data-testid={`coach-week-${r.id}`} style={{ ...body(), display: "flex", justifyContent: "space-between", alignItems: "center", gap: T.space.sm, flexWrap: "wrap" }}>
                 <span>{r.name}</span>
-                {restricted
-                  ? <span data-testid={`coach-week-status-${r.id}`} style={{ ...body(), fontSize: "14px", fontWeight: 600 }}>{restrictedWords(a.returnDate ?? null, (d) => humanDay(d))}</span>
-                  : loadChipOf(r)
-                    ? <LoadChip chip={loadChipOf(r)} testid={`coach-week-chip-${r.id}`}/>
+                {!mark ? null : mark.restricted
+                  ? <span data-testid={`coach-week-status-${r.id}`} style={{ ...body(), fontSize: "14px", fontWeight: 600 }}>{restrictedWords(mark.back, (d) => humanDay(d), mark.said)}</span>
+                  : mark.chip
+                    ? <LoadChip chip={mark.chip} testid={`coach-week-chip-${r.id}`}/>
                     // No word the database gives: his count alone, no chip (review, 9 Dec).
                     : <span data-testid={`coach-week-count-${r.id}`} style={fig()}>{weekCount(r.overs)}</span>}
                 {limitWords(r) && <span style={{ ...quiet(), flexBasis: "100%" }}>{limitWords(r)}{r.clause ? ` · ${r.clause}` : ""}</span>}
@@ -323,7 +322,9 @@ function TheWeek({ reads, sheet, gate, onRetry }) {
           })}
         </ul>
       )}
-      <LoadSentence testid="coach-week-sentence"/>
+      {rows.some((r) => !marks.has(r.id)) && <p data-testid="coach-week-needs-status" style={quiet()}>{LOAD_NEEDS_STATUS}</p>}
+      {reads.injury == null && onRetry && <button type="button" data-testid="coach-week-status-retry" className="os-state" onClick={onRetry} style={{ ...btn(), justifySelf: "start" }}>Try again</button>}
+      {rows.some((r) => marks.get(r.id)?.restricted === false) && <LoadSentence testid="coach-week-sentence"/>}
       {!online && at != null && <p data-testid="coach-week-asat" style={quiet()}>Offline. The last read, at {clockWords(at)}.</p>}
     </Part>
   );
