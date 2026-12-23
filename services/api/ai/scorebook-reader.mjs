@@ -106,14 +106,23 @@ export const readerConfigured = (/** @type {Record<string, string | undefined>} 
 export const readerGate = ({ flag, configured }) => (!flag ? "off" : !configured ? "unconfigured" : null);
 
 /**
- * The reader's client: its own key and nothing else. `authToken: null` stops the
- * SDK picking ANTHROPIC_AUTH_TOKEN up from the environment beside it.
+ * The reader's client: its own key, to the provider's own address, whatever the
+ * environment says. The SDK also reads ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL
+ * and ANTHROPIC_CUSTOM_HEADERS, any of which could put another account's key on
+ * a page or send it elsewhere, so the key is set on the request as it leaves.
  * @param {Record<string, string | undefined>} [env]
+ * @param {typeof fetch} [send]  the wire, for a test
  */
-export function readerClient(env = process.env) {
+export function readerClient(env = process.env, send = (...a) => fetch(...a)) {
   const apiKey = readerKey(env);
   if (!apiKey) throw new Error("the scorebook reader has no key of its own");
-  return new Anthropic({ apiKey, authToken: null });
+  return new Anthropic({ apiKey, authToken: null, baseURL: "https://api.anthropic.com",
+    fetch: (url, init) => {
+      const headers = new Headers(/** @type {any} */ (init?.headers));
+      headers.set("x-api-key", apiKey);
+      headers.delete("authorization");
+      return send(/** @type {any} */ (url), { .../** @type {any} */ (init), headers });
+    } });
 }
 
 /** @type {Anthropic | null} */

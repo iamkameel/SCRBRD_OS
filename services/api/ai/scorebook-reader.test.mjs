@@ -241,18 +241,27 @@ group("H. The photos go by the reader's own key, never the platform's (Kameel, 2
   ok("...nor in production with a replay set", readerConfig({ SCOREBOOK_READER_REPLAY: "/x.json", NODE_ENV: "production", ANTHROPIC_API_KEY: "k" }).mode === "none");
   ok("the same key in both is refused", readerConfig({ SCOREBOOK_READER_API_KEY: "k ", ANTHROPIC_API_KEY: "k" }).mode === "none");
   ok("a blank key is no key", readerConfig({ SCOREBOOK_READER_API_KEY: "  " }).mode === "none");
-  // The client itself, with the platform's own key and token in the process's environment.
-  const was = { k: process.env.ANTHROPIC_API_KEY, t: process.env.ANTHROPIC_AUTH_TOKEN };
-  process.env.ANTHROPIC_API_KEY = "platform-key"; process.env.ANTHROPIC_AUTH_TOKEN = "platform-token";
+  // What leaves, with everything the SDK reads from the environment set to the platform's.
+  const NAMES = { ANTHROPIC_API_KEY: "platform-key", ANTHROPIC_AUTH_TOKEN: "platform-token", ANTHROPIC_BASE_URL: "https://elsewhere.example.invalid",
+    ANTHROPIC_CUSTOM_HEADERS: "X-Api-Key: platform-key\nauthorization: Bearer platform-token" };
+  const was = Object.fromEntries(Object.keys(NAMES).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, NAMES);
   try {
-    const c = readerClient({ ...process.env, SCOREBOOK_READER_API_KEY: "reader-key" });
-    ok("the client carries the reader's key and no token", c.apiKey === "reader-key" && c.authToken === null);
+    /** @type {{url: string, headers: Headers}[]} */ const left = [];
+    const c = readerClient({ ...process.env, SCOREBOOK_READER_API_KEY: "reader-key" }, /** @type {any} */ (async (/** @type {any} */ url, /** @type {any} */ init) => {
+      left.push({ url: String(url), headers: init.headers });
+      return new Response(JSON.stringify(RESPONSE), { headers: { "content-type": "application/json" } });
+    }));
+    await c.messages.create({ model: "m", max_tokens: 1, messages: [{ role: "user", content: "x" }] });
+    ok("a page leaves with the reader's key alone", left.length === 1 && left[0].headers.get("x-api-key") === "reader-key" && left[0].headers.get("authorization") === null,
+       JSON.stringify([...left[0].headers].filter(([k]) => /key|auth/.test(k))));
+    ok("...to the provider's own address", new URL(left[0].url).host === "api.anthropic.com", left[0].url);
+    ok("...and nothing of the platform's anywhere on it", !/platform/.test(JSON.stringify([...left[0].headers])));
     let threw = false;
     try { readerClient({ ...process.env, SCOREBOOK_READER_API_KEY: undefined }); } catch { threw = true; }
     ok("with none of its own it makes no client at all", threw);
   } finally {
-    if (was.k === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = was.k;
-    if (was.t === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN; else process.env.ANTHROPIC_AUTH_TOKEN = was.t;
+    for (const [k, v] of Object.entries(was)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 }
 

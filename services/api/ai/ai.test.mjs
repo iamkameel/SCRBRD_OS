@@ -31,7 +31,7 @@ const flat = (/** @type {unknown} */ params) => JSON.stringify(params);
   /** @type {any} */            // the request the service built
   let sent = null;
   /** @type {import("./ai-service.mjs").Send} */
-  const send = async (params) => { sent = params; return { content: [{ type: "text", text: "PLAYER_1 leans into that one off PLAYER_2, four more." }] }; };
+  const send = async (params) => { sent = params; return { stop_reason: "end_turn", content: [{ type: "text", text: "PLAYER_1 leans into that one off PLAYER_2, four more." }] }; };
   const line = await describeDelivery({
     situation: "Ball: FOUR | James Whitfield: 42* (30b) | Kieran Naidoo: 3-0 18r 1w",
     names: ["James Whitfield", "Kieran Naidoo"], send });
@@ -56,7 +56,7 @@ const flat = (/** @type {unknown} */ params) => JSON.stringify(params);
   /** @type {any} */            // the request the service built
   let sent = null;
   /** @type {import("./ai-service.mjs").Send} */
-  const send = async (params) => { sent = params; return { content: [{ type: "text", text: "PLAYER_1 is the top scorer; PLAYER_2 the leading wicket-taker." }] }; };
+  const send = async (params) => { sent = params; return { stop_reason: "end_turn", content: [{ type: "text", text: "PLAYER_1 is the top scorer; PLAYER_2 the leading wicket-taker." }] }; };
   const answer = await askStatsMagic({ question: "Who is better, James Whitfield or Kieran Naidoo?", ...ctx, send });
   ok("Stats-Magic request carries no name — not in the data", !/Whitfield|Naidoo/i.test(sent?.system ?? "x"), sent?.system?.slice(-200));
   ok("...and not in the question", !/Whitfield|Naidoo/i.test(flat(sent?.messages)), flat(sent?.messages));
@@ -132,7 +132,7 @@ const flat = (/** @type {unknown} */ params) => JSON.stringify(params);
   /** @type {any} */            // the request the service built
   let sent = null;
   /** @type {import("./ai-service.mjs").Send} */
-  const send = async (params) => { sent = params; return { content: [{ type: "text", text: "PLAYER_1, SR 126.8." }] }; };
+  const send = async (params) => { sent = params; return { stop_reason: "end_turn", content: [{ type: "text", text: "PLAYER_1, SR 126.8." }] }; };
   const answer = await askStatsMagic({ question: "What is James Whitfield's strike rate this term?", ...ctx, send });
   ok("no name reaches the provider in a stats line either",
      sent && !/Whitfield|Naidoo|Mkhize/i.test(flat(sent)), sent && flat(sent).slice(-300));
@@ -153,18 +153,20 @@ const flat = (/** @type {unknown} */ params) => JSON.stringify(params);
 console.log("\nWhole answers only, and what each request asks of the model");
 {
   /** @type {any[]} */ const sent = [];
+  /** @type {any[]} */ const how = [];
   /** @param {any} msg @returns {import("./ai-service.mjs").Send} */
-  const says = (msg) => async (params) => { sent.push(params); return msg; };
+  const says = (msg) => async (params, options) => { sent.push(params); how.push(options); return msg; };
   const text = (/** @type {string} */ t) => [{ type: "text", text: t }];
   const ask = (/** @type {any} */ msg) => askStatsMagic({ question: "Who has most runs?", context: "none", names: [], send: says(msg) });
   const call = (/** @type {any} */ msg) => describeDelivery({ situation: "dot", names: [], send: says(msg) });
   ok("an answer after the model's thinking is read", (await ask({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, ...text("213.")] })) === "213.");
   ok("a line, the same", (await call({ stop_reason: "end_turn", content: text("Beaten.") })) === "Beaten.");
-  for (const stop_reason of ["max_tokens", "refusal"]) {
+  for (const stop_reason of ["max_tokens", "refusal", "model_context_window_exceeded", undefined]) {
     ok(`an answer that ends in ${stop_reason} is no answer`, (await ask({ stop_reason, content: text("James has the mo") })) === null);
     ok(`a line that ends in ${stop_reason} is no line`, (await call({ stop_reason, content: text("Beaten by") })) === null);
   }
   const [q, l] = sent;
+  ok("each gives up before the browser does, and asks once", how[0].timeout < 30_000 && how[1].timeout < 12_000 && how.every((o) => o.maxRetries === 0), JSON.stringify(how.slice(0, 2)));
   ok("Stats-Magic: Claude Opus 5.6, its effort said, room to think", q.model === "claude-opus-5-6" && q.output_config.effort === "medium" && q.max_tokens >= 4000, JSON.stringify(q).slice(0, 200));
   ok("commentary: Claude Opus 5.6 at low effort, room to think", l.model === "claude-opus-5-6" && l.output_config.effort === "low" && l.max_tokens >= 1000, JSON.stringify(l).slice(0, 200));
 }

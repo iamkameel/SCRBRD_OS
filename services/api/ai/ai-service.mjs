@@ -29,7 +29,7 @@ import { readResource } from "../read/read-api.mjs";
  * The one call that leaves the building: a Messages API request body in, a
  * Message out. `any` both ways — it is the provider's wire format, and a
  * test's fake provider stands in for the SDK here.
- * @typedef {(params: any) => Promise<any>} Send
+ * @typedef {(params: any, options?: any) => Promise<any>} Send
  */
 
 /**
@@ -53,14 +53,17 @@ import { readResource } from "../read/read-api.mjs";
  * cannot be turned off, so each is room to think, not a length: the prompts say
  * how long the answer is. An answer cut off at the limit is no answer (wordsOf).
  *
+ * timeoutMs is inside the browser's own wait (apps/web/src/lib/ai.js), and there
+ * is no retry: an answer nobody is waiting for is still paid for.
+ *
  * ⚠️ Cost note for the pilot: a T20 innings is ~120 deliveries, so commentary
  * is ~250 calls per match. Measure it against a real match before turning it
  * on for a full season, and revisit the model choice deliberately rather than
  * by drift.
  */
 export const AI_MODELS = {
-  statsMagic: { model: "claude-opus-5-6", maxTokens: 4000, effort: "medium" },
-  commentary: { model: "claude-opus-5-6", maxTokens: 1000, effort: "low" },
+  statsMagic: { model: "claude-opus-5-6", maxTokens: 4000, effort: "medium", timeoutMs: 28_000 },
+  commentary: { model: "claude-opus-5-6", maxTokens: 1000, effort: "low", timeoutMs: 10_000 },
   // The scorebook reader (SCRBRD-120 phase 4, ai/scorebook-reader.mjs): photos
   // of a paper scorebook's pages transcribed into one innings' card, a
   // confidence and a box on every cell. Claude Opus 5.5, not a cheaper tier:
@@ -91,16 +94,16 @@ function client() {
 
 /** The one call that leaves the building. Injectable, so a test can read what would have gone. */
 /** @type {Send} */
-const sendDefault = (params) => client().messages.create(params);
+const sendDefault = (params, options) => client().messages.create(params, options);
 
 /** @param {any} msg  a Message, as the provider returned it */
 const textOf = (msg) => msg?.content?.find((/** @type {any} */ b) => b.type === "text")?.text?.trim() ?? null;
 /**
- * The answer's words, or null when there is no whole answer: one cut off at the
- * limit, or refused, is never shown as if it were finished.
+ * The answer's words, or null unless the model finished them: one cut off at any
+ * limit, or refused, is never shown as if it were whole.
  * @param {any} msg
  */
-const wordsOf = (msg) => (msg?.stop_reason === "max_tokens" || msg?.stop_reason === "refusal" ? null : textOf(msg));
+const wordsOf = (msg) => (msg?.stop_reason === "end_turn" ? textOf(msg) : null);
 
 /*
  * NO CHILD'S NAME LEAVES THE PLATFORM.
@@ -281,7 +284,7 @@ export async function askStatsMagic({ question, context, names = [], today = new
         masked.text,
       ].join("\n"),
       messages: [{ role: "user", content: q }],
-    });
+    }, { timeout: AI_MODELS.statsMagic.timeoutMs, maxRetries: 0 });
     const answer = wordsOf(msg);
     return answer == null ? null : masked.unmask(answer);
   } catch {
@@ -312,7 +315,7 @@ export async function describeDelivery({ situation, names = [], send = sendDefau
         TOKEN_RULE,
       ].join("\n"),
       messages: [{ role: "user", content: masked.text }],
-    });
+    }, { timeout: AI_MODELS.commentary.timeoutMs, maxRetries: 0 });
     const line = wordsOf(msg);
     return line == null ? null : masked.unmask(line);
   } catch {
