@@ -94,6 +94,7 @@ import { guardianEndingRoutes } from "./write/guardian-ending-api.mjs";
 import { disciplineRoutes } from "./write/discipline-api.mjs";
 import { sessionRoutes } from "./realtime/session-routes.mjs";
 import { deviceRoutes, notificationRoutes, transportFor } from "./notify/push-api.mjs";
+import { startPushWorker, deliveryOn, pushState } from "./notify/worker.mjs";
 import { receiptRoutes } from "./notify/receipts-api.mjs";
 import { prefRoutes } from "./notify/prefs-api.mjs";
 import { rewardWeightRoutes } from "./rewards/weights-api.mjs";
@@ -502,7 +503,13 @@ const events  = eventRoutes({ pool, secret: SECRET });
 const session = sessionRoutes({ pool, secret: SECRET, hub: Object.assign(Object.create(hub), {
   /** @param {string} matchId @param {any} s */
   broadcastSession: (matchId, s) => afterCommit(() => hub.broadcastSession(matchId, s)) }) });
-const read    = readRoute({ pool, secret: SECRET });
+// Push delivery (NOTIFICATIONS.md D13): off unless PUSH_DELIVERY=on, whatever
+// keys are present. The transport is resolved once, at boot; the worker starts
+// with the sweeps, below. my_devices says whether it is available (D15).
+const PUSH_ON = deliveryOn(process.env);
+const pushOut = transportFor();
+const PUSH    = pushState(PUSH_ON, pushOut);
+const read    = readRoute({ pool, secret: SECRET, push: PUSH });
 const assess  = assessmentRoutes({ pool, secret: SECRET });
 const access  = accessRequestRoutes({ pool, secret: SECRET });
 const notes   = developmentNoteRoutes({ pool, secret: SECRET });
@@ -566,12 +573,8 @@ const modAdmin = moduleAdminRoutes({ pool, secret: SECRET });
 // The pad's resume credential (SCRBRD-078): issued on a claim, revoked by the
 // office or a sign-out. Signed-in routes; a credential reaches none of them.
 const padCreds = padCredentialRoutes({ pool, secret: SECRET });
-// Push delivery. The transport is resolved once at boot so an unconfigured
-// deployment answers "not configured" on the fan-out rather than discovering
-// it per request — and so a walk can read back what a dev transport sent.
-const pushOut  = transportFor();
 const devices  = deviceRoutes({ pool, secret: SECRET });
-const notices  = notificationRoutes({ pool, secret: SECRET, transport: pushOut });
+const notices  = notificationRoutes({ pool, secret: SECRET });
 // Opening a notice and marking notices read (NOTIFICATIONS.md D17).
 const receipts = receiptRoutes({ pool, secret: SECRET });
 // Switching push off or on for a kind, or a kind about one child (D20, db/120).
@@ -1896,6 +1899,8 @@ const server = createServer(async (req, res) => {
       // "on"; "off" with the variable off or the switch off; "unreadable" when
       // the database cannot answer it (K6: nothing is served either way).
       public_switch: await publicSite.switchState(),
+      // Pushes to phones (db/202): off | on | on_without_key. Never the key.
+      push: PUSH,
       // Where scorebook photos go (SCRBRD-120): supabase | local | unconfigured.
       pages: pageStore.kind,
       // The scorebook reader's provider (SCRBRD-120 phase 4): anthropic, a
@@ -2129,6 +2134,11 @@ if (remindersOn(process.env)) {
   const availabilitySweep = startAvailabilitySweep(pool);
   server.on("close", () => availabilitySweep.stop());
 }
+// db/202 (NOTIFICATIONS S3, Kameel 21 Dec 2026): each medium or high notice to
+// the phones of the people who may read it, after commit. Off, it tells the
+// database so and stops: no notice is queued to be sent later.
+const pushWorker = startPushWorker({ pool, transport: pushOut, on: PUSH_ON, listenUrl: DATABASE_URL });
+server.on("close", () => pushWorker.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);
@@ -2136,6 +2146,7 @@ server.listen(PORT, () => {
   console.log(`  ai:   ${aiConfigured() ? "configured" : "NO CREDENTIALS — Stats-Magic and commentary return null"}`);
   console.log(`  scorebook reader: ${readerConfig().mode}${readerConfig().mode === "replay" ? " (a recorded answer, never a real read)" : ""}`);
   console.log(`  weather hint: ${weather.configured() ? "configured" : "unconfigured (GOOGLE_WEATHER_API_KEY unset: 503, the scorer picks)"}`);
+  console.log(`  push: ${{ off: "off (set PUSH_DELIVERY=on)", on: "ON (PUSH_DELIVERY=on)", on_without_key: "ON WITHOUT A KEY (FCM_SERVICE_ACCOUNT missing or unreadable): notices wait" }[PUSH]}`);
   if (CLIENT_DIR) console.log(`  web:  serving the client from ${CLIENT_DIR}`);
   if (!process.env.SESSION_SECRET) console.log("  auth: EPHEMERAL dev secret — tokens die on restart");
   if (firebase.test) console.log("  auth: FIREBASE TEST KEYS — Google sign-in verifies the walk's own key, for a test project only");

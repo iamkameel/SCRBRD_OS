@@ -294,7 +294,9 @@ try {
                                           // db/201: the availability reminders written (one per fixture, boy, guardian,
                                           // threshold and start) and the notices told when someone else answers: RLS on,
                                           // nothing granted to scrbrd_app, read and written by db/201's definers alone.
-                                          "availability_reminder", "availability_answer_told"]);
+                                          "availability_reminder", "availability_answer_told",
+                                          // db/202: the push outbox and its switch, the owner's alone
+                                          "notification_push_job", "push_delivery_switch"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c
