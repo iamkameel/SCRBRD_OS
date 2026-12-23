@@ -20879,7 +20879,9 @@ DECLARE
   U_REG_WES uuid;   -- Westville's schooladmin
   U_PRIN    uuid;   -- Hilton's principal: audit.read
   U_COACH   uuid;   -- a Hilton 1XI coach: neither
-  got text; c control_change%ROWTYPE; n bigint; v text; f text; D date := date '2027-03-10';
+  got text; c control_change%ROWTYPE; n bigint; v text; f text;
+  D date := make_date(extract(year FROM sa_today())::int + 1, 3, 10);  -- (notices): the grants' end
+  v_on text := '10 March ' || extract(year FROM D);
 BEGIN
   PERFORM set_config('app.user_id', '', true);
   U_PLAT    := _v178_person(p_case || '.plat', 'platformadmin', NULL, NULL);
@@ -21056,26 +21058,29 @@ BEGIN
   ELSIF p_case = 'notices' THEN
     -- (notices) The office is told fourteen days before and on the day, once
     -- each, by the hourly sweep; only a lapse that switches something off.
+    -- The grants end on 10 March of next year (D): my_notifications and the
+    -- sweep's once test read a notice's end against the real clock, so an end
+    -- already behind today would read as no notice at all.
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = false, reason = 'Paid tier for section 153.' WHERE key IN ('scouting', 'sponsors')$q$);
-    PERFORM _v128_clock(timestamptz '2027-01-15 12:00+02');
+    PERFORM _v128_clock((D - 54 + time '12:00') AT TIME ZONE 'Africa/Johannesburg');
     PERFORM _as(U_PLAT);
-    got := _v178_try($q$INSERT INTO feature_grant (key, school_id, granted, note, until)
-                        VALUES ('scouting', '11111111-1111-1111-1111-111111111111', true, 'Hilton''s plan, section 153.', date '2027-03-10'),
-                               ('training', '11111111-1111-1111-1111-111111111111', true, 'Default on, section 153.', date '2027-03-10'),
-                               ('sponsors', '22222222-2222-2222-2222-222222222222', true, 'Westville''s plan, section 153.', date '2027-03-10')$q$);
+    got := _v178_try(format($q$INSERT INTO feature_grant (key, school_id, granted, note, until)
+                        VALUES ('scouting', '11111111-1111-1111-1111-111111111111', true, 'Hilton''s plan, section 153.', %1$L),
+                               ('training', '11111111-1111-1111-1111-111111111111', true, 'Default on, section 153.', %1$L),
+                               ('sponsors', '22222222-2222-2222-2222-222222222222', true, 'Westville''s plan, section 153.', %1$L)$q$, D));
     PERFORM _assert(got = 'ok 3', format('§153 (notices): the grants answer %s', got));
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(_v178_notices(HIL, 'Scouting %') IS NULL, '§153 (notices): a grant months out told the office already');
     -- Fifteen days before: nothing.
-    PERFORM _v128_clock(timestamptz '2027-02-23 08:00+02');
+    PERFORM _v128_clock((D - 15 + time '08:00') AT TIME ZONE 'Africa/Johannesburg');
     PERFORM _assert(feature_grant_lapse_notices() = 0 AND _v178_notices(HIL, 'Scouting %') IS NULL,
       '§153 (notices): fifteen days before, the sweep wrote a notice');
     -- Fourteen days before: the notice, to the office alone.
-    PERFORM _v128_clock(timestamptz '2027-02-24 08:00+02');
+    PERFORM _v128_clock((D - 14 + time '08:00') AT TIME ZONE 'Africa/Johannesburg');
     n := feature_grant_lapse_notices();
-    PERFORM _assert(n = 2 AND _v178_notices(HIL, 'Scouting %') = 'Scouting switches off for Hilton College on 10 March 2027|low'
-                    AND _v178_notices(WES, 'Sponsors %') = 'Sponsors switches off for Westville Boys'' High on 10 March 2027|low',
+    PERFORM _assert(n = 2 AND _v178_notices(HIL, 'Scouting %') = 'Scouting switches off for Hilton College on ' || v_on || '|low'
+                    AND _v178_notices(WES, 'Sponsors %') = 'Sponsors switches off for Westville Boys'' High on ' || v_on || '|low',
       format('§153 (notices): fourteen days before, the sweep wrote %s; Hilton reads %s', n, _v178_notices(HIL, 'Scouting %')));
     PERFORM _assert(_v178_notices(HIL, 'Training %') IS NULL,
       '§153 (notices): a grant whose lapse switches nothing off (the default is on) told the office');
@@ -21084,8 +21089,8 @@ BEGIN
                         AND x.scope_level = 'school' AND x.team_code IS NULL AND x.recipient_id IS NULL
                         AND x.subject_person_id IS NULL AND NOT x.is_public
                         AND x.required_capability = 'school.feature.manage'
-                        AND x.body = 'Scouting switches off for Hilton College on 10 March 2027, when your plan ends. Nothing recorded in it is deleted; it is shown again when the plan is renewed.'
-                        AND x.expires_at = timestamptz '2027-03-10 00:00+02') = 1,
+                        AND x.body = 'Scouting switches off for Hilton College on ' || v_on || ', when your plan ends. Nothing recorded in it is deleted; it is shown again when the plan is renewed.'
+                        AND x.expires_at = D::timestamp AT TIME ZONE 'Africa/Johannesburg') = 1,
       format('§153 (notices): the fourteen-day notice is not the office''s, in §5''s words, ending on the day: %s',
              (SELECT jsonb_agg(to_jsonb(x) - 'id') FROM _v178_notice_rows(HIL, 'Scouting switches off%') x)));
     FOR f, v IN SELECT * FROM (VALUES (U_REG::text, '1'), (U_PRIN::text, '1'), (U_COACH::text, '0'), (U_REG_WES::text, '0')) x(who, want) LOOP
@@ -21096,20 +21101,20 @@ BEGIN
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(feature_grant_lapse_notices() = 0, '§153 (notices): the sweep wrote the fourteen-day notice twice');
     -- On the day.
-    PERFORM _v128_clock(timestamptz '2027-03-10 07:00+02');
+    PERFORM _v128_clock((D + time '07:00') AT TIME ZONE 'Africa/Johannesburg');
     n := feature_grant_lapse_notices();
     PERFORM _assert(n = 2 AND _v178_notices(HIL, 'Scouting is off%') = 'Scouting is off for Hilton College from today|medium',
       format('§153 (notices): on the day, the sweep wrote %s; Hilton reads %s', n, _v178_notices(HIL, 'Scouting is off%')));
     PERFORM _assert(feature_grant_lapse_notices() = 0, '§153 (notices): the sweep wrote the day''s notice twice');
     -- A server that slept: two days late it still says so, by date; three, never.
-    PERFORM _v128_clock(timestamptz '2027-01-15 12:00+02');
+    PERFORM _v128_clock((D - 54 + time '12:00') AT TIME ZONE 'Africa/Johannesburg');
     PERFORM _v178_owner($q$UPDATE feature_flag SET enabled = false, reason = 'Paid tier for section 153.' WHERE key IN ('skills', 'logistics')$q$);
-    PERFORM _v178_owner($q$INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES
-      ('skills', '11111111-1111-1111-1111-111111111111', true, 'Skills plan, section 153.', date '2027-03-10'),
-      ('logistics', '11111111-1111-1111-1111-111111111111', true, 'Logistics plan, section 153.', date '2027-03-09')$q$);
-    PERFORM _v128_clock(timestamptz '2027-03-12 07:00+02');
+    PERFORM _v178_owner(format($q$INSERT INTO feature_grant (key, school_id, granted, note, until) VALUES
+      ('skills', '11111111-1111-1111-1111-111111111111', true, 'Skills plan, section 153.', %1$L),
+      ('logistics', '11111111-1111-1111-1111-111111111111', true, 'Logistics plan, section 153.', %2$L)$q$, D, D - 1));
+    PERFORM _v128_clock((D + 2 + time '07:00') AT TIME ZONE 'Africa/Johannesburg');
     n := feature_grant_lapse_notices();
-    PERFORM _assert(n = 1 AND _v178_notices(HIL, 'Skills is off%') = 'Skills is off for Hilton College from 10 March 2027|medium'
+    PERFORM _assert(n = 1 AND _v178_notices(HIL, 'Skills is off%') = 'Skills is off for Hilton College from ' || v_on || '|medium'
                     AND _v178_notices(HIL, 'Logistics is off%') IS NULL,
       format('§153 (notices): late, the sweep wrote %s; Skills reads %s, Logistics %s', n,
              _v178_notices(HIL, 'Skills is off%'), _v178_notices(HIL, 'Logistics is off%')));
@@ -41472,10 +41477,13 @@ $v49$;
       '§67: the public par reads are not the application''s alone');
 
     -- (served) as nobody, a published fixture reads its ground's par and its
-    -- evidence; the signed-in reader's door stays shut to nobody
+    -- evidence; the signed-in reader's door stays shut to nobody. The seasons
+    -- are those of the pool's first and last days (_seed_88(): five days ago
+    -- and yesterday), which on 1 January are last year's.
     PERFORM set_config('app.user_id', '', true);
     SELECT row(w.overs, w.age_band, w.n, w.floor, w.sufficient, w.par, w.median, w.low, w.high,
-               w.first_season <= w.last_season AND w.last_season = extract(year FROM sa_today())::integer)::text
+               w.first_season = extract(year FROM sa_date(now() - interval '5 days'))::integer
+               AND w.last_season = extract(year FROM sa_date(now() - interval '1 day'))::integer)::text
       INTO got FROM public_venue_par(M_ON) w;
     PERFORM _assert(got = '(20,U15,5,5,t,120,120,100,140,t)', format('§67 (served): the published fixture''s ground reads %s', got));
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM venue_par_for_match(M_ON)),
@@ -49099,6 +49107,7 @@ $v49$;
     v_season date;
     v_new  uuid;
     v_dated uuid;
+    N41 text; N42 text;
   BEGIN
     OFFICE := (z->>'office')::uuid; A := (z->>'a')::uuid; G := (z->>'g')::uuid; GM := (z->>'gm')::uuid;
     ABOY := (z->>'aboy')::uuid;
@@ -49107,6 +49116,12 @@ $v49$;
     XM := (z->>'day_move')::date - t;
     XS := greatest(XM + 1, -5);   -- a day after the move back, so the rows read in one order
     XD := greatest(v_season - t, -20);
+    -- The posts of today, n41n and n42n, are dated after the move, except on 1
+    -- January, when the season's start is today and so is the move (XM = 0): on
+    -- the move's day he and his mother read both sides, as they do f41d and
+    -- f42d. p41n, whose fixture is five days off, is after he left on any day.
+    N41 := CASE WHEN XM = 0 THEN 'n41n ' ELSE '' END;
+    N42 := CASE WHEN XM = 0 THEN 'n42n ' ELSE '' END;
     PERFORM _v117_fresh_stats();
 
     -- ── (before) ──
@@ -49147,10 +49162,10 @@ $v49$;
 
     -- ── (after) ──
     FOR k, want IN SELECT * FROM (VALUES
-        ('g',    'fixtures [f41a f41d f41s f41w f42d f42n f43b] trips [t41a] training [s41a s42d s42n] posts [n41a n42n p41a] balls [f41a]'),
+        ('g',    'fixtures [f41a f41d f41s f41w f42d f42n f43b] trips [t41a] training [s41a s42d s42n] posts [n41a ' || N41 || 'n42n p41a] balls [f41a]'),
         -- Since db/129 his `player` row reads the 19XI only from the day he
         -- joined it (Q2): not f42a, its bus, nets, post or balls (§106).
-        ('aboy', 'fixtures [f41a f41d f41s f41w f42d f42n f43b] trips [t41a] training [s41a s42d s42n] posts [n41a n42n p41a] balls [f41a]')) x LOOP
+        ('aboy', 'fixtures [f41a f41d f41s f41w f42d f42n f43b] trips [t41a] training [s41a s42d s42n] posts [n41a ' || N41 || 'n42n p41a] balls [f41a]')) x LOOP
       PERFORM _as((z->>k)::uuid);
       got := _v117_reads(z);
       PERFORM _assert(got = want, format('§94 (after): the %s reads %s, the design gives %s', k, got, want));
@@ -49162,7 +49177,7 @@ $v49$;
     PERFORM _as(ABOY);
     PERFORM _assert(EXISTS (SELECT 1 FROM news_post WHERE id = (z->>'n41a')::uuid)
                     AND EXISTS (SELECT 1 FROM news_post WHERE id = (z->>'p41a')::uuid)
-                    AND NOT EXISTS (SELECT 1 FROM news_post WHERE id = (z->>'n41n')::uuid)
+                    AND EXISTS (SELECT 1 FROM news_post WHERE id = (z->>'n41n')::uuid) = (XM = 0)
                     AND NOT EXISTS (SELECT 1 FROM news_post WHERE id = (z->>'p41n')::uuid),
       '§94 (old posts): A does not read his old side''s post and plan of his time on it, or reads one from after he left');
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM news_post WHERE id = (z->>'d41a')::uuid)
@@ -49182,7 +49197,7 @@ $v49$;
       PERFORM _as((z->>k)::uuid);
       SELECT coalesce(string_agg(coalesce(_v106_label(z, p.id), p.id::text), ' ' ORDER BY coalesce(_v106_label(z, p.id), p.id::text)), '') INTO got
         FROM _v117_posts() p WHERE news_own_old_side(p.school, p.team, p.day);
-      want := CASE k WHEN 'aboy' THEN 'd41a n41a p41a w41a' ELSE '' END;
+      want := CASE k WHEN 'aboy' THEN 'd41a n41a ' || N41 || 'p41a w41a' ELSE '' END;
       PERFORM _assert(got = want, format('§94 (old posts): news_own_old_side() is true for the %s at [%s], the design gives [%s]', k, got, want));
     END LOOP;
 
@@ -49295,8 +49310,8 @@ $v49$;
     PERFORM _assert(_v117_fact('rows', A) = format('14XI:-90..-60 15XI:-60..%s 19XI:%s..%s 15XI:%s..', XM, XM, XM, XM),
       format('§94 (undo): A''s rows are %s', _v117_fact('rows', A)));
     FOR k, want IN SELECT * FROM (VALUES
-        ('g',    'fixtures [f41a f41d f41n f41s f41w f42d f43b] trips [t41a t41n] training [s41a s41n s42d] posts [n41a n41n p41a p41n] balls [f41a f41n]'),
-        ('aboy', 'fixtures [f41a f41d f41n f41s f41w f42d f43b] trips [t41a t41n] training [s41a s41n s42d] posts [n41a n41n p41a p41n] balls [f41a f41n]')) x LOOP
+        ('g',    'fixtures [f41a f41d f41n f41s f41w f42d f43b] trips [t41a t41n] training [s41a s41n s42d] posts [n41a n41n ' || N42 || 'p41a p41n] balls [f41a f41n]'),
+        ('aboy', 'fixtures [f41a f41d f41n f41s f41w f42d f43b] trips [t41a t41n] training [s41a s41n s42d] posts [n41a n41n ' || N42 || 'p41a p41n] balls [f41a f41n]')) x LOOP
       PERFORM _as((z->>k)::uuid);
       got := _v117_reads(z);
       PERFORM _assert(got = want, format('§94 (undo): the %s reads %s, the design gives %s', k, got, want));
