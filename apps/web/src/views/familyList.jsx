@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
 import { rosterMatches } from "../lib/pupilClaim.js";
+import { clearFamilyRow, peekFamilyRow } from "../lib/familyNav.js";
 import {
   FAMILY_INTRO, KIND_WORDS, RELATIONSHIP_CHOICES, clearWords, familyListError, rowStateWords, switchWords, uploadWords,
 } from "../lib/familyList.js";
@@ -44,8 +45,18 @@ const blank = () => ({ playerId: "", email: "", kind: "guardian", relationship: 
 
 /** The rows being put together, with the check's answer beside each. */
 function Draft({ school, players, onListed }) {
-  const [rows, setRows] = useState([blank()]);
-  const [q, setQ] = useState([""]);
+  // The boy just added in Squad ("Add his parent now?"): the first row opens filled with him, on the address.
+  const [sent] = useState(() => peekFamilyRow(school.id));
+  const [rows, setRows] = useState([{ ...blank(), playerId: sent?.id ?? "" }]);
+  const [q, setQ] = useState([sent?.name ?? ""]);
+  const emailRef = useRef(/** @type {HTMLInputElement | null} */ (null));
+  useEffect(() => {
+    if (!sent) return undefined;
+    clearFamilyRow();
+    // After the shell has moved focus to the page it has just opened (App.jsx ViewChange), so his row keeps it.
+    const f = requestAnimationFrame(() => { emailRef.current?.focus({ preventScroll: true }); emailRef.current?.closest("fieldset")?.scrollIntoView({ block: "start", behavior: "instant" }); });
+    return () => cancelAnimationFrame(f);
+  }, [sent]);
   const [report, setReport] = useState(/** @type {any} */ (null));
   const [acks, setAcks] = useState(/** @type {string[]} */ ([]));
   const [busy, setBusy] = useState(false);
@@ -72,10 +83,12 @@ function Draft({ school, players, onListed }) {
     <div data-testid="family-list-draft" style={{ display: "grid", gap: "10px", marginTop: "10px" }}>
       {rows.map((r, i) => {
         const a = answer(i);
-        const matches = rosterMatches(players, school.id, q[i] ?? "");
+        const found = rosterMatches(players, school.id, q[i] ?? "");
+        // The roster read may still be on its way: he is an option from the start.
+        const matches = sent && r.playerId === sent.id && !found.some((p) => p.id === sent.id) ? [sent, ...found] : found;
         return (
           <fieldset key={i} data-testid="family-list-draft-row" style={{ margin: 0, padding: "12px", borderRadius: D.md, border: `1px solid ${D.border}`, display: "grid", gap: "8px", minWidth: 0 }}>
-            <legend style={label()}>Row {i + 1}</legend>
+            <legend style={label()}>Row {i + 1}{sent && r.playerId === sent.id ? `: ${sent.name}` : ""}</legend>
             <label htmlFor={`${base}-q${i}`} style={label()}>Find the child on your list</label>
             <input id={`${base}-q${i}`} value={q[i] ?? ""} autoComplete="off" data-testid="family-list-search" style={field()}
               onChange={(e) => { const v = e.target.value; setQ((xs) => xs.map((x, j) => (j === i ? v : x))); }}/>
@@ -96,7 +109,7 @@ function Draft({ school, players, onListed }) {
               </select>
             </>}
             <label htmlFor={`${base}-e${i}`} style={label()}>Email address (the one they sign in to Google with)</label>
-            <input id={`${base}-e${i}`} type="email" value={r.email} onChange={(e) => setRow(i, "email", e.target.value)} autoComplete="off" data-testid="family-list-email" style={field()}/>
+            <input id={`${base}-e${i}`} type="email" ref={i === 0 ? emailRef : undefined} value={r.email} onChange={(e) => setRow(i, "email", e.target.value)} autoComplete="off" data-testid="family-list-email" style={field()}/>
             <label htmlFor={`${base}-u${i}`} style={label()}>Claim by (optional: the end of the season)</label>
             <input id={`${base}-u${i}`} type="date" value={r.validUntil} onChange={(e) => setRow(i, "validUntil", e.target.value)} data-testid="family-list-until" style={field()}/>
             {a?.words && <div role="alert" data-testid="family-list-problem" style={{ ...sub(), color: textOn(D.rose) }}>{a.words}</div>}
