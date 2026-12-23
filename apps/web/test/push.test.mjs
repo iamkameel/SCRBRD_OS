@@ -126,6 +126,10 @@ const face = (/** @type {any} */ n) => [n?.title, n?.body];
   await p.tap(p.lock()[0]);
   ok("...and the tap goes to the notice in the app, not where it said", p.opened.join() === `/app?notice=${ID}` && p.lock().length === 0, p.opened);
 }
+{ const p = phone();
+  for (const id of ["https://elsewhere.invalid/", "x&door=parent", { a: 1 }, null]) await p.tap({ data: { notificationId: id }, close() {} });
+  ok("a tap on anything but a notice opens the app and nothing else", p.opened.every((u) => u === "/app") && p.opened.length === 4, p.opened);
+}
 for (const [what, m] of /** @type {[string, any][]} */ ([["empty", undefined], ["not JSON", "R Pillay"], ["null", "null"], ["a list", []], ["no id", { data: {} }], ["an address for an id", { data: { notificationId: "https://elsewhere.invalid/" } }], ["an object for an id", { data: { notificationId: { a: 1 } } }]])) {
   const p = phone();
   await p.push(m); await p.push(m);
