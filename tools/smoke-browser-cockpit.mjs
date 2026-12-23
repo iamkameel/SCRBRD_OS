@@ -880,17 +880,17 @@ try {
         // Not known who is injured: no load on Squad for anybody.
         const w = await open({ viewport: PHONE });
         await signIn(w.page, "coach@example.invalid");
-        let heldFrom = 0, answered = false;
-        await w.page.route(status, answer(async (r) => { heldFrom ||= Date.now(); await new Promise((done) => setTimeout(done, 5000)); answered = true; await r.fallback(); }));
+        const hold = { from: 0, answered: false };
+        await w.page.route(status, answer(async (r) => { hold.from ||= Date.now(); await new Promise((done) => setTimeout(done, 5000)); hold.answered = true; await r.fallback(); }));
         w.asked.length = 0;                        // the Home's own reads are not Squad's
         await (await destLocator(w.page, "squad")).click({ timeout: 6000 });
         let early = 0, looks = 0;
-        for (const until = Date.now() + 15000; !answered && Date.now() < until; looks++) {
+        for (const until = Date.now() + 15000; !hold.answered && Date.now() < until; looks++) {
           early += await w.page.$$eval('[data-testid^="squad-load-"]', (els) => els.length);
           await w.page.waitForTimeout(100);
         }
-        ok("THE INJURY STATUS STILL LOADING: the side's readiness and load were asked, and no chip was ever drawn", heldFrom > 0 && looks > 10 && early === 0
-           && w.asked.some((r) => /^workload\b/.test(r)) && w.asked.includes(`readiness?matchId=${DAY}`), JSON.stringify({ heldFrom, looks, early, asked: w.asked }));
+        ok("THE INJURY STATUS STILL LOADING: the side's readiness and load were asked, and no chip was ever drawn", hold.from > 0 && looks > 10 && early === 0
+           && w.asked.some((r) => /^workload\b/.test(r)) && w.asked.includes(`readiness?matchId=${DAY}`), JSON.stringify({ hold, looks, early, asked: w.asked }));
         await w.page.waitForFunction(() => document.querySelector('[data-testid^="squad-load-"][data-word]'), null, { timeout: 8000 }).catch(() => {});
         ok("...answered: every chip", (await chipsOn(w.page)).length === s19.team.length);
         await w.ctx.close();
