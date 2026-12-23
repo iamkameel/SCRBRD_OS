@@ -276,6 +276,23 @@ try {
   await h.ctx.close();
   await heal();
 
+  // Cleared to play, his injury still open (Kameel, 23 Dec: "Hide on both screens until his injury is closed").
+  await q(`insert into injury (id, school_id, player_id, injury_type, severity, date_injured, rtw_date, phase, restricted)
+           select $1, school_id, id, $3, 'minor', current_date - 9, current_date + 9, 'rehab', false from player where id = $2`, [HURT, bowler, NATURE]);
+  const b = await open();
+  ok("he may play again, his injury still open: Training opens", await signIn(b.page, "coach@example.invalid") && await go(b.page, "training"));
+  await afterReads(b.page, 1200);
+  const backRow = await inner(b.page, `load-row-${bowler}`);
+  ok("...his status line, and no word, count or breach line", /Injured · back/.test(await inner(b.page, `load-status-${bowler}`)) && loadIn(backRow) === null
+     && await tid(b.page, `load-chip-${bowler}`).count() === 0, backRow);
+  const listed = await b.page.$$eval('[data-testid^="load-row-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").slice(9), hidden: !!e.querySelector('[data-testid^="load-status-"]'), name: e.innerText.split("\n")[0] })));
+  const hiddenRows = listed.slice(listed.findIndex((r) => r.hidden));
+  ok("...listed by name after every boy whose load is shown, so his place says nothing of it", hiddenRows.every((r) => r.hidden) && hiddenRows.some((r) => r.id === bowler)
+     && hiddenRows.map((r) => r.name).join() === hiddenRows.map((r) => r.name).sort((x, y) => x.localeCompare(y)).join(), JSON.stringify(listed));
+  ok("no page error", b.errors.length === 0 && b.refusals.length === 0, [...b.errors, ...b.refusals].join(" | "));
+  await b.ctx.close();
+  await heal();
+
   // The status read fails: nobody has a load, and the panel says why. Then Retry.
   const d = await open();
   const X = d.page;
