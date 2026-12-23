@@ -380,7 +380,7 @@ function SyncPill({ sync, storage, onOpenHeld }) {
       title={`${S.title} Tap to see them.`}
       aria-label={`Sync status: ${S.label}. ${S.title} Open the list.`}
       // Tapped at 44: the gap above the line and the ring below it are the target's too, so the line's height is not.
-      style={{display:"inline-flex",alignItems:"center",minHeight:"44px",maxWidth:"100%",margin:`-${T.space.sm} 0`,padding:0,
+      style={{display:"inline-flex",alignItems:"center",minHeight:"44px",maxWidth:"100%",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm}`,padding:0,
         background:"none",border:"none",textAlign:"left",cursor:"pointer"}}>
       {pill({}, T.semantic.critical)}
     </button>
@@ -3307,7 +3307,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             menu, which holds everything occasional. The score is not here:
             it is on the board, once. */}
         <header data-testid="pad-titlebar" style={{position:"sticky",top:0,zIndex:100,minHeight:"52px",
-          display:"flex",alignItems:"center",gap:T.space.sm,padding:`${T.space.xs} ${T.space.sm}`,
+          display:"flex",alignItems:"center",gap:T.space.sm,padding:`var(--pad-bar-pad,${T.space.xs}) ${T.space.sm}`,
           background:T.surface.base,borderBottom:`1px solid ${T.line.normal}`}}>
           <ExitKey onExit={onExit} inBar to={backTo}/>
           <div style={{flex:1,minWidth:0}}>

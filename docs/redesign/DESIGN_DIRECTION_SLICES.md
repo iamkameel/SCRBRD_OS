@@ -421,12 +421,16 @@ scrolling" above and "the menu does not scroll" under Tests.
 one, which opens its list, is tapped at 44. Where the room is short:
 
 - **A phone held sideways, or a desktop at 200%:** the line sits beside the board and takes no
-  height.
+  height; the refused line's 44 starts under the title bar, not behind it.
 - **Upright,** it is pinned unless that leaves no room for the tallest key above the docked strip,
   for the smallest field on the Area step, or for an extra's runs, which open upward from the
   strip. Then the board is pinned alone and the line scrolls
   with the page, as before; nothing moves on the page. It is pinned at 390 × 667, and not at
   320 × 568 under a tall board.
+- **Upright and up to 700 high,** the pad's rows stand 4 apart, not 8, and the title bar and the
+  page's foot give up their spare, so at 390 × 667, scrolled to the end, every key is whole under
+  the line with the sides on one line or two. No key and no text is smaller. Sides that take three
+  lines still cover part of Wicket there.
 - **"Your scoring stands"** (the line about another phone's balls) is not pinned: it comes, goes
   and wraps, and it does not say whether these balls are safe.
 

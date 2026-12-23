@@ -669,8 +669,96 @@ try {
       return { y: Math.round(scrollY), beside: l.left >= b.right && l.top >= p.top - 1 && l.bottom <= b.bottom && l.right <= innerWidth, extra: Math.round(p.height - b.height) };
     });
     ok(`held sideways, the line is beside the board and takes no height (${JSON.stringify(side)})`, side.y > 0 && side.beside && side.extra === 0);
+    // A small phone upright, scrolled to its end: every key whole between the pinned block, with the
+    // ring that masks round it, and the bottom bar, and none under the strip's ring.
+    const keysClear = () => page.evaluate(async () => {
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      await new Promise((r) => setTimeout(r, 250));
+      const el = (id) => document.querySelector(`[data-testid="${id}"]`), box = (e) => e.getBoundingClientRect();
+      const ring = (e) => Number(/ 0px 0px 0px (\d+)px/.exec(getComputedStyle(e).boxShadow)?.[1] ?? 0);
+      const n = (x) => Math.round(x * 10) / 10;
+      const pin = el("pad-pin"), strip = el("pad-strip"), under = box(pin).bottom + ring(pin), bar = box(el("pad-tabs")).top;
+      const keys = [...el("basic-pad").querySelectorAll("button")];
+      const hidden = keys.filter((k) => { const b = box(k), x = (b.left + b.right) / 2;
+        return b.top < under - 0.1 || b.bottom > bar || (!strip.contains(k) && b.bottom > box(strip).top - ring(strip) + 0.1)
+          || [b.top + 1, b.bottom - 1].some((y) => !k.contains(document.elementFromPoint(x, y))); });
+      return { lines: Math.round(box(document.querySelector(".pad-sides-short").parentElement).height / 20), titleBar: n(box(el("pad-titlebar")).height),
+        under: n(under), wicket: n(box(el("key-wicket")).top), keys: keys.length, hidden: hidden.map((k) => k.dataset.testid),
+        small: keys.filter((k) => box(k).height < 44).length };
+    });
+    /** The line's own place: pinned (it does not move with the page), or let go (it does), with the board pinned either way. */
+    const lineState = () => page.evaluate(async () => {
+      const top = (q) => document.querySelector(q).getBoundingClientRect().top;
+      const at = async (y) => { scrollTo({ top: y, behavior: "instant" }); await new Promise((r) => setTimeout(r, 200)); return [scrollY, top('[data-testid="pad-state"]'), top('[data-testid="pad-board"]')]; };
+      const a = await at(10), b = await at(30);   // past where it pins, inside the little the page scrolls
+      scrollTo({ top: 0, behavior: "instant" });
+      return { rule: document.querySelector(".pad-layout").dataset.line ?? "pinned", scrolled: b[0] - a[0], line: Math.round(a[1] - b[1]), board: Math.round(a[2] - b[2]) };
+    });
+    const pinnedLine = (l) => l.rule === "pinned" && l.scrolled === 20 && l.line === 0 && l.board === 0;
+    const looseLine = (l) => l.rule === "loose" && l.scrolled === 20 && l.line === 20 && l.board === 0;
+    await page.setViewportSize({ width: 390, height: 667 }); await page.waitForTimeout(400);
+    // This fixture's sides take two lines in the title bar here; then as two short codes would take one.
+    const wrapped = await keysClear();
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-390x667-end-wrapped.png") });
+    const names = await page.evaluate(() => [...document.querySelector(".pad-sides-short").childNodes].map((t) => t.data));
+    const sides = async (words) => {
+      await page.evaluate((w) => document.querySelector(".pad-sides-short").childNodes.forEach((t, i) => { t.data = w[i] ?? ""; }), words);
+      await page.waitForTimeout(400);
+    };
+    await sides(["HIL v MHS"]);
+    const short = await keysClear();
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-390x667-end.png") });
+    await sides(names);
+    ok(`390 × 667, scrolled to the end, short names: every key is whole and clear of the pinned block (${JSON.stringify(short)})`,
+       short.lines === 1 && short.keys === 13 && short.hidden.length === 0 && short.small === 0);
+    ok(`...and with the names on two lines (${JSON.stringify(wrapped)})`,
+       wrapped.lines === 2 && wrapped.titleBar > short.titleBar && wrapped.keys === 13 && wrapped.hidden.length === 0 && wrapped.small === 0);
+    // The rule that lets the line go (pad.jsx fitPin): not at 390 × 667; where an extra's runs, or a key, need its room.
+    const idle = await lineState();
+    ok(`390 × 667: the line is pinned (${JSON.stringify(idle)})`, pinnedLine(idle));
+    await tap("key-noball");
+    const asked = await lineState();
+    ok(`...let go while a no-ball's runs need its room, the board still pinned (${JSON.stringify(asked)})`, looseLine(asked));
+    await tap("key-noball");
+    const again = await lineState();
+    ok(`...and pinned again when they close (${JSON.stringify(again)})`, pinnedLine(again));
+    await page.setViewportSize({ width: 320, height: 568 }); await page.waitForTimeout(400);
+    const tiny = await lineState();
+    ok(`320 × 568: no room for a key under both, so the line is let go (${JSON.stringify(tiny)})`, looseLine(tiny));
+
+    // Held sideways and scrolled, a refused ball's line is a whole 44 to tap, clear of the title bar. The server here
+    // says no once (the answer is the walk's; browser-held provokes a real one), and the ball is discarded after.
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    const post = (url) => /\/api\/matches\/[^/]+\/events$/.test(url.pathname);
+    await page.route(post, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const sent = route.request().postDataJSON()?.events ?? [];
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ accepted: [], duplicates: [], refused: sent.map((e) => ({ idempotencyKey: e.idempotencyKey, reason: "no_bowler" })) }) });
+    });
+    await tap("run-1");
+    ok("a ball the server refuses: the line says so, and opens its list", await says(/^Refused 1$/) && (await has("held-open")), await tid("pad-state").innerText().catch(() => ""));
+    await page.unroute(post);
+    await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(400);
+    const target = await page.evaluate(async () => {
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      await new Promise((r) => setTimeout(r, 250));
+      const t = document.querySelector('[data-testid="held-open"]'), b = t.getBoundingClientRect(), x = b.left + 20;
+      const bar = document.querySelector('[data-testid="pad-titlebar"]').getBoundingClientRect().bottom;
+      return { y: Math.round(scrollY), bar: Math.round(bar), top: Math.round(b.top), clear: Math.round(b.bottom - Math.max(b.top, bar)),
+        hit: [b.top + 1, b.bottom - 1].every((y) => t.contains(document.elementFromPoint(x, y))) };
+    });
+    ok(`held sideways and scrolled, the refused line is tapped at 44, clear of the title bar (${JSON.stringify(target)})`,
+       target.y > 0 && target.top >= target.bar && target.clear >= 44 && target.hit);
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-844x390-refused.png") });
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await tap("held-open");
+    await page.locator('[data-testid^="held-discard-"]').filter({ hasText: /^Discard$/ }).first().click({ timeout: 3000 });
+    await tap("held-confirm-yes"); await page.waitForTimeout(600);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    ok("...and, discarded, the line says Sent", await says(/^Sent$/) && !(await has("held-sheet")), await tid("pad-state").innerText().catch(() => ""));
     await agree("the ball sent when the signal came back");
 
     // Pro mode, and the switch, still offer the shot and where it went.
