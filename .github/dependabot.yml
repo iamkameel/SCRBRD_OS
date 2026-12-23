@@ -1,8 +1,12 @@
 # Monthly dependency updates, all of one kind grouped into a single PR, so a
 # month costs at most two full CI runs rather than one per package: Actions
-# minutes are paid since the repository went private (17 Dec 2026). Security
-# advisories are not on this schedule: pnpm audit runs in security-scan.yml.
-# Nothing merges without review and a green CI.
+# minutes are paid while the repository is private. Security advisories are not
+# on this schedule: pnpm audit runs in security-scan.yml. Nothing merges without
+# review and a green CI.
+#
+# npm: minor and patch releases only until the January 2027 pilot is over. A
+# major release (React, Vite, Firebase) is a change of its own, made on purpose
+# and tested alone, never one of fourteen in a group.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -13,6 +17,10 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

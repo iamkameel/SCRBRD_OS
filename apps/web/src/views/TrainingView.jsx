@@ -13,7 +13,7 @@ import { profile, schoolsWhere } from "../lib/session.js";
 import { injuredLine } from "../lib/injury.js";
 import { Icon } from "../ui/icons.jsx";
 import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
-import { LOAD_NEEDS_STATUS, mayReadStatus, trainingLoadMarks } from "../lib/loadChip.js";
+import { LOAD_NEEDS_STATUS, mayReadStatus, trainingLoadMarks, trainingLoadOrder } from "../lib/loadChip.js";
 
 // ══════════════════════════════════════════════════════
 //  TRAINING VIEW (Stitch slice 33)
@@ -278,9 +278,7 @@ function LoadPanel({ rows, role }) {
   const statusRead = useLive(rows.some(mayKnow) ? "injury_status" : null, role, nonce);
   const known = trainingLoadMarks(rows, statusRead, mayKnow);
   const said = readState(statusRead, { what: "the injury status" });
-  const all = rows.map((r) => ({ r, mark: known.get(r.playerId) ?? null }));
-  const shown = all.filter(({ mark }) => mark && !mark.restricted);
-  const marks = [...shown, ...all.filter((m) => !shown.includes(m)).sort((a, b) => a.r.name.localeCompare(b.r.name))];
+  const { shown, marks } = trainingLoadOrder(rows, known);
   const flagged = shown.filter(({ r, mark }) => mark.chip?.tone === "warning" || r.breaches28d > 0).length;
   const unknown = known.size < rows.length && !statusRead.loading;
   // Whose clause is open. The citation is the server's (workload → db/32);

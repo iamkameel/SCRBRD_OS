@@ -245,6 +245,19 @@ export function trainingLoadMarks(workload, status, mayKnow) {
   return out;
 }
 
+/**
+ * Training's rows in order: the boys with a load as the server sent them
+ * (breaches and spikes first), then everybody else by name, so an injured
+ * boy's place says nothing of his load.
+ * @template {{playerId: string, name: string}} W
+ * @param {W[]} workload  @param {ReturnType<typeof trainingLoadMarks>} known
+ */
+export function trainingLoadOrder(workload, known) {
+  const all = workload.map((r) => ({ r, mark: known.get(r.playerId) ?? null }));
+  const shown = all.filter(({ mark }) => mark && !mark.restricted);
+  return { shown, marks: [...shown, ...all.filter((m) => !shown.includes(m)).sort((a, b) => a.r.name.localeCompare(b.r.name))] };
+}
+
 /** Why Training draws no load, under a read that did not answer. The same words for every boy. */
 export const LOAD_NEEDS_STATUS = "The week's load is shown only once it is known who is injured.";
 
@@ -252,11 +265,14 @@ export const LOAD_NEEDS_STATUS = "The week's load is shown only once it is known
  * May this person read this boy's injury status (medical.status.read), by one
  * assignment that covers him: his school and side, and him if it names anybody.
  * Fails closed: an assignment for a single fixture, or a family role that names
- * nobody, covers no one. Layout, not authority: the server decides each row.
+ * nobody, covers no one. So does a boy in no side now: the server hides the
+ * injury of a boy who has left (db/116 injury_departed_cut), so no row about him
+ * is not "fit". Layout, not authority: the server decides each row.
  * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
  * @param {{playerId: string, school?: string | null, team?: string | null}} w  a `workload` row, adapted
  */
 export function mayReadStatus(assignments, w) {
+  if (!w.team) return false;
   return (assignments ?? []).some((a) => !!a?.role && !a.fixture && roleGrants(a.role, "medical.status.read")
     && (a.subjects?.length ? a.subjects.includes(w.playerId) : !SUBJECT_SCOPED_ROLES.includes(a.role))
     && (!a.school || a.school === w.school) && (!a.team || a.team === w.team));

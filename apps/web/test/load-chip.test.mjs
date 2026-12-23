@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, LOAD_NEEDS_STATUS, mayReadLoad, mayReadStatus, trainingLoadMarks, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, LOAD_NEEDS_STATUS, mayReadLoad, mayReadStatus, trainingLoadMarks, trainingLoadOrder, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
 import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -194,6 +194,11 @@ group("Training: an injured boy's status line and no load, and no load before it
     trainingLoadMarks(work, read([inj("a", "2026-12-18"), inj("a", "2026-12-30")]), all).get("a")?.back === "2026-12-30"
     && trainingLoadMarks(work, read([inj("a", "2026-12-18"), inj("a", null)]), all).get("a")?.back === null);
   ok("left the injury's school: still no load word beside him", trainingLoadMarks(work, read([{ ...inj("a", null), leftSchool: true }]), all).get("a")?.restricted === true);
+  {
+    const list = [{ playerId: "a", name: "Zulu" }, { playerId: "b", name: "Moyo" }, { playerId: "c", name: "Adams" }, { playerId: "d", name: "Botha" }];
+    const o = trainingLoadOrder(list, new Map([["a", { restricted: true, back: null }], ["b", { restricted: false, chip: null }], ["d", { restricted: false, chip: null }]]));
+    ok("boys with a load keep the server's order; the injured and the unknown follow by name", o.marks.map((m) => m.r.playerId).join("") === "bdca" && o.shown.length === 2);
+  }
   ok("nobody injured: every boy known, every pace bowler his chip", trainingLoadMarks(work, read([]), all).size === 3);
   ok("still asking, not asked yet, asked again: nobody is marked", trainingLoadMarks(work, read([], { loading: true }), all).size === 0
     && trainingLoadMarks(work, read([], { live: false }), all).size === 0);
@@ -207,6 +212,8 @@ group("Training: an injured boy's status line and no load, and no load before it
   ok("his side's coach and the school's physio may read his status", mayReadStatus([a("coach")], w) && mayReadStatus([a("medical", { team: null })], w));
   ok("...not another side's or another school's coach, nor a single fixture's", !mayReadStatus([a("coach", { team: "U14A" })], w)
     && !mayReadStatus([a("coach", { school: "kes" })], w) && !mayReadStatus([a("coach", { fixture: "m1" })], w));
+  ok("a boy in no side: his status is not known, to anybody", !mayReadStatus([a("medical", { team: null })], { ...w, team: null })
+    && !mayReadStatus([a("selfaccess", { subjects: ["p1"] })], { ...w, team: null }));
   ok("a pupil his own, never a team-mate's, and nobody's when it names nobody", mayReadStatus([a("selfaccess", { subjects: ["p1"] })], w)
     && !mayReadStatus([a("selfaccess", { subjects: ["p2"] })], w) && !mayReadStatus([a("selfaccess")], w));
   ok("no role without the status tier, and nobody signed out", ROLES.filter((r) => !roleGrants(r, "medical.status.read")).every((r) => !mayReadStatus([a(r)], w))
