@@ -16985,6 +16985,9 @@ BEGIN
     PERFORM _assert(_v169_open(K), '§142 (left): a side move closed him');
     PERFORM _v169_left_school(B, sa_today() - 10);
     PERFORM _assert(NOT _v169_open(K), '§142 (left): away from the school, he is open on the school''s yes');
+    -- As the owner, with nobody signed in: a person's write may not reach before
+    -- the season's start (db/117's floor), which on 1 and 2 January is later.
+    PERFORM set_config('app.user_id', '', true);
     PERFORM _v169_rejoin(B, sa_today() - 2);
     PERFORM _assert(NOT _v169_open(K), '§142 (left): back at the school, the school''s yes from before he left opened him');
     PERFORM _as(K);
@@ -23043,15 +23046,19 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- His own row at the school he moved to (D9: each school its own row), on a
--- side there from the day he left; its id. The owner's.
+-- side there from the day he left; its id. The owner's, so nobody is signed in
+-- while it is written: a person's write may not date a side before the season's
+-- start (db/117's floor), which on 1 and 2 January is after the day he left.
 CREATE OR REPLACE FUNCTION _v187_new_school_row(p_boy uuid, p_school uuid, p_team text, p_on date) RETURNS uuid AS $$
-DECLARE v uuid;
+DECLARE v uuid; who text := coalesce(current_setting('app.user_id', true), '');
 BEGIN
+  PERFORM set_config('app.user_id', '', true);
   PERFORM set_config('app.effective_on', p_on::text, true);
   INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
   SELECT p_school, p_team, p.full_name, p.surname, 9, p.playing_role, p.born FROM player p WHERE p.id = p_boy
   RETURNING id INTO v;
   PERFORM set_config('app.effective_on', '', true);
+  PERFORM set_config('app.user_id', who, true);
   RETURN v;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -24453,13 +24460,17 @@ BEGIN
     -- a played one, and a coming U16A one. Re-dated a year older: off the
     -- coming U14A sheet at once (withdrawn, the row kept), the played row
     -- untouched and listed, the U16A row untouched; the office's list holds
-    -- his moved link first, then the sheets.
-    Y := extract(year FROM now())::int;
+    -- his moved link first, then the sheets. All three fixtures are in one
+    -- year, whose 1 January his age is taken on (db/177 and db/188 read a
+    -- fixture's year in UTC, and so does Y): within two hours of New Year the
+    -- played one is no earlier than its first second, the coming ones no later
+    -- than its last.
+    Y := extract(year FROM now() AT TIME ZONE 'UTC')::int;
     B := _v188_boy('sheet', make_date(Y - 15, 7, 1), 'U14A');
     M := _v188_mum(B, 'sheet', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
-    F1 := _v188_fixture('U14A', now() + interval '2 hours', 'sheetcoming');
-    F2 := _v188_fixture('U14A', now() - interval '2 hours', 'sheetplayed');
-    F3 := _v188_fixture('U16A', now() + interval '2 hours', 'sheetolder');
+    F1 := _v188_fixture('U14A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'UTC')), 'sheetcoming');
+    F2 := _v188_fixture('U14A', greatest(now() - interval '2 hours', make_timestamptz(Y, 1, 1, 0, 0, 0, 'UTC')), 'sheetplayed');
+    F3 := _v188_fixture('U16A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'UTC')), 'sheetolder');
     v := _v177_pick(F1, B) || '/' || _v177_pick(F2, B) || '/' || _v177_pick(F3, B);
     PERFORM _assert(v = 'ok/ok/ok', format('§168 (sheet): the fixture: %s', v));
     PERFORM _v188_left(B, sa_today() - 10);
@@ -26141,7 +26152,10 @@ BEGIN
     -- (signin) The school's yes for his own sign-in ends when he leaves,
     -- whether or not he was ever on a side; a return does not bring it back,
     -- even one dated the day he left: a new yes is needed. The tick is not
-    -- possible for a boy with no live guardian.
+    -- possible for a boy with no live guardian. He leaves and returns no
+    -- earlier than this season's start (db/117's floor: a return may not be
+    -- dated before it), which on 1 and 2 January is later than D.
+    D := greatest(D, membership_joined_floor());
     z := _v180_stage('signin', 14, 'U15A'); b := (z->>'b')::uuid;
     b2 := _v180_sideless('signin');
     PERFORM _v180_school_yes(b2);
@@ -59712,15 +59726,19 @@ $m130$;
     PERFORM _assert(v_ok, format('§137: Hilton''s director of sport could not list (%s)', v_reason));
     PERFORM set_config('app.user_id', '', true);
 
-    -- (old)
+    -- (old) Today's fixtures: since db/199 a live match of yesterday stays
+    -- listed (section 178), which db/133's body never answered, and in the first
+    -- hours of a day in Johannesburg earlier sections have left some.
     SELECT count(*) INTO n FROM (
       (SELECT x.match_id, x.home_label, x.home_code, x.away_label, x.away_code, x.away_on_platform, x.status, x.format,
               x.overs, x.starts_at, x.scores, x.result, x.served_on FROM public_live_fixtures() x
+        WHERE sa_date(x.starts_at) = sa_today()
        EXCEPT ALL SELECT * FROM _v159_old_live())
       UNION ALL
       (SELECT * FROM _v159_old_live()
        EXCEPT ALL SELECT x.match_id, x.home_label, x.home_code, x.away_label, x.away_code, x.away_on_platform, x.status, x.format,
-              x.overs, x.starts_at, x.scores, x.result, x.served_on FROM public_live_fixtures() x)) d;
+              x.overs, x.starts_at, x.scores, x.result, x.served_on FROM public_live_fixtures() x
+        WHERE sa_date(x.starts_at) = sa_today())) d;
     SELECT count(*) INTO n2 FROM public_live_fixtures() x
      WHERE x.match_id IN (SELECT (ids->>q.key)::uuid FROM jsonb_object_keys(ids) q(key));
     PERFORM _assert(n = 0 AND n2 = 9,
