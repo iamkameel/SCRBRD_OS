@@ -444,8 +444,6 @@ try {
   fail++;
   console.log("\n  ✗ the walk threw:", e.message);
 } finally {
-  // Later walks know the coach by his seeded name; the record of the change stays.
-  await q(`update app_user set name = 'C Hendricks' where email = $1`, [COACH]).catch(() => {});
   await browser.close().catch(() => {});
   web.close();
   apiProc.kill("SIGTERM");

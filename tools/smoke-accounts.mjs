@@ -317,8 +317,6 @@ try {
       ok(`${name}: ${code}, before the tap and after, in words`, [p, d].every((x) => x.status === status && x.body?.error === code && says.test(x.body?.detail ?? ""))
          && !/Westville/.test(JSON.stringify([p.body, d.body])) && (await nameOf(id)) === before, JSON.stringify([p.body, d.body]));
     }
-    // Later walks know the parent by the seeded name; the record of the change stays.
-    await q(`update app_user set name = $2 where id = $1`, [PARENT, was]);
     ok("signed out, both are refused", (await look(undefined, PARENT)).status === 401 && (await rename(undefined, PARENT, "Somebody Else")).status === 401);
   }
 } catch (e) {
