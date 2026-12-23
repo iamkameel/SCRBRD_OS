@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, LOAD_NEEDS_STATUS, mayReadLoad, mayReadStatus, trainingLoadMarks, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
 import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -173,6 +173,44 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
   ok("the week's load is asked only where the readiness is: both wait on chipsPossible", /useSideLoad\(loadSchool, team, chipsPossible\)/.test(squad));
   ok("Squad draws chips only in the 'chips' view", /const marks = loadView==="chips" \? sideLoadMarks\(/.test(squad) && /loadView==="coach-tab"&&/.test(squad));
   ok("...and the fitness-badge stopgap is gone", !/p\.fitness!=="fit"/.test(squad) && !/chipFor/.test(squad));
+}
+
+group("Training: an injured boy's status line and no load, and no load before it is known who is injured (Kameel, 21 Dec)");
+{
+  const work = [
+    { playerId: "a", pace: true, loadWord: "spike", overs7d: 5 },
+    { playerId: "b", pace: true, loadWord: "steady", overs7d: 3 },
+    { playerId: "c", pace: false, loadWord: null, overs7d: 2 },
+  ];
+  const all = () => true;
+  const read = (rows, o = {}) => ({ rows, live: true, loading: false, error: null, ...o });
+  const inj = (player, rtw) => ({ player, open: true, rtw });
+  const m = trainingLoadMarks(work, read([inj("a", "2026-12-18")]), all);
+  ok("available: his chip", m.get("b")?.restricted === false && m.get("b")?.chip?.text === "Steady · 3 overs this week");
+  ok("injured: his return date, and no chip on the mark at all", m.get("a")?.restricted === true && m.get("a")?.back === "2026-12-18" && !("chip" in (m.get("a") ?? {})));
+  ok("a spinner: no chip; injured, his status too", m.get("c")?.restricted === false && m.get("c")?.chip === null
+    && trainingLoadMarks(work, read([inj("c", null)]), all).get("c")?.restricted === true);
+  ok("two open injuries: back when the last ends; one with no date, no date said",
+    trainingLoadMarks(work, read([inj("a", "2026-12-18"), inj("a", "2026-12-30")]), all).get("a")?.back === "2026-12-30"
+    && trainingLoadMarks(work, read([inj("a", "2026-12-18"), inj("a", null)]), all).get("a")?.back === null);
+  ok("left the injury's school: still no load word beside him", trainingLoadMarks(work, read([{ ...inj("a", null), leftSchool: true }]), all).get("a")?.restricted === true);
+  ok("nobody injured: every boy known, every pace bowler his chip", trainingLoadMarks(work, read([]), all).size === 3);
+  ok("still asking, not asked yet, asked again: nobody is marked", trainingLoadMarks(work, read([], { loading: true }), all).size === 0
+    && trainingLoadMarks(work, read([], { live: false }), all).size === 0);
+  ok("the read failed, or is switched off: nobody is marked", trainingLoadMarks(work, read([], { live: false, error: "unreachable" }), all).size === 0
+    && trainingLoadMarks(work, read([], { disabled: "injury_status" }), all).size === 0);
+  ok("a boy whose status this reader may not read is unknown, not fit", !trainingLoadMarks(work, read([]), (w) => w.playerId !== "a").has("a"));
+  ok("the line gives no load word and no name", !LOAD_WORDS.some((w) => LOAD_NEEDS_STATUS.toLowerCase().includes(w)));
+
+  const w = { playerId: "p1", school: "hil", team: "U15A" };
+  const a = (role, o = {}) => ({ role, school: "hil", team: "U15A", ...o });
+  ok("his side's coach and the school's physio may read his status", mayReadStatus([a("coach")], w) && mayReadStatus([a("medical", { team: null })], w));
+  ok("...not another side's or another school's coach, nor a single fixture's", !mayReadStatus([a("coach", { team: "U14A" })], w)
+    && !mayReadStatus([a("coach", { school: "kes" })], w) && !mayReadStatus([a("coach", { fixture: "m1" })], w));
+  ok("a pupil his own, never a team-mate's, and nobody's when it names nobody", mayReadStatus([a("selfaccess", { subjects: ["p1"] })], w)
+    && !mayReadStatus([a("selfaccess", { subjects: ["p2"] })], w) && !mayReadStatus([a("selfaccess")], w));
+  ok("no role without the status tier, and nobody signed out", ROLES.filter((r) => !roleGrants(r, "medical.status.read")).every((r) => !mayReadStatus([a(r)], w))
+    && !mayReadStatus([], w) && !mayReadStatus(null, w));
 }
 
 group("Who a screen asks the load for (the chip's gate): one assignment, never a person's own");

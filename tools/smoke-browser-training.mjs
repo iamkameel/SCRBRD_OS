@@ -8,6 +8,9 @@
  *      The schedule draws the seed's sessions. The load panel is DD-19's chip
  *      for each pace bowler, one of the seven words, with SCRBRD-110's
  *      sentence under it: no ratio, no "18 / 20", no figure out of a limit.
+ *      An injured boy has his status line and no load (Kameel, 21 Dec 2026): a
+ *      seeded pace bowler is injured here, by hand, and loses his chip. When
+ *      the status read fails, nobody has one and the panel says so.
  *      Drills draws the library from the server. Register lists each session
  *      and who was there in the register's four words, never a health word;
  *      he takes one there and the server keeps it.
@@ -35,7 +38,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
-import { LOAD_SENTENCE, LOAD_WORDS } from "../apps/web/src/lib/loadChip.js";
+import { LOAD_NEEDS_STATUS, LOAD_SENTENCE, LOAD_WORDS } from "../apps/web/src/lib/loadChip.js";
 
 const WEB_PORT = port(4433);
 const API_PORT = port(9233);
@@ -148,9 +151,20 @@ const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth 
 /** No ratio and no figure out of a limit: the load is a word. */
 const numberAsLoad = (t) => t.match(/\b\d+\.\d+\b|\b\d+\s*\/\s*\d+\b|acwr|ratio/i)?.[0] ?? null;
 
+/** The words that would be a boy's load: the seven, a count of overs or sessions, a breach. */
+const loadIn = (t) => t.match(new RegExp(`\\b(${LOAD_WORDS.join("|")})\\b|this week|limit in the last`, "i"))?.[0] ?? null;
+const isOut = `exists (select 1 from injury i where i.player_id = p.id and coalesce(i.phase <> 'cleared', i.restricted, false))`;
+const HURT = "cccccccc-0000-0000-0000-0000000b6a01";       // the injury this walk records, and removes
+const NATURE = "Side strain walk-b6a";
+
 const before = await q(`select session_id, player_id from training_attendance`);
 const seeded = new Set(before.map((r) => `${r.session_id}:${r.player_id}`));
+async function heal() {
+  await q(`delete from injury where id = $1`, [HURT]);
+  await q(`delete from notification where subject_kind = 'injury' and subject_id = $1`, [HURT]);
+}
 async function cleanup() {
+  await heal();
   const now = await q(`select session_id, player_id from training_attendance`);
   for (const r of now) if (!seeded.has(`${r.session_id}:${r.player_id}`)) {
     await q(`delete from training_attendance where session_id = $1 and player_id = $2`, [r.session_id, r.player_id]).catch(() => {});
@@ -190,11 +204,17 @@ try {
   // One row a boy: a sitting may ask for the load more than once (Home, then Training).
   const sent = (await rowsSent(c.reads, "workload")).filter((r, i, a) => a.findIndex((x) => x.player_id === r.player_id) === i);
   const pace = sent.filter((r) => r.pace === true && LOAD_WORDS.includes(r.load_word));
-  ok("...one chip for each pace bowler the server gave a word, and none for anyone else", words.length === pace.length, `${words.length} chips, ${pace.length} pace rows`);
+  const outIds = new Set((await q(`select p.id from player p where p.id = any($1::uuid[]) and ${isOut}`, [sent.map((r) => r.player_id)])).map((r) => r.id));
+  const fitPace = pace.filter((r) => !outIds.has(r.player_id));
+  ok("...one chip for each pace bowler who is not injured and has a word, and none for anyone else", words.length === fitPace.length, `${words.length} chips, ${fitPace.length} fit pace rows`);
+  ok(`...an injured boy has his status line and no load beside it (${outIds.size})`, outIds.size >= 1
+     && (await Promise.all([...outIds].map(async (id) => /^Injured( · back \w{3} \d{1,2} \w{3}( \d{4})?)?$/.test((await inner(C, `load-status-${id}`)).trim())
+          && loadIn(await inner(C, `load-row-${id}`)) === null))).every(Boolean));
   const chipless = sent.filter((r) => r.pace !== true).map((r) => r.player_id);
   ok("...every boy sent has a row, and a boy under no directive has no chip",
      (await C.$$eval('[data-testid^="load-row-"]', (els) => els.length)) === sent.length
      && (await Promise.all(chipless.map((id) => tid(C, `load-chip-${id}`).count()))).every((n) => n === 0), `${chipless.length} without a directive`);
+
   const tr = await C.$eval('[data-testid="training-part-drills"]', (b) => parseFloat(getComputedStyle(b).transitionDuration)).catch(() => 9);
   ok("under reduced motion the part buttons do not animate", tr <= 0.001, String(tr));
   const f1 = await floors(C, '[data-testid="training-parts"], [data-testid="load-panel"]');
@@ -236,6 +256,44 @@ try {
   ok(`Register: nothing under 12px (${f2.small.length}), nothing tapped under 44px (${f2.tiny.length})`, f2.small.length === 0 && f2.tiny.length === 0, [...f2.small, ...f2.tiny].slice(0, 4).join(" · "));
   ok("no page error", c.errors.length === 0 && c.refusals.length === 0, [...c.errors, ...c.refusals].join(" | "));
   await c.ctx.close();
+
+  // ── 1b. A pace bowler is injured; then the status read fails ─────
+  group("1b. The coach: an injured pace bowler has his status line and no load word (Kameel, 21 Dec)");
+  // A pace bowler with a word, injured: the word goes, his status line comes, and nothing of the injury.
+  const bowler = fitPace[0]?.player_id;
+  await q(`insert into injury (id, school_id, player_id, injury_type, severity, date_injured, rtw_date, phase, restricted, notes, physio)
+           select $1, school_id, id, $3, 'minor', current_date, current_date + 9, 'rehab', true, 'Clinical: walk-b6a', 'Physio: walk-b6a' from player where id = $2`, [HURT, bowler, NATURE]);
+  const h = await open();
+  const H = h.page;
+  ok("Training opens", await signIn(H, "coach@example.invalid") && await go(H, "training"));
+  await afterReads(H, 1200);
+  const hurtRow = await inner(H, `load-row-${bowler}`);
+  ok("his status line stands in the chip's place", /^Injured · back \w{3} \d{1,2} \w{3}( \d{4})?$/.test((await inner(H, `load-status-${bowler}`)).trim()), hurtRow);
+  ok("...with no load word, no count and no breach line", hurtRow !== "" && loadIn(hurtRow) === null && await tid(H, `load-chip-${bowler}`).count() === 0
+     && await tid(H, `load-breach-${bowler}`).count() === 0, hurtRow);
+  ok("...and never what the injury is, on the screen", !/walk-b6a|strain|rehab/i.test(await H.$eval("body", (el) => el.innerText)));
+  ok("no page error", h.errors.length === 0 && h.refusals.length === 0, [...h.errors, ...h.refusals].join(" | "));
+  await h.ctx.close();
+  await heal();
+
+  // The status read fails: nobody has a load, and the panel says why. Then Retry.
+  const d = await open();
+  const X = d.page;
+  const down = (r) => r.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": `http://localhost:${WEB_PORT}`, "access-control-allow-credentials": "true" }, body: JSON.stringify({ error: "unavailable" }) });
+  await X.route("**/api/read/injury_status*", (r) => (r.request().method() === "OPTIONS" ? r.fallback() : down(r)));
+  ok("the injury status will not load: Training opens", await signIn(X, "coach@example.invalid") && await go(X, "training"));
+  await afterReads(X, 1500);
+  const blind = await inner(X, "load-panel");
+  ok("...the panel says so, and why there is no load", await tid(X, "load-status-read-state").count() === 1
+     && (await inner(X, "load-needs-status")).trim() === LOAD_NEEDS_STATUS, blind);
+  const blindRows = await X.$$eval('[data-testid^="load-row-"]', (els) => els.map((e) => e.innerText));
+  ok("...every boy is listed, with no chip, count, breach line or status", blindRows.length === sent.length && blindRows.every((t) => loadIn(t) === null && !/Injured/.test(t)), blind);
+  await X.unroute("**/api/read/injury_status*");
+  await tid(X, "load-status-read-state").locator("button").first().click().catch(() => {});
+  await afterReads(X, 1500);
+  ok("Retry: the chips are back, the bowler's among them", (await X.$$eval('[data-testid^="load-chip-"]', (els) => els.length)) === fitPace.length
+     && await tid(X, `load-chip-${bowler}`).count() === 1 && await tid(X, "load-needs-status").count() === 0, await inner(X, "load-panel"));
+  await d.ctx.close();
 
   // ── 2. The coach on a phone, Daylight ───────────────────────────
   group("2. The coach on a phone at 390, in Daylight");
