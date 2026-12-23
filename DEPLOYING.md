@@ -4667,8 +4667,8 @@ Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green
 <!-- ── db/202: the push outbox, and the bowling limit on the fixture's day ── -->
 #### Push to phones, the server's half, and the bowling limit on the day (db/202)
 
-`db/202_push_outbox.sql` (branch claude/wip-push-server-1223). Not pasted yet.
-Hash: `sha256 71eac769…`.
+`db/202_push_outbox.sql` (branch claude/wip-push-server-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 71eac769…`. Merged in #546 (1094acbe). The paste left out the ledger row, so the API refused to start until it was added to both by hand; the version before kept serving. Make a paste with `node tools/bundle-sql.mjs --apply NN`, which carries the row, and check `schema_migration` after it.
 docs/design/NOTIFICATIONS.md S3, on Kameel's "Yes" of 21 Dec 2026. **Merging
 and pasting this sends nothing**: delivery is off until `PUSH_DELIVERY=on` is
 set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
@@ -4731,7 +4731,10 @@ redeploy.
 <!-- ── db/203: the office corrects an adult's name ── -->
 #### The office corrects an adult's name (db/203)
 
-`db/203_adult_rename.sql` (branch claude/wip-adult-rename-1223). Kameel moved
+`db/203_adult_rename.sql` (branch claude/wip-adult-rename-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 b9345a57…`. Its ledger row, too, was added by hand (db/202).
+
+Kameel moved
 this up on 23 Dec 2026: a school's first list has spelling mistakes, and only a
 pupil's name could be corrected.
 
