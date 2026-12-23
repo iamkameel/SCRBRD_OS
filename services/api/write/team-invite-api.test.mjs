@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { INVITE_REFUSALS, JOIN_HEADERS, JOIN_WORDS, TOKEN, inviteTag, inviteTagClaim, teamInviteRoutes } from "./team-invite-api.mjs";
+import { INVITE_REFUSALS, JOIN_HEADERS, JOIN_RATE, JOIN_WORDS, TOKEN, inviteTag, inviteTagClaim, teamInviteRoutes } from "./team-invite-api.mjs";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {unknown} c */
@@ -65,6 +65,28 @@ group("C. The signed-out read: the name and the side, or nothing");
   ok("a malformed token reads ended, the database never asked", bad.body.state === "ended");
   ok("the headers: noindex, no-store, no referrer",
      JOIN_HEADERS["x-robots-tag"] === "noindex, nofollow" && JOIN_HEADERS["cache-control"] === "no-store" && JOIN_HEADERS["referrer-policy"] === "no-referrer");
+}
+
+group("D. The signed-out read's limit: one bucket an address, and none for an address that cannot be trusted");
+{
+  /** @param {number} hops */
+  const opener = (hops) => {
+    const r = teamInviteRoutes({ pool: /** @type {any} */ ({ query: async () => ({ rows: [{ state: "ended" }] }) }), secret: "s", trustProxyHops: hops, production: true, now: () => 0 });
+    return async (/** @type {string} */ ip) => {
+      let status = 200;
+      const res = { status(/** @type {number} */ c) { status = c; return res; }, json() { return res; } };
+      await r.open(/** @type {any} */ ({ params: { id: "x" }, headers: { "x-forwarded-for": ip }, socket: { remoteAddress: "10.9.9.9" } }), /** @type {any} */ (res));
+      return status;
+    };
+  };
+  const one = opener(1);
+  for (let i = 0; i < JOIN_RATE.burst; i++) await one("198.51.100.1");
+  ok("an address past its burst: 429", await one("198.51.100.1") === 429);
+  ok("...another address is served", await one("198.51.100.2") === 200);
+  const none = opener(0);
+  let served = 0;
+  for (let i = 0; i < JOIN_RATE.burst * 3; i++) if (await none("198.51.100.1") === 200) served++;
+  ok("no trusted address, no shared bucket", served === JOIN_RATE.burst * 3);
 }
 
 console.log(`\nTEAM INVITE API: ${pass} passed, ${fail} failed`);

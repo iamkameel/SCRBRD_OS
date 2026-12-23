@@ -230,6 +230,9 @@ try {
   ok("approved, with the server's result words before and after",
     await until(ds.page, (k) => /Approved: the ball is removed\. Result as the server reads it: .+ → .+\./.test(document.querySelector(`[data-testid="corr-said-${k}"]`)?.textContent ?? ""), 8000, asked),
     await tid(ds.page, `corr-said-${asked}`).innerText().catch(() => "∅"));
+  // The approval sets her screen re-reading the log, the list and the result.
+  // What she types next is kept in the open sheet, so let those answer first.
+  await afterReads(ds.page, 2000);
   // Plant a second scorer request and decline it with a note, for the scorer to read.
   const [{ id: DECL }] = await as(await userId("scorer@example.invalid"), `insert into scoring_amendment (match_id, school_id, target_key, reason, requested_by)
     select $1, school_id, $2, 'Was it a one?', app_user_id() from match where id = $1 returning id`, [pub2, (await q(
@@ -238,9 +241,13 @@ try {
   await ds.page.waitForTimeout(400);
   await tid(ds.page, "mc-corrections-open").click({ timeout: 6000 }).catch(() => {});
   await ds.page.waitForSelector(`[data-testid="corr-decline-${DECL}"]`, { timeout: 6000 }).catch(() => {});
+  await afterReads(ds.page, 1000);
   await tid(ds.page, `corr-note-${DECL}`).fill(NOTE);
+  await until(ds.page, ([k, n]) => document.querySelector(`[data-testid="corr-note-${k}"]`)?.value === n, 4000, [DECL, NOTE]);
   await tid(ds.page, `corr-decline-${DECL}`).click();
   ok("she declines the other with a note", await until(ds.page, (k) => /Declined\. Nothing in the scorecard changed\./.test(document.querySelector(`[data-testid="corr-said-${k}"]`)?.textContent ?? ""), 6000, DECL));
+  const [kept] = await q(`select decided_note from scoring_amendment where id = $1`, [DECL]);
+  ok("...and the server kept her note", kept?.decided_note === NOTE, kept);
   ok("no console errors (director)", ds.errors.length === 0, ds.errors.join(" | "));
 
   group("4. Both watchers: 'Updated · refresh' within a poll, the figures still until the tap");

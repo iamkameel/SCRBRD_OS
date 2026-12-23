@@ -440,6 +440,12 @@ export const RATE_LIMITED_DETAIL = "Too many tries in a short time. Wait a minut
 export const rateLimited = () =>
   Object.assign(new Error("rate_limited"), { code: "rate_limited", status: 429, detail: RATE_LIMITED_DETAIL });
 
+/** X-Forwarded-For's entries, as sent. @param {IncomingMessage} req @returns {string[]} */
+function forwardedChain(req) {
+  const raw = req.headers["x-forwarded-for"];
+  return String(Array.isArray(raw) ? raw.join(",") : raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 /**
  * The client's address. With `hops` trusted proxies in front, each of which
  * appends the address it received from to X-Forwarded-For, the client is the
@@ -450,9 +456,7 @@ export const rateLimited = () =>
 export function clientAddress(req, hops) {
   const socket = req.socket?.remoteAddress ?? "unknown";
   if (!hops) return socket;
-  const raw = req.headers["x-forwarded-for"];
-  const chain = String(Array.isArray(raw) ? raw.join(",") : raw ?? "")
-    .split(",").map((s) => s.trim()).filter(Boolean);
+  const chain = forwardedChain(req);
   return chain.length >= hops ? chain[chain.length - hops] : socket;
 }
 
@@ -476,7 +480,7 @@ export function isPrivateAddress(address) {
 }
 
 /**
- * The client's address for a sign-in or AI limit, or null when it cannot be
+ * The client's address for a sign-in, join-link, pad or AI limit, or null when it cannot be
  * trusted: no proxy hops configured in production (every caller would be the
  * proxy, and one bucket would lock out a whole school or the platform), or an
  * address in a private or proxy range. Null means: skip the per-address
@@ -487,6 +491,48 @@ export function limitAddress(req, hops, production) {
   if (production && !hops) return null;
   const a = clientAddress(req, hops);
   return isPrivateAddress(a) ? null : a;
+}
+
+/**
+ * What the server says at start when no address can be trusted: every
+ * per-address limit that is off, and those that stand. Null when none is off.
+ * A new limit keyed through limitAddress() is named here.
+ * @param {number} hops @param {boolean} production
+ */
+export function limitsOffWarning(hops, production) {
+  if (!production || hops) return null;
+  return "limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — the per-address limits on the code redeem, the Google sign-in, "
+    + "the signed-out join link, the pad's signed requests and the AI routes (commentary, Stats-Magic, the scorebook reader) are off; "
+    + "the per-email, per-Google-account and per-account limits stand, and the public pages' limit counts every visitor as one address";
+}
+
+/** How many forwarded requests proxyCheck() reads before it says what it saw, and how many without the header it waits through. */
+export const PROXY_CHECK = Object.freeze({ forwarded: 5, bare: 50 });
+
+/**
+ * Is PUBLIC_TRUST_PROXY_HOPS right? One line, once per start, from the first
+ * few requests that came through a proxy: how many entries the chain had (the
+ * smallest number is what the proxies themselves add, as a client may write
+ * more), the count configured, and whether the entry chosen was a public
+ * address. Counts only, never an address.
+ * @param {number} hops @param {(line: string) => void} log
+ * @returns {(req: any) => void}
+ */
+export function proxyCheck(hops, log) {
+  let seen = 0, bare = 0, min = Infinity, max = 0, open = 0, done = false;
+  return (req) => {
+    if (done) return;
+    const entries = forwardedChain(req).length;
+    if (entries) {
+      seen += 1; min = Math.min(min, entries); max = Math.max(max, entries);
+      if (!isPrivateAddress(clientAddress(req, hops))) open += 1;
+    } else bare += 1;
+    if (seen < PROXY_CHECK.forwarded && bare < PROXY_CHECK.bare) return;
+    done = true;
+    log(`limits: proxy check — X-Forwarded-For entries: ${seen ? (min === max ? `${min}` : `${min} to ${max}`) : "none"} `
+      + `(${seen} requests with the header, ${bare} without); PUBLIC_TRUST_PROXY_HOPS: ${hops}; `
+      + `the entry chosen: public in ${open}, private or unreadable in ${seen - open}`);
+  };
 }
 
 // ── The shells ──────────────────────────────────────────────────

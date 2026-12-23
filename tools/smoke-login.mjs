@@ -62,9 +62,9 @@ const api = async (path, { method = "GET", token, body } = {}) => {
 const devLogin = async (email) => (await api("/api/auth/dev-login", {
   method: "POST", body: { email, deviceId: "device-login" } })).body?.token;
 const invite = (token, email) => api("/api/auth/invite", { method: "POST", token, body: { email } });
-// Redeeming is limited per email (signin-api.mjs: ten a minute, a burst of
-// five), and this walk signs the same parent in far more often than a person
-// would: past the burst it waits for the bucket, as a person would be told to.
+// Wrong codes are limited per email (signin-api.mjs: ten a minute, a burst of
+// five), and this walk tries more of them at one address than a person would:
+// past the burst it waits for the bucket, as a person would be told to.
 const redeemOnce = (email, code, deviceId = "phone-1") =>
   api("/api/auth/redeem", { method: "POST", body: { email, code, deviceId } });
 const redeem = async (email, code, deviceId = "phone-1") => {
@@ -218,12 +218,24 @@ try {
   const out2 = await signInFor("parent@example.invalid", "phone-out-2");
   ok("the parent is signed in twice on one phone and once on another",
      (await who(out1)) === U_PARENT && (await who(out1b)) === U_PARENT && (await who(out2)) === U_PARENT);
+  // Signing out ends this phone's push registration for this person, and
+  // nothing else: not his other phone's, not somebody else's on either.
+  const pushTok = (n) => `login-walk-push-${n}-0123456789abcdef`;
+  const push = (token, n) => api("/api/devices", { method: "POST", token, body: { token: pushTok(n), platform: "web" } });
+  const pushState = async (n) => (await q(`select retired_reason from device_push_token where token = $1 order by registered_at desc limit 1`, [pushTok(n)]))[0]?.retired_reason;
+  const otherHere = await signInFor("scorer@example.invalid", "phone-out-1");
+  ok("four registrations: his two phones, another person on the first, and the office",
+     (await Promise.all([push(out1, "his-1"), push(out2, "his-2"), push(otherHere, "other-1"), push(registrar, "office")])).every((r) => r.status === 200)
+     && (await Promise.all(["his-1", "his-2", "other-1", "office"].map(pushState))).every((s) => s === null));
   const signedOut = await api("/api/auth/sign-out", { method: "POST", token: out1 });
   ok("signing out answers", signedOut.status === 200 && signedOut.body?.ok === true);
   ok("the token, used after sign-out, is refused: 401 session_revoked", await refused(out1));
   ok("...on a read as well", (await api("/api/read/players", { token: out1 })).status === 401);
   ok("...and so is the older token from the same phone", await refused(out1b));
   ok("the other phone is still signed in", (await who(out2)) === U_PARENT);
+  ok("this phone's push registration is retired, signed_out", (await pushState("his-1")) === "signed_out");
+  ok("...his other phone's stands", (await pushState("his-2")) === null);
+  ok("...and another person's on this same phone", (await pushState("other-1")) === null);
   const out3 = await signInFor("parent@example.invalid", "phone-out-1");
   ok("a fresh sign-in on the phone that signed out works", (await who(out3)) === U_PARENT);
 
@@ -238,6 +250,8 @@ try {
   ok("...and every older token, on every phone",
      (await refused(ev2)) && (await refused(out2)) && (await refused(out3)));
   ok("...but nobody else's", (await who(registrar)) === U_REG);
+  ok("every push registration of his is retired with them", (await pushState("his-2")) === "signed_out");
+  ok("...and nobody else's", (await pushState("other-1")) === null && (await pushState("office")) === null);
   const ev3 = await signInFor("parent@example.invalid", "phone-ev-1");
   ok("a fresh sign-in afterwards works", (await who(ev3)) === U_PARENT);
 
@@ -321,15 +335,26 @@ try {
     ok("the sixth in the same minute is 429 rate_limited, with a plain sentence",
        last.status === 429 && last.body?.error === "rate_limited" && typeof last.body?.detail === "string",
        `${last.status} ${JSON.stringify(last.body)}`);
+    // The limit is on wrong codes: a right one signs in whatever came before.
+    const right = await invite(registrar, "scorer@example.invalid");
+    ok("the office issues the scorer a code", !!right.body?.code);
+    const wrong = [];
+    for (let i = 0; i < 30; i++) wrong.push(await redeemOnce("scorer@example.invalid", `wrong-${i}`, "phone-flood"));
+    ok("thirty wrong codes for one email: limited after the first few", wrong[0].status === 401 && wrong.at(-1).status === 429);
+    const inNow = await redeemOnce("scorer@example.invalid", right.body?.code, "phone-right");
+    ok("...and then the right code signs in", inNow.status === 200 && (await who(inNow.body?.token)) === U_SCORER);
+    ok("...once: it is spent", (await redeemOnce("scorer@example.invalid", right.body?.code, "phone-right")).status !== 200);
   }
 
   group("The development door is still shut in production");
+  let prodErr = "";
   ok("dev-login is refused when it is not enabled", true === (await (async () => {
     const p2 = port(8807);
     const s2 = spawn(process.execPath, ["services/api/server.mjs"], {
       env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(p2), NODE_ENV: "production",
              SESSION_SECRET: "smoke-login-secret-2", ALLOW_DEV_LOGIN: "" },
       stdio: ["ignore", "pipe", "pipe"] });
+    s2.stderr.on("data", (d) => { prodErr += d; });
     try {
       for (let i = 0; i < 60; i++) {
         try { const r = await fetch(`http://127.0.0.1:${p2}/api/health`); if (r.ok) break; } catch { /* not up */ }
@@ -342,6 +367,8 @@ try {
       return !b?.token;
     } finally { s2.kill("SIGTERM"); }
   })()));
+  ok("with no proxy count set, a production start names the limits that are off",
+     ["code redeem", "Google sign-in", "join link", "pad's signed requests", "AI routes"].every((w) => prodErr.includes(w)));
 } catch (e) {
   fail++;
   console.log("\n  ✗ the walk threw:", e.message);
