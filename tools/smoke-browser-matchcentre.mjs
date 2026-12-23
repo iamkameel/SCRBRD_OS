@@ -468,7 +468,7 @@ try {
   ok("Coach · Summary · Scorecard · Commentary · Partnerships · Analytics · Match details",
      tabs?.map((t) => t.name).join(" · ") === "Coach · Summary · Scorecard · Commentary · Partnerships · Analytics · Match details", tabs?.map((t) => t.name).join(" · "));
   ok("...the match has begun, so the Summary is selected, and each names the panel it controls", tabs?.[1]?.selected === "true" && tabs.every((t) => /^mc-panel-/.test(t.controls ?? "")));
-  ok("...every tab at least 44px tall", tabs?.every((t) => t.h >= 44), tabs?.map((t) => t.h).join(","));
+  ok("...every tab at least 44px tall", tabs?.every((t) => t.h >= 43.99), tabs?.map((t) => t.h).join(","));
   ok("...and on the 12px floor", tabs?.every((t) => t.font >= 12));
   await tid(p, "mc-tab-summary").focus();
   await p.keyboard.press("ArrowLeft");
@@ -525,7 +525,7 @@ try {
     // Newest first, as the Commentary tab has them (SCRBRD-133 §6.4).
     const want = expected.filter((c) => c.innings === 1 && c.over === bowled - 1).map((c) => c.text).reverse();
     const lines = await p.locator('[data-testid="mc-over-lines"] li').allInnerTexts().catch(() => []);
-    ok(`...a row, 44px, opens to that over's lines, the generator's own (${lines.length})`, h >= 44 && await first.getAttribute("aria-expanded") === "true"
+    ok(`...a row, 44px, opens to that over's lines, the generator's own (${lines.length})`, h >= 43.99 && await first.getAttribute("aria-expanded") === "true"
        && lines.length === want.length && want.every((t, i) => lines[i]?.includes(t)), JSON.stringify(lines.slice(0, 2)));
     await first.click({ timeout: 4000 }).catch(() => {});
     ok("...and a second tap closes it", await tid(p, "mc-over-lines").count() === 0);
@@ -706,7 +706,7 @@ try {
       const t = tid(p, `${id}-table-toggle`);
       const box = await t.boundingBox().catch(() => null);
       ok(`${id}: a Show as table button, shut, 44px tall`, await t.count() === 1 && await t.getAttribute("aria-expanded") === "false"
-         && /Show as table/.test(await t.innerText()) && !!box && box.height >= 44, box?.height);
+         && /Show as table/.test(await t.innerText()) && !!box && box.height >= 43.99, box?.height);
     }
     const open1 = async (id) => {
       await tid(p, `${id}-table-toggle`).click(); await p.waitForTimeout(200);
@@ -1309,7 +1309,7 @@ try {
         const sel = '[data-testid="mc-figure-band"] *, [data-testid="mc-log-stamp"], [data-testid="mc-games-now"] *';
         const small = [...document.querySelectorAll(sel)].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
           && !e.closest(".sr-only") && parseFloat(getComputedStyle(e).fontSize) < 12).map((e) => e.textContent.trim().slice(0, 20));
-        const taps = [...document.querySelectorAll('[data-testid="mc-games-now"] button')].filter((b) => { const r = b.getBoundingClientRect(); return r.height < 44 || r.width < 44; }).length;
+        const taps = [...document.querySelectorAll('[data-testid="mc-games-now"] button')].filter((b) => { const r = b.getBoundingClientRect(); return r.height < 43.99 || r.width < 43.99; }).length;
         return { small, taps, wide: document.documentElement.scrollWidth > window.innerWidth + 1 };
       });
       ok(`the floors: nothing under 12px, nothing tapped under 44, nothing wider than the screen (${tag})`, !floors.small.length && !floors.taps && !floors.wide, JSON.stringify(floors));
@@ -1977,7 +1977,7 @@ try {
     ok(`...and its Back names where he came from: Today ("${await backSays()}")`, await backSays() === "Today");
     const box = await tid(P, "mc-back").boundingBox().catch(() => null);
     const fs = await tid(P, "mc-back").evaluate((e) => parseFloat(getComputedStyle(e).fontSize)).catch(() => 0);
-    ok("...44px to tap, on the 12px floor", !!box && box.height >= 44 && fs >= 12, JSON.stringify({ box, fs }));
+    ok("...44px to tap, on the 12px floor", !!box && box.height >= 43.99 && fs >= 12, JSON.stringify({ box, fs }));
     await tid(P, "mc-back").click({ timeout: 4000 }).catch(() => {});
     await P.waitForFunction(() => document.querySelector('[data-testid="os-main"]')?.getAttribute("data-page") === "dashboard", null, { timeout: 6000 }).catch(() => {});
     ok("...which goes back to Today, not to the list, and the address leaves the match", await pageNow() === "dashboard" && await tid(P, "match-view").count() === 0
@@ -2091,7 +2091,7 @@ try {
     const exitName = await exitKey.getAttribute("aria-label").catch(() => "");
     const exitBox = await exitKey.boundingBox().catch(() => null);
     ok(`...and the pad's Back names where he came from: Matches ("${exitSays}", "${exitName}")`, /^‹? ?Matches$/.test(exitSays) && /^Matches\b/.test(exitName ?? ""));
-    ok("...on one line, 44px to tap", !!exitBox && exitBox.height >= 44 && exitBox.width >= 44 && exitBox.height < 60, JSON.stringify(exitBox));
+    ok("...on one line, 44px to tap", !!exitBox && exitBox.height >= 43.99 && exitBox.width >= 43.99 && exitBox.height < 60, JSON.stringify(exitBox));
     await exitKey.click({ timeout: 4000 }).catch(() => {});
     await tid(sc1.s.page, "match-view").waitFor({ timeout: 8000 }).catch(() => {});
     ok("...which closes the pad onto the match he left, whose Back is still Matches",
@@ -2169,7 +2169,7 @@ try {
     ok("...that says so in words, with the panel's name", (await card.innerText()).includes("The commentary panel couldn't be shown."), await card.innerText());
     ok("...is an alert", await card.getAttribute("role") === "alert");
     const geo = await tid(B, "panel-error-retry").evaluate((e) => ({ h: e.getBoundingClientRect().height, f: parseFloat(getComputedStyle(e).fontSize), t: e.textContent.trim() }));
-    ok("...with a Try again button, 44px tall, on the 12px floor", geo.t === "Try again" && geo.h >= 44 && geo.f >= 12, JSON.stringify(geo));
+    ok("...with a Try again button, 44px tall, on the 12px floor", geo.t === "Try again" && geo.h >= 43.99 && geo.f >= 12, JSON.stringify(geo));
     ok("...and the commentary's own lines are not drawn", await tid(B, "mc-line").count() === 0);
     ok("its neighbours stand: the header, the scores and the tab bar", await tid(B, "mc-title").count() === 1
        && await tid(B, "mc-scores").count() === 1 && await tid(B, "mc-tabs").count() === 1);

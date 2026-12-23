@@ -21,7 +21,7 @@ import { useNotifications, report, reportable, answersAvailability, noticeInAddr
 import { signedIn } from "../../lib/api.js";
 import { useNav } from "../../lib/features.js";
 import { tenantWords } from "../../lib/words.js";
-import { atSchool, chooseChild, doorTo, fixtureDoorTo, fixturesOf, forgetChild, hasLeft, homeDoorTo, jumpToSection, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, sectionId, stillMotion, takeHomeDoor, termsGated } from "../../lib/family.js";
+import { atSchool, chooseChild, doorTo, dropJump, fixtureDoorTo, fixturesOf, forgetChild, hasLeft, holdJump, homeDoorTo, jumpToSection, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, sectionId, stillMotion, takeHomeDoor, termsGated } from "../../lib/family.js";
 import { AGENDA_QUERY, byChild } from "../../lib/agenda.js";
 import { useMedia } from "../../ui/useMedia.js";
 import { WeekAgenda } from "../agenda/WeekAgenda.jsx";
@@ -180,8 +180,12 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
     // Only where there is more than one section: with one child his section is the page's top.
     if (!many) { if (!loading) setJumpTo(null); return; }
     const el = document.getElementById(sectionId(jumpTo.id));
-    if (jumpToSection(el, jumpTo.still || stillMotion()) || !loading) setJumpTo(null);
+    const still = jumpTo.still || stillMotion();
+    const there = jumpToSection(el, still);
+    if (there) holdJump(el, still);
+    if (there || !loading) setJumpTo(null);
   }, [jumpTo, open, many, loading]);
+  useEffect(() => dropJump, []);
   if (!child) return <NoChild loading={loading} error={error} testid="family-home" onRetry={retry} onRaise={raise} role={role} onOpenScorer={onOpenScorer} departed={departed}/>;
   // Judged on his link as read now, not as it was when the fixture opened: a link that has ended or gone
   // behind the terms since closes what was opened under it.
@@ -207,7 +211,9 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
   // The chip: his section into view and focus on it. He is remembered as the chosen child, so Matches opens on him.
   const jump = (c) => {
     choose(c);
-    jumpToSection(document.getElementById(sectionId(c.id)), stillMotion());
+    const el = document.getElementById(sectionId(c.id)), still = stillMotion();
+    jumpToSection(el, still);
+    holdJump(el, still);
   };
   return (
     <Page testid="family-home">

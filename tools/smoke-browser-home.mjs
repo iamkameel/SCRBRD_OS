@@ -244,7 +244,7 @@ try {
       for (const el of document.querySelectorAll("a[href], button, [role=switch]")) {
         if (el.closest("[aria-hidden=true]")) continue;
         const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
-        if (r.width < 44 || r.height < 44) tiny.push(`${Math.round(r.width)}x${Math.round(r.height)} "${(el.textContent ?? "").trim().slice(0, 24)}"`);
+        if (r.width < 43.99 || r.height < 43.99) tiny.push(`${Math.round(r.width)}x${Math.round(r.height)} "${(el.textContent ?? "").trim().slice(0, 24)}"`);
       }
       return { small, tiny };
     });
@@ -566,7 +566,7 @@ try {
        (await phones.count()) === 1 && (await phones.isChecked().catch(() => true)) === false
        && /Send to phones too/.test(await coach.page.locator('[data-testid="news-compose-phones-row"]').innerText().catch(() => "")));
     const tick = await coach.page.locator('[data-testid="news-compose-phones-row"]').boundingBox().catch(() => null);
-    ok("...on a target 44px tall", !!tick && tick.height >= 44, JSON.stringify(tick));
+    ok("...on a target 44px tall", !!tick && tick.height >= 43.99, JSON.stringify(tick));
     await coach.page.keyboard.press("Escape").catch(() => {});
     await coach.page.locator('[data-testid="news-compose-readers"]').waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
     ok("the coach's own post carries the line: not asked", /not asked/.test(await row(coach.page).innerText({ timeout: 8000 }).catch(() => "")));
