@@ -635,7 +635,6 @@ try {
       return out;
     };
     const sentAt0 = await says(/^Sent$/);
-    const sent0 = await lines();
     await page.context().setOffline(true);
     await tap("run-1");
     ok("a ball with no signal: the line says it is waiting", sentAt0 && await says(/^No signal · 1 to send$/), await tid("pad-state").innerText().catch(() => ""));
@@ -650,9 +649,11 @@ try {
            && (width > 390 || m.end.y > 0), brief);
       ok(`@${width} ${word}: the pinned block leaves the strip clear`, m.top.clear && m.end.clear, brief);
     }
+    // The same ball either side of the change, so only the words differ (a new over's first ball adds the board its row of balls).
     ok("no key moves when the line's words change, and the pinned block keeps its height",
-       SIZES.every((_, i) => [sent0[i], waiting[i]].every((m) => m.top.keys !== "" && m.top.keys === sent[i].top.keys && m.end.keys === sent[i].end.keys && m.top.pin === sent[i].top.pin)),
-       JSON.stringify([sent0, waiting, sent].map((s) => s.map((m) => [m.top.pin, m.top.keys]))));
+       SIZES.every((_, i) => { const w = waiting[i], s = sent[i];
+         return w.top.keys !== "" && w.top.keys === s.top.keys && w.end.keys === s.end.keys && w.top.pin === s.top.pin; }),
+       JSON.stringify([waiting, sent].map((s) => s.map((m) => [m.top.pin, m.top.keys]))));
     // Held sideways the line sits beside the board: on screen, and no height taken.
     await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })); await page.waitForTimeout(250);

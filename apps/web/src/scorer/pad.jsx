@@ -632,8 +632,8 @@ function pinnedBlock() {
 
 /**
  * Pin the sync line with the board, unless that leaves no room to score in:
- * the tallest key over the docked strip, or on the Area step the smallest field
- * over the bottom bar. Then the board is pinned alone and the line scrolls with
+ * the tallest key over the docked strip, on the Area step the smallest field
+ * over the bottom bar, or an extra's runs, which open upward from the strip. Then the board is pinned alone and the line scrolls with
  * the page, as it did before slice 22c. Only what is pinned changes: neither
  * the line nor a key moves on the page (`data-line` in ui.jsx).
  */
@@ -655,7 +655,8 @@ function fitPin() {
   const docks = typeof matchMedia === "function" && matchMedia("(max-width: 880px)").matches;
   const room = field ? barTop - RING - under - RING - 44 - RING - (docks ? FIELD_FLOOR : FIELD_MAX)
     : barTop - DOCK_ABOVE_BAR - (strip?.getBoundingClientRect().height ?? 0) - under - KEY_ROOM;
-  if (room < 0) layout.dataset.line = "loose";
+  const runs = document.querySelector('[data-testid="extra-panel"]');
+  if (room < 0 || (runs && runs.getBoundingClientRect().top < under)) layout.dataset.line = "loose";
 }
 
 /**
@@ -826,6 +827,8 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   const stripRef = useRef(null), blockRef = useRef(null), stepperRef = useRef(null);
   const fit = useClearOfStrip({ active: !!inn && !basic, phase, stripRef, blockRef, stepperRef });
   useFocusClearOfStrip(stripRef);
+  // An extra's runs open over the keys without changing the page's height, so nothing else measures them.
+  useLayoutEffect(() => fitPin(), [extra]);
   if (!inn) return null;
 
   const reset = () => { setPhase(1); setShot(null); setArea(null); setExtra(null); setRunsOnly(false); };

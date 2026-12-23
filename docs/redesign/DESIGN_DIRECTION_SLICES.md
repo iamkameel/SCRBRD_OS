@@ -423,7 +423,8 @@ one, which opens its list, is tapped at 44. Where the room is short:
 - **A phone held sideways, or a desktop at 200%:** the line sits beside the board and takes no
   height.
 - **Upright,** it is pinned unless that leaves no room for the tallest key above the docked strip,
-  or for the smallest field on the Area step. Then the board is pinned alone and the line scrolls
+  for the smallest field on the Area step, or for an extra's runs, which open upward from the
+  strip. Then the board is pinned alone and the line scrolls
   with the page, as before; nothing moves on the page. It is pinned at 390 × 667, and not at
   320 × 568 under a tall board.
 - **"Your scoring stands"** (the line about another phone's balls) is not pinned: it comes, goes
