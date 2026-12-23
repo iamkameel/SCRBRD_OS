@@ -152,7 +152,7 @@ async function floors(page) {
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
       }
     }
@@ -516,7 +516,7 @@ try {
     return { border: cs.borderTopStyle, bg: cs.backgroundColor, h: r.height, w: r.width, words: b.textContent.trim(), name: b.getAttribute("aria-label") ?? "" };
   }).catch(() => null);
   ok("...Report is a quiet text button: no border, no fill, 44px, and its name says which notice",
-     rep && rep.border === "none" && /rgba\(0, 0, 0, 0\)|transparent/.test(rep.bg) && rep.h >= 44 && rep.w >= 44 && rep.words === "Report" && /^Report this notice: Nets moved to Thursday/.test(rep.name), JSON.stringify(rep));
+     rep && rep.border === "none" && /rgba\(0, 0, 0, 0\)|transparent/.test(rep.bg) && rep.h >= 43.99 && rep.w >= 43.99 && rep.words === "Report" && /^Report this notice: Nets moved to Thursday/.test(rep.name), JSON.stringify(rep));
   await postRow.locator('[data-testid="notice-report"]').click({ timeout: 4000 }).catch(() => {});
   const reportedWords = await postRow.locator('[data-testid="notice-reported"]').innerText({ timeout: 6000 }).catch(() => "");
   ok("one tap reports it to the school's safeguarding officer, and says so",
@@ -865,7 +865,7 @@ try {
     ok("the skills screen opens", await nav(P, /Skills/));
     ok("an Overall tab sits beside the four groups, 44px tall", await (async () => {
       const tabs = await P.locator('[data-testid^="skills-tab-"]').evaluateAll((bs) => bs.map((b) => [b.textContent.trim().toLowerCase(), b.getBoundingClientRect().height]));
-      return tabs[0]?.[0] === "overall" && ["technical", "mental", "tactical", "physical"].every((c) => tabs.some(([t]) => t === c)) && tabs.every(([, h]) => h >= 44);
+      return tabs[0]?.[0] === "overall" && ["technical", "mental", "tactical", "physical"].every((c) => tabs.some(([t]) => t === c)) && tabs.every(([, h]) => h >= 43.99);
     })());
     await at("skills-tab-overall").click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(400);
@@ -2473,7 +2473,7 @@ try {
       await tid("home-competitions-section-competitions").click({ timeout: 6000 }); await afterReads(c.page, 1500);
       ok("back to Competitions", await c.page.locator('[data-testid^="competition-"]').count() > 0 && !/League Management/.test(await text(c.page)));
       const small = await c.page.$$eval('[data-testid="home-competitions"] button', (bs) => bs.map((b) => [b.getBoundingClientRect().height, parseFloat(getComputedStyle(b).fontSize)]));
-      ok("the bar's buttons are 44px tall and 12px or more", small.length === 2 && small.every(([h, f]) => h >= 44 && f >= 12), JSON.stringify(small));
+      ok("the bar's buttons are 44px tall and 12px or more", small.length === 2 && small.every(([h, f]) => h >= 43.99 && f >= 12), JSON.stringify(small));
 
       await tid("nav-logistics").click({ timeout: 6000 }); await afterReads(c.page, 1500);
       ok("Transport shows its three sections", (await Promise.all(["transport", "equipment", "grounds"].map((s) => tid(`home-logistics-section-${s}`).count()))).every((n) => n === 1) && await tid("home-logistics-sections").locator("button").count() === 3);
@@ -2574,7 +2574,7 @@ try {
       const fit = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
       ok("...and nothing is wider than the phone", fit);
       const f = await page.$$eval('[data-testid="home-logistics"] button', (bs) => bs.map((b) => [b.getBoundingClientRect().height, parseFloat(getComputedStyle(b).fontSize)]));
-      ok("...the bar's buttons are 44px and 12px at that width", f.length >= 3 && f.every(([h, fs]) => h >= 44 && fs >= 12), JSON.stringify(f));
+      ok("...the bar's buttons are 44px and 12px at that width", f.length >= 3 && f.every(([h, fs]) => h >= 43.99 && fs >= 12), JSON.stringify(f));
       ok("no console errors on the phone's homes", errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
@@ -3271,7 +3271,7 @@ try {
         ok("...with its source line: source, scope, window and basis", /Source Scored balls and scorebook imports/.test(sidePanel) && /Scope 1XI against the opposition/.test(sidePanel)
            && new RegExp(`The ${openSeason} school season`).test(sidePanel) && new RegExp(`Basis From ${inSeason.length} completed matches`).test(sidePanel), sidePanel.slice(0, 300));
         ok("...no verdict word", !/in form|improving|declining|struggling/i.test(sidePanel));
-        ok("...the spoken sentence is in the page, hidden from the eye", /Run rate this season so far, after \d+ completed matches/.test(await sq("side-season-spoken").textContent().catch(() => "")));
+        ok("...the spoken sentence is in the page, hidden from the eye", /Run rate through the season, after \d+ completed matches/.test(await sq("side-season-spoken").textContent().catch(() => "")));
         // The table toggle.
         const tog = sq("side-season-table-toggle");
         ok("Show as table is a tap of 44px or more", (await tog.boundingBox())?.height >= 43.5);
@@ -3875,7 +3875,7 @@ try {
        !/No skills assessment|Not assessed yet|no assessments/i.test(body) && await C.page.locator('[data-testid^="unassessed-"]').count() === 0, body.slice(0, 200));
     const retry = at("skills-read-state-retry");
     const box = await retry.boundingBox({ timeout: 2500 }).catch(() => null);
-    ok("a Retry is offered, and it is at least 44px tall", !!box && box.height >= 44 && box.width >= 44, box);
+    ok("a Retry is offered, and it is at least 44px tall", !!box && box.height >= 43.99 && box.width >= 43.99, box);
     const before = asked.length;
     await retry.click({ timeout: 4000 }).catch(() => {});
     await afterReads(C.page, 1200);
@@ -3921,7 +3921,7 @@ try {
     ok("...as an alert, in the state 'failed'", await attr(rs, "data-state") === "failed" && await attr(rs, "role") === "alert");
     const retry = C.page.locator('[data-testid="next-fixture-read-state-retry"]');
     const box = await retry.boundingBox({ timeout: 2500 }).catch(() => null);
-    ok("a Retry is offered, at least 44px tall", !!box && box.height >= 44, box);
+    ok("a Retry is offered, at least 44px tall", !!box && box.height >= 43.99, box);
     failing = false;
     await retry.click({ timeout: 4000 }).catch(() => {});
     await afterReads(C.page, 1800);

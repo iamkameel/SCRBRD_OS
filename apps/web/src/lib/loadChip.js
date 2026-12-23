@@ -19,8 +19,9 @@
  *     as the S2c signal reads it). At and past the day's limit it takes the
  *     warning tone and the mark (Kameel, 9 Dec). Never a personal guideline
  *     (SCRBRD-110 Q8).
- *   - A restricted boy shows his status line in place of the load chip: the
- *     status tier only, never the nature of an injury (D4).
+ *   - A boy with an open injury, cleared to play or not, shows his status line
+ *     in place of the load chip: the status tier only, never the nature of an
+ *     injury (D4).
  *
  * NOTHING HERE DECIDES WHAT ANYBODY MAY READ. The server's reads do that, per
  * boy, under player.workload.read. `mayReadLoad` decides only whether a screen
@@ -144,64 +145,133 @@ export function dayChip(day) {
 }
 
 /**
- * A restricted boy's status line, in place of his load chip: "Restricted ·
- * back Fri 4 Dec", from the status tier only. `dayWords` puts the date in
- * words (lib/format.js humanDay); with no date, "Restricted".
+ * His status line, in place of his load: "Restricted · back Fri 4 Dec", from
+ * the status tier only, never the nature of an injury. `said` is the word: the
+ * side's readiness says "Restricted"; an injury still open says "Injured".
+ * `dayWords` puts the date in words (lib/format.js humanDay); with no date, the
+ * word alone.
  * @param {string | null | undefined} back  @param {(d: string) => string} dayWords
+ * @param {"Restricted" | "Injured"} [said]
  */
-export function restrictedWords(back, dayWords) {
+export function restrictedWords(back, dayWords, said = "Restricted") {
   const when = back ? dayWords(back) : null;
-  return when && when !== "—" ? `Restricted · back ${when}` : "Restricted";
+  return when && when !== "—" ? `${said} · back ${when}` : said;
 }
 
 /**
- * Each pace bowler's mark on a side's list (Squad, slice 19, Kameel 9 Dec:
- * "Read it now in 19"): his chip, or, where the side's next-fixture
- * `readiness` says the physio has him restricted AND this reader holds the
- * status tier (`status`, the cockpit's panels.status), his status line in its
- * place: the same rule as lib/cockpit.js stateOf, so Squad and the Coach tab
- * say the same of the same boy. With no readiness (none read, or it failed),
- * every boy has his chip, as the Coach tab draws them then.
- * @param {any[] | null | undefined} workload  the `workload` read, adapted
- * @param {any[] | null | undefined} readiness  the `readiness` read, adapted
- * @param {{status: boolean}} may
- * @returns {Map<string, {restricted: true, back: string | null} | {restricted: false, chip: NonNullable<ReturnType<typeof loadChipOf>>}>}
+ * @typedef {{restricted: true, back: string | null, said: "Restricted" | "Injured"} | {restricted: false, chip: ReturnType<typeof loadChipOfRow>}} LoadMark
+ * @typedef {{rows: any[], live?: boolean, loading?: boolean, error?: any, disabled?: any}} StatusRead  the `injury_status` read (lib/live.js useLive)
  */
-export function sideLoadMarks(workload, readiness, may) {
-  const answers = new Map((readiness ?? []).map((r) => [r.playerId, r]));
-  /** @type {Map<string, any>} */
+
+/** Has the `injury_status` read answered? "no": it failed or it is switched off; "wait": still asking, or not asked yet. @param {StatusRead} s @returns {"yes" | "wait" | "no"} */
+export const statusKnown = (s) => (s.loading ? "wait" : s.error || s.disabled ? "no" : s.live === true ? "yes" : "wait");
+
+/**
+ * THE RULE, once, for Squad, the player's page and Training (Kameel, 23 Dec:
+ * "Hide on both screens until his injury is closed"; 9 Dec, 21 Dec before it):
+ * an open injury hides a boy's load, whatever his return says. He may be
+ * cleared to play and still be in rehab; his load stays hidden.
+ *
+ *   - An open injury, or a restriction from the side's `readiness`: his status
+ *     line and no chip, whatever he bowls.
+ *   - Neither: his chip (null for a boy under no directive).
+ *   - Not known: NO entry in the map, and the screen draws no load for him.
+ *     That is every boy until the `injury_status` read has answered or when it
+ *     failed or is switched off, and a boy whose status this reader may not
+ *     read, since the server sends no row for him and no row would otherwise
+ *     read as "fit".
+ * @param {any[] | null | undefined} workload  the `workload` read, adapted
+ * @param {StatusRead} status  whose injury is open, and the return date; never the injury
+ * @param {(w: any) => boolean} mayKnow  may this reader read this boy's status (mayReadStatus)
+ * @param {any[] | null} [readiness]  the side's next fixture's `readiness`, where the screen reads it
+ * @returns {Map<string, LoadMark>}
+ */
+export function loadMarks(workload, status, mayKnow, readiness = null) {
+  /** @type {Map<string, LoadMark>} */
   const out = new Map();
+  if (statusKnown(status) !== "yes") return out;
+  const answers = new Map((readiness ?? []).map((r) => [r.playerId, r]));
   for (const w of workload ?? []) {
-    const chip = loadChipOfRow(w);
-    if (!chip) continue;
+    if (!mayKnow(w)) continue;
     const a = answers.get(w.playerId);
-    out.set(w.playerId, may.status === true && a?.clinicallyRestricted === true
-      ? { restricted: true, back: a.returnDate ?? null } : { restricted: false, chip });
+    const open = status.rows.filter((i) => i.player === w.playerId && i.open);
+    // Back when the last of them ends; an injury with no return date leaves it unsaid.
+    const back = open.every((i) => i.rtw) ? open.map((i) => i.rtw).sort().at(-1) ?? null : null;
+    out.set(w.playerId, a?.clinicallyRestricted === true ? { restricted: true, back: a.returnDate ?? null, said: "Restricted" }
+      : open.length ? { restricted: true, back, said: "Injured" } : { restricted: false, chip: loadChipOfRow(w) });
   }
   return out;
 }
 
 /**
+ * Each pace bowler's mark on a side's list (Squad, and his page), by THE RULE.
+ * A boy with no chip to hide has no mark. A restricted boy says what the Coach
+ * tab says of him, from the same `readiness`.
+ * @param {any[] | null | undefined} workload  @param {any[] | null | undefined} readiness
+ * @param {StatusRead} status  @param {(w: any) => boolean} mayKnow
+ */
+export const sideLoadMarks = (workload, readiness, status, mayKnow) =>
+  loadMarks((workload ?? []).filter(loadChipOfRow), status, mayKnow, readiness);
+
+/**
  * What Squad draws for the side's load (Kameel, 9 Dec: "Hide the chips"): the
- * chips only once the side's next-fixture `readiness` has answered, so a
- * restricted boy is never shown with a load word. When the reader's grant does
- * not reach the read, or it failed: no chip at all, and one quiet line pointing
- * to the Coach tab. No next fixture: nothing. While it is asked: nothing yet.
+ * chips only once the side's next-fixture `readiness` and the injury status
+ * have both answered, so a chip is never drawn and then taken away. When the
+ * reader's grant does not reach the readiness, or it failed: no chip at all,
+ * and one quiet line pointing to the Coach tab. When the injury status failed
+ * or Injuries is switched off: no chip, and the line that says why. No next
+ * fixture: nothing. While either is asked: nothing yet.
  * Home or away alike: the read answers for each side's own boys (the match-day
  * walk, 16 Dec 2026; it answered for the host's team only, and an away week
  * drew the line).
- * @param {{nextEnd: "home" | "away" | null, mayAsk: boolean, readiness: any[] | null, done: boolean}} o
- * @returns {"chips" | "coach-tab" | "wait" | "none"}
+ * @param {{nextEnd: "home" | "away" | null, mayAsk: boolean, readiness: any[] | null, done: boolean, status: StatusRead}} o
+ * @returns {"chips" | "coach-tab" | "needs-status" | "wait" | "none"}
  */
-export function squadLoadView({ nextEnd, mayAsk, readiness, done }) {
+export function squadLoadView({ nextEnd, mayAsk, readiness, done, status }) {
   if (!nextEnd) return "none";
   if (!mayAsk) return "coach-tab";
-  if (Array.isArray(readiness)) return "chips";
-  return done ? "coach-tab" : "wait";
+  if (!Array.isArray(readiness)) return done ? "coach-tab" : "wait";
+  const known = statusKnown(status);
+  return known === "yes" ? "chips" : known === "wait" ? "wait" : "needs-status";
 }
 
 /** The quiet line in the chips' place on Squad. */
 export const SQUAD_LOAD_ELSEWHERE = "The week's load is on the Coach tab.";
+
+/**
+ * Training's rows in order: the boys with a load as the server sent them
+ * (breaches and spikes first), then everybody else by name, so an injured
+ * boy's place says nothing of his load.
+ * @template {{playerId: string, name: string}} W
+ * @param {W[]} workload  @param {ReturnType<typeof loadMarks>} known
+ */
+export function trainingLoadOrder(workload, known) {
+  const all = workload.map((r) => ({ r, mark: known.get(r.playerId) ?? null }));
+  const shown = all.filter(({ mark }) => mark && !mark.restricted);
+  return { shown, marks: [...shown, ...all.filter((m) => !shown.includes(m)).sort((a, b) => a.r.name.localeCompare(b.r.name))] };
+}
+
+/** Why no load is drawn, when the injury status did not answer. The same words for every boy. */
+export const LOAD_NEEDS_STATUS = "The week's load is shown only once it is known who is injured.";
+
+/**
+ * May this person know whether this boy's injury is still open, by one
+ * assignment that covers him: his school and side, and him if it names anybody.
+ * It takes the status tier and the nature tier: to a reader of the status
+ * alone the server sends no row once he may play, though his injury is open.
+ * Fails closed: an assignment for a single fixture, or a family role that names
+ * nobody, covers no one. So does a boy in no side now: the server hides the
+ * injury of a boy who has left (db/116 injury_departed_cut), so no row about him
+ * is not "fit". Layout, not authority: the server decides each row.
+ * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
+ * @param {{playerId: string, school?: string | null, team?: string | null}} w  a `workload` row, adapted
+ */
+export function mayReadStatus(assignments, w) {
+  if (!w.team) return false;
+  return (assignments ?? []).some((a) => !!a?.role && !a.fixture && roleGrants(a.role, "medical.status.read") && roleGrants(a.role, "medical.nature.read")
+    && (a.subjects?.length ? a.subjects.includes(w.playerId) : !SUBJECT_SCOPED_ROLES.includes(a.role))
+    && (!a.school || a.school === w.school) && (!a.team || a.team === w.team));
+}
 
 /**
  * Does one of the person's assignments let a screen ASK for a side's load?

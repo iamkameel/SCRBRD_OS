@@ -146,7 +146,7 @@ async function floors(page, root) {
       if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
       if (/^(BUTTON|SELECT|TEXTAREA|SUMMARY)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
         const r = n.getBoundingClientRect();
-        if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
       }
     }
     return { small, tiny, wide: el.scrollWidth > el.clientWidth + 1, bg: getComputedStyle(document.body).backgroundColor };
@@ -314,7 +314,7 @@ try {
   await tid(office.page, "add-ground-open").click();
   await office.page.waitForTimeout(400);
   const btn = await tid(office.page, "add-ground-open").evaluate((b) => ({ h: b.getBoundingClientRect().height, f: parseFloat(getComputedStyle(b).fontSize) }));
-  ok("the Add ground button is 44px tall and 12px or more", btn.h >= 44 && btn.f >= 12, JSON.stringify(btn));
+  ok("the Add ground button is 44px tall and 12px or more", btn.h >= 43.99 && btn.f >= 12, JSON.stringify(btn));
   ok("the form: name, surface, and pitch-on, no school choice (one school)", await tid(office.page, "add-ground-name").count() === 1 && await tid(office.page, "add-ground-surface").count() === 1
      && await tid(office.page, "add-ground-parent").count() === 1 && await tid(office.page, "add-ground-school").count() === 0);
   ok("the pitch-on choice offers Hilton's fields", (await tid(office.page, "add-ground-parent").locator("option").allInnerTexts()).some((t) => /Gordon Sherwood Oval/.test(t)));

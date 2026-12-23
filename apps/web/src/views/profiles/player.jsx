@@ -30,7 +30,7 @@ import { profile } from "../../lib/session.js";
 import { holdsCapability } from "../../rbac/index.js";
 import { readStateFor } from "../../lib/readState.js";
 import { cockpitGate } from "../../lib/cockpit.js";
-import { mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView, SQUAD_LOAD_ELSEWHERE } from "../../lib/loadChip.js";
+import { LOAD_NEEDS_STATUS, mayReadLoad, mayReadStatus, restrictedWords, sideLoadMarks, squadLoadView, SQUAD_LOAD_ELSEWHERE } from "../../lib/loadChip.js";
 import { FIGURE_WORDS, figureLines, formRows, monogramOf, sideWords, skillGroups } from "../../lib/playerPage.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
 import { ReadState } from "../../ui/primitives.jsx";
@@ -55,9 +55,9 @@ function Part({ title, testid, children }) {
 
 /**
  * His week's load, for a reader whose assignment lets a screen ask for his side's (slice 19): the side's next
- * fixture's `readiness` first (Kameel, 9 Dec: no chip until it has answered, so a restricted boy is never shown
- * with a load word), then the side's `workload`, narrowed to him. Anyone else asks nothing.
- * @returns {{view: "chips" | "coach-tab" | "wait" | "none", mark: any}}
+ * fixture's `readiness` and the injury status first (Kameel, 9 and 23 Dec: no chip until they have answered, and
+ * none while an injury of his is open), then the side's `workload`, narrowed to him. Anyone else asks nothing.
+ * @returns {{view: "chips" | "coach-tab" | "needs-status" | "wait" | "none", mark: any}}
  */
 function useHisLoad(player, next, on) {
   const assignments = profile()?.assignments ?? [];
@@ -66,25 +66,26 @@ function useHisLoad(player, next, on) {
   const ask = !!gate?.panels?.side;
   const ready = useReadIf("readiness", ask ? { matchId: next.id } : null);
   const load = useReadIf("workload", ask ? { teamCode: player.team } : null);
+  const status = useReadIf("injury_status", ask ? {} : null);
   if (!may) return { view: "none", mark: null };
   const readiness = ask && !ready.loading && !ready.error ? ready.rows : null;
-  const view = squadLoadView({ nextEnd: gate?.end ?? null, mayAsk: ask, readiness, done: ask && !ready.loading });
+  const view = squadLoadView({ nextEnd: gate?.end ?? null, mayAsk: ask, readiness, done: ask && !ready.loading, status });
   if (view !== "chips" || load.loading || load.error) return { view: view === "chips" ? (load.error ? "coach-tab" : "wait") : view, mark: null };
-  const marks = sideLoadMarks(load.rows.filter((w) => w.school === player.school && w.team === player.team), readiness, { status: gate?.panels?.status === true });
+  const marks = sideLoadMarks(load.rows.filter((w) => w.school === player.school && w.team === player.team), readiness, status, (w) => mayReadStatus(assignments, w));
   return { view, mark: marks.get(player.id) ?? null };
 }
 
 /**
  * @param {{
  *   player: any, role: string, form?: "page" | "panel",
- *   skills?: Record<string, Record<string, number>> | null, skillsRead?: any, mayReadSkills?: boolean,
+ *   skills?: Record<string, Record<string, number>> | null, skillsRead?: any, mayReadSkills?: boolean, onRetrySkills?: () => void,
  *   seesFitness?: boolean, figuresFailed?: boolean,
  *   load?: {restricted: boolean, back?: string | null, chip?: any} | null,
  *   teams?: string[], onChanged?: () => void, onLeft?: () => void,
  *   onOpenPage?: (() => void) | null, onClose?: (() => void) | null, onOpenMatch?: ((id: string) => void) | null,
  * }} p
  */
-export default function PlayerPage({ player: p, role, form = "page", skills = null, skillsRead = null, mayReadSkills = false,
+export default function PlayerPage({ player: p, role, form = "page", skills = null, skillsRead = null, mayReadSkills = false, onRetrySkills = undefined,
   seesFitness = false, figuresFailed = false, load, teams = [], onChanged, onLeft, onOpenPage = null, onClose = null, onOpenMatch = null }) {
   const panel = form === "panel";
   const [act, setAct] = useState(/** @type {"edit" | "availability" | null} */ (null));
@@ -220,8 +221,9 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
         <Part title="This week's load" testid="player-page-load">
           {loadView === "wait" ? <p style={quiet()}>Reading the week&apos;s load…</p>
            : loadView === "coach-tab" ? <p style={quiet()}>{SQUAD_LOAD_ELSEWHERE}</p>
+           : loadView === "needs-status" ? <p data-testid="player-page-needs-status" style={quiet()}>{LOAD_NEEDS_STATUS}</p>
            : !mark ? <p style={quiet()}>No load to show for him this week</p>
-           : mark.restricted ? <p data-testid="player-page-restricted" style={{ ...body("14px"), fontWeight: 600 }}>{mark.text ?? restrictedWords(mark.back, (d) => humanDay(d))}</p>
+           : mark.restricted ? <p data-testid="player-page-restricted" style={{ ...body("14px"), fontWeight: 600 }}>{mark.text ?? restrictedWords(mark.back, (d) => humanDay(d), mark.said)}</p>
            : <div><LoadChip chip={mark.chip} testid="player-page-load-chip"/></div>}
           {loadView === "chips" && mark && !mark.restricted && <LoadSentence/>}
         </Part>
@@ -230,7 +232,7 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
       {/* His skills, as the coach scored them: one score per skill, no total. */}
       {mayReadSkills && (groups.length > 0 || skillsSaid) && (
         <Part title="Skills snapshot" testid="player-page-skills">
-          {!groups.length ? <ReadState testId="player-page-skills-read-state" compact icon="target" read={skillsSaid}/> : (
+          {!groups.length ? <ReadState testId="player-page-skills-read-state" compact icon="target" read={skillsSaid} onRetry={onRetrySkills}/> : (
             <>
               <p style={quiet()}>The coach&apos;s score for each skill, out of 20.</p>
               {groups.map((g) => (

@@ -278,7 +278,7 @@ const floors = (page, sel) => page.evaluate((sel) => {
       if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
       if (/^(BUTTON|SELECT|TEXTAREA|INPUT)$/.test(n.tagName)) {
         const r = n.getBoundingClientRect();
-        if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
       }
     }
   }
@@ -647,7 +647,7 @@ try {
   await dos.page.locator('[data-testid="season-bars-runs"]').click({ timeout: WAIT }).catch(() => {});
 
   const boxes = await Promise.all(["season-bars-runs", "season-bars-wkts", "season-bars-player"].map((id) => dos.page.locator(`[data-testid="${id}"]`).boundingBox()));
-  ok("the controls are at least 44px tall", boxes.every((b) => b && b.height >= 44), JSON.stringify(boxes));
+  ok("the controls are at least 44px tall", boxes.every((b) => b && b.height >= 43.99), JSON.stringify(boxes));
   const small = await dos.page.evaluate(() => [...document.querySelectorAll('[data-testid="season-bars-panel"] *')]
     .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
     .map((e) => ({ t: e.textContent.trim().slice(0, 30), px: parseFloat(getComputedStyle(e).fontSize) })).filter((x) => x.px < 12));
@@ -682,7 +682,7 @@ try {
   ok("...and draws no list at all", await bad.page.locator('[data-testid="awards-run-scorers"]').count() === 0);
   const retry = bad.page.locator('[data-testid="awards-retry"]');
   const box = said ? await retry.boundingBox() : null;
-  ok("a Retry button, at least 44px tall and wide", !!box && box.height >= 44 && box.width >= 44, JSON.stringify(box));
+  ok("a Retry button, at least 44px tall and wide", !!box && box.height >= 43.99 && box.width >= 43.99, JSON.stringify(box));
   failing = false;
   if (said) await retry.click();
   const back = await settled(bad.page, "all", [LS, TS, OT]);
@@ -802,7 +802,7 @@ try {
        && await st.page.locator('[data-testid="staff-records-season-line"]').count() >= 2);
     ok("...a rate board says it is off, in words", /Off until the school publishes a minimum/.test(said));
     const sel = await st.page.locator('[data-testid="records-team-select"]').boundingBox();
-    ok("the side picker is at least 44px tall", !!sel && sel.height >= 44, JSON.stringify(sel));
+    ok("the side picker is at least 44px tall", !!sel && sel.height >= 43.99, JSON.stringify(sel));
     const tinyText = await st.page.evaluate(() => [...document.querySelectorAll('[data-testid="staff-records"] *')]
       .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
       .map((e) => ({ t: e.textContent.trim().slice(0, 30), px: parseFloat(getComputedStyle(e).fontSize) })).filter((x) => x.px < 12));
@@ -824,7 +824,7 @@ try {
        && !/\b(\d+(st|nd|rd|th)|rank(ed)?)\b/i.test(his));
     const filt = pu.page.locator('[data-testid="pupil-records"] button');
     const boxes = await Promise.all((await filt.all()).map((b) => b.boundingBox()));
-    ok("...any control on it is at least 44px", boxes.every((b) => !b || b.height >= 44), JSON.stringify(boxes));
+    ok("...any control on it is at least 44px", boxes.every((b) => !b || b.height >= 43.99), JSON.stringify(boxes));
     ok("no console errors on the pupil's records", pu.errors.length === 0, pu.errors.join(" | "));
     await pu.ctx.close().catch(() => {});
   }

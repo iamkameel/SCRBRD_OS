@@ -145,7 +145,7 @@ const floors = (page, root) => page.evaluate((root) => {
     if (own && parseFloat(cs.fontSize) < 12 && !n.closest(".sr-only")) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
     if (isCtl(n)) {
       const r = n.getBoundingClientRect();
-      if (r.height && (r.height < 44 || r.width < 44)) tiny.push(`${n.tagName} ${Math.round(r.width)}×${Math.round(r.height)} "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+      if (r.height && (r.height < 43.99 || r.width < 43.99)) tiny.push(`${n.tagName} ${Math.round(r.width)}×${Math.round(r.height)} "${(n.textContent || n.id).trim().slice(0, 30)}"`);
     }
   }
   return { small, tiny };

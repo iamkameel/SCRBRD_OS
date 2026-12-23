@@ -9,10 +9,10 @@ import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, SectionHeader,
 import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { api } from "../lib/api.js";
-import { schoolsWhere } from "../lib/session.js";
+import { profile, schoolsWhere } from "../lib/session.js";
 import { Icon } from "../ui/icons.jsx";
 import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
-import { loadChipOfRow } from "../lib/loadChip.js";
+import { LOAD_NEEDS_STATUS, loadMarks, mayReadStatus, restrictedWords, trainingLoadOrder } from "../lib/loadChip.js";
 
 // ══════════════════════════════════════════════════════
 //  TRAINING VIEW (Stitch slice 33)
@@ -114,7 +114,7 @@ function TrainingView({ role }) {
           </div>
         }/>
 
-      {view==="schedule"&&LOAD.length>0&&<LoadPanel rows={LOAD}/>}
+      {view==="schedule"&&LOAD.length>0&&<LoadPanel rows={LOAD} role={role}/>}
 
       {view==="schedule"&&scheduleSaid.state!=="ok"&&(
         <Card sx={{marginBottom:"12px"}}><ReadState read={scheduleSaid} icon="calendar" testId="training-read-state" onRetry={()=>setSessionNonce(n=>n+1)}/></Card>
@@ -258,15 +258,28 @@ function TrainingView({ role }) {
   );
 }
 
-// One row per boy, in the server's order (breaches and spikes first). A pace
-// bowler's load is DD-19's chip: the server's word and his overs this week,
-// never the ratio behind the word and never a figure out of a limit. A boy
-// under no directive has no chip (lib/loadChip.js loadChipOfRow). The
-// directive's own limit and its clause are the rule, said in words.
+// One row per boy. A pace bowler's load is DD-19's chip: the server's word and
+// his overs this week, never the ratio behind the word and never a figure out
+// of a limit. A boy under no directive has no chip (lib/loadChip.js
+// loadChipOfRow). The directive's own limit and its clause are the rule, said
+// in words.
+//
+// An injured boy has no load here at all: no word, no count, no breach line,
+// only Squad's status line in their place (Kameel, 21 Dec: "Hide it while he's
+// injured, as Squad does"). Nobody has one until it is known who is injured.
+// Boys with a load come in the server's order (breaches and spikes first), the
+// rest after them by name, so an injured boy's place in the list says nothing
+// of his load either.
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-function LoadPanel({ rows }) {
-  const marks = rows.map((r) => ({ r, chip: loadChipOfRow(r) }));
-  const flagged = marks.filter(({ r, chip }) => chip?.tone === "warning" || r.breaches28d > 0).length;
+function LoadPanel({ rows, role }) {
+  const [nonce, setNonce] = useState(0);
+  const mayKnow = (r) => mayReadStatus(profile()?.assignments, r);
+  const statusRead = useLive(rows.some(mayKnow) ? "injury_status" : null, role, nonce);
+  const known = loadMarks(rows, statusRead, mayKnow);
+  const said = readState(statusRead, { what: "the injury status" });
+  const { shown, marks } = trainingLoadOrder(rows, known);
+  const flagged = shown.filter(({ r, mark }) => mark.chip?.tone === "warning" || r.breaches28d > 0).length;
+  const unknown = known.size < rows.length && !statusRead.loading;
   // Whose clause is open. The citation is the server's (workload → db/32);
   // the screen only decides whether its text is showing.
   const [openClause, setOpenClause] = useState(null);
@@ -274,11 +287,13 @@ function LoadPanel({ rows }) {
     <Card sx={{padding:"16px",marginBottom:"14px"}} data-testid="load-panel">
       <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"6px",flexWrap:"wrap"}}>
         <h3 style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary,margin:0}}>Bowlers' load this week</h3>
-        <Badge color={flagged?D.amber:D.emerald}>{flagged?`${flagged} to look at`:"Nothing to look at"}</Badge>
+        {shown.length>0&&<Badge color={flagged?D.amber:D.emerald}>{flagged?`${flagged} to look at`:"Nothing to look at"}</Badge>}
       </div>
-      <div style={{marginBottom:"10px"}}><LoadSentence testid="load-sentence"/></div>
+      {shown.some(({ mark })=>mark.chip)&&<div style={{marginBottom:"10px"}}><LoadSentence testid="load-sentence"/></div>}
+      {["failed","disabled","forbidden"].includes(said.state)&&<ReadState compact read={said} testId="load-status-read-state" onRetry={()=>setNonce(n=>n+1)}/>}
+      {unknown&&<p data-testid="load-needs-status" style={{fontFamily:D.body,fontSize:"14px",color:D.textSecondary,margin:"0 0 10px"}}>{LOAD_NEEDS_STATUS}</p>}
       <ul style={{listStyle:"none",margin:0,padding:0}}>
-        {marks.map(({ r, chip })=>(
+        {marks.map(({ r, mark })=>(
           <Fragment key={r.playerId}>
           <li data-testid={`load-row-${r.playerId}`} style={{borderTop:`1px solid ${D.border}`,padding:"8px 0",display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 10px"}}>
             <span style={{flex:"1 1 180px",minWidth:0}}>
@@ -293,11 +308,13 @@ function LoadPanel({ rows }) {
                   border:"none",background:"transparent",fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>
                 <span style={{padding:"1px 6px",borderRadius:D.pill,border:`1px solid ${D.border}`}}>{r.clause.code} · {r.clause.title}</span></button>}
             </span>
-            <span style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 10px"}}>
-              <LoadChip chip={chip} testid={`load-chip-${r.playerId}`}/>
+            {mark?.restricted&&<span data-testid={`load-status-${r.playerId}`} style={{fontFamily:D.body,fontSize:"14px",color:D.textPrimary,fontWeight:600}}>
+              {restrictedWords(mark.back,(d)=>humanDay(d),mark.said)}</span>}
+            {mark&&!mark.restricted&&<span style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 10px"}}>
+              <LoadChip chip={mark.chip} testid={`load-chip-${r.playerId}`}/>
               <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{plural(r.sessions7d??0,"session")} this week</span>
               {r.breaches28d>0&&<span data-testid={`load-breach-${r.playerId}`} style={{fontFamily:D.body,fontSize:"12px",color:T.semantic.warningText,fontWeight:600}}>Past the directive's limit in the last four weeks</span>}
-            </span>
+            </span>}
           </li>
           {r.clause&&openClause===r.playerId&&(
             <li data-testid={`load-clause-text-${r.playerId}`} style={{padding:"4px 0 10px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5}}>

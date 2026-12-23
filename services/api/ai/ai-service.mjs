@@ -29,17 +29,32 @@ import { readResource } from "../read/read-api.mjs";
  * The one call that leaves the building: a Messages API request body in, a
  * Message out. `any` both ways — it is the provider's wire format, and a
  * test's fake provider stands in for the SDK here.
- * @typedef {(params: any) => Promise<any>} Send
+ * @typedef {(params: any, options?: any) => Promise<any>} Send
  */
 
 /**
  * One place for model choice.
  *
- * Both features run on Claude Opus 5. Commentary is a short, highly
- * constrained generation, so it runs at low effort — that trades thinking
- * depth within the same model rather than dropping to a weaker one, and keeps
- * latency down for a call that happens once per delivery. Stats-Magic answers
- * open questions over squad and fixture context, so it runs at the default.
+ * Kameel, 23 Dec 2026, on the Build Board: "Reader on 5.5; Stats-Magic and
+ * commentary on 5.6 (needs a second Anthropic workspace)". Claude Opus 5.6 runs
+ * only where Anthropic keeps each request for 30 days; the scorebook reader
+ * sends photos with children's names, and D8 asks that its provider keep
+ * nothing. So the reader has a model and a KEY of its own
+ * (SCOREBOOK_READER_API_KEY, ai/scorebook-reader.mjs), and never uses the key
+ * these two features use. Every child's name is masked before either sends.
+ *
+ * Commentary is a short, highly constrained generation, so it runs at low
+ * effort — that trades thinking depth within the same model rather than
+ * dropping to a weaker one, and keeps latency down for a call that happens once
+ * per delivery. Stats-Magic answers open questions over squad and fixture
+ * context, so it runs at medium, the model's default, set explicitly.
+ *
+ * maxTokens counts the model's thinking as well as its words, and thinking
+ * cannot be turned off, so each is room to think, not a length: the prompts say
+ * how long the answer is. An answer cut off at the limit is no answer (wordsOf).
+ *
+ * timeoutMs is inside the browser's own wait (apps/web/src/lib/ai.js), and there
+ * is no retry: an answer nobody is waiting for is still paid for.
  *
  * ⚠️ Cost note for the pilot: a T20 innings is ~120 deliveries, so commentary
  * is ~250 calls per match. Measure it against a real match before turning it
@@ -47,8 +62,8 @@ import { readResource } from "../read/read-api.mjs";
  * by drift.
  */
 export const AI_MODELS = {
-  statsMagic: { model: "claude-opus-5", maxTokens: 400 },
-  commentary: { model: "claude-opus-5", maxTokens: 120, effort: "low" },
+  statsMagic: { model: "claude-opus-5-6", maxTokens: 4000, effort: "medium", timeoutMs: 28_000 },
+  commentary: { model: "claude-opus-5-6", maxTokens: 1000, effort: "low", timeoutMs: 10_000 },
   // The scorebook reader (SCRBRD-120 phase 4, ai/scorebook-reader.mjs): photos
   // of a paper scorebook's pages transcribed into one innings' card, a
   // confidence and a box on every cell. Claude Opus 5.5, not a cheaper tier:
@@ -56,8 +71,7 @@ export const AI_MODELS = {
   // phone, and every misread cell is a person's time at the review screen
   // (every cell is checked by hand anyway, so the model saves typing only as
   // far as it reads right). It reads dense tables and handwriting at full
-  // resolution (2576 px on the long edge), and at $4 / $20 per million tokens
-  // it is also cheaper per token than the Opus 5 the two features above use.
+  // resolution (2576 px on the long edge), at $4 / $20 per million tokens.
   // A page is at most ~4 800 image tokens, so twelve pages and the prompt are
   // ~60k input tokens, and a T20 innings' card with a confidence and a box on
   // ~190 cells is ~6–8k output tokens: roughly $0.25–$0.40 per innings read,
@@ -65,8 +79,8 @@ export const AI_MODELS = {
   // Effort `medium` (this model's default, set explicitly): transcription is
   // perception more than reasoning — more thinking adds little to reading a
   // table and costs time against the sixty seconds the route allows. Not
-  // Claude Fable: it is not offered under zero data retention, which D8 asks
-  // of the reader's provider.
+  // Claude Opus 5.6 or Claude Fable: neither is offered under zero data
+  // retention, which D8 asks of the reader's provider.
   scorebookReader: { model: "claude-opus-5-5", maxTokens: 16000, effort: "medium", timeoutMs: 60_000 },
 };
 
@@ -80,10 +94,16 @@ function client() {
 
 /** The one call that leaves the building. Injectable, so a test can read what would have gone. */
 /** @type {Send} */
-const sendDefault = (params) => client().messages.create(params);
+const sendDefault = (params, options) => client().messages.create(params, options);
 
 /** @param {any} msg  a Message, as the provider returned it */
 const textOf = (msg) => msg?.content?.find((/** @type {any} */ b) => b.type === "text")?.text?.trim() ?? null;
+/**
+ * The answer's words, or null unless the model finished them: one cut off at any
+ * limit, or refused, is never shown as if it were whole.
+ * @param {any} msg
+ */
+const wordsOf = (msg) => (msg?.stop_reason === "end_turn" ? textOf(msg) : null);
 
 /*
  * NO CHILD'S NAME LEAVES THE PLATFORM.
@@ -252,9 +272,10 @@ export async function askStatsMagic({ question, context, names = [], today = new
     const msg = await send({
       model: AI_MODELS.statsMagic.model,
       max_tokens: AI_MODELS.statsMagic.maxTokens,
+      output_config: { effort: AI_MODELS.statsMagic.effort },
       system: [
         "You are SCRBRD Stats-Magic, a cricket intelligence assistant for South African school cricket.",
-        "Be concise and factual, and use cricket terminology.",
+        "Be concise and factual, and use cricket terminology. Answer in at most 120 words.",
         "Answer only from the supplied data. If the data does not contain the answer, say so plainly rather than estimating.",
         TOKEN_RULE,
         `Today is ${today.toDateString()}.`,
@@ -263,8 +284,8 @@ export async function askStatsMagic({ question, context, names = [], today = new
         masked.text,
       ].join("\n"),
       messages: [{ role: "user", content: q }],
-    });
-    const answer = textOf(msg);
+    }, { timeout: AI_MODELS.statsMagic.timeoutMs, maxRetries: 0 });
+    const answer = wordsOf(msg);
     return answer == null ? null : masked.unmask(answer);
   } catch {
     // Surfaced to the user as "Stats-Magic offline — check your connection."
@@ -294,8 +315,8 @@ export async function describeDelivery({ situation, names = [], send = sendDefau
         TOKEN_RULE,
       ].join("\n"),
       messages: [{ role: "user", content: masked.text }],
-    });
-    const line = textOf(msg);
+    }, { timeout: AI_MODELS.commentary.timeoutMs, maxRetries: 0 });
+    const line = wordsOf(msg);
     return line == null ? null : masked.unmask(line);
   } catch {
     return null; // the UI proceeds without a commentary line

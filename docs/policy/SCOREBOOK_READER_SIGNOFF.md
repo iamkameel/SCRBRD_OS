@@ -3,6 +3,12 @@
 **For:** Kameel, as information officer. **Written:** 2026-09-30. **Status:** **signed by Kameel, information officer, on 2026-10-02** (on the Build Board, "I sign it as written: photos deleted after 30 days"). The `scorebook_reader` switch may now be turned on, school by school, under items 1–7.
 **Design:** `docs/design/SCRBRD-120_scorebook_importer.md` §6 and D8. §9.5 records the facts as built.
 
+**Added 23 December 2026, after signing (Kameel, on the Build Board: "Reader on 5.5; Stats-Magic and commentary on 5.6
+(needs a second Anthropic workspace)").** The reader sends its photos through a key of its own, from its own Anthropic
+workspace, and never through the one Stats Magic and commentary use. That one keeps each request for 30 days; the
+reader's must keep nothing. Items 1 to 4 below are therefore to be confirmed for the **reader's** workspace. Until it
+exists the reader is off and scorecards are typed by hand.
+
 ## What it does, in one paragraph
 
 A scorer photographs the paper scorebook. With the reader on, the platform sends those page photos to an AI model,

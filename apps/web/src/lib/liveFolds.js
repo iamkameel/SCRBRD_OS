@@ -25,9 +25,16 @@ import { useMatchCards } from "./matchCards.js";
  * @param {number} [nonce]  bumped to read again
  * @returns {Record<string, {innings: any[], result: any, conditions: any}>}  by id; absent while asking or when the read failed
  */
-export function useLiveFolds(ids, nonce = 0) {
+export function useLiveFolds(ids, nonce = 0) { return useLiveFoldsRead(ids, nonce).folds; }
+
+/**
+ * The same read, with which of them did not answer, for a screen that says so (the team page, Stitch slice 30).
+ * @param {string[]} ids  @param {number} [nonce]
+ * @returns {{folds: Record<string, {innings: any[], result: any, conditions: any}>, failed: string[]}}
+ */
+export function useLiveFoldsRead(ids, nonce = 0) {
   const key = signedIn() ? ids.join(",") : "";
-  const [got, setGot] = useState(/** @type {Record<string, {innings: any[], result: any, conditions: any}>} */ ({}));
+  const [got, setGot] = useState(/** @type {{folds: Record<string, {innings: any[], result: any, conditions: any}>, failed: string[]}} */ ({ folds: {}, failed: [] }));
   useEffect(() => {
     if (!key) return undefined;
     let off = false;
@@ -36,7 +43,7 @@ export function useLiveFolds(ids, nonce = 0) {
         const f = deriveMatch((r?.events ?? []).map(fromRow), r?.fold ?? {});
         return /** @type {[string, any]} */ ([id, { innings: f.innings ?? [], result: f.result ?? null, conditions: r?.fold?.conditions ?? null }]);
       }, () => /** @type {[string, any]} */ ([id, null]))))
-      .then((pairs) => { if (!off) setGot(Object.fromEntries(pairs.filter(([, f]) => f))); });
+      .then((pairs) => { if (!off) setGot({ folds: Object.fromEntries(pairs.filter(([, f]) => f)), failed: pairs.filter(([, f]) => !f).map(([id]) => id) }); });
     return () => { off = true; };
   }, [key, nonce]);
   return got;

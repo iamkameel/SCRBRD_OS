@@ -208,7 +208,7 @@ try {
     ok(`${scheme}: the page never scrolls sideways`, !(await sideways(m.page)));
     await floors(m.page, `${scheme} @390`);
     const back = await tid(m.page, "profiles-all-players").first().boundingBox().catch(() => null);
-    ok(`${scheme}: All players is 44px to tap`, !!back && back.height >= 44, JSON.stringify(back));
+    ok(`${scheme}: All players is 44px to tap`, !!back && back.height >= 43.99, JSON.stringify(back));
     await tid(m.page, "profiles-all-players").first().click({ timeout: 4000 }).catch(() => {});
     await afterReads(m.page, 1200);
     ok(`${scheme}: All players leaves his address and brings the list back`, pathOf(m.page) === "/app"

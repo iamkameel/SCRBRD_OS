@@ -39,6 +39,61 @@ const SHELL = "/app";
  */
 const HOME = new Set(["/", "/home.html", "/privacy", "/privacy/"]);
 
+/**
+ * The demo (/app/demo, src/demo/index.jsx): handed to a person at a ground, so
+ * it opens with no signal and never waits for a sleeping server. For these
+ * addresses alone the shell kept on this phone answers when the network has
+ * not in DEMO_WAIT_MS. It is the demo's OWN copy of the shell, stored by
+ * keepDemo() only after every file it names: the app's shell above moves on at
+ * each release, to files the demo may never have fetched.
+ */
+const DEMO = /^\/app\/demo(\/|$)/;
+const DEMO_SHELL = "/app/demo";
+// With the pad's own second to draw, open inside three.
+const DEMO_WAIT_MS = 1500;
+const FONTS = new Set(["https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
+/** The pages opened on a demo address: the only ones whose fonts this worker answers. */
+const demoPages = new Set();
+
+async function openDemo(request) {
+  const kept = (await caches.match(DEMO_SHELL)) ?? (await caches.match(SHELL));
+  const net = fetch(request);
+  if (!kept) return net.catch(() => Response.error());
+  return Promise.race([
+    // A host that answers for a server still waking (a 502, a 503) has not answered with the demo.
+    net.then((r) => (r.ok ? r : kept), () => kept),
+    new Promise((done) => { setTimeout(() => done(kept), DEMO_WAIT_MS); }),
+  ]);
+}
+
+/** Keep every file the demo's page names, then the page itself. True when it will open with no signal. */
+async function keepDemo(urls) {
+  const cache = await caches.open(CACHE);
+  const all = urls.map((u) => new URL(u, self.location.origin));
+  const files = all.filter((u) => u.origin === self.location.origin && u.pathname.startsWith("/assets/"));
+  const keep = async (u) => {
+    if (await cache.match(u.href)) return;
+    const r = await fetch(u.href);
+    if (!r.ok) throw new Error(`not kept: ${u.pathname}`);
+    await cache.put(u.href, r);
+  };
+  // The type is a nicety: without it the demo opens in the phone's own.
+  await Promise.allSettled(all.filter((u) => FONTS.has(u.origin)).map(keep));
+  await Promise.all(files.map(keep));
+  const page = await fetch(DEMO_SHELL);
+  const html = page.ok ? await page.clone().text() : "";
+  // A page opened from the kept copy after a release names older files than the server's page does: the
+  // server's is not stored until a page of its own release asks.
+  const named = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  if (named.length && named.every((p) => files.some((u) => u.pathname === p))) await cache.put(DEMO_SHELL, page);
+  return !!(await cache.match(DEMO_SHELL));
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "demo-keep" || !Array.isArray(event.data.urls)) return;
+  event.waitUntil(keepDemo(event.data.urls).catch(() => false).then((ok) => event.ports[0]?.postMessage({ ok })));
+});
+
 self.addEventListener("install", (event) => {
   // Take over as soon as possible: a scorer who reloads should get the new
   // worker immediately rather than on some later visit.
@@ -58,7 +113,12 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return; // fonts, and anything third-party
+  if (url.origin !== self.location.origin) { // fonts, and anything third-party
+    if (FONTS.has(url.origin) && demoPages.has(event.clientId)) {
+      event.respondWith(caches.match(url.href, { ignoreVary: true }).then((hit) => hit ?? fetch(request)));
+    }
+    return;
+  }
   if (url.pathname.startsWith("/api/")) return;    // never serve a stale score
   // The public match pages (SCRBRD-083) are not the app: their shells are
   // served by the API per fixture, and their bundle has a fixed name. Left to
@@ -75,6 +135,13 @@ self.addEventListener("fetch", (event) => {
   if (HOME.has(url.pathname)) {
     if (request.mode !== "navigate") return;
     event.respondWith(fetch(request).catch(async () => (await caches.match(SHELL)) ?? Response.error()));
+    return;
+  }
+
+  // The demo: the network's answer, or the kept shell after DEMO_WAIT_MS. Never stored as the app's shell.
+  if (request.mode === "navigate" && DEMO.test(url.pathname)) {
+    if (event.resultingClientId) demoPages.add(event.resultingClientId);
+    event.respondWith(openDemo(request));
     return;
   }
 

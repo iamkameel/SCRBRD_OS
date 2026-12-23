@@ -253,7 +253,7 @@ async function floors(page, roots = '[data-testid="os-main"], [data-testid="pers
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
       }
     }
@@ -1339,7 +1339,7 @@ try {
     const tabOrder = await orderOf(cap.page);
     ok("the Captain tab has the plan's row after the Board, closed", tabOrder.indexOf("mc-captain-board") > -1 && tabOrder.indexOf("mc-captain-board") < tabOrder.indexOf("mc-captain-plan-row")
        && await tid(cap.page, "mc-captain-plan-row").getAttribute("aria-expanded") === "false" && await tid(cap.page, "mc-captain-plan-body").count() === 0, tabOrder.join());
-    ok("...a row of 44px or more, labelled THE PLAN with the author", (await tid(cap.page, "mc-captain-plan-row").boundingBox())?.height >= 44 && /^The plan · C Hendricks\s*(Open)?$/i.test((await inner(cap.page, "mc-captain-plan-row")).replace(/\s+/g, " ").trim()), await inner(cap.page, "mc-captain-plan-row"));
+    ok("...a row of 44px or more, labelled THE PLAN with the author", (await tid(cap.page, "mc-captain-plan-row").boundingBox())?.height >= 43.99 && /^The plan · C Hendricks\s*(Open)?$/i.test((await inner(cap.page, "mc-captain-plan-row")).replace(/\s+/g, " ").trim()), await inner(cap.page, "mc-captain-plan-row"));
     await tid(cap.page, "mc-captain-plan-row").click({ timeout: 4000 }).catch(() => {});
     await cap.page.waitForTimeout(400);
     ok("it opens to the whole body (aria-expanded), as a cut", await tid(cap.page, "mc-captain-plan-row").getAttribute("aria-expanded") === "true"
@@ -1439,7 +1439,7 @@ try {
     // Slice 17b: his Notices card links to his Notices (the bell's screen), as a parent's does.
     const allN = tid(gone.page, "notices-open");
     const allBox = await allN.first().boundingBox().catch(() => null);
-    ok("...'All notices' is on his card, at least 44px tall", await allN.count() === 1 && /all notices/i.test(await inner(gone.page, "notices-open")) && !!allBox && allBox.height >= 44, JSON.stringify(allBox));
+    ok("...'All notices' is on his card, at least 44px tall", await allN.count() === 1 && /all notices/i.test(await inner(gone.page, "notices-open")) && !!allBox && allBox.height >= 43.99, JSON.stringify(allBox));
     await allN.first().click({ timeout: 4000 }).catch(() => {});
     await afterReads(gone.page, 1500);
     ok("...it opens his Notices screen, titled Notices", await tid(gone.page, "notices-card").count() === 0 && await gone.page.getByText("Notices", { exact: true }).first().isVisible().catch(() => false)

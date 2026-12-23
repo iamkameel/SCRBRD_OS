@@ -339,7 +339,8 @@ ON CONFLICT DO NOTHING;
 -- Cover recorded and current for every pilot vehicle. The walks that need a
 -- lapsed one set the date themselves; a seed that shipped an expired minibus
 -- would break every transport walk that picks the first vehicle it finds.
-UPDATE vehicle SET insurance_expires_on = '2027-03-31', roadworthy_expires_on = '2027-01-31';
+-- Counted from the day it is seeded: a fixed date here ran out in the middle of the January 2027 pilot.
+UPDATE vehicle SET insurance_expires_on = current_date + 300, roadworthy_expires_on = current_date + 200;
 
 -- Who to ring. The trigger derives school_id from the child and stamps
 -- created_by from the session — NULL here, because a seed is nobody's act.

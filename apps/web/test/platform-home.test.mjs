@@ -152,7 +152,7 @@ group("The control log, in words (§6): when, what, which school, before → aft
   ok("before → after, per kind", changeWords({ kind: "feature_flag", before: { enabled: false, locked: false }, after: { enabled: true, locked: true } }) === "Off → On, locked"
      && changeWords({ kind: "public_pages", before: { value: "on" }, after: { value: "off" } }) === "On → Off"
      && changeWords({ kind: "listing_hold", before: { held: false, listed: true }, after: { held: true, listed: true } }) === "Not held → Held"
-     && changeWords({ kind: "feature_grant", before: null, after: { granted: true, until: "2027-03-31" } }) === "Set: Granted until Wed 31 Mar 2027"
+     && changeWords({ kind: "feature_grant", before: null, after: { granted: true, until: "2099-03-31" } }) === "Set: Granted until Tue 31 Mar 2099"
      && changeWords({ kind: "feature_grant", before: { granted: true, until: null }, after: null }) === "Granted → removed"
      && stateWords("feature_grant", { granted: false }) === "Withheld" && changeWords({ kind: "standing", before: null, after: null }) === "Changed");
   ok("who: you, a role, the set-up, or SCRBRD; never a name",

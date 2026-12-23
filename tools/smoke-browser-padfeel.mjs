@@ -351,7 +351,7 @@ try {
   const mid = k0["run-0"].y + k0["run-0"].h / 2;
   ok(`...the lowest run keys, just above the strip (${gap}px), in the thumb's half of the screen (centre at ${mid} of 844)`,
      runKeys.every((k) => k0["run-0"].y > k0[k].y) && gap >= 0 && gap <= 16 && mid > 844 / 2, JSON.stringify(k0));
-  ok("...every key at least 44 × 44", Object.entries(k0).filter(([k]) => k !== "pad-strip").every(([, b]) => b && b.w >= 44 && b.h >= 44));
+  ok("...every key at least 44 × 44", Object.entries(k0).filter(([k]) => k !== "pad-strip").every(([, b]) => b && b.w >= 43.99 && b.h >= 43.99));
   await tap("run-1");
   await agree("a single");
   ok("the haptic tick: one 10 ms buzz for the ball", JSON.stringify(await page.evaluate(() => window.__vib)) === "[10]");
@@ -684,7 +684,7 @@ try {
           || [b.top + 1, b.bottom - 1].some((y) => !k.contains(document.elementFromPoint(x, y))); });
       return { lines: Math.round(box(document.querySelector(".pad-sides-short").parentElement).height / 20), titleBar: n(box(el("pad-titlebar")).height),
         under: n(under), wicket: n(box(el("key-wicket")).top), keys: keys.length, hidden: hidden.map((k) => k.dataset.testid),
-        small: keys.filter((k) => box(k).height < 44).length };
+        small: keys.filter((k) => box(k).height < 43.99).length };
     });
     /** The line's own place: pinned (it does not move with the page), or let go (it does), with the board pinned either way. */
     const lineState = () => page.evaluate(async () => {

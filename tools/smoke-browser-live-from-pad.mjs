@@ -297,7 +297,7 @@ try {
   }).catch(() => null);
   const key1 = await barKey();
   ok(`the pad's bar: Back, named for where he came from, Today (${JSON.stringify(key1)})`, !!key1 && /^‹? ?Today$/.test(key1.t) && /^Today\b/.test(key1.name ?? ""));
-  ok("...on one line, 44px to tap, on the 12px floor", !!key1 && key1.h >= 44 && key1.h < 60 && key1.w >= 44 && key1.fs >= 12);
+  ok("...on one line, 44px to tap, on the 12px floor", !!key1 && key1.h >= 43.99 && key1.h < 60 && key1.w >= 43.99 && key1.fs >= 12);
   ok("the first ball, a single, reaches the server", await run(P, 1, 0, 1, MATCH), JSON.stringify(await balls(MATCH)));
   ok("THE FIXTURE IS LIVE, from its first ball, with no SQL write", await waitFor(async () => (await statusOf(MATCH)) === "live", 5000), await statusOf(MATCH));
 
@@ -406,7 +406,7 @@ try {
      scorerFinish.status === 403 && scorerFinish.body?.error === "coach_confirms", JSON.stringify(scorerFinish.body));
   ok("...and offers the scorer no Finish or Confirm", !(await has(P, "pad-finish")));
   const back = await tid(P, "pad-done-back").first().evaluate((e) => ({ h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize), t: e.textContent.trim() })).catch(() => null);
-  ok(`"Back to Today", named for where it goes (slice 12b), is the one primary, a 44px key on the 12px floor (${JSON.stringify(back)})`, !!back && back.t === "Back to Today" && back.h >= 44 && back.fs >= 12
+  ok(`"Back to Today", named for where it goes (slice 12b), is the one primary, a 44px key on the 12px floor (${JSON.stringify(back)})`, !!back && back.t === "Back to Today" && back.h >= 43.99 && back.fs >= 12
      && (await P.locator("button", { hasText: /^(New Match|Back home)$/ }).count()) === 0);
   ok("the result screen does not scroll sideways at 390", await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
      await P.evaluate(() => `${document.documentElement.scrollWidth} > ${window.innerWidth}`));

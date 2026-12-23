@@ -496,7 +496,7 @@ try {
         if (!root) return { missing: true };
         const controls = [...root.querySelectorAll("button, a[href], input, select")];
         const unnamed = controls.filter((el) => !(el.getAttribute("aria-label") || el.textContent || "").trim()).length;
-        const short = controls.filter((el) => el.getBoundingClientRect().height < 44).length;
+        const short = controls.filter((el) => el.getBoundingClientRect().height < 43.99).length;
         const small = [...root.querySelectorAll("*")].filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
           && parseFloat(getComputedStyle(el).fontSize) < 12).length;
         return { unnamed, short, small, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 };

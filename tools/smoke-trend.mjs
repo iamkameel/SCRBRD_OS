@@ -52,7 +52,7 @@ const P1 = "aaaaaaaa-0000-0000-0000-000000000001";        // J Whitfield, 1XI
 const P2 = "aaaaaaaa-0000-0000-0000-000000000002";        // T Bekker, 1XI
 const P5 = "aaaaaaaa-0000-0000-0000-000000000005";        // R Pillay, 1XI, the pupil
 const BOYS = [P1, P2, P5];
-const SEASON = "2026";
+const SEASON = "2026";                                    // the season this walk's dated matches are in, current or past
 const IMP = "7e0d0000-0000-4000-8000-000000000001";        // the scorebook commit's id
 
 let pass = 0, fail = 0;
@@ -243,6 +243,9 @@ try {
     } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
   }
   await q(`update match set status = 'complete' where id = $1`, [BOOK]);
+  // Completed, and nobody scored it: nothing in its log.
+  const UNSCORED = (await one(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+                               values ($1, '1XI', 'Hillcrest', '2026-08-29T08:00:00+02:00', 'cricket', 'T20', 20, 'complete') returning id`, [HIL])).id;
   made.get(P1).set(BOOK, { runs: 31, balls: null, out: true, book: true });
   made.get(P2).set(BOOK, { runs: 12, balls: 15, out: true, book: true });
   made.get(P5).set(BOOK, { runs: 40, balls: 33, out: false, book: true });
@@ -289,7 +292,12 @@ try {
       .map((m) => [m.id, m.starts_at.toISOString()]));
     ok("...each dated by its match's start, not by when the server took the ball in",
        rows.every((r) => typeof r.starts_at === "string" && starts.get(r.match_id) === new Date(r.starts_at).toISOString()), rows.map((r) => [r.match_id.slice(-4), r.starts_at]));
-    ok("every row is his, in the season asked for", rows.every((r) => r.player_id === P1 && r.season === SEASON && r.current_season === true));
+    ok("every row is his, in the season asked for", rows.every((r) => r.player_id === P1 && r.season === SEASON));
+    // Said to be current when, and only when, the calendar is in it.
+    const running = (await one(`select label from season_for(sa_today(), 'school')`)).label;
+    const everySeason = await inningsRows(coach, P1, null);
+    ok(`...and marked current only in the season running today (${running})`,
+       [...rows, ...everySeason].every((r) => r.current_season === (r.season === running)), rows.map((r) => [r.season, r.current_season]));
     ok("each innings is the runs, balls and out the log holds",
        mine(rows).length === made.get(P1).size
        && mine(rows).every((r) => { const w = recorded(P1, r.match_id); return w && r.runs === w.runs && r.balls_faced === w.balls && r.out === w.out; }),
@@ -408,7 +416,7 @@ try {
        && all.map((x) => x.match_id).join() === completed.join() && rows.length === [...M, SHARED, BOOK].length, all.map((x) => x.match_id.slice(-4)));
     const unscored = all.filter((x) => !totals.has(x.match_id) && x.for_innings === null && x.against_innings === null);
     ok("a completed match with nothing in its log reads NULL figures, never zero",
-       unscored.length > 0 && unscored.every((x) => x.for_runs === null && x.against_runs === null && x.for_balls === null));
+       unscored.some((x) => x.match_id === UNSCORED) && unscored.every((x) => x.for_runs === null && x.against_runs === null && x.for_balls === null));
     ok("the match being played is not one of them", !rows.some((x) => x.match_id === LIVE));
     ok("for and against are the side's own innings, whichever batted first",
        rows.every((x) => { const t = totals.get(x.match_id);

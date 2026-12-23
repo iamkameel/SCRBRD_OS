@@ -173,7 +173,11 @@ async function liftsOn(page, matchId) {
   if (await sel.count()) { await sel.selectOption(matchId).catch(() => {}); await afterReads(page, 1200); }
   return true;
 }
-/** Text under 12px and controls under 44px, inside one block, as drawn. */
+/**
+ * Text under 12px and controls under 44px, inside one block, as drawn. The
+ * comparison is with 43.99, here and in every walk: while a card's hover lift
+ * is moving, the browser reads a control of exactly 44px as 43.99994px.
+ */
 async function floors(page, root) {
   return page.$eval(`[data-testid="${root}"]`, (el) => {
     const small = [], tiny = [];
@@ -183,7 +187,7 @@ async function floors(page, root) {
       if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
       if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
         const r = n.getBoundingClientRect();
-        if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
       }
     }
     return { small, tiny };

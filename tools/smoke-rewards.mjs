@@ -220,9 +220,11 @@ try {
 
   group("A change is a new row with a later date, and the past still derives");
   {
+    // Next season's first day: later than today in every month.
+    const [{ next }] = await q(`select extract(year from sa_today())::int + 1 as next`);
     ok("a later coefficient can be set",
        (await setWeight(WEIGHT_KEYS.growth, platform,
-          { value: 0.7, effectiveFrom: "2027-01-01",
+          { value: 0.7, effectiveFrom: `${next}-01-01`,
             note: "Growth weighted higher for age-group cricket" })).status === 200);
     const c = await pool.connect();
     try {
@@ -234,7 +236,7 @@ try {
       ok("the accessor gives the value in force today",
          (await weightAt(c, WEIGHT_KEYS.growth)) === 0.45);
       ok("...the later one once it has taken effect",
-         (await weightAt(c, WEIGHT_KEYS.growth, "2027-06-01")) === 0.7);
+         (await weightAt(c, WEIGHT_KEYS.growth, `${next}-06-01`)) === 0.7);
       // THE PROPERTY VERSIONING EXISTS FOR: last term re-derives to the same
       // figure it was awarded on.
       ok("...and the earlier one for a date before the change",
