@@ -900,11 +900,11 @@ try {
           const picker = await page.$$eval('[data-testid^="pick-load-"][data-word]', (els) => els.map((e) => e.getAttribute("data-testid").replace("pick-load-", "")));
           return { week, signals, picker, status: (await inner(page, `pick-status-${boy}`)).trim() };
         };
-        const LIMITS = /\d+ a spell|\d+ a day/;
+        const limitsOf = (t) => (t.match(/\d+ a (?:spell|day)/g) ?? []).join();
         const hurt = await tabOn();
         const h = await seenOf(hurt.page);
         const his = h.week.find((r) => r.id === boy);
-        ok("RETURNING, the Coach tab: his row has his status line and his limits, and no load word or count", !!his && !his.chip && /Injured · back/.test(his.text) && LIMITS.test(his.text) && !WORDS.test(his.text) && !/strain|walk-b1d|rehab/i.test(his.text), his?.text);
+        ok("RETURNING, the Coach tab: his row has his status line, and no load word or count", !!his && !his.chip && /Injured · back/.test(his.text) && !WORDS.test(his.text) && !/strain|walk-b1d|rehab/i.test(his.text), his?.text);
         const firstHidden = h.week.findIndex((r) => !r.chip);
         ok("...listed by name after every boy whose load is shown", h.week.some((r) => r.chip) && h.week.slice(firstHidden).every((r) => !r.chip)
            && h.week.slice(firstHidden).map((r) => r.text).join("|") === h.week.slice(firstHidden).map((r) => r.text).sort((x, y) => x.localeCompare(y)).join("|"), JSON.stringify(h.week));
@@ -917,6 +917,7 @@ try {
         const f = await seenOf(fit.page);
         ok("HIS INJURY CLOSED: his chip is back on the Coach tab and in the picker, and his signal if his word is up", f.week.find((r) => r.id === boy)?.chip === true && f.picker.includes(boy) && f.status === ""
            && f.signals.some((x) => x.includes(name)) === (s19.want.find((x) => x.id === boy).warn === true), JSON.stringify(f));
+        ok("...and every row's bowling limits are the same whether a load is hidden or not", h.week.length === f.week.length && f.week.every((r) => limitsOf(r.text) === limitsOf(h.week.find((x) => x.id === r.id)?.text ?? "?")) && f.week.some((r) => limitsOf(r.text) !== ""), JSON.stringify(f.week));
         await fit.ctx.close();
         const refused = answer((r) => r.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": `http://localhost:${WEB_PORT}`, "access-control-allow-credentials": "true" }, body: JSON.stringify({ error: "unavailable" }) }));
         const dark = await tabOn((page) => page.route(status, refused));
