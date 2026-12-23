@@ -287,7 +287,9 @@ try {
   // Away from the pad, on a page that runs none of the app (and which the worker leaves alone), his stores are at rest.
   const atRest = async () => { await f.page.goto(`${ORIGIN}/live/at-rest`); await f.page.waitForTimeout(500); return JSON.stringify(await stores(f.page)); };
   const before = await atRest();
-  ok("...and kept on his phone, log and outbox", /match:7{8}-/.test(before) && /:evt:/.test(before), before.slice(0, 200));
+  const his = JSON.parse(before).dbs, keys = Object.entries(his).flatMap(([db, rows]) => Object.keys(rows).map((k) => `${db}/${k}`));
+  ok("...and kept on his phone, log, outbox and session", keys.some((k) => /^scrbrd\/kv\/match:7{8}-/.test(k)) && keys.some((k) => /^scrbrd-outbox\/.*7{8}-/.test(k))
+     && keys.includes("scrbrd/kv/session"), keys.join(" "));
   f.asked.length = 0;
   await f.open("/app/demo?home=Oops%201XI");
   await f.key(/^6/); await f.tid("demo-start-again").click(); await f.key(/^2/);
