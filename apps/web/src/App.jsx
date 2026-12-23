@@ -199,7 +199,12 @@ const onPlatformAddress = () => /^\/app\/platform\/?$/.test(window.location.path
  */
 const homeFor = (r) => { const p = personaOf(r); return p ? (PERSONA_NAV[p]?.bar?.[0] ?? "dashboard") : (ROLES[r]?.nav ?? []).includes("platform") ? "platform" : "dashboard"; };
 
-export default function SCRBRD_OS() {
+/**
+ * `demoAs`: the demonstration opened at a role by its address (/app/demo/coach, demo/index.jsx), signed out and
+ * keeping nothing (lib/persist.js keepNothing). Its way to the sign-in page is a page load of /app, the app that keeps.
+ * @param {{demoAs?: {role: string, name: string} | null}} [props]
+ */
+export default function SCRBRD_OS({ demoAs = null } = {}) {
   // The theme (design/theme.js). Subscribing HERE, at the root, is what makes
   // a switch reach every screen: the tokens change value in place, and this
   // re-render is what makes every inline style — and GLOBAL_CSS — read them
@@ -209,7 +214,7 @@ export default function SCRBRD_OS() {
   // The app opens on the login screen: the public home page at / is the front
   // door now (SCRBRD-142, home.html), and the app lives at /app. The in-app
   // landing page it replaced is gone.
-  const [appState,  setAppState]  = useState("login"); // login|pending|app
+  const [appState,  setAppState]  = useState(demoAs ? "app" : "login"); // login|pending|app
   // The home page's "My child plays" door (EXPERIENCE_PASS §2.3, §2.6 step 2)
   // arrives as /app?door=parent: after sign-in, an account with no school is
   // shown the join form with "parent or guardian" already chosen. A hint for
@@ -233,12 +238,12 @@ export default function SCRBRD_OS() {
     if (m) { try { sessionStorage.setItem("scrbrd:invite", m[1]); } catch { /* no storage: the form is the ordinary one */ } }
     return !!m;
   });
-  const [role,      setRole]      = useState("superadmin");
-  const [userName,  setUserName]  = useState("Super Admin");
+  const [role,      setRole]      = useState(demoAs?.role ?? "superadmin");
+  const [userName,  setUserName]  = useState(demoAs?.name ?? "Super Admin");
   // The page, the section a link named on it (GA-I30: "the ground schedule", not just "Logistics"), and the trail
   // of pages behind it (lib/backStack.js, slice 12b): Back names where the person came from. The section is
   // cleared by every move that does not name one, so a menu choice never opens a section a link asked for earlier.
-  const [here, moveStep] = useReducer(trailStep, "dashboard", startTrail);
+  const [here, moveStep] = useReducer(trailStep, demoAs ? landingFor(ROLES[demoAs.role].nav) : "dashboard", startTrail);
   // Every move (and a role switch, which forgets the trail) forgets the reads the last screen shared
   // (lib/api.js readShared): a page opened is read afresh, as it always was.
   const moveTo = (/** @type {any} */ step) => { forgetReads(); moveStep(step); };
@@ -386,6 +391,7 @@ export default function SCRBRD_OS() {
   // `keepDoor`: "Sign in again" on a page restored after a reload is the same
   // person carrying on, so the home page's door (?door=parent) still applies.
   const handleSignOut = ({ keepDoor = false } = {}) => {
+    if (demoAs) { setAppState("login"); return; }
     signOut();
     clearSession();
     // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
@@ -733,7 +739,10 @@ export default function SCRBRD_OS() {
     if (appState === "app" && canScore(role)) loadScorer().catch(() => {});
   }, [appState, role]);
 
+  useEffect(() => { if (demoAs && appState === "login") window.location.assign("/app"); }, [demoAs, appState]);
+
   // ── Auth screens ──
+  if (demoAs && appState === "login") return <Loading what="the sign-in page"/>;
   if (appState === "login" && onJoinLink) return (
     <><style>{GLOBAL_CSS}</style>
       <Suspense fallback={<Loading what="the link"/>}><JoinLink onLogin={handleLogin} onLeave={() => setOnJoinLink(false)}/></Suspense>

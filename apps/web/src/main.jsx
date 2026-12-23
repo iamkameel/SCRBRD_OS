@@ -4,7 +4,12 @@ import SCRBRD_OS from "./App.jsx";
 // Analytics starts only on a device that said yes — see lib/firebase.js for
 // what it does and does not collect; the switch is in the home page's footer.
 import { startAnalyticsIfConsented } from "./lib/firebase.js";
-startAnalyticsIfConsented();
+
+// /app/demo (demo/index.jsx): the scorer's pad on a match already under way,
+// for anyone, signed out and keeping nothing. The shell is not drawn there, so
+// a scorer signed in on this phone is left as he was; and nothing is counted.
+const demo = /^\/app\/demo(?:\/([a-z]+))?\/?$/.exec(window.location.pathname);
+if (!demo) startAnalyticsIfConsented();
 
 // Register the offline shell. Without it a reload with no signal cannot even
 // fetch the page, so a scorer who reloads mid-over loses access to a match
@@ -16,8 +21,14 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-createRoot(document.getElementById("root")).render(
-  <StrictMode>
-    <SCRBRD_OS />
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById("root"));
+if (demo) {
+  import("./demo/index.jsx").then((m) => m.openDemo(root, SCRBRD_OS, demo[1] ?? null))
+    .catch(() => root.render(<p style={{ padding: "24px", font: "16px sans-serif", color: "gray" }}>The demo needs a signal the first time it opens on a phone.</p>));
+} else {
+  root.render(
+    <StrictMode>
+      <SCRBRD_OS />
+    </StrictMode>,
+  );
+}

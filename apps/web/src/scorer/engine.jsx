@@ -28,7 +28,7 @@ import { loadMatch, saveMatch, saveAside, storageKind, isPracticeId, isPilotId }
 // lazy: the scorer's chunk is the one a phone has cached for a ground with no
 // signal, and a practice match is started from the field.
 import { PracticeSetup, PracticeList, PracticeWeatherSheet, withWeatherChange } from "./practice.jsx";
-import { PracticeLabel, PilotLabel, PracticeWeatherChip } from "./practiceLabel.jsx";
+import { DemoLabel, PracticeLabel, PilotLabel, PracticeWeatherChip } from "./practiceLabel.jsx";
 import { clearDraft, inProgressPractice, loadPractice, savePractice, updatePractice, savedClock, cfgFromRecord, weatherChip } from "../lib/practice.js";
 import { PILOT_WORDS, createBody, namesBody, demoteToPractice, listPilot, loadPilot, pilotStatus, purgeExpiredNames, updatePilotState, abandonCode, scrubPurgedLog, noteWriteFailed, clearWriteFailed } from "../lib/pilot.js";
 import { PilotList, PilotFinish, PilotCallOff } from "./pilotList.jsx";
@@ -410,12 +410,16 @@ function SyncPill({ sync, storage, onOpenHeld }) {
 // Centre or restored after a reload (App.jsx puts `live` on its cfg). The
 // demo's seeded fixtures and a match started on the setup screen have none.
 const isLiveFixture=(cfg)=>cfg?.live===true&&!!cfg?.matchId&&!isPracticeId(cfg.matchId);
-function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null}={}){
+function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null,onStartAgain=null}={}){
+  // The demo (/app/demo, demo/index.jsx): a match under way with no id, so
+  // nothing is saved, queued or sent, and never the start screen, which reads
+  // this phone's matches and asks the server. `onStartAgain` puts it back.
+  const demo=resume?.cfg?.demo===true;
   const homeOnly=padEntry?.homeOnly===true;
   // A live fixture opens on its own "Opening … v …" (padOpening.jsx) while
   // hydration reads it, never on the start screen's practice and
   // demonstration (audit slice 2); hydration moves it to "match".
-  const[screen,setScreen]=useState(isLiveFixture(resume?.cfg)?"opening":homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
+  const[screen,setScreen]=useState(demo||isLiveFixture(resume?.cfg)?"opening":homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
   // The live fixture's reading threw (not a read that found no signal: each of
   // those already answers null and the pad opens). Try again re-runs it.
   const[openFailed,setOpenFailed]=useState(false);
@@ -541,7 +545,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // ── Identity of this device, and what the server has seen ──
   // Both are refs rather than state: they are read while appending an event
   // and must never trigger a re-render of the scoring pad mid-tap.
-  const deviceIdRef = useRef(deviceId());
+  const deviceIdRef = useRef(demo ? "demo" : deviceId());
   const matchIdRef = useRef(null);
   // A pad with a server behind it (isLiveFixture, above). The demo's seeded
   // fixtures and a match started on the setup screen have none, and nothing
@@ -3153,6 +3157,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         <ExitKey onExit={onExit} to={backTo}/>
         {renderModal()}
         <div style={{width:"100%",maxWidth:"920px"}}>
+          {demo&&<div style={{marginBottom:"16px",textAlign:"center"}}><DemoLabel/></div>}
           {practiceMode&&<div style={{marginBottom:"16px",textAlign:"center"}}>{pilotMode?<PilotLabel/>:<PracticeLabel/>}</div>}
           <Glass style={{padding:"36px",textAlign:"center",marginBottom:"28px"}}>
             <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.2em",textTransform:"uppercase",marginBottom:"12px"}}>
@@ -3176,7 +3181,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           {/* A tied match: the button where a super over may start, the
               engine's words where it may not (the tie stands). */}
           {offer.state!=="none"&&<div style={{marginBottom:"28px"}}><SuperOverOffer offer={offerShown} onStart={()=>setModal("superOver")}/></div>}
-          {suspensions.length>0&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
+          {!demo&&suspensions.length>0&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
           {/* One column at a phone's width (the scorer review: the result screen scrolled sideways at 390). */}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:"20px",marginBottom:"28px",minWidth:0}}>
             {[0,1].map(ii=>innings[ii]&&<ErrorBoundary key={ii} name="scorecard"><ScorecardPanel innings={innings} idx={ii}/></ErrorBoundary>)}
@@ -3225,8 +3230,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               </Btn>
             )}
             {/* One primary: where the scorer's end has its "Back to Today" (named for where he came from), this is not drawn. */}
-            {!gateBack&&<Btn variant="primary" size="lg" onClick={()=>{if(homeOnly){onExit?.();return;}setScreen("setup");setEvents([[],[]]);setCurIn(0);setMatch(null);setPractice(null);setSelSeg(null);}}>
-              {homeOnly?"Back home":practiceMode?"Back to the start":"New Match"}
+            {!gateBack&&<Btn variant="primary" size="lg" onClick={()=>{if(demo){onStartAgain?.();return;}if(homeOnly){onExit?.();return;}setScreen("setup");setEvents([[],[]]);setCurIn(0);setMatch(null);setPractice(null);setSelSeg(null);}}>
+              {demo?"Start again":homeOnly?"Back home":practiceMode?"Back to the start":"New Match"}
             </Btn>}
           </div>
         </div>
@@ -3342,6 +3347,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {takeOver?"Take over":"Hand over"}
             </button>
           )}
+          {demo&&(
+            <button type="button" onClick={onStartAgain} className="pressBtn" data-testid="demo-start-again"
+              style={{flexShrink:0,minHeight:"44px",padding:`0 ${T.space.sm}`,borderRadius:T.radius.md,cursor:"pointer",background:"transparent",
+                border:`1px solid ${T.line.normal}`,fontFamily:T.type.body,fontSize:"14px",fontWeight:600,whiteSpace:"nowrap",color:T.content.primary}}>
+              Start again
+            </button>
+          )}
           {/* The menu, ordered by what happened (redesign slice 22): its
               contents are padMenuGroups(), one pure function of the innings
               state; each item's handler is the one it always had. */}
@@ -3366,7 +3378,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-practice-weather":()=>{close();setModal("practiceWeather");},
               "pad-practice-save":()=>{close();saveScorecard();},
             };
-            return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,practice:practiceMode,pilot:pilotMode,
+            return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
               fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,suspensions:suspensions.length,
               basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint}).map(g=>(
               <MenuSection key={g.title} title={g.title}>
@@ -3404,7 +3416,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             <div className="pad-pin" data-testid="pad-pin">
               {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
               <div className="pad-pin-line" data-testid="pad-state">
-                <SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>
+                {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
               </div>
             </div>
             {/* The moment's words, heard and not seen: the flash is on the
@@ -3472,7 +3484,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 during play, where nothing may stand between a tap and the
                 next ball (§1a); the pad's menu has it from the moment it is
                 recorded. */}
-            {matchOver&&suspensions.length>0&&!modal&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
+            {!demo&&matchOver&&suspensions.length>0&&!modal&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
           </div>
           {/* ERROR BOUNDARIES (ui/ErrorBoundary.jsx): one round each panel that
               only SHOWS the match back — the scorecards, the partnership, the
