@@ -1,6 +1,6 @@
 # Brand placements: selling a space without selling a child
 
-**Status:** design, for Kameel's review (Fable, 23 Dec 2026). Nothing built. The build comes after the pilot.
+**Status:** design (Fable, 23 Dec 2026), answered by Kameel the same day: §13.1 is what he decided, and it wins wherever another section says otherwise. Nothing built. The build comes after the pilot.
 **Asked for by:** Kameel, 23 Dec 2026: "we are going to sell advertising or brand placement within our app … We don't have a management tool for this particular thing where we would be managing ads or brand placements for different matches, events, leagues."
 **Reader:** Kameel first (§0, §1, then §13); then counsel (§14); then Opus, who builds from §12.
 **Read for it:** `db/08_schema_programme.sql` 3066–3600 (`sponsor_category`, `sponsor`, `sponsorship`, the exclusivity trigger, `broadcast_state()`); `db/156` (the module switch); `packages/policy` (`sponsorship.*`, the `sponsorship` and `finance` roles, §11.6 of `separation.test.mjs`); `SponsorsView.jsx` and `sponsorRoutes`; `docs/policy/PUBLIC_DATA.md`; `SCRBRD-083_public_pages.md` §0, §1, §3, §5; `SCRBRD-133_immersive_match_centre.md` §0, §2, D13; `PLATFORM_CONTROLS.md` §0, §1; `GUARDIAN_TERMS.md` §1 and its "left out" line; `RECOGNITION_design.md` §0; backlog SCRBRD-036; the Antigravity assessment §1.3. Everything else is an assumption, listed in §15.
@@ -56,10 +56,10 @@ Two "never" lines are widened: the scorer's pad carries no brand at all (not onl
 | **D7** | A waiver is signed by the party that **sold** the exclusivity, not by the newcomer | today's trigger checks the new placement's school, so the school that wants to break the promise is the one that waives it |
 | **D8** | The `province` exclusivity scope is removed | nobody owns a province; a provincial body can sell its own competitions under D3 |
 | **D9** | A brand is drawn only on **signed-out** surfaces: the public pages, the ground display's public feed, the stream overlay | they already go through one server path with the names rule applied; and see D10 |
-| **D10** | No signed-in screen carries a brand in v1: not the pad, a pupil's app, Family, the coach's screens, notices, emails or push | with no brand where SCRBRD knows the reader, nothing known about a person can select an advert, by construction rather than by promise (Q2) |
+| **D10** *(changed, §13.1: adults' screens may, after their own design)* | No signed-in screen carries a brand in v1: not the pad, a pupil's app, Family, the coach's screens, notices, emails or push | with no brand where SCRBRD knows the reader, nothing known about a person can select an advert, by construction rather than by promise (Q2) |
 | **D11** | A brand attaches to a team-level thing. Mechanically: the brand's component takes no player label and is never inside a component that does; no sentence, `aria-label`, share card or link preview holds both a brand and a player's label | "beside a child's name" needs a test a walk can run (§5.2) |
-| **D12** | No individual moment is ever presented by anyone: no four, six, wicket, fifty, five-for or hat-trick card. Team moments only: innings closed, and the result | §1 point 4 |
-| **D13** | No honour, award, achievement or record ever carries a brand, signed in or public | Recognition is "school-issued, unmonetised"; a sponsor's name on Player of the Match is a brand on a child |
+| **D12** *(changed, §13.1: they may be sold)* | No individual moment is ever presented by anyone: no four, six, wicket, fifty, five-for or hat-trick card. Team moments only: innings closed, and the result | §1 point 4 |
+| **D13** *(changed, §13.1: awards may be sold)* | No honour, award, achievement or record ever carries a brand, signed in or public | Recognition is "school-issued, unmonetised"; a sponsor's name on Player of the Match is a brand on a child |
 | **D14** | The ground display: one **partner panel** per cycle, 12 s, last in the order, and a line on the innings-closed and result cards. Not between overs. It yields at once to any moment card, and is absent from the Stopped hold | §1 point 5; and a brand vanishing only when play stops for an injury would announce the injury |
 | **D15** | The brand's data rides in the public header read through one definer function, `public_brand_slots()`. `broadcast_state()` stops carrying a sponsor | SCRBRD-133 D13: the display must never read `broadcast_state()`; one resolver means one place for every check |
 | **D16** | v1 artwork is type: the name (24 characters), an accent colour, one optional line (40 characters). No image, no animation, no sound, no script, no third-party request, ever for the last four | no image pipeline, no photograph of anybody, about 100 bytes on the wire, and it fits under the bundle ceiling (Q10) |
@@ -391,6 +391,26 @@ Each can be answered "as recommended". Most consequential first.
 9. **A school's "yes".** *Recommended:* the principal's act naming his authority, in force 14 days after parents are told; a league's partner shows after a 7-day window unless refused; either school in a match can remove a brand from that match (D29, D31). The other way, a league's partner needs each school's explicit yes each time, is safer still and makes a league deal slow to start.
 10. **Type or logos?** *Recommended:* type and an accent bar in v1 (D16). Logos mean an upload and review pipeline, images sized for each spot and theme, a low-data fallback, and raising the public bundle's ceiling or serving images outside it; brands will want them, and it is a second version once the rules have held for a season.
 
+### 13.1 Kameel's answers (23 Dec 2026, on the Build Board)
+
+| question | his answer | against the recommendation? |
+|---|---|---|
+| 1 · Who may sell a league's name | The league's organiser; SCRBRD sells it where they have agreed in writing | as recommended |
+| 2 · Brands once people are signed in | **Adults' screens too** | **yes: D10 changes** |
+| 3 · A brand on a public match page where some boys are named | Yes, kept apart from any name, and only after counsel agrees | as recommended |
+| 4 · Sponsored fifties, hat-tricks and awards | **Yes, sell them** | **yes: D12 and D13 change** |
+| 7 · Fast food and sugary drinks | Allowed after a second look, name only | as recommended |
+| 5, 6, 8, 9, 10 | All five as recommended | as recommended |
+
+**What changes.**
+
+- **Adults' screens (D10).** A signed-in adult's screen may carry a brand. Which screens, and for which roles, is its own design, screen by screen, before any of it is built. Unchanged: never a pupil's screen, never the pad, never beside health, conduct, safeguarding, lifts or consent, never in a notice, push or email, and never chosen by anything known about the reader or a child (§6.1).
+- **Individual moments and awards (D12, D13).** A four, a fifty, a five-for, a hat-trick, an award may be presented by a brand. This is the part that touches a child most directly, so it has its own design and its own answer from counsel (C11) before it is built.
+
+**Where answers 3 and 4 meet.** Today the card for a fifty carries the boy's name where he has consent, and answer 3 keeps a brand apart from any name. Both hold if the sponsored card names the side and the moment ("A fifty for the 1st XI, presented by …") and the boy's own card, with his name, stays without a brand. That is the lead's reading, for Kameel to confirm when that design comes to him. An award is given to a named boy, so it has no such form and waits on C11.
+
+**The order of §12 stands.** B1 and B2 are as drawn. Two slices are added after B6, each starting with a design: **B8**, adults' screens; **B9**, sponsored moments and awards.
+
 ---
 
 ## 14 · Questions for counsel
@@ -406,6 +426,7 @@ Asked, not answered. C1 and C2 gate slice B3; C3 gates any SCRBRD-sold campaign.
 - **C7 · Competitions.** §6.1 refuses every invitation to enter anything, and §6.2 puts prize draws on second look. Is there any form of promotional competition that could be allowed to an audience including minors, or is refusal the only safe line?
 - **C8 · The report.** Is a team-level list of fixtures, results and ball counts free of personal information when given to a brand, including for a small school where a team is eleven known boys?
 - **C9 · A complaint.** If a parent objects to a brand on a page naming her son, is taking it off that school's pages (and her existing power to take his name off) a sufficient answer to an objection under POPIA?
+- **C11 · Sponsored moments and awards** (from answer 4; gates B9). May a brand present a moment that is a child's own act, or an award given to a named child? Does it differ if the card does not name him, and does it need its own consent from a guardian, apart from the terms, that can be refused without losing anything else? Does a paid award affect a pupil's standing under any schools' or union rules on amateur sport?
 - **C10 · The stream.** A stream is permanent and copyable. Does a sponsor's plate on a recording of children playing, where no child is named, raise anything the pages do not?
 
 ---
