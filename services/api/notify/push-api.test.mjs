@@ -81,8 +81,8 @@ group("A. Every push is a pointer (D6, D14)");
   const p = buildPayload(row, at);
   const wire = JSON.stringify(p.message);
   ok("a public row travels as a pointer", p.kind === "pointer");
-  ok("...with the fixed title", p.message.notification.title === "SCRBRD");
-  ok("...and the fixed line", p.message.notification.body === "You have a new notice.");
+  ok("...with no words at all: the phone shows its own, once (D14)", !("notification" in p.message) && !/notification"|"title"|"body"/.test(wire));
+  ok("...a high one saying only that it is urgent", JSON.stringify(buildPayload({ ...row, urgency: "high" }, at).message.data) === JSON.stringify({ notificationId: NOTICE, urgent: "1" }));
   ok("...not the notice's title", !wire.includes("Player update"));
   ok("...nor its body", !wire.includes("hamstring"));
   ok("...nor its kind", !wire.includes("injury"));
@@ -120,7 +120,7 @@ group("A2. A withdrawn notice, and the one that says so, are the same pointer (d
     const p = buildPayload(row);
     const wire = JSON.stringify(p);
     ok(`${what} travels as the pointer, and nothing else`, p.kind === "pointer"
-       && p.message.notification.title === "SCRBRD" && p.message.notification.body === "You have a new notice."
+       && !("notification" in p.message)
        && Object.keys(p.message.data).join() === "notificationId" && p.message.data.notificationId === row.id);
     ok(`...with no child's name, no word of the notice, and no "withdrawn"`,
        !/Erasmus|Fifty|withdrawn|corrected|Bowling|recognition|welfare|retract/i.test(wire));
@@ -202,11 +202,11 @@ group("E. The whole payload, byte for byte (D14, D19)");
     "subject_person_id", "recipient_id", "required_capability", "published_by", "retracts_id", "player_name", "detail"]
     .map((k) => [k, "R Pillay"]));
   const wire = (/** @type {string} */ urgency) => JSON.stringify(buildPayload({ ...NAMES, urgency, id: NOTICE }, 1_000_000).message);
-  const said = (/** @type {string} */ body, /** @type {string} */ p, /** @type {string} */ n) =>
-    `{"notification":{"title":"SCRBRD","body":"${body}"},"data":{"notificationId":"${NOTICE}"},`
+  const said = (/** @type {string} */ urgent, /** @type {string} */ p, /** @type {string} */ n) =>
+    `{"data":{"notificationId":"${NOTICE}"${urgent}},`
     + `"android":{"priority":"${p}","ttl":"259200s"},"apns":{"headers":{"apns-priority":"${n}","apns-expiration":"260200"}},"webpush":{"headers":{"Urgency":"${p}","TTL":"259200"}}}`;
-  ok("medium", wire("medium") === said("You have a new notice.", "normal", "5"));
-  ok("high", wire("high") === said("You have a notice that needs you now.", "high", "10"));
+  ok("medium", wire("medium") === said("", "normal", "5"));
+  ok("high", wire("high") === said(',"urgent":"1"', "high", "10"));
   ok("an urgency nobody has heard of is the ordinary line, not the urgent one", wire("R Pillay") === wire("medium"));
   ok("a recall is the id and the word, with nothing to show",
      JSON.stringify(buildRecall(NOTICE)) === `{"data":{"notificationId":"${NOTICE}","recall":"1"}}`);

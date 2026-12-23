@@ -284,6 +284,26 @@ try {
     // overwrite.
     ok("...and the earlier one says why it went",
        rows.find((r) => !r.live)?.retired_reason === "replaced");
+    // A signed in, then B on the same browser: only B is pushed, a notice both may read.
+    const both = await schoolNotice("Nets moved to the B field");
+    ok("...and a notice both may read is sent to it once, as the coach's", (await deliver(both)).filter((s) => s.token === TABLET).length === 1
+       && (await q(`select u.email from notification_delivery d join app_user u on u.id = d.person_id join device_push_token t on t.id = d.token_id
+                     where d.notification_id = $1 and t.token = $2`, [both, TABLET])).map((r) => r.email).join() === "coach@example.invalid");
+  }
+
+  group("How many, and how long");
+  {
+    const w = await login("watcher@example.invalid", "device-many-0");
+    ok("a token past 4096 characters is refused", (await register("t".repeat(4097), w)).status === 400);
+    const live = async () => (await q(`select count(*)::int c from device_push_token where person_id = $1 and retired_at is null`, [await idOf("watcher@example.invalid")]))[0].c;
+    const had = await live();
+    for (let i = had; i < 10; i++) await register(tk(`many${i}`), await login("watcher@example.invalid", `device-many-${i}`));
+    ok("ten phones", (await live()) === 10);
+    const more = await register(tk("many10"), await login("watcher@example.invalid", "device-many-10"));
+    ok("the eleventh is refused, in a word the screen has a sentence for", more.status === 409 && more.body?.error === "too_many_devices" && (await live()) === 10, more);
+    const again = await register(tk("many9b"), await login("watcher@example.invalid", "device-many-9"));
+    ok("...while one of the ten is still registered again, with a new token", again.status === 200 && (await live()) === 10, again);
+    await q(`update device_push_token set retired_at = now(), retired_reason = 'signed_out' where person_id = $1 and device_id like 'device-many-%' and retired_at is null`, [await idOf("watcher@example.invalid")]);
   }
 
   group("Publishing is writing a post: its notice is the trigger's (D9, D10)");
@@ -507,7 +527,7 @@ try {
     ok("...and travels as a pointer all the same", r2.every((d) => d.payload_kind === "pointer"));
     ok("...its words never on the wire",
        sentOpen.length > 0 && sentOpen.every((s) => !JSON.stringify(s.payload).includes("All age groups")
-         && s.payload?.notification?.body === "You have a new notice."
+         && !("notification" in s.payload)
          && Object.keys(s.payload?.data ?? {}).join() === "notificationId"));
 
     // Nothing in the delivery log says "full" any more.
@@ -519,7 +539,7 @@ try {
     // lock screen is most of the disclosure with none of the words.
     const p = buildPayload({ id: "abc", is_public: false, kind: "injury",
                              urgency: "high", title: "Player update", body: "secret" });
-    ok("...and is the high notice's own fixed line", p.message.notification.body === "You have a notice that needs you now.");
+    ok("...and is said to be urgent, in no words", p.message.data.urgent === "1" && !("notification" in p.message));
     ok("a pointer names no subject matter", JSON.stringify(p.message).includes("injury") === false);
     ok("...and carries no body of the notice", !JSON.stringify(p.message).includes("secret"));
     ok("...only the id to fetch it with", p.message.data.notificationId === "abc");

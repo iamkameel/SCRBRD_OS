@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { Badge, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
-import { useNotifications, report, reportable, confirmsResult } from "../lib/notifications.js";
+import { useNotifications, report, reportable, confirmsResult, noticeInAddress, dropNoticeFromAddress, snapshot } from "../lib/notifications.js";
 import { requestResult } from "../lib/cockpitNav.js";
 import { readState } from "../lib/readState.js";
 import { Icon } from "../ui/icons.jsx";
@@ -53,6 +53,12 @@ import { DayHeading, ReportButton, SchoolLine, SubjectLink, UnreadDot, UnreadWor
  * Drawn only for a holder of safeguarding.concern.read; the inbox is the
  * server's, as it always was.
  *
+ * A PUSH OPENS ITS NOTICE (NOTIFICATIONS.md D16). The app arrives on
+ * /app?notice=<id>: once the list has read, that notice is opened and brought
+ * into view, and the id leaves the address. One the list does not hold is asked
+ * of the server by its id, which answers "This notice was withdrawn on …" or
+ * the one sentence for expired, not yours and never there alike.
+ *
  * A live match's "is decided. Confirm the result." notice (db/171, redesign
  * slice 4) carries "Confirm the result": one tap opens the match in the
  * Match Centre on its Confirm (mc-finish). Only those who may confirm are
@@ -98,6 +104,22 @@ function NotificationsView({ role, onNav = null }) {
     setResult((m) => ({ ...m, [n.id]: r }));
   };
 
+  const [pushed, setPushed] = useState(() => noticeInAddress());
+  const [pushedSays, setPushedSays] = useState("");
+  useEffect(() => {
+    // The list being read again is not yet the list: a notice that has just arrived is not missing from an old one.
+    if (!pushed || said.state === "loading" || snapshot().list.loading) return;
+    const n = rows.find((r) => r.id === pushed);
+    setPushed(null); dropNoticeFromAddress();
+    if (n) {
+      if (openId !== n.id) void toggle(n);
+      requestAnimationFrame(() => document.querySelector(`[data-notice-id="${n.id}"]`)?.scrollIntoView?.({ block: "nearest" }));
+    } else {
+      void open(pushed).then((r) => setPushedSays(r.sentence ?? [r.title, r.body].filter(Boolean).join(". ")));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushed, rows.length, said.state, list.loading]);
+
   const ic = (/** @type {string} */ t) => t==="fixture"?"stumps":t==="injury"?"bandage":t==="lift"?"bus":t==="recognition"?"medal":t==="availability"?"calendar":"megaphone";
   const uc = (/** @type {string} */ u) => u==="high"?D.rose:u==="medium"?D.amber:D.textMuted;
   const days = byDay(rows);
@@ -110,6 +132,7 @@ function NotificationsView({ role, onNav = null }) {
             Mark all read
           </button>
         )}/>
+      {pushedSays && <p role="status" data-testid="notice-pushed-gone" style={{fontFamily:D.body,fontSize:"13px",color:D.textSecondary,margin:"0 0 12px"}}>{pushedSays}</p>}
       {said.state!=="ok"&&<Card><ReadState read={said} onRetry={()=>setNonce(n=>n+1)} icon="bell" testId="notifications-read-state"/></Card>}
       {/* Day groups (Flow C): Today, Yesterday, then the weekday and the date, by Johannesburg's day. */}
       {days.map((g) => (
@@ -127,7 +150,7 @@ function NotificationsView({ role, onNav = null }) {
           const link = isOpen && settled && busy !== n.id ? subjectLink(n, reader) : null;
           const school = schoolFor(n);
           return (
-            <Card key={n.id} data-testid="notice-row" data-unread={n.read ? undefined : "true"} data-tiered={n.tiered ? "true" : undefined}
+            <Card key={n.id} data-testid="notice-row" data-notice-id={n.id} data-unread={n.read ? undefined : "true"} data-tiered={n.tiered ? "true" : undefined}
               sx={{padding:0,background:n.read?"transparent":D.indigo+"08",border:`1px solid ${n.read?D.border:D.indigo+"22"}`}}>
               <div style={{display:"flex",gap:"12px",alignItems:"flex-start",padding:"6px 16px 8px"}}>
                 <div aria-hidden="true" style={{width:"36px",height:"36px",marginTop:"8px",borderRadius:D.md,background:uc(n.urgency)+"18",border:`1px solid ${uc(n.urgency)}22`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"16px",flexShrink:0,color:textOn(uc(n.urgency))}}>

@@ -388,6 +388,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
   // 390; "Change it" on the coach's answer at 1366 in dark; an answered reminder's address said in one sentence.
   "browser-availability-remind",
+  // Alerts on a phone (NOTIFICATIONS.md S3, part B): switched on, registered again on every open, the bar, the tap to
+  // the notice, nothing over the pad, the pad reopening with no signal, a sign-out that ends them, and each reason
+  // they cannot be on. Firebase is stubbed at the network's edge; the push is given to the real worker.
+  "browser-push",
   // Stitch slice 34: the Newsfeed's masthead and its filters (All, My school, My team), each showing only the
   // reader's own posts, for a coach, a pupil, a parent and a director; publishing and the deep link unchanged;
   // no button for a reader who may not post; and signed out, the home page's news naming no pupil. 390 and 1366, both themes.

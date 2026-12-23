@@ -33,9 +33,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api, forgetReads, getToken, readShared, signedIn } from "./api.js";
 import { scoped } from "../rbac/index.js";
+import { asNoticeId } from "./pushLeave.js";
 
 /** D16's one sentence, the server's own words for "not available". */
 export const GONE = "This notice is no longer available.";
+/** What a person who is not signed in is told of a notice he arrived at (D16): never whose it is, nor whether it is there. */
+export const SIGN_IN_TO_READ = "Sign in to read this.";
 
 /**
  * The words that end a decided-match notice (db/171, redesign slice 4): "U13E
@@ -82,7 +85,7 @@ export function answersAvailability(n) {
  * @returns {string | null}
  */
 export function noticeInAddress() {
-  try { return new URLSearchParams(window.location.search).get("notice") || null; } catch { return null; }
+  try { return asNoticeId(new URLSearchParams(window.location.search).get("notice")); } catch { return null; }
 }
 
 /** The pushed notice's id leaves the address once it is open, so a reload does not open it again. */
@@ -262,6 +265,7 @@ export async function open(role, id) {
       return opened;
     }
     set(before);
+    if (e?.status === 401) return { failed: true, sentence: SIGN_IN_TO_READ };
     return { failed: true, sentence: "Could not open this notice. Try again." };
   }
 }

@@ -41,6 +41,7 @@ const SUITES = [
   ["scorebook-pad", "apps/web/test/scorebook-pad.test.mjs"],
   ["design",   "apps/web/test/design.test.mjs"],
   ["analytics","apps/web/test/analytics.test.mjs"],
+  ["push-phone","apps/web/test/push.test.mjs"],
   // What analytics may see of an address: the screen, never the id (lib/analyticsScrub.js).
   ["analytics-scrub","apps/web/test/analytics-scrub.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
