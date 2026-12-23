@@ -8,7 +8,7 @@
  */
 import { aiLimits, AI_RATES } from "./ai-limits.mjs";
 import { redeemLimit, REDEEM_RATE, REDEEM_EMAIL_RATE } from "../auth/signin-api.mjs";
-import { rateLimited, RATE_LIMITED_DETAIL, isPrivateAddress, limitAddress } from "../public/public-api.mjs";
+import { rateLimited, RATE_LIMITED_DETAIL, isPrivateAddress, limitAddress, limitsOffWarning, proxyCheck, PROXY_CHECK } from "../public/public-api.mjs";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {unknown} c @param {unknown} [d] */
@@ -83,24 +83,23 @@ for (const route of /** @type {const} */ (["commentary", "statsMagic", "reader"]
 
   let t = 0;
   const lim = redeemLimit({ now: () => t });
-  for (let i = 0; i < REDEEM_EMAIL_RATE.burst; i++) lim(from("203.0.113.1"), "Pupil@Example.invalid");
-  const e = refusal(() => lim(from("203.0.113.1"), "pupil@example.invalid "));
-  ok("redeem: one email past its burst is refused, whatever its case or spaces",
+  for (let i = 0; i < REDEEM_EMAIL_RATE.burst; i++) lim.wrongCode("Pupil@Example.invalid");
+  const e = refusal(() => lim.wrongCode("pupil@example.invalid "));
+  ok("redeem: one email's wrong codes past the burst are refused, whatever its case or spaces",
      e?.status === 429 && e?.code === "rate_limited" && e?.detail === RATE_LIMITED_DETAIL);
-  ok("redeem: another email on the same address is served", refusal(() => lim(from("203.0.113.1"), "other@example.invalid")) === null);
+  ok("redeem: another email's wrong code is not", refusal(() => lim.wrongCode("other@example.invalid")) === null);
   t += Math.ceil(60_000 / REDEEM_EMAIL_RATE.perMinute);
-  ok("redeem: the email recovers after a refill", refusal(() => lim(from("203.0.113.1"), "pupil@example.invalid")) === null);
+  ok("redeem: the email recovers after a refill", refusal(() => lim.wrongCode("pupil@example.invalid")) === null);
 
   t = 0;
   const byIp = redeemLimit({ now: () => t });
   let served = 0;
-  for (let i = 0; i < REDEEM_RATE.burst; i++) if (!refusal(() => byIp(from("203.0.113.7"), `p${i}@example.invalid`))) served++;
+  for (let i = 0; i < REDEEM_RATE.burst; i++) if (!refusal(() => byIp.byAddress(from("203.0.113.7")))) served++;
   ok("redeem: a class of 30 on one address is served at once", served === REDEEM_RATE.burst, `${served}`);
-  ok("redeem: the 31st on that address is refused", refusal(() => byIp(from("203.0.113.7"), "p99@example.invalid"))?.status === 429);
-  ok("redeem: a missing email is still limited by address", refusal(() => byIp(from("203.0.113.7"), undefined))?.status === 429);
-  ok("redeem: another address is not", refusal(() => byIp(from("203.0.113.8"), "p99@example.invalid")) === null);
+  ok("redeem: the 31st on that address is refused", refusal(() => byIp.byAddress(from("203.0.113.7")))?.status === 429);
+  ok("redeem: another address is not", refusal(() => byIp.byAddress(from("203.0.113.8"))) === null);
   t += Math.ceil(60_000 / REDEEM_RATE.perMinute);
-  ok("redeem: the address recovers after a refill", refusal(() => byIp(from("203.0.113.7"), "p98@example.invalid")) === null);
+  ok("redeem: the address recovers after a refill", refusal(() => byIp.byAddress(from("203.0.113.7"))) === null);
 }
 
 // ── an address that cannot be trusted is not limited ──
@@ -124,13 +123,13 @@ for (const route of /** @type {const} */ (["commentary", "statsMagic", "reader"]
   const t = 0;
   const redeem = redeemLimit({ now: () => t, trustProxyHops: 0, production: true });
   let served = 0;
-  for (let i = 0; i < 100; i++) if (!refusal(() => redeem(from("10.9.9.9"), `p${i}@example.invalid`))) served++;
+  for (let i = 0; i < 100; i++) if (!refusal(() => redeem.byAddress(from("10.9.9.9")))) served++;
   ok("hops 0 in production: 100 redeems by 100 people through one proxy are all served", served === 100, `${served}`);
-  for (let i = 0; i < REDEEM_EMAIL_RATE.burst; i++) redeem(from("10.9.9.9"), "one@example.invalid");
-  ok("...and one email past its burst is still refused", refusal(() => redeem(from("10.9.9.9"), "one@example.invalid"))?.status === 429);
+  for (let i = 0; i < REDEEM_EMAIL_RATE.burst; i++) redeem.wrongCode("one@example.invalid");
+  ok("...and one email's wrong codes past the burst are still refused", refusal(() => redeem.wrongCode("one@example.invalid"))?.status === 429);
   const pub = redeemLimit({ now: () => t, trustProxyHops: 0, production: true });
   let pubServed = 0;
-  for (let i = 0; i < 100; i++) if (!refusal(() => pub(from("203.0.113.9"), `q${i}@example.invalid`))) pubServed++;
+  for (let i = 0; i < 100; i++) if (!refusal(() => pub.byAddress(from("203.0.113.9")))) pubServed++;
   ok("hops 0 in production: even a public socket address is not trusted", pubServed === 100, `${pubServed}`);
 
   const ai = aiLimits({ now: () => t, trustProxyHops: 0, production: true });
@@ -139,6 +138,36 @@ for (const route of /** @type {const} */ (["commentary", "statsMagic", "reader"]
   ok("hops 0 in production: the AI address bucket is skipped", aiServed === 200, `${aiServed}`);
   for (let i = 0; i < AI_RATES.commentary.perUser.burst; i++) ai.byUser("commentary", "u1");
   ok("...and the account bucket still holds", refusal(() => ai.byUser("commentary", "u1"))?.status === 429);
+}
+
+// ── what the server says about the count ──
+{
+  const off = limitsOffWarning(0, true) ?? "";
+  ok("hops 0 in production: the warning names every limit that is off",
+     ["code redeem", "Google sign-in", "join link", "pad's signed requests", "commentary", "Stats-Magic", "scorebook reader"].every((w) => off.includes(w)), off);
+  ok("...and none with the count set, or in development", limitsOffWarning(1, true) === null && limitsOffWarning(0, false) === null);
+
+  /** A forwarded request. @param {string} chain */
+  const via = (chain) => ({ socket: { remoteAddress: "10.9.9.9" }, headers: { "x-forwarded-for": chain } });
+  /** @type {string[]} */
+  let lines = [];
+  let check = proxyCheck(1, (l) => lines.push(l));
+  for (let i = 0; i < PROXY_CHECK.forwarded - 1; i++) check(via("198.51.100.4"));
+  ok("the proxy check waits for its few requests", lines.length === 0);
+  check(via("192.0.2.1, 198.51.100.4"));
+  ok("...then says how many entries, the count, and public or private",
+     lines.length === 1 && /entries: 1 to 2 /.test(lines[0]) && /HOPS: 1;/.test(lines[0]) && /public in 5, private or unreadable in 0/.test(lines[0]), lines[0]);
+  ok("...and never an address", !/\d+\.\d+\.\d+/.test(lines[0] ?? ""), lines[0]);
+  for (let i = 0; i < 100; i++) check(via("198.51.100.4"));
+  ok("...once per start", lines.length === 1);
+  lines = [];
+  check = proxyCheck(1, (l) => lines.push(l));
+  for (let i = 0; i < PROXY_CHECK.forwarded; i++) check(via("198.51.100.4, 10.0.0.7"));
+  ok("a count that lands on a proxy's own address reads private", /entries: 2 /.test(lines[0] ?? "") && /public in 0, private or unreadable in 5/.test(lines[0] ?? ""), lines[0]);
+  lines = [];
+  check = proxyCheck(1, (l) => lines.push(l));
+  for (let i = 0; i < PROXY_CHECK.bare; i++) check(from("10.9.9.9"));
+  ok("no header at all is said too", lines.length === 1 && /entries: none/.test(lines[0]), lines[0]);
 }
 
 console.log(`\nAI AND REDEEM LIMITS: ${pass} passed, ${fail} failed`);

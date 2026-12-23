@@ -326,7 +326,7 @@ try {
   {
     const statuses = [];
     const t0 = Date.now();
-    for (let i = 0; i < 50; i++) statuses.push((await api("/api/auth/firebase", { method: "POST", from: "10.81.9.9", body: { idToken: "x.y.z", deviceId: "d" } })).status);
+    for (let i = 0; i < 50; i++) statuses.push((await api("/api/auth/firebase", { method: "POST", from: "203.0.113.81", body: { idToken: "x.y.z", deviceId: "d" } })).status);
     // A school behind one address: a burst of forty (EXCHANGE_RATE), then
     // two a second — so beyond forty, only what the walk's own time refilled.
     const served = statuses.filter((s) => s === 401).length;

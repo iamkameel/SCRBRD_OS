@@ -325,6 +325,32 @@ try {
   ok("no request carried a sign-in token: the rest of the app stayed signed out", !sent.some((r) => r.auth === "bearer"), JSON.stringify(sent.filter((r) => r.auth === "bearer")));
   const live = (await credentials()).filter((c) => c.revoked_reason === null);
   ok("the credential is the one issued before the reload, and has been used", live.length === 1 && live[0].last_used_at != null, JSON.stringify(live));
+
+  group("B2. The server's limit answers this pad (503 rate_limited): it asks again by itself, and no ball is lost");
+  {
+    let refusals = 0;
+    const limit = async (route) => {
+      if (!(route.request().headers().authorization ?? "").startsWith("ScrbrdPad ")) return route.continue();
+      refusals++;
+      return route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": `http://localhost:${WEB_PORT}` },
+                             body: JSON.stringify({ error: "rate_limited", detail: "Too many tries in a short time. Wait a minute, then try again." }) });
+    };
+    const match = `${API}/api/matches/${MATCH}/**`;
+    const before = await serverIds();
+    await page.route(match, limit);
+    ok("a ball is scored while it is refused", (await onPad()) && await score("1"));
+    ok("...refused, and kept", await until(async () => refusals >= 1, 8000) && (await padIds()).length === before.length + 1 && same(await serverIds(), before), refusals);
+    await page.reload({ waitUntil: "networkidle" });
+    await afterReads(page, 2000);
+    const r0 = refusals;
+    ok("reopened while still refused: it goes on asking by itself", await until(async () => refusals >= r0 + 2, 20000), `${r0} then ${refusals}`);
+    ok("...and nothing says to sign in", !/Sign in/i.test((await banner()).text), JSON.stringify(await banner()));
+    ok("...its credential still on the phone", (await padStore())?.isKey === true);
+    await page.unroute(match, limit);
+    ok("served again: the ball is sent, with nobody touching the pad", await until(async () => same(await serverIds(), await padIds()) && (await pill()) === "Sent", 40000), `${await pill()} ${JSON.stringify(await banner())}`);
+    ok("...once, and nothing quarantined", (await serverIds()).length === before.length + 1 && (await quarantined()).length === 0);
+  }
+
   const epochB = (await dbq(`select epoch from scoring_session where match_id = $1`, [MATCH]))[0]?.epoch;
 
   group("C. A lull past the lease: the next ball takes the phone's own token back");

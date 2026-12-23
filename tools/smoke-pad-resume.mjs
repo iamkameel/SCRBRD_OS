@@ -43,11 +43,14 @@ const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗"
 const group = (t) => console.log("\n" + t);
 
 const server = spawn(process.execPath, ["services/api/server.mjs"], {
-  env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-pad-resume-secret" },
+  env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-pad-resume-secret",
+         PUBLIC_TRUST_PROXY_HOPS: "1" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const serverErr = [];
 server.stderr.on("data", (d) => serverErr.push(d.toString()));
+let serverOut = "";
+server.stdout.on("data", (d) => { serverOut += d; });
 const pool = new pg.Pool({ connectionString: DB });
 const q = async (text, params) => (await pool.query(text, params)).rows;
 
@@ -69,12 +72,12 @@ const login = async (email, deviceId) =>
  */
 const padDevice = (credential, key) => ({
   credential, key,
-  async send(path, { method = "GET", body, now, jti, signKey, signPath, signBody } = {}) {
+  async send(path, { method = "GET", body, now, jti, signKey, signPath, signBody, from } = {}) {
     const text = body === undefined ? "" : JSON.stringify(body);
     const proof = await padProof({ credentialId: credential, privateKey: signKey ?? key, method, path: signPath ?? path,
                                    bodyText: signBody ?? text, ...(now ? { now } : {}), ...(jti ? { jti } : {}) });
     const res = await fetch(BASE + path, {
-      method, headers: { "content-type": "application/json", authorization: padAuthorization(proof) },
+      method, headers: { "content-type": "application/json", authorization: padAuthorization(proof), ...(from ? { "x-forwarded-for": from } : {}) },
       body: body === undefined ? undefined : text,
     });
     return { status: res.status, body: await res.json().catch(() => null), proof };
@@ -108,6 +111,16 @@ try {
   for (let i = 0; i < 60; i++) {
     try { const r = await api("/api/health"); if (r.body?.db === "ok") break; } catch { /* not up */ }
     await new Promise((r) => setTimeout(r, 250));
+  }
+
+  group("The server says once whether its proxy count fits");
+  {
+    for (let i = 0; i < 8; i++) await fetch(`${BASE}/api/session`, { headers: { "x-forwarded-for": `198.51.100.${i + 1}` } });
+    const lines = () => serverOut.split("\n").filter((l) => l.includes("limits: proxy check"));
+    for (let i = 0; i < 20 && !lines().length; i++) await new Promise((r) => setTimeout(r, 100));
+    const said = lines();
+    ok("one line, from the first five forwarded requests, with no address in it",
+       said.length === 1 && /entries: 1 /.test(said[0]) && /HOPS: 1;/.test(said[0]) && /public in 5, /.test(said[0]) && !/198\.51/.test(said[0]), said.join(" | "));
   }
 
   // ── A ──────────────────────────────────────────────────────────
@@ -265,6 +278,25 @@ try {
      (await A1.send(`/api/matches/${MATCH}/session/heartbeat`, { method: "POST", body: { device: DEV_A, epoch } })).body?.ok === true);
 
   // ── E ──────────────────────────────────────────────────────────
+  group("D2. The address limit in front of the lookup: try again, and nothing is lost");
+  {
+    // Shape-perfect proofs for credentials that do not exist, from one address.
+    const hb = `/api/matches/${MATCH}/session/heartbeat`, FROM = "198.51.100.50";
+    const stranger = padDevice("no-such-credential", (await newPadKeyPair()).privateKey);
+    const codes = [];
+    for (let n = 0; n < 30 && !codes.includes(503); n++)
+      codes.push(...(await Promise.all(Array.from({ length: 50 }, () => stranger.send(hb, { method: "POST", body: { device: "x", epoch: 0 }, from: FROM })))).map((r) => r.status));
+    ok("one address: four hundred or more looked up, then 503", codes.filter((c) => c === 401).length >= 400 && codes.includes(503), `${codes.length}: ${[...new Set(codes)]}`);
+    const mine = { method: "GET", from: FROM };
+    let r = null;
+    for (let n = 0; n < 200 && r?.status !== 503; n++) r = (await Promise.all(Array.from({ length: 20 }, () => A1.send(`/api/matches/${MATCH}/events?since=0`, mine)))).find((x) => x.status === 503) ?? r;
+    ok("a real pad on that address is told 503 rate_limited, never a pad_ code", r?.status === 503 && r.body?.error === "rate_limited", JSON.stringify(r?.body));
+    ok("...another address is served", (await A1.send(`/api/matches/${MATCH}/events?since=0`, { from: "198.51.100.51" })).status === 200);
+    ok("...its credential still stands", (await credOf("scorer@example.invalid", DEV_A))?.revoked_at === null);
+    await new Promise((res) => setTimeout(res, 1500));
+    ok("...and it is served again when it asks a moment later", (await A1.send(`/api/matches/${MATCH}/events?since=0`, mine)).status === 200);
+  }
+
   group("E. SCRBRD-087 with an ordinary token: phone B cannot keep phone A's lease alive");
   const lease0 = (await q(`select lease_until from scoring_session where match_id = $1`, [MATCH]))[0].lease_until;
   const batchB = await api(`/api/matches/${MATCH}/events`, { method: "POST", token: scorerB, body: { events: [envelope(ball({ type: BALL_TYPE.RUN, value: 1 }), epoch, DEV_A)] } });
