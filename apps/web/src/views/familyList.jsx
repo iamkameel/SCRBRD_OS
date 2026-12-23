@@ -3,6 +3,7 @@ import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
 import { rosterMatches } from "../lib/pupilClaim.js";
+import { holdInView } from "../lib/holdInView.js";
 import { clearFamilyRow, peekFamilyRow } from "../lib/familyNav.js";
 import {
   FAMILY_INTRO, KIND_WORDS, RELATIONSHIP_CHOICES, clearWords, familyListError, rowStateWords, switchWords, uploadWords,
@@ -54,8 +55,13 @@ function Draft({ school, players, onListed }) {
     if (!sent) return undefined;
     clearFamilyRow();
     // After the shell has moved focus to the page it has just opened (App.jsx ViewChange), so his row keeps it.
-    const f = requestAnimationFrame(() => { emailRef.current?.focus({ preventScroll: true }); emailRef.current?.closest("fieldset")?.scrollIntoView({ block: "start", behavior: "instant" }); });
-    return () => cancelAnimationFrame(f);
+    // The staff list above arrives after it, so the row is held in view until he takes over.
+    let letGo = () => {};
+    const f = requestAnimationFrame(() => {
+      emailRef.current?.focus({ preventScroll: true });
+      letGo = holdInView(() => emailRef.current?.closest("fieldset") ?? null, document.getElementById("os-content")?.children ?? []);
+    });
+    return () => { cancelAnimationFrame(f); letGo(); };
   }, [sent]);
   const [report, setReport] = useState(/** @type {any} */ (null));
   const [acks, setAcks] = useState(/** @type {string[]} */ ([]));
@@ -87,7 +93,7 @@ function Draft({ school, players, onListed }) {
         // The roster read may still be on its way: he is an option from the start.
         const matches = sent && r.playerId === sent.id && !found.some((p) => p.id === sent.id) ? [sent, ...found] : found;
         return (
-          <fieldset key={i} data-testid="family-list-draft-row" style={{ margin: 0, padding: "12px", borderRadius: D.md, border: `1px solid ${D.border}`, display: "grid", gap: "8px", minWidth: 0 }}>
+          <fieldset key={i} data-testid="family-list-draft-row" style={{ margin: 0, scrollMarginTop: "16px", padding: "12px", borderRadius: D.md, border: `1px solid ${D.border}`, display: "grid", gap: "8px", minWidth: 0 }}>
             <legend style={label()}>Row {i + 1}{sent && r.playerId === sent.id ? `: ${sent.name}` : ""}</legend>
             <label htmlFor={`${base}-q${i}`} style={label()}>Find the child on your list</label>
             <input id={`${base}-q${i}`} value={q[i] ?? ""} autoComplete="off" data-testid="family-list-search" style={field()}
