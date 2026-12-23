@@ -605,6 +605,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // unchanged at 390, each panel action only where the reader may already do it, "Left the school" the office's
   // alone and under the list, and a parent never reaching Squad.
   "browser-squad-desk",
+  // Stitch slice 30: a side's page and the list of a school's sides. The record, the results, the phases, the place,
+  // the records and the next opponent against the database at 390 and 1366 in both themes; the ordered list of boys
+  // sent to staff alone, in no answer a parent's or a pupil's browser receives; a read that failed named in its own
+  // section with the rest of the page standing; Squad's desk panel offering a second try at the skills.
+  "browser-team-page",
   // EXPERIENCE_PASS Slice 6: the office's and the director's five homes (School),
   // the platform's (Platform); Settings taken apart, a parent's name opening only
   // her own; "A parent is waiting" first, landing on her request; a new school's
@@ -872,6 +877,8 @@ const WEIGHTS = {
   "browser-field-tap": 400,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
+  // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
+  "browser-team-page": 150,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,

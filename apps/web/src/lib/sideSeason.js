@@ -135,7 +135,7 @@ export function rainNote(points) {
  */
 export function spokenSummary(points) {
   const n = points.length;
-  if (n === 0) return "No completed matches this season.";
+  if (n === 0) return "No completed matches in this season that this account can read.";
   const noun = `${n} completed match${n === 1 ? "" : "es"}`;
   const last = points[n - 1];
   if (n < MIN_MATCHES) {
@@ -145,7 +145,7 @@ export function spokenSummary(points) {
   const won = tally("won"), lost = tally("lost"), other = n - won - lost;
   const f = rateText(last.soFarFor), a = rateText(last.soFarAgainst);
   const rates = f != null && a != null ? `${f} runs an over for the side and ${a} against` : "no run rate you may read";
-  return `Run rate this season so far, after ${noun}: ${rates}. Won ${won}, lost ${lost}${other > 0 ? `, ${other} other` : ""}.`;
+  return `Run rate through the season, after ${noun}: ${rates}. Won ${won}, lost ${lost}${other > 0 ? `, ${other} other` : ""}.`;
 }
 
 /**

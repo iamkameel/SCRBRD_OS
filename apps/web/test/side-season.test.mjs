@@ -111,7 +111,7 @@ group("The floor: under 5 matches, plainly, and no line");
   ok("floorNote is null from 5 matches", floorNote(seasonPoints(rows(5), "2026")) === null && floorNote(seasonPoints(rows(4), "2026")) !== null);
   const five = view(rows(5));
   ok("at five the line is drawn (one value: a tick, not a polyline) and the floor words are gone",
-     !/fewer than the 5/.test(text(five)) && /Lines: run rate this season so far/.test(text(five)) && /<line [^>]*stroke-width="2\.5"/.test(five));
+     !/fewer than the 5/.test(text(five)) && /Lines: run rate through the season/.test(text(five)) && /<line [^>]*stroke-width="2\.5"/.test(five));
   ok("at six a polyline for each side", (view(rows(6)).match(/<polyline/g) ?? []).length === 2);
   ok("the denominator is the completed matches, from the source line", /Source Scored balls and scorebook imports/.test(text(five)) && /Basis From 5 completed matches\./.test(text(five)));
 }
@@ -121,12 +121,12 @@ group("The words, and no verdict");
   const html = view(rows(6, { 4: { for_overs: 16, for_revised: true, against_overs: 16, against_revised: true } }));
   const t = text(html);
   ok("a rain-cut point says '16 overs (revised)' in the list and the note", /16 overs \(revised\)/.test(t) && /1 match was cut short by rain/.test(t));
-  ok("the line's label", /Lines: run rate this season so far/.test(t));
+  ok("the line's label", /Lines: run rate through the season/.test(t));
   ok("no verdict word anywhere", !/in form|improving|declin|struggl|best|worst|strong|weak|good|poor/i.test(t), t.match(/in form|improving|declin|struggl|best|worst|strong|weak|good|poor/i)?.[0]);
   ok("the spoken sentence is hidden from the eye and read by the ear, one sentence about the figures",
      /class="sr-only"[^>]*data-testid="side-season-spoken"|data-testid="side-season-spoken"[^>]*class="sr-only"/.test(html) || /sr-only/.test(html.split("side-season-spoken")[0].slice(-80)));
   const said = spokenSummary(seasonPoints(rows(6), "2026"));
-  ok("...it carries the season's rate for and against, and the tally", /^Run rate this season so far, after 6 completed matches: \d\.\d runs an over for the side and \d\.\d against\. Won 6, lost 0\.$/.test(said), said);
+  ok("...it carries the season's rate for and against, and the tally", /^Run rate through the season, after 6 completed matches: \d\.\d runs an over for the side and \d\.\d against\. Won 6, lost 0\.$/.test(said), said);
   ok("...under the floor it says there is no line", /fewer than the 5 the season line needs, so no line is drawn/.test(spokenSummary(seasonPoints(rows(2), "2026"))));
   ok("...a tie or no result is 'other', not a loss", /, 1 other\./.test(spokenSummary(seasonPoints(rows(5, { 5: { result: "tied", margin_kind: null, margin: null } }), "2026"))));
 }
