@@ -5,7 +5,8 @@
  *   B. client getData() serves mock when a resource is not flagged live, and
  *      hits the API (with bearer) when it is; failures never silently fall back.
  */
-import { readResource, READ_QUERIES, RESTRICTED_FIELDS, liveResources, NOT_EXPORTED, exportResource } from "./read-api.mjs";
+import { mock } from "node:test";
+import { readResource, READ_QUERIES, RESTRICTED_FIELDS, liveResources, NOT_EXPORTED, exportResource, exportRoute } from "./read-api.mjs";
 import { EXPORTABLE, exportDrops } from "@scrbrd/policy/exports";
 import { createDataClient } from "./data-client.mjs";
 import { signToken } from "../auth/auth.mjs";
@@ -758,6 +759,17 @@ group("A. Exports follow the policy's two lists (packages/policy/src/exports.mjs
     const none = await exportResource(empty, SECRET, bearer("uOffice"), "players", {});
     ok("an empty roster file's header drops them too", none.columns.includes("full_name")
        && !none.columns.some((c) => exportDrops("players").includes(c)));
+  }
+  // The file is named for the South African day: 00:30 on 1 January there is still 31 December in UTC.
+  {
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T00:30:00+02:00") });
+    try {
+      const { pool } = fakePool({ "select s.id from school s where app_can": [{ id: "s1" }] });
+      /** @type {any} */ let head = null;
+      const res = /** @type {any} */ ({ writeHead: (/** @type {number} */ _s, /** @type {any} */ h) => { head = h; }, end: () => {}, status: () => res, json: () => {} });
+      await exportRoute({ pool, secret: SECRET })(/** @type {any} */ ({ params: { resource: "players" }, headers: { authorization: bearer("uOffice") }, query: {} }), res);
+      ok("a file taken at 00:30 on 1 January is named for 1 January", head?.["content-disposition"] === 'attachment; filename="scrbrd-players-2027-01-01.csv"');
+    } finally { mock.timers.reset(); }
   }
   // A caller who keeps no roster at any school (a parent, a pupil, a scorer,
   // a physio) is refused the file before anything is read or logged.

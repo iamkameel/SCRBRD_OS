@@ -17,7 +17,7 @@ import { maskIdNumber } from "@scrbrd/policy/sa-id";
 import {
   DISCIPLINES, battingIndex, bowlingIndex, coachIndex, adjustedRating,
   SCALE_MIN, SCALE_MAX,
-  fromRow, deriveInnings, deriveMatchPhases, NON_DELIVERY, NB_RUNS_VALUES,
+  fromRow, deriveInnings, deriveMatchPhases, matchDay, NON_DELIVERY, NB_RUNS_VALUES,
 } from "@scrbrd/scoring";
 /** @import { Pool, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
@@ -5004,10 +5004,10 @@ export function exportRoute({ pool, secret }) {
       const resource = /** @type {string} */ (req.params.resource);
       const { csv, rows } = await exportResource(
         pool, secret, req.headers?.authorization, resource, req.query || {});
-      // A filename with the day in it, because a school will download the same
+      // A filename with the South African day in it, because a school will download the same
       // roster in March and again in October and needs to tell them apart in
       // a downloads folder.
-      const name = `scrbrd-${resource}-${new Date().toISOString().slice(0, 10)}.csv`;
+      const name = `scrbrd-${resource}-${matchDay(new Date())}.csv`;
       res.writeHead(200, {
         "content-type": "text/csv; charset=utf-8",
         "content-disposition": `attachment; filename="${name}"`,
