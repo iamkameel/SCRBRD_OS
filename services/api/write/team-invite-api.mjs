@@ -26,7 +26,7 @@
  * transaction, the request tagged BEFORE the family list is tried.
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
-import { RateLimit, clientAddress } from "../public/public-api.mjs";
+import { RateLimit, limitAddress } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 
@@ -119,10 +119,10 @@ export const inviteRow = (r) => ({
 });
 
 /**
- * @param {RouteDeps & { trustProxyHops?: number, now?: () => number }} deps
+ * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean }} deps
  * @returns {Record<string, Handler>}
  */
-export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.now }) {
+export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" }) {
   const byAddress = new RateLimit(now, JOIN_RATE);
   /** @param {(client: any, req: ApiRequest) => Promise<unknown>} fn @returns {Handler} */
   const handle = (fn) => async (req, res) => {
@@ -205,9 +205,11 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       return { requests: r.requests, claims: r.claims };
     }),
 
-    // GET /api/join/:token — signed out. Name and side, or nothing.
+    // GET /api/join/:token — signed out. Name and side, or nothing. Limited
+    // per address, where one can be trusted (limitAddress()).
     open: async (req, res) => {
-      if (byAddress.take(clientAddress(/** @type {any} */ (req), trustProxyHops))) return res.status(429).json({ error: "rate_limited" });
+      const address = limitAddress(req, trustProxyHops, production);
+      if (address !== null && byAddress.take(address)) return res.status(429).json({ error: "rate_limited" });
       const token = tokenOf(req);
       try {
         const { rows: [r] } = TOKEN.test(token)

@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import {
   PAD, PAD_ROUTES, padRoute, isPadAuthorization, padIdHash, padBodyHash, publicJwkOf,
-  parsePadProof, checkPadProof, padPrincipal, padRefusal, newPadCredentialId,
+  parsePadProof, checkPadProof, padPrincipal, padRefusal, newPadCredentialId, padLimit, PAD_RATE,
 } from "./pad-resume.mjs";
 import { newPadKeyPair, padPublicJwk, padProof, padAuthorization, newJti } from "@scrbrd/sync";
 import { sessionConfigStatements, withPrincipal, magicHash } from "./auth.mjs";
@@ -303,6 +303,32 @@ group("K. Keys and ids");
   ok("the stored hash is keyed: another secret gives another hash", padIdHash(CID, SECRET) !== padIdHash(CID, "other"));
   ok("...and domain-separated from a login code's", padIdHash(CID, SECRET) !== magicHash(CID, SECRET));
   ok("ids are 256 bits of randomness", Buffer.from(newPadCredentialId(), "base64url").length === 32 && newPadCredentialId() !== newPadCredentialId());
+}
+
+group("L. The limit in front of the lookup");
+{
+  /** @param {string} ip */
+  const from = (ip) => ({ headers: { "x-forwarded-for": ip }, socket: { remoteAddress: "10.9.9.9" } });
+  /** @param {() => void} fn @returns {any} */
+  const refusal = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+  let t = 0;
+  const lim = padLimit({ trustProxyHops: 1, production: true, now: () => t });
+  for (let i = 0; i < PAD_RATE.burst; i++) lim(from("198.51.100.1"));
+  const e = padRefusal(refusal(() => lim(from("198.51.100.1"))));
+  ok("past the burst: 503 rate_limited, which a pad retries by itself", e.status === 503 && e.body.error === "rate_limited", JSON.stringify(e));
+  ok("...another address has its own", refusal(() => lim(from("198.51.100.2"))) === null);
+  t += 1000;
+  ok("...and a second later the first is served again", refusal(() => lim(from("198.51.100.1"))) === null);
+  // Twenty pads behind one school address, all catching up: a request every
+  // two seconds each, for ten minutes, after all of them reopen at once.
+  t = 0;
+  const ground = padLimit({ trustProxyHops: 1, production: true, now: () => t });
+  let refused = 0;
+  for (let i = 0; i < 20 * 6; i++) if (refusal(() => ground(from("198.51.100.3")))) refused++;
+  for (; t < 600_000; t += 2000) for (let p = 0; p < 20; p++) if (refusal(() => ground(from("198.51.100.3")))) refused++;
+  ok("a whole ground of pads behind one address never meets it", refused === 0, refused);
+  const none = padLimit({ trustProxyHops: 0, production: true, now: () => 0 });
+  ok("no trusted address, no shared bucket", Array.from({ length: PAD_RATE.burst * 2 }).every(() => refusal(() => none(from("198.51.100.4"))) === null));
 }
 
 console.log(`\n${"─".repeat(52)}\nPAD RESUME SUITE: ${pass} passed, ${fail} failed`);
