@@ -405,6 +405,9 @@ export const NEVER_PUBLIC = Object.freeze({
   // db/201 (Q6): which guardian was told that the boy or the staff answered for
   // him, and the answer, available or not. The trigger's alone; never public as a whole.
   availability_answer_told: "N2",
+  // db/203: an adult's name before and after a correction, who corrected it
+  // and why: who a child's parent or coach is. account_rename()'s alone; never public as a whole.
+  account_name_change: "N4",
 });
 
 /**

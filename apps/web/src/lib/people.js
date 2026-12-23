@@ -93,6 +93,21 @@ export function matchesPerson(p, { role = "all", status = "all", q = "" }, { lab
 /** A role carrying a platform capability: granted only from an assignment that names no school (db/01's floor). */
 const carriesPlatform = (role) => (ROLE_CAPABILITIES[role] ?? []).some((c) => PLATFORM_ONLY.includes(c));
 
+/** The one question both acts below ask: db/81's auth_office_refusal(), over what this reader can see. */
+function mayActOn(person, me) {
+  if (!person || !me?.user?.id || person.id === me.user.id) return false;
+  const mine = me.assignments ?? [];
+  const at = (a, school) => a.school == null || (school != null && a.school === school);
+  if (!mine.some((a) => at(a, person.school ?? null) && roleGrants(a.role, "user.invite"))) return false;
+  const standing = (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
+  if (standing.some((r) => r.school == null) && !mine.some((a) => a.school == null && a.role === "superadmin")) return false;
+  const mayGrantAt = (role, school) => mine.some((a) => at(a, school)
+    && (GRANTABLE_ROLES[a.role] ?? []).includes(role)
+    && (a.school == null || !carriesPlatform(role)));
+  return standing.every((r) => mayGrantAt(r.role, r.school ?? null)
+    || (r.role === "selfaccess" && mayGrantAt("player", r.school ?? null)));
+}
+
 /**
  * Disable or enable this account: which of the two to OFFER this reader, or
  * null for neither (account lifecycle D2, slice 1).
@@ -120,20 +135,18 @@ const carriesPlatform = (role) => (ROLE_CAPABILITIES[role] ?? []).some((c) => PL
  * @returns {"disable" | "enable" | null}
  */
 export function accountAction(person, me) {
-  if (!person || !me?.user?.id || person.id === me.user.id) return null;
-  const mine = me.assignments ?? [];
-  const at = (a, school) => a.school == null || (school != null && a.school === school);
-  if (!mine.some((a) => at(a, person.school ?? null) && roleGrants(a.role, "user.invite"))) return null;
-  const standing = (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
-  if (standing.some((r) => r.school == null) && !mine.some((a) => a.school == null && a.role === "superadmin")) return null;
-  const mayGrantAt = (role, school) => mine.some((a) => at(a, school)
-    && (GRANTABLE_ROLES[a.role] ?? []).includes(role)
-    && (a.school == null || !carriesPlatform(role)));
-  const all = standing.every((r) => mayGrantAt(r.role, r.school ?? null)
-    || (r.role === "selfaccess" && mayGrantAt("player", r.school ?? null)));
-  if (!all) return null;
+  if (!mayActOn(person, me)) return null;
   return person.status === "active" ? "disable" : "enable";
 }
+
+/**
+ * Whether to offer "Edit name" (db/203): on the terms accountAction() reads,
+ * and never on a pupil's account, now or before: his name is his player
+ * record's, corrected in Squad. account_rename() decides.
+ */
+export const mayRename = (person, me) => mayActOn(person, me) && !person.player
+  && !["player", "selfaccess"].includes(person.role)
+  && !(person.roles ?? []).some((r) => r.role === "player" || r.role === "selfaccess");
 
 /**
  * Whether a row offers "Sign-in code" (Settings' Accounts table had it; the one

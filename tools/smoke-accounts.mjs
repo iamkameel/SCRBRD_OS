@@ -278,6 +278,49 @@ try {
        && /your own account/.test(d.body?.detail ?? ""), JSON.stringify(d.body));
     ok(`...and ${name} is still signed in`, (await who(token)) === id);
   }
+
+  // ── 6. An adult's name (db/203) ────────────────────────────────
+  group("The office corrects a parent's name: recorded, told, and refused in words");
+  {
+    const PARENT = "88888888-0000-0000-0000-000000000010", PUPIL = "88888888-0000-0000-0000-000000000009";
+    const nameOf = async (id) => (await q(`select name from app_user where id = $1`, [id]))[0].name;
+    const rename = (token, id, name, reason) => api(`/api/auth/users/${id}/name`, { method: "POST", token, body: { name, reason } });
+    const look = (token, id) => api(`/api/auth/users/${id}/name`, { token });
+    const was = await nameOf(PARENT);
+    const parent = await tokenFor("parent.whitfield@example.invalid");
+    let r = await look(office, PARENT);
+    ok("the office reads the name on record", r.status === 200 && r.body?.name === was && r.body?.sheets === 0, JSON.stringify(r.body));
+    r = await rename(office, PARENT, "H Whitfield 2");
+    ok("a digit is refused in words, and nothing moves", r.status === 422 && r.body?.error === "name_letters" && /letters/.test(r.body?.detail) && (await nameOf(PARENT)) === was);
+    r = await rename(office, PARENT, "  Helen   Whitfield-Test ", "Misspelt on the first list");
+    ok("the office corrects it", r.status === 200 && r.body?.name === "Helen Whitfield-Test" && r.body?.was === was && r.body?.told === true, JSON.stringify(r.body));
+    ok("...the People read has the new name", ((await read(office, "accounts")).body?.rows ?? []).find((x) => x.id === PARENT)?.name === "Helen Whitfield-Test");
+    const rows = await q(`select was, became, reason, changed_by, notice_id from account_name_change where user_id = $1`, [PARENT]);
+    ok("...one row says who, from what, to what and why", rows.length === 1 && rows[0].was === was && rows[0].became === "Helen Whitfield-Test"
+       && rows[0].reason === "Misspelt on the first list" && rows[0].changed_by === U_REG, JSON.stringify(rows));
+    const told = ((await read(parent, "notifications")).body?.rows ?? []).filter((n) => n.id === rows[0]?.notice_id);
+    ok("...the parent reads the notice, without the reason", told.length === 1 && /was corrected to Helen Whitfield-Test on /.test(told[0].body)
+       && !/Misspelt/.test(JSON.stringify(told[0])), JSON.stringify(told));
+    const log = ((await read(principal, "audit_log?kinds=name")).body?.rows ?? []);
+    ok("...the principal reads it on the audit log, without the reason", log.some((x) => x.action === `Corrected a name: ${was} to Helen Whitfield-Test`)
+       && !/Misspelt/.test(JSON.stringify(log)), JSON.stringify(log).slice(0, 300));
+    ok("the same name again is name_unchanged", (await rename(office, PARENT, "Helen Whitfield-Test")).body?.error === "name_unchanged");
+    for (const [name, token, id, status, code, says] of [
+      ["a colleague's own name", office, U_REG, 403, "cannot_rename_yourself", /Ask a colleague/],
+      ["the principal's", office, U_PRINCIPAL, 403, "not_permitted", /cannot change/],
+      ["a pupil's", office, PUPIL, 409, "pupils_name", /Squad/],
+      ["the director's, a parent at Westville too", office, U_SARAH, 403, "other_school", /another school/],
+      ["a parent's, asked by a coach", again, PARENT, 403, "not_permitted", /cannot change/],
+    ]) {
+      const before = await nameOf(id);
+      const [p, d] = [await look(token, id), await rename(token, id, "Somebody Else")];
+      ok(`${name}: ${code}, before the tap and after, in words`, [p, d].every((x) => x.status === status && x.body?.error === code && says.test(x.body?.detail ?? ""))
+         && !/Westville/.test(JSON.stringify([p.body, d.body])) && (await nameOf(id)) === before, JSON.stringify([p.body, d.body]));
+    }
+    // Later walks know the parent by the seeded name; the record of the change stays.
+    await q(`update app_user set name = $2 where id = $1`, [PARENT, was]);
+    ok("signed out, both are refused", (await look(undefined, PARENT)).status === 401 && (await rename(undefined, PARENT, "Somebody Else")).status === 401);
+  }
 } catch (e) {
   fail++;
   console.log("\n  ✗ the walk threw:", e.message);

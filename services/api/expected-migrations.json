@@ -190,5 +190,6 @@
   "198_access_followups.sql",
   "199_late_start.sql",
   "200_audit_logs_write_once.sql",
-  "201_availability_reminders.sql"
+  "201_availability_reminders.sql",
+  "203_adult_rename.sql"
 ]

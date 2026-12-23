@@ -153,6 +153,7 @@ const AUDIT_KINDS = [
   ["recognition", "Honours"],
   // db/172: a boy's date of birth recorded, corrected or imported.
   ["dob", "Dates of birth"],
+  ["name", "Names"],
 ];
 const AUDIT_PAGE = 25;
 // A row with nobody behind it. A grant made by a seed or a migration has no

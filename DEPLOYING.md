@@ -4604,6 +4604,53 @@ To paste:
 Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 f61a6b9a…`. Merged in #518 (f13478bd), with the guard fix in #520 (0f228ce9): the guard accepts `notification_retract()` as db/89 wrote it or as pasted with its comment lines taken out, which is how the demo and production held it (the first try, on the demo, stopped at the guard and changed nothing). Checked after the paste on both: the ledger row, both tables with RLS on and nothing granted to scrbrd_app, anon or authenticated; only `availability_reminders()` is executable by scrbrd_app; the answer trigger is in place.
 <!-- ── end db/201 ── -->
 
+<!-- ── db/203: the office corrects an adult's name ── -->
+#### The office corrects an adult's name (db/203)
+
+`db/203_adult_rename.sql` (branch claude/wip-adult-rename-1223). Kameel moved
+this up on 23 Dec 2026: a school's first list has spelling mistakes, and only a
+pupil's name could be corrected.
+
+- **Who.** `account_rename()` asks db/81's `auth_office_refusal()`, as disabling
+  an account does: the school's office renames the people whose roles it may
+  grant (coaches, parents, scorers, team managers, drivers); the director of
+  sport those he appoints; the owner's key everybody else, among them the
+  principal, the DSO, the office and an account with a role at a second school
+  (refused to its own office in words, without naming the school). Never
+  oneself. Never a pupil, now or before: his name is the player record's.
+- **On the record.** `account_name_change` keeps one row a change: was, became,
+  who, when, an optional reason. Append-only by trigger, the owner's session
+  included. It has no foreign key, on purpose. The office reads it with the
+  reason; a school's `audit.read` holders read it on the audit log (the new kind
+  "Names"), without the reason. Never public.
+- **The person is told**, by one `system` notice: "Your name on SCRBRD was
+  corrected to …". `notification_name_changed` lets him read it with no role at
+  all.
+- **Copies.** A match sheet (`match_official`) not finished or abandoned follows
+  where it read as the old name did. Finished matches, signed forms, logs, an
+  uploaded staff list and emergency contacts stay as written. The officials'
+  register changes only when its keeper does the renaming.
+- **The plain door shut.** `scrbrd_app` loses `UPDATE (name)` on `app_user`; no
+  route used it.
+
+`audit_log()` is re-emitted from the catalog with two insertions, found on code
+and not on comments. No capability or role changes. Its proof is db/99 §182.
+
+To paste:
+
+- **Any time after db/200.** It does not need db/202, and db/202 does not need
+  it: they may go in either order.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`. It takes no lock on
+  `app_user`, and one brief one on `notification`. It can be pasted again, and
+  the second run changes nothing. Pasting db/90 again afterwards would give
+  `UPDATE (name)` back: paste db/203 after it.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 203.
+
+`sha256 ab3726324579d8387dfdd22a80ef49262b64e94bf022da0911bf84b3bffc7b1d`.
+<!-- ── end db/203 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

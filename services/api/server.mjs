@@ -30,6 +30,8 @@
  *   POST /api/auth/sign-out-everywhere            every session and credential ends (db/85)
  *   POST /api/auth/users/:id/disable · /enable { reason }   the office ends an account's sessions, saying why (db/85, db/90)
  *   GET  /api/auth/users/:id/preview              what disabling an account would cut (db/90)
+ *   GET  /api/auth/users/:id/name                 an adult's name on record, and what a new one would change (db/203)
+ *   POST /api/auth/users/:id/name { name, reason? }   the office corrects an adult's name (db/203)
  *   POST /api/players/:id/assessment              record a coach's skill assessment
  *   POST /api/players/:id/coaching-points         a coaching point: a note with its evidence (db/104)
  *   POST /api/skills/:id/withdraw                 withdraw a score, with a reason (db/104)
@@ -1113,6 +1115,9 @@ const PLAYER_ROUTES = [
   [/^\/api\/auth\/users\/([^/]+)\/enable$/,         "POST", signIn.enable],
   // Account lifecycle slice 2 (db/90): what disabling would cut, before the tap.
   [/^\/api\/auth\/users\/([^/]+)\/preview$/,        "GET",  signIn.preview],
+  // db/203: the office corrects an adult's name (a pupil's is /api/players/:id/name).
+  [/^\/api\/auth\/users\/([^/]+)\/name$/,           "GET",  signIn.namePreview],
+  [/^\/api\/auth\/users\/([^/]+)\/name$/,           "POST", signIn.rename],
   [/^\/api\/auth\/claims\/([^/]+)\/confirm$/,        "POST", signIn.confirmClaim],
   [/^\/api\/auth\/claims\/([^/]+)\/decline$/,        "POST", signIn.declineClaim],
   [/^\/api\/requests$/,                             "POST", requests.request],
@@ -1768,6 +1773,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [ownSignin.state,           { resource: "pupil_own_signin" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
+  [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
