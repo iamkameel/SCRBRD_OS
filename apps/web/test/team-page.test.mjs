@@ -28,8 +28,6 @@ group("Won and lost");
   const r = (...xs) => xs.map((result) => ({ result }));
   eq("each result is counted under its own word", sideRecord(r("won", "won", "lost", "tied", "draw", "no_result")),
     { played: 6, words: "Won 2, lost 1, tied 1, drawn 1, no result 1", basis: "From 6 completed limited-overs matches this account can read" });
-  const off = sideRecord(r("won", "abandoned"));
-  ok("an abandoned match is said and not counted", off.words === "Won 1, lost 0" && off.basis === "From 1 completed limited-overs match this account can read; 1 abandoned, not counted", off);
   eq("nothing completed: no words, never nought", sideRecord([]), { played: 0, words: null, basis: null });
 }
 
@@ -41,7 +39,8 @@ group("The two sides' meetings");
   ok("counted from both ends' rows, by the fixture's own label", meetings(rows, home, "home").words === "Met 2 times since 2024: won 1, lost 1.", meetings(rows, home, "home"));
   ok("as the visitors, the opponent is the host", meetings([{ opponent: "Hilton College 1XI", result: "won", startsAt: "2026-10-01T08:00:00Z" }], home, "away").words === "Met once, in 2026: won 1, lost 0.");
   ok("a school not on SCRBRD is met by its typed name", meetings(rows, { awayLabel: null, awayTeam: "Glenwood" }, "home").met === 1);
-  ok("never met says so", meetings(rows, { awayTeam: "Clifton" }, "home").met === 0 && /not met before/.test(meetings(rows, { awayTeam: "Clifton" }, "home").words));
+  const never = meetings(rows, { awayTeam: "Clifton" }, "home");
+  ok("none read is said as what this account reads, not as never met", never.met === 0 && never.words === "No completed limited-overs match between the two that this account can read.", never);
 }
 
 group("The table");
@@ -79,8 +78,8 @@ group("Phases: a match's innings by its own order, and only a whole one");
   ok("a phase nobody played is not drawn", s.against.length === 1);
   const under = phaseSplits([{ for: ph([20, 0, 29], [30, 0, 30], null), against: null }]).for;
   ok("29 balls: the count and the words, no rate; 30: the rate", under[0].rate === null && under[0].count === "29 balls: a guide, not a figure" && under[1].rate === "6.00", under);
-  ok("what it rests on", phaseBasis(s, 2) === "From the last 2 completed matches this season, 312 legal balls, each match by its own overs."
-    && phaseBasis(s, 5, 1) === "From 2 of the last 5 completed matches this season, 312 legal balls, each match by its own overs. 2 left out: not every ball was recorded ball by ball.", phaseBasis(s, 5, 1));
+  ok("what it rests on", phaseBasis(s, 2, 0, "2026") === "From the last 2 completed matches in 2026, 312 legal balls, each match by its own overs."
+    && phaseBasis(s, 5, 1, "2026") === "From 2 of the last 5 completed matches in 2026, 312 legal balls, each match by its own overs. 2 left out: not every ball was recorded ball by ball.", phaseBasis(s, 5, 1, "2026"));
 }
 
 group("The list, and the read's innings");

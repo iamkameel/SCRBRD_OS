@@ -38,21 +38,19 @@ export const nextOfSide = (matches, school, code, now) => (matches ?? [])
 
 /**
  * A season's record, from its points (lib/sideSeason.js seasonPoints()): "Won 4, lost 2, tied 1", and the matches it
- * counts. An abandoned match is said and not counted. No percentage. Null words with nothing to count.
+ * counts. No percentage. Null words with nothing to count.
  * @param {{result: string | null}[]} points
  * @returns {{played: number, words: string | null, basis: string | null}}
  */
 export function sideRecord(points) {
   const n = (/** @type {string} */ r) => (points ?? []).filter((p) => p.result === r).length;
-  const off = n("abandoned");
-  const played = (points ?? []).filter((p) => p.result).length - off;
-  const aside = off ? `; ${off} abandoned, not counted` : "";
-  if (!played) return { played: 0, words: null, basis: off ? `${plural(off, "match", "matches")} abandoned, not counted` : null };
+  const played = (points ?? []).filter((p) => p.result).length;
+  if (!played) return { played: 0, words: null, basis: null };
   const won = n("won"), lost = n("lost"), tied = n("tied"), drawn = n("draw"), none = n("no_result");
   const other = played - won - lost - tied - drawn - none;
   const words = [`Won ${won}`, `lost ${lost}`, tied && `tied ${tied}`, drawn && `drawn ${drawn}`, none && `no result ${none}`, other > 0 && `other ${other}`]
     .filter(Boolean).join(", ");
-  return { played, words, basis: `From ${plural(played, "completed limited-overs match", "completed limited-overs matches")} this account can read${aside}` };
+  return { played, words, basis: `From ${plural(played, "completed limited-overs match", "completed limited-overs matches")} this account can read` };
 }
 
 /**
@@ -65,7 +63,7 @@ export function meetings(rows, match, end) {
   const them = end === "home" ? match?.awayLabel ?? match?.awayTeam : match?.homeLabel ?? match?.homeTeam;
   const met = (rows ?? []).filter((r) => same(r?.opponent, them) && r.result && r.result !== "abandoned");
   const basis = "Completed limited-overs matches between the two that this account can read";
-  if (!met.length) return { met: 0, words: "They have not met before on SCRBRD, as far as this account can read.", basis };
+  if (!met.length) return { met: 0, words: "No completed limited-overs match between the two that this account can read.", basis };
   const since = met.map((r) => String(saDate(r.startsAt) ?? "").slice(0, 4)).sort()[0];
   const rec = sideRecord(met).words ?? "";
   return { met: met.length, words: `Met ${met.length === 1 ? `once, in ${since}` : `${met.length} times since ${since}`}: ${rec.charAt(0).toLowerCase()}${rec.slice(1)}.`, basis };
@@ -148,11 +146,12 @@ export function phaseSplits(matches) {
 /**
  * What the phases rest on: "From 4 of the last 5 completed matches, 912 balls. 1 left out: …".
  * @param {{matches: number, balls: number}} splits  @param {number} asked  matches asked for  @param {number} failed  reads that did not answer
+ * @param {string | null} [season]  the season those matches are of, which need not be the current one
  */
-export function phaseBasis(splits, asked, failed = 0) {
+export function phaseBasis(splits, asked, failed = 0, season = null) {
   const out = asked - failed - splits.matches;
   const of = asked === 1 ? "the 1 completed match" : splits.matches === asked ? `the last ${asked} completed matches` : `${splits.matches} of the last ${asked} completed matches`;
-  return `From ${of} this season, ${thousands(splits.balls)} legal balls, each match by its own overs.${
+  return `From ${of}${season ? ` in ${season}` : ""}, ${thousands(splits.balls)} legal balls, each match by its own overs.${
     out > 0 ? ` ${out} left out: not every ball was recorded ball by ball.` : ""}`;
 }
 

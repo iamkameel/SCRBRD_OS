@@ -163,10 +163,10 @@ const ballsOf = (innings, values, hilton) => values.map((v, i) => ({ innings, ki
   dismissal: v === "W" ? "bowled" : null, striker: hilton ? BOYS[Math.floor(i / 40) % 3] : null }));
 const SQUAD = Array.from({ length: 11 }, (_, i) => ({ id: `tp-${i + 1}`, name: `TP ${i + 1}` }));
 /** A match of the 1XI. `status` "live": the first innings only, and no seal. */
-async function play(scorer, competition, { opponent, hoursAgo, hiltonFirst, hilton, them, status = "complete" }) {
+async function play(scorer, competition, { opponent, hoursAgo, hiltonFirst, hilton, them, status = "complete", team = "1XI" }) {
   const [{ id }] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status, competition_id)
-    values ($1, '1XI', $2, now() - ($3 || ' hours')::interval, 'cricket', 'T20', 20, 'live', $4) returning id`, [HIL, opponent, String(hoursAgo), competition]);
-  const inns = hiltonFirst ? [["1XI", opponent, hilton, true], [opponent, "1XI", them, false]] : [[opponent, "1XI", them, false], ["1XI", opponent, hilton, true]];
+    values ($1, $5, $2, now() - ($3 || ' hours')::interval, 'cricket', 'T20', 20, 'live', $4) returning id`, [HIL, opponent, String(hoursAgo), competition, team]);
+  const inns = hiltonFirst ? [[team, opponent, hilton, true], [opponent, team, them, false]] : [[opponent, team, them, false], [team, opponent, hilton, true]];
   for (const [i, [bat, bowl, values, ours]] of inns.entries()) {
     if (status === "live" && i > 0) break;
     await events(id, scorer, [{ innings: i + 1, kind: "innings_start", payload: { battingTeam: bat, bowlingTeam: bowl, teamKey: bat, squad: SQUAD, overs: 20 } }, ...ballsOf(i + 1, values, ours)]);
@@ -182,13 +182,13 @@ async function play(scorer, competition, { opponent, hoursAgo, hiltonFirst, hilt
  * The side's completed limited-overs matches of its latest season, newest first, each with its result worked out here
  * from the balls (no extras are written, and nobody chases): both sides batted, or there is no result.
  */
-const seasonOf = async (team) => (await q(`select m.id, m.opponent, t.ours, t.theirs from match m left join lateral (
+const matchesOf = async (team, latest = true) => (await q(`select m.id, m.opponent, t.ours, t.theirs from match m left join lateral (
        select sum(b.value) filter (where b.bat = '1XI') as ours, sum(b.value) filter (where b.bat <> '1XI') as theirs from (
          select e.value, (select s.payload->>'battingTeam' from ball_event_live s where s.match_id = m.id and s.innings = e.innings and s.kind = 'innings_start' limit 1) as bat
            from ball_event_live e where e.match_id = m.id and e.kind = 'ball') b) t on true
    where m.school_id = $1 and m.team_code = $2 and m.status = 'complete' and m.sport = 'cricket' and m.overs is not null
-     and school_season_of(m.starts_at) = (select max(school_season_of(x.starts_at)) from match x where x.school_id = $1 and x.team_code = $2 and x.status = 'complete')
-   order by m.starts_at desc`, [HIL, team])).map((r) => ({ ...r, result: r.ours == null || r.theirs == null ? "no_result" : +r.ours > +r.theirs ? "won" : +r.ours < +r.theirs ? "lost" : "tied" }));
+     and (not $3::boolean or school_season_of(m.starts_at) = (select max(school_season_of(x.starts_at)) from match x where x.school_id = $1 and x.team_code = $2 and x.status = 'complete'))
+   order by m.starts_at desc`, [HIL, team, latest])).map((r) => ({ ...r, result: r.ours == null || r.theirs == null ? "no_result" : +r.ours > +r.theirs ? "won" : +r.ours < +r.theirs ? "lost" : "tied" }));
 const wordOf = (r) => r.result;
 function recordWords(rows) {
   const n = (w) => rows.filter((r) => wordOf(r) === w).length;
@@ -222,7 +222,9 @@ try {
   ].entries()) MADE.push(await play(scorer, league, { ...m, hoursAgo: 14 - 2 * i }));
   const LIVE = await play(scorer, null, { opponent: "Durban High", hoursAgo: 1, hiltonFirst: true, hilton: spell(33, HIGH, 11), status: "live" });
 
-  const season = await seasonOf("1XI");
+  const season = await matchesOf("1XI");
+  const everySeason = await matchesOf("1XI", false);
+  const [{ year }] = await q(`select school_season_of(starts_at) as year from match where id = $1`, [season[0].id]);
   const counted = season;
   const last5 = season.slice(0, 5);
   ok(`the season is written: ${MADE.length} matches of the walk's, ${season.length} in all`, MADE.every((id) => season.some((r) => r.id === id)) || new Date().getUTCMonth() === 0, season.length);
@@ -263,7 +265,7 @@ try {
       }
       const balls = (await q(`select count(*)::int n from ball_event_live where match_id = any($1::uuid[]) and kind = 'ball'`, [whole]))[0].n;
       const basis = await inner(c.page, "team-phases-basis");
-      ok(`${at}: ...and the matches and balls they rest on`, basis.replace(/,(?=\d{3})/g, "").includes(`${balls} legal balls`) && basis.includes(`last ${last5.length} completed matches`), basis);
+      ok(`${at}: ...and the matches and balls they rest on`, basis.replace(/,(?=\d{3})/g, "").includes(`${balls} legal balls`) && basis.includes(`last ${last5.length} completed matches in ${year},`), basis);
 
       const [mine] = await q(`select e.played, e.won, e.lost, e.points::int, c.name,
                (select 1 + count(*)::int from competition_entrant x where x.competition_id = e.competition_id and x.division_id is not distinct from e.division_id and x.points > e.points) as rank,
@@ -277,7 +279,7 @@ try {
       const records = await flat(c.page, "team-records");
       ok(`${at}: its records, their holder and their coverage`, !!holder && records.includes(holder.player_name) && records.includes(`${holder.runs}`) && /In verified SCRBRD matches/.test(records), records.slice(0, 200));
       const coming = await flat(c.page, "team-next");
-      const met = season.filter((r) => r.opponent === next.opponent);
+      const met = everySeason.filter((r) => r.opponent === next.opponent);
       ok(`${at}: its next opponent, and how they have done against each other`, coming.includes(next.opponent) && coming.includes(`Met ${met.length === 1 ? "once" : `${met.length} times`}`)
         && coming.includes(recordWords(met).toLowerCase()), coming);
       const f = await floors(c.page, '[data-testid="os-main"]');
@@ -350,6 +352,22 @@ try {
     await c.ctx.close();
   }
 
+  {
+    const [{ id: unmet }] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+      values ($1, '1XI', 'Walk Unmet College', now() + interval '5 minutes', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL]);
+    const c = await open({ width: 390, path: ADDRESS });
+    await signIn(c.page, COACH);
+    await tid(c.page, "team-next-met").waitFor({ timeout: 15000 }).catch(() => {});
+    ok("an opponent with no meeting it can read: said as that, not as never met", (await inner(c.page, "team-next-name")).includes("Walk Unmet College")
+      && (await inner(c.page, "team-next-met")).trim() === "No completed limited-overs match between the two that this account can read.", await flat(c.page, "team-next"));
+    await c.ctx.close();
+    await q(`delete from match where id = $1`, [unmet]);
+  }
+
+  // A completed match of a side the coach does not hold: it is there, and his account reads none of it.
+  await play(scorer, null, { opponent: "Maritzburg College", hoursAgo: 20, hiltonFirst: true, hilton: spell(120, HIGH, 30), them: spell(120, LOW, 20), team: "U16B" });
+  const UNREAD = "No completed match that this account can read";
+
   group("4 · The list of the school's sides, at the head of the Team home");
   const sides = (await q(`select distinct team_code from player where school_id = $1`, [HIL])).map((r) => r.team_code);
   const rowsOn = (page) => page.$$eval('#sides-list-rows > li > button', (els) => els.map((e) => e.getAttribute("data-testid").slice(11)));
@@ -367,6 +385,15 @@ try {
     ok(`390 ${theme}: ...which draws every side, his still first`, all[0] === "1XI" && [...all].sort().join() === [...sides].sort().join(), all);
     const f = await floors(c.page, '[data-testid="sides-list"]');
     ok(`390 ${theme}: the floors, and no sideways scroll`, !f.small.length && !f.tiny.length && (await sideways(c.page)) <= 1, [...f.small, ...f.tiny].slice(0, 4).join(" · "));
+    ok(`390 ${theme}: a side he cannot read is not said to have played nothing`, (await inner(c.page, "sides-list-record-U16B")).trim() === UNREAD, await inner(c.page, "sides-list-record-U16B"));
+    await tid(c.page, "sides-list-U16B").click({ timeout: 5000 });
+    await afterReads(c.page, 1500);
+    ok(`390 ${theme}: ...and nor does its page`, await flat(c.page, "team-now-none") === "No match of this side that this account can read is being played now."
+      && await flat(c.page, "team-record-none") === `${UNREAD} to count yet.` && (await flat(c.page, "team-results-none")).startsWith("No completed match of this side's that this account can read. "),
+      await flat(c.page, "team-page"));
+    await c.page.goBack();
+    await afterReads(c.page, 1200);
+    if (await drawn(c.page, "sides-list-all")) await tid(c.page, "sides-list-all").click({ timeout: 5000 });
     await tid(c.page, "sides-list-1XI").click({ timeout: 5000 });
     await afterReads(c.page, 1200);
     ok(`390 ${theme}: a row opens that side's page, by its address`, pathOf(c.page) === ADDRESS && await drawn(c.page, "team-page"), pathOf(c.page));
@@ -389,7 +416,8 @@ try {
     broken = false;
     await tid(d.page, "sides-list-retry").click({ timeout: 5000 });
     await afterReads(d.page, 1200);
-    ok(`1366 ${theme}: ...and Try again reads it`, (await inner(d.page, "sides-list-record-U13A")).trim() === "No completed match yet" && !(await drawn(d.page, "sides-list-retry")), await inner(d.page, "sides-list-record-U13A"));
+    ok(`1366 ${theme}: ...and Try again reads it`, (await inner(d.page, "sides-list-record-U13A")).trim() === UNREAD && !(await drawn(d.page, "sides-list-retry")), await inner(d.page, "sides-list-record-U13A"));
+    ok(`1366 ${theme}: ...she reads the match of the side the coach cannot`, (await inner(d.page, "sides-list-record-U16B")).startsWith("Won 1, lost 0"), await inner(d.page, "sides-list-record-U16B"));
     const f = await floors(d.page, '[data-testid="os-main"]');
     ok(`1366 ${theme}: the floors, and no sideways scroll`, !f.small.length && !f.tiny.length && (await sideways(d.page)) <= 1, [...f.small, ...f.tiny].slice(0, 4).join(" · "));
     ok(`1366 ${theme}: no page errors`, d.errors.length === 0, d.errors.slice(0, 3).join(" | "));

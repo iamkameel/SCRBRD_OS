@@ -25,18 +25,15 @@ export const formLetter = (result) => ({ won: "W", lost: "L", tied: "T", draw: "
 
 /**
  * The results to list, newest first, and the form line over them: the side's
- * completed matches as side_season has them, an abandoned one said and not
- * counted. Pure.
+ * completed matches as side_season has them. Pure.
  * @param {ReturnType<typeof seasonPoints>} points  date order
  */
 export function teamResults(points) {
   const newest = [...points].reverse();
-  const counted = newest.filter((p) => p.result !== "abandoned");
-  const shown = counted.slice(0, TEAM_RESULTS);
-  const abandoned = newest.slice(0, newest.indexOf(shown[shown.length - 1]) + 1).filter((p) => p.result === "abandoned").length;
+  const shown = newest.slice(0, TEAM_RESULTS);
   const form = shown.map((p) => formLetter(p.result)).filter(Boolean).join(" ");
   const basis = shown.length === 0 ? null
-    : `Last ${shown.length} completed, of the matches this account can read${abandoned ? `; ${abandoned} abandoned, not counted` : ""}`;
+    : `Last ${shown.length} completed, of the matches this account can read`;
   return { shown, form, basis };
 }
 
@@ -152,7 +149,7 @@ function TeamBody({ role, school, code, onNav }) {
           {/* Beside the longer season panel it stays in view as that scrolls; alone in its row on a phone, it does nothing. */}
           <Section title="Results" testid="team-results" sx={{ position: "sticky", top: T.space.lg }}>
             {!settled(said) ? <ReadState read={said} compact testId="team-results-read" onRetry={retry}/>
-              : results.shown.length === 0 ? <p data-testid="team-results-none" style={line()}>No completed match of this side's that this account can read, this season. A match it cannot read is not listed, and is not counted as none.</p>
+              : results.shown.length === 0 ? <p data-testid="team-results-none" style={line()}>No completed match of this side's that this account can read. A match it cannot read is not listed, and is not counted as none.</p>
               : (
                 <>
                   {results.form && <p data-testid="team-form" style={strong()}>Form {results.form}</p>}
@@ -199,7 +196,7 @@ function NowPlaying({ matches, read, onRetry, onOpen }) {
   const { folds, failed } = useLiveFoldsRead(ids, tick);
   const said = readState(read, { what: "the side’s fixtures" });
   if (!settled(said)) return <Section title="Now" testid="team-now"><ReadState read={said} compact testId="team-now-read" onRetry={onRetry}/></Section>;
-  if (!matches.length) return <p data-testid="team-now-none" style={line()}>No match of this side is being played now.</p>;
+  if (!matches.length) return <p data-testid="team-now-none" style={line()}>No match of this side that this account can read is being played now.</p>;
   return (
     <Section title="Now" testid="team-now">
       {matches.map((m, i) => (
@@ -216,7 +213,7 @@ function SeasonRecord({ said, open, points, onRetry }) {
   return (
     <Section title={open ? `Record, ${open}` : "Record"} testid="team-record">
       {!settled(said) ? <ReadState read={said} compact testId="team-record-read" onRetry={onRetry}/>
-        : !record.words ? <p data-testid="team-record-none" style={line()}>No completed match to count yet{record.basis ? `: ${record.basis}` : ""}.</p>
+        : !record.words ? <p data-testid="team-record-none" style={line()}>No completed match that this account can read to count yet.</p>
         : (
           <>
             <p data-testid="team-record-words" style={strong()}>{record.words}</p>
@@ -251,7 +248,7 @@ function TablePlace({ role, school, code }) {
 }
 
 /** How the side bats, and is batted against, in the powerplay, the middle and at the death. */
-function Phases({ said, rows, onRetry }) {
+function Phases({ said, open, rows, onRetry }) {
   const [nonce, setNonce] = useState(0);
   const got = usePhases(rows, nonce);
   const splits = phaseSplits(got.matches);
@@ -271,7 +268,7 @@ function Phases({ said, rows, onRetry }) {
             {splits.matches === 0 ? <p data-testid="team-phases-none" style={line()}>None of its last {rows.length} completed {rows.length === 1 ? "match" : "matches"} was recorded ball by ball, so there is no phase to split.</p>
               : (
                 <>
-                  <p data-testid="team-phases-basis" style={line()}>{phaseBasis(splits, rows.length, got.failed)}</p>
+                  <p data-testid="team-phases-basis" style={line()}>{phaseBasis(splits, rows.length, got.failed, open)}</p>
                   <div style={pair()}>
                     <PhaseList title="Batting" end="for" list={splits.for}/>
                     <PhaseList title="In the field" end="against" list={splits.against}/>
