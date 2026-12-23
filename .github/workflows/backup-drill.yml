@@ -10,30 +10,44 @@
 #
 # What it does, in one job on a fresh runner that is destroyed afterwards:
 #   1. Dumps the production database READ ONLY (one repeatable-read snapshot),
-#      with the row count of every table and the migration ledger.
-#   2. Restores it into a local Postgres 17 inside the runner, and proves the
-#      ledger matches db/SHIPPED.sha256 and every table has the rows it had.
-#   3. Runs db/99's live RLS assertions against the restored copy.
-#   4. Encrypts the dump (AES-256, a passphrase only the owner holds), proves
-#      the encrypted file decrypts to the same bytes, deletes the plain dump,
-#      and uploads the encrypted file and the counts as a short-lived artifact.
+#      with the row count of every table and the migration ledger. The
+#      connection is encrypted and checked against Supabase's own certificate.
+#   2. Restores it into a local Postgres 17 inside the runner.
+#   3. Proves the copy is the database it came from: the ledger matches
+#      db/SHIPPED.sha256, every table has the rows it had, and every policy,
+#      function, trigger and grant is the one in the dump. That proves the COPY,
+#      not production: a rule already missing in production is missing from both,
+#      and the verify bundle (DEPLOYING.md) is what checks production itself.
+#      db/99 is not run on the copy: it takes over an hour and a half.
+#   4. Only if asked, and only while the repository is private: encrypts the
+#      dump (AES-256, a passphrase only the owner holds), proves the encrypted
+#      file opens to the same bytes, and hands it back for one day. On a public
+#      repository anyone signed in to GitHub can download a run's files, so there
+#      the drill proves the backup and keeps nothing.
+#   5. Deletes the plain dump, whatever happened above.
 #
 # What it never does: print a connection string, a host or a row (the tool
-# prints table names, counts, migration names and hashes only); write to
+# prints table names, counts, object names and hashes only); write to
 # production; keep the plain dump anywhere; run on its own. It runs only when
 # somebody presses "Run workflow", and its secrets live in the `backup-drill`
 # environment, which the owner can set to need his approval for every run.
 #
 # Secrets (Settings → Environments → backup-drill → Environment secrets):
-#   SCRBRD_PROD_OWNER_URL   Supabase's owner string, SESSION POOLER (port 5432).
-#                           GitHub's runners have no IPv6, and Supabase's direct
-#                           host is IPv6-only, so the pooler is the one that works.
-#   BACKUP_PASSPHRASE       A long passphrase, kept in the owner's password
-#                           manager. Without it the downloaded file is noise.
+#   SCRBRD_PROD_DB_PASSWORD  Production's DATABASE password, alone (Supabase →
+#                            Project Settings → Database). The tool builds the
+#                            rest of the address: a whole string pasted by hand
+#                            failed seven times (4 and 5 Nov 2026).
+#   BACKUP_PASSPHRASE        Only for step 4. A long passphrase, kept in the
+#                            owner's password manager.
 name: Backup drill
 
 on:
   workflow_dispatch:
+    inputs:
+      hand_back:
+        description: "Also hand back a sealed copy (refused while the repository is public)"
+        type: boolean
+        default: false
 
 # One drill at a time; a second press waits rather than racing the first.
 concurrency:
@@ -74,11 +88,16 @@ jobs:
 
       - name: The secrets are set
         env:
-          SRC: ${{ secrets.SCRBRD_PROD_OWNER_URL }}
+          DBPASS: ${{ secrets.SCRBRD_PROD_DB_PASSWORD }}
           PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          HAND_BACK: ${{ inputs.hand_back }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          [ -n "$SRC" ] || { echo "::error::SCRBRD_PROD_OWNER_URL is not set in the backup-drill environment"; exit 1; }
-          [ "${#PASS}" -ge 16 ] || { echo "::error::BACKUP_PASSPHRASE is missing or shorter than 16 characters"; exit 1; }
+          [ -n "$DBPASS" ] || { echo "::error::SCRBRD_PROD_DB_PASSWORD is not set in the backup-drill environment (the database password alone)"; exit 1; }
+          if [ "$HAND_BACK" = "true" ]; then
+            [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = "true" ] || { echo "::error::The repository is public, so a sealed copy of the database is not handed back. Run it again with the box unticked."; exit 1; }
+            [ "${#PASS}" -ge 16 ] || { echo "::error::BACKUP_PASSPHRASE is missing or shorter than 16 characters"; exit 1; }
+          fi
 
       - uses: actions/checkout@v7
       # No version here on purpose: package.json's packageManager names pnpm's.
@@ -101,23 +120,27 @@ jobs:
 
       - name: 1 · Dump production (read only)
         env:
-          DATABASE_URL: ${{ secrets.SCRBRD_PROD_OWNER_URL }}
+          SCRBRD_PROD_DB_PASSWORD: ${{ secrets.SCRBRD_PROD_DB_PASSWORD }}
         run: |
           umask 077
           node tools/backup-verify.mjs dump --out "$DUMP" --counts "$COUNTS"
 
+      # GitHub prints a service container's log when the job ends, and Postgres
+      # logs the row a failed statement was on. So this one logs nothing.
       - name: 2 · Restore into the runner's own database
         run: |
+          PGPASSWORD=scrbrd psql -h 127.0.0.1 -U scrbrd -d scrbrd -v ON_ERROR_STOP=1 -q \
+            -c "ALTER SYSTEM SET log_min_messages = 'panic'" -c "ALTER SYSTEM SET log_min_error_statement = 'panic'" -c "SELECT pg_reload_conf()" >/dev/null
+          sleep 1
+          [ "$(PGPASSWORD=scrbrd psql -h 127.0.0.1 -U scrbrd -d scrbrd -Atc 'SHOW log_min_messages')" = "panic" ]
           PGPASSWORD=scrbrd createdb -h 127.0.0.1 -U scrbrd scrbrd_drill
           SCRBRD_DB=scrbrd_drill node tools/backup-verify.mjs restore --from "$DUMP"
 
       - name: 3 · Prove the copy is the database it came from
         run: SCRBRD_DB=scrbrd_drill node tools/backup-verify.mjs verify --counts "$COUNTS" --dump "$DUMP"
 
-      - name: 4 · The RLS assertions, against the restored copy
-        run: SCRBRD_DB=scrbrd_drill node tools/migrate.mjs --verify
-
-      - name: 5 · Encrypt, prove it opens, delete the plain dump
+      - name: 4 · Encrypt, and prove it opens
+        if: inputs.hand_back
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
@@ -126,18 +149,27 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -in "$DUMP" -out "$SEALED"
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$SEALED" | cmp - "$DUMP"
           cp "$COUNTS" "$(dirname "$SEALED")/"
-          shred -u "$DUMP"
-          echo "BACKUP VERIFIED and sealed: $(du -h "$SEALED" | cut -f1) encrypted; the plain dump is deleted"
+          echo "BACKUP VERIFIED and sealed: $(du -h "$SEALED" | cut -f1) encrypted"
+
+      # Asked of GitHub now, not of the event that started the run: a re-run, or
+      # an approval given later, may find the repository public.
+      - name: Still private?
+        if: inputs.hand_back
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = "true" ] || { echo "::error::The repository is public now, so the sealed copy is not handed back."; exit 1; }
 
       - name: Hand back the sealed dump
+        if: inputs.hand_back
         uses: actions/upload-artifact@v7
         with:
           name: scrbrd-backup-${{ github.run_number }}
           path: ${{ runner.temp }}/out/
-          retention-days: 3
+          retention-days: 1
           if-no-files-found: error
 
       # Whatever happened above, the plain dump does not outlive the job.
-      - name: Remove the plain dump
+      - name: 5 · Delete the plain dump
         if: always()
         run: if [ -f "$DUMP" ]; then shred -u "$DUMP"; fi

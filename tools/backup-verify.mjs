@@ -15,6 +15,10 @@
  *       inside that SAME snapshot, so the counts describe exactly what is in
  *       the dump even while scorers are writing. Records the dump's sha256.
  *
+ *       In place of DATABASE_URL, SCRBRD_PROD_DB_PASSWORD (production's database
+ *       password alone) builds production's address here; a remote connection is
+ *       always encrypted and checked against Supabase's certificate.
+ *
  *   node tools/backup-verify.mjs counts --out FILE.counts.json
  *       READ ONLY. The counts and ledger alone, with no dump.
  *
@@ -26,7 +30,8 @@
  *   node tools/backup-verify.mjs verify --counts FILE.counts.json [--dump FILE.dump]
  *       READ ONLY. Compares the target's ledger with db/SHIPPED.sha256 and with
  *       the ledger at dump time, and every table's row count with the counts
- *       file (and, given --dump, the file's sha256 with the one recorded).
+ *       file (and, given --dump, the file's sha256 with the one recorded, and
+ *       every table, policy, function, trigger and grant with the dump's).
  *       Exit 1 on any mismatch.
  *
  * The database is the repository's usual one (tools/db-url.mjs): DATABASE_URL
@@ -45,8 +50,17 @@ import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerUrl } from "./db-url.mjs";
+import { PRODUCTION_REF } from "../services/api/dev-login-guard.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * Supabase's own certificate authority, public, from its documentation
+ * (sha256 80:70:25:AD…CA:FA, valid to 26 April 2031). A remote connection here
+ * is always encrypted AND checked against it: this tool carries a whole
+ * database of children's records, so "encrypted to somebody" is not enough.
+ */
+const SUPABASE_CA = join(ROOT, "tools", "certs", "supabase-ca-2021.crt");
 
 // ── Pure parts (tools/backup-verify.test.mjs) ─────────────────────
 
@@ -103,6 +117,147 @@ export function childConnection(url) {
   if (param != null) { password = param; u.searchParams.delete("password"); }
   u.password = "";
   return { dbname: u.toString(), env: password ? { PGPASSWORD: password } : {} };
+}
+
+/**
+ * A pasted password without what a copy adds and nobody can see: spaces and
+ * line breaks at the ends, and zero-width characters anywhere. A whole
+ * connection string pasted by habit gives up its password.
+ * @param {string} raw
+ */
+export function cleanPassword(raw) {
+  const s = String(raw).replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "").trim();
+  if (/^postgres(ql)?:\/\//i.test(s)) {
+    try { const p = decodeURIComponentSafe(new URL(s).password); if (p) return p; } catch { /* not a string this can split */ }
+  }
+  return s;
+}
+
+/**
+ * Production's owner through the session pooler, from the password alone: the
+ * rest is no secret, and a long string pasted by hand failed seven times
+ * (4 and 5 Nov 2026). GitHub's runners have no IPv6, so the pooler. Which of
+ * its two host names a project has is not said by its reference: both are tried.
+ * @param {string} password @returns {string[]}
+ */
+export const productionUrls = (password) => ["aws-1", "aws-0"].map((h) =>
+  `postgresql://postgres.${PRODUCTION_REF}:${encodeURIComponent(cleanPassword(password))}@${h}-eu-west-1.pooler.supabase.com:5432/postgres`);
+
+/**
+ * A remote connection string without any say over its own encryption: a
+ * `sslmode=disable` in the string would win over the rule this tool sets, in
+ * the driver and in libpq alike. A local one is left as it is.
+ * @param {string} url
+ */
+export function withoutTlsSettings(url) {
+  if (isLocalUrl(url)) return url;
+  let u;
+  try { u = new URL(url); } catch { return url; }
+  for (const k of [...u.searchParams.keys()]) if (/^(ssl|gssenc|uselibpqcompat|channel_binding)/i.test(k)) u.searchParams.delete(k);
+  return u.toString();
+}
+
+/**
+ * What pg_dump or pg_restore said, fit for a public log: its error lines, with
+ * every quoted value blanked unless it names an object. A failed row
+ * ("Failing row contains (…)", a COPY line, a statement) is a child's record,
+ * and is never among them; nor is a host or a user.
+ * @param {string | null | undefined} stderr @returns {string}
+ */
+export function safeStderr(stderr) {
+  const lines = String(stderr ?? "").split("\n").filter((l) => /\b(ERROR|FATAL|error|fatal):/.test(l) && !/connection to server|:\/\//.test(l));
+  const seen = lines.map((l) => l.replace(/^.*?\b(ERROR|FATAL|error|fatal):\s*/, "")
+    .replace(/(\w+ )?"[^"]*"/g, (m, w) => (/^(relation|constraint|table|index|trigger|function|schema|extension|role|type|column|policy|sequence|view) $/i.test(w ?? "") ? m : `${w ?? ""}"…"`))
+    .replace(/\(.*\)/g, "(…)").slice(0, 240));
+  return seen.length ? seen.map((l) => `  ${l}`).join("\n") : "  (no reason that is safe to print)";
+}
+
+/**
+ * Where a dump reads from: DATABASE_URL, else production by its password
+ * (SCRBRD_PROD_DB_PASSWORD), else the local database.
+ * @param {Record<string, string | undefined>} env @returns {string[]}
+ */
+export const sourceUrls = (env) =>
+  !env.DATABASE_URL && env.SCRBRD_PROD_DB_PASSWORD ? productionUrls(env.SCRBRD_PROD_DB_PASSWORD) : [withoutTlsSettings(ownerUrl())];
+
+/**
+ * A schema script cut into its objects, "Name; Type" to its statements, with
+ * pg_dump's own comments and numbering left out: what two copies of one schema
+ * must agree on, in any order.
+ * @param {string} script  pg_dump or pg_restore --schema-only output
+ */
+export function schemaObjects(script) {
+  /** @type {Map<string, string>} */
+  const m = new Map();
+  const parts = script.split(/^--\n-- (?:TOC entry [^\n]*\n-- (?:Dependencies: [^\n]*\n-- )?)?Name: /m).slice(1);
+  for (const p of parts) {
+    const nl = p.indexOf("\n");
+    const head = p.slice(0, nl).replace(/; Owner:.*$/, "").replace(/; Schema: public/, "");
+    const body = p.slice(nl).split("\n").filter((l) => !/^--( |$)/.test(l) && !/^(SET |SELECT pg_catalog\.set_config|\\(un)?restrict )/.test(l)).join("\n").trim();
+    m.set(head, m.has(head) ? `${m.get(head)}\n${body}` : body);
+  }
+  return m;
+}
+
+/**
+ * One statement as Postgres would write it after reading it back: brackets that
+ * only repeat an AND inside an AND (or an OR inside an OR), or wrap one bracket
+ * in another, are dropped, and so is the name a bare text value is given. Any
+ * bracket that decides what is read with what is kept.
+ * @param {string} sql
+ */
+export function readSql(sql) {
+  const tokens = sql.replace(/::text AS text\b/g, "::text").match(/'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]|[^\s()'"]+/g) ?? [];
+  let i = 0;
+  /** @returns {any[]} */
+  const group = () => {
+    /** @type {any[]} */ const out = [];
+    while (i < tokens.length && tokens[i] !== ")") { const t = tokens[i++]; if (t === "(") { out.push(group()); i++; } else out.push(t); }
+    return out;
+  };
+  /** The one connective joining a group's parts, or null. @param {any[]} g */
+  const joins = (g) => { const c = new Set(g.filter((x) => x === "AND" || x === "OR")); return c.size === 1 ? [...c][0] : null; };
+  /** @param {any[]} g @returns {any[]} */
+  const flat = (g) => {
+    let parts = g.map((x) => (Array.isArray(x) ? flat(x) : x));
+    while (parts.length === 1 && Array.isArray(parts[0])) parts = parts[0];
+    const by = joins(parts);
+    if (!by) return parts;
+    // Only where the bracket is a whole operand: "x AND (a AND b)", never "NOT (a AND b)" or "f (a AND b)".
+    return parts.flatMap((x, n) => (Array.isArray(x) && joins(x) === by && (n === 0 || parts[n - 1] === by) && (n === parts.length - 1 || parts[n + 1] === by) ? x : [x]));
+  };
+  /** @type {any[]} */ const all = [];
+  while (i < tokens.length) { all.push(...group()); if (tokens[i] === ")") { all.push(")"); i++; } }
+  return JSON.stringify(flat(all));
+}
+
+/**
+ * Differences between the schema in a dump and the schema of its restored
+ * copy: every table, column, function, trigger, policy, constraint and grant.
+ * Names only. The public schema's own entry is the target's, not the dump's; the
+ * grants on it are compared but for its owner's, who differs by machine.
+ * Postgres flattens nested ANDs and ORs and names an unnamed column when it
+ * reads its own output back, so both sides are read the same way (readSql): an
+ * expression that means something else is still a difference.
+ * @param {Map<string,string>} dumped @param {Map<string,string>} restored
+ */
+export function compareSchemas(dumped, restored) {
+  /** @type {string[]} */
+  const out = [];
+  const own = (/** @type {string} */ k) => /^(public|SCHEMA public); Type: (SCHEMA|COMMENT)/.test(k);
+  const schemaAcl = /^SCHEMA public; Type: ACL/;
+  // GRANT ... TO a role other than the schema's owner, whatever that machine calls him.
+  const grants = (/** @type {string} */ v) => v.split("\n").filter((l) => /^(GRANT|REVOKE)/.test(l) && !/ (TO|FROM) (postgres|pg_database_owner|scrbrd)( WITH GRANT OPTION)?;$/.test(l)).sort().join("\n");
+  const same = (/** @type {string} */ k, /** @type {string} */ x, /** @type {string} */ y) =>
+    x === y || (schemaAcl.test(k) ? grants(x) === grants(y) : !/; Type: (FUNCTION|PROCEDURE|ACL)/.test(k) && readSql(x) === readSql(y));
+  for (const [k, v] of dumped) {
+    if (own(k)) continue;
+    if (schemaAcl.test(k) && !restored.has(k) && grants(v) === "") continue;
+    if (!restored.has(k)) out.push(`${k}: in the dump, not in the restored copy`);
+    else if (!same(k, v, restored.get(k) ?? "")) out.push(`${k}: differs in the restored copy`);
+  }
+  for (const k of restored.keys()) if (!own(k) && !dumped.has(k)) out.push(`${k}: in the restored copy, not in the dump`);
+  return out.sort();
 }
 
 /**
@@ -338,10 +493,43 @@ const sha256File = (file) => new Promise((resolve, reject) => {
 /** Set once the shape problems have been printed before connecting. */
 let shapeShown = false;
 
+/** libpq's half of the same rule (pg_dump): encrypted, and the certificate checked. @param {string} url */
+const childTls = (url) => (isLocalUrl(url) ? {} : { PGSSLMODE: "verify-full", PGSSLROOTCERT: SUPABASE_CA });
+
+/** What a refused sign-in means, in words the owner can act on. @param {string | undefined} code */
+const CONNECT_WORDS = (code) => (code === "28P01" ? "the password was refused"
+  : code === "XX000" || code === "ENOTFOUND" ? "not this project's pooler"
+    : /CERT|SSL|TLS/.test(code ?? "") ? "the certificate was not Supabase's" : "no connection");
+
+/**
+ * The first of production's two pooler names that lets the owner in.
+ * @param {string[]} urls
+ */
+async function connectSource(urls) {
+  if (urls.length === 1) return { url: urls[0], client: await connect(urls[0]) };
+  const { default: pg } = await import("pg");
+  const why = [];
+  for (const [i, url] of urls.entries()) {
+    const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify", connectionTimeoutMillis: 20_000,
+      ssl: { ca: readFileSync(SUPABASE_CA, "utf8"), rejectUnauthorized: true } });
+    try { await client.connect(); console.log("✓ connected to production, encrypted, the certificate checked"); return { url, client }; }
+    catch (e) {
+      const code = /** @type {{code?: string}} */ (e).code;
+      why.push(`  address ${i + 1} of ${urls.length}: ${CONNECT_WORDS(code)} (${code ?? "no code"})`);
+      await client.end().catch(() => {});
+    }
+  }
+  console.error("✗ could not connect to production");
+  for (const l of why) console.error(l);
+  console.error("  The password is the DATABASE password (Supabase → Project Settings → Database), never the scrbrd_app one.");
+  process.exit(1);
+}
+
 /** @param {string} url */
 async function connect(url) {
   const { default: pg } = await import("pg");
-  const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify" });
+  const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify",
+    ...(isLocalUrl(url) ? {} : { ssl: { ca: readFileSync(SUPABASE_CA, "utf8"), rejectUnauthorized: true } }) });
   try { await client.connect(); }
   catch (e) {
     // The driver's message can carry the host; say only what kind of failure it was.
@@ -392,7 +580,7 @@ async function beginReadOnly(client) {
 
 /** @param {{out?: string, counts?: string}} opts @param {boolean} withDump */
 async function takeCounts(opts, withDump) {
-  const url = ownerUrl();
+  const urls = sourceUrls(process.env);
   const countsPath = withDump ? opts.counts : opts.out;
   if (!countsPath) usage(withDump ? "dump needs --counts FILE" : "counts needs --out FILE");
   if (withDump && !opts.out) usage("dump needs --out FILE");
@@ -406,15 +594,15 @@ async function takeCounts(opts, withDump) {
   process.umask(0o077);
   // The drill reads production through a pasted secret: say what is wrong with
   // its shape before trying it, so a DNS or password failure has its cause.
-  if (!isLocalUrl(url)) {
-    const problems = shapeProblems(url);
+  if (urls.length === 1 && !isLocalUrl(urls[0])) {
+    const problems = shapeProblems(urls[0]);
     if (problems.length) {
       console.error("! before connecting:");
-      for (const l of shapeAdvice(url)) console.error(l);
+      for (const l of shapeAdvice(urls[0])) console.error(l);
       shapeShown = true;
     }
   }
-  const client = await connect(url);
+  const { url, client } = await connectSource(urls);
   try {
     await beginReadOnly(client);
     const facts = await snapshotFacts(client);
@@ -432,12 +620,10 @@ async function takeCounts(opts, withDump) {
       const conn = childConnection(url);
       const r = spawnSync("pg_dump", ["--format=custom", "--schema=public", `--snapshot=${snap}`,
         "--no-password", "--file", opts.out, "--dbname", conn.dbname],
-        { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...conn.env } });
+        { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...childTls(url), ...conn.env } });
       if (r.status !== 0) {
         console.error(`✗ pg_dump failed (exit ${r.status})`);
-        // pg_dump names objects, not rows; a connection failure names the host,
-        // and that line stays out of a terminal that may be screen-shared.
-        if (r.stderr) console.error(r.stderr.split("\n").filter((l) => !/postgres(ql)?:\/\/|connection to server/.test(l)).join("\n"));
+        console.error(safeStderr(r.stderr));
         // pg_dump parses the string itself (libpq), so a shape Node accepted
         // can still fail there: an unencoded @, say, splits differently.
         if (/connection to server|could not translate host|password authentication|invalid (URI|connection)/i.test(r.stderr ?? "")) {
@@ -484,7 +670,7 @@ async function restore(opts) {
 
     // The schema alone (no rows) is enough to know which roles the grants name.
     const list = spawnSync("pg_restore", ["--schema-only", "--file", "-", opts.from], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-    if (list.status !== 0) { console.error(`✗ pg_restore could not read ${opts.from}\n${list.stderr}`); process.exit(1); }
+    if (list.status !== 0) { console.error(`✗ pg_restore could not read ${basename(opts.from)}\n${safeStderr(list.stderr)}`); process.exit(1); }
     const { rows: have } = await client.query("SELECT rolname FROM pg_roles");
     const existing = new Set(have.map((r) => r.rolname));
     for (const role of rolesInAcl(list.stdout).filter((r) => !existing.has(r))) {
@@ -499,7 +685,7 @@ async function restore(opts) {
   }
 
   const toc = spawnSync("pg_restore", ["--list", opts.from], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (toc.status !== 0) { console.error(`✗ pg_restore could not list ${opts.from}\n${toc.stderr}`); process.exit(1); }
+  if (toc.status !== 0) { console.error(`✗ pg_restore could not list ${basename(opts.from)}\n${safeStderr(toc.stderr)}`); process.exit(1); }
   const dir = mkdtempSync(join(tmpdir(), "scrbrd-restore-"));
   const listFile = join(dir, "toc.list");
   writeFileSync(listFile, withoutPublicSchema(toc.stdout), { mode: 0o600 });
@@ -510,7 +696,7 @@ async function restore(opts) {
     "--use-list", listFile, "--dbname", conn.dbname, opts.from],
     { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...conn.env } });
   rmSync(dir, { recursive: true, force: true });
-  if (r.status !== 0) { console.error(`✗ pg_restore failed (exit ${r.status}); nothing was restored (one transaction)\n${r.stderr}`); process.exit(1); }
+  if (r.status !== 0) { console.error(`✗ pg_restore failed (exit ${r.status}); nothing was restored (one transaction)\n${safeStderr(r.stderr)}`); process.exit(1); }
   console.log("✓ restored");
 }
 
@@ -554,6 +740,20 @@ async function verify(opts) {
     report("the dump file is the one the counts were taken with",
       !expected.dump ? ["the counts file records no dump (it was written by `counts`, not `dump`)"]
         : sum === expected.dump.sha256 ? [] : [`sha256 ${sum.slice(0, 12)}…, recorded ${expected.dump.sha256.slice(0, 12)}…`]);
+    // The rules that guard the rows, not only the rows: a copy whose policies
+    // or grants went missing would pass every count.
+    const conn = childConnection(url);
+    const big = { encoding: /** @type {const} */ ("utf8"), maxBuffer: 256 * 1024 * 1024 };
+    const a = spawnSync("pg_restore", ["--schema-only", "--no-owner", "--file", "-", opts.dump], big);
+    const b = spawnSync("pg_dump", ["--schema-only", "--no-owner", "--schema=public", "--no-password", "--dbname", conn.dbname],
+      { ...big, env: { ...process.env, ...childTls(url), ...conn.env } });
+    if (a.status !== 0 || b.status !== 0) report("the schema of the dump and of the copy could be read", ["pg_restore or pg_dump failed"]);
+    else {
+      const want = schemaObjects(a.stdout), got = schemaObjects(b.stdout);
+      const n = (/** @type {string} */ t) => [...want.keys()].filter((k) => k.includes(`; Type: ${t}`)).length;
+      report(`the schema matches the dump's (${want.size} objects: ${n("TABLE")} tables, ${n("POLICY")} policies, ${n("FUNCTION")} functions, ${n("TRIGGER")} triggers, ${n("ACL")} grants)`,
+        want.size ? compareSchemas(want, got) : ["the dump's schema could not be split into objects"]);
+    }
   }
   if (majorOf(facts.serverVersion) !== majorOf(expected.serverVersion)) {
     console.log(`! the source was Postgres ${majorOf(expected.serverVersion)}, this copy is ${majorOf(facts.serverVersion)} (fine for a drill; a production restore should match)`);

@@ -620,7 +620,7 @@ dashboard paths; **no secret value ever appears in it**):
 |---|---|---|---|
 | `SESSION_SECRET` | Render | set a new value, redeploy | everyone signs in again; on a match day, last and never mid-innings |
 | `DATABASE_URL` (the `scrbrd_app` password) | Supabase, then Render | reset the role's password; set the string; redeploy | the API is down for the redeploy |
-| the owner connection string (`SCRBRD_PROD_OWNER_URL`) | GitHub secret; Kameel's machine | reset the owner password in Supabase; update the secret | the drill workflow needs the new one |
+| the owner's database password (`SCRBRD_PROD_DB_PASSWORD` in the drill, `SCRBRD_PROD_OWNER_URL` on Kameel's machine) | GitHub secret; Kameel's machine | reset the owner password in Supabase; update the secret | the drill workflow needs the new one |
 | `OWNER_RECOVERY_SECRET` | Render | set a new value or unset | recovery closed until set |
 | `PUBLIC_PSEUDONYM_SECRET` | Render | set a new value (32+) | every public pseudonym changes; shared public links to pseudonymous ids stop resolving. Rotate only on exposure |
 | `BACKUP_PASSPHRASE` | GitHub secret; password manager | new passphrase; re-encrypt kept dumps; delete the drill's encrypted artifacts made under the old one | — |
