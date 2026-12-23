@@ -21,6 +21,10 @@
  *      the gated child; the gated chip jumps to his terms card. The waiting
  *      and the revoked links are said on Family as they are today, plainly,
  *      and are never a chip or a section, and name nobody.
+ *   6. With scroll anchoring off, as Safari has none, and the first child's
+ *      reads held back until after the tap: the tapped section still ends at
+ *      the top under the header. A person who scrolls before the reads land
+ *      is left where they put the page.
  *
  * Leaves the database as it found it. CHIPS_SHOTS=<dir> keeps a picture of
  * the top of her Home at each width and theme.
@@ -339,6 +343,57 @@ try {
        && /is with the office/.test(other) && /ended/.test(other), `${kinds.join()} · ${other.slice(0, 300)}`);
     ok("...naming no child", !/Chipwalk/.test(other), other);
     ok("no page error", s.errors.length === 0, s.errors.join(" | "));
+    await s.ctx.close();
+  }
+
+  // ── 6. No scroll anchoring, and reads that land after the tap ─────
+  group("6. Cards above load after the jump, with no scroll anchoring (Safari)");
+  for (const person of [false, true]) {
+    const s = await open({ width: 390 });
+    await signIn(s.page, "sarah@example.invalid");
+    await s.page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
+    // Hold back every read about the child whose section comes first.
+    let release = () => {};
+    const gate = new Promise((r) => { release = () => r(undefined); });
+    let first = null, held = 0;
+    await s.page.route(`${API}/api/read/**`, async (route) => {
+      if (route.request().url().includes(DM)) { held++; await gate; }
+      await route.continue().catch(() => {});
+    });
+    await (await destLocator(s.page, "children")).click({ timeout: 6000 });
+    await tid(s.page, "child-chips").waitFor({ timeout: 15000 });
+    first = (await childrenDrawn(s.page)).sections[0];
+    await s.page.waitForTimeout(2500);
+    const top = () => s.page.evaluate((id) => {
+      const main = /** @type {HTMLElement} */ (document.querySelector('[data-testid="os-main"]'));
+      const el = /** @type {HTMLElement} */ (document.getElementById(`family-section-${id}`));
+      // Whichever of the two scrolls at this width: the page, or the main column.
+      const page = /** @type {Element} */ (document.scrollingElement), r = el.getBoundingClientRect();
+      // Under the header: what is drawn at the section's top is the section, with nothing over it.
+      const seen = el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 4));
+      return { off: Math.round(r.top - parseFloat(getComputedStyle(el).scrollMarginTop)), seen,
+        scroll: Math.round(main.scrollTop + page.scrollTop), height: main.scrollHeight + page.scrollHeight, focus: document.activeElement?.id ?? null };
+    }, KD);
+    const d = await jump(s.page, KD);
+    await s.page.waitForTimeout(800);
+    const jumped = await top();
+    ok("the first child's section is the one held, and the tap lands before it has loaded", first === DM && held > 0 && d.there, JSON.stringify({ first, held, d }));
+    let put = jumped.scroll;
+    if (person) {
+      await s.page.mouse.move(195, 500);
+      await s.page.mouse.wheel(0, -150);
+      await s.page.waitForTimeout(500);
+      put = (await top()).scroll;
+      ok("...the person then scrolls the page", put !== jumped.scroll, JSON.stringify({ jumped, put }));
+    }
+    release();
+    await afterReads(s.page, 2000);
+    const after = await top();
+    ok("...the held cards then grow the page", after.height > jumped.height + 40, JSON.stringify({ jumped, after }));
+    if (person) ok("a page the person has scrolled is left where they put it", after.scroll === put, JSON.stringify({ put, after }));
+    else ok("the tapped child's section ends at the top under the header, focus still on it",
+      Math.abs(after.off) <= 2 && after.seen && after.focus === `family-section-${KD}`, JSON.stringify({ jumped, after }));
+    ok("...no page error", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
   }
 } catch (e) {
