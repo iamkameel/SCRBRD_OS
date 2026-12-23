@@ -430,7 +430,7 @@ one, which opens its list, is tapped at 44. Where the room is short:
 - **Upright and up to 700 high,** the pad's rows stand 4 apart, not 8, and the title bar and the
   page's foot give up their spare, so at 390 × 667, scrolled to the end, every key is whole under
   the line with the sides on one line or two. No key and no text is smaller. Sides that take three
-  lines still cover part of Wicket there.
+  lines, or a chase's target that takes two on the board, still cover part of Wicket there.
 - **"Your scoring stands"** (the line about another phone's balls) is not pinned: it comes, goes
   and wraps, and it does not say whether these balls are safe.
 

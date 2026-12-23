@@ -670,7 +670,7 @@ try {
     });
     ok(`held sideways, the line is beside the board and takes no height (${JSON.stringify(side)})`, side.y > 0 && side.beside && side.extra === 0);
     // A small phone upright, scrolled to its end: every key whole between the pinned block, with the
-    // ring that masks round it, and the bottom bar, and none under the strip's ring.
+    // ring that masks round it, and the bottom bar, and none under the strip's ring (half a pixel is a sticky box's rounding).
     const keysClear = () => page.evaluate(async () => {
       scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
       await new Promise((r) => setTimeout(r, 250));
@@ -680,7 +680,7 @@ try {
       const pin = el("pad-pin"), strip = el("pad-strip"), under = box(pin).bottom + ring(pin), bar = box(el("pad-tabs")).top;
       const keys = [...el("basic-pad").querySelectorAll("button")];
       const hidden = keys.filter((k) => { const b = box(k), x = (b.left + b.right) / 2;
-        return b.top < under - 0.1 || b.bottom > bar || (!strip.contains(k) && b.bottom > box(strip).top - ring(strip) + 0.1)
+        return b.top < under - 0.5 || b.bottom > bar || (!strip.contains(k) && b.bottom > box(strip).top - ring(strip) + 0.5)
           || [b.top + 1, b.bottom - 1].some((y) => !k.contains(document.elementFromPoint(x, y))); });
       return { lines: Math.round(box(document.querySelector(".pad-sides-short").parentElement).height / 20), titleBar: n(box(el("pad-titlebar")).height),
         under: n(under), wicket: n(box(el("key-wicket")).top), keys: keys.length, hidden: hidden.map((k) => k.dataset.testid),
