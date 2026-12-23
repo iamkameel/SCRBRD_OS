@@ -93,7 +93,7 @@ export function matchesPerson(p, { role = "all", status = "all", q = "" }, { lab
 /** A role carrying a platform capability: granted only from an assignment that names no school (db/01's floor). */
 const carriesPlatform = (role) => (ROLE_CAPABILITIES[role] ?? []).some((c) => PLATFORM_ONLY.includes(c));
 
-/** The one question both acts below ask: db/81's auth_office_refusal(), over what this reader can see. */
+/** The question the office's acts below ask: db/81's auth_office_refusal(), over what this reader can see. */
 function mayActOn(person, me) {
   if (!person || !me?.user?.id || person.id === me.user.id) return false;
   const mine = me.assignments ?? [];
@@ -130,27 +130,52 @@ function mayActOn(person, me) {
  * list, so the button may be drawn and then refused; the screen shows the
  * refusal in the server's words.
  *
+ * And the principal, to disable and never to enable (db/204
+ * account_disable_refusal()): disableIsOneWay() below.
+ *
  * `person` is one entry of peopleWithRoles(); `me` the session profile
  * ({ user: { id }, assignments: [{ role, school }] }).
  * @returns {"disable" | "enable" | null}
  */
 export function accountAction(person, me) {
-  if (!mayActOn(person, me)) return null;
+  if (!mayActOn(person, me)) return person?.status === "active" && principalMayDisable(person, me) ? "disable" : null;
   return person.status === "active" ? "disable" : "enable";
 }
 
+/** Whether this reader could disable the account and not enable it again: the principal, whose office's and director's only SCRBRD switches back on. */
+export const disableIsOneWay = (person, me) => accountAction(person, me) === "disable" && !mayActOn(person, me);
+
 /**
- * The principal, of his own school's senior staff (db/203 account_principal_at()):
- * somebody holding a role there the office could not have granted, and none as a
- * principal, at a second school or for the platform. His own appointment, not a
- * support session's (the only one that expires), and not the platform's.
+ * The roles somebody at this school stands in, where the reader is its own
+ * principal: his own appointment, not a support session's (the only one that
+ * expires), and not the platform's (db/203 account_principal_at()). Else null.
  */
-function principalMayRename(person, me) {
+function standingUnderPrincipal(person, me) {
   const mine = me?.assignments ?? [];
   if (!person?.school || !me?.user?.id || person.id === me.user.id || mine.some((a) => a.school == null)
-      || !mine.some((a) => a.role === "principal" && a.school === person.school && !a.expiresAt)) return false;
-  const standing = (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
-  return standing.every((r) => r.school === person.school && r.role !== "principal")
+      || !mine.some((a) => a.role === "principal" && a.school === person.school && !a.expiresAt)) return null;
+  return (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
+}
+
+/**
+ * The principal, of his own school's office and director of sport (db/204):
+ * every role the account holds is here and one he could end, and it is not the
+ * DSO's, whose account is SCRBRD's to disable.
+ */
+function principalMayDisable(person, me) {
+  const standing = standingUnderPrincipal(person, me);
+  return !!standing && standing.some((r) => ["schooladmin", "directorofsport"].includes(r.role))
+    && standing.every((r) => r.school === person.school && r.role !== "dso" && GRANTABLE_ROLES.principal.includes(r.role));
+}
+
+/**
+ * The principal, of his own school's senior staff (db/203): somebody holding a
+ * role there the office could not have granted, and none as a principal, at a
+ * second school or for the platform.
+ */
+function principalMayRename(person, me) {
+  const standing = standingUnderPrincipal(person, me);
+  return !!standing && standing.every((r) => r.school === person.school && r.role !== "principal")
     && standing.some((r) => !GRANTABLE_ROLES.schooladmin.includes(r.role));
 }
 

@@ -75,7 +75,6 @@
         box.textContent = res.status === 501 ? "Recovery is not configured on this server (OWNER_RECOVERY_SECRET is unset)."
           : res.status === 403 ? "That recovery key is not correct."
           : res.status === 404 ? "No account at that address holds the platform-wide owner key."
-          : res.status === 429 ? "Too many tries in a short time. Wait a minute, then try again."
           : `Could not issue a code (${body?.error ?? res.status}).`;
       }
     } catch (e) {

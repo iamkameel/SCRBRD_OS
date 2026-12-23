@@ -15,7 +15,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
 import { readFileSync } from "node:fs";
-import { accountAction, liveRoles, matchesPerson, mayIssueCode, mayRename, peopleWithRoles, roleState, schoolLabel } from "../src/lib/people.js";
+import { accountAction, disableIsOneWay, liveRoles, matchesPerson, mayIssueCode, mayRename, peopleWithRoles, roleState, schoolLabel } from "../src/lib/people.js";
 import { PeoplePanel } from "../src/views/people.jsx";
 import { AccountButton, AccountSheet, DisableConfirm, accountRefusalWords, loadPreview, previewLines, reasonProblem, setAccountActive, ACCOUNT_WORDS } from "../src/views/accountactive.jsx";
 import { RenameSheet, nameProblem, renameLines, renameReady, renameRefusalWords, renamedWords } from "../src/views/accountname.jsx";
@@ -144,7 +144,19 @@ group("Disable or Enable is offered only where db/81's rule would allow it (acco
        .every((p) => !mayRename(p, head)));
   ok("...nor to a support session standing in for him, or a principal who is the platform's",
      ![{ user: { id: "s" }, assignments: [{ role: "principal", school: S1, expiresAt: "2026-12-23T12:00:00Z" }] }, me("b", ["principal", S1], ["platformadmin", null])].some((m) => mayRename(dso, m)));
-  ok("...and he may still disable none of them", [dso, physio, held("schooladmin")].every((p) => accountAction(p, head) === null));
+  // Kameel, 23 Dec 2026: "The school's principal, as well as you" (db/204).
+  const off = (p) => ({ ...p, status: "inactive" });
+  ok("the principal is offered Disable on his school's office and director of sport, one who also coaches here too",
+     [held("schooladmin"), held("directorofsport"), held("schooladmin", role("coach"))].every((p) => accountAction(p, head) === "disable" && disableIsOneWay(p, head)));
+  ok("...never Enable", [held("schooladmin"), held("directorofsport")].every((p) => accountAction(off(p), head) === null && !disableIsOneWay(off(p), head)));
+  ok("...nor anything on the DSO, the physio, a coach, another principal or himself",
+     [dso, physio, coachP, principal, held("schooladmin", role("dso")), held("schooladmin", role("principal")), person("head", [role("schooladmin")])].every((p) => accountAction(p, head) === null));
+  ok("...nor on an office account that is also a parent or a scorer here, or holds a role at a second school or the platform's",
+     [role("guardian"), role("scorer"), role("coach", S2), role("platformadmin", null)].every((r) => accountAction(held("schooladmin", r), head) === null));
+  ok("...nor to a support session standing in for him, a principal who is the platform's, or another school's",
+     ![{ user: { id: "s" }, assignments: [{ role: "principal", school: S1, expiresAt: "2026-12-23T12:00:00Z" }] }, me("b", ["principal", S1], ["platformadmin", null]), me("w", ["principal", S2])]
+       .some((m) => accountAction(held("schooladmin"), m) !== null));
+  ok("the office's own Disable is not one-way: it may enable again", !disableIsOneWay(coachP, office));
   ok("...nor an account at another school", accountAction(person("w1", [role("coach", S2)], { school: S2 }), office) === null);
   ok("...nor its own account (cannot_disable_yourself)", accountAction(person("off", [role("schooladmin")]), office) === null);
   ok("a paused role still counts; an ended or upcoming one does not",
@@ -198,7 +210,16 @@ group("Disable and Enable, drawn and posted");
      && /^Linked to 2 children at this school\. The links stay/.test(lines[4]) && /^2 devices signed in; all are signed out now\.$/.test(lines[5]), lines.join(" | "));
   const quiet = previewLines({ active: true, sessions: 0, padCredentials: 0, scoringTokens: [], duties: 0, lifts: 0, children: 0 });
   ok("...an account with nothing open says so", quiet.length === 2 && /no device/.test(quiet[0]) && /^Nothing else is open/.test(quiet[1]), quiet.join(" | "));
-  ok("...and never a child's name: the counts are all it has", !lines.some((l) => /Pillay|Whitfield|Dlamini/.test(l)));
+  // db/204: the boys nobody else could answer for, first and by name.
+  const only = previewLines({ active: true, sessions: 0, padCredentials: 0, scoringTokens: [], duties: 0, lifts: 0, children: 3,
+    onlyParentFor: [{ name: "K Verify", otherOff: false }, { name: "T Verify", otherOff: true }, { name: null, otherOff: false }] }, "S Parent");
+  ok("an account that is a boy's only parent says so first, by name",
+     only[0] === "S Parent is the only parent linked to K Verify. While this account is off, nobody can answer for him.", only[0]);
+  ok("...one whose other parent is switched off already is said as that, and one the reader may not read is not named",
+     /^Every other parent linked to T Verify is already switched off\. .*nobody can answer for him\.$/.test(only[1]) && /only parent linked to a pupil here\./.test(only[2]), only.join(" | "));
+  ok("the principal's sheet says who switches it back on",
+     /Only SCRBRD can switch this account back on\./.test(renderToStaticMarkup(h(DisableConfirm, { ...base, oneWay: true }))) && !/Only SCRBRD/.test(form));
+  ok("...and never a child's name in the counts", !lines.some((l) => /Pillay|Whitfield|Dlamini/.test(l)));
   const withPreview = renderToStaticMarkup(h(DisableConfirm, { ...base, preview: { lines } }));
   ok("the sheet lists them above the reason", /data-testid="account-preview"/.test(withPreview)
      && withPreview.indexOf("account-preview") < withPreview.indexOf("account-reason") && (withPreview.match(/<li>/g) ?? []).length === 6);

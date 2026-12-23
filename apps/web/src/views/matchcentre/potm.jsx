@@ -3,7 +3,7 @@ import { T } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { confirmWords, potmShortName, reviewWords, standingWords, STOOD_WORDS, WITHDRAW_KINDS, POTM_REASON_MIN, POTM_REASON_MAX, FALLBACK,
          SUGGESTION_WORDS, tieWords, alsoTiedWords } from "../../lib/potm.js";
-import { NO_AWARD_DONE, NO_AWARD_WORDS, staffLine } from "../../lib/nomination.js";
+import { NO_AWARD_DONE, NO_AWARD_WORDS, captainMarkWords, staffLine } from "../../lib/nomination.js";
 import { Icon } from "../../ui/icons.jsx";
 import { CardHead, Panel } from "./bits.jsx";
 
@@ -291,6 +291,7 @@ function PotmSide({ s, basis, rule, unnamed, two, potm, nom }) {
               {staffLine(nom, Date.now())}
             </p>
           )}
+          {open && nom.captainMark && <p data-testid="mc-potm-captain-mark" style={small()}>{captainMarkWords(nom.captainMark)}</p>}
           {nom.status === "no_award" && <p data-testid="mc-potm-nomination-line" style={small()}>{NO_AWARD_DONE}</p>}
           {nom.refusalWords && nom.status !== "confirmed" && nom.status !== "superseded" && (
             <p data-testid="mc-potm-nomination-wait" style={small()}>{nom.refusalWords}</p>
