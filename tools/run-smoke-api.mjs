@@ -51,6 +51,9 @@ const WALKS = [
   // coaching point on the note tier, the target, the side's plan and register
   // (never `injured`), "since the last look", and the export refusals.
   "assessment-history",
+  // The database connection encrypted and its certificate checked: a pool, both
+  // LISTEN connections and the server against four fronts to the local Postgres.
+  "db-tls",
   // The owner's key, minted from outside the platform, and redeemed.
   "bootstrap",
   // The way out of quarantine: who may open it, and what a released ball is.

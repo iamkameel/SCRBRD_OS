@@ -16,6 +16,7 @@
  */
 import pg from "pg";
 import { ownerUrl } from "./db-url.mjs";
+import { dbConfig } from "../services/api/db-tls.mjs";
 
 const URL = ownerUrl();
 const DEADLINE_MS = Number(process.env.DB_WAIT_MS || 60_000);
@@ -25,7 +26,7 @@ const redacted = URL.replace(/:\/\/([^:]+):[^@]+@/, "://$1:***@");
 process.stdout.write(`Waiting for Postgres at ${redacted} `);
 
 for (;;) {
-  const client = new pg.Client({ connectionString: URL, connectionTimeoutMillis: 2000 });
+  const client = new pg.Client({ ...dbConfig(URL, {}), connectionTimeoutMillis: 2000 });
   try {
     await client.connect();
     await client.query("select 1");

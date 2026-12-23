@@ -34,6 +34,7 @@
 import pg from "pg";
 import { newMagicCode } from "../services/api/auth/auth.mjs";
 import { ownerUrl } from "./db-url.mjs";
+import { dbConfig } from "../services/api/db-tls.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
@@ -50,7 +51,7 @@ if (!email || !name || !secret || (school && (!school.code || !school.name))) {
   process.exit(2);
 }
 
-const db = new pg.Client({ connectionString: url });
+const db = new pg.Client(dbConfig(url, {}));
 await db.connect();
 try {
   await db.query("begin");
