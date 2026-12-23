@@ -230,7 +230,8 @@ unused binding starts with `_`.
 | `VITE_API_BASE` | client | `http://localhost:8787` | Vite reads the **root** `.env` (`envDir`) |
 | `VITE_FCM_VAPID_KEY` | client | unset | web-push public key; without it the Alerts tab says push is not configured |
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` (`VITE_FIREBASE_APP_ID` optional) | client | unset | an override of the Firebase web config for **Continue with Google** (SCRBRD-140). Unset, the build uses scrbrd-os's public config (`apps/web/src/lib/firebaseProject.js`); the walks' build sets all three for its test project |
-| `FCM_PROJECT_ID` / `FCM_ACCESS_TOKEN` | API | unset | push fan-out answers `503 push_not_configured` and logs nothing; `PUSH_TRANSPORT=echo` in development records sends in memory |
+| `PUSH_DELIVERY` | API | unset (off) | only `on` sends pushes to phones, whatever keys are present; off, no notice is queued to be sent later (db/202) |
+| `FCM_SERVICE_ACCOUNT` (or `FCM_PROJECT_ID` with `FCM_ACCESS_TOKEN`) | API | unset | with delivery on and no key, notices wait and `/api/health` says `on_without_key`; `PUSH_TRANSPORT=echo` in development records sends in memory |
 | `CHROMIUM_PATH` | browser walks | auto | see `tools/chromium.mjs` |
 | `SCRBRD_DB` | every tool, via `tools/db-url.mjs` | `scrbrd` | names the database; see "Running verification in parallel" below |
 | `SCRBRD_PORT_OFFSET` | every walk, via `tools/db-url.mjs`'s `port()` | `0` | added to every walk's hard-coded port |
@@ -319,9 +320,9 @@ empty database (`tools/bootstrap.mjs`).
 
 ## What a local run does not include
 
-- **Push to a real phone.** The whole delivery path runs, but without FCM
-  credentials the fan-out refuses rather than pretending. `PUSH_TRANSPORT=echo`
-  exercises it end to end in memory — that is what the `push` walk uses.
+- **Push to a real phone.** Delivery is off unless `PUSH_DELIVERY=on`, and
+  without FCM credentials notices then wait. `PUSH_TRANSPORT=echo` with it
+  exercises the whole path in memory — that is what the `push` walk uses.
 - **The AI flows.** No credentials → `/api/health` reports `"ai":
   "no_credentials"` and those routes stand down.
 - **Firebase Analytics.** Initialised, collects nothing identifying, and is a

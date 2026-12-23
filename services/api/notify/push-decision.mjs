@@ -2,7 +2,7 @@
  * SCRBRD — whether one person's phone is told about one notice now, at
  * 06:00, or not at all (NOTIFICATIONS.md D13 step 5, D3, D20, D21; slice S4).
  *
- * The push worker (S3, not built yet) calls this per person, after it has
+ * The push worker (worker.mjs) calls this per person, after it has
  * asked the notice's own policy AS THAT PERSON whether they may have it at
  * all. This decides nothing about visibility and cannot: a notice it skips
  * is still the person's in Notices, on the badge and in a parent's action

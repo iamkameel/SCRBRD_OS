@@ -45,7 +45,7 @@ import { readFileSync } from "node:fs";
 import { AuthError } from "./auth.mjs";
 import { runAsPrincipal, mintToken, redeemMagicLink } from "./auth-db.mjs";
 import { firebaseVerifier, keysFromJwks, FIREBASE_PROJECT, FRESH_SEC } from "./firebase-verify.mjs";
-import { retirePush } from "../notify/push-api.mjs";
+import { retirePush } from "../notify/push-sign-out.mjs";
 import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { Pool, Handler, ApiRequest, ApiResponse, ExactHandler } from "../api-types.mjs" */

@@ -24956,6 +24956,8 @@ BEGIN
       PERFORM _as(who);
       PERFORM _assert((SELECT d.age_band FROM bowling_directive_for(B) d) = age_band(D14),
                       format('§169 (limits): %s reads %s, not the held band', who, (SELECT d.age_band FROM bowling_directive_for(B) d)));
+      PERFORM _assert((SELECT d.age_band FROM bowling_directive_for(B, sa_today() - 30) d) = age_band(D14),
+                      format('§169 (limits): on a day (db/202), %s does not read the held band', who));
     END LOOP;
     PERFORM _as(WESOFF);
     PERFORM _assert((SELECT count(*) FROM bowling_directive_for(B)) = 0, '§169 (limits): another school reads his directive');
@@ -25244,8 +25246,8 @@ BEGIN
     PERFORM _assert(md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'born_item_superseded(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = 'c7ee824e97458e2faae40ff9c40fc502'
                     AND md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'bowling_directive_for(uuid)'::regprocedure)), '\s+', ' ', 'g'))
-                      = 'f4c64d3f5f3ae452a251735798fca1f7',
-                    '§169 (body): a body is not db/190''s');
+                      = 'cf17439ecff2f8524aa4e9ed24ebccaf',   -- db/202's: db/190's reading, on today
+                    '§169 (body): a body is not db/190''s, or db/202''s');
   ELSE
     RAISE EXCEPTION '§169: no case %', p_case;
   END IF;
@@ -28218,6 +28220,117 @@ CREATE OR REPLACE FUNCTION _v201_reads(p_match uuid, p_title text) RETURNS bigin
      AND n.title = CASE p_title WHEN 'ask' THEN 'Availability: please answer' ELSE 'Availability: answered for your child' END
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 -- └── db/201 (section 180) helpers ──────────────────────────────────────
+
+-- ┌── db/202 (section 181): the push outbox, and the bowling limit on the day ──
+-- Everything below is invented for the proof: Hilton's U14F; a boy thirteen
+-- on last year's 1 January (so U13 last December and U14 today) who bowls
+-- quick; the match he bowled in on 5 December last year; a coach, a scorer and
+-- the boy's side's team manager. Written, and read, as the owner.
+CREATE OR REPLACE FUNCTION _v202_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL uuid := '11111111-1111-1111-1111-111111111111';
+  y int := extract(year FROM sa_today())::int - 1;
+  ids jsonb; b uuid; m uuid;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born, bowling_style)
+  VALUES (HIL, 'U14F', 'Verify TwoOhTwo Quick', 202, 'bowler', make_date(y - 14, 6, 1), 'F') RETURNING id INTO b;
+  ids := _v71_people('v202', ARRAY[
+    ARRAY['coach',  'coach',       HIL::text, 'U14F', ''],
+    ARRAY['tm',     'teammanager', HIL::text, 'U14F', ''],
+    ARRAY['scorer', 'scorer',      HIL::text, '',     '']]);
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, 'U14F', 'Verify TwoOhTwo Visitors', (make_date(y, 12, 5)::timestamp + time '09:00') AT TIME ZONE 'Africa/Johannesburg',
+          'cricket', 'T20', 20, 'live') RETURNING id INTO m;
+  RETURN ids || jsonb_build_object('boy', b, 'match', m, 'day', make_date(y, 12, 5));
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A phone, registered so many days ago.
+CREATE OR REPLACE FUNCTION _v202_phone(p_person uuid, p_tag text, p_days int DEFAULT 0) RETURNS uuid AS $$
+  INSERT INTO device_push_token (person_id, token, platform, device_id, registered_at, last_seen_at)
+  VALUES (p_person, 'v202-registration-token-' || p_tag, 'web', 'v202-' || p_tag, now() - make_interval(days => p_days), now() - make_interval(days => p_days))
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v202_retired(p_token uuid) RETURNS text AS $$
+  SELECT coalesce(t.retired_reason, 'live') FROM device_push_token t WHERE t.id = p_token
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A notice, as the system writes one: to one person, or to Hilton.
+CREATE OR REPLACE FUNCTION _v202_notice(p_urgency text, p_to uuid DEFAULT NULL) RETURNS uuid AS $$
+  INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, subject_kind, recipient_id)
+  VALUES ('11111111-1111-1111-1111-111111111111', 'school', CASE WHEN p_to IS NULL THEN 'fixture' ELSE 'system' END, p_urgency,
+          'Verify TwoOhTwo', 'Invented.', 'system', p_to)
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Taken back as the system takes one back (a fixture notice, superseded), and
+-- returned as db/113 returns one: the columns alone, through the door.
+CREATE OR REPLACE FUNCTION _v202_back(p_id uuid) RETURNS void AS $$
+  SELECT notification_retract(p_id, 'superseded', false)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v202_return(p_id uuid) RETURNS void AS $$
+BEGIN
+  PERFORM set_config('scrbrd.notification_retract', p_id::text, true);
+  UPDATE notification SET retracted_at = NULL, retracted_by = NULL, retraction_kind = NULL WHERE id = p_id;
+  PERFORM set_config('scrbrd.notification_retract', '', true);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One job as "state:last_error", or none (not STABLE: it is asked beside the
+-- call that changed it); and time passing over it.
+CREATE OR REPLACE FUNCTION _v202_job(p_id uuid, p_what text DEFAULT 'push') RETURNS text AS $$
+  SELECT coalesce((SELECT j.state || ':' || coalesce(j.last_error, '-') FROM notification_push_job j
+                    WHERE j.notification_id = p_id AND j.what = p_what), 'none')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v202_later(p_id uuid, p_by interval) RETURNS void AS $$
+  UPDATE notification_push_job j SET due_at = j.due_at - p_by, claimed_at = j.claimed_at - p_by WHERE j.notification_id = p_id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v202_expire(p_id uuid, p_in interval DEFAULT '-1 minute') RETURNS void AS $$
+  UPDATE notification SET expires_at = now() + p_in WHERE id = p_id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v202_sent(p_id uuid, p_token uuid, p_person uuid) RETURNS void AS $$
+  INSERT INTO notification_delivery (notification_id, token_id, person_id, payload_kind, state) VALUES (p_id, p_token, p_person, 'pointer', 'sent')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Signed out and in again on that phone: its registration retired, and a new
+-- one, with the same token or a refreshed one.
+CREATE OR REPLACE FUNCTION _v202_again(p_token uuid, p_new text DEFAULT NULL) RETURNS uuid AS $$
+DECLARE v uuid;
+BEGIN
+  UPDATE device_push_token SET retired_at = now(), retired_reason = 'signed_out' WHERE id = p_token;
+  INSERT INTO device_push_token (person_id, token, platform, device_id)
+  SELECT t.person_id, coalesce('v202-registration-token-' || p_new, t.token), t.platform, CASE WHEN p_new IS NOT NULL THEN t.device_id END
+    FROM device_push_token t WHERE t.id = p_token RETURNING id INTO v;
+  RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The push triggers fail at their first statement (no such table on their
+-- search_path), or no longer do. Their own setting, so nothing is locked
+-- against anybody while this file runs.
+CREATE OR REPLACE FUNCTION _v202_jam(p_on boolean) RETURNS void AS $$
+DECLARE f text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['notification_enqueue()', 'push_tokens_account_disabled()'] LOOP
+    EXECUTE format('ALTER FUNCTION %s SET search_path = %s', f, CASE WHEN p_on THEN 'pg_catalog' ELSE 'pg_catalog, public, pg_temp' END);
+  END LOOP;
+  PERFORM set_config('client_min_messages', CASE WHEN p_on THEN 'error' ELSE 'notice' END, true);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v202_active(p_user uuid, p_active boolean) RETURNS void AS $$
+  UPDATE app_user SET active = p_active WHERE id = p_user
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One event at the end of the match's log, as the pad appends one.
+CREATE OR REPLACE FUNCTION _v202_ev(p_match uuid, p_scorer uuid, p_bowler uuid, p_target text DEFAULT NULL) RETURNS text AS $$
+DECLARE s integer; k text;
+BEGIN
+  s := coalesce((SELECT max(seq) FROM ball_event WHERE match_id = p_match), 0) + 1;
+  k := 'v202-' || p_match || '-' || s;
+  INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts,
+                          kind, ball_type, value, bowler_id, payload)
+  SELECT p_match, m.school_id, s, 0, 0::smallint, p_scorer, 'v202-pad', k, s, now(),
+         CASE WHEN p_target IS NULL THEN 'ball' ELSE 'void' END, CASE WHEN p_target IS NULL THEN 'run' END, CASE WHEN p_target IS NULL THEN 0 END,
+         CASE WHEN p_target IS NULL THEN p_bowler END,
+         CASE WHEN p_target IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('target', p_target) END
+    FROM match m WHERE m.id = p_match;
+  RETURN k;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/202 (section 181) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -65856,6 +65969,331 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/201 (section 180) ─────────────────────────────────────────
+
+  -- ┌── db/202 (section 181) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§181 The push outbox, and the bowling limit on the fixture''s day (db/202)');
+  -- ── 181. A medium or high notice is queued with it, only while delivery is
+  -- on; one worker at a time holds it; what expired or was taken back is never
+  -- sent, and what was sent is recalled; the address book is the notice's own;
+  -- the outbox answers nobody who is signed in. And a ball is judged by the
+  -- band the boy was in on the fixture's day ──
+  -- Rows are _v202_stage()'s, invented. The application asks the worker's
+  -- functions as the worker does, with nobody signed in. Labels:
+  --   (off)       the switch is off as pasted: a high notice is not queued,
+  --               and a claim is answered nothing
+  --   (before)    switched on, that notice has no job, nor does an edit or a
+  --               retraction give it one: a notice that was there before is
+  --               never sent
+  --   (queue)     medium and high are queued, low is not; high is claimed
+  --               first, and the high lane takes nothing else
+  --   (lease)     a claimed job is nobody else's for five minutes, then it is,
+  --               and the first can neither renew nor settle it
+  --   (again)     settled to a time, it waits for it; past the notice's
+  --               expiry, it is dropped instead
+  --   (expired)   an expired notice is dropped at the claim, unsent
+  --   (retract)   one taken back before it was sent is dropped; taken back
+  --               after, its recall goes to the phone that was told, once, and
+  --               not while the push is still being sent; returned, the
+  --               recall is dropped
+  --   (returned)  taken back and returned, a notice no phone was sent is
+  --               queued again, dropped or its run ended meanwhile; one that
+  --               was sent is not, nor one dropped for another reason
+  --   (book)      a notice to one person lists that person's phones, his last
+  --               role ended or not, less one already told and one stale; a
+  --               school's lists its people's
+  --   (again in)  the phone told, its person signed out and in again with the
+  --               same token or a refreshed one, is not told twice, and is
+  --               still the phone a recall goes to; another person signed in
+  --               on it is told
+  --   (never)     the push triggers failing whatever they do, a notice is
+  --               written, taken back and returned, an account is disabled,
+  --               and (at limit) a ball raises its breach notice
+  --   (triggers)  the three stand, once each, as the paste leaves them
+  --   (disabled)  disabling an account retires its phones as signed out, and
+  --               nobody else's; a phone not seen for 90 days goes stale
+  --   (switch)    switched off, what is queued is dropped, and switched on
+  --               again it stays so
+  --   (doors)     signed in, each of the worker's functions refuses; nobody
+  --               but the owner reads the two tables or calls the triggers'
+  --               functions, or push_candidates()
+  --   (limit)     the boy's sixth over in last December's match, entered
+  --               today: a breach of the U13 five, though he is U14 today,
+  --               whose limit is six. Voided and entered again, as a
+  --               correction in January is, the same breach returns
+  --   (today)     the one-argument form is today's, a day unknown is today's
+  --
+  -- Falsified, each with this section and the break made inside its
+  -- transaction (scratchpad harness, 23 Dec 2026):
+  --   notification_enqueue() not asking the switch          → red at (off)
+  --   a claim blind to another's lease                      → red at (queue)
+  --   a claim that keeps the expired and the taken back     → red at (expired)
+  --   a recall that does not wait for its push              → red at (retract)
+  --   push_candidates_for() without the recipient           → red at (book)
+  --   push_worker_only() answering anybody                  → red at (doors)
+  --   the trigger push_tokens_account_disabled dropped      → red at (disabled)
+  --   push_delivery(false) leaving the queue                → red at (switch)
+  --   bowling_breach_watch() asking for today's band        → red at (limit):
+  --     no breach at all, for a sixth over the U14 limit allows
+  --   notification_enqueue() without its handler            → red at (never)
+  --   push_tokens_account_disabled() without its handler    → red at (never)
+  --   a return that queues nothing                          → red at (returned)
+  --   a return that asks nothing of what was sent           → red at (retract)
+  --   a phone told known by its registration alone          → red at (again in)
+  --   push_candidates() granted to the application again    → red at (doors)
+  --   a trigger set to fire always                          → red at (triggers)
+  DECLARE
+    z jsonb; A uuid; B uuid; C uuid; N0 uuid; NM uuid; NH uuid; NL uuid; NR uuid; NP uuid;
+    TC uuid; TC2 uuid; TC2B uuid; TT uuid; TS uuid; BOY uuid; M uuid;
+    W1 uuid := gen_random_uuid(); W2 uuid := gen_random_uuid();
+    r record; d record; v text; k text; f text; n int; j jsonb;
+  BEGIN
+    z := _v202_stage();
+    A := (z->>'coach')::uuid; B := (z->>'tm')::uuid; C := (z->>'scorer')::uuid; BOY := (z->>'boy')::uuid; M := (z->>'match')::uuid;
+    TC := _v202_phone(A, 'coach'); TC2 := _v202_phone(A, 'coach-old', 91); TT := _v202_phone(B, 'tm'); TS := _v202_phone(C, 'scorer');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM push_delivery(false);
+
+    -- (off)
+    N0 := _v202_notice('high');
+    PERFORM _assert(_v202_job(N0) = 'none', format('§181 (off): a notice was queued with delivery off (%s)', _v202_job(N0)));
+    PERFORM _assert((SELECT count(*) FROM push_job_claim(W1, false)) = 0, '§181 (off): a job was claimed with delivery off');
+
+    -- (before)
+    PERFORM push_delivery(true);
+    PERFORM _assert(_v202_job(N0) = 'none' AND (SELECT count(*) FROM push_job_claim(W1, false)) = 0,
+      '§181 (before): switching on queued a notice written before');
+    PERFORM _v202_expire(N0);
+    PERFORM _v202_back(N0);
+    PERFORM _assert(_v202_job(N0) = 'none' AND _v202_job(N0, 'recall') = 'none', '§181 (before): an edit or a retraction queued it');
+
+    -- (queue)
+    NL := _v202_notice('low'); NM := _v202_notice('medium'); NH := _v202_notice('high');
+    PERFORM _assert(_v202_job(NL) = 'none' AND _v202_job(NM) = 'queued:-' AND _v202_job(NH) = 'queued:-',
+      format('§181 (queue): low %s, medium %s, high %s', _v202_job(NL), _v202_job(NM), _v202_job(NH)));
+    SELECT * INTO r FROM push_job_claim(W1, false);
+    PERFORM _assert(r.notification_id = NH AND r.what = 'push' AND r.attempts = 0, format('§181 (queue): first claimed %s, not the high one', r));
+    PERFORM _assert((SELECT count(*) FROM push_job_claim(W2, true)) = 0, '§181 (queue): the high lane took a medium notice, or a leased one');
+
+    -- (lease)
+    SELECT * INTO r FROM push_job_claim(W2, false);
+    PERFORM _assert(r.notification_id = NM, format('§181 (lease): the second worker claimed %s', r));
+    PERFORM _assert(push_job_renew(NH, 'push', W1) AND NOT push_job_renew(NH, 'push', W2), '§181 (lease): the lease is not its holder''s');
+    PERFORM _v202_later(NH, interval '6 minutes');
+    SELECT * INTO r FROM push_job_claim(W2, false);
+    PERFORM _assert(r.notification_id = NH, format('§181 (lease): six minutes on, the second worker claimed %s', r));
+    PERFORM _assert(NOT push_job_renew(NH, 'push', W1) AND push_job_settle(NH, 'push', W1, NULL, NULL) IS NULL AND _v202_job(NH) = 'queued:-',
+      '§181 (lease): the first worker still renews or settles what it lost');
+    PERFORM _assert(push_job_settle(NH, 'push', W2, NULL, NULL) = 'done' AND _v202_job(NH) = 'done:-', '§181 (lease): it was not settled');
+
+    -- (again)
+    PERFORM _assert(push_job_settle(NM, 'push', W2, now() + interval '5 minutes', 'fcm_503') = 'queued'
+                    AND (SELECT count(*) FROM push_job_claim(W1, false)) = 0, '§181 (again): it did not wait for its time');
+    PERFORM _v202_later(NM, interval '6 minutes');
+    SELECT * INTO r FROM push_job_claim(W1, false);
+    PERFORM _assert(r.notification_id = NM AND r.attempts = 1, format('§181 (again): its time come, %s was claimed', r));
+    PERFORM _v202_expire(NM, interval '1 hour');
+    PERFORM _assert(push_job_settle(NM, 'push', W1, now() + interval '2 hours', 'fcm_503') = 'dropped' AND _v202_job(NM) = 'dropped:expired',
+      format('§181 (again): kept past its expiry (%s)', _v202_job(NM)));
+
+    -- (expired)
+    NM := _v202_notice('medium');
+    PERFORM _v202_expire(NM);
+    PERFORM _assert((SELECT count(*) FROM push_job_claim(W1, false) c WHERE c.notification_id = NM) = 0 AND _v202_job(NM) = 'dropped:expired',
+      format('§181 (expired): %s', _v202_job(NM)));
+
+    -- (retract)
+    NR := _v202_notice('medium');
+    PERFORM _v202_back(NR);
+    PERFORM _assert((SELECT count(*) FROM push_job_claim(W1, false) c WHERE c.what = 'push') = 0 AND _v202_job(NR) = 'dropped:retracted',
+      format('§181 (retract): taken back unsent, its push is %s', _v202_job(NR)));
+    PERFORM push_job_settle(NR, 'recall', W1, NULL, NULL);
+    PERFORM _assert((SELECT count(*) FROM push_recall_candidates(NR)) = 0, '§181 (retract): a recall would go to a phone never told');
+
+    NR := _v202_notice('medium');
+    SELECT * INTO r FROM push_job_claim(W1, false);
+    PERFORM _assert(r.notification_id = NR, '§181 (retract): the notice was not claimed');
+    PERFORM _v202_sent(NR, TC, A);
+    PERFORM _v202_back(NR);
+    PERFORM _assert(_v202_job(NR, 'recall') = 'queued:-' AND (SELECT count(*) FROM push_job_claim(W2, false)) = 0,
+      '§181 (retract): the recall was not queued, or did not wait for the push being sent');
+    PERFORM push_job_settle(NR, 'push', W1, NULL, NULL);
+    SELECT * INTO r FROM push_job_claim(W2, false);
+    PERFORM _assert(r.notification_id = NR AND r.what = 'recall', format('§181 (retract): then %s was claimed, not the recall', r));
+    PERFORM _assert((SELECT array_agg(c.token_id) FROM push_recall_candidates(NR) c) = ARRAY[TC], '§181 (retract): the recall is not to the one phone told');
+    PERFORM _v202_return(NR);
+    PERFORM _assert(_v202_job(NR, 'recall') = 'dropped:returned' AND NOT push_job_renew(NR, 'recall', W2) AND _v202_job(NR) = 'done:-'
+                    AND (SELECT count(*) FROM push_recall_candidates(NR)) = 0,
+      format('§181 (retract): returned, its recall is %s and its push %s', _v202_job(NR, 'recall'), _v202_job(NR)));
+
+    -- (returned)
+    NP := _v202_notice('medium');
+    PERFORM _v202_back(NP);
+    PERFORM push_job_claim(W1, false);
+    PERFORM _assert(_v202_job(NP) = 'dropped:retracted', format('§181 (returned): taken back, its push is %s', _v202_job(NP)));
+    PERFORM _v202_return(NP);
+    PERFORM _assert(_v202_job(NP) = 'queued:-', format('§181 (returned): dropped unsent and returned, its push is %s', _v202_job(NP)));
+    SELECT * INTO r FROM push_job_claim(W1, false);
+    PERFORM _assert(r.notification_id = NP AND r.what = 'push' AND r.attempts = 0, format('§181 (returned): then %s was claimed', r));
+    PERFORM _v202_back(NP);
+    PERFORM push_job_settle(NP, 'push', W1, NULL, NULL);                                               -- the run that met the retraction, and sent nothing
+    PERFORM _v202_return(NP);
+    PERFORM _assert(_v202_job(NP) = 'queued:-' AND _v202_job(NP, 'recall') = 'dropped:returned',
+      format('§181 (returned): its run ended while it was taken back, and returned its push is %s', _v202_job(NP)));
+    PERFORM push_delivery(false); PERFORM push_delivery(true);
+    PERFORM _v202_back(NP);
+    PERFORM _v202_return(NP);
+    PERFORM _assert(_v202_job(NP) = 'dropped:delivery_off', format('§181 (returned): dropped when delivery went off, returned it is %s', _v202_job(NP)));
+
+    -- (book)
+    NP := _v202_notice('medium', A);
+    PERFORM _assert((SELECT array_agg(c.token_id) FROM push_candidates_for(NP) c) = ARRAY[TC], '§181 (book): a notice to one person is not to his one fresh phone');
+    PERFORM _v202_sent(NP, TC, A);
+    PERFORM _assert((SELECT count(*) FROM push_candidates_for(NP)) = 0, '§181 (book): a phone already told is listed');
+    PERFORM _assert((SELECT count(*) FROM push_candidates_for(NR) c WHERE c.token_id IN (TT, TS)) = 2
+                    AND (SELECT count(*) FROM push_candidates_for(NR) c WHERE c.token_id IN (TC, TC2)) = 0,
+      '§181 (book): the school''s phones are not its people''s, less the one told and the stale one');
+    PERFORM _assert((SELECT count(*) FROM push_candidates_for(gen_random_uuid())) = 0, '§181 (book): no such notice has phones');
+
+    -- (again in)
+    NM := _v202_notice('medium');
+    PERFORM _v202_sent(NM, TC, A);
+    TC := _v202_again(TC);
+    PERFORM _assert((SELECT count(*) FROM push_candidates_for(NP)) = 0, '§181 (again in): signed in again with the same token, the phone would be told twice');
+    PERFORM _v202_back(NM);
+    PERFORM _assert((SELECT array_agg(t.token) FROM push_recall_candidates(NM) t) = ARRAY['v202-registration-token-coach'], '§181 (again in): its recall does not reach that phone');
+    NP := _v202_notice('medium', C);
+    PERFORM _v202_sent(NP, TS, C);
+    TS := _v202_again(TS, 'scorer-new');
+    PERFORM _assert((SELECT count(*) FROM push_candidates_for(NP)) = 0, '§181 (again in): its token refreshed, the phone would be told twice');
+    NP := _v202_notice('medium');
+    PERFORM _v202_sent(NP, TS, C);
+    TC2B := _v202_phone(B, 'scorer-new');                                                              -- the tablet changes hands: C's is retired
+    PERFORM _assert(_v202_retired(TS) = 'replaced' AND EXISTS (SELECT 1 FROM push_candidates_for(NP) c WHERE c.token_id = TC2B AND c.person_id = B),
+      '§181 (again in): another person signed in on it is not told');
+    TS := _v202_phone(C, 'scorer-3');
+
+    -- (triggers)
+    PERFORM _assert((SELECT array_agg(format('%s:%s:%s', t.tgname, t.tgenabled, t.tgfoid::regproc) ORDER BY t.tgname) FROM pg_trigger t
+                      WHERE NOT t.tgisinternal AND t.tgfoid IN ('notification_enqueue()'::regprocedure, 'push_tokens_account_disabled()'::regprocedure))
+                    = ARRAY['notification_enqueue_new:O:notification_enqueue', 'notification_enqueue_retracted:O:notification_enqueue',
+                            'push_tokens_account_disabled:O:push_tokens_account_disabled'],
+      '§181 (triggers): one is missing, doubled or off');
+
+    -- (never)
+    NM := _v202_notice('medium');
+    PERFORM _v202_jam(true);
+    BEGIN
+      NP := _v202_notice('high');
+      PERFORM _v202_back(NM);
+      PERFORM _v202_return(NM);
+      PERFORM _v202_active(C, false);
+    EXCEPTION WHEN undefined_table THEN
+      PERFORM _assert(false, '§181 (never): a push that could not be queued stopped a notice, or the disabling of an account');
+    END;
+    PERFORM _v202_jam(false);
+    PERFORM _assert(_row_89(NP) IS NOT NULL AND _v202_job(NP) = 'none' AND _v202_job(NM) = 'queued:-' AND _v202_job(NM, 'recall') = 'none'
+                    AND _v202_retired(TS) = 'live',
+      format('§181 (never): the failing was not one: %s, %s, %s', _v202_job(NP), _v202_job(NM, 'recall'), _v202_retired(TS)));
+    PERFORM _v202_active(C, true);
+
+    -- (doors)
+    PERFORM _as(A);
+    FOREACH f IN ARRAY ARRAY['push_delivery(false)', 'push_job_claim(gen_random_uuid(), false)', 'push_job_renew(gen_random_uuid(), ''push'', gen_random_uuid())',
+                             'push_job_settle(gen_random_uuid(), ''push'', gen_random_uuid(), NULL, NULL)', 'push_candidates_for(gen_random_uuid())',
+                             'push_recall_candidates(gen_random_uuid())', 'push_tokens_retire_stale()',
+                             'push_candidates(''11111111-1111-1111-1111-111111111111'')'] LOOP
+      BEGIN
+        EXECUTE 'SELECT count(*) FROM ' || f;
+        PERFORM _assert(false, format('§181 (doors): somebody signed in was answered by %s', f));
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    FOREACH f IN ARRAY ARRAY['SELECT count(*) FROM notification_push_job', 'SELECT count(*) FROM push_delivery_switch',
+                             'UPDATE push_delivery_switch SET is_on = true', 'SELECT push_worker_only()'] LOOP
+      BEGIN
+        EXECUTE f;
+        PERFORM _assert(false, format('§181 (doors): the application ran: %s', f));
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+    END LOOP;
+    FOREACH f IN ARRAY ARRAY['push_delivery(boolean)', 'push_job_claim(uuid,boolean)', 'push_job_renew(uuid,text,uuid)',
+                             'push_job_settle(uuid,text,uuid,timestamptz,text)', 'push_candidates_for(uuid)', 'push_recall_candidates(uuid)',
+                             'push_tokens_retire_stale()', 'bowling_directive_for(uuid)', 'bowling_directive_for(uuid,date)',
+                             'notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()',
+                             'push_candidates(uuid)'] LOOP
+      PERFORM _assert(has_function_privilege('scrbrd_app', f, 'EXECUTE')
+                        = (f NOT IN ('notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()',
+                                     'push_candidates(uuid)')),
+        format('§181 (doors): the application %s call %s', CASE WHEN has_function_privilege('scrbrd_app', f, 'EXECUTE') THEN 'may' ELSE 'may not' END, f));
+      FOREACH v IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role'] LOOP
+        PERFORM _assert(v <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v) OR NOT has_function_privilege(v, f, 'EXECUTE'),
+          format('§181 (doors): %s may call %s', v, f));
+      END LOOP;
+    END LOOP;
+
+    -- (disabled)
+    PERFORM _v202_active(B, false);
+    PERFORM _assert(_v202_retired(TT) = 'signed_out' AND _v202_retired(TC) = 'live' AND _v202_retired(TS) = 'live',
+      format('§181 (disabled): his phone is %s, two others'' %s and %s', _v202_retired(TT), _v202_retired(TC), _v202_retired(TS)));
+    PERFORM _v202_active(B, true);
+    PERFORM _assert(_v202_retired(TT) = 'signed_out', '§181 (disabled): enabling the account brought its phone back');
+    PERFORM push_tokens_retire_stale();
+    PERFORM _assert(_v202_retired(TC2) = 'stale' AND _v202_retired(TC) = 'live',
+      format('§181 (disabled): after 91 days a phone is %s, a fresh one %s', _v202_retired(TC2), _v202_retired(TC)));
+
+    -- (switch)
+    NM := _v202_notice('high');
+    PERFORM push_delivery(true);
+    PERFORM _assert(_v202_job(NM) = 'queued:-', '§181 (switch): on while on (a restart) lost what was queued');
+    PERFORM push_delivery(false);
+    PERFORM _assert(_v202_job(NM) = 'dropped:delivery_off', format('§181 (switch): off, it is %s', _v202_job(NM)));
+    PERFORM push_delivery(true);
+    PERFORM _assert(_v202_job(NM) = 'dropped:delivery_off' AND (SELECT count(*) FROM push_job_claim(W1, false)) = 0,
+      '§181 (switch): on again, an older notice was released');
+    PERFORM push_delivery(false);
+
+    -- (limit)
+    PERFORM _as(A);
+    SELECT * INTO d FROM bowling_directive_for(BOY);
+    PERFORM _assert(d.age_band = 'U14' AND d.max_overs_per_spell = 6, format('§181 (limit): today he is %s, so this proves nothing', d));
+    SELECT * INTO d FROM bowling_directive_for(BOY, (z->>'day')::date);
+    PERFORM _assert(d.age_band = 'U13' AND d.max_overs_per_spell = 5 AND d.pace, format('§181 (limit): on the day he was %s', d));
+    FOR n IN 1..30 LOOP PERFORM _v202_ev(M, C, BOY); END LOOP;                                        -- five overs
+    PERFORM _assert(jsonb_array_length(_v113_breaches(BOY)) = 0, '§181 (limit): five overs breached a spell of five');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM push_delivery(true);
+    PERFORM _v202_jam(true);
+    PERFORM _as(A);
+    BEGIN
+      k := _v202_ev(M, C, BOY);                                                                        -- the sixth
+    EXCEPTION WHEN undefined_table THEN
+      PERFORM _assert(false, '§181 (never): a push that could not be queued stopped a ball');
+    END;
+    PERFORM _v202_jam(false);
+    j := _v113_breaches(BOY);
+    PERFORM _assert(_v202_job((j->0->>'notice_id')::uuid) = 'none', '§181 (never): the breach notice''s push was queued, so this proves nothing');
+    PERFORM _assert(jsonb_array_length(j) = 1 AND j->0->>'kind' = 'spell' AND j->0->>'age_band' = 'U13' AND (j->0->>'allowed')::int = 5
+                    AND (j->0->>'overs')::int = 6 AND (j->0->>'bowled_on')::date = (z->>'day')::date,
+      format('§181 (limit): the sixth over of a December spell, entered today, recorded %s', j));
+    PERFORM _assert(_row_89((j->0->>'notice_id')::uuid)->>'body' = 'Verify TwoOhTwo Quick (U13) is 6 overs into a spell; the directive allows 5. Take him off.',
+      format('§181 (limit): its notice reads %s', _row_89((j->0->>'notice_id')::uuid)->>'body'));
+    PERFORM _v202_ev(M, C, BOY, k);
+    PERFORM _assert(_v113_breaches(BOY)->0->>'retracted_at' IS NOT NULL, '§181 (limit): voided, the breach stands');
+    PERFORM _v202_ev(M, C, BOY);
+    PERFORM _assert(jsonb_array_length(_v113_breaches(BOY)) = 1 AND _v113_breaches(BOY)->0->>'retracted_at' IS NULL
+                    AND _v113_breaches(BOY)->0->>'id' = j->0->>'id' AND _v113_breaches(BOY)->0->>'age_band' = 'U13',
+      format('§181 (limit): corrected today, the breach did not return: %s', _v113_breaches(BOY)));
+
+    -- (today)
+    PERFORM _assert((SELECT x::text FROM bowling_directive_for(BOY) x) = (SELECT x::text FROM bowling_directive_for(BOY, sa_today()) x)
+                    AND (SELECT x::text FROM bowling_directive_for(BOY) x) = (SELECT x::text FROM bowling_directive_for(BOY, NULL::date) x),
+      '§181 (today): the one-argument form, today and a day unknown do not agree');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM push_delivery(false);
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/202 (section 181) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

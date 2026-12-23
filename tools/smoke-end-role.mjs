@@ -16,7 +16,8 @@
  *   3. the reason is required, in at least ten characters
  *   4. the ended row stays on the office's appointments read, marked ended,
  *      with who ended it; the reason is on the audit row and nowhere the
- *      coach can read; the coach is told, without the reason
+ *      coach can read; the coach is told, without the reason, and his phone
+ *      is told there is something to read though he has no role left
  *   5. the guardian link's rule: a minor's last verified parent is not ended
  *   6. nobody ends their own last key, and nobody ends the owner's key
  *   7. no session, no end; a malformed id is not an assignment
@@ -40,7 +41,10 @@ const group = (t) => console.log("\n" + t);
 
 const server = spawn(process.execPath, ["services/api/server.mjs"], {
   env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development",
-         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-end-role-secret" },
+         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-end-role-secret",
+         // Push on, through the transport that never leaves the building: this
+         // is the server's own worker, end to end (NOTIFICATIONS.md D22).
+         PUSH_TRANSPORT: "echo", PUSH_DELIVERY: "on" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const serverErr = [];
@@ -84,6 +88,12 @@ try {
   const A = made.body.assignmentId, U = made.body.userId;
   const coach = await login("end.walk.coach@example.invalid");
   const before = await api("/api/session", { token: coach });
+  ok("the server says push is on", (await api("/api/health")).body?.push === "on");
+  const phone = `fcm-token-${"x".repeat(20)}-end-role`;
+  ok("...and he registers his phone", (await api("/api/devices", { method: "POST", token: coach, body: { token: phone, platform: "web" } })).status === 200);
+  const devices = await api("/api/read/my_devices", { token: coach });
+  ok("...and is told alerts to it are available",
+     JSON.stringify(devices.body?.push) === JSON.stringify({ available: true, reason: "ok" }) && devices.body?.rows?.length === 1, devices.body);
   ok("...and his session lists the role", (before.body?.assignments ?? []).some((a) => a.id === A), before.body);
   const rosterBefore = await api("/api/read/players", { token: coach });
   ok("...and he reads the roster", rosterBefore.status === 200 && (rosterBefore.body?.rows ?? []).length > 0, rosterBefore.status);
@@ -130,6 +140,16 @@ try {
   ok("he is told, with no role left to read notices through", !!notice, notes.body);
   ok("...which role, where", /Coach role \(U15A\) at Hilton College/.test(notice?.body ?? ""), notice?.body);
   ok("...and not why", !JSON.stringify(notes.body).includes("another school"), notice?.body);
+  // The push (D8, D22): to his phone, by the recipient's own path, for the
+  // school's address book lost him with the role.
+  let told = [];
+  for (let i = 0; i < 40 && !told.length; i++) {
+    told = await q(`select d.person_id, d.payload_kind, d.state, t.token from notification_delivery d
+                      join device_push_token t on t.id = d.token_id where d.notification_id = $1`, [notice?.id ?? null]);
+    if (!told.length) await new Promise((r) => setTimeout(r, 100));
+  }
+  ok("his phone is sent the pointer to it, and nobody else's is",
+     told.length === 1 && told[0].person_id === U && told[0].token === phone && told[0].state === "sent" && told[0].payload_kind === "pointer", told);
   const regNotes = await api("/api/read/notifications", { token: registrar });
   ok("the notice is his: the office does not read it",
      !(regNotes.body?.rows ?? []).some((n) => n.id === notice?.id), regNotes.status);

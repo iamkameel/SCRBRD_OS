@@ -46,7 +46,7 @@
  */
 import { createHmac, createHash, createPublicKey, verify as verifySignature, randomBytes } from "node:crypto";
 import { runAsPrincipal } from "./auth-db.mjs";
-import { retirePush } from "../notify/push-api.mjs";
+import { retirePush } from "../notify/push-sign-out.mjs";
 import { RateLimit, limitAddress, RATE_LIMITED_DETAIL } from "../public/public-api.mjs";
 /** @import { Principal } from "./auth.mjs" */
 /** @import { Pool, Db, IdHandler } from "../api-types.mjs" */
