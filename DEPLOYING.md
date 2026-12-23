@@ -322,6 +322,8 @@ In Secret Manager, on the project:
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
+| `PUSH_DELIVERY` | **leave unset** until the phone's half of push is live (db/202, below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
+| `FCM_SERVICE_ACCOUNT` | a secret: the service account key Firebase gives for sending, as its JSON or base64 of it. An access token is minted from it in memory (`services/api/notify/fcm.mjs`); it is never logged or answered. Its `project_id` is the project sent to; if `FCM_PROJECT_ID` is also set, the two must agree. Does nothing while `PUSH_DELIVERY` is not `on` |
 | `PUBLIC_PAGES` | **leave unset** until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (filed in `docs/policy/`). Unset (or anything but `on`), every public path — `/api/public/*`, `/live/*`, `/scorecard/*`, `/table/*`, `/fixtures/*` — answers the one 404. `on` serves the signed-out pages (SCRBRD-083, see below), while the platform's in-app switch (db/179, Platform → Public pages) is on too: both must say on, and the variable stays the outer gate |
 | `PUBLIC_PSEUDONYM_SECRET` | required when `PUBLIC_PAGES=on`: 32+ random bytes (`openssl rand -hex 32`), **not** the `SESSION_SECRET`. Keys the per-match HMAC pseudonyms that stand in for every player id on a public page; it is never in the code or the database, so a database dump cannot turn a pseudonym back into a boy. The API refuses to start without it, or with the session secret reused. Rotating it changes every pseudonym (harmless: they are per-match and nothing stores them) |
 | `PUBLIC_NAME_INITIALS` | **leave unset in production.** The 18 Nov names (Kameel, 18 Nov 2026; `docs/policy/PUBLIC_DATA.md`, the notes after D4): `on` shows a boy without public consent as his initial and six dots, "R ••••••", on every public page, the ground display and the big screen, never-public boys alike, where his side is published; a name the scorer typed and an unpublished side stay positions. Decided, not built for production: "production after counsel". So it is honoured only with `NODE_ENV=development` (the demo service, `docs/pilot/DEMO_COPY.md`); with `NODE_ENV=production` it is ignored, with one line at start, and every public page keeps its positions ("Batter"). When Kameel says counsel has read the rule, `services/api/server.mjs` drops the `DEV &&` from `PUBLIC_INITIALS` and production sets it |
@@ -4605,6 +4607,70 @@ To paste:
 Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 f61a6b9a…`. Merged in #518 (f13478bd), with the guard fix in #520 (0f228ce9): the guard accepts `notification_retract()` as db/89 wrote it or as pasted with its comment lines taken out, which is how the demo and production held it (the first try, on the demo, stopped at the guard and changed nothing). Checked after the paste on both: the ledger row, both tables with RLS on and nothing granted to scrbrd_app, anon or authenticated; only `availability_reminders()` is executable by scrbrd_app; the answer trigger is in place.
 <!-- ── end db/201 ── -->
 
+<!-- ── db/202: the push outbox, and the bowling limit on the fixture's day ── -->
+#### Push to phones, the server's half, and the bowling limit on the day (db/202)
+
+`db/202_push_outbox.sql` (branch claude/wip-push-server-1223). Not pasted yet.
+Hash: `sha256 71eac769…`.
+docs/design/NOTIFICATIONS.md S3, on Kameel's "Yes" of 21 Dec 2026. **Merging
+and pasting this sends nothing**: delivery is off until `PUSH_DELIVERY=on` is
+set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
+
+- **The outbox.** A trigger on `notification` writes one `notification_push_job`
+  beside each medium or high notice, in the same transaction, only while
+  `push_delivery_switch` is on. The API sets the switch at boot from
+  `PUSH_DELIVERY`. Off, no job is written and what was queued is dropped; on
+  again, nothing older is released. A notice written before the paste never
+  gets a job. If the push beside a notice cannot be queued, the notice (and the
+  ball that raised it) is saved all the same, with a warning in the database's
+  log that holds a SQLSTATE and nothing else.
+- **The worker** (`services/api/notify/worker.mjs`) claims a job for five
+  minutes at a time, asks the notice's own policy once per person as that
+  person, honours preferences and a pupil's 21:00 to 06:00, sends a fixed
+  pointer (no name, no kind, no school) and records it as the recipient. A
+  failed phone is tried again after 1 min, 5 min, 30 min, 2 h and 8 h; a dead
+  one is retired, on Google's word about the token alone. A phone signed out
+  while a job runs is sent nothing. A phone that is off is held the message
+  until the notice expires, three days at most. A notice taken back after it was
+  sent is recalled; one taken back and returned before anybody was sent it still
+  goes.
+- **Phones.** Disabling an account retires its phones (`signed_out`); those of
+  accounts already disabled are retired by the paste. A phone not seen for 90
+  days is retired as `stale`, while delivery is on.
+- **Unrelated, in the same file: the bowling limit.** The breach watch asked
+  for the boy's age band today, so a December ball synced or corrected in
+  January was judged by his new, looser limit. `bowling_breach_watch()` now
+  passes the fixture's day in Johannesburg to `bowling_directive_for(player,
+  day)`. The one-argument form, for the screens, is today's; a band held by a
+  date-of-birth correction (db/190) still wins. Breaches already recorded are
+  not revisited.
+
+The two tables are the owner's (RLS on, no policy, no privilege). The
+application may call the worker's seven functions, which refuse a signed-in
+session, and `bowling_directive_for()` in both forms. It may no longer call
+db/08's `push_candidates()`, which no route used. No capability, role,
+policy or existing column changes. Its proof is db/99 §181 and the walks `push`
+and `end-role`.
+
+To paste:
+
+- **After db/201** (the guard asks for db/85, db/89, db/113, db/120, db/190 and
+  db/201). It accepts `bowling_directive_for()` and `bowling_breach_watch()` as
+  db/190 and db/113 wrote them, or as pasted without their comment lines.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing. Do not paste db/128 again after it: that
+  file's own check still expects the grant above.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 202.
+
+Switching it on, later: after the phone's half (part B) is live, because
+today's service worker shows a recall as a new notice. Set `PUSH_DELIVERY=on`,
+redeploy, and `GET /api/health` says `"push":"on"`; `"on_without_key"` means
+`FCM_SERVICE_ACCOUNT` is missing or cannot be read. To stop, unset it and
+redeploy.
+<!-- ── end db/202 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
@@ -4917,8 +4983,8 @@ been failing with `42883` worked.
 
 - **Email or SMS.** Login codes are handed over by a person; see
   `services/api/auth/auth-db.mjs` for why that is the design and not a gap.
-- **Push delivery.** Without `FCM_*` on the service the fan-out route answers
-  503 and writes no delivery log. Turn it on when the credentials exist.
+- **Push to phones, switched on.** The server's half is here (db/202) and off:
+  `PUSH_DELIVERY`, above. The phone's half is not built.
 - **Backups and retention.** Production is Supabase. What Supabase keeps
   depends on the plan, and on Free it may be nothing you can restore; the
   backup that counts is the one you take and prove yourself:

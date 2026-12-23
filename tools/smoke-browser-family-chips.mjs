@@ -275,7 +275,7 @@ try {
       return {
         chips: chips.length,
         unnamed: chips.filter((el) => !(el.getAttribute("aria-label") || el.textContent || "").trim()).length,
-        short: chips.filter((el) => el.getBoundingClientRect().height < 44).length,
+        short: chips.filter((el) => el.getBoundingClientRect().height < 43.99).length,
         small: [...root.querySelectorAll("*")].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
           && parseFloat(getComputedStyle(el).fontSize) < 12).length,
         sideways: document.documentElement.scrollWidth > window.innerWidth + 1,

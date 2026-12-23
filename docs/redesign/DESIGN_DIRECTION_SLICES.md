@@ -230,6 +230,13 @@ the coach's fixture, the team sheet's picker and Squad.
   or without a next fixture, so it reads the injury status Squad already reads, not one fixture's
   answers. Until that has answered, or if it fails or is switched off, nobody has a load there and
   the panel says why.
+- **Until his injury is closed** (Kameel, 23 Dec 2026, asked what Training and Squad should show of
+  a boy who may play again while his injury is still open, in rehab: "Hide on both screens until
+  his injury is closed"). One rule for Squad, his page and Training: an open injury hides the
+  load, whatever his return says, and no load word sits beside "Injured". He was told, and
+  accepted, that Squad then shows no load when a school switches Injuries off, because it cannot
+  tell who is injured; the same holds while the injury status is loading, or if it fails or is
+  refused, and Squad says why. No list places a hidden boy by his load.
 - **Where it is never drawn:** a pupil's view of a team-mate, the public pages, the ground
   display, the pad. The pad's conditions line (the bowler against the competition's cap) is a
   playing condition, not health, and stays as it is.

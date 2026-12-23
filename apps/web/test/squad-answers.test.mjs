@@ -197,6 +197,12 @@ group("A pupil's and a parent's Squad, rendered: no fitness, no load, no injury 
   const coach = render("coach", [{ role: "coach", school: HIL, team: "U15A" }]);
   ok("the side's coach, the control: the chip on the bowler, the injured line on the injured boy",
     /data-testid="squad-load-p-bekker"/.test(coach) && /data-testid="squad-injured-p-cele"/.test(coach) && !/squad-load-p-cele/.test(coach) && /Injured · back Fri 4 Dec/.test(coach));
+  {
+    const both = { statusTier: true, loadOn: true, injured: new Map([["p1", "Injured · back Fri 4 Dec"]]) };
+    ok("a returning boy's row says 'Injured · back …' once, and nothing in the chip's place; 'Restricted · back …' stays",
+      rowExtras({ id: "p1" }, { ...both, mark: { restricted: true, text: "Injured · back Fri 4 Dec" } }).mark === null
+      && rowExtras({ id: "p1" }, { ...both, mark: { restricted: true, text: "Restricted · back Fri 4 Dec" } }).mark?.text === "Restricted · back Fri 4 Dec");
+  }
   ok("no keys with no fixture, and no figure invented: 'No innings yet this season'", !/availability-set-/.test(coach) && /No innings yet this season/.test(coach));
   ok("with no fixture: 'No fixture arranged yet'", /No fixture arranged yet/.test(coach));
   ok("nothing under 12px in the rows' own styles", ![...coach.matchAll(/font-size:(\d+)px/g)].some((m) => Number(m[1]) < 12));
@@ -204,7 +210,7 @@ group("A pupil's and a parent's Squad, rendered: no fitness, no load, no injury 
   const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
   ok("Squad takes the row's health and load through rowExtras, under seesStatusTier and mayReadLoad",
     /\.\.\.rowExtras\(p, \{ statusTier: seesFitness, loadOn, mark: rowMark\(p\), injured, careerFailed \}\)/.test(src("../src/views/SquadView.jsx"))
-    && /const seesFitness = seesStatusTier\(role\);/.test(src("../src/views/SquadView.jsx")) && /useInjured\(signedIn\(\) && seesFitness\)/.test(src("../src/views/SquadView.jsx")));
+    && /const seesFitness = seesStatusTier\(role\);/.test(src("../src/views/SquadView.jsx")) && /useInjured\(signedIn\(\) && \(seesFitness \|\| loadOn\), role\)/.test(src("../src/views/SquadView.jsx")));
   ok("the walks' squad-card ids are gone with the cards", !/squad-card-/.test(src("../src/views/SquadView.jsx")) && !/squad-card-/.test(src("../src/views/squadParts.jsx")));
 }
 

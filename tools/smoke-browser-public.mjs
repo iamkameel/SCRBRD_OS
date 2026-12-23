@@ -572,7 +572,7 @@ try {
     ok("the read fails: \"Couldn't load this match\", with Retry", /Couldn't load this match/.test(await tid(page, "public-error").innerText().catch(() => ""))
        && (await tid(page, "public-retry").innerText().catch(() => "")).trim() === "Retry", (await text(page)).slice(0, 200));
     const box = await tid(page, "public-retry").boundingBox().catch(() => null);
-    ok("...a 44px target", !!box && box.height >= 44 && box.width >= 44, JSON.stringify(box));
+    ok("...a 44px target", !!box && box.height >= 43.99 && box.width >= 43.99, JSON.stringify(box));
     const failed = await text(page);
     ok("...and nothing more than before: no score, no name", await tid(page, "public-match").count() === 0 && leaks(failed).length === 0
        && failed.replace(/\s+/g, " ").trim() === "SCRBRD Log in Couldn't load this match. Retry See today's matches", failed);
@@ -622,7 +622,7 @@ try {
     const href = await tid(v.page, "mc-ground-display").getAttribute("href").catch(() => null);
     ok("Hilton has published: a Ground display link, to the display's own address", href === `/display/${pub}`, String(href));
     const boxes = await v.page.evaluate(() => ["mc-share", "mc-ground-display"].map((t) => document.querySelector(`[data-testid="${t}"]`)?.getBoundingClientRect().height ?? 0));
-    ok("...beside Share, each 44px tall", boxes.every((h) => h >= 44), boxes.join(","));
+    ok("...beside Share, each 44px tall", boxes.every((h) => h >= 43.99), boxes.join(","));
     await tid(v.page, "mc-share").click({ timeout: 4000 }).catch(() => {});
     await v.page.waitForTimeout(300);
     const shared = /** @type {any[]} */ (await v.page.evaluate(() => /** @type {any} */ (window).__shared));

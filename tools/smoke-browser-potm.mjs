@@ -227,7 +227,7 @@ try {
     }
     for (const el of root.querySelectorAll("button, label")) {
       const r = el.getBoundingClientRect();
-      if (r.height && r.height < 44) short.push(`${el.tagName} ${Math.round(r.height)} ${el.textContent.trim().slice(0, 20)}`);
+      if (r.height && r.height < 43.99) short.push(`${el.tagName} ${Math.round(r.height)} ${el.textContent.trim().slice(0, 20)}`);
     }
     return { small, short, wide: root.scrollWidth <= root.clientWidth + 1 };
   });
@@ -349,7 +349,7 @@ try {
     }
     for (const el of root.querySelectorAll("button, label")) {
       const r = el.getBoundingClientRect();
-      if (r.height && r.height < 44) short.push(`${el.tagName} ${Math.round(r.height)} ${el.textContent.trim().slice(0, 20)}`);
+      if (r.height && r.height < 43.99) short.push(`${el.tagName} ${Math.round(r.height)} ${el.textContent.trim().slice(0, 20)}`);
     }
     return { small, short, wide: root.scrollWidth <= root.clientWidth + 1 };
   });

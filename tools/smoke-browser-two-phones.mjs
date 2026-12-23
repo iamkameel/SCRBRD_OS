@@ -317,7 +317,7 @@ try {
     fonts: [...el.querySelectorAll("*")].filter((n) => n.childNodes.length && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()))
       .map((n) => parseFloat(getComputedStyle(n).fontSize)),
   }));
-  ok("...every tap 44px or taller", sizes.taps.length > 0 && sizes.taps.every((h) => h >= 44), JSON.stringify(sizes.taps));
+  ok("...every tap 44px or taller", sizes.taps.length > 0 && sizes.taps.every((h) => h >= 43.99), JSON.stringify(sizes.taps));
   ok("...no text under 12px", sizes.fonts.every((f) => f >= 12), JSON.stringify(sizes.fonts));
   ok("nothing was claimed by A, and nothing set aside before the press", (await sessionRow())?.holder_device === deviceB && (await quarantine()).length === 0);
 

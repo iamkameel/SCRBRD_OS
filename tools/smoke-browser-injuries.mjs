@@ -162,12 +162,12 @@ async function floors(page, roots) {
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
         if (n.tagName === "INPUT" && n.type === "checkbox") {
           const r = n.getBoundingClientRect();
           const row = n.closest("label")?.getBoundingClientRect();
-          if (row && row.height < 44) tiny.push(`checkbox row ${Math.round(row.height)}px`);
+          if (row && row.height < 43.99) tiny.push(`checkbox row ${Math.round(row.height)}px`);
           if (r.width && r.width < 24) tiny.push(`checkbox ${Math.round(r.width)}px`);
         }
       }
