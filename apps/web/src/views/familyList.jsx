@@ -45,7 +45,7 @@ function Act({ children, quiet, disabled, ...rest }) {
 const blank = () => ({ playerId: "", email: "", kind: "guardian", relationship: "parent", validUntil: "" });
 
 /** The rows being put together, with the check's answer beside each. */
-function Draft({ school, players, onListed }) {
+function Draft({ school, players, onListed, listFor }) {
   // The boy just added in Squad ("Add his parent now?"): the first row opens filled with him, on the address.
   const [sent] = useState(() => peekFamilyRow(school.id));
   const [rows, setRows] = useState([{ ...blank(), playerId: sent?.id ?? "" }]);
@@ -68,6 +68,21 @@ function Draft({ school, players, onListed }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(/** @type {{ tone: "ok" | "error", text: string } | null} */ (null));
   const base = useId();
+  const box = useRef(/** @type {HTMLDivElement | null} */ (null));
+  // A boy sent here with nobody linked to him: he fills the last row if it is still empty, else a new one, and the
+  // address, the one thing left to type, takes the focus.
+  useEffect(() => {
+    if (!listFor) return;
+    const last = rows.length - 1, at = rows[last].playerId || rows[last].email.trim() ? rows.length : last;
+    if (at >= 50) return;
+    setRows((rs) => [...rs.slice(0, at), { ...blank(), playerId: listFor.playerId }]);
+    setQ((xs) => [...xs.slice(0, at), listFor.name]);
+    setReport(null); setNote(null);
+    requestAnimationFrame(() => {
+      const el = /** @type {HTMLElement | undefined} */ (box.current?.querySelectorAll('[data-testid="family-list-email"]')[at]);
+      el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true });
+    });
+  }, [listFor]); // eslint-disable-line react-hooks/exhaustive-deps
   const setRow = (i, k, v) => { setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r))); setReport(null); setNote(null); };
   const send = async (commit) => {
     setBusy(true); setNote(null);
@@ -86,7 +101,7 @@ function Draft({ school, players, onListed }) {
   const answer = (i) => report?.rows?.find((x) => x.line === i + 1) ?? null;
   const ready = rows.every((r) => r.playerId && r.email.trim());
   return (
-    <div data-testid="family-list-draft" style={{ display: "grid", gap: "10px", marginTop: "10px" }}>
+    <div ref={box} data-testid="family-list-draft" style={{ display: "grid", gap: "10px", marginTop: "10px" }}>
       {rows.map((r, i) => {
         const a = answer(i);
         const found = rosterMatches(players, school.id, q[i] ?? "");
@@ -144,7 +159,7 @@ function Draft({ school, players, onListed }) {
 }
 
 /** One school's list, and its rows. */
-function SchoolFamilyList({ school, players }) {
+function SchoolFamilyList({ school, players, listFor }) {
   const [data, setData] = useState(/** @type {{ linksAtOnce: boolean, rows: any[] } | null} */ (null));
   const [due, setDue] = useState(0);
   const [nonce, setNonce] = useState(0);
@@ -181,7 +196,7 @@ function SchoolFamilyList({ school, players }) {
   return (
     <div data-testid="family-list-school" data-school={school.id} style={{ marginTop: "10px" }}>
       {data && <div data-testid="family-list-switch" data-on={data.linksAtOnce ? "yes" : "no"} style={sub()}>{switchWords(data.linksAtOnce)}</div>}
-      <Draft school={school} players={players} onListed={() => setNonce((n) => n + 1)}/>
+      <Draft school={school} players={players} listFor={listFor} onListed={() => setNonce((n) => n + 1)}/>
       {data === null && <div style={sub()}>Reading the list…</div>}
       {data !== null && rows.length === 0 && <div data-testid="family-list-none" style={{ ...sub(), marginTop: "10px" }}>Nothing is listed yet.</div>}
       {rows.length > 0 && (
@@ -224,10 +239,10 @@ function SchoolFamilyList({ school, players }) {
 /**
  * The panel: one list per school where this person links parents
  * (guardian.link.manage). `players` is the office's roster read (Settings'
- * own), for the picker.
- * @param {{ players: any[] }} p
+ * own), for the picker. `listFor`: a boy to put in the first empty row (views/termsMissing.jsx).
+ * @param {{ players: any[], listFor?: { school: string, playerId: string, name: string } | null }} p
  */
-export function FamilyListPanel({ players }) {
+export function FamilyListPanel({ players, listFor = null }) {
   const schools = schoolsWhere("guardian.link.manage");
   if (schools.length === 0) return null;
   return (
@@ -238,7 +253,7 @@ export function FamilyListPanel({ players }) {
       {schools.map((s) => (
         <div key={s.id}>
           {schools.length > 1 && <div style={{ fontFamily: D.head, fontSize: "13px", fontWeight: 700, color: D.textPrimary, marginTop: "10px" }}>{s.name}</div>}
-          <SchoolFamilyList school={s} players={players}/>
+          <SchoolFamilyList school={s} players={players} listFor={listFor?.school === s.id ? listFor : null}/>
         </div>
       ))}
     </section>

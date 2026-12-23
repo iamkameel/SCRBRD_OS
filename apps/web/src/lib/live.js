@@ -1502,6 +1502,8 @@ const ADAPT = {
   // db/176: the office's count of pupil accounts waiting (a number, no name). Without an entry here readOnce's
   // rows.map(undefined) threw on a good answer and the queue said "Couldn't load the pupil claims (unreachable)".
   pupil_accounts_waiting: (r) => r,
+  guardian_terms_count: (r) => r,
+  guardian_terms_missing: (r) => r,
   drills: asDrill,
   passport: asPassportLine,
   // CRI-3.2: the passport's own door (db/124): his name where passport() would

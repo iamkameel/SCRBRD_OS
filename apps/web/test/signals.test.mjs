@@ -304,7 +304,8 @@ group("S10 · No playing conditions");
 group("S11 · A bowler's week: rising or spike, with the fixed sentence");
 {
   const w = (o) => ({ playerId: "p1", name: "J Smith", pace: true, loadWord: "rising", overs7d: 6, estimated7d: false, ...o });
-  const run = (rows, g = COACH) => ruleS11(base({ gate: g, workload: rows, squad: sheet(2) }));
+  const FIT = new Map([["p1", { restricted: false }], ["zz", { restricted: false }]]);
+  const run = (rows, g = COACH, marks = FIT) => ruleS11(base({ gate: g, workload: rows, squad: sheet(2), marks }));
   ok("rising: the overs, the word, the sentence", run([w()])[0]?.lines.join(" | ") === `J Smith · 6 overs this week · rising | ${LOAD_SENTENCE}`);
   ok("spike fires; steady, light, rested, too little to say, no load do not", run([w({ loadWord: "spike" })]).length === 1
      && ["steady", "light", "rested", "too little to say", "no load"].every((x) => run([w({ loadWord: x })]).length === 0));
@@ -312,6 +313,9 @@ group("S11 · A bowler's week: rising or spike, with the fixed sentence");
   ok("one over is 'over'", run([w({ overs7d: 1 })])[0]?.lines[0].includes("1 over this week"));
   ok("pace bowlers on the sheet only", run([w({ pace: false })]).length === 0 && run([w({ playerId: "zz" })]).length === 0);
   ok("needs player.workload.read: the team manager has none", run([w()], MANAGER).length === 0 && run([w()], ASSIST).length === 1);
+  // Kameel, 23 Dec: "Hide it everywhere until his injury is closed"; and a restricted boy never had a load word (9 Dec).
+  ok("silent for a boy with an open injury, restricted or cleared to play", ["Restricted", "Injured"].every((said) => run([w({ loadWord: "spike" })], COACH, new Map([["p1", { restricted: true, back: null, said }]])).length === 0));
+  ok("...and where his status is not known: not in the map, no map", run([w()], COACH, new Map()).length === 0 && run([w()], COACH, null).length === 0);
   ok("the word changing changes the evidence", run([w()])[0].key !== run([w({ loadWord: "spike" })])[0].key);
   const blob = JSON.stringify(run([w({ ewmaRatio: 1.82, acwr: 2.3, monitored: true, openFlag: true, units7d: 99 })]));
   ok("no ratio, no flag, no word 'risk' even if the row carried them", !/1\.82|2\.3|monitored|openFlag|99/.test(blob) && !/\brisk\b/i.test(blob.replace(LOAD_SENTENCE, "")), blob);
@@ -379,7 +383,7 @@ group("GA-I27 · Every card's evidence trail: the rule's own inputs, its time fr
     lifts: { boys: new Set(["p1"]), count: 1, lifts: 1, notLeft: 1, handedOverUnconfirmed: 0 },
     readiness: [p({ playerId: "p2", name: "R Pillay", selected: true, side: "home", team: "1XI", declaredStatus: "unavailable", clinicallyRestricted: false, declaredByName: "Mrs Pillay" }),
       p({ playerId: "p3", name: "K Naidoo", selected: true, side: "home", team: "1XI", declaredStatus: null, clinicallyRestricted: false })],
-    workload: [p({ playerId: "p1", name: "D Erasmus", pace: true, loadWord: "rising", overs7d: 6, estimated7d: false })],
+    workload: [p({ playerId: "p1", name: "D Erasmus", pace: true, loadWord: "rising", overs7d: 6, estimated7d: false })], marks: new Map([["p1", { restricted: false }]]),
     spells: [p({ bowlerId: "b1", name: "T Cele", innings: 0, spellNo: 1, overs: 5, maxSpell: 6, ageBand: "U15", pace: true })],
     bowlerDay: [p({ playerId: "b1", name: "T Cele", oversToday: 11, matchesToday: 1, ageBand: "U15", pace: true, maxDay: 12 })],
     fielding: [{ inn: { bowler: "b1", bowlers: [p({ id: "b1", name: "T Cele", balls: 18 })] }, i: 0, inPlay: true }],

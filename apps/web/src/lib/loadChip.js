@@ -166,9 +166,14 @@ export function restrictedWords(back, dayWords, said = "Restricted") {
 /** Has the `injury_status` read answered? "no": it failed or it is switched off; "wait": still asking, or not asked yet. @param {StatusRead} s @returns {"yes" | "wait" | "no"} */
 export const statusKnown = (s) => (s.loading ? "wait" : s.error || s.disabled ? "no" : s.live === true ? "yes" : "wait");
 
+/** The `injury_status` read as readLive() answers it (null: it failed, or Injuries is off), as a StatusRead. @param {any[] | null | undefined} rows @returns {StatusRead} */
+export const statusOfRows = (rows) => (rows ? { rows, live: true } : { rows: [], error: true });
+
 /**
- * THE RULE, once, for Squad, the player's page and Training (Kameel, 23 Dec:
- * "Hide on both screens until his injury is closed"; 9 Dec, 21 Dec before it):
+ * THE RULE, once, for every screen that draws a boy's week: Squad, his page and
+ * Training (Kameel, 23 Dec: "Hide on both screens until his injury is closed";
+ * 9 Dec, 21 Dec before it), and the Coach tab, its feed and the team sheet's
+ * picker (Kameel, 23 Dec: "Hide it everywhere until his injury is closed"):
  * an open injury hides a boy's load, whatever his return says. He may be
  * cleared to play and still be in rehab; his load stays hidden.
  *

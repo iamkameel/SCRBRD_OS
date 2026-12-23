@@ -322,7 +322,7 @@ In Secret Manager, on the project:
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
-| `PUSH_DELIVERY` | **leave unset** until the phone's half of push is live (db/202, below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
+| `PUSH_DELIVERY` | **leave unset** until alerts have been tried on real phones on the demo ("Trying alerts on the demo", below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
 | `FCM_SERVICE_ACCOUNT` | a secret: the service account key Firebase gives for sending, as its JSON or base64 of it. An access token is minted from it in memory (`services/api/notify/fcm.mjs`); it is never logged or answered. Its `project_id` is the project sent to; if `FCM_PROJECT_ID` is also set, the two must agree. Does nothing while `PUSH_DELIVERY` is not `on` |
 | `PUBLIC_PAGES` | **leave unset** until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (filed in `docs/policy/`). Unset (or anything but `on`), every public path — `/api/public/*`, `/live/*`, `/scorecard/*`, `/table/*`, `/fixtures/*` — answers the one 404. `on` serves the signed-out pages (SCRBRD-083, see below), while the platform's in-app switch (db/179, Platform → Public pages) is on too: both must say on, and the variable stays the outer gate |
 | `PUBLIC_PSEUDONYM_SECRET` | required when `PUBLIC_PAGES=on`: 32+ random bytes (`openssl rand -hex 32`), **not** the `SESSION_SECRET`. Keys the per-match HMAC pseudonyms that stand in for every player id on a public page; it is never in the code or the database, so a database dump cannot turn a pseudonym back into a boy. The API refuses to start without it, or with the session secret reused. Rotating it changes every pseudonym (harmless: they are per-match and nothing stores them) |
@@ -331,7 +331,7 @@ In Secret Manager, on the project:
 | `SUPABASE_SERVICE_ROLE_KEY` | the same project's **service-role** key (Project Settings → API). A secret: it reads and writes every bucket, and never leaves the API — no photo is ever signed for a browser. Unset with `NODE_ENV=production`, photo uploads answer 503 `store_unconfigured` and nothing is written to the server's disk |
 | `SCOREBOOK_BUCKET` | optional, default `scorebook-pages`: the private bucket's name |
 | `GOOGLE_WEATHER_API_KEY` | optional. The Practice Match weather hint (`GET /api/weather/hint`) asks Google's Weather API with it; unset, the hint answers 503 `weather_unavailable` and the scorer picks the weather from the buttons as before. A secret: it stays in the API's environment, goes only in the request header to Google, and is never logged or sent to a browser. Restrict it as below ("The weather hint") |
-| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for the public pages' per-address rate limit (120 a minute, bursts of 30). `1` behind Cloud Run alone or Render; `2` behind Firebase Hosting in front of Cloud Run. `0` behind a proxy limits everybody as one address |
+| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone or Render; `2` behind Firebase Hosting in front of Cloud Run. `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public |
 
 #### Turning the public pages on (SCRBRD-083)
 
@@ -4610,8 +4610,8 @@ Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green
 <!-- ── db/202: the push outbox, and the bowling limit on the fixture's day ── -->
 #### Push to phones, the server's half, and the bowling limit on the day (db/202)
 
-`db/202_push_outbox.sql` (branch claude/wip-push-server-1223). Not pasted yet.
-Hash: `sha256 71eac769…`.
+`db/202_push_outbox.sql` (branch claude/wip-push-server-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 71eac769…`. Merged in #546 (1094acbe). The paste left out the ledger row, so the API refused to start until it was added to both by hand; the version before kept serving. Make a paste with `node tools/bundle-sql.mjs --apply NN`, which carries the row, and check `schema_migration` after it.
 docs/design/NOTIFICATIONS.md S3, on Kameel's "Yes" of 21 Dec 2026. **Merging
 and pasting this sends nothing**: delivery is off until `PUSH_DELIVERY=on` is
 set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
@@ -4664,12 +4664,129 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 202.
 
-Switching it on, later: after the phone's half (part B) is live, because
-today's service worker shows a recall as a new notice. Set `PUSH_DELIVERY=on`,
-redeploy, and `GET /api/health` says `"push":"on"`; `"on_without_key"` means
+Switching it on: after the trial below. Set `PUSH_DELIVERY=on`, redeploy, and `GET /api/health` says `"push":"on"`; `"on_without_key"` means
 `FCM_SERVICE_ACCOUNT` is missing or cannot be read. To stop, unset it and
 redeploy.
+##### Trying alerts on the demo
+
+The demo is the Render service `docs/pilot/DEMO_COPY.md` sets up, with its own
+database of invented people. Kameel holds the phones; the lead sets the service.
+
+1. **The database:** paste db/202 into the demo's database, if its rebuild file
+   was older than that. `GET /api/health` must not list it as missing.
+2. **The key pair, once:** Firebase console, project scrbrd-os, Project
+   settings, Cloud Messaging, Web Push certificates, Generate key pair. The key
+   it shows is the public half.
+3. **The sending key:** Project settings, Service accounts, Generate new private
+   key. It is a secret: paste it into Render and nowhere else, then delete the file.
+4. **On the demo service, Environment:** `VITE_FCM_VAPID_KEY` = the public key
+   (read by the build), `FCM_SERVICE_ACCOUNT` = the private key's JSON,
+   `PUSH_DELIVERY` = `on`. `PUSH_TRANSPORT` must not be set: `echo` sends to nobody.
+   If the project's browser API key is limited by website, add the demo's address.
+5. **Deploy with a cleared build cache.** `GET /api/health` says `"push":"on"`.
+   `"on_without_key"` is step 3's key missing or unreadable.
+6. **An Android phone, in Chrome:** sign in as the demo's parent, Settings,
+   Alerts on this device, switch on, Allow. It says On, and My devices lists it.
+7. **An iPhone (iOS 16.4 or later):** in Safari it gives the three steps and no
+   switch. Follow them, open SCRBRD from the Home Screen, sign in, switch on.
+8. **Send one:** from a computer, postpone a fixture of her child's side (that
+   is a `medium` notice; a post is `low` and reaches no phone).
+   Check on each phone:
+   - locked: one notification, "SCRBRD" and "You have a new notice.", nothing else;
+   - a tap opens the app, asks her to sign in, and then opens that notice;
+   - with the app open: the "New notice" bar and no notification. On the iPhone
+     look for a flicker of one;
+   - with a match open on the pad: nothing, until the pad closes;
+   - aeroplane mode, with alerts on: the app and the pad still open;
+   - take a notice back (correct a scorecard that raised one): the notification
+     goes. On the iPhone, then send two more and check they still arrive;
+   - sign out and send another: nothing arrives.
+9. **Stop:** unset `PUSH_DELIVERY` and redeploy. Settings then says SCRBRD has
+   not switched alerts on yet, and nothing queued is sent later.
+
+Production is the same variables, after Kameel says the trial is good.
+`VITE_FCM_VAPID_KEY` goes wherever the client is built (GitHub's secret of that
+name for Firebase Hosting).
 <!-- ── end db/202 ── -->
+
+<!-- ── db/203: the office corrects an adult's name ── -->
+#### The office corrects an adult's name (db/203)
+
+`db/203_adult_rename.sql` (branch claude/wip-adult-rename-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 b9345a57…`. Its ledger row, too, was added by hand (db/202).
+
+Kameel moved
+this up on 23 Dec 2026: a school's first list has spelling mistakes, and only a
+pupil's name could be corrected.
+
+- **Who.** `account_rename()` asks db/81's `auth_office_refusal()`, as disabling
+  an account does: the school's office renames the people whose roles it may
+  grant (coaches, parents, scorers, team managers, drivers); the director of
+  sport those he appoints; the owner's key everybody else, among them a
+  principal and an account with a role at a second school (refused to its own
+  office in words, without naming the school). Never oneself. Never a pupil,
+  now or before: his name is the player record's.
+- **The principal, his own school's senior staff** (Kameel, 23 Dec 2026:
+  "The principal corrects his own school's senior staff; only you correct a
+  principal's"): anybody holding a role there that the office could not have
+  granted (the DSO, the director of sport, the office, finance, the physio and
+  the like). Not himself or another principal, not a platform account, not an
+  account with a role at a second school. A live appointment only: a support
+  session, or a principal who is also the platform's, is refused. Who may be
+  *disabled* is unchanged. No refusal says what role anybody holds.
+- **A pupil's sign-in follows his record** (Kameel, the same day: "Yes, both
+  change together"). A trigger on `player` (`player_name_followed`) writes the
+  corrected name on his own account, as `player_own_accounts()` finds it, for
+  whoever may correct the record today. Never a parent's or anybody else's. A
+  pupil who also scores, and one who has left, follow. One row, as an adult's
+  has, kept to initials on the audit log; one notice, without his name. An
+  imported list can change only a name's capitals and spaces: that follows and
+  is recorded, and sends no notice.
+- **On the record.** `account_name_change` keeps one row a change: was, became,
+  who, when, an optional reason. Append-only by trigger, the owner's session
+  included. It has no foreign key, on purpose. The office may read it with the
+  reason (no route returns it yet); a school's `audit.read` holders read it on the
+  audit log (the new kind "Names"), without the reason, and with both names
+  masked where it was a pupil's correction or the account is a pupil's today. Never public.
+- **When an account goes, its names go.** A trigger on `app_user`
+  (`account_names_emptied`) empties both names and the reason when the account
+  is deleted, or kept empty by `pupil_claim_remove_account()`. Who, when and that
+  a name changed stay. No row can be changed any other way.
+- **A name** is letters of A to Z with their marks (and Æ Œ Ø Đ Ł ß), spaces,
+  hyphens, apostrophes and full stops; a click is one "!" straight before a letter
+  (!Xóbile, N!xau). Letters that pass for others (ǀ, ǃ, a dotless i), strokes
+  laid over letters, and a name with no A to Z in it are refused.
+- **Another adult's exact name** at the school needs a reason (`name_in_use`).
+- **Two people at once.** The act is given the name the form was opened on, and
+  is refused (`name_changed`) when that is no longer the name on record.
+- **The person is told**, by one `system` notice: "Your name on SCRBRD was
+  corrected to …". `notification_name_changed` lets him read it with no role at
+  all.
+- **Copies.** A match sheet (`match_official`) of a fixture from today on that has
+  not started follows where it read as the old name did. Matches started or finished, signed forms, logs, an
+  uploaded staff list and emergency contacts stay as written. The officials'
+  register changes only when its keeper does the renaming.
+- **The plain door shut.** `scrbrd_app` loses `UPDATE (name)` on `app_user`; no
+  route used it.
+
+`audit_log()` is re-emitted from the catalog with two insertions, found on code
+and not on comments. No capability or role changes. Its proof is db/99 §182.
+
+To paste:
+
+- **Any time after db/200.** It does not need db/202, and db/202 does not need
+  it: they may go in either order.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). It takes brief locks on `player`,
+  `app_user` and `notification`, all at once and first; if they are not free within ten
+  seconds it stops with nothing changed, and is pasted again. It can be pasted again, and
+  the second run changes nothing. Pasting db/90 again afterwards would give
+  `UPDATE (name)` back: paste db/203 after it.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 203.
+
+`sha256 b9345a577436d8334e4b2e67a3e99187105c45a471b9841953b13212906ecc75`.
+<!-- ── end db/203 ── -->
 
 ### 5 · Cloud Run, the first time
 
@@ -4983,8 +5100,8 @@ been failing with `42883` worked.
 
 - **Email or SMS.** Login codes are handed over by a person; see
   `services/api/auth/auth-db.mjs` for why that is the design and not a gap.
-- **Push to phones, switched on.** The server's half is here (db/202) and off:
-  `PUSH_DELIVERY`, above. The phone's half is not built.
+- **Push to phones, switched on.** Both halves are here (db/202) and off:
+  `PUSH_DELIVERY`, above, after the trial on the demo.
 - **Backups and retention.** Production is Supabase. What Supabase keeps
   depends on the plan, and on Free it may be nothing you can restore; the
   backup that counts is the one you take and prove yourself:

@@ -17,7 +17,6 @@ import { sidesOf } from "./matchCentre.js";
 // no-school home reads them without the match centre (lib/linkWords.js); the same functions here.
 import { linkWords, longDate } from "./linkWords.js";
 import { healthPromptKey } from "./childKeys.js";
-import { requestsOut, whenReadsSettle } from "./api.js";
 export { linkWords, longDate };
 
 /**
@@ -363,34 +362,4 @@ export function jumpToSection(el, still) {
   el.scrollIntoView?.({ behavior: still ? "auto" : "smooth", block: "start" });
   el.focus?.({ preventScroll: true });
   return true;
-}
-
-/** Stops the jump being held, if one is. */
-let _held = /** @type {(() => void) | null} */ (null);
-const HANDS = ["wheel", "touchstart", "pointerdown", "keydown", "focusin"];
-
-/** Let the section be: the screen is going, or a newer jump has taken over. */
-export function dropJump() { _held?.(); }
-
-/**
- * After a jump: once the reads have settled, put the section back in its
- * place, once, without motion and without touching focus. Safari has no scroll
- * anchoring, so a card that loads above the section would otherwise slide it
- * away. Never once the reader has scrolled, touched, typed or moved focus, and
- * the newest jump wins. A smooth jump with nothing on its way is left alone,
- * so its motion is not cut short.
- * @param {HTMLElement | null} el  @param {boolean} still  the jump played no motion
- */
-export function holdJump(el, still) {
-  dropJump();
-  if (!el || (!still && !requestsOut())) return;
-  let stop = () => {};
-  const drop = () => {
-    stop();
-    for (const e of HANDS) window.removeEventListener(e, drop, true);
-    if (_held === drop) _held = null;
-  };
-  for (const e of HANDS) window.addEventListener(e, drop, { capture: true, passive: true });
-  _held = drop;
-  stop = whenReadsSettle(() => { drop(); if (el.isConnected) el.scrollIntoView({ behavior: "auto", block: "start" }); });
 }

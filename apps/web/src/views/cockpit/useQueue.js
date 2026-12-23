@@ -167,6 +167,22 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needRequests, needClaims, registerKey, pupilsKey, officeAgain]);
 
+  // The guardians' agreement, for Today's tile alone: two numbers a school, no name (guardian_terms_count). Its own
+  // read, because it looks at every boy at the school: at a big one the queue would wait seconds for it.
+  const [terms, setTerms] = useState(/** @type {Record<string, import("../../lib/officeTiles.js").TermsCount | undefined>} */ ({}));
+  useEffect(() => {
+    if (!signedIn() || !onOpen || !pupilsKey) return undefined;
+    let cancelled = false;
+    const schools = pupilsKey.split(",");
+    setTerms(Object.fromEntries(schools.map((s) => [s, { reading: true }])));
+    for (const s of schools) {
+      ask("guardian_terms_count", { schoolId: s }, officeAgain > 0).then((r) => {
+        if (!cancelled) setTerms((t) => ({ ...t, [s]: r.rows == null ? { error: r.error ?? "unreachable" } : r.rows[0] ?? undefined }));
+      });
+    }
+    return () => { cancelled = true; };
+  }, [pupilsKey, officeAgain, onOpen]);
+
   // ── OFFICIAL_RESULT (db/114): the results this reader may confirm or settle ──
   const wantsResults = resultsReader(assignments);
   const [resultsRead, setResultsRead] = useState(/** @type {{loaded: boolean, rows: any[] | null, error: string | null}} */ ({ loaded: false, rows: [], error: null }));
@@ -233,13 +249,13 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
   const officeLists = useMemo(() => offices.map((o) => ({
     ...o,
     ...(office.loaded
-      ? { loading: false, ...officeRows({ school: o.school, may: o.may, requests: o.may.requests ? office.requests ?? null : [], claims: o.may.claims ? office.claims ?? null : [],
+      ? { loading: false, terms: terms[o.school], ...officeRows({ school: o.school, may: o.may, requests: o.may.requests ? office.requests ?? null : [], claims: o.may.claims ? office.claims ?? null : [],
           register: o.may.register ? office.register[o.school] ?? null : [],
           pupils: o.may.pupils ? office.pupils?.[o.school] ?? null : 0, now,
           errors: { requests: office.errors.requests ?? null, claims: office.errors.claims ?? null, register: office.errors[`register:${o.school}`] ?? null,
                     pupils: office.errors[`pupils:${o.school}`] ?? null } }) }
       : { loading: true, rows: [], unread: [], open: 0, failed: 0 }),
-  })), [offices, office, now]);
+  })), [offices, office, terms, now]);
 
   const header = useMemo(() => {
     const lists = [...officeLists, ...(results ? [results] : []), ...(potm ? [potm] : [])];

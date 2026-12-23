@@ -19,6 +19,7 @@
     "./public": "./src/public.mjs",
     "./notifications": "./src/notifications.mjs",
     "./words": "./src/words.mjs",
-    "./exports": "./src/exports.mjs"
+    "./exports": "./src/exports.mjs",
+    "./person-name": "./src/person-name.mjs"
   }
 }

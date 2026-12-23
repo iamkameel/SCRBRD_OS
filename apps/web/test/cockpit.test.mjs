@@ -13,7 +13,7 @@ import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import {
   ENTRY_CAPABILITIES, PANEL_CAPABILITY, busOf, cockpitGate, conditionsState, endCovered, entersAs, entryTable, isMatchDay, isSoon, isWithin,
   LOAD_SENTENCE, LOAD_WORDS, liftCounts, limitWords, ourInnings, panelsOf, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, startMs,
-  termsFromConditions, weatherWords, weekRows, weekWords,
+  termsFromConditions, weatherWords, weekOrder, weekRows, weekWords,
 } from "../src/lib/cockpit.js";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -122,6 +122,9 @@ group("D5 to D7 · load is a word and one sentence: no ratio, no flag, no monito
     clause: { code: "PACE-U15" }, acwr: 2.31, ewmaRatio: 1.8, monitored: true, openFlag: true, ...o });
   const rows = weekRows([w({}), w({ playerId: "q", name: "A", pace: false }), w({ playerId: "r", name: "B", loadWord: "danger" }), w({ playerId: "s", name: "C", overs7d: 14, loadWord: "steady", estimated7d: false })]);
   ok("pace bowlers only, the most overs first", rows.map((x) => x.name).join() === "C,B,J Smith", rows.map((x) => x.name).join());
+  ok("a boy whose load is hidden is listed by name after those whose load is shown, whatever he bowled",
+     weekOrder(rows, new Map([["r", { restricted: false }], ["p", { restricted: false }], ["s", { restricted: true }]])).map((x) => x.name).join() === "B,J Smith,C"
+     && weekOrder(rows, new Map()).map((x) => x.name).join() === "B,C,J Smith");
   ok("a word outside the fixed seven is not drawn", rows.find((x) => x.name === "B").word === null);
   ok("the seven words are 110's", LOAD_WORDS.join() === "no load,rested,too little to say,light,steady,rising,spike");
   ok("the words: overs, the word, 'estimate' where a band is inside", weekWords(rows[2]) === "6 ov · rising (estimate)" && weekWords(rows[0]) === "14 ov · steady", weekWords(rows[2]));

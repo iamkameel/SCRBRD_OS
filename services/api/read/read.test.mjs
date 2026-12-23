@@ -468,6 +468,22 @@ group("A. child_links (db/132): a family's email, note and ending reason are the
      norm(between(sql)).length > 100 && norm(between(sql)) === norm(between(src)) && norm(between(src)) === norm(t));
 }
 
+group("A. guardian_terms_count and _missing: the office's figure, and who it leaves out");
+{
+  const n = READ_QUERIES.guardian_terms_count, m = READ_QUERIES.guardian_terms_missing;
+  ok("the figure returns two numbers and nothing else", /^select count\(\*\)::int as boys, \(count\(\*\) filter \(where b\.agreed\)\)::int as agreed\s+from/.test(n.text));
+  const gate = "app_can('guardian.link.manage', $1::uuid, null::text, null::uuid, null::uuid)";
+  ok("both ask guardian.link.manage school-wide (no team, child or fixture), and the support-session line",
+     [n, m].every((d) => d.text.includes(gate) && /not \(select app_is_platform_wide\(\)\) or \(select app_support_access_id\(\$1::uuid\)\) is not null/.test(d.text)));
+  ok("...the figure in its HAVING too, so a reader who may not ask gets no row, never 0 of 0", n.text.split("having").pop()?.includes(gate) === true);
+  ok("the list is logged, naming the boys; the figure names nobody", typeof m.logsReads === "function" && n.logsReads === undefined);
+  ok("...and neither leaves as a file", NOT_EXPORTED.has("guardian_terms_missing") && NOT_EXPORTED.has("guardian_terms_count"));
+  for (const d of [n, m]) {
+    const status = (/** @type {any} */ q) => { try { d.params?.(q); return 200; } catch (/** @type {any} */ e) { return e.status; } };
+    ok("a school must be named, and be one: 400", status({}) === 400 && status({ schoolId: "x" }) === 400);
+  }
+}
+
 group("A. accounts (account lifecycle D5): every account, disabled ones included, under the same policy as users");
 {
   const a = READ_QUERIES.accounts.text, u = READ_QUERIES.users.text;
@@ -601,7 +617,7 @@ group("A. The cockpit's reads (SCRBRD-136/137 phase B §5, §1.4): the lead's fi
      !/app_can/.test(flat(READ_QUERIES.bowling_breaches.text)));
   ok("workload's comment names the gate workload() asks, not player.development.read",
      !/development/.test((await import("node:fs")).readFileSync(new URL("./read-api.mjs", import.meta.url), "utf8")
-       .split("\n").slice(0, 2400).join("\n").match(/\/\*\s*\n\s*\* WORKLOAD:[\s\S]*?\*\//)?.[0] ?? "development"));
+       .match(/\/\*\s*\n\s*\* WORKLOAD:[\s\S]*?\*\//)?.[0] ?? "development"));
 
   const bd = READ_QUERIES.bowler_day;
   const params = /** @type {(q: Record<string, string>) => unknown[]} */ (bd.params);

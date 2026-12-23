@@ -24,6 +24,13 @@
  *      no Disable offered; nothing moves.
  *   6. The "coming" line is gone; a coach is offered no Disable at all; the
  *      demonstration offers none.
+ *   6c. Edit name (db/203): beside a coach and a parent, never beside a pupil,
+ *      the principal or the office itself; the name on record first, then what
+ *      will change, then Save; a digit refused in words; saved, the list reads
+ *      the new name, Postgres holds the row and one notice without the reason,
+ *      and the audit log names both; an account with a role at a second school
+ *      is refused in words before anything is typed. The principal is offered
+ *      it beside the DSO and the office and nobody else, and corrects the DSO's.
  *   7. The floors: no text under 12px, nothing tapped under 44px, at 1280 and
  *      at 390 wide with no sideways scroll; under reduced motion the buttons do
  *      not animate.
@@ -80,6 +87,7 @@ await new Promise((r) => web.listen(WEB_PORT, r));
 const pool = new pg.Pool({ connectionString: ownerUrl() });
 const q = async (text, params) => (await pool.query(text, params)).rows;
 const activeOf = async (email) => (await q(`select active from app_user where email = $1`, [email]))[0]?.active;
+const nameOf = async (email) => (await q(`select name from app_user where email = $1`, [email]))[0]?.name;
 const changesOf = async (email) => (await q(
   `select c.active, c.reason, c.notice_id from account_status_change c join app_user u on u.id = c.user_id
     where u.email = $1 order by c.changed_at, c.id`, [email]));
@@ -167,6 +175,8 @@ const COACH = "coach@example.invalid";          // C Hendricks, 1XI coach
 const PRINCIPAL = "principal@example.invalid";
 const DSO = "dso@example.invalid";
 const TWO = "two.schools@example.invalid";      // invented for this walk: a coach here, a parent at Westville
+const PARENT = "parent.whitfield@example.invalid";
+const PUPIL = "pillay@example.invalid";
 const HILTON = "11111111-1111-1111-1111-111111111111";
 
 try {
@@ -326,8 +336,97 @@ try {
      && await tid(off.page, "account-reason").count() === 0);
   ok("...the confirmation stays open, and nothing moved", await tid(off.page, "account-disable-form").count() === 1 && (await activeOf(TWO)) === true);
   await tid(off.page, "account-disable-cancel").click();
+
+  // ── 6c. Edit name (db/203) ───────────────────────────────────────
+  group("Edit name: the current name, what will change, then Save");
+  const nameBtn = (id) => tid(off.page, `account-name-${id}`);
+  for (const [who, email, n] of [["the coach", COACH, 1], ["a parent", PARENT, 1], ["a pupil", PUPIL, 0], ["the principal", PRINCIPAL, 0], ["the office itself", OFFICE, 0]]) {
+    ok(`Edit name is ${n ? "" : "not "}offered beside ${who}`, await nameBtn(await idOf(off.page, email)).count() === n);
+  }
+  await nameBtn(coachId).click({ timeout: 5000 });
+  await tid(off.page, "account-name-input").waitFor({ timeout: 8000 });
+  ok("it opens on the name on record", (await tid(off.page, "account-name-current").innerText()).trim() === "Name on record: C Hendricks"
+     && (await tid(off.page, "account-name-input").inputValue()) === "C Hendricks");
+  ok("...with the cursor in the field, nothing said to change, and Save waiting",
+     await off.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "account-name-input"
+     && await tid(off.page, "account-name-changes").count() === 0 && await tid(off.page, "account-name-save").isDisabled());
+  await tid(off.page, "account-name-input").fill("C Hendricks 2");
+  ok("a digit is refused in words, with no Save", /Use letters/.test(await tid(off.page, "account-name-problem").innerText().catch(() => ""))
+     && await tid(off.page, "account-name-save").isDisabled());
+  await tid(off.page, "account-name-input").fill("Colin Hendrickse");
+  const will = await tid(off.page, "account-name-changes").innerText().catch(() => "");
+  ok("a new name says what will change, what stays, and that he is told", /“Colin Hendrickse” in place of “C Hendricks”/.test(will)
+     && /signed forms and past records keep the old name/.test(will) && /told their name was corrected/.test(will), will);
+  await tid(off.page, "account-name-cancel").click();
+  ok("Cancel changes nothing", (await nameOf(COACH)) === "C Hendricks" && await tid(off.page, "account-name-form").count() === 0);
+  await nameBtn(coachId).click({ timeout: 5000 });
+  await tid(off.page, "account-name-input").waitFor({ timeout: 8000 });
+  // Somebody else corrects it while the sheet is open; then a parent's own name is typed.
+  await q(`update app_user set name = 'Col Hendricks' where id = $1`, [coachId]);
+  await tid(off.page, "account-name-input").fill("Colin Hendrickse");
+  await tid(off.page, "account-name-save").click({ timeout: 5000 });
+  await off.page.locator('[data-testid="account-name-current"]', { hasText: "Col Hendricks" }).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("a name changed meanwhile is not written over: said in words, the new one shown, what was typed kept",
+     /Somebody else has changed this name/.test(await tid(off.page, "account-name-refused").innerText().catch(() => ""))
+     && /Col Hendricks/.test(await tid(off.page, "account-name-current").innerText()) && (await nameOf(COACH)) === "Col Hendricks"
+     && (await tid(off.page, "account-name-input").inputValue()) === "Colin Hendrickse");
+  await q(`update app_user set name = 'C Hendricks' where id = $1`, [coachId]);
+  await tid(off.page, "account-name-cancel").click();
+  await nameBtn(coachId).click({ timeout: 5000 });
+  await tid(off.page, "account-name-input").waitFor({ timeout: 8000 });
+  const parentName = await nameOf(PARENT);
+  await tid(off.page, "account-name-input").fill(parentName);
+  await tid(off.page, "account-name-save").click({ timeout: 5000 });
+  await tid(off.page, "account-name-refused").waitFor({ timeout: 8000 }).catch(() => {});
+  ok("another adult's name: the server's sentence, and Save waits for a reason",
+     (await tid(off.page, "account-name-refused").innerText().catch(() => "")) === `There is already a ${parentName} here. Say why, and save again.`
+     && await tid(off.page, "account-name-save").isDisabled() && (await nameOf(COACH)) === "C Hendricks");
+  await tid(off.page, "account-name-reason").fill("Father and son");
+  ok("...and is offered once there is one", await tid(off.page, "account-name-save").isEnabled());
+  await tid(off.page, "account-name-input").fill("Colin Hendrickse");
+  await tid(off.page, "account-name-reason").fill("Misspelt on the first list");
+  const nf = await floors(off.page, '[data-testid="account-name-form"]');
+  ok("...on the 12px and 44px floors", nf.small.length === 0 && nf.taps.length === 0, nf.small.concat(nf.taps).join(" | "));
+  await tid(off.page, "account-name-save").click({ timeout: 5000 });
+  await off.page.locator('[data-testid="people-notice"]', { hasText: "Changed C Hendricks to Colin Hendrickse. They have been told." }).waitFor({ timeout: 10000 }).catch(() => {});
+  ok("the screen says what was done", /Changed C Hendricks to Colin Hendrickse\. They have been told\./.test(await tid(off.page, "people-notice").innerText().catch(() => "")));
+  await rowOf(off.page, COACH).getByText("Colin Hendrickse", { exact: true }).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("the list reads the new name", /Colin Hendrickse/.test(await rowOf(off.page, COACH).innerText()) && (await nameOf(COACH)) === "Colin Hendrickse");
+  const [nc] = await q(`select c.was, c.became, c.reason, n.body, n.recipient_id = c.user_id as his from account_name_change c
+                          join notification n on n.id = c.notice_id where c.user_id = $1`, [coachId]);
+  ok("Postgres has the row, and one notice to him without the reason", nc?.was === "C Hendricks" && nc?.became === "Colin Hendrickse"
+     && nc?.reason === "Misspelt on the first list" && nc?.his === true && /corrected to Colin Hendrickse/.test(nc?.body) && !/Misspelt/.test(nc?.body), JSON.stringify(nc));
+  await nameBtn(twoId).click({ timeout: 5000 });
+  await tid(off.page, "account-name-refused").waitFor({ timeout: 8000 }).catch(() => {});
+  const noName = await tid(off.page, "account-name-refused").innerText().catch(() => "");
+  ok("a role at a second school: refused in words, naming no school, with nothing to type",
+     /holds a role at another school/.test(noName) && !/Westville|other_school/.test(noName) && await tid(off.page, "account-name-input").count() === 0, noName);
+  await tid(off.page, "account-name-cancel").click();
+  await tid(off.page, "mgmt-tab-audit").click({ timeout: 5000 });
+  await tid(off.page, "audit-kind").selectOption("name");
+  await off.page.locator('[data-testid="audit-row"][data-kind="name"]').first().waitFor({ timeout: 10000 }).catch(() => {});
+  const logged = await tid(off.page, "audit-log").innerText().catch(() => "");
+  ok("the audit log, filtered to Names, says both names and never why",
+     /Corrected a name: C Hendricks to Colin Hendrickse/.test(logged) && !/Misspelt/.test(logged), logged.slice(0, 300));
   ok("no console errors on the office's session", off.errors.length === 0, off.errors.join(" | "));
   await off.ctx.close();
+
+  group("Edit name, for the principal: his senior staff, and nobody else");
+  const hd = await open();
+  ok("the principal signs in and opens Users", await signIn(hd.page, PRINCIPAL) && await toUsers(hd.page));
+  for (const [who, email, n] of [["the DSO", DSO, 1], ["the office", OFFICE, 1], ["the coach", COACH, 0], ["a parent", PARENT, 0], ["a pupil", PUPIL, 0], ["himself", PRINCIPAL, 0]]) {
+    ok(`Edit name is ${n ? "" : "not "}offered beside ${who}`, await tid(hd.page, `account-name-${await idOf(hd.page, email)}`).count() === n);
+  }
+  const dsoWas = await nameOf(DSO);
+  await tid(hd.page, `account-name-${await idOf(hd.page, DSO)}`).click({ timeout: 5000 });
+  await tid(hd.page, "account-name-input").waitFor({ timeout: 8000 });
+  await tid(hd.page, "account-name-input").fill("Dorothy Verify");
+  await tid(hd.page, "account-name-save").click({ timeout: 5000 });
+  await tid(hd.page, "people-notice").waitFor({ timeout: 10000 }).catch(() => {});
+  ok("he corrects the DSO's, and the screen says so", (await tid(hd.page, "people-notice").innerText().catch(() => "")).includes(`Changed ${dsoWas} to Dorothy Verify. They have been told.`)
+     && (await nameOf(DSO)) === "Dorothy Verify");
+  ok("no console errors on the principal's session", hd.errors.length === 0, hd.errors.join(" | "));
+  await hd.ctx.close();
 
   // ── 7. 390 wide, reduced motion ──────────────────────────────────
   group("At 390 wide under reduced motion: no sideways scroll, the floors, no animation");
@@ -356,6 +455,20 @@ try {
   ok("under reduced motion the buttons do not animate", motion.length === 2 && motion.every((s) => s <= 0.001), motion.join());
   await tid(ph.page, "account-disable-cancel").click();
   ok("...and nothing was disabled", (await activeOf(COACH)) === true);
+  await tid(ph.page, `account-name-${pid}`).click({ timeout: 5000 });
+  await tid(ph.page, "account-name-input").waitFor({ timeout: 8000 });
+  await tid(ph.page, "account-name-input").fill("Colin Bartholomew van der Westhuizen-Hendrickse O'Shaughnessy");
+  for (const [w, height] of [[390, 844], [1366, 768]]) {
+    await ph.page.setViewportSize({ width: w, height });
+    await ph.page.waitForTimeout(300);
+    const over = await ph.page.evaluate(() => [...document.querySelectorAll('[data-testid="account-name-form"], [data-testid="account-name-form"] *')]
+      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.getAttribute("data-testid") || el.tagName));
+    const f = await floors(ph.page, '[data-testid="account-name-form"]');
+    ok(`Edit name with a long name at ${w}: nothing past the edge, and the floors`,
+       over.length === 0 && f.small.length === 0 && f.taps.length === 0, over.concat(f.small, f.taps).join(" | "));
+  }
+  await ph.page.setViewportSize({ width: 390, height: 844 });
+  await tid(ph.page, "account-name-cancel").click();
   await ph.ctx.close();
 
   // ── 6b. The demonstration ────────────────────────────────────────

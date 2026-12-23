@@ -30,6 +30,8 @@
  *   POST /api/auth/sign-out-everywhere            every session and credential ends (db/85)
  *   POST /api/auth/users/:id/disable · /enable { reason }   the office ends an account's sessions, saying why (db/85, db/90)
  *   GET  /api/auth/users/:id/preview              what disabling an account would cut (db/90)
+ *   GET  /api/auth/users/:id/name                 an adult's name on record, and what a new one would change (db/203)
+ *   POST /api/auth/users/:id/name { name, reason? }   the office corrects an adult's name, the principal his senior staff's (db/203)
  *   POST /api/players/:id/assessment              record a coach's skill assessment
  *   POST /api/players/:id/coaching-points         a coaching point: a note with its evidence (db/104)
  *   POST /api/skills/:id/withdraw                 withdraw a score, with a reason (db/104)
@@ -77,11 +79,11 @@ import pg from "pg";
 import { setSecurityHeaders } from "./security-headers.mjs";
 import { askStatsMagic, describeDelivery, statsMagicContext, aiConfigured } from "./ai/ai-service.mjs";
 import { readerConfig } from "./ai/scorebook-reader.mjs";
-import { sessionProfile, runAsPrincipal, issueLoginCode, redeemMagicLink, mintToken, afterCommit } from "./auth/auth-db.mjs";
+import { sessionProfile, runAsPrincipal, issueLoginCode, mintToken, afterCommit } from "./auth/auth-db.mjs";
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
 import { AuthError, verifyToken } from "./auth/auth.mjs";
-import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padCredentialRoutes } from "./auth/pad-resume.mjs";
-import { signInRoutes, verifierFromEnv, redeemLimit } from "./auth/signin-api.mjs";
+import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
+import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
 import { importRoutes } from "./io/import-api.mjs";
@@ -156,7 +158,7 @@ import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
 import { weatherRoutes, weatherConfig } from "./weather/weather-api.mjs";
 import { objectStoreFromEnv } from "./io/object-store.mjs";
 import { PAGE_MAX_BYTES } from "./io/page-image.mjs";
-import { publicPages, readPlatformPublicOn } from "./public/public-api.mjs";
+import { publicPages, readPlatformPublicOn, limitsOffWarning, proxyCheck } from "./public/public-api.mjs";
 import { MatchHub } from "./realtime/realtime.mjs";
 import { schemaRefusal } from "./schema-guard.mjs";
 import { revisionFromEnv } from "./revision.mjs";
@@ -610,7 +612,7 @@ const familyList = familyRegisterRoutes({ pool, secret: SECRET });
 const pupilClaims = pupilClaimRoutes({ pool, secret: SECRET });
 // Team invite links (db/196, INVITE_LINKS.md). The join read is signed out,
 // behind its own per-address limiter, and kept nowhere (JOIN_HEADERS).
-const invites = teamInviteRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
+const invites = teamInviteRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const ownSignin = pupilSigninRoutes({ pool, secret: SECRET });
 // Sign-up with Google (SCRBRD-140 phase 1, db/81). Google's keys for
 // scrbrd-os; FIREBASE_TEST_KEYS (the walk's own key) is refused in
@@ -620,17 +622,23 @@ const firebase = (() => {
   catch (/** @type {any} */ e) { console.error(safeErr(e)); process.exit(1); }
 })();
 const signIn = signInRoutes({ pool, secret: SECRET, verifier: firebase.verifier,
-                              trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
-// The code redeem's limit, per address and per email (signin-api.mjs), and
-// the AI routes', per address and per account (ai/ai-limits.mjs). Each is
-// this process's memory, kept across requests.
-const redeemLimited = redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+                              trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+// The code redeem's limit, per address and, for a wrong code, per email
+// (signin-api.mjs); the pads' signed requests', per address
+// (auth/pad-resume.mjs); and the AI routes', per address and per account
+// (ai/ai-limits.mjs). Each is this process's memory, kept across requests.
+const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
+const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 // Behind a proxy with no hops set, every request carries the proxy's address:
 // the per-address limits above are skipped rather than lock out everybody.
-if (!DEV && !Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0)) {
-  console.warn("limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — per-address limits on the code redeem and the AI routes are off; per-email and per-account limits stand");
+{
+  const off = limitsOffWarning(Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), !DEV);
+  if (off) console.warn(off);
 }
+// And with it set, one line from the first few requests says whether the
+// count fits what the proxies send (public-api.mjs proxyCheck()).
+const checkProxy = proxyCheck(Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), (line) => console.log(line));
 /**
  * The signed-in caller of an AI route, then one token from the account's
  * bucket. No session is a 401 with a sentence.
@@ -785,11 +793,9 @@ const EXACT = {
   "POST /api/auth/invite": async (body, req) => runAsPrincipal(
     pool, SECRET, req.headers?.authorization,
     (client) => issueLoginCode(client, SECRET, { email: body?.email, userId: body?.userId })),
-  // Limited per address and per email before the code is looked at (429).
-  "POST /api/auth/redeem": async (body, req) => {
-    redeemLimited(req, body?.email);
-    return redeemMagicLink(pool, SECRET, { email: body?.email, code: body?.code, deviceId: body?.deviceId });
-  },
+  // Limited per address before the code is looked at, and per email once one
+  // was wrong (429); a right code is never refused by the email's limit.
+  "POST /api/auth/redeem": redeem,
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -798,7 +804,8 @@ const EXACT = {
   "POST /api/auth/firebase": signIn.exchange,
   // Signing out ends this person's sessions on this device (db/85: the token
   // is refused from its next request) and their pad resume credentials here
-  // (db/50). The client also forgets the keys, which ends them there even
+  // (db/50), and this device's push registration for them. The client also
+  // forgets the keys, which ends them there even
   // when this cannot reach the server.
   "POST /api/auth/sign-out": padCreds.signOut,
   // Stats-Magic's data is built server-side from the read path under the
@@ -1116,6 +1123,9 @@ const PLAYER_ROUTES = [
   [/^\/api\/auth\/users\/([^/]+)\/enable$/,         "POST", signIn.enable],
   // Account lifecycle slice 2 (db/90): what disabling would cut, before the tap.
   [/^\/api\/auth\/users\/([^/]+)\/preview$/,        "GET",  signIn.preview],
+  // db/203: the office corrects an adult's name (a pupil's is /api/players/:id/name).
+  [/^\/api\/auth\/users\/([^/]+)\/name$/,           "GET",  signIn.namePreview],
+  [/^\/api\/auth\/users\/([^/]+)\/name$/,           "POST", signIn.rename],
   [/^\/api\/auth\/claims\/([^/]+)\/confirm$/,        "POST", signIn.confirmClaim],
   [/^\/api\/auth\/claims\/([^/]+)\/decline$/,        "POST", signIn.declineClaim],
   [/^\/api\/requests$/,                             "POST", requests.request],
@@ -1690,6 +1700,7 @@ const PAD_HANDLERS = {
  * FIRST the route: a credential is good for seven, on its own match, and any
  * other path — every read, every write, /api/session, /api/health, a static
  * file — is 403 pad_scope before its body is read or a credential looked up.
+ * Then the address's limit (padLimit: a 503 the pad retries by itself).
  * Then the proof (padPrincipal: the credential, the signature, this request,
  * now, its match, once). Then the handler, with the Authorization header
  * taken away, so a handler that reached for it instead of who(req) would
@@ -1705,6 +1716,7 @@ async function servePad(req, res) {
   const route = padRoute(req.method, url.pathname);
   if (!route) return json(res, 403, { error: "pad_scope" });
   try {
+    padLimited(req);
     const raw = req.method === "POST" ? await readRaw(req) : Buffer.alloc(0);
     const principal = await padPrincipal({
       pool, secret: SECRET, authorization: String(req.headers.authorization), method: String(req.method),
@@ -1716,7 +1728,7 @@ async function servePad(req, res) {
     out.flush();
   } catch (/** @type {any} */ err) {
     const r = padRefusal(err);
-    if (r.status >= 500) console.error(`${req.method} ${url.pathname} (pad) →`, safeErr(err));
+    if (r.status >= 500 && r.body.error !== "rate_limited") console.error(`${req.method} ${url.pathname} (pad) →`, safeErr(err));
     json(res, r.status, r.body);
   }
 }
@@ -1773,6 +1785,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [ownSignin.state,           { resource: "pupil_own_signin" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
+  [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
@@ -2111,6 +2124,9 @@ const server = createServer(async (req, res) => {
                                          ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}) });
   }
 });
+
+// Not the host's own health probe, which comes through no proxy.
+server.on("request", (req) => { if (req.url !== "/api/health") checkProxy(req); });
 
 assertDevLoginNotProduction();
 await assertRlsApplies();
