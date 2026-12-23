@@ -363,14 +363,15 @@ function SyncPill({ sync, storage, onOpenHeld }) {
   }[sync.state] ?? { dot: D.textMuted, label: "On device", title: "Saved here only" };
 
   // The state in one line, under the board (DESIGN_DIRECTION §4): the word and
-  // the count, in body size. The words are SCRBRD-078's, unchanged.
-  const pillStyle = {display:"inline-flex",alignItems:"center",gap:T.space.sm,background:T.surface.raised,
-    border:`1px solid ${T.line.normal}`,borderRadius:T.radius.pill,padding:`${T.space.xs} ${T.space.md}`,minHeight:"36px",flexShrink:0};
-  const inner = (
-    <>
+  // the count, in body size. The words are SCRBRD-078's, unchanged. Pinned
+  // with the board (slice 22c), so it is one height whatever it says: 28 drawn,
+  // refused or not (`.pad-pin-line` in ui.jsx).
+  const pill = (props, edge = T.line.normal) => (
+    <span {...props} style={{display:"inline-flex",alignItems:"center",gap:T.space.sm,background:T.surface.raised,
+      border:`1px solid ${edge}`,borderRadius:T.radius.pill,padding:`0 ${T.space.md}`,minHeight:"28px",maxWidth:"100%",boxSizing:"border-box"}}>
       <span aria-hidden="true" style={{width:"8px",height:"8px",borderRadius:"50%",background:S.dot,flexShrink:0}}/>
-      <span style={{...T.role.body,fontWeight:600,color:T.content.primary}}>{S.label}</span>
-    </>
+      <span style={{...T.role.body,lineHeight:"24px",fontWeight:600,color:T.content.primary}}>{S.label}</span>
+    </span>
   );
   // Held events wait on a person, so the pill that names them is also the
   // way to them (SCRBRD-070): a count with nothing behind it was the gap.
@@ -378,17 +379,13 @@ function SyncPill({ sync, storage, onOpenHeld }) {
     <button type="button" onClick={onOpenHeld} className="pressBtn" data-testid="held-open"
       title={`${S.title} Tap to see them.`}
       aria-label={`Sync status: ${S.label}. ${S.title} Open the list.`}
-      style={{...pillStyle,minHeight:"44px",cursor:"pointer",border:`1px solid ${T.semantic.critical}`}}>
-      {inner}
+      // Tapped at 44: the gap above the line and the ring below it are the target's too, so the line's height is not.
+      style={{display:"inline-flex",alignItems:"center",minHeight:"44px",maxWidth:"100%",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm}`,padding:0,
+        background:"none",border:"none",textAlign:"left",cursor:"pointer"}}>
+      {pill({}, T.semantic.critical)}
     </button>
   );
-  return (
-    <div title={`${S.title}${storage ? ` · ${storage}` : ""}`}
-      aria-label={`Sync status: ${S.label}. ${S.title}`}
-      style={pillStyle}>
-      {inner}
-    </div>
-  );
+  return pill({ title: `${S.title}${storage ? ` · ${storage}` : ""}`, "aria-label": `Sync status: ${S.label}. ${S.title}` });
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -3310,7 +3307,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             menu, which holds everything occasional. The score is not here:
             it is on the board, once. */}
         <header data-testid="pad-titlebar" style={{position:"sticky",top:0,zIndex:100,minHeight:"52px",
-          display:"flex",alignItems:"center",gap:T.space.sm,padding:`${T.space.xs} ${T.space.sm}`,
+          display:"flex",alignItems:"center",gap:T.space.sm,padding:`var(--pad-bar-pad,${T.space.xs}) ${T.space.sm}`,
           background:T.surface.base,borderBottom:`1px solid ${T.line.normal}`}}>
           <ExitKey onExit={onExit} inBar to={backTo}/>
           <div style={{flex:1,minWidth:0}}>
@@ -3401,19 +3398,25 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {/* The board, once (§1, §4). Always black, in both themes, and
                 pinned under the title bar: the score never leaves the screen
                 (§3.4 Flow B 1; usePinnedBoard). */}
-            {inn&&<div className="pad-pin" data-testid="pad-pin"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
+            {/* The state in one line, under the board and pinned with it
+                (slice 22c; Kameel, 21 Dec 2026): the SCRBRD-078 words, how a
+                scorer knows the balls are safe. */}
+            <div className="pad-pin" data-testid="pad-pin">
+              {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
+              <div className="pad-pin-line" data-testid="pad-state">
+                <SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>
+              </div>
+            </div>
             {/* The moment's words, heard and not seen: the flash is on the
                 board, the celebration on the spectators' screens. */}
             <div className="sr-only" role="status" aria-live="polite" data-testid="pad-moment">{moment}</div>
-            {/* The state in one line, under the board: the SCRBRD-078 words. */}
-            <div data-testid="pad-state" style={{display:"flex",alignItems:"center",gap:T.space.sm,flexWrap:"wrap"}}>
-              <SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>
-              {/* TWO_PHONES R3: the pen-holder is told his scoring stands
-                  when another phone's balls were set aside here. */}
-              {live&&attached&&padStatus?.secondAccount>0&&(
-                <PenStandsLine count={padStatus.secondAccount} onOpen={()=>setModal("penStands")}/>
-              )}
-            </div>
+            {/* TWO_PHONES R3: the pen-holder is told his scoring stands when
+                another phone's balls were set aside here. Not pinned: it is
+                news of the other phone, not whether these balls are safe, and
+                it comes, goes and wraps, which the pinned block may not. */}
+            {live&&attached&&padStatus?.secondAccount>0&&(
+              <div style={{display:"flex"}}><PenStandsLine count={padStatus.secondAccount} onOpen={()=>setModal("penStands")}/></div>
+            )}
             {/* SECOND_SCORER: the two books, at each over's end. One row of
                 fixed height, whatever it says, so the keys never move. */}
             {bookLine&&<CheckBookLine line={bookLine} onOpen={()=>openConfer()} onFlagged={()=>openUmpires(umpiresDue??"over_end")}/>}

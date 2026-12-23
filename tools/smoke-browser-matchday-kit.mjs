@@ -84,7 +84,7 @@ import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, destLocator } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal, dbName } from "./db-url.mjs";
 import { local330Sql } from "./demo/local-330.mjs";
@@ -583,7 +583,7 @@ try {
     await go(office, "squad");
     if (await tid(office.page, "squad-team-1XI").count()) await tid(office.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
     await tid(office.page, `squad-open-${B14.id}`).click({ timeout: 8000 });
-    await tid(office.page, "player-edit-profile").click({ timeout: 8000 });
+    await boyAction(office.page, "edit-profile").click({ timeout: 8000 });
     if (!(await seen(office.page, "guardian-links-pick"))) throw new Error("no Guardian links on his Edit Profile");
     await tid(office.page, "guardian-links-pick").selectOption(P3);
     await tid(office.page, "guardian-links-verify").click({ timeout: 4000 });

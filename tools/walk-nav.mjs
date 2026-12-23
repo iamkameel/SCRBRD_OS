@@ -89,6 +89,20 @@ export async function destLocator(page, key, wait = 900) {
   return direct;
 }
 
+/**
+ * The boy's panel on Squad, whichever this width draws (Stitch slice 28): under his row below 1200 wide, his page's
+ * panel beside the list from 1200. One at a time, never both.
+ * @param {import("playwright-core").Page} page
+ */
+export const boyPanel = (page) => page.locator('[data-testid="squad-panel"], [data-testid="squad-desk-panel"] [data-testid="player-page"]');
+
+/**
+ * One of that panel's two actions, by either form's id. A walk that says an action is NOT offered checks boyPanel is
+ * drawn too, or it proves nothing.
+ * @param {import("playwright-core").Page} page @param {"edit-profile" | "set-availability"} what
+ */
+export const boyAction = (page, what) => boyPanel(page).locator(`[data-testid="player-${what}"], [data-testid="player-page-${what}"]`);
+
 /** The menu's words before the homes, each the destination it opened (EXPERIENCE_PASS §1.5, Q4). */
 const OLD_WORDS = [
   ["Dashboard", "dashboard"], ["Newsfeed", "news"], ["Match Centre", "matches"], ["Calendar", "calendar"],
