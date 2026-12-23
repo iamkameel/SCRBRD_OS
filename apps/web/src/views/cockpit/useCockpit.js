@@ -107,7 +107,7 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
         conditionsRaw: conditions, conditions: panels.day ? conditionsState(conditions) : null,
         terms: termsFromConditions(conditions),
         notices, opposition: opposition?.[0] ?? null, directives,
-        lifts: liftRows == null ? null : liftRows, liftExceptions: liftExc, matchups: by, points, injury,
+        lifts: liftRows == null ? null : liftRows, liftExceptions: liftExc, matchups: by, points, injury, weekUnsaid: !!panels.load && injury == null,
         at,
       });
       setLoading(false);
@@ -116,17 +116,20 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, id, match?.status, end, school, teamCode, can, lifts, matchups, again]);
 
-  // The live reads: the spells and the week's load move as the match is played.
+  // The live reads: the spells and the week's load move as the match is played, and a boy may be hurt in it.
   useEffect(() => {
     if (!on || !live || !panels?.load) return undefined;
     let cancelled = false;
     const q = { matchId: /** @type {string} */ (id) };
     const t = setTimeout(async () => {
       // Asked again because the log moved: never a shared answer from before it did.
-      const [spells, workload] = await Promise.all([readLive("bowling_spells", q, { fresh: true }), readLive("workload", teamCode ? { teamCode } : null, { fresh: true })]);
+      const [spells, workload, injury] = await Promise.all([readLive("bowling_spells", q, { fresh: true }), readLive("workload", teamCode ? { teamCode } : null, { fresh: true }),
+        readLive("injury_status", null, { fresh: true })]);
       const now = Date.now();
       if (!cancelled) setReads((r) => ({ ...r, spells: spells ?? r.spells, workload: workload ?? r.workload,
-        at: { ...r.at, ...(spells ? { bowling_spells: now } : {}), ...(workload ? { workload: now } : {}) } }));
+        // Never the last answer when this one failed: a boy may have been hurt since, and then nobody's load is drawn.
+        injury, weekUnsaid: injury == null,
+        at: { ...r.at, ...(spells ? { bowling_spells: now } : {}), ...(workload ? { workload: now } : {}), ...(injury ? { injury_status: now } : {}) } }));
     }, 400);
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -124,6 +124,8 @@ group("The count: N to resolve, and could not read X for each read that failed")
 
   ok("a read the reader's gate never asked for is not a failed one: the team manager holds no load, so no 'bowlers' week'",
      unreadOf({ ...answered(), workload: null }, MANAGER).length === 0 && unreadOf({ ...answered(), workload: null }, COACH).length === 1);
+  ok("the bowlers' week that cannot be said is a read that failed, and says so; only for a reader who asked for it",
+     unreadOf({ ...answered(), weekUnsaid: true }, COACH).map((r) => r.key).join() === "workload" && unreadOf({ ...answered(), weekUnsaid: false }, COACH).length === 0 && unreadOf({ ...answered(), weekUnsaid: true }, MANAGER).length === 0);
   ok("...the physio asked for no side and no bus: those reads, null, are not failures; the sheet, the day and the load he did ask for are",
      unreadOf({ squad: [], readiness: null, trips: null, duties: [], weatherRows: [], workload: [], notices: [], conditions: { state: "set" } }, PHYSIO).length === 0
      && unreadOf({ squad: [], readiness: null, trips: null, duties: null, weatherRows: [], workload: [], notices: [], conditions: { state: "set" } }, PHYSIO).map((r) => r.key).join() === "duties");

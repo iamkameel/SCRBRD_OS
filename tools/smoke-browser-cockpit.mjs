@@ -1466,6 +1466,30 @@ try {
       }
       const fl = await floors(lc.page, '[data-testid="coach-bowlers"]');
       ok(`...nothing under 12px (${fl.small.length}), nothing tapped under 44px (${fl.tiny.length})`, fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].slice(0, 4).join(" · "));
+      // Hurt while the coach is on the tab: his load goes with the log's next entry, and no reload (Kameel, 23 Dec).
+      {
+        const HURT = "cccccccc-0000-0000-0000-0000000b1d02";
+        // The week's panel is a before-the-match one; what the coach has of a load during it is the weekly signal.
+        await openDrawer(lc.page);
+        const s11Of = async () => byRule(await cards(lc.page), "S11").map((x) => x.text);
+        const before = await s11Of();
+        const his = (await rows(coachTok, "workload?teamCode=1XI")).find((w) => before.some((x) => x.includes(`${w.full_name} · `)));
+        ok("HURT DURING THE MATCH, before: the drawer has a weekly signal naming him", !!his, JSON.stringify(before));
+        try {
+          await q(`insert into injury (id, school_id, player_id, injury_type, severity, date_injured, rtw_date, phase, restricted)
+                   select $1, school_id, id, 'Side strain walk-b1d', 'minor', current_date, current_date + 9, 'active', true from player where id = $2`, [HURT, his?.player_id]);
+          const at = (await q(`select max(seq)::int s from ball_event where match_id = $1`, [FIELD]))[0].s;
+          await writeEvents(q, FIELD, [{ ...bowlerEvent({ bowler: WHITFIELD }), innings: 0, id: "cap-0-s19-hurt", clientTs: Date.now() }], at);
+          await lc.page.waitForFunction((n) => ![...document.querySelectorAll('[data-testid^="signal-"][data-rule="S11"]')].some((e) => e.innerText.includes(`${n} · `)), his?.full_name, { timeout: 30000 }).catch(() => {});
+          const left = await s11Of();
+          ok("...recorded as hurt, his signal goes with the log's next entry and no reload, and the others stay", left.length === before.length - 1 && !left.some((x) => x.includes(`${his?.full_name} · `)), JSON.stringify({ before, left }));
+          ok("...his limit for the day still stands beside his name: it protects him", byRule(await cards(lc.page), "S2c").length === s2c.length);
+          await lc.page.keyboard.press("Escape");
+        } finally {
+          await q(`delete from injury where id = $1`, [HURT]);
+          await q(`delete from notification where subject_kind = 'injury' and subject_id = $1`, [HURT]);
+        }
+      }
       ok("...no page errors", lc.errors.length === 0, lc.errors.join(" | "));
       await lc.ctx.close();
       // The team manager on the same live match: no limit chip, and no bowler_day asked.
