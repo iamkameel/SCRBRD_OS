@@ -17,7 +17,6 @@ import { sidesOf } from "./matchCentre.js";
 // no-school home reads them without the match centre (lib/linkWords.js); the same functions here.
 import { linkWords, longDate } from "./linkWords.js";
 import { healthPromptKey } from "./childKeys.js";
-export { dropJump, holdJump } from "./fixNote.js";
 export { linkWords, longDate };
 
 /**
