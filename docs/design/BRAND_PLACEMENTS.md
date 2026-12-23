@@ -1,0 +1,222 @@
+# Brand placements: selling a space without selling a child
+
+**Status:** design, for Kameel's review (Fable, 23 Dec 2026). Nothing built. The build comes after the pilot.
+**Asked for by:** Kameel, 23 Dec 2026: "we are going to sell advertising or brand placement within our app … We don't have a management tool for this particular thing where we would be managing ads or brand placements for different matches, events, leagues."
+**Reader:** Kameel first (§0, §1, then §13); then counsel (§14); then Opus, who builds from §12.
+**Read for it:** `db/08_schema_programme.sql` 3066–3600 (`sponsor_category`, `sponsor`, `sponsorship`, the exclusivity trigger, `broadcast_state()`); `db/156` (the module switch); `packages/policy` (`sponsorship.*`, the `sponsorship` and `finance` roles, §11.6 of `separation.test.mjs`); `SponsorsView.jsx` and `sponsorRoutes`; `docs/policy/PUBLIC_DATA.md`; `SCRBRD-083_public_pages.md` §0, §1, §3, §5; `SCRBRD-133_immersive_match_centre.md` §0, §2, D13; `PLATFORM_CONTROLS.md` §0, §1; `GUARDIAN_TERMS.md` §1 and its "left out" line; `RECOGNITION_design.md` §0; backlog SCRBRD-036; the Antigravity assessment §1.3. Everything else is an assumption, listed in §15.
+**Public repository:** this document holds no price, no brand's name and nobody being approached. "Kestrel Motors" and every other name in a sketch is invented.
+
+---
+
+## 0 · In one page
+
+SCRBRD already has the start of this: a school can record a sponsor, place it on one of four surfaces, sell category exclusivity, and the database refuses alcohol, gambling, tobacco and party politics. Three things are missing. **Nobody but a school can sell**, so a league or SCRBRD itself has no row to write. **Nothing is approved, ended early or taken down**: a placement is live the moment it is typed. And **no screen draws a sponsor**, so today's tool is a diary of deals that appear nowhere. Production holds no sponsor, so the model can change freely.
+
+The design is a **booking desk** with five nouns. An **advertiser** is the brand: one row for the whole platform, with its category, so a category is decided once and a brand in the news can be stopped everywhere in one act. A **campaign** is one seller's deal with that advertiser: the dates, the money (masked), the exclusivity. A **booking** puts the campaign on one **spot** (a named place on a page) in one context (a school, a league, an event, a match). **Artwork** is what is drawn: in the first version a name in type, a colour and one optional line of words, approved by a second person before it shows.
+
+**Three rules carry the weight.**
+
+1. **Every spot has one owner, by rule.** A school owns the spots on its own pages. A league or an event belongs to whoever organises it, and its organiser owns the one line that names it. SCRBRD owns its own front page and nothing else. SCRBRD may sell a league's line only where the organiser has said so in writing, and that grant is a row in the database. Nobody's deal can silence another owner's spot unless that owner has signed up to it.
+2. **A brand attaches to a team-level thing and never to a child.** A match, a table, a fixture list, an innings break, a result. Never a boy, his fifty, his honour, his record, or a card that can be shared with his name on it. No signed-in screen carries a brand at all in the first version, so nothing SCRBRD knows about the person looking can ever choose what is shown. Everybody who opens a page sees the same thing.
+3. **A page about a school's children shows a brand only after that school has said yes,** has told its parents, and has not refused that brand. Either school in a match can take a brand off that match's page at once. Taking down needs one person; putting up needs two.
+
+**What a brand gets back** is a report made from the fixture list and the ball log: fixtures carried, balls bowled, minutes the match was live while the spot was booked. Not views, reach or clicks, because nothing counts them. A brand never signs in; it is sent a page that prints to PDF.
+
+**Switches.** Off everywhere by default. One hold table stops everything, or one school, one league, one spot, one advertiser or one booking, on the next request. A school on a free pilot has no grant, so nothing shows there.
+
+**Order of building.** The first slice finishes the school's desk and draws a sponsor on the two public surfaces that name no child at all: the school's fixtures page and the stream. The match page, where consenting boys are named, waits for counsel (§14 C1).
+
+---
+
+## 1 · Where this differs from the lead's proposal
+
+The lead's outline is mostly right: the booking desk, approval before showing, the school's "no", no ad network, no tracking, nothing in the pilot. Six points in it are wrong or need tightening.
+
+1. **"SCRBRD sells leagues and events."** SCRBRD does not own them. A league belongs to its organiser (a union, an association, a host school), and running the software is not a right to sell its name. SCRBRD sells a league's line only under a recorded grant from the organiser (D3). Without one the line stays empty.
+2. **"Each school sells its own matches" and "SCRBRD sells leagues" meet on every league match page,** so the meeting is the normal case, not the edge. The answer is two different spots on that page with two owners (the league's title line, the home school's partner row), not a rule about who wins (D2, D5).
+3. **League-wide exclusivity as built is a promise nobody could make.** `sponsorship_covers()` resolves a competition scope to every entrant school, so one school's row can silence the others, and the trigger lets the *new* placement's own school sign the waiver over somebody else's exclusive deal. Exclusivity must stop at the seller's own spots, reach another owner only by that owner's recorded acceptance, and be waived only by the party that sold it (D6, D7).
+4. **"Moments such as a fifty or a hat-trick."** No. A fifty is a child's act and its card carries his name where he has consent. "Fifty, presented by a bank" is a brand beside a child's name, which the same proposal forbids two lines later, and it is the first step towards the sponsor-linked rewards the Antigravity assessment already refused. Team moments only: the innings closing and the result (D12). The same reason rules out a sponsor's name on an award.
+5. **"The ground display between overs."** Thirty or more interruptions a match, each over a line that names the bowler. The display gets one panel in its rotation and a line on two team cards instead (D14).
+6. **"Time on screen."** Nothing can measure it without a viewer's device reporting back, which is the tracking the proposal rules out. What can be said truthfully is how long the match was live while the spot was booked. The report says "minutes available", never "minutes seen" (D27).
+
+Two "never" lines are widened: the scorer's pad carries no brand at all (not only during play; the pad's other screens list the squad), and no signed-in screen does in the first version (D10).
+
+---
+
+## 2 · Decisions
+
+| # | decision | reason |
+|---|---|---|
+| **D1** | Five nouns: advertiser, campaign, booking, artwork, spot. `sponsor` and `sponsorship` are replaced; `sponsor_category`, the masked money and the waiver idea are kept (§4) | today's `sponsorship` row is the deal, the placement and the approval in one, and can only belong to a school |
+| **D2** | Every spot has exactly one owner, derived from the surface and the fixture, never chosen on the booking | "who may sell this" is then a lookup, not a negotiation, and two sellers never want the same pixel |
+| **D3** | A competition's or event's title line belongs to its organiser. Another seller (SCRBRD included) books it only under a `rights_grant` row: who granted, to whom, for what, until when, the document's reference | SCRBRD is the operator of the software, not the owner of the league |
+| **D4** | SCRBRD's own inventory is the front page `/` only | every other public page is about some school's children |
+| **D5** | On a match page: the title line is the organiser's, the partner row is the home school's. The away school's sponsor is not drawn there in v1 | one host, one partner row; two schools' banks side by side is a conflict the page would have to referee |
+| **D6** | Exclusivity covers the seller's own spots. It reaches another owner's spots only by that owner's **accession**: a signed row, by the holder of the waiver capability there | a promise about somebody else's page is not the seller's to make |
+| **D7** | A waiver is signed by the party that **sold** the exclusivity, not by the newcomer | today's trigger checks the new placement's school, so the school that wants to break the promise is the one that waives it |
+| **D8** | The `province` exclusivity scope is removed | nobody owns a province; a provincial body can sell its own competitions under D3 |
+| **D9** | A brand is drawn only on **signed-out** surfaces: the public pages, the ground display's public feed, the stream overlay | they already go through one server path with the names rule applied; and see D10 |
+| **D10** | No signed-in screen carries a brand in v1: not the pad, a pupil's app, Family, the coach's screens, notices, emails or push | with no brand where SCRBRD knows the reader, nothing known about a person can select an advert, by construction rather than by promise (Q2) |
+| **D11** | A brand attaches to a team-level thing. Mechanically: the brand's component takes no player label and is never inside a component that does; no sentence, `aria-label`, share card or link preview holds both a brand and a player's label | "beside a child's name" needs a test a walk can run (§5.2) |
+| **D12** | No individual moment is ever presented by anyone: no four, six, wicket, fifty, five-for or hat-trick card. Team moments only: innings closed, and the result | §1 point 4 |
+| **D13** | No honour, award, achievement or record ever carries a brand, signed in or public | Recognition is "school-issued, unmonetised"; a sponsor's name on Player of the Match is a brand on a child |
+| **D14** | The ground display: one **partner panel** per cycle, 12 s, last in the order, and a line on the innings-closed and result cards. Not between overs. It yields at once to any moment card, and is absent from the Stopped hold | §1 point 5; and a brand vanishing only when play stops for an injury would announce the injury |
+| **D15** | The brand's data rides in the public header read through one definer function, `public_brand_slots()`. `broadcast_state()` stops carrying a sponsor | SCRBRD-133 D13: the display must never read `broadcast_state()`; one resolver means one place for every check |
+| **D16** | v1 artwork is type: the name (24 characters), an accent colour, one optional line (40 characters). No image, no animation, no sound, no script, no third-party request, ever for the last four | no image pipeline, no photograph of anybody, about 100 bytes on the wire, and it fits under the bundle ceiling (Q10) |
+| **D17** | The brand's colour is an accent bar; the name is drawn in the theme's own ink on the theme's own surface | readable in both themes and at ten metres without trusting a brand's colour for contrast |
+| **D18** | No link in v1. A spot is a name, like a boundary board | a tap from a child's phone hands the brand an address and, unless stripped, the page he came from (Q5) |
+| **D19** | A category has three standings: permitted, **second look**, refused. A brand that shares its name with a refused product is in the refused category | "nutrition", "health" and "banking" are permitted today and each hides things that should not be shown to children (§6.2) |
+| **D20** | The advertiser's category is set on the platform's one row and confirmed by a platform person who did not create it | a school must not be able to file an energy drink under "retail" |
+| **D21** | A booking goes live only when: the advertiser is confirmed, the artwork is approved by a second person, the school's "yes" is in force for every school with children on the page, no hold or refusal applies, and today is inside its dates | each is a separate fact with a name and a time on it |
+| **D22** | New capability `sponsorship.approve` (principal at a school; a second platform person for platform campaigns). The approver is never the row's author; a trigger refuses it | the people who place boards are the people under pressure to place this one |
+| **D23** | Taking down needs one person and a reason; it takes effect on the next request. Putting back needs the full approval again | removing is the safe direction (PLATFORM_CONTROLS D17's shape) |
+| **D24** | A taken-down or absent brand leaves nothing: the row closes up, with no "advertisement removed" and no house advert | an empty frame is itself a message about a brand or a school |
+| **D25** | Money is masked per party. A seller reads its own campaign's value. Every other party reads only its own `campaign_share` row | a school hosting a league deal needs its share, not the league's contract |
+| **D26** | SCRBRD does not read the value of a school's own campaign. If a share is owed to SCRBRD, the school's share row says so | the platform stops at the schoolhouse door (PLATFORM_CONTROLS D20) (Q8) |
+| **D27** | The report's figures come from the fixture list and the ball log only: fixtures, balls, live minutes, days. No view, reach, impression, click or audience figure exists | "it does not know its audience" (db/08) |
+| **D28** | A brand never signs in. The seller prints a report page to PDF and sends it. SCRBRD-036 stays unbuilt | an external account in a system full of children's records is the back door §11.6 names; a PDF cannot be escalated |
+| **D29** | The school's "yes" is a row: the principal, the authority he acts on, the date parents were told, in force 14 days after that date | parents hear before the first spot, not from it |
+| **D30** | A school may be stricter than the platform (refuse a category, a campaign, one fixture), never looser | each school speaks for its own children (PUBLIC_DATA §1.2) |
+| **D31** | Either school with children on a page may refuse a brand there. A league campaign shows on a school's fixture pages 7 days after that school was told, unless it refused; it may still refuse later | silence is acceptable only inside a standing "yes", and only with a window |
+| **D32** | One `brand_hold` table, seven scopes (§11), shaped like `freeze`. A match or school freeze, or a suspended school, also stops every brand on its pages | one place to stop everything; and no brand sits on a page during an incident |
+| **D33** | Off by default at every layer. The `sponsors` module needs a platform grant per school, with a reason and an end date | PLATFORM_CONTROLS D3, D4; a pilot school simply has no grant |
+| **D34** | A page that has had no fresh read for five minutes drops its brands | a brand taken down must not live on in a phone that lost signal |
+| **D35** | The role names of anything commercial contain `sponsor` or `partner` | §11.6's test already holds every such role to nothing sensitive |
+
+---
+
+## 3 · Who owns which space
+
+### 3.1 The rule
+
+| spot | owner | who may book it |
+|---|---|---|
+| a school's fixtures page; the partner row on a match it hosts; its ground display; its stream; the team-moment line on its home matches | the **school** (the home school for a match) | the school; nobody else, ever |
+| the title line of a competition or an event, on its table page and on the header of each of its match pages | the **organiser** | the organiser; or another seller under a `rights_grant` (D3) |
+| the front page `/` | **SCRBRD** | SCRBRD |
+
+The owner is computed from the fixture and the surface. A booking that names a spot its seller does not own, and has no grant for, is refused by a trigger.
+
+### 3.2 Where they meet
+
+| case | what happens | who may refuse, and by when | what the brand is told |
+|---|---|---|---|
+| **A league deal at a school with its own bank** | Both show: the league's bank on the title line, the school's bank on its partner row. Neither deal's exclusivity reaches the other's spot (D6). If the league wants "the only bank on any page of this league", each school must accede, and a school with a standing bank cannot accede until that deal ends or its seller waives | The school refuses the title line on its fixture pages within 7 days of being told, or at any time after | Before signing: "exclusive on the league's own line; on the pages of N of M schools that have acceded". After: the fixtures it ran on. Never a school's reason |
+| **The away side's sponsor** | Not on the match page (D5). It shows on the away school's own fixtures page. The away school may still take the home school's partner off this match's page | The away school's publisher, up to and during the match, one tap | The fixture is dropped from the report with the mark "not carried" |
+| **A neutral ground** | "Home" is whatever the fixture records. The partner row is that school's; if it is not on the platform, the row is empty. Whoever opens the display at the ground may tick "no partners on this screen" | The person setting up the screen; either school | as above |
+| **A festival** (an event that is not a competition) | An `event` row: a name, an organiser, dates, its fixtures. The organiser owns the event's title line. Each fixture's partner row stays with its home school; a festival that wants every row asks each school to accede | Each school, 7 days from the day it is told or enters | N of M, as for a league |
+| **A union's competition** | The union is the organiser. If the union has no account, its title line is empty until a `rights_grant` is recorded; the person recording it names the union's signatory and the document | The union, by ending the grant; each school as above | That the booking rests on the organiser's grant, and ends with it |
+| **A school that joins mid-season** | It was in nobody's count when the deal was signed. The title line reaches its fixture pages 7 days after it is told, if its own "yes" is in force and it has not refused. Its own deals are untouched. Nothing is back-dated | The school, from the day it joins | The count rises from the date it took effect; the report dates it |
+| **A school with advertising off, or on a pilot** | No brand on any page of its fixtures, home or away, title line included | Nothing to refuse | Told before signing which schools are not carrying brands at all |
+| **Two exclusive deals collide** | The second is refused by the trigger, naming the standing deal, its scope and its end date, as today | The party that sold the first may waive in writing (D7) | Nothing, unless the seller chooses to tell it |
+
+A school's refusal is a dated row with a name on it and is ended, never deleted. A refusal may name one campaign, one advertiser, one category, or one fixture ("no partners on this fixture": a memorial match, a hard week at the school).
+
+---
+
+## 4 · The model
+
+### 4.1 Kept, changed, replaced
+
+| today | becomes | why |
+|---|---|---|
+| `sponsor_category` (`permitted` true/false, written only by migration) | **kept**; `permitted` becomes `standing` (`permitted`, `second_look`, `refused`), with new rows (§6.2) | the present-and-refused idea is right; two standings are too few |
+| `sponsor` (one school's, name, category, `logo_text`, `logo_bg`) | **replaced** by `advertiser`: platform-wide, name, category, `standing` (`proposed`, `confirmed`, `held`), who proposed, who confirmed | one row per brand so a category is argued once and a hold reaches every seller's bookings; a brand's name and category are public by nature |
+| `sponsorship` (school, placement, optional match, dates, value, share, exclusivity, waiver) | **replaced** by `campaign` (the deal) and `booking` (the placement) | one deal buys several spots; approval and take-down are per placement |
+| `sponsorship_masked` | **kept in shape**: `campaign_masked`, and `campaign_share` read row by row (§8) | |
+| the exclusivity trigger and `sponsorship_covers()` | **changed**: on `campaign`; scopes `own` (all the seller's spots), `competition`, `event`; plus acceded schools (D6); `province` and `platform` removed; waiver checked at the exclusive campaign's seller (D7) | |
+| `broadcast_state()`'s sponsor CTE and three columns | **removed**; the overlay reads `public_brand_slots()` | D15 |
+| placements `broadcast_overlay`, `scorecard_footer`, `fixture_list`, `ground_board` | **spots** `stream_plate`, `match_partner`, `fixtures_partner`, `ground_board` (§5) | `ground_board` is a painted board at the boundary: recorded for the diary and for exclusivity, drawn by nobody |
+| `sponsorship.read`, `.manage`, `.exclusivity.waive`, `.finance.read`; the `sponsorship` role | **kept**; `sponsorship.approve` added (D22); platform capabilities `platform.partner.manage` and `platform.partner.approve`, never in one role | |
+| the `sponsors` module flag (db/156) | **kept** as the per-school layer of §11 | |
+
+### 4.2 The tables, in words
+
+- **`advertiser`**: `name`, `category`, `standing`, `proposed_by`, `confirmed_by` (never the proposer), `held_reason`. Unique on the normalised name. No contact, no money.
+- **`campaign`**: `seller_kind` (`school`, `organiser`, `platform`) and the seller's id; `advertiser_id`; `starts_on`, `ends_on`; `contract_value` and `contract_ref` (masked); the brand's contact person (masked, adult, business details only); `exclusive`, `exclusive_scope`, the competition or event it names; `waiver_note`, `waived_by`, `waived_at` as today; `status` (`draft`, `agreed`, `ended`, `cancelled`); `agreed_by`. Ending early sets `ends_on` and a reason; nothing is deleted.
+- **`campaign_share`**: `campaign_id`, the party (a school, an organiser, the platform), a percentage or a fixed sum, a note. Each party reads its own row.
+- **`campaign_accession`**: `campaign_id`, `school_id`, `accepted_by`, `accepted_at`, `ended_at`. The trigger adds an acceded school's spots to the campaign's exclusivity.
+- **`artwork`**: `campaign_id`, `wordmark` (24), `accent` (a hex colour), `line` (40, optional), `status` (`submitted`, `approved`, `withdrawn`), `submitted_by`, `approved_by` (never the submitter). Never edited once approved; a change is a new row and a new approval. The `line` passes the public news scan (PUBLIC_DATA §5a) so it cannot name a boy.
+- **`spot`**: the vocabulary, written only by migration like `sponsor_category`: `key`, `surface`, `owner_rule`, `drawn` (false for `ground_board`).
+- **`booking`**: `campaign_id`, `spot`, the context (exactly one of: a school, a competition, an event, a match, the platform), `artwork_id`, `starts_on`, `ends_on`, `approved_by`, `approved_at`, `taken_down_at`, `taken_down_by`, `taken_down_reason`. Where two bookings want one spot, the more specific context wins (a match's over its school's season), as `broadcast_state()` orders them today.
+- **`rights_grant`**: grantor (organiser), grantee (seller), the competition or event, dates, `document_ref`, the grantor's signatory by name and office, `recorded_by`, `ended_at`.
+- **`event`** and **`event_fixture`**: only if no table for a festival exists (§15 A3).
+- **`school_advertising`**: the school's "yes" (D29): `agreed_by`, `authority_note`, `parents_told_on`, `ended_at`; and **`brand_refusal`**: a school's "no" (§3.2).
+- **`brand_hold`**: §11. **`campaign_report`**: the figures as issued, so a later correction never silently changes a report already sent (§9).
+
+### 4.3 The one public read
+
+`public_brand_slots(p_surface, p_match | p_competition | p_school)` is SECURITY DEFINER, named-column, and returns at most one row per spot: `spot`, `wordmark`, `accent`, `line`. No id, no date, no seller, no money: the allowlist rule of SCRBRD-083 §1.4. It returns nothing unless every test of D21 passes for **every school with children on that page**, the fixture or competition is published, and the fixture is not marked "no partners". A missing fact returns nothing (fail closed). A hold, a refusal, a take-down, an ended "yes" and a withdrawn artwork each drop the public cache through the same notify path a withdrawn consent uses.
+
+What it returns depends on the page and the date and on nothing else. It takes no argument about the reader and reads no header, cookie or session, and a test asserts the function's signature and body hold none.
+
+---
+
+## 5 · The spots
+
+### 5.1 One row each
+
+Every spot is type and one accent bar (D16, D17), carries a visible label saying what it is, is not a link and cannot be tapped (D18), and adds no request: its three strings arrive in the public header the page already fetches.
+
+| spot | surface | what is drawn | at 390 | at 1366 | ground display | shows when | never |
+|---|---|---|---|---|---|---|---|
+| `fixtures_partner` | the school's public fixtures page | "Fixtures partner · **Kestrel Motors**" and the line | one row under the school's name, full width inside the 16px gutters, 48px high; label 12px, name 16px | the same row at the right of the header, 320px at most | none | the page is served and D21 passes | on a school with nothing published |
+| `match_partner` | the public live page and scorecard | "Match partner · **Kestrel Motors**" | one 40px row between the page header and the Board; on a finished scorecard, a footer row under the result | in the header row, right-aligned, 280px at most | none (see `display_panel`) | the fixture is published by both sides shown, and D21 passes for both schools | inside the Board, the scorecard table, the commentary or any card; on a "no partners" fixture; **not built until C1 is answered** |
+| `title` | the table page; the competition or event line of each of its match pages | "U15 League, presented by **Kestrel Motors**" | on the table page a 48px header row; on a match page the words follow the competition's name at 12px and wrap to a second line | the same, on one line | on the pre-toss and result holds, after the competition's name | the competition is published; on a match page also D21 for both schools | beside a standings row; on a leaderboard (there is none in public) |
+| `team_moment` | the innings-closed card and the result card, public page and display | a second line on the card: "with **Kestrel Motors**" | the card's own small size, never under 12px | the same | the corner card's second line, 6 s with the card | the card arrives while the page is open | on a four, six, wicket, milestone, hat-trick, penalty, free hit, revision or stoppage; on the innings-break panel that lists top scorers |
+| `display_panel` | the ground display's public feed | a whole panel: the label "Match partner", the name as the panel's headline, the line under it | n/a | n/a | one turn of 12 s, last in the cycle (one turn in seven), at the panel title and headline sizes of SCRBRD-133 §2.6, Daylight and Floodlit | the cycle is running | with a moment card on screen (it yields to the next panel at once); in the Stopped, innings-break and result holds; in the first cycle after a wicket; where the person who set the screen up ticked "no partners" |
+| `stream_plate` | the stream overlay | a plate at the end of the score bar: the name, 24 characters | n/a | on a 1920×1080 canvas, 360×64 at most | n/a | the broadcast is published and D21 passes | the overlay names no child at all today (role words), so nothing else applies |
+| `home_partner` | the front page `/` | "SCRBRD is supported by **Kestrel Motors**" in the footer band | 48px, full width | 48px, centred, 480px at most | none | SCRBRD's own campaign is live | beside a listed fixture's row |
+| `ground_board` | none: a painted board | nothing | | | | | recorded only, so the diary and the exclusivity rule know of it |
+
+**Both themes.** The name is in the theme's ink on the theme's surface; the accent is a 4px bar. A brand's own colour never sits behind text, so contrast is the theme's and already passes.
+
+**No signal.** The strings arrive with the header and are held no longer than the header. A page whose last good read is over five minutes old drops every brand and keeps the score (D34). A brand can therefore be missing when it should show; it cannot show when it should not.
+
+**Low-data mode.** Drawn as usual: there is nothing to fetch. If image artwork is ever added (Q10), low-data mode shows the type version and fetches no image.
+
+**Motion.** None. The partner panel enters with the panel cross-fade every panel has and nothing in it moves. Reduced motion: a cut.
+
+**The bundle.** The public pages are at 466 KB of 470. The component is a label, a bar and two strings: the budget is **1.5 KB**, with no new dependency and no image code. If the first slice cannot fit, the builder stops and reports; raising a ceiling is Kameel's act, not a builder's.
+
+### 5.2 "Presented by", on a page where names appear by consent
+
+A public match page names a boy as "D Erasmus" where consent is recorded. The partner row and the title line are on the same page. The rule (D11) is about **attachment**, and it is checked by a browser walk:
+
+- the brand component accepts `{spot, wordmark, accent, line}` and no `{label}`; it is never a descendant of a component that takes `{label}` (the Board's batter rows, the scorecard, the commentary, the moment cards, the graphics pack);
+- no rendered sentence and no `aria-label` contains both a brand and a player's label;
+- a moment card, a share card and a link preview never contain a brand, so the thing that gets forwarded to a family group has a child or a brand on it, never both;
+- on the display, the partner panel and a moment card are never on screen together (D14).
+
+This is the rule a newspaper's scorecard and a boundary board already live by: the brand is on the page; it is not on the boy. It is also **co-visible**, and a screenshot of the whole page shows both. Whether that is acceptable for a child whose parent agreed only to "his name on a public scorecard" is the first question for counsel (C1), and it is why `match_partner` is not in the first slice. The stricter alternative, brands only on surfaces that carry no label at all, is Q3.
+
+The brand's presence never depends on the children: the same row shows whether every boy is named or none is, so it can never reveal who has consent (SCRBRD-083 §1.3).
+
+---
+
+## 6 · Children
+
+### 6.1 What a spot may say, link to and look like
+
+- **Say:** the brand's name and one line of 40 characters. The line may describe the brand or its support ("Proud partner of school cricket"). It may not: address the reader as a child or tell him to ask a parent; make an offer, name a price or a discount; invite an entry, a download, a sign-up or a "scan here"; claim anything about health, performance, growth or results at sport or school; name or allude to a pupil, a coach or a team's selection; use urgency ("today only").
+- **Link to:** nothing (D18). No QR code on the display. If links are allowed later (Q5): one fixed address per advertiser, approved with the artwork, opened with no referrer and no parameter of any kind, and never counted, so no click carries who clicked.
+- **Look like:** type and an accent bar. No photograph or drawing of any person, so the question of a child in an advert does not arise. No mascot or character aimed at children. Nothing that imitates the score, a card, a notice or the app's own controls. Always under a visible label ("Match partner", "presented by"), so nobody mistakes it for the school's words.
+- **No targeting.** One page, one date, one answer (§4.3). Nothing is selected by age, age group, school, sex, race, language, place, device or anything known about a child or a family, and age group is not a booking context: a campaign cannot be bought "on the U13s". No cookie, no identifier, no pixel, no third-party request, no ad network, no auction.
+- **No direct marketing.** No notice, push, email or message carries a brand, and no list of parents, pupils or staff is ever given, sold or matched to a brand (D10).
+- **Never placed:** on the pad; on any pupil's screen; on a parent's screens; on a team sheet, a profile, a passport, an honour, a record or a board; on anything about health, load, availability, conduct, safeguarding, lifts or consent; on a sign-in or sign-up screen; on a notice of any kind.
+
+### 6.2 Categories
+
+Refused today: alcohol, gambling, tobacco and vaping, political. Proposed (Q7 asks Kameel to confirm the line between the two lists):
+
+| standing | categories | why |
+|---|---|---|
+| **refused** (added) | energy and high-caffeine drinks; sports and "performance" supplements; credit and lending (loans, store credit, buy-now-pay-later); crypto, forex and trading platforms; dating; weight loss and cosmetic procedures; age-restricted films and games; weapons | each is either unsafe for children, unlawful to sell to them, or a product sold on a promise a child cannot weigh |
+| **second look** | fast food, confectionery and sugary drinks; health and medical services; pharmacies; religious bodies; other schools, academies and paid coaching; competitions and prize draws by any brand; recruitment agencies and sports agents | a local takeaway on a first-team board is ordinary school life; the second look is so that somebody decides it, name only, with no product, offer or mascot |
+| **permitted** | as today, with `nutrition` and `health` narrowed by the rows above, and `banking` meaning accounts and savings, never credit | |
+
+A **second look** means: the platform's second person confirms the advertiser (D20) with a written note of what was considered, the artwork may carry the name only (no line), and the principal's approval note is required, not optional. **Brand-sharing:** a soft drink, a clothing line or a "zero" product that carries a refused product's name is in the refused category (D19). A brand's parent company in a refused category is noted on the advertiser's row and is a second look.
+
+### 6.3 Where the law sits
+
+These are questions, not answers, and they are in §14: the Advertising Regulatory Board's code and its section on children; the Consumer Protection Act on marketing and promotional competitions; POPIA on a child's information, on further processing for a new purpose, and on who the responsible party is when the operator earns from a school's pages; draft food-labelling rules that restrict marketing foods to children; the schools' own governance of sponsorship money. The design is built so that most of them have an easy answer: no child's information is used for, given to or measured by any advert.
