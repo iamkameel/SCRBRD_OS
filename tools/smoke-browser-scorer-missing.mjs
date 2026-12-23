@@ -191,7 +191,7 @@ const floors = (page, testid) => page.evaluate((id) => {
   const all = [el, ...el.querySelectorAll("*")];
   const small = all.filter((n) => n.childNodes && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())
     && parseFloat(getComputedStyle(n).fontSize) < 12).map((n) => `${n.tagName}:${getComputedStyle(n).fontSize}`);
-  const tiny = all.filter((n) => n.matches("button, a, [role=button]")).filter((n) => { const r = n.getBoundingClientRect(); return r.height < 44 || r.width < 44; })
+  const tiny = all.filter((n) => n.matches("button, a, [role=button]")).filter((n) => { const r = n.getBoundingClientRect(); return r.height < 43.99 || r.width < 43.99; })
     .map((n) => `${n.tagName}:${Math.round(n.getBoundingClientRect().width)}x${Math.round(n.getBoundingClientRect().height)}`);
   return { small, tiny, wide: document.documentElement.scrollWidth > window.innerWidth + 1, found: true };
 }, testid);

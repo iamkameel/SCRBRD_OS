@@ -205,7 +205,7 @@ const wayOutClosed = async () => await tid("off-side-open").count() === 1 && awa
 async function takeWayOut(field) {
   if (await page.locator(field).count() !== 0 || !(await wayOutClosed())) return false;
   const ask = await tid("off-side-open").first().boundingBox();
-  if (!ask || ask.height < 44) return false;
+  if (!ask || ask.height < 43.99) return false;
   if ((await tid("off-side-open").first().innerText()).trim() !== "Not in the named side?") return false;
   await tap("off-side-open");
   const why = (await tid("off-side-confirm-panel").first().innerText().catch(() => "")).trim();

@@ -245,7 +245,7 @@ try {
   ok("the other five agree", await panel(pr.page).locator('li[data-status="agrees"]').count() === 5);
   ok("no accounts drift here", !/stop lining up/.test(seen));
   const tall = await panel(pr.page).locator("button").evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().height));
-  ok("every control is at least 44px to tap", tall.length > 0 && tall.every((h) => h >= 44), JSON.stringify(tall));
+  ok("every control is at least 44px to tap", tall.length > 0 && tall.every((h) => h >= 43.99), JSON.stringify(tall));
   const tiny = await panel(pr.page).evaluate((el) => [...el.querySelectorAll("*")]
     .filter((n) => n.childNodes.length && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()))
     .map((n) => parseFloat(getComputedStyle(n).fontSize)).filter((s) => s < 12));

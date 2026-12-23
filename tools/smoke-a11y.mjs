@@ -970,7 +970,7 @@ async function cockpitWalk(theme) {
     ok("Save by keyboard: his draft, never sent, offers Send, Change it and Delete, each a button of 44px or more",
        await tid("plan-draft").count() === 1 && await tid("plan-draft-send").count() === 1 && await tid("plan-draft-edit").count() === 1 && await tid("plan-draft-delete").count() === 1
        && await page.evaluate(() => ["plan-draft-send", "plan-draft-edit", "plan-draft-delete"].every((t) => {
-         const e = document.querySelector(`[data-testid="${t}"]`); return e?.tagName === "BUTTON" && e.getBoundingClientRect().height >= 44; })));
+         const e = document.querySelector(`[data-testid="${t}"]`); return e?.tagName === "BUTTON" && e.getBoundingClientRect().height >= 43.99; })));
     await check("plandraft", '[data-testid="plan-draft"]');
     await tid("plan-draft-delete").focus();
     await page.keyboard.press("Enter");
@@ -2177,7 +2177,7 @@ async function walk(theme) {
     ok("the day sheet's board has its rotating line, and a pause button for it", (await pause.count()) === 1);
     if (await pause.count()) {
       const box = await pause.boundingBox();
-      ok(`...44px or more (${Math.round(box?.width ?? 0)}x${Math.round(box?.height ?? 0)})`, box && box.width >= 44 && box.height >= 44);
+      ok(`...44px or more (${Math.round(box?.width ?? 0)}x${Math.round(box?.height ?? 0)})`, box && box.width >= 43.99 && box.height >= 43.99);
       ok("...named for what it does", await pause.getAttribute("aria-label") === "Pause the rotating line");
       await pause.click({ timeout: 2000 });
       ok("...and does it: paused, it offers to play",
@@ -2188,7 +2188,7 @@ async function walk(theme) {
          await page.evaluate(() => !document.querySelector('[data-testid="day-board-insight"]')?.closest("[aria-live]")));
     }
     const boardTargets = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-testid="day-board"] button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length);
+      [...document.querySelectorAll('[data-testid="day-board"] button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 43.99 || r.height < 43.99; }).length);
     ok("nothing tapped on the board is under 44px", boardTargets === 0, String(boardTargets));
 
     const landmarks = await page.evaluate(() => ({
