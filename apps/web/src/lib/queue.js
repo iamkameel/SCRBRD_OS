@@ -102,7 +102,8 @@ const READS = [
   { key: "duties",         label: "the duties",            asked: (g) => !!g.panels.day },
   { key: "conditions",     label: "the playing conditions", asked: (g) => !!g.panels.day, failed: (r) => r.conditions?.state === "failed" },
   { key: "weatherRows",    label: "the weather",           asked: (g) => !!g.panels.day },
-  { key: "workload",       label: "the bowlers' week",     asked: (g) => !!g.panels.load },
+  // `weekUnsaid`: the cockpit could not tell whose load may be said (views/cockpit/useCockpit.js), so the week is not drawn.
+  { key: "workload",       label: "the bowlers' week",     asked: (g) => !!g.panels.load, failed: (r) => r.workload == null || r.weekUnsaid === true },
   { key: "notices",        label: "the notices",           asked: (g) => roleGrants(g.role, "news.read") },
 ];
 

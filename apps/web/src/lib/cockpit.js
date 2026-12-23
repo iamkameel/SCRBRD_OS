@@ -327,6 +327,17 @@ export function weekRows(workload, onSheet = null) {
     .sort((a, b) => b.overs - a.overs || a.name.localeCompare(b.name));
 }
 
+/**
+ * The week's rows in the order drawn: the boys whose load is shown, the most
+ * overs first, then everybody else by name, so a hidden boy's place says
+ * nothing of his load (Kameel, 23 Dec).
+ * @param {ReturnType<typeof weekRows>} rows  @param {Map<string, {restricted: boolean}>} marks  lib/loadChip.js loadMarks
+ */
+export function weekOrder(rows, marks) {
+  const shown = rows.filter((r) => marks.get(r.id)?.restricted === false);
+  return [...shown, ...rows.filter((r) => !shown.includes(r)).sort((a, b) => a.name.localeCompare(b.name))];
+}
+
 /** "14 ov · steady (estimate)" @param {ReturnType<typeof weekRows>[number]} r */
 export function weekWords(r) {
   return [`${r.overs} ov`, r.word ? `${r.word}${r.estimate ? " (estimate)" : ""}` : null].filter(Boolean).join(" · ");
