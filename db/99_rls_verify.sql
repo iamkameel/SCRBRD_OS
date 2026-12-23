@@ -216,6 +216,19 @@ CREATE OR REPLACE FUNCTION _id_follows(p_id text, p_born date) RETURNS text AS $
   SELECT CASE WHEN p_id IS NULL OR p_born IS NULL THEN p_id ELSE to_char(p_born, 'YYMMDD') || substr(p_id, 7) END
 $$ LANGUAGE sql IMMUTABLE;
 
+-- The seed's one minor of the 1XI with a date of birth written as a date: M Cele
+-- (db/98: 9 January 2009) is a man on 9 January 2027, and the link his guardian
+-- waits to agree has ended with his childhood. Sections 43 and 49 (his guardian
+-- is told, and told she must still agree) need him a boy, so here he is 17 this
+-- year on 1 July, whatever the year, and her waiting link is open, as the seed
+-- leaves both until that day. Rolled back with everything else.
+DO $seed_minor$
+DECLARE P uuid := 'aaaaaaaa-0000-0000-0000-000000000004'; d date := make_date(extract(year FROM sa_today())::int - 17, 7, 1);
+BEGIN
+  UPDATE player SET born = d, id_number = _id_follows(id_number, d) WHERE id = P;
+  UPDATE assignment_subject SET valid_until = NULL WHERE player_id = P AND relationship = 'parent' AND consent_state = 'pending';
+END $seed_minor$;
+
 -- Move a child's eighteenth birthday, or take their date of birth away. Both
 -- are owner-only edits, and both roll back with the transaction.
 CREATE OR REPLACE FUNCTION _set_born(p_player uuid, p_born date) RETURNS void AS $$
@@ -10967,8 +10980,10 @@ BEGIN
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
   VALUES (HIL, '1XI', 'V141 Mate', 43, 'batter', make_date(extract(year FROM sa_today())::int - 16, 7, 1))
   RETURNING id INTO v_m;
-  -- On his side all season, as the side's other boys (db/129 dates a pupil's reach by it).
-  UPDATE team_membership SET joined_on = make_date(extract(year FROM sa_today())::int, 1, 1) WHERE player_id = v_m;
+  -- On his side all through the season these fixtures were played in, as the
+  -- side's other boys (db/129 dates a pupil's reach by it): that season's own
+  -- start, not this year's, or from New Year he joined after every one of them.
+  UPDATE team_membership SET joined_on = (SELECT f.starts_on FROM season_for(DATE '2026-09-26', 'school') f) WHERE player_id = v_m;
   UPDATE app_user SET player_id = v_m WHERE id = (ids->>'mate')::uuid;
   INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (v_m, 'yes', 'enrolled', 'db/99 fixture', HIL);
   -- Who each subject-scoped assignment is about.
