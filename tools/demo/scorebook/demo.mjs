@@ -29,7 +29,7 @@
  * Ferndale High (demo)" → Import a scorebook → add page-1.png and
  * page-2.png → Next: the card → Read the pages (Innings 1, Hilton batted).
  * To read the demo pages with the real provider instead, start the API with
- * ANTHROPIC_API_KEY set and SCOREBOOK_READER_REPLAY unset (invented pages
+ * SCOREBOOK_READER_API_KEY set and SCOREBOOK_READER_REPLAY unset (invented pages
  * only, never a real book, until the sign-off).
  */
 import pg from "pg";

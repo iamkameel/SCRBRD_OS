@@ -26,7 +26,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { summaryRefusal, cellPaths } from "@scrbrd/scoring";
 import {
   buildRequest, readPages, checkReadCard, cardFromRead, looksLikeAnId, nameFits, matchRoster, sameName,
-  readerConfig, readerGate, SYSTEM_PROMPT, READ_SCHEMA, replaySend,
+  readerClient, readerConfig, readerGate, SYSTEM_PROMPT, READ_SCHEMA, replaySend,
 } from "./scorebook-reader.mjs";
 import { AI_MODELS } from "./ai-service.mjs";
 
@@ -229,8 +229,31 @@ group("G. The replay is for development and tests only");
 {
   ok("replay in development", readerConfig({ SCOREBOOK_READER_REPLAY: "/x.json", NODE_ENV: "development" }).mode === "replay");
   ok("never in production: no key is unconfigured", readerConfig({ SCOREBOOK_READER_REPLAY: "/x.json", NODE_ENV: "production" }).mode === "none");
-  ok("production with a key is the provider", readerConfig({ SCOREBOOK_READER_REPLAY: "/x.json", NODE_ENV: "production", ANTHROPIC_API_KEY: "k" }).mode === "anthropic");
+  ok("production with a key is the provider", readerConfig({ SCOREBOOK_READER_REPLAY: "/x.json", NODE_ENV: "production", SCOREBOOK_READER_API_KEY: "r" }).mode === "anthropic");
   ok("no key, no replay: none", readerConfig({}).mode === "none");
+}
+
+group("H. The photos go by the reader's own key, never the platform's (Kameel, 23 Dec 2026)");
+{
+  ok("its own key is the provider", readerConfig({ SCOREBOOK_READER_API_KEY: "r" }).mode === "anthropic");
+  ok("the platform's key alone is not", readerConfig({ ANTHROPIC_API_KEY: "k" }).mode === "none");
+  ok("...nor its token", readerConfig({ ANTHROPIC_AUTH_TOKEN: "t" }).mode === "none");
+  ok("...nor in production with a replay set", readerConfig({ SCOREBOOK_READER_REPLAY: "/x.json", NODE_ENV: "production", ANTHROPIC_API_KEY: "k" }).mode === "none");
+  ok("the same key in both is refused", readerConfig({ SCOREBOOK_READER_API_KEY: "k ", ANTHROPIC_API_KEY: "k" }).mode === "none");
+  ok("a blank key is no key", readerConfig({ SCOREBOOK_READER_API_KEY: "  " }).mode === "none");
+  // The client itself, with the platform's own key and token in the process's environment.
+  const was = { k: process.env.ANTHROPIC_API_KEY, t: process.env.ANTHROPIC_AUTH_TOKEN };
+  process.env.ANTHROPIC_API_KEY = "platform-key"; process.env.ANTHROPIC_AUTH_TOKEN = "platform-token";
+  try {
+    const c = readerClient({ ...process.env, SCOREBOOK_READER_API_KEY: "reader-key" });
+    ok("the client carries the reader's key and no token", c.apiKey === "reader-key" && c.authToken === null);
+    let threw = false;
+    try { readerClient({ ...process.env, SCOREBOOK_READER_API_KEY: undefined }); } catch { threw = true; }
+    ok("with none of its own it makes no client at all", threw);
+  } finally {
+    if (was.k === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = was.k;
+    if (was.t === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN; else process.env.ANTHROPIC_AUTH_TOKEN = was.t;
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

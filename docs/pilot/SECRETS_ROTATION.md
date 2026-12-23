@@ -17,7 +17,8 @@ Last checked: [date], by [the lead].
 | `OWNER_RECOVERY_SECRET` | Render, environment variables: [Render path] | set a new value, or unset it | owner recovery is closed until it is set again |
 | `PUBLIC_PSEUDONYM_SECRET` (32 or more characters) | Render, environment variables: [Render path] | set a new value of 32 or more characters | every public pseudonym changes; shared public links to pseudonymous ids stop resolving. Rotate only on exposure |
 | `BACKUP_PASSPHRASE` | GitHub secret: [GitHub path]; the password manager | a new passphrase; re-encrypt the kept dumps; delete the drill's encrypted artifacts made under the old one | — (none recorded) |
-| `ANTHROPIC_API_KEY` | Render, environment variables: [Render path] | revoke the key in the provider's console; set the new one | the scorebook reader and Stats Magic pause |
+| `ANTHROPIC_API_KEY` | Render, environment variables: [Render path] | revoke the key in the provider's console; set the new one | Stats Magic and commentary pause |
+| `SCOREBOOK_READER_API_KEY` (its own workspace, never the key above) | Render, environment variables: [Render path] | revoke the key in the provider's console; set the new one | the scorebook reader pauses; cards are typed by hand |
 | `GOOGLE_WEATHER_API_KEY` | Render, environment variables: [Render path] | as `DEPLOYING.md:375` describes | weather pauses |
 | Firebase service credentials, and FCM | Firebase console: [Firebase path]; Render, environment variables: [Render path]. Variable names: [the lead fills] | revoke the credential in the Firebase console; reissue it; set it in Render; redeploy | push pauses; sign-in may pause |
 | Supabase service and anon keys, and Storage | Supabase: [Supabase path]. Variable names: [the lead fills] | regenerate the key in Supabase; set it in Render; redeploy | the photo store pauses |

@@ -624,7 +624,8 @@ dashboard paths; **no secret value ever appears in it**):
 | `OWNER_RECOVERY_SECRET` | Render | set a new value or unset | recovery closed until set |
 | `PUBLIC_PSEUDONYM_SECRET` | Render | set a new value (32+) | every public pseudonym changes; shared public links to pseudonymous ids stop resolving. Rotate only on exposure |
 | `BACKUP_PASSPHRASE` | GitHub secret; password manager | new passphrase; re-encrypt kept dumps; delete the drill's encrypted artifacts made under the old one | — |
-| `ANTHROPIC_API_KEY` | Render | revoke in the provider console; set the new one | the reader and Stats Magic pause |
+| `ANTHROPIC_API_KEY` | Render | revoke in the provider console; set the new one | Stats Magic and commentary pause |
+| `SCOREBOOK_READER_API_KEY` | Render | revoke in the provider console; set the new one | the scorebook reader pauses |
 | `GOOGLE_WEATHER_API_KEY` | Render | DEPLOYING.md:375 | weather pauses |
 | Firebase service credentials, FCM | Firebase console; Render | revoke, reissue | push pauses; sign-in may pause |
 | Supabase service and anon keys, Storage | Supabase | regenerate | the photo store pauses |

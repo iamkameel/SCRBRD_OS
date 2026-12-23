@@ -64,9 +64,22 @@ const MAX_FOW = 10;
 // ── Configuration ───────────────────────────────────────────────────────
 
 /**
- * How the reader would reach a provider in this process: the real one (a key
- * or token for the SDK), a recorded replay (development and tests only), or
- * none.
+ * The reader's own key, or null. NEVER the platform's ANTHROPIC_API_KEY or
+ * ANTHROPIC_AUTH_TOKEN: the account behind those keeps every request for 30
+ * days (Stats-Magic and commentary run on a model that requires it), and these
+ * photos carry children's handwritten names, whose provider may keep nothing
+ * (D8; Kameel, 23 Dec 2026). With no key of its own the reader is unconfigured
+ * and the card is typed by hand. The same key pasted into both is refused too.
+ * @param {Record<string, string | undefined>} env @returns {string | null}
+ */
+const readerKey = (env) => {
+  const key = env.SCOREBOOK_READER_API_KEY?.trim();
+  return key && key !== env.ANTHROPIC_API_KEY?.trim() && key !== env.ANTHROPIC_AUTH_TOKEN?.trim() ? key : null;
+};
+
+/**
+ * How the reader would reach a provider in this process: the real one (by its
+ * own key), a recorded replay (development and tests only), or none.
  * @param {Record<string, string | undefined>} [env]
  * @returns {{ mode: "anthropic" | "replay" | "none", replay?: string }}
  */
@@ -74,10 +87,10 @@ export function readerConfig(env = process.env) {
   if (env.SCOREBOOK_READER_REPLAY) {
     // Never in production: a replayed answer would put an invented card in
     // front of a real scorer. Production without a key is unconfigured.
-    if (env.NODE_ENV === "production") return { mode: env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ? "anthropic" : "none" };
+    if (env.NODE_ENV === "production") return { mode: readerKey(env) ? "anthropic" : "none" };
     return { mode: "replay", replay: env.SCOREBOOK_READER_REPLAY };
   }
-  return { mode: env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ? "anthropic" : "none" };
+  return { mode: readerKey(env) ? "anthropic" : "none" };
 }
 
 /** Is there a provider to send to at all? */
@@ -92,11 +105,22 @@ export const readerConfigured = (/** @type {Record<string, string | undefined>} 
  */
 export const readerGate = ({ flag, configured }) => (!flag ? "off" : !configured ? "unconfigured" : null);
 
+/**
+ * The reader's client: its own key and nothing else. `authToken: null` stops the
+ * SDK picking ANTHROPIC_AUTH_TOKEN up from the environment beside it.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function readerClient(env = process.env) {
+  const apiKey = readerKey(env);
+  if (!apiKey) throw new Error("the scorebook reader has no key of its own");
+  return new Anthropic({ apiKey, authToken: null });
+}
+
 /** @type {Anthropic | null} */
 let _client = null;
 /** @type {Send} */
 const sendAnthropic = (params, options) => {
-  if (!_client) _client = new Anthropic(); // ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN
+  if (!_client) _client = readerClient();
   return _client.messages.create(params, options);
 };
 

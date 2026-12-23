@@ -150,5 +150,24 @@ const flat = (/** @type {unknown} */ params) => JSON.stringify(params);
      /James Whitfield — batting: 4 matches, 213 runs/.test(built.context), built.context);
 }
 
+console.log("\nWhole answers only, and what each request asks of the model");
+{
+  /** @type {any[]} */ const sent = [];
+  /** @param {any} msg @returns {import("./ai-service.mjs").Send} */
+  const says = (msg) => async (params) => { sent.push(params); return msg; };
+  const text = (/** @type {string} */ t) => [{ type: "text", text: t }];
+  const ask = (/** @type {any} */ msg) => askStatsMagic({ question: "Who has most runs?", context: "none", names: [], send: says(msg) });
+  const call = (/** @type {any} */ msg) => describeDelivery({ situation: "dot", names: [], send: says(msg) });
+  ok("an answer after the model's thinking is read", (await ask({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, ...text("213.")] })) === "213.");
+  ok("a line, the same", (await call({ stop_reason: "end_turn", content: text("Beaten.") })) === "Beaten.");
+  for (const stop_reason of ["max_tokens", "refusal"]) {
+    ok(`an answer that ends in ${stop_reason} is no answer`, (await ask({ stop_reason, content: text("James has the mo") })) === null);
+    ok(`a line that ends in ${stop_reason} is no line`, (await call({ stop_reason, content: text("Beaten by") })) === null);
+  }
+  const [q, l] = sent;
+  ok("Stats-Magic: Claude Opus 5.6, its effort said, room to think", q.model === "claude-opus-5-6" && q.output_config.effort === "medium" && q.max_tokens >= 4000, JSON.stringify(q).slice(0, 200));
+  ok("commentary: Claude Opus 5.6 at low effort, room to think", l.model === "claude-opus-5-6" && l.output_config.effort === "low" && l.max_tokens >= 1000, JSON.stringify(l).slice(0, 200));
+}
+
 console.log(`\n${"─".repeat(52)}\nAI PRIVACY: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
