@@ -53,15 +53,16 @@ ok("no wildcard source anywhere", !/(^|\s)(\*|https:|http:)(\s|;|$)/.test(CSP) &
 const scriptSrc = directive("script-src");
 ok("Google's shared script hosts are allowed by path, never whole",
    !scriptSrc.some((x) => /^https:\/\/www\.(gstatic|googletagmanager)\.com\/?$/.test(x))
-   && scriptSrc.includes("https://www.gstatic.com/firebasejs/") && scriptSrc.includes("https://www.googletagmanager.com/gtag/js"));
+   && scriptSrc.includes("https://www.googletagmanager.com/gtag/js"));
 /** Would script-src allow this URL? A source ending in / allows its path and below; any other path, that path exactly. @param {string} url */
 const scriptAllowed = (url) => { const u = new URL(url); return scriptSrc.some((x) => {
   if (!/^https:\/\//.test(x)) return false;
   const a = new URL(x);
   return a.origin === u.origin && (a.pathname === "/" || (a.pathname.endsWith("/") ? u.pathname.startsWith(a.pathname) : u.pathname === a.pathname));
 }); };
-const swImports = [...read("apps/web/public/firebase-messaging-sw.js").matchAll(/importScripts\(\s*["']([^"']+)["']/g)].map((m) => m[1]);
-ok("the push worker's imported scripts are each allowed", swImports.length > 0 && swImports.every(scriptAllowed), swImports.filter((u) => !scriptAllowed(u)).join(" "));
+const swImports = read("apps/web/public/firebase-messaging-sw.js").match(/\bimportScripts\b/g) ?? [];
+ok("the push worker imports no script, and Firebase's script host is not allowed", swImports.length === 0 && !scriptAllowed("https://www.gstatic.com/firebasejs/12.18.0/firebase-app-compat.js"));
+ok("push reaches the two Firebase services a registration needs, from the page", ["https://firebaseinstallations.googleapis.com", "https://fcmregistrations.googleapis.com"].every((h) => directive("connect-src").includes(h)));
 ok("consented analytics' gtag script is allowed", scriptAllowed("https://www.googletagmanager.com/gtag/js?id=G-TEST"));
 ok("...but not another tag container on the same host", !scriptAllowed("https://www.googletagmanager.com/gtm.js?id=GTM-OTHER"));
 ok("Google sign-in's iframe is the project's own auth domain",

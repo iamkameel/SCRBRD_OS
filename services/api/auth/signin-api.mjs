@@ -45,9 +45,10 @@
  */
 import { readFileSync } from "node:fs";
 import { AuthError } from "./auth.mjs";
-import { runAsPrincipal, mintToken } from "./auth-db.mjs";
+import { runAsPrincipal, mintToken, redeemMagicLink } from "./auth-db.mjs";
 import { firebaseVerifier, keysFromJwks, FIREBASE_PROJECT, FRESH_SEC } from "./firebase-verify.mjs";
-import { RateLimit, clientAddress, limitAddress, rateLimited } from "../public/public-api.mjs";
+import { retirePush } from "../notify/push-sign-out.mjs";
+import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 import { cleanPersonName } from "@scrbrd/policy/person-name";
 /** @import { Pool, Handler, ApiRequest, ApiResponse, ExactHandler } from "../api-types.mjs" */
@@ -73,6 +74,8 @@ export const TEST_PROJECT = "scrbrd-os-test";
  *     beyond a retry); at the old 20/min with a burst of 10, seventy would
  *     have waited up to three and a half minutes;
  *   a period change, 30 pupils in a lab — inside the burst.
+ * An address that cannot be trusted (limitAddress()) has no bucket; the
+ * per-Google-account one always stands.
  * What it still stops: one address hammering the exchange. A forged token
  * costs one RSA verification (tens of microseconds) and never reaches the
  * database; a real one is limited again per Google account below, so no
@@ -88,29 +91,55 @@ export const UID_RATE = Object.freeze({ perMinute: 6, burst: 6 });
  * The address bucket is a classroom's, for the same reason as the exchange's:
  * a class of pupils on codes redeems through one school address, at once. A
  * burst of 30 lets a whole class in together; after it, one every two
- * seconds. The email bucket is a person's: a real code is redeemed once, so
- * ten a minute with a burst of five leaves room for typing it wrong.
+ * seconds. The email bucket is a person's, and holds wrong codes only: ten a
+ * minute with a burst of five leaves room for typing it wrong, and a right
+ * code is never refused by it (redeemRoute()).
  */
 export const REDEEM_RATE = Object.freeze({ perMinute: 30, burst: 30 });
 export const REDEEM_EMAIL_RATE = Object.freeze({ perMinute: 10, burst: 5 });
 
 /**
- * The redeem route's limit: throws the shared 429 (rateLimited()) when either
- * bucket is empty. State is this process's memory, created once at start and
+ * The redeem route's two limits, each throwing the shared 429 (rateLimited())
+ * when its bucket is empty: byAddress() before the code is looked at,
+ * wrongCode() after one that was not right. State is this process's memory, created once at start and
  * kept across requests; a restart empties it. An address that cannot be
  * trusted (limitAddress(): no proxy hops in production, or a private or proxy
  * range) skips the address bucket; the email bucket always stands.
  * @param {{ trustProxyHops?: number, now?: () => number, production?: boolean }} [deps]
- * @returns {(req: any, email: unknown) => void}
  */
 export function redeemLimit({ trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" } = {}) {
   const byAddress = new RateLimit(now, REDEEM_RATE);
   const byEmail = new RateLimit(now, REDEEM_EMAIL_RATE);
-  return (req, email) => {
-    const address = limitAddress(req, trustProxyHops, production);
-    if (address !== null && byAddress.take(address)) throw rateLimited();
-    if (typeof email === "string" && email.trim()) {
-      if (byEmail.take(email.trim().toLowerCase().slice(0, 320))) throw rateLimited();
+  return {
+    /** @param {any} req */
+    byAddress(req) {
+      const address = limitAddress(req, trustProxyHops, production);
+      if (address !== null && byAddress.take(address)) throw rateLimited();
+    },
+    /** @param {unknown} email */
+    wrongCode(email) {
+      if (typeof email === "string" && email.trim()
+          && byEmail.take(email.trim().toLowerCase().slice(0, 320))) throw rateLimited();
+    },
+  };
+}
+
+/**
+ * POST /api/auth/redeem { email, code, deviceId }. The code is looked up
+ * first, and a right one signs in whatever the email's bucket holds; a wrong
+ * one takes a token from it. The bucket is kept by the email as typed, so a
+ * wrong code is answered the same whether or not an account has that email.
+ * @param {{ pool: Pool, secret: string, limit: ReturnType<typeof redeemLimit> }} deps
+ * @returns {ExactHandler}
+ */
+export function redeemRoute({ pool, secret, limit }) {
+  return async (body, req) => {
+    limit.byAddress(req);
+    try {
+      return await redeemMagicLink(pool, secret, { email: body?.email, code: body?.code, deviceId: body?.deviceId });
+    } catch (/** @type {any} */ e) {
+      if (e instanceof AuthError && e.code === "invalid_or_expired_code") limit.wrongCode(body?.email);
+      throw e;
     }
   };
 }
@@ -223,9 +252,9 @@ export const DISABLE_REFUSED = "You cannot disable this account. The school offi
 export const OWN_PAGE_WAITING = "Your school knows this account is yours. A parent or guardian needs to say yes before Google can open it, through the school's signed consent form. Ask a parent or guardian, or the school office. Until then, keep signing in with your code.";
 
 /**
- * @param {{ pool: Pool, secret: string, verifier: FirebaseVerifier, trustProxyHops?: number, now?: () => number }} deps
+ * @param {{ pool: Pool, secret: string, verifier: FirebaseVerifier, trustProxyHops?: number, now?: () => number, production?: boolean }} deps
  */
-export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now = Date.now }) {
+export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" }) {
   const byAddress = new RateLimit(now, EXCHANGE_RATE);
   const byUid = new RateLimit(now, UID_RATE);
 
@@ -270,7 +299,8 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
 
   /** @type {ExactHandler} */
   const exchange = async (body, req) => {
-    if (byAddress.take(clientAddress(/** @type {any} */ (req), trustProxyHops))) throw rateLimited();
+    const address = limitAddress(req, trustProxyHops, production);
+    if (address !== null && byAddress.take(address)) throw rateLimited();
     const deviceId = typeof body?.deviceId === "string" ? body.deviceId.trim() : "";
     if (!deviceId || deviceId.length > 200) throw new AuthError("missing_device");
     const id = await verifier.verify(body?.idToken);
@@ -343,9 +373,11 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     }),
 
     // POST /api/auth/sign-out-everywhere — every token and pad credential
-    // this person holds ends, this one included (db/85). An API route; no
-    // screen calls it yet.
+    // this person holds ends, this one included (db/85), and so does every
+    // push registration of his: a phone nobody is signed in on shows nothing.
+    // An API route; no screen calls it yet.
     signOutEverywhere: signedIn(async (_req, client) => {
+      await retirePush(client, { everywhere: true });
       const { rows: [r] } = await client.query(`select * from auth_sign_out_everywhere()`);
       return r?.ok ? { ok: true, signedOut: true } : { ok: false, reason: r?.reason };
     }),
@@ -353,7 +385,8 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     // POST /api/auth/users/:id/disable · /enable { reason } — the office or
     // the owner, under db/81's rule for acting on somebody else's account; to
     // disable, also the principal, for his office and his director of sport
-    // (db/204 account_disable_refusal()). Saying why (ten characters or more: reason_required). Disabling ends
+    // (db/204 account_disable_refusal()). Saying why (ten characters or more:
+    // reason_required). Disabling ends
     // every session and pad credential the account holds; enabling brings
     // none back, and tells the person, never why (db/85, db/90). The reason
     // goes to the database as it came; the database trims and checks it.

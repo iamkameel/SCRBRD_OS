@@ -28,3 +28,5 @@ f384487e4e10afed2857bd61d161d247d6158ce8:services/api/public/public.test.mjs:gen
 f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/public/public.test.mjs:generic-api-key:44
 f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/revision.test.mjs:github-pat:33
 f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/write/write.test.mjs:generic-api-key:297
+# The web-push documentation's sample PUBLIC key, which a walk's build is given; no private half of it is held here. Added 2026-12-23.
+6d1e5d82ae968a2afd9066eaeb864d2ed4cb5925:tools/smoke-browser-push.mjs:generic-api-key:56

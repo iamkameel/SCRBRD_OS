@@ -21,10 +21,10 @@
  *
  * Only this route may call that function (db/204): it runs with nobody signed
  * in, in a transaction this route has marked (app.owner_recovery, for that
- * transaction alone). And the route is limited per address (RECOVER_RATE),
- * before the secret is looked at. An address that can't be trusted
- * (limitAddress()) is not limited: one shared bucket would let a stranger keep
- * the owner out on the day he needs it.
+ * transaction alone). And wrong keys are limited per address (RECOVER_RATE).
+ * The right key is always answered, as a right code always signs in
+ * (signin-api.mjs): nobody else's tries keep the owner out on the day he needs
+ * it. An address that can't be trusted (limitAddress()) has no bucket.
  */
 import { timingSafeEqual, createHash } from "node:crypto";
 import { newMagicCode, withPrincipal } from "../auth/auth.mjs";
@@ -41,7 +41,7 @@ const secretsMatch = (/** @type {unknown} */ given, /** @type {string | undefine
 
 const err = (/** @type {string} */ code, /** @type {number} */ status) => Object.assign(new Error(code), { status, code });
 
-/** One person, typing a long secret on a phone: ten tries at once, then one every twelve seconds. */
+/** Wrong keys, one person typing a long secret on a phone: ten at once, then one every twelve seconds. */
 export const RECOVER_RATE = Object.freeze({ perMinute: 5, burst: 10 });
 
 /** POST /api/auth/owner/recover { email }, header x-owner-recovery-secret. */
@@ -59,9 +59,9 @@ export function ownerRecoveryRoutes({ pool, secret, trustProxyHops = 0, now = Da
       const at = new Date().toISOString();
 
       if (!configured) throw err("recovery_not_configured", 501);
-      const address = limitAddress(req, trustProxyHops, production);
-      if (address !== null && byAddress.take(address)) throw rateLimited();
       if (!secretsMatch(given, configured)) {
+        const address = limitAddress(req, trustProxyHops, production);
+        if (address !== null && byAddress.take(address)) throw rateLimited();
         // These lines are the only record an attempt happened, for the
         // operator's own server logs: the time and the outcome. Neither the
         // secret nor the email is logged (INCIDENTS_AND_BREACHES §9.1, D24);

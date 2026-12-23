@@ -200,7 +200,7 @@ group("Following a link only navigates; the screen it opens decides");
   ok("...and a door the next screen did not take within seconds is not taken later", peekFixtureDoor() === null && takeFixtureDoor(M, KID, NOW) === null);
   Date.now = realNow;
   ok("nothing the follow did is a grant: it leaves notes and calls the shell's navigation, and the views hand it only setPage",
-     !/api\(|fetch\(/.test(src("../src/lib/noticeList.js")) && /notices:\s*<FamilyNotices\s+role=\{role\} onNav=\{setPage\}\/>/.test(src("../src/App.jsx")));
+     !/api\(|fetch\(/.test(src("../src/lib/noticeList.js")) && /notices:\s*<FamilyNotices\s+key=\{noticeKey\} role=\{role\} onNav=\{setPage\}\/>/.test(src("../src/App.jsx")));
 }
 
 group("The school: named only when her notices come from two");

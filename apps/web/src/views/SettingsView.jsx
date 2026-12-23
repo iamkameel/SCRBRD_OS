@@ -15,7 +15,7 @@ import { ownRecordsOf, passportConsentReader, readsScoutingOf } from "../lib/hel
 import { unionReadLines, unionReadWords } from "../lib/unionReads.js";
 import { api, signedIn } from "../lib/api.js";
 import { ceilingWords } from "../lib/ceilingWords.js";
-import { disablePush, enablePush, pushSupported } from "../lib/push.js";
+import { AlertsHere } from "./alertsHere.jsx";
 import { AlertPrefsSection } from "./alertPrefs.jsx";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { STATUS_LABEL, STATUS_TONE, UPGRADES } from "../data/roadmap.js";
@@ -35,6 +35,7 @@ import { ClaimsPanel } from "./claims.jsx";
 import { PeoplePanel } from "./people.jsx";
 import { PupilClaimsPanel } from "./pupilClaims.jsx";
 import { FamilyListPanel } from "./familyList.jsx";
+import { TermsMissingPanel } from "./termsMissing.jsx";
 import { ComingOfAgePanel } from "./comingofage.jsx";
 import { AfterCorrectionPanel } from "./afteracorrection.jsx";
 import { mayCorrectBirthday } from "./playeredit.jsx";
@@ -264,7 +265,7 @@ function RecordPart({ role, users: usersFromApp }) {
  * People): who can sign in, who on the roster cannot yet, the Google sign-ins
  * waiting for the office, and the spreadsheet and staff register.
  */
-function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDirectoryChanged }) {
+function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDirectoryChanged, onOpenPlayer = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
   // Bumped after a write so the accounts table re-reads instead of showing the
@@ -282,6 +283,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   const setUsers = setUsersFromApp || setUsersLocal;
   void setUsers;
 
+  // A boy with no guardian linked, sent from the list of those missing to the family list's first empty row.
+  const [listFor, setListFor] = useState(/** @type {{ school: string, playerId: string, name: string } | null} */ (null));
   // The enrolment dialog: null while closed, else what it opens with. The
   // form itself (views/enrol.jsx) holds its own fields and its own refusal.
   const [enrolWith, setEnrolWith] = useState(null);
@@ -394,8 +397,12 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         )}
         {/* db/168: a pupil under 18 who said "I am a pupil here". The office and the principal answer it. */}
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <PupilClaimsPanel players={PLAYERS}/>}
+        {/* The boys whose guardian has not agreed to the terms (Today's "Guardians agreed" tile opens it), read on a tap. */}
+        {signedIn() && holdsCapability(role, "guardian.link.manage") && (
+          <TermsMissingPanel role={role} onOpenPlayer={onOpenPlayer} onList={(b) => setListFor({ ...b })}/>
+        )}
         {/* db/174: the family list. The office and the principal list a child's parents' and the pupil's own addresses. */}
-        {signedIn() && holdsCapability(role, "guardian.link.manage") && <FamilyListPanel players={PLAYERS}/>}
+        {signedIn() && holdsCapability(role, "guardian.link.manage") && <FamilyListPanel players={PLAYERS} listFor={listFor}/>}
         {/* db/173: "Coming of age", the office's: a date nobody at the office checked, of a boy 18 within 60 days. */}
         {signedIn() && mayCorrectBirthday(role) && <ComingOfAgePanel/>}
         {/* db/188: "After a correction", the office's: what followed a corrected date of birth, and its tap. */}
@@ -829,7 +836,7 @@ function PersonaMe({ role, onSignOut, onNav, persona }) {
   return (
     <div style={{ display: "grid", gap: "16px" }} data-testid="me-persona">
       <Appearance/>
-      <AlertsSection role={role}/>
+      <AlertsHere/>
       {/* NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child, and the quiet hours. */}
       <AlertPrefsSection role={role}/>
       {live && <Panel><WaysToSignInRow/></Panel>}
@@ -893,7 +900,7 @@ function StaffMe({ role, onSignOut, onNav }) {
       page: <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel> },
     // NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child.
     { id: "alerts", title: "Alerts", sub: "Notices on this device, and what reaches your phone.",
-      page: <><AlertsSection role={role}/><AlertPrefsSection role={role}/></> },
+      page: <><AlertsHere/><AlertPrefsSection role={role}/></> },
     { id: "access", title: "My access", sub: "Every appointment you hold.",
       page: <Panel>
         <CardHead title="My access"
@@ -1005,111 +1012,6 @@ function MyClearancesSection({ role }) {
                            border: `1px solid ${tone[r.status]}`, color: tone[r.status] }}>{r.status}</span>
           </div>
         ))}
-    </Panel>
-  );
-}
-
-/**
- * Turning alerts on for THIS device, and signing the others out.
- *
- * IT DECIDES NOTHING, like the rest of the client. Registering a device can
- * only reduce what somebody receives; what they may receive is re-asked
- * server-side, as them, at send time.
- */
-function AlertsSection({ role }) {
-  const [nudge, setNudge] = useState(0);
-  // useLive rather than useRows, for its third argument: turning alerts on or
-  // signing a device out has to change what this table shows.
-  const devices = useLive("my_devices", role, nudge).rows;
-  const [support, setSupport] = useState(null);        // null = still asking
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState(null);
-
-  useEffect(() => { let off = false; pushSupported().then((s) => { if (!off) setSupport(s); }); return () => { off = true; }; }, []);
-
-  // THREE DIFFERENT NOES NEED THREE DIFFERENT SENTENCES.
-  const WHY = {
-    unsupported:    "This browser cannot do push notifications. On an iPhone, add SCRBRD to your home screen first.",
-    not_configured: "Push is not switched on for this deployment yet — nothing to do at your end.",
-    declined:       "Your browser blocked notifications. You would need to allow them in its site settings.",
-    no_token:       "The browser did not return a registration. Try again, or reload the page.",
-  };
-
-  const enable = async () => {
-    setBusy(true); setSaid(null);
-    const r = await enablePush({ label: navigator.platform || null });
-    setBusy(false);
-    setSaid(r.ok ? { ok: true, text: "This device will now receive notices." }
-                 : { ok: false, text: WHY[r.reason] ?? `Could not register this device (${r.reason}).` });
-    if (r.ok) setNudge((n) => n + 1);
-  };
-  const disable = async () => {
-    setBusy(true); setSaid(null);
-    const r = await disablePush();
-    setBusy(false);
-    setSaid({ ok: true, text: r.retired ? "This device will no longer receive notices." : "This device was not registered." });
-    setNudge((n) => n + 1);
-  };
-  // Signing out one of the OTHERS, by row id rather than by token: a phone
-  // that has been lost is not the phone you are holding.
-  const retireOne = async (id) => {
-    setBusy(true); setSaid(null);
-    try {
-      const r = await api("/api/devices/retire", { method: "POST", body: { id } });
-      setSaid({ ok: true, text: r?.retired ? "That device has been signed out." : "That device was already signed out." });
-    } catch { setSaid({ ok: false, text: "Could not sign that device out." }); }
-    setBusy(false); setNudge((n) => n + 1);
-  };
-
-  const ordered = [...devices.filter((d) => d.active), ...devices.filter((d) => !d.active)];
-  const when = (t) => (t ? new Date(t).toLocaleDateString("en-ZA", { day: "numeric", month: "short" }) : "—");
-  const stateOf = (d) => d.active ? "Active"
-    : d.retiredReason === "rejected" ? "Unreachable"
-    : d.retiredReason === "replaced" ? "Taken over"
-    : "Signed out";
-
-  return (
-    <Panel>
-      <CardHead title="Notices on this device"
-        sub="A notice arrives as a prompt, not as the message itself. Open SCRBRD to read it — anything about a child stays behind your sign-in rather than on a lock screen."
-        aside={support === null
-          ? <Badge color={D.textMuted}>Checking</Badge>
-          : support
-            ? <div style={{ display: "flex", gap: "8px" }}>
-                <Btn size="sm" disabled={busy} onClick={enable}>Turn on here</Btn>
-                <Btn size="sm" variant="ghost" disabled={busy} onClick={disable}>Turn off</Btn>
-              </div>
-            : <Badge color={D.amber}>Not supported</Badge>}/>
-      {said && (
-        <div role="status" style={{ marginBottom: "12px", padding: "9px 12px", borderRadius: D.md, fontFamily: D.body, fontSize: "12px", lineHeight: 1.5,
-          background: (said.ok ? D.emerald : D.amber) + "12", border: `1px solid ${(said.ok ? D.emerald : D.amber)}33`,
-          color: said.ok ? D.emerald : D.amber }}>{said.text}</div>
-      )}
-      <div style={{ ...EYEBROW(), marginBottom: "8px" }}>My devices</div>
-      {ordered.length === 0
-        ? <EmptyState icon="smartphone" message="No devices registered yet. Turn notices on above and this one will appear here."/>
-        : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr style={{ background: D.surf2 }}>
-                <TH>Device</TH><TH align="center">Registered</TH><TH align="center">Last seen</TH><TH align="center">State</TH><TH align="center"></TH>
-              </tr></thead>
-              <tbody>
-                {ordered.map((d) => (
-                  <tr key={d.id} style={{ borderTop: `1px solid ${D.border}`, opacity: d.active ? 1 : 0.55 }}>
-                    <TD>{d.label || d.platform}<span style={{ ...MONO(), marginLeft: "8px" }}>…{d.tokenTail}</span></TD>
-                    <TD align="center" mono>{when(d.registeredAt)}</TD>
-                    <TD align="center" mono>{when(d.lastSeenAt)}</TD>
-                    <TD align="center"><Badge color={d.active ? D.emerald : D.textMuted}>{stateOf(d)}</Badge></TD>
-                    <TD align="center">{d.active && <Btn size="sm" variant="ghost" disabled={busy} onClick={() => retireOne(d.id)}>Sign out</Btn>}</TD>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      {/* Retired rows are kept and shown: "signed out on the iPad in March" is
-          the answer to "why did I stop getting alerts". */}
     </Panel>
   );
 }

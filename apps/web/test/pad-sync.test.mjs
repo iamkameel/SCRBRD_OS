@@ -9,6 +9,7 @@
  *   P6  an outbox that cannot open is said, not swallowed
  *   P7  a result declared while the pad had balls to send: they go to the
  *       lead's review, not nowhere
+ *   L1  the server's limit on a pad's requests is "try again" on every road
  *
  * The browser walk (tools/smoke-browser-takeover.mjs) drives the real pad;
  * the server's half is db/99 §103 and tools/smoke-pad-resume.mjs B.
@@ -223,6 +224,48 @@ group("P7. A result declared while the pad had balls to send: they go to the lea
   reach = true;
   await ps.forReview?.();
   ok("...and Send for review sends it", engine.pendingCount === 0 && engine.rejected.length === 1, { pending: engine.pendingCount });
+}
+
+/** The answer padLimit() (services/api/auth/pad-resume.mjs) gives, as api() throws it. */
+const limited = () => { throw Object.assign(new Error("rate_limited"), { name: "ApiError", status: 503, code: "rate_limited" }); };
+group("L1. The server's limit on a pad (503 rate_limited): try again, never signed out, no ball lost");
+{
+  // Mid-match: the send is refused, then the heartbeat, then served.
+  let busy = true;
+  const got = [];
+  const { ps, engine } = await padWith({
+    pad: { credential: "pad-cred" },
+    routes: (m, p, body) => {
+      if (busy) return limited();
+      if (p === "/session/heartbeat") return { ok: true, epoch: 3, state: "active", reason: null };
+      if (p === "/events" && m === "POST") { got.push(...body.events.map((e) => e.idempotencyKey)); return { accepted: body.events.map((e, i) => ({ idempotencyKey: e.idempotencyKey, seq: i + 1 })) }; }
+      throw new Error(`unexpected ${m} ${p}`);
+    },
+  });
+  const balls = [1, 4, 2].map((value) => ev(ball({ type: BALL_TYPE.RUN, value })));
+  for (const b of balls) await engine.record(b);
+  await engine.sync();
+  await engine.sync();           // the lease is asked about first now, and that is refused too
+  await ps.heartbeat({ now: true });
+  ok("refused on every road: three balls still queued, the pad attached and not halted",
+     engine.pendingCount === 3 && engine.attached && !ps.halted, { pending: engine.pendingCount, halted: ps.halted, reason: ps.reason });
+  ok("...its credential kept, and nothing about signing in", ps.pad?.credential === "pad-cred" && !ps.padEnd && !/sign|pad_ended|session/.test(ps.reason ?? ""), { reason: ps.reason });
+  busy = false;
+  await engine.sync();
+  ok("...then the same three are sent, once each and in order", engine.pendingCount === 0 && JSON.stringify(got) === JSON.stringify(balls.map((b) => b.id)), got);
+  ps.stop();
+}
+{
+  // Reopening: the attach is refused, and tried again by itself.
+  const { ps, engine } = await padWith({
+    attached: false, pad: { credential: "pad-cred" }, routes: () => limited(),
+  });
+  await engine.record(ev(ball({ type: BALL_TYPE.RUN, value: 1 })));
+  await ps.attach("open");
+  ok("an attach the limit refused is asked again on a timer, not stopped for a person",
+     ps.halted === false && !!ps.retryTimer && ps.reason === "server_error", { halted: ps.halted, reason: ps.reason });
+  ok("...with the ball queued and the credential kept", engine.pendingCount === 1 && ps.pad?.credential === "pad-cred");
+  ps.stop();
 }
 
 group("P6. An outbox that cannot open is said, not swallowed");

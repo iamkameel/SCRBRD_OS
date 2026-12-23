@@ -8,9 +8,9 @@
  * account_set_active() as it came, the preview passes the counts and nothing
  * else, and every refusal goes out with its sentence.
  */
-import { EXCHANGE_RATE, UID_RATE, verifierFromEnv, TEST_PROJECT, signInRoutes, SIGN_IN_REFUSALS, DISABLE_REFUSED } from "./signin-api.mjs";
+import { EXCHANGE_RATE, UID_RATE, verifierFromEnv, TEST_PROJECT, signInRoutes, redeemLimit, redeemRoute, SIGN_IN_REFUSALS, DISABLE_REFUSED } from "./signin-api.mjs";
 import { RateLimit } from "../public/public-api.mjs";
-import { signToken } from "./auth.mjs";
+import { signToken, magicHash, AuthError } from "./auth.mjs";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {unknown} c */
@@ -188,6 +188,62 @@ group("Disable, enable and the preview (account lifecycle slice 2, db/90)");
      && SIGN_IN_REFUSALS.session_revoked?.[0] === 401);
   ok("no sentence repeats a reason or names an account",
      Object.values(SIGN_IN_REFUSALS).every(([, w]) => !/\{|\$|@/.test(w)));
+}
+
+group("A right code is never refused by the limit; a wrong one is, whoever's email it names");
+{
+  const SECRET = "signin-test-secret";
+  /** The database: one live code, for one account, spent once. */
+  const poolWith = (/** @type {string} */ email, /** @type {string} */ code) => {
+    let live = true;
+    return /** @type {any} */ ({ query: async (/** @type {string} */ text, /** @type {any[]} */ params) => {
+      if (!text.includes("login_code_redeem")) return { rows: [{ id: "5e551011-0000-4000-8000-000000000001", session_id: "5e551011-0000-4000-8000-000000000001", epoch: 0 }] };
+      const right = live && params[0] === email && params[1] === magicHash(code, SECRET);
+      if (right) live = false;
+      return { rows: [{ user_id: right ? "88888888-0000-0000-0000-000000000006" : null }] };
+    } });
+  };
+  const from = (/** @type {string} */ ip) => /** @type {any} */ ({ headers: { "x-forwarded-for": ip }, socket: { remoteAddress: "10.9.9.9" } });
+  const answer = async (/** @type {Promise<any>} */ p) => { try { return { status: 200, body: await p }; } catch (/** @type {any} */ e) { return { status: e.status ?? 401, code: e.code, detail: e.detail }; } };
+  const t = 0;
+  const route = redeemRoute({ pool: poolWith("pupil@example.invalid", "right"), secret: SECRET,
+                              limit: redeemLimit({ now: () => t, trustProxyHops: 1, production: true }) });
+  const tries = async (/** @type {string} */ email) => {
+    const out = [];
+    for (let i = 0; i < 30; i++) out.push(await answer(route({ email, code: `wrong-${i}`, deviceId: "d" }, from(`198.51.100.${i + 1}`))));
+    return out;
+  };
+  const known = await tries("pupil@example.invalid"), unknown = await tries("nobody@example.invalid");
+  ok("thirty wrong codes for one email: the burst is told invalid, the rest 429",
+     known.slice(0, 5).every((r) => r.code === "invalid_or_expired_code") && known.slice(5).every((r) => r.status === 429 && r.code === "rate_limited"));
+  ok("...answered the same, one by one, for an email no account has", JSON.stringify(known) === JSON.stringify(unknown));
+  const right = await answer(route({ email: "pupil@example.invalid", code: "right", deviceId: "d" }, from("198.51.100.99")));
+  ok("...and then the right code signs in", right.status === 200 && typeof right.body?.token === "string");
+  const none = await answer(route({ email: "pupil@example.invalid", deviceId: "d" }, from("198.51.100.98")));
+  ok("no code at all is a wrong one", none.status === 429);
+}
+
+group("The exchange's address limit: one bucket an address, and none for an address that cannot be trusted");
+{
+  const verifier = /** @type {any} */ ({ verify: async () => { throw new AuthError("bad_token"); } });
+  const from = (/** @type {string} */ ip) => /** @type {any} */ ({ headers: { "x-forwarded-for": ip }, socket: { remoteAddress: "10.9.9.9" } });
+  /** @param {any} deps */
+  const make = (deps) => signInRoutes({ pool: /** @type {any} */ ({}), secret: "s", verifier, now: () => 0, production: true, ...deps }).exchange;
+  const code = async (/** @type {any} */ ex, /** @type {any} */ req) => { try { await ex({ idToken: "x", deviceId: "d" }, req); return "ok"; } catch (/** @type {any} */ e) { return e.code; } };
+  const one = make({ trustProxyHops: 1 });
+  for (let i = 0; i < EXCHANGE_RATE.burst; i++) await code(one, from("198.51.100.1"));
+  ok("an address past its burst is limited", await code(one, from("198.51.100.1")) === "rate_limited");
+  ok("...and another address is not", await code(one, from("198.51.100.2")) === "bad_token");
+  const none = make({ trustProxyHops: 0 });
+  const got = [];
+  for (let i = 0; i < EXCHANGE_RATE.burst * 3; i++) got.push(await code(none, from(`198.51.100.${i}`)));
+  ok("no trusted address, no shared bucket", got.every((c) => c === "bad_token"));
+  // The Google account's own bucket stands with no address to trust.
+  const real = signInRoutes({ pool: /** @type {any} */ ({ query: async () => ({ rows: [{ outcome: "revoked" }] }) }), secret: "s", now: () => 0, production: true,
+                              verifier: /** @type {any} */ ({ verify: async () => ({ provider: "google", uid: "u1", email: "a@example.invalid", name: "A" }) }) }).exchange;
+  const uid = [];
+  for (let i = 0; i < UID_RATE.burst + 1; i++) uid.push(await code(real, from("198.51.100.1")));
+  ok("...and one Google account is still limited", uid.at(-1) === "rate_limited" && uid.slice(0, -1).every((c) => c === "identity_revoked"));
 }
 
 console.log(`\n${"─".repeat(52)}\nSIGN-IN API SUITE: ${pass} passed, ${fail} failed`);

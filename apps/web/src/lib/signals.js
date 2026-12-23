@@ -171,6 +171,7 @@ const plural = (/** @type {number} */ n, /** @type {string} */ one, /** @type {s
  * @property {any[] | null} squad       match_squad
  * @property {any[] | null} readiness
  * @property {any[] | null} workload
+ * @property {Map<string, {restricted: boolean}> | null} [marks]  whose load may be drawn (lib/loadChip.js loadMarks); S11 is silent for anybody not in it
  * @property {any[] | null} spells      bowling_spells
  * @property {any[] | null} [bowlerDay] bowler_day: each boy's overs on the fixture's date, every match (read only while our side fields)
  * @property {((band: string) => number | null) | null} [docDayFor] this fixture's competition day figure for a band (bowlingLimit over the frozen conditions), or null
@@ -509,11 +510,18 @@ export function ruleS10(c) {
 
 // ── S11 · A bowler's week ──────────────────────────────
 
-/** The word and the fixed sentence, for a pace bowler on the sheet; never a ratio (D7). @param {Ctx} c @returns {Card[]} */
+/**
+ * The word and the fixed sentence, for a pace bowler on the sheet; never a
+ * ratio (D7). Never for a boy with an open injury, restricted or cleared to
+ * play, nor for one whose status is not known (Kameel, 23 Dec: "Hide it
+ * everywhere until his injury is closed"). S2b and S2c, his limits as he
+ * bowls, still speak: they protect him.
+ * @param {Ctx} c @returns {Card[]}
+ */
 export function ruleS11(c) {
   if (!c.gate.panels.load || !c.workload || !c.squad) return [];
   const sheet = new Set(named(c).map((r) => r.playerId));
-  return c.workload.filter((w) => w.pace === true && sheet.has(w.playerId) && (w.loadWord === "rising" || w.loadWord === "spike"))
+  return c.workload.filter((w) => w.pace === true && sheet.has(w.playerId) && c.marks?.get(w.playerId)?.restricted === false && (w.loadWord === "rising" || w.loadWord === "spike"))
     .map((w) => card("S11", `S11:${w.playerId}`, `S11:${w.playerId}:${w.loadWord}`,
       [`${w.name} · ${plural(w.overs7d ?? 0, "over")} this week · ${w.loadWord}${w.estimated7d ? " (estimate)" : ""}`, LOAD_SENTENCE], 1, {
         figures: [fig("overs this week", w.overs7d ?? 0, per(w.overs7d ?? 0, "over")), fig("the word", w.loadWord), fig("an estimate", w.estimated7d ? "yes" : "no")],

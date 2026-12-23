@@ -121,15 +121,16 @@ try {
     await c.end();
   }
 
-  group("The route is limited per address, and a flood from elsewhere never keeps the owner out");
+  group("Wrong keys are limited per address, and never keep the owner out");
   await withServer(port(8892), { SESSION_SECRET: "smoke-recovery-c", OWNER_RECOVERY_SECRET: RECOVERY_SECRET, PUBLIC_TRUST_PROXY_HOPS: "1" }, async (api) => {
     const tries = [];
     for (let i = 0; i < RECOVER_RATE.burst; i++) tries.push((await recover(api, OWNER, "not-the-secret", "203.0.113.5")).status);
     ok(`${RECOVER_RATE.burst} wrong keys from one address are each told so`, tries.every((s) => s === 403), tries.join());
     const over = await recover(api, OWNER, "not-the-secret", "203.0.113.5");
     ok("the next is asked to wait", over.status === 429 && over.body?.error === "rate_limited", JSON.stringify(over.body));
-    const mine = await recover(api, OWNER, RECOVERY_SECRET, "198.51.100.7");
-    ok("the owner, from his own address, gets his code meanwhile", mine.status === 200 && !!mine.body?.code, JSON.stringify(mine.body));
+    ok("...and one from another address is told it is wrong", (await recover(api, OWNER, "not-the-secret", "198.51.100.7")).status === 403);
+    const mine = await recover(api, OWNER, RECOVERY_SECRET, "203.0.113.5");
+    ok("the right key is answered at once, from that very address", mine.status === 200 && !!mine.body?.code, JSON.stringify(mine.body));
     const back = await api("/api/auth/redeem", { method: "POST", body: { email: OWNER, code: mine.body?.code, deviceId: "recovery-flood" } });
     ok("...and it signs him in", back.status === 200 && !!back.body?.token);
   });

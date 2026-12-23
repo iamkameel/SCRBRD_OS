@@ -149,7 +149,7 @@ try {
   const pointer = buildPayload({ id: mine[0]?.id, title: mine[0]?.title, body: opened?.notice?.body });
   ok("what would travel to her phone is the pointer: no child's name, no fixture",
      !JSON.stringify(pointer).includes("Pillay") && !JSON.stringify(pointer).includes("Remind Walk")
-       && pointer.message.notification.body === "You have a new notice.");
+       && !("notification" in pointer.message));
 
   group("Nobody else: not the boy, not an unverified link, not terms still waiting");
   ok("R Pillay, who has his own sign-in, has no reminder", (await listed(boy, FX, ASK)).length === 0 && (await everTo(boyUser.id)) === 0);

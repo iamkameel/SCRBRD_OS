@@ -180,6 +180,10 @@ try {
 
     group("A notice no longer here is said in one sentence");
     await h.page.goto(`http://localhost:${WEB_PORT}/app?notice=${ask}`, { waitUntil: "networkidle" });
+    // The page is new, so nobody is signed in: she is asked to first, and her own list answers.
+    ok("signed out, the address asks her to sign in", (await tid(h.page, "login-to-read").innerText({ timeout: 8000 }).catch(() => "")) === "Sign in to read this.");
+    await h.page.locator("#login-email").fill("parent@example.invalid");
+    await h.page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
     await afterReads(h.page, 2500);
     ok("the answered reminder's old address says it is no longer here", (await tid(h.page, "notice-pushed-gone").count()) === 1
        && /no longer here/.test(await tid(h.page, "notice-pushed-gone").innerText()));
