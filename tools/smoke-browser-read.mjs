@@ -3271,7 +3271,7 @@ try {
         ok("...with its source line: source, scope, window and basis", /Source Scored balls and scorebook imports/.test(sidePanel) && /Scope 1XI against the opposition/.test(sidePanel)
            && new RegExp(`The ${openSeason} school season`).test(sidePanel) && new RegExp(`Basis From ${inSeason.length} completed matches`).test(sidePanel), sidePanel.slice(0, 300));
         ok("...no verdict word", !/in form|improving|declining|struggling/i.test(sidePanel));
-        ok("...the spoken sentence is in the page, hidden from the eye", /Run rate this season so far, after \d+ completed matches/.test(await sq("side-season-spoken").textContent().catch(() => "")));
+        ok("...the spoken sentence is in the page, hidden from the eye", /Run rate through the season, after \d+ completed matches/.test(await sq("side-season-spoken").textContent().catch(() => "")));
         // The table toggle.
         const tog = sq("side-season-table-toggle");
         ok("Show as table is a tap of 44px or more", (await tog.boundingBox())?.height >= 43.5);

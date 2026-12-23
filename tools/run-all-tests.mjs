@@ -42,6 +42,8 @@ const SUITES = [
   // What analytics may see of an address: the screen, never the id (lib/analyticsScrub.js).
   ["analytics-scrub","apps/web/test/analytics-scrub.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
+  // /app/demo (Kameel, 23 Dec 2026): its match, its invented names, the home side's name.
+  ["demo-match","apps/web/test/demo-match.test.mjs"],
   ["human-dates","apps/web/test/human-dates.test.mjs"],
   // Search that finds the right thing (Kameel, 17 Dec 2026): lib/search.js, folding, word order, the tiers, the caps.
   ["search","apps/web/test/search.test.mjs"],
@@ -426,6 +428,8 @@ const SUITES = [
   // GA-I23: the Analytics performance tab's season bars are the career_by_season
   // read, per player per season, and no invented figure is drawn signed in.
   ["season-bars", "apps/web/test/season-bars.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Stitch slice 30: a side's page and the list of a school's sides, the words and the sums.
+  ["team-page", "apps/web/test/team-page.test.mjs"],
   ["side-season", "apps/web/test/side-season.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // GA-I23 slice 2 (B2): one boy's season innings by innings, from
   // innings_by_season: the rolling five, the 6-innings and 30-ball floors,

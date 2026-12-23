@@ -115,6 +115,10 @@ try {
     const app = await get("/app");
     ok("/app is the app's index", app.status === 200 && /id=root/.test(app.body) && !/HOME-PAGE/.test(app.body));
     ok("...never cached", /no-cache/.test(app.cache));
+    const demo = await fetch(`${BASE}/app/demo?home=Westville%201XI`);
+    ok("/app/demo is the app's index, and not for a search engine", demo.status === 200 && /id=root/.test(await demo.text())
+       && /noindex/.test(demo.headers.get("x-robots-tag") ?? ""));
+    ok("...which is said of no other page", (await fetch(`${BASE}/app`)).headers.get("x-robots-tag") === null);
     const named = await get("/home.html");
     ok("home.html by name is itself, never cached", /HOME-PAGE/.test(named.body) && /no-cache/.test(named.cache));
     const nested = await get("/privacy/more");

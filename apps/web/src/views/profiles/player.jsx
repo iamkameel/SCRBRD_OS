@@ -77,14 +77,14 @@ function useHisLoad(player, next, on) {
 /**
  * @param {{
  *   player: any, role: string, form?: "page" | "panel",
- *   skills?: Record<string, Record<string, number>> | null, skillsRead?: any, mayReadSkills?: boolean,
+ *   skills?: Record<string, Record<string, number>> | null, skillsRead?: any, mayReadSkills?: boolean, onRetrySkills?: () => void,
  *   seesFitness?: boolean, figuresFailed?: boolean,
  *   load?: {restricted: boolean, back?: string | null, chip?: any} | null,
  *   teams?: string[], onChanged?: () => void, onLeft?: () => void,
  *   onOpenPage?: (() => void) | null, onClose?: (() => void) | null, onOpenMatch?: ((id: string) => void) | null,
  * }} p
  */
-export default function PlayerPage({ player: p, role, form = "page", skills = null, skillsRead = null, mayReadSkills = false,
+export default function PlayerPage({ player: p, role, form = "page", skills = null, skillsRead = null, mayReadSkills = false, onRetrySkills = undefined,
   seesFitness = false, figuresFailed = false, load, teams = [], onChanged, onLeft, onOpenPage = null, onClose = null, onOpenMatch = null }) {
   const panel = form === "panel";
   const [act, setAct] = useState(/** @type {"edit" | "availability" | null} */ (null));
@@ -230,7 +230,7 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
       {/* His skills, as the coach scored them: one score per skill, no total. */}
       {mayReadSkills && (groups.length > 0 || skillsSaid) && (
         <Part title="Skills snapshot" testid="player-page-skills">
-          {!groups.length ? <ReadState testId="player-page-skills-read-state" compact icon="target" read={skillsSaid}/> : (
+          {!groups.length ? <ReadState testId="player-page-skills-read-state" compact icon="target" read={skillsSaid} onRetry={onRetrySkills}/> : (
             <>
               <p style={quiet()}>The coach&apos;s score for each skill, out of 20.</p>
               {groups.map((g) => (

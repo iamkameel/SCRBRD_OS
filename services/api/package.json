@@ -6,10 +6,10 @@
   "description": "SCRBRD backend \u2014 authorization, auth, read/write paths, offline durability, realtime sync, scorer handover.",
   "main": "./index.mjs",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.123.0",
+    "@anthropic-ai/sdk": "^0.137.0",
     "@scrbrd/policy": "workspace:*",
     "@scrbrd/scoring": "workspace:*",
-    "pg": "^8.23.0",
+    "pg": "^8.23.1",
     "@scrbrd/sync": "workspace:*"
   }
 }

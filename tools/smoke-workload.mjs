@@ -33,6 +33,7 @@ const SPIN = "aaaaaaaa-0000-0000-0000-0000000000a2";   // U13 leg spin
 const BAT  = "aaaaaaaa-0000-0000-0000-0000000000a3";   // a batter to face them
 const OPEN  = "aaaaaaaa-0000-0000-0000-000000000003";  // S Naidoo, 1XI, born 2008: Open
 const U15   = "aaaaaaaa-0000-0000-0000-0000000000a4";  // fifteen on the cut-off, seeded below: U15
+const U16   = "aaaaaaaa-0000-0000-0000-0000000000a5";  // sixteen on the cut-off, no style recorded: U16
 
 let pass = 0, fail = 0;
 const ok = (n, c) => { if (c) pass++; else { fail++; console.log("  ✗", n); } };
@@ -94,12 +95,19 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
 
-  // Two thirteen-year-olds and a batter, on the U14A side its coach holds.
+  // Every date of birth here is counted back from this season's cut-off, so
+  // each boy is the age his line says in any month of any year.
+  const [{ y: Y }] = await q(`select extract(year from season_cutoff())::int y`);
+  const bornIn = (yearsBack, monthDay) => `${Y - yearsBack}-${monthDay}`;
+
+  // Two boys who turn twelve this year and a batter, on the U14A side its coach holds.
   await q(`insert into player (id, school_id, team_code, full_name, squad_no, playing_role, born, bowling_style) values
-            ($1, $4, 'U14A', 'L Zondi', 21, 'bowler', '2014-01-15', 'F'),
-            ($2, $4, 'U14A', 'A Govender', 22, 'bowler', '2014-03-02', 'S'),
-            ($3, $4, 'U14A', 'N Mthembu', 23, 'batter', '2013-11-30', null),
-            ($5, $4, 'U16B', 'J Steyn', 24, 'bowler', '2010-10-01', 'F')`, [PACE, SPIN, BAT, HIL, U15]);
+            ($1, $4, 'U14A', 'L Zondi', 21, 'bowler', $6, 'F'),
+            ($2, $4, 'U14A', 'A Govender', 22, 'bowler', $7, 'S'),
+            ($3, $4, 'U14A', 'N Mthembu', 23, 'batter', $8, null),
+            ($5, $4, 'U16B', 'J Steyn', 24, 'bowler', $9, 'F'),
+            ($10, $4, 'U16A', 'P Ntuli', 25, 'batter', $11, null)`,
+          [PACE, SPIN, BAT, HIL, U15, bornIn(12, "01-15"), bornIn(12, "03-02"), bornIn(13, "11-30"), bornIn(16, "10-01"), U16, bornIn(17, "06-20")]);
 
   // OPEN is S Naidoo, shared with the pilot seed — which now names him a
   // left-arm spinner for the wagon-wheel demo. This walk's own ceiling group
@@ -117,12 +125,14 @@ try {
 
   group("Overs and spells are derived from the log");
   {
-    ok("a boy born in January 2014 is U13 this season", (await q(`select age_band('2014-01-15') b`))[0].b === "U13");
-    // A boy of sixteen or over on the cut-off plays Open at a high school —
+    const band = async (/** @type {string} */ born) => (await q(`select age_band($1::date) b`, [born]))[0].b;
+    ok("a boy twelve on the cut-off, thirteen a fortnight later, is U13 this season", await band(bornIn(13, "01-15")) === "U13");
+    // A boy of seventeen or over on the cut-off plays Open at a high school —
     // there is no U17 or U18 — and Open carries no directive.
-    ok("...one born in late 2008 is Open, seventeen on the cut-off", (await q(`select age_band('2008-11-21') b`))[0].b === "open");
-    ok("...one born in October 2010, fifteen on the cut-off, is U15", (await q(`select age_band('2010-10-01') b`))[0].b === "U15");
-    ok("...and thirteen on the cut-off is still U13, as the eligibility rule has it", (await q(`select age_band('2013-01-01') b`))[0].b === "U13");
+    ok("...one seventeen on the cut-off is Open", await band(bornIn(18, "11-21")) === "open");
+    ok("...one fifteen on the cut-off, sixteen that October, is U15", await band(bornIn(16, "10-01")) === "U15");
+    ok("...and thirteen on the cut-off itself is still U13, as the eligibility rule has it", await band(bornIn(13, "01-01")) === "U13");
+    ok("...and fourteen on it is U14", await band(bornIn(14, "01-01")) === "U14");
     ok("...and the bands run U13, U14, U15, U16, then Open",
        (await rows("/api/read/bowling_directives", watcher)).map((d) => d.age_band).join() === "U13,U14,U15,U16,open,unknown");
     // Born 15 August 2013: thirteen on 1 January 2027, fourteen on 1 January
@@ -317,14 +327,16 @@ try {
       const wrong = all.filter((r) => r.clause_code !== (r.pace ? CLAUSE[r.age_band] : null));
       ok("every boy's limit cites his own band's clause, and a spinner's none", wrong.length === 0,
          wrong.map((r) => `${r.full_name} ${r.age_band} ${r.pace} → ${r.clause_code}`).join("; "));
-      // The seeded boys, not this walk's: B Khumalo is a U13A medium-pacer in
-      // db/98, M Cele a 1XI keeper born 2009 with no style recorded (so pace).
+      // The seeded boy, not this walk's: B Khumalo is a U13A medium-pacer in
+      // db/98, his birthday always three months off.
       const khumalo = all.find((r) => r.full_name === "B Khumalo");
       ok("the seeded U13 medium-pacer cites PACE-U13 beside 5/10",
          khumalo?.age_band === "U13" && khumalo?.pace === true && khumalo?.clause_code === "PACE-U13"
          && khumalo?.max_overs_per_spell === 5 && khumalo?.max_overs_per_day === 10);
-      const cele = all.find((r) => r.full_name === "M Cele");
-      ok("the seeded U16 boy with no style recorded cites PACE-U16", cele?.age_band === "U16" && cele?.clause_code === "PACE-U16");
+      // Sixteen on the cut-off, with no style recorded (so pace).
+      const ntuli = all.find((r) => r.player_id === U16);
+      ok("a U16 boy with no style recorded cites PACE-U16 beside 7/18", ntuli?.age_band === "U16" && ntuli?.clause_code === "PACE-U16"
+         && ntuli?.pace === true && ntuli?.max_overs_per_spell === 7 && ntuli?.max_overs_per_day === 18);
       // The Open bowler under Hilton's own ceiling: the clause that says a
       // school's ceiling is the limit, not a band clause claiming 6/12 as the
       // platform's.

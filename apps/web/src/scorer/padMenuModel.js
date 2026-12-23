@@ -23,6 +23,7 @@
  *   bookFlagged    differences waived for the umpires are waiting
  *   keeper         the keeper's name, or null
  *   suspensions    how many suspensions this match has
+ *   demo           the demo (/app/demo): nothing that is kept on the phone or filed
  *   basic, pro     the two ways of scoring, on or off; basicHint its words
  */
 export const PAD_MENU_GROUPS = ["On the field", "The innings", "This match", "This phone"];
@@ -40,7 +41,7 @@ export function padMenuGroups(s) {
     { id: "pad-penalty", label: "Penalty runs", hint: "Five runs the umpires award to either side" },
     { id: "pad-short-run", label: "Short run", hint: "The umpire gave five to the fielding side. The ball counts, with no runs." },
     { id: "pad-suspend", label: "Umpire suspended the bowler", hint: "He may not bowl again. Another bowler finishes the over." },
-    s.suspensions > 0 && { id: "pad-suspend-report", label: "Umpires' report", hint: "The suspension, for the school's discipline record" },
+    s.suspensions > 0 && !s.demo && { id: "pad-suspend-report", label: "Umpires' report", hint: "The suspension, for the school's discipline record" },
   ];
   const innings = [
     // SCRBRD-130 R1: rain stops play; the pad waits for Resume.
@@ -68,7 +69,7 @@ export function padMenuGroups(s) {
   const phone = [
     { id: "pad-basic-scoring", label: "Basic Scoring", checked: !!s.basic, hint: s.basicHint },
     { id: "pad-pro-mode", label: "Pro mode — full capture", checked: !!s.pro, hint: "Approach, shot and the exact point, with the scorecards beside the pad." },
-    { id: "pad-display", label: "Display and feel", hint: "Appearance, colours and the buzz on every ball. Kept on this phone." },
+    !s.demo && { id: "pad-display", label: "Display and feel", hint: "Appearance, colours and the buzz on every ball. Kept on this phone." },
   ];
   return [["On the field", field], ["The innings", innings], ["This match", match], ["This phone", phone]]
     .map(([title, items]) => ({ title, items: items.filter(Boolean) }))

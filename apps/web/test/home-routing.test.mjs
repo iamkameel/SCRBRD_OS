@@ -13,6 +13,8 @@
  *      offline a returning user gets the app rather than nothing; the shell
  *      is fetched from /app and the v1 cache (which may hold the home page)
  *      is dropped.
+ *   3. the demo's own shell (/app/demo), which answers for a server
+ *      that is down, asleep or waking.
  */
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -113,6 +115,59 @@ function worker() {
   ok("offline, a returning user at / gets the app, not an error page", (await w.request("/")) === "APP-SHELL");
   ok("offline, /app gets the app", (await w.request("/app")) === "APP-SHELL");
 }
+
+// ── 3 · The demo (/app/demo) ──
+/** A worker scope with real Responses, a network that can be up, down, asleep (never answering) or waking (a 502), and a clock at speed. */
+function demoWorker() {
+  /** @type {Record<string, Function>} */
+  const on = {};
+  const m = new Map();
+  const at = (r) => new URL(typeof r === "string" ? r : r.url, "https://scrbrd.test").href;
+  const net = { state: "up", release: "one", fetched: /** @type {string[]} */ ([]) };
+  const fetch = (r) => {
+    net.fetched.push(at(r));
+    if (net.state === "down") return Promise.reject(new TypeError("offline"));
+    if (net.state === "asleep") return new Promise(() => {});
+    if (net.state === "waking") return Promise.resolve(new Response("bad gateway", { status: 502 }));
+    return Promise.resolve(new Response(/\/app/.test(at(r)) ? `<script src="/assets/index-${net.release}.js"></script>` : `file ${at(r)}`));
+  };
+  const cache = { match: async (r) => m.get(at(r))?.clone(), put: async (r, v) => { m.set(at(r), v); }, add: async (r) => { m.set(at(r), await fetch(r)); } };
+  const self = { location: { origin: "https://scrbrd.test" }, addEventListener: (k, f) => { on[k] = f; }, skipWaiting: () => {}, clients: { claim: async () => {} } };
+  vm.runInNewContext(src, { self, fetch, URL, Set, Response, Promise, Error, setTimeout: (/** @type {() => void} */ f) => setTimeout(f, 20),
+    caches: { open: async () => cache, match: cache.match, keys: async () => ["scrbrd-shell-v2"], delete: async () => true } });
+  const request = async (url, mode = "navigate", client = "") => {
+    let answered = null;
+    on.fetch({ request: { method: "GET", url: new URL(url, "https://scrbrd.test").href, mode }, clientId: client, resultingClientId: "page-1", respondWith: (p) => { answered = p; } });
+    return answered ? (await answered).text() : "network";
+  };
+  const keep = (urls) => new Promise((done) => { on.message({ data: { type: "demo-keep", urls }, ports: [{ postMessage: (r) => done(r.ok) }], waitUntil: () => {} }); });
+  return { net, m, request, keep, install: async () => { let w; on.install({ waitUntil: (p) => { w = p; } }); await w; } };
+}
+{
+  const w = demoWorker();
+  await w.install();
+  const CSS = "https://fonts.googleapis.com/css2?family=X", ONE = "https://scrbrd.test/assets/index-one.js";
+  ok("the demo is kept: its files, its type, then its page", (await w.keep([ONE, "https://scrbrd.test/assets/pad-one.js", CSS, "https://elsewhere.test/x.js", "https://scrbrd.test/api/x"])) === true
+     && w.m.has("https://scrbrd.test/assets/pad-one.js") && w.m.has(CSS) && w.m.has("https://scrbrd.test/app/demo"));
+  ok("...and nothing else it was asked for", ![...w.m.keys()].some((k) => /elsewhere|\/api\//.test(k)), [...w.m.keys()].join(" "));
+  w.net.release = "two";
+  ok("online, the demo is the server's page", /index-two/.test(await w.request("/app/demo?home=A")));
+  ok("a font on any other page is left alone", (await w.request(CSS, "no-cors", "page-2")) === "network");
+  ok("a page of the last release does not store this release's page", (await w.keep([ONE])) === true && /index-one/.test(await w.m.get("https://scrbrd.test/app/demo").clone().text()));
+  await w.request("/app");
+  for (const state of ["down", "asleep", "waking"]) {
+    w.net.state = state;
+    ok(`${state}: the demo's own kept page, not the app's newer one`, /index-one/.test(await w.request("/app/demo/coach")));
+  }
+  ok("...with its type from the phone", /^file/.test(await w.request(CSS, "no-cors", "page-1")));
+  w.net.state = "waking";
+  ok("any other address gets what the server said, as ever", (await w.request("/app")) === "bad gateway");
+  w.net.state = "down";
+  const fresh = demoWorker(); await fresh.install(); fresh.net.state = "down";
+  ok("a file that will not come: not kept, and it says so", (await fresh.keep([ONE])) === false && !fresh.m.has("https://scrbrd.test/app/demo"));
+}
+const noindex = hosting.headers.filter((h) => h.headers.some((x) => x.key === "X-Robots-Tag" && /noindex/.test(x.value))).map((h) => h.source);
+ok("the demo is not for a search engine, on Hosting", noindex.includes("/app/demo") && noindex.includes("/app/demo/**"));
 
 console.log(`\n${"─".repeat(52)}\nHOME ROUTING: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

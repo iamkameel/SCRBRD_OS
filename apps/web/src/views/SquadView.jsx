@@ -23,6 +23,7 @@ import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAn
 import { heldTeams, holdsAsHeld } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
+import { SidesList } from "./sidesList.jsx";
 import { SideSwitch, SideWithFixture, SideWithoutFixture } from "./squadParts.jsx";
 import { EditProfile, mayEditProfile } from "./playeredit.jsx";
 import { LeftTheSchool } from "./playerleave.jsx";
@@ -469,7 +470,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
       {selected ? (
         <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
           <PlayerPage key={selected.id} player={selected} role={role} form="panel"
-            skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsAsHeld(role,"player.development.read")}
+            skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsAsHeld(role,"player.development.read")} onRetrySkills={retryRoster}
             seesFitness={false} figuresFailed={careerFailed} load={loadOn ? rowMark(selected) : null} teams={teams}
             onChanged={()=>{ setFollow({ id: selected.id, from: selected.team }); retryRoster(); }}
             onLeft={()=>{ retryRoster(); setSelectedId(null); }}
@@ -495,6 +496,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
           </button>
         )}/>
       <div style={{display:"grid",gap:T.space.lg}}>
+        {/* The school's sides, his own first, each with its season's record and its live match (Stitch slice 30). */}
+        {signedIn()&&onOpenTeam&&loadSchool&&<SidesList key={loadSchool} role={role} school={loadSchool} players={PLAYERS} held={mine} onOpenTeam={onOpenTeam}/>}
         <SideSwitch teams={teams} mine={mine} team={team} onChoose={(t)=>{ setFollow(null); chooseTeam(t); }}/>
         {/* Nothing is said about the squad until the roster read has answered,
             and a failure, a refusal or an empty answer each says what it is. A

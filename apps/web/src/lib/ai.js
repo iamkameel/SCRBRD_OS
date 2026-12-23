@@ -48,7 +48,7 @@ async function post(path, body, { timeoutMs = 8000, headers = {} } = {}) {
  * the read path would not. Needs a session; the caller checks signedIn().
  */
 export async function askStatsMagic(question) {
-  const d = await post("/api/ai/stats-magic", { question }, { headers: authHeaders() });
+  const d = await post("/api/ai/stats-magic", { question }, { timeoutMs: 30_000, headers: authHeaders() });
   return d?.answer ?? null;
 }
 
@@ -61,6 +61,6 @@ export async function askStatsMagic(question) {
  */
 export async function fetchCommentary(situation, names = []) {
   if (!getToken()) return null;
-  const d = await post("/api/ai/commentary", { situation, names }, { timeoutMs: 5000, headers: authHeaders() });
+  const d = await post("/api/ai/commentary", { situation, names }, { timeoutMs: 12_000, headers: authHeaders() });
   return d?.line ?? null;
 }
