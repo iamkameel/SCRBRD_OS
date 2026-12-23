@@ -2086,7 +2086,10 @@ try {
       await nav(c.page, "Squad"); await afterReads(c.page, 1000);
       await tid("squad-add").click({ timeout: 6000 });
       const m = c.page.locator('[data-testid="modal-backdrop"]');
-      await m.locator('input[type="text"]').first().fill(name);
+      // Typed, not filled: a dialog that takes the focus back at each letter keeps only the first.
+      await m.locator('input[type="text"]').first().click();
+      await c.page.keyboard.type(name);
+      ok(`he is typed by hand, every letter kept: ${name}`, await m.locator('input[type="text"]').first().inputValue() === name);
       await m.locator('input[type="date"]').fill("2012-03-04");
       await m.locator("button", { hasText: /^Add a player$/ }).click({ timeout: 4000 });
       await tid("add-parent-ask").waitFor({ timeout: 8000 }).catch(() => {});
