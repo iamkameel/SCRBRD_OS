@@ -868,7 +868,7 @@ export default function SCRBRD_OS() {
     readiness:    <ReadinessOverview role={role} onNav={setPage}/>,
     // School (EXPERIENCE_PASS §1.3, §1.6): People is the staff register's screen with Settings' People and Import
     // under it; Access is Management with Settings' Roles; Record is Settings' School. Each part as it was.
-    staff:        <><StaffView role={role}/><SettingsView role={role} part="people" users={users} setUsers={setUsersTracked} onDirectoryChanged={refreshDirectory}/></>,
+    staff:        <><StaffView role={role}/><SettingsView role={role} part="people" users={users} setUsers={setUsersTracked} onDirectoryChanged={refreshDirectory} onOpenPlayer={reaches("profiles") ? (id)=>openThing("players", id) : null}/></>,
     record:       <SettingsView      role={role} part="record" users={users}/>,
     officials:    <OfficialsView     role={role}/>,
     sponsors:     <SponsorsView      role={role}/>,

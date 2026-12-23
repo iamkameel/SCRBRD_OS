@@ -34,6 +34,9 @@
  *      the database's for that reader (and the reader's own read of it); each action
  *      opens its place; no child is named; the floors hold at 390 and 1366, in both
  *      themes and under reduced motion; a coach, a parent and a pupil get none.
+ *      "Guardians agreed" (Kameel, 23 Dec 2026) says how many boys have a guardian
+ *      who has agreed to the terms; opening Today asks for no name; its door opens
+ *      the list of who is missing, and each boy's door is where it is put right.
  *
  * Its own school, accounts, requests, register row, players and fixtures, all
  * removed at the end (a concern raised is the safeguarding record's, and stays).
@@ -574,19 +577,37 @@ try {
     ok("the office's own reads agree with the database: parents and other requests waiting", want.parents === db.parents && want.requests === db.others,
       `${JSON.stringify(want)} db ${JSON.stringify(db)}`);
 
+    // The guardians' agreement: the database's boys under 18 here now, and those with a live guardian who has agreed.
+    const terms = (await q(`select p.id, p.full_name, exists (select 1 from assignment_subject g join role_assignment a on a.id = g.assignment_id
+                                where g.player_id = p.id and a.role = 'guardian' and a.active and g.verification_state = 'verified' and g.consent_state = 'granted'
+                                  and (g.valid_until is null or g.valid_until > current_date)) as yes,
+                              exists (select 1 from assignment_subject g join role_assignment a on a.id = g.assignment_id
+                                where g.player_id = p.id and a.role = 'guardian' and a.active and g.verification_state in ('pending', 'verified')
+                                  and (g.valid_until is null or g.valid_until > current_date)) as linked
+                              from player p where p.school_id = $1 and p.born > current_date - interval '18 years'
+                               and not exists (select 1 from player_departure d where d.player_id = p.id and d.returned_on is null) order by p.full_name`, [HIL]));
+    const lacking = terms.filter((x) => !x.yes), unlinked = lacking.filter((x) => !x.linked), silent = lacking.filter((x) => x.linked);
+    ok("the seed has a boy with nobody linked and one whose guardian has not agreed", unlinked.length > 0 && silent.length > 0, JSON.stringify(lacking));
+    Object.assign(want, { terms: terms.length - lacking.length });
+
     const s = await open(1366);
+    const asked = [];
+    s.page.on("request", (x) => asked.push(x.url()));
     await signIn(s.page, "registrar@example.invalid");
     await waitTiles(s.page);
     await afterReads(s.page, 1500);
     const got = await tiles(s.page);
-    ok("the office gets four tiles: parents, requests, sign-ins, pupils", got.map((t) => t.key).join() === "parents,requests,signins,pupils", got.map((t) => t.key).join());
+    ok("the office gets five tiles: parents, requests, sign-ins, pupils, guardians agreed", got.map((t) => t.key).join() === "parents,requests,signins,pupils,terms", got.map((t) => t.key).join());
+    const gt = got.find((t) => t.key === "terms");
+    ok(`...Guardians agreed says "${want.terms} of ${terms.length} boys", and what it means`, !!gt?.text.includes(`${want.terms} of ${terms.length} boys`) && /agreed to the terms/.test(gt.text), gt?.text);
+    ok("...and opening Today asks for the two numbers, never the list of names", asked.some((u) => /guardian_terms_count/.test(u)) && !asked.some((u) => /guardian_terms_missing/.test(u)));
     for (const k of Object.keys(want)) {
       const t = got.find((x) => x.key === k);
       ok(`...${k}: the tile's count is the database's for the office (${want[k]})`, !!t && Number(t.count) === want[k] && t.state === (want[k] > 0 ? "open" : "none"), JSON.stringify(t));
     }
-    ok("...each says its source and its owner", got.every((t) => /from the (requests|sign-ins|pupil claims) read/.test(t.text) && /the office/.test(t.text)));
+    ok("...each says its source and its owner", got.every((t) => /from the ((requests|sign-ins|pupil claims) read|family links)/.test(t.text) && /the office/.test(t.text)));
     ok("...a list with something in it says no deadline, and its age", /no deadline · oldest 3 days/.test(got.find((t) => t.key === "parents")?.text ?? ""));
-    ok("...and no tile names a child or a parent", !/Pillay|Office Tiles|U13/.test(got.map((t) => t.text).join(" ")));
+    ok("...and no tile names a child or a parent", ![/Pillay|Office Tiles|U13/, ...terms.map((x) => new RegExp(x.full_name))].some((re) => re.test(got.map((t) => t.text).join(" "))));
     const order = await s.page.evaluate(() => {
       const n = document.querySelector('[data-testid="needs-you"]'), t = document.querySelector('[data-testid="office-tiles"]');
       return !!n && !!t && n.getBoundingClientRect().top < t.getBoundingClientRect().top;
@@ -594,6 +615,7 @@ try {
     ok("...under Needs you, which still leads", order);
     const wide = await s.page.$$eval('[data-testid="office-tile"]', (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size).catch(() => 0);
     ok("...one row of tiles at 1366", wide === 1, String(wide));
+    if (process.env.SHOTS) await tid(s.page, "office-tiles").screenshot({ path: `${process.env.SHOTS}/tiles-1366.png` }).catch(() => {});
 
     // Each action opens the place it is dealt with.
     await tap(s.page, "office-tile-open-parents", 3000);
@@ -609,8 +631,46 @@ try {
     await tap(s.page, "nav-dashboard", 2500); await waitTiles(s.page);
     await tap(s.page, "office-tile-open-pupils", 3000);
     ok("Pupil accounts to open · Open opens School, People", await pageNow(s.page) === "staff");
+    await tap(s.page, "nav-dashboard", 2500); await waitTiles(s.page);
+    ok("nobody's list was read until it was opened", !asked.some((u) => /guardian_terms_missing/.test(u)));
+    await tap(s.page, "office-tile-open-terms", 3000);
+    await tid(s.page, "terms-missing-boy").first().waitFor({ timeout: 10000 }).catch(() => {});
+    const group = (page, id) => page.$$eval(`[data-testid="terms-missing-${id}"] [data-testid="terms-missing-boy"]`, (els) => els.map((e) => e.getAttribute("data-player")).sort().join()).catch(() => "");
+    const ids = (rows) => rows.map((x) => x.id).sort().join();
+    ok("Guardians agreed · See who is missing opens School, People, on the list, opened", await pageNow(s.page) === "staff"
+       && await tid(s.page, "terms-missing-open").getAttribute("data-fix", { timeout: 6000 }).catch(() => null) === "here" && asked.some((u) => /guardian_terms_missing/.test(u)));
+    await afterReads(s.page, 1500);
+    ok("...and the list is in view once the page above it has loaded", await tid(s.page, "terms-missing-open").evaluate((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; }).catch(() => false));
+    ok("...the boys with nobody linked, and those whose guardian has not agreed, each in his group", await group(s.page, "link") === ids(unlinked) && await group(s.page, "agree") === ids(silent),
+      `${await group(s.page, "link")} | ${await group(s.page, "agree")}`);
+    if (process.env.SHOTS) await s.page.screenshot({ path: `${process.env.SHOTS}/list-1366.png` });
+    await s.page.locator(`[data-testid="terms-missing-boy"][data-player="${unlinked[0].id}"] button`).click({ timeout: 6000 }).catch(() => {});
+    await s.page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "family-list-email", null, { timeout: 6000 }).catch(() => {});
+    ok("a boy with nobody linked: his door puts him in the family list's row, the address next to type",
+      await tid(s.page, "family-list-child").first().inputValue().catch(() => null) === unlinked[0].id
+      && await s.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "family-list-email");
+    await s.page.locator(`[data-testid="terms-missing-boy"][data-player="${silent[0].id}"] button`).click({ timeout: 6000 }).catch(() => {});
+    await s.page.locator('[data-testid="guardian-links"][data-fix="here"]').waitFor({ timeout: 12000 }).catch(() => {});
+    ok("a boy whose guardian has not agreed: his door opens his page at his guardian links", await pageNow(s.page) === "profiles"
+       && (await tid(s.page, "player-page-name").innerText().catch(() => "")).includes(silent[0].full_name)
+       && await tid(s.page, "guardian-links").getAttribute("data-fix").catch(() => null) === "here");
     ok("no console errors for the office's tiles", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
+
+    // A count that could not be read is said so on its own tile, never as a 0.
+    {
+      const b = await open(1366);
+      await b.page.route(/guardian_terms_count/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"boom"}' }));
+      await signIn(b.page, "registrar@example.invalid");
+      await waitTiles(b.page);
+      const t = (await tiles(b.page)).find((x) => x.key === "terms");
+      ok("the guardians' count failing to load is said as failed, with Try again, never as 0", t?.state === "could_not_read" && t.count === "" && /Couldn't load the guardians' agreements/.test(t.text) && /Try again/.test(t.text), JSON.stringify(t));
+      await b.page.unroute(/guardian_terms_count/);
+      await tap(b.page, "office-tile-open-terms", 2500);
+      await b.page.locator('[data-testid="office-tile"][data-key="terms"][data-state="open"]').waitFor({ timeout: 10000 }).catch(() => {});
+      ok("...and Try again reads it", (await tiles(b.page)).find((x) => x.key === "terms")?.count === String(want.terms));
+      await b.ctx.close();
+    }
 
     // The floors at 390, in both themes, and nothing moving under reduced motion.
     for (const colorScheme of /** @type {const} */ (["dark", "light"])) {
@@ -618,6 +678,7 @@ try {
       await signIn(m.page, "registrar@example.invalid");
       await waitTiles(m.page);
       await afterReads(m.page, 1500);
+      if (process.env.SHOTS) await tid(m.page, "office-tiles").screenshot({ path: `${process.env.SHOTS}/tiles-390-${colorScheme}.png` }).catch(() => {});
       const f = await m.page.evaluate(() => {
         const els = [...document.querySelectorAll('[data-testid="office-tile"]')];
         const texts = [...document.querySelectorAll('[data-testid="office-tiles"] *')].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
@@ -632,11 +693,22 @@ try {
           theme: document.documentElement.getAttribute("data-theme"),
           ink: count ? getComputedStyle(count).color : null, ground: card ? getComputedStyle(card).backgroundColor : null };
       });
-      ok(`390, ${colorScheme}: four tiles, two across, no sideways scroll`, f.n === 4 && f.cols === 2 && !f.overflow, JSON.stringify(f));
+      ok(`390, ${colorScheme}: five tiles, two across, no sideways scroll`, f.n === 5 && f.cols === 2 && !f.overflow, JSON.stringify(f));
       ok(`...nothing read under 12px, nothing tapped under 44px`, f.minFont >= 12 && f.minTap >= 44, JSON.stringify(f));
       ok(`...nothing animates under reduced motion`, !f.moving);
       ok(`...drawn in the ${colorScheme === "light" ? "daylight" : "floodlit"} theme, the count's ink not its ground`,
         f.theme === (colorScheme === "light" ? "daylight" : "floodlit") && !!f.ink && f.ink !== f.ground, JSON.stringify(f));
+      await tap(m.page, "office-tile-open-terms", 3000);
+      await tid(m.page, "terms-missing-boy").first().waitFor({ timeout: 10000 }).catch(() => {});
+      const l = await m.page.evaluate(() => {
+        const box = document.querySelector('[data-testid="terms-missing"]');
+        const texts = [...(box?.querySelectorAll("*") ?? [])].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+        const btn = [...(box?.querySelectorAll("button") ?? [])].map((b) => b.getBoundingClientRect());
+        return { boys: box?.querySelectorAll('[data-testid="terms-missing-boy"]').length ?? 0, minFont: Math.min(...texts.map((e) => parseFloat(getComputedStyle(e).fontSize))),
+          minTap: Math.min(...btn.map((b) => Math.min(b.width, b.height))), overflow: document.documentElement.scrollWidth > window.innerWidth };
+      });
+      ok(`...the list of who is missing: every boy, nothing under 12px or 44px, no sideways scroll`, l.boys === lacking.length && l.minFont >= 12 && l.minTap >= 44 && !l.overflow, JSON.stringify(l));
+      if (process.env.SHOTS) await m.page.screenshot({ path: `${process.env.SHOTS}/list-390-${colorScheme}.png` });
       ok(`no console errors at 390, ${colorScheme}`, m.errors.length === 0, m.errors.join(" | "));
       await m.ctx.close();
     }

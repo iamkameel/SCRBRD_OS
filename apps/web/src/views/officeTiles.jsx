@@ -25,9 +25,9 @@ export function OfficeTiles({ tiles, doorOf }) {
           const inner = (
             <>
               <span style={{ ...T.role.label, color: T.content.tertiary, display: "block" }}>{t.label}</span>
-              {/* The count, or a failed read said in words: never a 0 for a list that was not read (I08). */}
-              <span data-testid="office-tile-count" style={{ ...T.role.figure.lg, color: T.content.primary, display: "block", marginTop: T.space.xs }}>
-                {failed ? "—" : t.count}
+              {/* The count, or a failed read said in words: never a 0 for a list that was not read (I08), nor for a school with nobody to count. */}
+              <span data-testid="office-tile-count" style={{ ...(t.figure ? T.role.figure.md : T.role.figure.lg), color: T.content.primary, display: "block", marginTop: T.space.xs }}>
+                {t.count == null ? "—" : t.figure ?? t.count}
               </span>
               <span data-testid="office-tile-fact" style={{ ...line, color: T.content.primary }}>{t.fact}</span>
               <span data-testid="office-tile-source" style={line}>{t.source}</span>

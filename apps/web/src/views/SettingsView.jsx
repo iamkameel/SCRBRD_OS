@@ -35,6 +35,7 @@ import { ClaimsPanel } from "./claims.jsx";
 import { PeoplePanel } from "./people.jsx";
 import { PupilClaimsPanel } from "./pupilClaims.jsx";
 import { FamilyListPanel } from "./familyList.jsx";
+import { TermsMissingPanel } from "./termsMissing.jsx";
 import { ComingOfAgePanel } from "./comingofage.jsx";
 import { AfterCorrectionPanel } from "./afteracorrection.jsx";
 import { mayCorrectBirthday } from "./playeredit.jsx";
@@ -264,7 +265,7 @@ function RecordPart({ role, users: usersFromApp }) {
  * People): who can sign in, who on the roster cannot yet, the Google sign-ins
  * waiting for the office, and the spreadsheet and staff register.
  */
-function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDirectoryChanged }) {
+function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDirectoryChanged, onOpenPlayer = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
   // Bumped after a write so the accounts table re-reads instead of showing the
@@ -282,6 +283,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   const setUsers = setUsersFromApp || setUsersLocal;
   void setUsers;
 
+  // A boy with no guardian linked, sent from the list of those missing to the family list's first empty row.
+  const [listFor, setListFor] = useState(/** @type {{ school: string, playerId: string, name: string } | null} */ (null));
   // The enrolment dialog: null while closed, else what it opens with. The
   // form itself (views/enrol.jsx) holds its own fields and its own refusal.
   const [enrolWith, setEnrolWith] = useState(null);
@@ -394,8 +397,12 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         )}
         {/* db/168: a pupil under 18 who said "I am a pupil here". The office and the principal answer it. */}
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <PupilClaimsPanel players={PLAYERS}/>}
+        {/* The boys whose guardian has not agreed to the terms (Today's "Guardians agreed" tile opens it), read on a tap. */}
+        {signedIn() && holdsCapability(role, "guardian.link.manage") && (
+          <TermsMissingPanel role={role} onOpenPlayer={onOpenPlayer} onList={(b) => setListFor({ ...b })}/>
+        )}
         {/* db/174: the family list. The office and the principal list a child's parents' and the pupil's own addresses. */}
-        {signedIn() && holdsCapability(role, "guardian.link.manage") && <FamilyListPanel players={PLAYERS}/>}
+        {signedIn() && holdsCapability(role, "guardian.link.manage") && <FamilyListPanel players={PLAYERS} listFor={listFor}/>}
         {/* db/173: "Coming of age", the office's: a date nobody at the office checked, of a boy 18 within 60 days. */}
         {signedIn() && mayCorrectBirthday(role) && <ComingOfAgePanel/>}
         {/* db/188: "After a correction", the office's: what followed a corrected date of birth, and its tap. */}
