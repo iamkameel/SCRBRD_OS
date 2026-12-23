@@ -4688,8 +4688,8 @@ database of invented people. Kameel holds the phones; the lead sets the service.
    Alerts on this device, switch on, Allow. It says On, and My devices lists it.
 7. **An iPhone (iOS 16.4 or later):** in Safari it gives the three steps and no
    switch. Follow them, open SCRBRD from the Home Screen, sign in, switch on.
-8. **Send one:** from a computer, move a fixture of her child's side (a change
-   of time is a `medium` notice; a post is `low` and reaches no phone).
+8. **Send one:** from a computer, postpone a fixture of her child's side (that
+   is a `medium` notice; a post is `low` and reaches no phone).
    Check on each phone:
    - locked: one notification, "SCRBRD" and "You have a new notice.", nothing else;
    - a tap opens the app, asks her to sign in, and then opens that notice;

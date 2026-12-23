@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { alertState, enableRefusal } from "../src/lib/pushWords.js";
-import { PUSH_SCOPE, noticeId } from "../src/lib/pushLeave.js";
+import { PUSH_SCOPE, asNoticeId } from "../src/lib/pushLeave.js";
 import { receive, take, waitingNotice } from "../src/lib/pushInbox.js";
 import { buildPayload, buildRecall } from "../../../services/api/notify/push-api.mjs";
 
@@ -25,30 +25,30 @@ const ID = "77777777-0000-4000-8000-0000000000a1", OTHER = "77777777-0000-4000-8
 group("What Settings says");
 const base = { signedIn: true, server: { available: true }, keyed: true, browser: /** @type {const} */ ("ready"), ios: false, on: false };
 const st = (/** @type {any} */ o) => alertState({ ...base, ...o });
-ok("off: the switch turns it on", st({}).state === "off" && st({}).can === "on" && /ask you to allow/.test(st({}).words));
-ok("on: the switch turns it off, and an alert is said to hold no more than that there is a notice", st({ on: true }).state === "on" && st({ on: true }).can === "off" && /only that you have a notice/.test(st({ on: true }).words));
-ok("blocked: how to allow it, and no switch", st({ browser: "blocked" }).state === "blocked" && st({ browser: "blocked" }).can === null && /settings for this site/.test(st({ browser: "blocked" }).words));
+ok("off: the switch turns it on", st({}).state === "off" && st({}).tap === "on" && /ask you to allow/.test(st({}).words));
+ok("on: the switch turns it off, and an alert is said to hold no more than that there is a notice", st({ on: true }).state === "on" && st({ on: true }).tap === "off" && /only that you have a notice/.test(st({ on: true }).words));
+ok("blocked: how to allow it, and no switch", st({ browser: "blocked" }).state === "blocked" && st({ browser: "blocked" }).tap === null && /settings for this site/.test(st({ browser: "blocked" }).words));
 ok("...in an iPhone's own words on an iPhone", /Notifications, then SCRBRD/.test(st({ browser: "blocked", ios: true }).words));
-ok("not possible: which browsers can, and no switch", st({ browser: "unsupported" }).can === null && /Chrome, Edge, Firefox or Safari/.test(st({ browser: "unsupported" }).words));
+ok("not possible: which browsers can, and no switch", st({ browser: "unsupported" }).tap === null && /Chrome, Edge, Firefox or Safari/.test(st({ browser: "unsupported" }).words));
 const ios = st({ browser: "ios_browser", ios: true });
-ok("an iPhone in Safari: three steps, and no switch", ios.steps?.length === 3 && /Share/.test(ios.steps[0]) && /Add to Home Screen/.test(ios.steps[1]) && ios.can === null, ios);
-ok("an iPhone too old for alerts: iOS 16.4", /16\.4/.test(st({ browser: "ios_old", ios: true }).words) && st({ browser: "ios_old" }).can === null);
+ok("an iPhone in Safari: three steps, and no switch", ios.steps?.length === 3 && /Share/.test(ios.steps[0]) && /Add to Home Screen/.test(ios.steps[1]) && ios.tap === null, ios);
+ok("an iPhone too old for alerts: iOS 16.4", /16\.4/.test(st({ browser: "ios_old", ios: true }).words) && st({ browser: "ios_old" }).tap === null);
 for (const browser of ["ready", "blocked", "unsupported", "ios_browser", "ios_old"]) {
   const s = st({ browser, server: { available: false } });
-  ok(`the server is not sending: said before anything about the phone (${browser}), nothing to tap`, s.state === "not_yet" && s.can === null && /not switched them on yet/.test(s.words) && !s.steps, s);
+  ok(`the server is not sending: said before anything about the phone (${browser}), nothing to tap`, s.state === "not_yet" && s.tap === null && /not switched them on yet/.test(s.words) && !s.steps, s);
 }
 ok("...nor in a build without the key", st({ keyed: false }).state === "not_yet");
-ok("...and a phone already on may still be turned off", st({ on: true, server: { available: false } }).can === "off");
-ok("still asking, and an answer that never came, promise nothing", st({ server: undefined }).can === null && st({ server: null }).state === "unread" && st({ server: null }).can === null);
-ok("signed out, or the demonstration: never offered", st({ signedIn: false }).state === "signed_out" && st({ signedIn: false }).can === null);
+ok("...and a phone already on may still be turned off", st({ on: true, server: { available: false } }).tap === "off");
+ok("still asking, and an answer that never came, promise nothing", st({ server: undefined }).tap === null && st({ server: null }).state === "unread" && st({ server: null }).tap === null);
+ok("signed out, or the demonstration: never offered", st({ signedIn: false }).state === "signed_out" && st({ signedIn: false }).tap === null);
 for (const s of [st({}), st({ browser: "blocked" }), st({ browser: "unsupported" }), st({ server: null }), st({ server: { available: false } })])
   ok(`${s.state}: the notices are still in the app`, /still in the app/.test(s.words));
 ok("a question closed without an answer is not called a refusal", enableRefusal("dismissed") !== enableRefusal("declined") && /try again/.test(enableRefusal("messaging/x")) && /ten devices/.test(enableRefusal("too_many_devices")));
 
 group("What an address or a push may name");
-ok("a notice's id", noticeId(ID.toUpperCase()) === ID);
+ok("a notice's id", asNoticeId(ID.toUpperCase()) === ID);
 for (const v of ["https://elsewhere.invalid/", "//elsewhere.invalid", "/api/session", `${ID}/../x`, ` ${ID}`, `${ID}&door=parent`, "", null, undefined, 7, {}, [ID]])
-  ok(`refused: ${JSON.stringify(v)}`, noticeId(v) === null);
+  ok(`refused: ${JSON.stringify(v)}`, asNoticeId(v) === null);
 
 group("What the open app answers");
 const inApp = { signedIn: true, onPad: false };

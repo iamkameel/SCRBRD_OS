@@ -9,7 +9,7 @@
  * waits until it closes. The message is an id and nothing else; the words a
  * person reads come from his own governed read.
  */
-import { noticeId } from "./pushLeave.js";
+import { asNoticeId } from "./pushLeave.js";
 
 /** @type {string | null} The notice the bar is about, or null. */
 let waiting = null;
@@ -27,7 +27,7 @@ export const dismissWaiting = () => set(null);
  * @returns {{ answer: boolean, act: null | "wait" | "recall" | "open", id: string | null }}
  */
 export function receive(data, { signedIn, onPad }) {
-  const id = noticeId(data?.id);
+  const id = asNoticeId(data?.id);
   switch (data?.scrbrdPush) {
     case "new": return id && (signedIn || onPad) ? { answer: true, act: "wait", id } : { answer: false, act: null, id: null };
     case "recall": return { answer: false, act: id ? "recall" : null, id };

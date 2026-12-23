@@ -8,7 +8,7 @@ import { getPref, setPref } from "./persist.js";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** A notice's id, or null for anything else (D16): never a path, a link or words. @param {unknown} v */
-export const noticeId = (v) => (typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null);
+export const asNoticeId = (v) => (typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null);
 
 /**
  * The push worker's own scope (public/firebase-messaging-sw.js), the one

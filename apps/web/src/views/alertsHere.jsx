@@ -74,7 +74,7 @@ export function AlertsHere() {
         <h3 id="alerts-here-title" style={{ fontFamily: D.head, fontSize: "15px", fontWeight: 700, color: T.content.primary, margin: 0 }}>
           Alerts on this device: <span data-testid="alerts-here-title-state">{s.title.toLowerCase()}</span>
         </h3>
-        {s.can && (
+        {s.tap && (
           <button type="button" role="switch" aria-checked={on} aria-labelledby="alerts-here-title" aria-describedby="alerts-here-words"
             disabled={busy} onClick={flip} className="pressBtn" data-testid="alerts-here-switch"
             style={{ minHeight: "44px", minWidth: "72px", padding: "0 16px", borderRadius: D.pill, boxSizing: "border-box",

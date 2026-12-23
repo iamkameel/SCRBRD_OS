@@ -17,7 +17,7 @@ import { refresh, useNotifications } from "../lib/notifications.js";
 import { openPush } from "../lib/push.js";
 import { dismissWaiting, onWaiting, receive, take, waitingNotice } from "../lib/pushInbox.js";
 
-const CSS = `
+const css = () => `
 .push-bar{position:fixed;z-index:410;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:4px;
   max-width:calc(100vw - 32px);box-sizing:border-box;padding:4px 4px 4px 16px;border-radius:${T.radius.md}}
 @media(max-width:880px){.push-bar{left:8px;right:8px;max-width:none;bottom:calc(72px + env(safe-area-inset-bottom))}}
@@ -59,7 +59,7 @@ export function PushGate({ role, onPad, onOpen }) {
     // The live region is always here, so a screen reader hears the words arrive in it.
     <div role="status" data-testid="push-live">
       {drawn && <>
-        <style>{CSS}</style>
+        <style>{css()}</style>
         <div className="push-bar" data-testid="push-bar"
           style={{ background: T.surface.raised, border: `1px solid ${T.line.strong}`, boxShadow: "0 6px 20px rgba(0,0,0,.28)" }}>
           <span style={{ flex: 1, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600, color: T.content.primary }}>New notice</span>
