@@ -15,14 +15,14 @@
  * "a team-scoped coach sees only their team's fixtures"), which is what a
  * year-on-year archive should be — against the real seeded seasons
  * (db/98_seed_pilot.sql's school-level rows run 2024 to 2030 — see
- * db/08_schema_programme.sql — with 2026 current on the date this walk
- * runs), and asks three questions a curl command at /read/seasons cannot:
+ * db/08_schema_programme.sql — with the school's own year current), and
+ * asks three questions a curl command at /read/seasons cannot:
  *
  *   1. Do the seeded seasons render at all, with the current one marked?
  *   2. Choosing a season with real cricket in it (2026: the seeded KZN
- *      Schools T20 League and its four fixtures) shows that competition,
+ *      Schools T20 League, and the seeded fixtures) shows that competition,
  *      its real standings, and its real fixtures.
- *   3. Choosing a season with nothing recorded (2025) shows an HONEST empty
+ *   3. Choosing a season with nothing recorded (2024) shows an HONEST empty
  *      state for both — not the other season's rows left on screen, and not
  *      an invented one.
  *
@@ -37,7 +37,8 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
-import { appUrl, port } from "./db-url.mjs";
+import pg from "pg";
+import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
 
@@ -127,6 +128,22 @@ async function nav(page, label) {
   await afterReads(page, 1500);
   return true;
 }
+// The seed dates its four fixtures from the day it runs (db/98: 14 and 7 days
+// ago, 3 and 10 days ahead), so near New Year they fall in two seasons, and
+// from January the league's season, 2026, is no longer the current one. What
+// each season should show is therefore read from the database, by the school's
+// own calendar, never assumed.
+const db = new pg.Client({ connectionString: ownerUrl() });
+await db.connect();
+const thisYear = (await db.query("SELECT extract(year FROM sa_today())::text AS y")).rows[0].y;
+const LEAGUE_YEAR = "2026";
+const EMPTY_YEAR = "2024";
+const seeded = (await db.query(
+  `SELECT opponent, extract(year FROM starts_at AT TIME ZONE 'Africa/Johannesburg')::text AS y
+     FROM match WHERE id::text LIKE '77777777-0000-0000-0000-00000000000%'`)).rows;
+await db.end();
+const seededIn = (y) => seeded.filter((m) => m.y === y).map((m) => m.opponent);
+
 const archive = (page) => page.locator('[data-testid="season-history"]');
 /** Click a season button by its label, scoped to the season list so a year
  *  that also appears elsewhere on screen (a fixture's date, say) is not
@@ -157,32 +174,49 @@ try {
   ok("exactly one season is marked current", currentBadgeCount === 1, String(currentBadgeCount));
   // Badge renders its text upper-cased (see ui/primitives.jsx), which
   // innerText reflects — hence /i rather than the literal "Current".
-  ok("...and it is 2026, the season sa_today() falls in", /2026[\s\S]{0,40}Current/i.test(listText), listText.slice(0, 300));
+  ok(`...and it is ${thisYear}, the season sa_today() falls in`, new RegExp(`${thisYear}[\\s\\S]{0,40}Current`, "i").test(listText), listText.slice(0, 300));
 
-  group("2026 opens by default (the current season) with its real competition and fixtures");
-  ok("the seeded league is named", /KZN Schools T20 League/.test(listText), listText.slice(0, 500));
-  ok("...with its real standings — both entrants, not invented ones", /Hilton 1st XI/.test(listText) && /Westville 1st XI/.test(listText));
-  ok("...and their real points", /\b8\b/.test(listText) && /\b6\b/.test(listText));
-  const fixtureCount = await dos.page.locator('[data-testid^="season-fixture-"]').count();
-  ok("all four seeded fixtures for 2026 are shown", fixtureCount === 4, String(fixtureCount));
-  ok("naming the real opponents, not mock ones", /Westville Boys/.test(listText) && /Michaelhouse/.test(listText) && /Kearsney College/.test(listText) && /Maritzburg College/.test(listText));
+  /** Every seeded fixture of one season is on screen, by its opponent, and no other season's is. */
+  const fixturesOf = async (y) => {
+    const want = seededIn(y), others = seeded.map((m) => m.opponent).filter((o) => !want.includes(o));
+    const rows = await dos.page.locator('[data-testid^="season-fixture-"]').allInnerTexts();
+    ok(`every seeded fixture of ${y} is shown, and only those (${want.length})`, rows.length === want.length, `${rows.length}: ${rows.join(" | ").slice(0, 300)}`);
+    ok("...naming the real opponents, not mock ones", want.every((o) => rows.some((r) => r.includes(o))), rows.join(" | ").slice(0, 300));
+    ok("...and none of another season's", !others.some((o) => rows.some((r) => r.includes(o))), rows.join(" | ").slice(0, 300));
+  };
+  const leagueShown = (t) => {
+    ok("the seeded league is named", /KZN Schools T20 League/.test(t), t.slice(0, 500));
+    ok("...with its real standings — both entrants, not invented ones", /Hilton 1st XI/.test(t) && /Westville 1st XI/.test(t));
+    ok("...and their real points", /\b8\b/.test(t) && /\b6\b/.test(t));
+  };
 
-  group("Choosing a season with nothing recorded shows an honest empty state, not 2026's rows left over");
-  ok("2025 is chosen", await seasonBtn(dos.page, "2025").click().then(() => true).catch(() => false));
+  group("The seed is what this walk expects");
+  ok("four fixtures are seeded, none of them in the season used as the empty one", seeded.length === 4 && !seededIn(EMPTY_YEAR).length, JSON.stringify(seeded));
+
+  group(`${thisYear} opens by default (the current season) with its real fixtures`);
+  await fixturesOf(thisYear);
+
+  group(`${LEAGUE_YEAR}, the league's season, shows its real competition and fixtures`);
+  ok(`${LEAGUE_YEAR} is chosen`, await seasonBtn(dos.page, LEAGUE_YEAR).click().then(() => true).catch(() => false));
   await afterReads(dos.page, 900);
-  const y2025 = await archive(dos.page).innerText();
-  if (DEBUG) console.log("[debug] archive on 2025:\n" + y2025);
-  ok("no competitions are claimed for 2025", /No competitions recorded for 2025/.test(y2025), y2025.slice(0, 400));
-  ok("no fixtures are claimed for 2025", /No fixtures recorded for 2025/.test(y2025));
-  ok("2026's league does not linger on screen", !/KZN Schools T20 League/.test(y2025));
-  ok("2026's fixtures do not linger on screen", !/Michaelhouse/.test(y2025));
+  leagueShown(await archive(dos.page).innerText());
+  await fixturesOf(LEAGUE_YEAR);
 
-  group("Choosing 2026 again brings its competition and fixtures straight back");
-  ok("2026 is chosen again", await seasonBtn(dos.page, "2026").click().then(() => true).catch(() => false));
+  group(`Choosing a season with nothing recorded shows an honest empty state, not ${LEAGUE_YEAR}'s rows left over`);
+  ok(`${EMPTY_YEAR} is chosen`, await seasonBtn(dos.page, EMPTY_YEAR).click().then(() => true).catch(() => false));
   await afterReads(dos.page, 900);
-  const back = await archive(dos.page).innerText();
-  ok("the league is back", /KZN Schools T20 League/.test(back));
-  ok("the fixtures are back", (await dos.page.locator('[data-testid^="season-fixture-"]').count()) === 4);
+  const empty = await archive(dos.page).innerText();
+  if (DEBUG) console.log(`[debug] archive on ${EMPTY_YEAR}:\n` + empty);
+  ok(`no competitions are claimed for ${EMPTY_YEAR}`, empty.includes(`No competitions recorded for ${EMPTY_YEAR}`), empty.slice(0, 400));
+  ok(`no fixtures are claimed for ${EMPTY_YEAR}`, empty.includes(`No fixtures recorded for ${EMPTY_YEAR}`));
+  ok(`${LEAGUE_YEAR}'s league does not linger on screen`, !/KZN Schools T20 League/.test(empty));
+  ok("no season's fixtures linger on screen", !seeded.some((m) => empty.includes(m.opponent)));
+
+  group(`Choosing ${LEAGUE_YEAR} again brings its competition and fixtures straight back`);
+  ok(`${LEAGUE_YEAR} is chosen again`, await seasonBtn(dos.page, LEAGUE_YEAR).click().then(() => true).catch(() => false));
+  await afterReads(dos.page, 900);
+  leagueShown(await archive(dos.page).innerText());
+  await fixturesOf(LEAGUE_YEAR);
 
   ok("no console errors on the director of sport's session", dos.errors.length === 0, dos.errors.join(" | "));
 
