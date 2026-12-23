@@ -2,6 +2,8 @@
 
 **Decided 2026-10-07 (Kameel): approved as recommended; S0 (lock the hand-written notice route) built now, S1–S5 after the pilot.** S0 built (#90, merged 2026-10-08). Pulled forward 2026-10-08 (Kameel): S1–S5 now, not after the pilot. S1 built (#97, merged 2026-10-08; db/89 live). Confirmed 23 Oct 2026 (Kameel): S2–S5 before the pilot, including S3 push, superseding the 15 Oct note that push was not for the pilot.
 
+**Push to phones, 21 Dec 2026 (Kameel): "Yes".** It reopens S3. Part A, the server that sends, is built (23 Dec 2026, db/202, `services/api/notify/worker.mjs`), and is **off** until `PUSH_DELIVERY=on` is set on a service. Part B, the phone's side (D15's re-register on open and Settings words, D16, and the service worker closing a recalled notice, D19), is not: leave delivery off until it is. §5.1 says what was built and where it settles what this design left open.
+
 Design for Kameel's review (Fable, 2026-10-07). Only S0 is built (#90, merged 2026-10-08). Opus
 builds from it; Sonnet takes the screens over the routes once they exist.
 
@@ -259,6 +261,32 @@ No button. The mechanism, in order:
 `fanOut()` keeps its body but loses step 1's caller gate (push-api.mjs:141-160):
 the worker has no caller. The gate was "pushing is publishing"; now publishing
 is writing the row, and the row's own policy is the gate, asked once per person.
+
+### 5.1 · As built (db/202, 23 Dec 2026)
+
+- **Off means nothing is kept.** D13 step 8 is about a missing key. Delivery
+  has a switch of its own, `PUSH_DELIVERY`, off by default whatever keys are
+  present. The server tells the database at boot (`push_delivery()`); while it
+  is off no job is written and what was queued is dropped, so switching on never
+  releases an older notice, and one written before db/202 was pasted never has a
+  job. On without a key, step 8 stands: jobs wait until a key appears or they
+  expire. `/api/health` says `push`: `off`, `on` or `on_without_key`.
+- **The grant (step 1).** The outbox is the schema owner's, not `scrbrd_app`'s:
+  no policy and no privilege. The worker reaches it through seven definer
+  functions, each of which refuses a session that is somebody's.
+- **The lease** is renewed before every person, so a school-wide send longer
+  than five minutes stays one instance's. Two lanes: one takes only `high`, so a
+  severe notice never waits behind a long ordinary send.
+- **A retry is a phone's own.** Step 7's waits are counted per phone from its
+  own last attempt; a phone already told, or whose person has read the notice
+  since, is not tried.
+- **A recall is a second job** (`what = 'recall'`), which waits while its push
+  is being sent. A returned notice drops a recall not yet sent (D19).
+- **D14's priority** is also said in `webpush` (`Urgency`), because every phone
+  registered today is a browser, which reads neither of the other two.
+- **D15.** A phone is retired on FCM's word about the token only. A bare 404 (a
+  wrong project) or a fault in our own message retires nobody. The delivery log
+  holds a code of ours, never FCM's text.
 
 ### D14 · The pointer
 
@@ -539,7 +567,7 @@ they are `high`).
 | **S0 · lock the door** (before the pilot) | D12's route lock; D6's pointer-only `buildPayload()`; `SUBJECT_KINDS` gains `welfare` (code only; the CHECK waits for S1, so `welfare` is accepted by the route and refused by the database until then: the route says so); `fanOut()` skips an expired notice | none | `POST /api/notifications` locked; no screen | a unit test for push-api (first under `services/api/notify/`): lock refusals, pointer for a public row, expired not sent; `smoke-push.mjs` updated | **Opus** | **8.3** (locked) |
 | **S1 · the contract and read state** | D1, D4, D5 (CHECKs, trigger); D18's four columns and `notification_retract()` (no triggers call it yet); D17's view, two receipt routes, one client store, tiered-open logging; D19's `notification_by_id()` and stub; `recognition()` and `milestone_notice_read` exclude retracted rows | **db/NN** | `POST /api/notifications/:id/read`, `/read-all`; `notifications` and `summary` over `my_notifications`; NotificationsView, every badge, Family and cards on the store | `db/99` section (CHECK refusals, trigger refusals, retracted excluded, stub, receipts self-only); `rls.test.mjs`; `smoke-summary.mjs` strengthened as §6 says; web test for the store; `smoke-read.mjs` "a cached notification is not permission" kept | **Opus** schema and routes; **Sonnet** screens | **I12**; 8.1, 8.2, 8.10 (columns) |
 | **S2 · one stream** | D9, D10, D11: `news_post.urgency`, the trigger, withdrawal retracts, `notification_report()`, publish and manual push routes return 410; Family merge removed; compose words and "Send to phones too" | **db/NN** | `POST /api/news` gains `urgency`; `POST /api/notifications/:id/report`; NewsView compose; Notices "Report" | `db/99`: a post publishes one row, an edit re-syncs, a withdrawal retracts, a report writes one no-name DSO row and refuses a repeat; `smoke-push.mjs` moves to publishing through `/api/news` | **Opus** (trigger, report function, route closure); **Sonnet** compose | **8.3** (closed), 8.4 |
-| **S3 · delivery** | D8, D13, D14, D15, D16, D22's push parts: `notification_push_job`, `notification_enqueue()`, `push_candidates_for()`, the worker, backoff, stale tokens, service-account minting, device upsert, `my_devices.push`, foreground bar, deep link; disabling retires tokens | **db/NN** | `POST /api/devices` upsert; `GET /api/read/my_devices` envelope; Settings → Alerts words; App deep link and bar | worker unit tests with the echo transport (claim once across two fakes, expired dropped, retracted dropped, retries to five, held person sent at 06:00, disabled skipped); fcm.mjs unit test (minting, 401 never retires); `smoke-push.mjs` end to end through a trigger; `smoke-end-role.mjs` asserts the role-ended notice reached the recipient path | **Opus** worker, SQL, FCM; **Sonnet** Settings, bar, deep link | **I17**; 8.5, 8.6, 8.8, 8.9, 8.12, 8.14 |
+| **S3 · delivery** (part A, the server, built 23 Dec 2026: db/202, D8, D13, D14, D15's minting, stale and refresh rules, D19's recall, D22's push parts, `my_devices.push`; part B, the screens and the service worker, to build) | D8, D13, D14, D15, D16, D22's push parts: `notification_push_job`, `notification_enqueue()`, `push_candidates_for()`, the worker, backoff, stale tokens, service-account minting, device upsert, `my_devices.push`, foreground bar, deep link; disabling retires tokens | **db/NN** | `POST /api/devices` upsert; `GET /api/read/my_devices` envelope; Settings → Alerts words; App deep link and bar | worker unit tests with the echo transport (claim once across two fakes, expired dropped, retracted dropped, retries to five, held person sent at 06:00, disabled skipped); fcm.mjs unit test (minting, 401 never retires); `smoke-push.mjs` end to end through a trigger; `smoke-end-role.mjs` asserts the role-ended notice reached the recipient path | **Opus** worker, SQL, FCM; **Sonnet** Settings, bar, deep link | **I17**; 8.5, 8.6, 8.8, 8.9, 8.12, 8.14 |
 | **S4 · preferences and quiet hours** | D20, D21: `notification_pref`, the worker's step 5, minors' hours; Settings → Alerts per kind and per child | **db/NN** | `POST /api/notifications/prefs`; `GET /api/read/my_notification_prefs`; Settings → Alerts | `db/99`: own rows only, locked kinds refused; worker test: medium muted, high not, pupil held at 22:00 SAST and sent at 06:00, a parent's per-child row mutes one child's notices and not the other's | **Opus** schema and worker; **Sonnet** screen | STEP4 G9 |
 | **S5 · retraction triggers** (with GA-I36 A2 and recognition) | the callers of `notification_retract()`: `milestone_retract()`, the breach re-check, recognition D19-D21, `progression_check()` superseding; un-retract; data-only recall in the worker and the service worker's close | GA-I36 A2's **db/NN** (this design adds nothing of its own here) | none new; Notices shows "withdrawn" rows and stubs | GA-I36 A2's `db/99` section, with recognition Q7 read as D19 says; worker test: recall sent to `sent` tokens only; a service-worker unit test that a recall closes by tag and shows nothing | **Opus** | GA-I36 D4; recognition D20 |
 
