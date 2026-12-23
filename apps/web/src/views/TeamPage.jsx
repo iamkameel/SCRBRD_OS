@@ -259,7 +259,7 @@ function Phases({ said, open, rows, onRetry }) {
   return (
     <Section title="Phases" testid="team-phases">
       {!settled(said) ? <ReadState read={said} compact testId="team-phases-read" onRetry={onRetry}/>
-        : !rows.length ? <p data-testid="team-phases-none" style={line()}>No completed match to split into phases yet.</p>
+        : !rows.length ? <p data-testid="team-phases-none" style={line()}>No completed match that this account can read to split into phases.</p>
         : one.state !== "ok" ? <ReadState read={one} compact testId="team-phases-read" onRetry={again}/>
         : (
           <>

@@ -153,7 +153,7 @@ export function SideSeasonView({ rows, said, team, onRetry, initial = {} }) {
           <div style={{ display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.lg}`, marginBottom: T.space.md, ...label, fontWeight: 400 }}>
             <span style={{ display: "flex", alignItems: "center", gap: T.space.sm }}><span aria-hidden="true" style={{ width: 20, height: 3, background: T.semantic.positive }}/>The side</span>
             <span style={{ display: "flex", alignItems: "center", gap: T.space.sm }}><span aria-hidden="true" style={{ width: 20, borderTop: `2px dashed ${T.semantic.critical}` }}/>Opposition</span>
-            <span data-testid="side-season-line-label">{points.length >= MIN_MATCHES ? "Lines: run rate this season so far" : `No line yet: it starts at the ${MIN_MATCHES}th match`}</span>
+            <span data-testid="side-season-line-label">{points.length >= MIN_MATCHES ? "Lines: run rate through the season" : `No line yet: it starts at the ${MIN_MATCHES}th match`}</span>
           </div>
 
           <ol data-testid="side-season-list" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: T.space.sm }}>
