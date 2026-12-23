@@ -15,9 +15,10 @@
 #   2. Restores it into a local Postgres 17 inside the runner.
 #   3. Proves the copy is the database it came from: the ledger matches
 #      db/SHIPPED.sha256, every table has the rows it had, and every policy,
-#      function, trigger and grant is the one in the dump. db/99 is not run on
-#      the copy: it takes over an hour and a half, it proves those same rules on
-#      main every night, and step 3 proves the copy carries the same rules.
+#      function, trigger and grant is the one in the dump. That proves the COPY,
+#      not production: a rule already missing in production is missing from both,
+#      and the verify bundle (DEPLOYING.md) is what checks production itself.
+#      db/99 is not run on the copy: it takes over an hour and a half.
 #   4. Only if asked, and only while the repository is private: encrypts the
 #      dump (AES-256, a passphrase only the owner holds), proves the encrypted
 #      file opens to the same bytes, and hands it back for one day. On a public
@@ -90,11 +91,11 @@ jobs:
           DBPASS: ${{ secrets.SCRBRD_PROD_DB_PASSWORD }}
           PASS: ${{ secrets.BACKUP_PASSPHRASE }}
           HAND_BACK: ${{ inputs.hand_back }}
-          PRIVATE: ${{ github.event.repository.private }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           [ -n "$DBPASS" ] || { echo "::error::SCRBRD_PROD_DB_PASSWORD is not set in the backup-drill environment (the database password alone)"; exit 1; }
           if [ "$HAND_BACK" = "true" ]; then
-            [ "$PRIVATE" = "true" ] || { echo "::error::The repository is public, so a sealed copy of the database is not handed back. Run it again with the box unticked."; exit 1; }
+            [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = "true" ] || { echo "::error::The repository is public, so a sealed copy of the database is not handed back. Run it again with the box unticked."; exit 1; }
             [ "${#PASS}" -ge 16 ] || { echo "::error::BACKUP_PASSPHRASE is missing or shorter than 16 characters"; exit 1; }
           fi
 
@@ -124,8 +125,14 @@ jobs:
           umask 077
           node tools/backup-verify.mjs dump --out "$DUMP" --counts "$COUNTS"
 
+      # GitHub prints a service container's log when the job ends, and Postgres
+      # logs the row a failed statement was on. So this one logs nothing.
       - name: 2 · Restore into the runner's own database
         run: |
+          PGPASSWORD=scrbrd psql -h 127.0.0.1 -U scrbrd -d scrbrd -v ON_ERROR_STOP=1 -q \
+            -c "ALTER SYSTEM SET log_min_messages = 'panic'" -c "ALTER SYSTEM SET log_min_error_statement = 'panic'" -c "SELECT pg_reload_conf()" >/dev/null
+          sleep 1
+          [ "$(PGPASSWORD=scrbrd psql -h 127.0.0.1 -U scrbrd -d scrbrd -Atc 'SHOW log_min_messages')" = "panic" ]
           PGPASSWORD=scrbrd createdb -h 127.0.0.1 -U scrbrd scrbrd_drill
           SCRBRD_DB=scrbrd_drill node tools/backup-verify.mjs restore --from "$DUMP"
 
@@ -143,6 +150,15 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$SEALED" | cmp - "$DUMP"
           cp "$COUNTS" "$(dirname "$SEALED")/"
           echo "BACKUP VERIFIED and sealed: $(du -h "$SEALED" | cut -f1) encrypted"
+
+      # Asked of GitHub now, not of the event that started the run: a re-run, or
+      # an approval given later, may find the repository public.
+      - name: Still private?
+        if: inputs.hand_back
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = "true" ] || { echo "::error::The repository is public now, so the sealed copy is not handed back."; exit 1; }
 
       - name: Hand back the sealed dump
         if: inputs.hand_back

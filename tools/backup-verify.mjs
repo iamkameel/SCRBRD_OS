@@ -144,12 +144,41 @@ export const productionUrls = (password) => ["aws-1", "aws-0"].map((h) =>
   `postgresql://postgres.${PRODUCTION_REF}:${encodeURIComponent(cleanPassword(password))}@${h}-eu-west-1.pooler.supabase.com:5432/postgres`);
 
 /**
+ * A remote connection string without any say over its own encryption: a
+ * `sslmode=disable` in the string would win over the rule this tool sets, in
+ * the driver and in libpq alike. A local one is left as it is.
+ * @param {string} url
+ */
+export function withoutTlsSettings(url) {
+  if (isLocalUrl(url)) return url;
+  let u;
+  try { u = new URL(url); } catch { return url; }
+  for (const k of [...u.searchParams.keys()]) if (/^(ssl|gssenc|uselibpqcompat|channel_binding)/i.test(k)) u.searchParams.delete(k);
+  return u.toString();
+}
+
+/**
+ * What pg_dump or pg_restore said, fit for a public log: its error lines, with
+ * every quoted value blanked unless it names an object. A failed row
+ * ("Failing row contains (…)", a COPY line, a statement) is a child's record,
+ * and is never among them; nor is a host or a user.
+ * @param {string | null | undefined} stderr @returns {string}
+ */
+export function safeStderr(stderr) {
+  const lines = String(stderr ?? "").split("\n").filter((l) => /\b(ERROR|FATAL|error|fatal):/.test(l) && !/connection to server|:\/\//.test(l));
+  const seen = lines.map((l) => l.replace(/^.*?\b(ERROR|FATAL|error|fatal):\s*/, "")
+    .replace(/(\w+ )?"[^"]*"/g, (m, w) => (/^(relation|constraint|table|index|trigger|function|schema|extension|role|type|column|policy|sequence|view) $/i.test(w ?? "") ? m : `${w ?? ""}"…"`))
+    .replace(/\(.*\)/g, "(…)").slice(0, 240));
+  return seen.length ? seen.map((l) => `  ${l}`).join("\n") : "  (no reason that is safe to print)";
+}
+
+/**
  * Where a dump reads from: DATABASE_URL, else production by its password
  * (SCRBRD_PROD_DB_PASSWORD), else the local database.
  * @param {Record<string, string | undefined>} env @returns {string[]}
  */
 export const sourceUrls = (env) =>
-  !env.DATABASE_URL && env.SCRBRD_PROD_DB_PASSWORD ? productionUrls(env.SCRBRD_PROD_DB_PASSWORD) : [ownerUrl()];
+  !env.DATABASE_URL && env.SCRBRD_PROD_DB_PASSWORD ? productionUrls(env.SCRBRD_PROD_DB_PASSWORD) : [withoutTlsSettings(ownerUrl())];
 
 /**
  * A schema script cut into its objects, "Name; Type" to its statements, with
@@ -171,23 +200,59 @@ export function schemaObjects(script) {
 }
 
 /**
+ * One statement as Postgres would write it after reading it back: brackets that
+ * only repeat an AND inside an AND (or an OR inside an OR), or wrap one bracket
+ * in another, are dropped, and so is the name a bare text value is given. Any
+ * bracket that decides what is read with what is kept.
+ * @param {string} sql
+ */
+export function readSql(sql) {
+  const tokens = sql.replace(/::text AS text\b/g, "::text").match(/'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]|[^\s()'"]+/g) ?? [];
+  let i = 0;
+  /** @returns {any[]} */
+  const group = () => {
+    /** @type {any[]} */ const out = [];
+    while (i < tokens.length && tokens[i] !== ")") { const t = tokens[i++]; if (t === "(") { out.push(group()); i++; } else out.push(t); }
+    return out;
+  };
+  /** The one connective joining a group's parts, or null. @param {any[]} g */
+  const joins = (g) => { const c = new Set(g.filter((x) => x === "AND" || x === "OR")); return c.size === 1 ? [...c][0] : null; };
+  /** @param {any[]} g @returns {any[]} */
+  const flat = (g) => {
+    let parts = g.map((x) => (Array.isArray(x) ? flat(x) : x));
+    while (parts.length === 1 && Array.isArray(parts[0])) parts = parts[0];
+    const by = joins(parts);
+    if (!by) return parts;
+    // Only where the bracket is a whole operand: "x AND (a AND b)", never "NOT (a AND b)" or "f (a AND b)".
+    return parts.flatMap((x, n) => (Array.isArray(x) && joins(x) === by && (n === 0 || parts[n - 1] === by) && (n === parts.length - 1 || parts[n + 1] === by) ? x : [x]));
+  };
+  /** @type {any[]} */ const all = [];
+  while (i < tokens.length) { all.push(...group()); if (tokens[i] === ")") { all.push(")"); i++; } }
+  return JSON.stringify(flat(all));
+}
+
+/**
  * Differences between the schema in a dump and the schema of its restored
  * copy: every table, column, function, trigger, policy, constraint and grant.
- * Names only. The public schema's own entry is the target's, not the dump's.
- * Postgres flattens nested ANDs and names an unnamed column when it reads its
- * own output back, so a trigger, view or table may differ by spare brackets or
- * "AS text". A policy, a function and a grant must match to the letter.
+ * Names only. The public schema's own entry is the target's, not the dump's; the
+ * grants on it are compared but for its owner's, who differs by machine.
+ * Postgres flattens nested ANDs and ORs and names an unnamed column when it
+ * reads its own output back, so both sides are read the same way (readSql): an
+ * expression that means something else is still a difference.
  * @param {Map<string,string>} dumped @param {Map<string,string>} restored
  */
 export function compareSchemas(dumped, restored) {
   /** @type {string[]} */
   const out = [];
-  const own = (/** @type {string} */ k) => /^(public|SCHEMA public); Type: (SCHEMA|COMMENT|ACL)/.test(k);
-  const loose = (/** @type {string} */ v) => v.replace(/::text AS text\b/g, "::text").replace(/[()\s]+/g, " ");
+  const own = (/** @type {string} */ k) => /^(public|SCHEMA public); Type: (SCHEMA|COMMENT)/.test(k);
+  const schemaAcl = /^SCHEMA public; Type: ACL/;
+  // GRANT ... TO a role other than the schema's owner, whatever that machine calls him.
+  const grants = (/** @type {string} */ v) => v.split("\n").filter((l) => /^(GRANT|REVOKE)/.test(l) && !/ (TO|FROM) (postgres|pg_database_owner|scrbrd)( WITH GRANT OPTION)?;$/.test(l)).sort().join("\n");
   const same = (/** @type {string} */ k, /** @type {string} */ x, /** @type {string} */ y) =>
-    x === y || (/; Type: (TRIGGER|VIEW|TABLE|CONSTRAINT|CHECK CONSTRAINT)$/.test(k) && loose(x) === loose(y));
+    x === y || (schemaAcl.test(k) ? grants(x) === grants(y) : !/; Type: (FUNCTION|PROCEDURE|ACL)/.test(k) && readSql(x) === readSql(y));
   for (const [k, v] of dumped) {
     if (own(k)) continue;
+    if (schemaAcl.test(k) && !restored.has(k) && grants(v) === "") continue;
     if (!restored.has(k)) out.push(`${k}: in the dump, not in the restored copy`);
     else if (!same(k, v, restored.get(k) ?? "")) out.push(`${k}: differs in the restored copy`);
   }
@@ -558,9 +623,7 @@ async function takeCounts(opts, withDump) {
         { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...childTls(url), ...conn.env } });
       if (r.status !== 0) {
         console.error(`✗ pg_dump failed (exit ${r.status})`);
-        // pg_dump names objects, not rows; a connection failure names the host,
-        // and that line stays out of a terminal that may be screen-shared.
-        if (r.stderr) console.error(r.stderr.split("\n").filter((l) => !/postgres(ql)?:\/\/|connection to server/.test(l)).join("\n"));
+        console.error(safeStderr(r.stderr));
         // pg_dump parses the string itself (libpq), so a shape Node accepted
         // can still fail there: an unencoded @, say, splits differently.
         if (/connection to server|could not translate host|password authentication|invalid (URI|connection)/i.test(r.stderr ?? "")) {
@@ -607,7 +670,7 @@ async function restore(opts) {
 
     // The schema alone (no rows) is enough to know which roles the grants name.
     const list = spawnSync("pg_restore", ["--schema-only", "--file", "-", opts.from], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-    if (list.status !== 0) { console.error(`✗ pg_restore could not read ${opts.from}\n${list.stderr}`); process.exit(1); }
+    if (list.status !== 0) { console.error(`✗ pg_restore could not read ${basename(opts.from)}\n${safeStderr(list.stderr)}`); process.exit(1); }
     const { rows: have } = await client.query("SELECT rolname FROM pg_roles");
     const existing = new Set(have.map((r) => r.rolname));
     for (const role of rolesInAcl(list.stdout).filter((r) => !existing.has(r))) {
@@ -622,7 +685,7 @@ async function restore(opts) {
   }
 
   const toc = spawnSync("pg_restore", ["--list", opts.from], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (toc.status !== 0) { console.error(`✗ pg_restore could not list ${opts.from}\n${toc.stderr}`); process.exit(1); }
+  if (toc.status !== 0) { console.error(`✗ pg_restore could not list ${basename(opts.from)}\n${safeStderr(toc.stderr)}`); process.exit(1); }
   const dir = mkdtempSync(join(tmpdir(), "scrbrd-restore-"));
   const listFile = join(dir, "toc.list");
   writeFileSync(listFile, withoutPublicSchema(toc.stdout), { mode: 0o600 });
@@ -633,7 +696,7 @@ async function restore(opts) {
     "--use-list", listFile, "--dbname", conn.dbname, opts.from],
     { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...conn.env } });
   rmSync(dir, { recursive: true, force: true });
-  if (r.status !== 0) { console.error(`✗ pg_restore failed (exit ${r.status}); nothing was restored (one transaction)\n${r.stderr}`); process.exit(1); }
+  if (r.status !== 0) { console.error(`✗ pg_restore failed (exit ${r.status}); nothing was restored (one transaction)\n${safeStderr(r.stderr)}`); process.exit(1); }
   console.log("✓ restored");
 }
 
