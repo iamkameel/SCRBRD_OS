@@ -70,6 +70,9 @@ export function openDemo(root, App, view) {
   keepForNoSignal();
 }
 
+/** Put away this long, the demo starts again for whoever opens it next. */
+const AWAY_MS = 60_000;
+
 /** @param {{home: string}} props */
 function Demo({ home }) {
   useTheme();
@@ -78,29 +81,38 @@ function Demo({ home }) {
   // A new match for each run; the pad is keyed on it, so nothing of the last one survives.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const resume = useMemo(() => demoMatch(home), [home, run]);
+  // The pad's way out, in words: there is no page he came from.
+  const backTo = "Done";
   const again = () => { setRun((n) => n + 1); setLeft(false); window.scrollTo(0, 0); };
   useEffect(() => {
-    // The back button onto a page the browser kept whole is an opening too.
+    // A page the browser kept whole is an opening too: the back button onto it, and the icon tapped again after the
+    // phone has been put away. A glance at another app is not.
     const shown = (/** @type {PageTransitionEvent} */ e) => { if (e.persisted) again(); };
+    let away = 0;
+    const seen = () => {
+      if (document.visibilityState === "hidden") away = Date.now();
+      else if (away && Date.now() - away > AWAY_MS) again();
+    };
     window.addEventListener("pageshow", shown);
-    return () => window.removeEventListener("pageshow", shown);
+    document.addEventListener("visibilitychange", seen);
+    return () => { window.removeEventListener("pageshow", shown); document.removeEventListener("visibilitychange", seen); };
   }, []);
   return (
     <>
       <style>{GLOBAL_CSS}</style>
       {left ? <ScorersSide onAgain={again}/> : (
         <div className="scorer-shell">
-          <SCRBRD key={run} resume={resume} onStartAgain={again} backTo="Done" onExit={() => { setLeft(true); window.scrollTo(0, 0); }}/>
+          <SCRBRD key={run} resume={resume} onStartAgain={again} backTo={backTo} onExit={() => { setLeft(true); window.scrollTo(0, 0); }}/>
         </div>
       )}
     </>
   );
 }
 
-/** @type {import("react").CSSProperties} */
-const BIG = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md, width: "100%", minHeight: "64px", boxSizing: "border-box",
+/** @returns {import("react").CSSProperties} */
+const big = () => ({ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md, width: "100%", minHeight: "64px", boxSizing: "border-box",
   padding: `${T.space.md} ${T.space.lg}`, borderRadius: T.radius.lg, cursor: "pointer", textAlign: "left", textDecoration: "none",
-  fontFamily: T.type.body, fontSize: "18px", fontWeight: 600, lineHeight: 1.3 };
+  fontFamily: T.type.body, fontSize: "18px", fontWeight: 600, lineHeight: 1.3 });
 
 /** After the pad: the other sides of the same match day. @param {{onAgain: () => void}} props */
 function ScorersSide({ onAgain }) {
@@ -110,12 +122,12 @@ function ScorersSide({ onAgain }) {
     <main data-testid="demo-left" style={{ minHeight: "100vh", boxSizing: "border-box", background: T.surface.canvas, display: "flex", justifyContent: "center",
       padding: `clamp(32px, 10vh, 96px) ${T.space.lg} ${T.space.xl}` }}>
       <div style={{ width: "100%", maxWidth: "420px" }}>
-        <h1 ref={head} tabIndex={-1} style={{ ...T.role.title, fontSize: "28px", lineHeight: 1.2, color: T.content.primary, margin: `0 0 ${T.space.sm}`, outline: "none" }}>That's the scorer's side</h1>
+        <h1 ref={head} tabIndex={-1} style={{ ...T.role.title, fontSize: "28px", lineHeight: 1.2, color: T.content.primary, margin: `0 0 ${T.space.sm}`, outline: "none" }}>{"That's the scorer's side"}</h1>
         <p style={{ ...T.role.body, color: T.content.secondary, margin: `0 0 ${T.space.xl}` }}>In a real match, the coach and the parents follow every ball. These pages show a sample school.</p>
         <nav aria-label="The other sides" style={{ display: "grid", gap: T.space.md }}>
           {Object.entries(VIEWS).map(([k, v]) => (
             <a key={k} href={`/app/demo/${k}`} className="pressBtn" data-testid={`demo-see-${k}`}
-              style={{ ...BIG, background: T.surface.raised, border: `1px solid ${T.line.normal}`, color: T.content.primary }}>
+              style={{ ...big(), background: T.surface.raised, border: `1px solid ${T.line.normal}`, color: T.content.primary }}>
               {v.label}<span aria-hidden="true" style={{ color: T.content.secondary }}>›</span>
             </a>
           ))}

@@ -340,8 +340,8 @@ group("B2. When it could not open");
 group("B3. The engine: a live fixture opens on it; practice and the rest as before");
 {
   const eng = src("engine.jsx");
-  ok("a live fixture starts on \"opening\"; otherwise practice or setup, as before",
-     /useState\(isLiveFixture\(resume\?\.cfg\)\?"opening":homeOnly&&padEntry\?\.start==="pilot"\?"practice":"setup"\)/.test(eng));
+  ok("a live fixture (and the demo) starts on \"opening\"; otherwise practice or setup, as before",
+     /useState\(demo\|\|isLiveFixture\(resume\?\.cfg\)\?"opening":homeOnly&&padEntry\?\.start==="pilot"\?"practice":"setup"\)/.test(eng));
   ok("live is the one test the pad already used", /const isLiveFixture=\(cfg\)=>cfg\?\.live===true&&!!cfg\?\.matchId&&!isPracticeId\(cfg\.matchId\);/.test(eng)
      && /const fixtureLive = isLiveFixture\(resume\?\.cfg\);/.test(eng));
   ok("hydration moves it to the match, as it moved the start screen", /setScreen\("match"\);\s*hydratedRef\.current = true;\s*hydration\.current\.done\(\);\s*\}\)\(\)\.catch/.test(eng));

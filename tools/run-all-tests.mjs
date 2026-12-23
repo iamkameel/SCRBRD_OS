@@ -42,6 +42,8 @@ const SUITES = [
   // What analytics may see of an address: the screen, never the id (lib/analyticsScrub.js).
   ["analytics-scrub","apps/web/test/analytics-scrub.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
+  // /app/demo (Kameel, 23 Dec 2026): its match, its invented names, the home side's name.
+  ["demo-match","apps/web/test/demo-match.test.mjs"],
   ["human-dates","apps/web/test/human-dates.test.mjs"],
   // Search that finds the right thing (Kameel, 17 Dec 2026): lib/search.js, folding, word order, the tiers, the caps.
   ["search","apps/web/test/search.test.mjs"],

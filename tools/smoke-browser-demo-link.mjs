@@ -167,8 +167,18 @@ try {
   ok("the menu offers nothing that is kept on the phone", (await a.tid("pad-display").count()) === 0 && (await a.tid("pad-pro-mode").count()) === 1);
   await a.open("/app/demo");
   ok("reopened, it is fresh", (await a.board()) === START, await a.board());
+  const putAway = (ms) => a.page.evaluate((ms) => {
+    const now = Date.now, say = (v) => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
+    say("hidden"); Date.now = () => now() + ms; say("visible"); Date.now = now;
+  }, ms);
+  await a.key(/^4/);
+  await putAway(10_000);
+  ok("a glance at another app loses nothing", (await a.board()) === "42 for 2, 6.3 overs", await a.board());
+  await putAway(120_000);
+  ok("put away and opened again, it is fresh", await a.until(async () => (await a.board()) === START), await a.board());
   await a.page.getByRole("button", { name: "Analysis" }).first().click();
   await a.page.waitForTimeout(800);
+  ok("shots on the wagon wheel", /8 placed/.test(await a.page.locator("main").innerText()));
   await a.shot("4-analysis-390x844");
   ok("kept for no signal by its first opening", await a.kept());
   const none = await stores(a.page);

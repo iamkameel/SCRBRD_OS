@@ -9,7 +9,7 @@
  *
  * `cfg.demo` with no matchId is what keeps it on the page (engine.jsx).
  */
-import { CAPTURE_PROFILE, DISMISSAL, SECTORS, ball, batters, bowler, deriveInnings, newEventId } from "@scrbrd/scoring";
+import { DISMISSAL, ball, batters, bowler, deriveInnings, newEventId, placementFromTap } from "@scrbrd/scoring";
 import { crease, deliveryEvents } from "../scorer/delivery.js";
 import { openingEvents } from "../scorer/opening.js";
 import { VISITORS } from "./home.js";
@@ -19,23 +19,21 @@ export const HOME_XI = ["L. Thorburn", "S. Mncube", "W. Steynberg", "P. Reddiar"
 export const VISITORS_XI = ["R. Penhaligon", "B. Harcourt", "S. Moodliar", "D. Whitcombe", "E. Botma", "L. Ngubo",
   "V. Perumal", "O. Strachan", "T. Ashgrove", "N. Bezuidt", "G. Marchbank"];
 
-/** The wedge a shot is tapped in, by the engine's own word for it. @param {string} key */
-const seg = (key) => /** @type {{seg: number}} */ (SECTORS.find((s) => s.key === key)).seg;
-/** Off the bat, with the shot and where it went. */
-const hit = (/** @type {number} */ value, /** @type {string} */ shot, /** @type {string} */ area) =>
-  ({ type: "run", value, shot, seg: seg(area), zone: value === 4 || value === 6 ? "boundary" : value ? "outer" : "inner" });
+/** Off the bat, with the shot and the point it went to: degrees clockwise from behind the batter, and how far towards the rope. */
+const hit = (/** @type {number} */ value, /** @type {string} */ shot, /** @type {number} */ angle, /** @type {number} */ radius) =>
+  ({ type: "run", value, shot, placement: placementFromTap({ angle, radius }) });
 const run = (/** @type {number} */ value) => ({ type: "run", value });
 const out = (/** @type {string} */ dismissal, /** @type {string | null} */ fielder = null) => ({ type: "W", value: 0, dismissal, fielder });
 
 const [A, B, C, D] = VISITORS_XI;
 /** Over by over: who bowls it, and each ball. The seventh is two balls old. */
 const OVERS = () => [
-  [A, run(0), run(1), run(0), hit(4, "drive", "cover"), run(0), run(1)],
-  [B, run(0), hit(2, "flick", "mid_wicket"), run(0), out(DISMISSAL.CAUGHT, "E. Botma"), run(0), run(1)],
-  [A, hit(1, "glance", "fine_leg"), run(0), { type: "Wd", value: 0 }, hit(4, "cut", "point"), run(0), run(1), run(1)],
-  [B, run(0), run(1), hit(6, "pull", "square_leg"), run(0), { type: "LB", value: 1 }, run(0)],
-  [C, run(1), run(1), out(DISMISSAL.BOWLED), run(0), run(1), hit(2, "drive", "mid_off")],
-  [D, hit(4, "sweep", "square_leg"), run(1), run(0), run(1), hit(1, "drive", "mid_on"), run(0)],
+  [A, run(0), run(1), run(0), hit(4, "drive", 238, 1), run(0), run(1)],
+  [B, run(0), hit(2, "flick", 122, 0.74), run(0), out(DISMISSAL.CAUGHT, "E. Botma"), run(0), run(1)],
+  [A, hit(1, "glance", 34, 0.62), run(0), { type: "Wd", value: 0 }, hit(4, "cut", 274, 1), run(0), run(1), run(1)],
+  [B, run(0), run(1), hit(6, "pull", 104, 1), run(0), { type: "LB", value: 1 }, run(0)],
+  [C, run(1), run(1), out(DISMISSAL.BOWLED), run(0), run(1), hit(2, "drive", 206, 0.8)],
+  [D, hit(4, "sweep", 78, 1), run(1), run(0), run(1), hit(1, "drive", 158, 0.55), run(0)],
   [C, run(1), run(0)],
 ];
 
@@ -46,8 +44,8 @@ const OVERS = () => [
 export function demoMatch(home) {
   const cfg = {
     demo: true, matchId: null, team1: home, team2: VISITORS, teamCode: home, overs: 20, format: "T20",
-    // Runs first: one tap is a ball, which is what the person holding the phone is asked for.
-    captureProfile: CAPTURE_PROFILE.QUICK,
+    // No capture declared: the pad opens on one tap a ball, and the wagon wheel draws the shots there are
+    // (declared quick, it would say none was asked for).
     squad1: HOME_XI, squad2: VISITORS_XI, opener1: HOME_XI[0], opener2: HOME_XI[1], openBowler: A,
   };
   const stamp = (/** @type {any} */ e) => ({ ...e, id: newEventId("demo", "local") });
