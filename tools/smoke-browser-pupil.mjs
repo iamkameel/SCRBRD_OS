@@ -267,18 +267,34 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
 
+  // ── When the walk's fixtures are ──
+  // His figures, his side's and his captaincy are all of the season the run is
+  // in (a school season is the calendar year, in SAST), so each played fixture
+  // is dated `ago(k)`: k days back, or k fortieths of the season so far when it
+  // is not yet forty days old. What is to come is dated `ahead`.
+  const CLOCK = (await q(`select (extract(epoch from now()) * 1000)::float8 as now,
+                                 (extract(epoch from date_trunc('year', now(), 'Africa/Johannesburg')) * 1000)::float8 as start`))[0];
+  const ago = (/** @type {number} */ k) => new Date(CLOCK.now - k * Math.min(86400e3, (CLOCK.now - CLOCK.start) / 40)).toISOString();
+  /** The SA day `days` from `ms`: "2027-02-20". */
+  const saDay = (/** @type {number} */ ms, days = 0) => new Date(ms + 2 * 3600e3 + days * 86400e3).toISOString().slice(0, 10);
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  /** "2027-02-20" → { dow: "Sat", day: 20, month: "Feb", year: "2027" }, as the app's dates are worded. */
+  const worded = (/** @type {string} */ iso) => ({ dow: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(`${iso}T00:00:00Z`).getUTCDay()],
+    day: Number(iso.slice(8)), month: MONTHS[Number(iso.slice(5, 7)) - 1], year: iso.slice(0, 4) });
+  const NEXT_DAY = saDay(CLOCK.now, 60), LATER_DAY = saDay(CLOCK.now, 150), RTW = saDay(CLOCK.now, 73);
+  const PLAYED_AT = ago(9), R4_AT = ago(16);
+
   // ── The fixture: his side's next, with a team sheet, a bus and answers ──
-  // Explicit dates throughout, all after the Laws' 4th Edition (1 Oct 2026).
   const NEXT = (await q(
     `insert into match (school_id, team_code, opponent, starts_at, format, overs, status, ground_id)
-     values ($1, '1XI', 'Verify Pupil XI', '2026-10-02 07:00+02', 'T20', 20, 'scheduled', $2) returning id`, [HIL, OVAL]))[0].id;
+     values ($1, '1XI', 'Verify Pupil XI', $3, 'T20', 20, 'scheduled', $2) returning id`, [HIL, OVAL, `${NEXT_DAY} 07:00+02`]))[0].id;
   // His side's next, whatever the clock: dated well ahead, and the seeded
   // fixtures moved past it.
-  await q(`update match set starts_at = '2027-06-05 09:00+02' where school_id = $1 and team_code = '1XI' and status = 'scheduled' and id <> $2`, [HIL, NEXT]);
-  await q(`update match set starts_at = '2027-02-20 09:00+02' where id = $1`, [NEXT]);
+  await q(`update match set starts_at = $3 where school_id = $1 and team_code = '1XI' and status = 'scheduled' and id <> $2`, [HIL, NEXT, `${LATER_DAY} 09:00+02`]);
+  await q(`update match set starts_at = $2 where id = $1`, [NEXT, `${NEXT_DAY} 09:00+02`]);
   await q(`insert into match_squad (match_id, player_id, side, batting_no) values
              ($1, $2, 'home', 4), ($1, $3, 'home', 1), ($1, $4, 'home', 2), ($1, $5, 'home', 3)`, [NEXT, PILLAY, WHITFIELD, BEKKER, NAIDOO]);
-  await q(`insert into trip (match_id, school_id, depart_at, pickup) values ($1, $2, '2027-02-20 07:15+02', 'the Chapel car park')`, [NEXT, HIL]);
+  await q(`insert into trip (match_id, school_id, depart_at, pickup) values ($1, $2, $3, 'the Chapel car park')`, [NEXT, HIL, `${NEXT_DAY} 07:15+02`]);
   const coachId = (await q(`select id from app_user where email = 'coach@example.invalid'`))[0].id;
   const pupilId = (await q(`select id from app_user where email = 'pillay@example.invalid'`))[0].id;
   // A team-mate's answer, with its reason: his home life, not the pupil's to read.
@@ -287,7 +303,7 @@ try {
   // His own innings, from a scorebook, on a date of its own.
   const scorer = (await q(`select id from app_user where email = 'scorer@example.invalid'`))[0].id;
   const players = [PILLAY, WHITFIELD, BEKKER, NAIDOO, "aaaaaaaa-0000-0000-0000-000000000004", "aaaaaaaa-0000-0000-0000-000000000011"];
-  const PLAYED = await writeBookInnings(owner, { school: HIL, startsAt: "2026-09-26 09:00+02", scorerUserId: scorer,
+  const PLAYED = await writeBookInnings(owner, { school: HIL, startsAt: PLAYED_AT, scorerUserId: scorer,
                                                 card: bookCard(players), ours: "Hilton 1XI", opponent: "Verify Book XI",
                                                 squad: (await q(`select id, full_name as name from player where id = any($1::uuid[])`, [players])) });
 
@@ -365,7 +381,10 @@ try {
   group("Injured: Not available suggested before his return, sent only by his tap, with nothing of the injury (slice 9)");
   {
     const was = await q(`select id, rtw_date::text as rtw from injury where player_id = $1 and phase <> 'cleared'`, [PILLAY]);
-    await q(`update injury set rtw_date = '2027-03-05' where player_id = $1 and phase <> 'cleared'`, [PILLAY]);
+    await q(`update injury set rtw_date = $2 where player_id = $1 and phase <> 'cleared'`, [PILLAY, RTW]);
+    // "Fri 5 Mar", with the year only when it is not this one.
+    const w = worded(RTW);
+    const back = `${w.dow} ${w.day} ${w.month}${w.year === saDay(CLOCK.now).slice(0, 4) ? "" : ` ${w.year}`}`;
     // Away and back, so his Home reads again (a reload signs a pupil out of the app's state).
     await go(s.page, "mymatches");
     await go(s.page, "myhome");
@@ -374,7 +393,7 @@ try {
     const by = (await inner(s.page, `availability-by-${PILLAY}`)).replace(/\s+/g, " ").trim();
     ok("his Home's lead suggests Not available, saying why in the injury line's own words, no diagnosis",
        was.length > 0 && await key("unavailable").getAttribute("data-suggested").catch(() => null) === "true"
-       && /^Injured · back Fri 5 Mar 2027\. Not available is suggested; nothing is sent until you tap an answer\.$/.test(by)
+       && by === `Injured · back ${back}. Not available is suggested; nothing is sent until you tap an answer.`
        && !/hamstring|strain|Grade/i.test(await inner(s.page, "next-fixture")), by);
     ok("...suggested is not answered: no key pressed, and the server holds no answer of his",
        await s.page.locator(`[data-testid="availability-state-${PILLAY}"] [aria-pressed="true"]`).count() === 0
@@ -507,7 +526,7 @@ try {
   const R4W_ON = (await q(`update honour set withdrawn_at = now(), withdrawn_reason = 'the walk: awarded in error' where id = $1
                            returning sa_date(withdrawn_at)::text as d`, [R4W]))[0].d;
   const R4M = (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
-                        values ($1, '1XI', 'Verify R4 XI', '2026-09-19 09:00+02', 'T20', 20, 'complete') returning id`, [HIL]))[0].id;
+                        values ($1, '1XI', 'Verify R4 XI', $2, 'T20', 20, 'complete') returning id`, [HIL, R4_AT]))[0].id;
   for (let g = 1; g <= 5; g++) {
     await q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts,
                                      kind, ball_type, value, bowler_id, dismissal, payload)
@@ -561,7 +580,7 @@ try {
   {
     // R4 (D6, §7): where each mark came from, in words beside its mark.
     const miles = await inner(s.page, "passport-milestones");
-    ok("R4: his five-for says the scorer has not sealed it yet", /Five-for \(5 wickets\) · v Verify R4 XI · Sat 19 Sep( 2026)? · not yet sealed by the scorer/.test(miles), miles);
+    ok("R4: his five-for says the scorer has not sealed it yet", new RegExp(`Five-for \\(5 wickets\\) · v Verify R4 XI · ${worded(saDay(Date.parse(R4_AT))).dow} ${worded(saDay(Date.parse(R4_AT))).day} ${worded(saDay(Date.parse(R4_AT))).month}( ${worded(saDay(Date.parse(R4_AT))).year})? · not yet sealed by the scorer`).test(miles), miles);
     ok("...beside a dashed star, hidden from a screen reader (the words say it)",
        await s.page.locator('[data-testid="passport-milestone-seal"][data-sealed="false"][aria-hidden="true"]').count() >= 1);
     // D3, D4: his withdrawn honour stays on his own passport, its date and no reason.
@@ -581,7 +600,7 @@ try {
   await s.page.waitForTimeout(300);
   const friendlySaid = await inner(s.page, "passport-bests");
   ok("...Friendly: his best, his words, the group named",
-     /Your best: 34\*? v Verify Book XI · Friendly/.test(friendlySaid) && /in verified SCRBRD matches since Sep 2026/.test(friendlySaid),
+     /Your best: 34\*? v Verify Book XI · Friendly/.test(friendlySaid) && new RegExp(`in verified SCRBRD matches since ${worded(saDay(Date.parse(PLAYED_AT))).month} ${worded(saDay(Date.parse(PLAYED_AT))).year}`).test(friendlySaid),
      friendlySaid.replace(/\n/g, " / "));
   ok("...and never a rank (D23)", !/\b(\d+(st|nd|rd|th)|rank(ed)?|place)\b/i.test(friendlySaid + bestsSaid));
   const fp = await floors(s.page);
@@ -757,9 +776,9 @@ try {
   }
 
   // ══ SCRBRD-138 phase A: the captain's view ══════════════════════════════
-  // Dates here are the fixtures' own, explicit; the one "tomorrow" fixture is
-  // relative to the clock only so that it is within a week of the Home card's
-  // test (and in the current school season, bar the last day of the year).
+  // Dated in this season (`ago`, above), so the captaincy awarded below covers
+  // them. The one "tomorrow" fixture is within a week of the Home card's test,
+  // and on 31 December it is held to the last minute of the year.
   // Nothing is pinned to a birthday the seed computes.
   group("The captain's view (SCRBRD-138): set the stage");
   const WES = "22222222-2222-2222-2222-222222222222";
@@ -775,11 +794,13 @@ try {
     [[PILLAY, WHITFIELD, BEKKER, NAIDOO, SEVEN, SIX]])).map((r) => [r.id, r.full_name]));
   const ids = { pillay: PILLAY, whitfield: WHITFIELD, bekker: BEKKER, naidoo: NAIDOO, seven: SEVEN, six: SIX };
   const names = { pillay: nm[PILLAY], whitfield: nm[WHITFIELD], bekker: nm[BEKKER], naidoo: nm[NAIDOO], seven: nm[SEVEN], six: nm[SIX] };
-  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES });
+  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES, fieldAt: ago(3), batAt: ago(2) });
   // Tomorrow: with the day's terms, a report, a sheet, and a team-mate's answer and injury he must not learn.
   const DAY = (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', now() + interval '1 day', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, WES]))[0].id;
+     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI',
+             least(now() + interval '1 day', date_trunc('year', now(), 'Africa/Johannesburg') + interval '1 year - 1 minute'),
+             'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, WES]))[0].id;
   await fixConditions(q, DAY);
   await q(`insert into match_squad (match_id, player_id, side, batting_no) values
              ($1, $2, 'home', 1), ($1, $3, 'home', 2), ($1, $4, 'home', 3), ($1, $5, 'home', 4), ($1, $6, 'home', 5), ($1, $7, 'home', 6)`,
@@ -788,7 +809,7 @@ try {
   await q(`insert into match_availability (match_id, player_id, school_id, status, reason_kind, note, declared_by)
            values ($1, $2, $3, 'unavailable', 'illness', 'Shoulder impingement, physio says rest', $4)`, [DAY, BEKKER, HIL, coachId]);
   // Batter against bowler: R Pillay faced a team-mate (fast) six times and Westville's D Mkhize three times.
-  const MU = (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status) values ($1, '1XI', 'Verify Nets XI', '2026-09-20 09:00+02', 'T20', 20, 'complete') returning id`, [HIL]))[0].id;
+  const MU = (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status) values ($1, '1XI', 'Verify Nets XI', $2, 'T20', 20, 'complete') returning id`, [HIL, ago(15)]))[0].id;
   const scorerId = (await q(`select id from app_user where email = 'scorer@example.invalid'`))[0].id;
   let seq = 0;
   for (const [bowl, v] of [[NAIDOO, 1], [NAIDOO, 0], [NAIDOO, 4], [NAIDOO, 0], [NAIDOO, 1], [NAIDOO, 2], [MKHIZE, 1], [MKHIZE, 1], [MKHIZE, 0]]) {
@@ -867,7 +888,7 @@ try {
     // (off a bowler with no record here, so no match-up the captain's walk below counts moves).
     const scorer = (await q(`select id from app_user where email = 'scorer@example.invalid'`))[0].id;
     const WHEELM = (await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-                             values ($1, '1XI', 'Verify Reach XI', '2026-09-05 09:00+02', 'cricket', 'T20', 20, 'complete') returning id`, [HIL]))[0].id;
+                             values ($1, '1XI', 'Verify Reach XI', $2, 'cricket', 'T20', 20, 'complete') returning id`, [HIL, ago(30)]))[0].id;
     await q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts,
                                      kind, ball_type, value, striker_id, bowler_id, theta, radius, placement_source, capture_profile)
              values ($1, $2, 1, 1, 1, $3, 'd-reach', $4, 1, now(), 'ball', 'run', 2, $5, null, 40, 0.5, 'point', 'full')`,

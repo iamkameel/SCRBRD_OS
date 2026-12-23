@@ -3200,6 +3200,33 @@ try {
       ok("changing side to 1XI clears the open boy, and the 1XI roster shows",
          await boyPanel(s.page).count() === 0 && await sq("squad-row-" + KD).count() === 0
          && await s.page.locator('[data-testid^="squad-row-"]').count() >= 1);
+      // Figures in the season this run is in, whatever the date. The seed's
+      // played matches are dated back from today, so early in January they are
+      // all last season's. Each fixture here starts a day apart, or closer
+      // when the season is not yet days old, and is removed below.
+      const madeMatches = [];
+      const playedThisSeason = async (opponent, k) => {
+        const id = (await owner.query(
+          `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+           values ($1, '1XI', $2, now() - $3::int * least(interval '1 day', (now() - date_trunc('year', now(), 'Africa/Johannesburg')) / 8),
+                   'cricket', 'T20', 20, 'live') returning id`, [HIL, opponent, k])).rows[0].id;
+        madeMatches.push(id);
+        return id;
+      };
+      const ball = (mid, seq, inns, kind, f = {}) => owner.query(
+        `insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
+                                 client_seq, client_ts, server_ts, kind, ball_type, value, striker_id, payload)
+         values ($1, $2, $3, 1, $4, '88888888-0000-0000-0000-000000000004', 'device-b3', $5, $3, now(), now(), $6, $7, $8, $9, $10)`,
+        [mid, HIL, seq, inns, `b3-${mid.slice(-6)}-${seq}`, kind, f.ballType ?? null, f.value ?? null, f.striker ?? null, f.payload ?? {}]);
+      {
+        // Four boys of the side with runs against their names, T Bekker among them.
+        const mid = await playedThisSeason("Verify Figures XI", 7);
+        let seq = 0;
+        await ball(mid, ++seq, 1, "innings_start", { payload: { battingTeam: "Hilton 1XI", teamKey: "1XI", overs: 20 } });
+        for (const [boy, runs] of [["2", 4], ["3", 3], ["4", 2], ["5", 1]])
+          for (let b = 0; b < 4; b++) await ball(mid, ++seq, 1, "ball", { ballType: "run", value: runs, striker: `aaaaaaaa-0000-0000-0000-00000000000${boy}` });
+        await owner.query(`update match set status = 'complete' where id = $1`, [mid]);
+      }
       // GA-I23: Analytics' performance tab draws career_by_season, the same read
       // the Awards tab uses, for the side on screen — and no invented figure.
       ok("Analytics opens for her", await nav(s.page, /Analytics/));
@@ -3228,20 +3255,12 @@ try {
       // The seed has few completed 1XI matches, so this adds six of its own (scored
       // balls, invented sides) and compares what is drawn with the read's own rows.
       {
-        const U_COACH = "88888888-0000-0000-0000-000000000004";
         for (let k = 0; k < 6; k++) {
-          const mid = (await owner.query(
-            `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-             values ($1, '1XI', $2, now() - ($3 || ' days')::interval, 'cricket', 'T20', 20, 'live') returning id`, [HIL, `B3 Verify XI ${k + 1}`, String(k + 1)])).rows[0].id;
+          const mid = await playedThisSeason(`B3 Verify XI ${k + 1}`, k + 1);
           let seq = 0;
-          const ev = (inns, kind, f = {}) => owner.query(
-            `insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
-                                     client_seq, client_ts, server_ts, kind, ball_type, value, payload)
-             values ($1, $2, $3, 1, $4, $5, 'device-b3', $6, $3, now(), now(), $7, $8, $9, $10)`,
-            [mid, HIL, ++seq, inns, U_COACH, `b3-${mid.slice(-4)}-${seq}`, kind, f.ballType ?? null, f.value ?? null, f.payload ?? {}]);
           for (const inns of [1, 2]) {
-            await ev(inns, "innings_start", { payload: { battingTeam: inns === 1 ? "Hilton 1XI" : `B3 Verify XI ${k + 1}`, teamKey: inns === 1 ? "1XI" : `B3 Verify XI ${k + 1}`, overs: 20 } });
-            for (let b = 0; b < 12 + k; b++) await ev(inns, "ball", { ballType: "run", value: (b + k + inns) % 5 });
+            await ball(mid, ++seq, inns, "innings_start", { payload: { battingTeam: inns === 1 ? "Hilton 1XI" : `B3 Verify XI ${k + 1}`, teamKey: inns === 1 ? "1XI" : `B3 Verify XI ${k + 1}`, overs: 20 } });
+            for (let b = 0; b < 12 + k; b++) await ball(mid, ++seq, inns, "ball", { ballType: "run", value: (b + k + inns) % 5 });
           }
           await owner.query(`update match set status = 'complete' where id = $1`, [mid]);
         }
@@ -3375,6 +3394,8 @@ try {
       ok("B2: at 320px the panel, its table open, holds inside the screen", fitB2.wide.length === 0, JSON.stringify(fitB2).slice(0, 300));
       ok("no scoping refusals or page errors for the coach", co.refusals.length === 0 && co.errors.length === 0, co.errors.join(" | "));
       await co.ctx.close();
+      await owner.query(`delete from ball_event where match_id = any($1::uuid[])`, [madeMatches]);
+      await owner.query(`delete from match where id = any($1::uuid[])`, [madeMatches]);
     } finally { await owner.end().catch(() => {}); }
   }
 

@@ -88,17 +88,19 @@ export function captainLogs({ ids, names }) {
  * Both matches, written to the database: the fixtures, their frozen terms, the
  * sheet, and the logs.
  * @param {(text: string, params?: any[]) => Promise<any[]>} q  SQL as the schema owner
- * @param {{ school: string, ids: Record<"pillay" | "whitfield" | "bekker" | "naidoo" | "seven" | "six", string>, names: Record<string, string>, westville: string }} o
+ * `fieldAt` and `batAt` are for a walk whose captain must hold the season these fall in.
+ * @param {{ school: string, ids: Record<"pillay" | "whitfield" | "bekker" | "naidoo" | "seven" | "six", string>, names: Record<string, string>, westville: string,
+ *           fieldAt?: string, batAt?: string }} o
  * @returns {Promise<{ field: string, bat: string }>}
  */
-export async function buildCaptainFixtures(q, { school, ids, names, westville }) {
+export async function buildCaptainFixtures(q, { school, ids, names, westville, fieldAt = "2026-10-02 09:00+02", batAt = "2026-10-02 10:00+02" }) {
   const mk = async (status, startsAt) => (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
      values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', $3, 'cricket', 'T20', 20, $4) returning id`,
     [school, westville, startsAt, status]))[0].id;
   // Explicit instants: the fixtures are dated, not "now"; the live status is what makes them live.
-  const field = await mk("live", "2026-10-02 09:00+02");
-  const bat = await mk("live", "2026-10-02 10:00+02");
+  const field = await mk("live", fieldAt);
+  const bat = await mk("live", batAt);
   for (const m of [field, bat]) {
     await fixConditions(q, m);
     await q(`insert into match_squad (match_id, player_id, side, batting_no) values
