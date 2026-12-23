@@ -65,9 +65,6 @@ export const CSP_DIRECTIVES = Object.freeze([
   ["script-src", "'self'", ...Object.values(INLINE_SCRIPT_HASHES), "'unsafe-hashes'", ...Object.values(INLINE_HANDLER_HASHES),
     // Google sign-in: Firebase Auth loads Google's iframe library into the page.
     "https://apis.google.com",
-    // firebase-messaging-sw.js imports Firebase's compat scripts, and only
-    // those: a path, not the host, which serves other people's scripts too.
-    "https://www.gstatic.com/firebasejs/",
     // Product analytics, on a device that said yes (lib/firebase.js): gtag's
     // one script. Not the host, which serves anyone's tag container (gtm.js).
     "https://www.googletagmanager.com/gtag/js"],

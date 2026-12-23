@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
-import { useNotifications, report, reportable, answersAvailability, noticeInAddress, dropNoticeFromAddress } from "../../lib/notifications.js";
+import { useNotifications, report, reportable, answersAvailability, noticeInAddress, dropNoticeFromAddress, snapshot } from "../../lib/notifications.js";
 import { signedIn } from "../../lib/api.js";
 import { useNav } from "../../lib/features.js";
 import { tenantWords } from "../../lib/words.js";
@@ -446,7 +446,8 @@ export function FamilyNotices({ role, onNav = null }) {
     setGot((m) => ({ ...m, [i.id]: r }));
   };
   useEffect(() => {
-    if (!pushed) return;
+    // The list being read again is not yet the list: a notice that has just arrived is not "gone" from an old one.
+    if (!pushed || snapshot().list.loading) return;
     const i = items.find((x) => x.id === pushed);
     if (i) {
       setPushed(null); dropNoticeFromAddress();
@@ -456,7 +457,7 @@ export function FamilyNotices({ role, onNav = null }) {
       setPushed(null); dropNoticeFromAddress(); setPushedGone(true);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pushed, items.length, answered]);
+  }, [pushed, items.length, answered, notesRead.loading]);
   const sendReport = async (/** @type {string} */ id) => {
     setReporting(id);
     const r = await report(id);

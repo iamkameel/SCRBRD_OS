@@ -67,7 +67,7 @@ group("Settings for a pupil, a parent and a coach (DESIGN_DIRECTION §5 Q4 (a), 
   const staff = between("function StaffMe(", "// What each school holds on ME");
   const me = between("function MeTab(", "\nfunction StaffMe(");
   ok("Me is the persona's for a pupil or a parent, everybody else's otherwise", /const persona = personaOf\(role\);\s*if \(persona\) return <PersonaMe /.test(me) && /return <StaffMe /.test(me));
-  const order = ["<Appearance/>", "<AlertsSection role={role}/>", "<AlertPrefsSection role={role}/>", "<WaysToSignInRow/>", "<SignOutEverywhere "];
+  const order = ["<Appearance/>", "<AlertsHere/>", "<AlertPrefsSection role={role}/>", "<WaysToSignInRow/>", "<SignOutEverywhere "];
   ok("a pupil's and a parent's Me: Appearance, Alerts and quiet hours, Ways to sign in, Sign out everywhere, in that order",
      order.every((t) => persona.includes(t)) && order.map((t) => persona.indexOf(t)).every((at, i, a) => i === 0 || at > a[i - 1]), persona.slice(0, 300));
   ok("...with no access list, no boundaries and no profile card",
@@ -99,7 +99,7 @@ group("Staff Settings as a list of rows (DESIGN_DIRECTION_SLICES §9 24d): each 
      ["<MyClearancesSection role={role}/>", "<EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>",
       "<HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>", "<Appearance/>",
       "<Panel><WaysToSignIn/></Panel>", "<Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel>",
-      "<AlertsSection role={role}/><AlertPrefsSection role={role}/>"].every((t) => staff.includes(t)));
+      "<AlertsHere/><AlertPrefsSection role={role}/>"].every((t) => staff.includes(t)));
   ok("...under the gates they had: health with keepConsent, the sign-ins when signed in",
      /keepConsent && \{ id: "health"/.test(staff) && /live && \{ id: "sign-in"/.test(staff) && /live && onSignOut && \{ id: "sign-out"/.test(staff));
   ok("a row opens its page, which has Back, and draws only that part",
@@ -244,7 +244,7 @@ group("The Safeguarding Officer's route (Q7): Today, then the bell's notice, the
   const notes = src("../src/views/NotificationsView.jsx");
   ok("a safeguarding notice opens the inbox in one tap, for a holder of safeguarding.concern.read only",
      /const dso = !!onNav && holdsAsHeld\(role, "safeguarding\.concern\.read"\)/.test(notes) && /\{dso && n\.type === "safeguarding" && \(/.test(notes)
-     && /onNav\("safeguarding"\)/.test(notes) && /notifications:<NotificationsView role=\{role\} onNav=\{setPage\}\/>/.test(app));
+     && /onNav\("safeguarding"\)/.test(notes) && /notifications:<NotificationsView key=\{noticeKey\} role=\{role\} onNav=\{setPage\}\/>/.test(app));
   ok("...landed on the inbox itself (review SF2): a fix note for sg-inbox before the screen opens",
      /requestFix\(\{ page: "safeguarding", find: \['\[data-testid="sg-inbox"\]'\] \}\); onNav\("safeguarding"\)/.test(notes));
   ok("...the button is on the row, not inside the opened notice (the bell, then the notice: one tap)",

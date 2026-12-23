@@ -322,7 +322,7 @@ In Secret Manager, on the project:
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
-| `PUSH_DELIVERY` | **leave unset** until the phone's half of push is live (db/202, below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
+| `PUSH_DELIVERY` | **leave unset** until alerts have been tried on real phones on the demo ("Trying alerts on the demo", below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
 | `FCM_SERVICE_ACCOUNT` | a secret: the service account key Firebase gives for sending, as its JSON or base64 of it. An access token is minted from it in memory (`services/api/notify/fcm.mjs`); it is never logged or answered. Its `project_id` is the project sent to; if `FCM_PROJECT_ID` is also set, the two must agree. Does nothing while `PUSH_DELIVERY` is not `on` |
 | `PUBLIC_PAGES` | **leave unset** until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (filed in `docs/policy/`). Unset (or anything but `on`), every public path — `/api/public/*`, `/live/*`, `/scorecard/*`, `/table/*`, `/fixtures/*` — answers the one 404. `on` serves the signed-out pages (SCRBRD-083, see below), while the platform's in-app switch (db/179, Platform → Public pages) is on too: both must say on, and the variable stays the outer gate |
 | `PUBLIC_PSEUDONYM_SECRET` | required when `PUBLIC_PAGES=on`: 32+ random bytes (`openssl rand -hex 32`), **not** the `SESSION_SECRET`. Keys the per-match HMAC pseudonyms that stand in for every player id on a public page; it is never in the code or the database, so a database dump cannot turn a pseudonym back into a boy. The API refuses to start without it, or with the session secret reused. Rotating it changes every pseudonym (harmless: they are per-match and nothing stores them) |
@@ -4664,11 +4664,49 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 202.
 
-Switching it on, later: after the phone's half (part B) is live, because
-today's service worker shows a recall as a new notice. Set `PUSH_DELIVERY=on`,
-redeploy, and `GET /api/health` says `"push":"on"`; `"on_without_key"` means
+Switching it on: after the trial below. Set `PUSH_DELIVERY=on`, redeploy, and `GET /api/health` says `"push":"on"`; `"on_without_key"` means
 `FCM_SERVICE_ACCOUNT` is missing or cannot be read. To stop, unset it and
 redeploy.
+##### Trying alerts on the demo
+
+The demo is the Render service `docs/pilot/DEMO_COPY.md` sets up, with its own
+database of invented people. Kameel holds the phones; the lead sets the service.
+
+1. **The database:** paste db/202 into the demo's database, if its rebuild file
+   was older than that. `GET /api/health` must not list it as missing.
+2. **The key pair, once:** Firebase console, project scrbrd-os, Project
+   settings, Cloud Messaging, Web Push certificates, Generate key pair. The key
+   it shows is the public half.
+3. **The sending key:** Project settings, Service accounts, Generate new private
+   key. It is a secret: paste it into Render and nowhere else, then delete the file.
+4. **On the demo service, Environment:** `VITE_FCM_VAPID_KEY` = the public key
+   (read by the build), `FCM_SERVICE_ACCOUNT` = the private key's JSON,
+   `PUSH_DELIVERY` = `on`. `PUSH_TRANSPORT` must not be set: `echo` sends to nobody.
+   If the project's browser API key is limited by website, add the demo's address.
+5. **Deploy with a cleared build cache.** `GET /api/health` says `"push":"on"`.
+   `"on_without_key"` is step 3's key missing or unreadable.
+6. **An Android phone, in Chrome:** sign in as the demo's parent, Settings,
+   Alerts on this device, switch on, Allow. It says On, and My devices lists it.
+7. **An iPhone (iOS 16.4 or later):** in Safari it gives the three steps and no
+   switch. Follow them, open SCRBRD from the Home Screen, sign in, switch on.
+8. **Send one:** from a computer, postpone a fixture of her child's side (that
+   is a `medium` notice; a post is `low` and reaches no phone).
+   Check on each phone:
+   - locked: one notification, "SCRBRD" and "You have a new notice.", nothing else;
+   - a tap opens the app, asks her to sign in, and then opens that notice;
+   - with the app open: the "New notice" bar and no notification. On the iPhone
+     look for a flicker of one;
+   - with a match open on the pad: nothing, until the pad closes;
+   - aeroplane mode, with alerts on: the app and the pad still open;
+   - take a notice back (correct a scorecard that raised one): the notification
+     goes. On the iPhone, then send two more and check they still arrive;
+   - sign out and send another: nothing arrives.
+9. **Stop:** unset `PUSH_DELIVERY` and redeploy. Settings then says SCRBRD has
+   not switched alerts on yet, and nothing queued is sent later.
+
+Production is the same variables, after Kameel says the trial is good.
+`VITE_FCM_VAPID_KEY` goes wherever the client is built (GitHub's secret of that
+name for Firebase Hosting).
 <!-- ── end db/202 ── -->
 
 <!-- ── db/203: the office corrects an adult's name ── -->
@@ -5062,8 +5100,8 @@ been failing with `42883` worked.
 
 - **Email or SMS.** Login codes are handed over by a person; see
   `services/api/auth/auth-db.mjs` for why that is the design and not a gap.
-- **Push to phones, switched on.** The server's half is here (db/202) and off:
-  `PUSH_DELIVERY`, above. The phone's half is not built.
+- **Push to phones, switched on.** Both halves are here (db/202) and off:
+  `PUSH_DELIVERY`, above, after the trial on the demo.
 - **Backups and retention.** Production is Supabase. What Supabase keeps
   depends on the plan, and on Free it may be nothing you can restore; the
   backup that counts is the one you take and prove yourself:
