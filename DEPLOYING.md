@@ -4609,7 +4609,8 @@ Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green
 <!-- ── db/202: the push outbox, and the bowling limit on the fixture's day ── -->
 #### Push to phones, the server's half, and the bowling limit on the day (db/202)
 
-`db/202_push_outbox.sql` (branch claude/wip-push-server-1223).
+`db/202_push_outbox.sql` (branch claude/wip-push-server-1223). Not pasted yet.
+Hash: `sha256 71eac769…`.
 docs/design/NOTIFICATIONS.md S3, on Kameel's "Yes" of 21 Dec 2026. **Merging
 and pasting this sends nothing**: delivery is off until `PUSH_DELIVERY=on` is
 set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
@@ -4619,13 +4620,19 @@ set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
   `push_delivery_switch` is on. The API sets the switch at boot from
   `PUSH_DELIVERY`. Off, no job is written and what was queued is dropped; on
   again, nothing older is released. A notice written before the paste never
-  gets a job.
+  gets a job. If the push beside a notice cannot be queued, the notice (and the
+  ball that raised it) is saved all the same, with a warning in the database's
+  log that holds a SQLSTATE and nothing else.
 - **The worker** (`services/api/notify/worker.mjs`) claims a job for five
   minutes at a time, asks the notice's own policy once per person as that
   person, honours preferences and a pupil's 21:00 to 06:00, sends a fixed
   pointer (no name, no kind, no school) and records it as the recipient. A
   failed phone is tried again after 1 min, 5 min, 30 min, 2 h and 8 h; a dead
-  one is retired. A notice taken back after it was sent is recalled.
+  one is retired, on Google's word about the token alone. A phone signed out
+  while a job runs is sent nothing. A phone that is off is held the message
+  until the notice expires, three days at most. A notice taken back after it was
+  sent is recalled; one taken back and returned before anybody was sent it still
+  goes.
 - **Phones.** Disabling an account retires its phones (`signed_out`); those of
   accounts already disabled are retired by the paste. A phone not seen for 90
   days is retired as `stale`, while delivery is on.
@@ -4639,7 +4646,8 @@ set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
 
 The two tables are the owner's (RLS on, no policy, no privilege). The
 application may call the worker's seven functions, which refuse a signed-in
-session, and `bowling_directive_for()` in both forms. No capability, role,
+session, and `bowling_directive_for()` in both forms. It may no longer call
+db/08's `push_candidates()`, which no route used. No capability, role,
 policy or existing column changes. Its proof is db/99 §181 and the walks `push`
 and `end-role`.
 
@@ -4650,7 +4658,8 @@ To paste:
   db/190 and db/113 wrote them, or as pasted without their comment lines.
 - **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
   SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
-  and the second run changes nothing.
+  and the second run changes nothing. Do not paste db/128 again after it: that
+  file's own check still expects the grant above.
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 202.
 

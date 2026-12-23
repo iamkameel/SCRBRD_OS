@@ -281,11 +281,23 @@ is writing the row, and the row's own policy is the gate, asked once per person.
   own last attempt; a phone already told, or whose person has read the notice
   since, is not tried.
 - **A recall is a second job** (`what = 'recall'`), which waits while its push
-  is being sent. A returned notice drops a recall not yet sent (D19).
+  is being sent. A returned notice drops a recall not yet sent (D19), and is
+  queued again only if no phone had been sent it.
+- **Pushing never stops a notice.** The triggers catch their own failures: the
+  notice, the ball that raised it, or the disabling of an account is saved, and
+  the database warns with a SQLSTATE alone.
+- **A phone already told** is known by its token or its device, for the same
+  person, so signing out and in again does not tell it twice. Another person
+  signed in on it is told his own.
+- **Asked again before each send.** A phone signed out while a job runs is sent
+  nothing.
+- **How long a push waits for a phone that is off:** until the notice expires,
+  three days at most (`ttl`, `apns-expiration`, `TTL`). A recall has none, so it
+  outlasts its push.
 - **D14's priority** is also said in `webpush` (`Urgency`), because every phone
   registered today is a browser, which reads neither of the other two.
 - **D15.** A phone is retired on FCM's word about the token only. A bare 404 (a
-  wrong project) or a fault in our own message retires nobody. The delivery log
+  wrong project) or a fault in our own message (too big, say) retires nobody. The delivery log
   holds a code of ours, never FCM's text.
 
 ### D14 · The pointer
