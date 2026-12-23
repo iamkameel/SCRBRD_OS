@@ -518,7 +518,7 @@ try {
   await demo.ctx.close();
 } catch (e) {
   fail++;
-  console.log("\n  ✗ the walk threw:", e.message);
+  console.log("\n  ✗ the walk threw:", e.message, e.stack?.match(/smoke-browser-accounts\.mjs:\d+/)?.[0] ?? "");
 } finally {
   await browser.close().catch(() => {});
   web.close();

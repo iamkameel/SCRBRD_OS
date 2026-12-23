@@ -2162,7 +2162,8 @@ try {
       // He asked to coach and named no side; the office names one. His row:
       // the follower's request above (db/131) waits on the same panel.
       const row = panel.locator('[data-testid^="request-row-"]', { hasText: zulu.name });
-      await row.locator('select[aria-label="Which side"]').first().selectOption("1XI").catch(() => {});
+      ok("...and cannot grant it until a side is ticked (db/204's tick boxes)", await row.locator("button", { hasText: /^Grant$/ }).first().isDisabled());
+      await row.locator('[data-testid^="request-side-"]', { hasText: /^1XI$/ }).locator("input").check({ timeout: 4000 });
       await row.locator("button", { hasText: /^Grant$/ }).first().click({ timeout: 4000 }); await afterReads(o.page, 1500);
       // The panel, not the whole screen: once granted he is on the users list
       // below it, which is the point.
@@ -4043,7 +4044,8 @@ try {
   }
 
 } catch (e) {
-  ok(`the browser read walk threw: ${e.message?.slice(0, 160)}`, false);
+  // Which locator, and which line of this file: "Timeout exceeded" alone does not say what was lost.
+  ok(`the browser read walk threw: ${e.message?.slice(0, 400)} ${e.stack?.match(/smoke-browser-read\.mjs:\d+/)?.[0] ?? ""}`, false);
 } finally {
   await browser.close().catch(() => {});
   api.kill("SIGTERM");
