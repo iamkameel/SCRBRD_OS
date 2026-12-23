@@ -606,6 +606,12 @@ const SUITES = [
   ["receipts", "services/api/notify/receipts.test.mjs"],
   // NOTIFICATIONS S4: D13 step 5 — muted, held to 06:00, sent; nothing hidden.
   ["push-decision", "services/api/notify/push-decision.test.mjs"],
+  // NOTIFICATIONS S3 (db/202): minting an FCM token from the service account
+  // with a key made in the test, what a refusal means for a phone, and that
+  // no key, token or provider's words come back; then the worker's arithmetic
+  // and its off switch. tools/smoke-push.mjs is the worker on a real database.
+  ["push-fcm", "services/api/notify/fcm.test.mjs"],
+  ["push-worker", "services/api/notify/worker.test.mjs"],
   // No personal value in a server log (INCIDENTS_AND_BREACHES §9.1, D24):
   // safeErr() over a duplicate email and ID number, and every console call
   // under services/ walked for a DETAIL, an email, a name or a raw message.

@@ -1,29 +1,8 @@
 /**
- * SCRBRD — delivering a notice to a phone, without re-deciding who may have it.
- *
- * THE WHOLE SHAPE OF THIS FILE IS ONE SENTENCE: a cached notification is not
- * permission. A device that received a notice last week has no standing to
- * receive the next one, and a subscription list is not an authorization model.
- *
- * So there is no recipient table, no topic, no cached audience. The fan-out
- * enumerates DEVICES, and then asks the notification's own policy — news.read
- * AND the capability the row declares, in the row's scope — once per person, at
- * send time, by SETTING THE PRINCIPAL TO THAT PERSON and selecting the row. If
- * it comes back, they may have it. If their assignment was withdrawn an hour
- * ago, it does not, and the phone stays silent with nothing to invalidate.
- *
- * That is deliberately the most expensive correct design available: one short
- * transaction per person rather than one query for the lot. The cheap version
- * is a capability filter in SQL, which means the authorization question is
- * answered in two places, and the second one drifts. A school with four hundred
- * families sends a few hundred tiny transactions and gets an answer that cannot
- * disagree with what the app would show.
- *
- * WHAT TRAVELS is the second decision, and it is not the same as who. See
- * buildPayload().
+ * SCRBRD — a person's phones, what a push may say, and the notices' own write
+ * routes. Who receives one, and when, is the worker's (worker.mjs).
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
-import { withPrincipal, AuthError } from "../auth/auth.mjs";
 import { transportFromEnv } from "./fcm.mjs";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler, Pool } from "../api-types.mjs" */
 /** @import { PushTransport } from "./fcm.mjs" */
@@ -43,7 +22,7 @@ const PLATFORMS = ["web", "android", "ios"];
 // one notice row (db/91, D10); the database refuses the application a notice
 // of its own. So the hand-written publish route and the manual push route
 // are gone, said as 410 with the words a caller can act on. Pushing becomes
-// the worker's, after commit, without a button (S3).
+// the worker's, after commit, without a button (S3, worker.mjs).
 /** @type {Readonly<Record<"publish" | "push", string>>} */
 export const CLOSED = Object.freeze({
   publish: "Notices are not published here any more. Write a post (POST /api/news): its notice is written for you, to the people its side, school or league admits.",
@@ -70,21 +49,36 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * branch used to send the full text of a row marked `is_public`; it is gone,
  * and `is_public` chooses nothing here whatever the row says.
  *
- * The pointer carries the id and NOTHING else — not the kind, not the urgency.
+ * The pointer carries the id and NOTHING else of the notice — not its kind.
  * "You have a notice" is safe; "you have an INJURY notice" names the subject
  * matter, and a lock screen reading `injury` about a school a bystander can
  * see is most of the disclosure with none of the words.
- * @param {any} notice  a notification row
+ *
+ * The body is one of two fixed lines, by urgency (D14), and the priority beside
+ * it is delivery metadata: a high notice wakes a dozing phone. `webpush` says
+ * the same for the browsers, which read neither of the other two.
+ * @param {any} notice  a notification row, or its id and urgency
  */
 export function buildPayload(notice) {
+  const high = notice.urgency === "high";
   return {
     kind: "pointer",
     message: {
-      notification: { title: "SCRBRD", body: "You have a new notice." },
+      notification: { title: "SCRBRD", body: high ? "You have a notice that needs you now." : "You have a new notice." },
       data: { notificationId: String(notice.id) },
+      android: { priority: high ? "high" : "normal" },
+      apns: { headers: { "apns-priority": high ? "10" : "5" } },
+      webpush: { headers: { Urgency: high ? "high" : "normal" } },
     },
   };
 }
+
+/**
+ * D19: a notice taken back after it was pushed. Data only, nothing to show:
+ * the service worker closes the notification whose tag is this id.
+ * @param {string} notificationId
+ */
+export const buildRecall = (notificationId) => ({ data: { notificationId: String(notificationId), recall: "1" } });
 
 /**
  * A test and development transport that never leaves the building.
@@ -123,146 +117,6 @@ export function transportFor(env = process.env) {
     return self._echo;
   }
   return transportFromEnv(env);
-}
-
-/**
- * Send one notice to every device whose owner may read it.
- *
- * Returns COUNTS AND NEVER NAMES. "Did it reach the parents" is a reasonable
- * question with an unreasonable answer attached — which families have the app,
- * on how many devices — and a publisher does not get that list back from here
- * any more than they can read it from the table.
- * @param {object} args
- * @param {Pool} args.pool
- * @param {string} args.secret
- * @param {string | undefined} args.bearer  the Authorization header, as sent
- * @param {string | undefined} args.notificationId
- * @param {PushTransport | null | undefined} args.transport
- */
-export async function fanOut({ pool, secret, bearer, notificationId, transport }) {
-  if (!transport) throw err("push_not_configured", 503);
-
-  // ── 1. As the CALLER: may they read this notice, and may they publish it? ──
-  const notice = await runAsPrincipal(pool, secret, bearer, async (client) => {
-    const { rows } = await client.query(
-      `select id, school_id, team_code, scope_level, kind, urgency, title, body,
-              is_public, subject_person_id, expires_at,
-              -- The database's clock decides, not this process's.
-              coalesce(expires_at <= now(), false) as expired
-         from notification where id = $1`, [notificationId]);
-    const n = rows[0];
-    if (!n) throw err("no_such_notification", 404);
-    // Pushing is publishing: it is the act of putting the notice in front of
-    // people. So it takes the publish capability for the notice's own scope,
-    // which is the same capability that created the row — asked here rather
-    // than inferred, because a notice may be readable by far more people than
-    // may broadcast one.
-    const { rows: [gate] } = await client.query(
-      `select app_can('news.publish.' || $1, $2, coalesce($3, '*'),
-                      coalesce($4, '00000000-0000-0000-0000-000000000000'::uuid),
-                      '00000000-0000-0000-0000-000000000000'::uuid) as ok`,
-      [n.scope_level, n.school_id, n.team_code, n.subject_person_id]);
-    if (!gate?.ok) throw err("not_permitted", 403);
-    // An expired notice is not sent (S0). Asked after the gate, so a caller
-    // who may not publish it learns nothing more about it here.
-    if (n.expired) throw err("notice_expired", 410, "This notice has expired. Nothing was sent.");
-    return n;
-  });
-
-  const payload = buildPayload(notice);
-
-  // ── 2. The address book. An enumeration, not a decision. ──
-  const client = await pool.connect();
-  /** @type {any[]} */
-  let candidates;
-  try {
-    const { rows } = await client.query(
-      `select token_id, person_id, token, platform from push_candidates($1)`,
-      [notice.school_id]);
-    candidates = rows;
-  } finally { client.release(); }
-
-  // Grouped per person, because the authorization question is asked once per
-  // person and not once per phone.
-  /** @type {Map<string, any[]>} */
-  const byPerson = new Map();
-  for (const c of candidates) {
-    if (!byPerson.has(c.person_id)) byPerson.set(c.person_id, []);
-    /** @type {any[]} */ (byPerson.get(c.person_id)).push(c);   // set just above when absent
-  }
-
-  let delivered = 0, refused = 0, failed = 0, retired = 0;
-
-  for (const [personId, devices] of byPerson) {
-    const principal = { userId: personId, deviceId: null };
-
-    // ── 3. THE QUESTION, asked as them, through the notice's own policy. ──
-    const conn = await pool.connect();
-    // No initial value: the try either assigns it or throws past the check.
-    let visible;
-    try {
-      visible = await withPrincipal(conn, principal, async (c) => {
-        const { rows } = await c.query(
-          `select 1 from notification where id = $1`, [notificationId]);
-        return rows.length === 1;
-      });
-    } catch (/** @type {any} */ e) {
-      // A disabled account is nobody (db/85's app_session_begin() refuses
-      // it): told nothing, like anybody else the notice is not for.
-      if (!(e instanceof AuthError)) throw e;
-      visible = false;
-    } finally { conn.release(); }
-
-    if (!visible) { refused += devices.length; continue; }
-
-    // ── 4. The wire. Outside any transaction: a slow network must not hold a
-    // connection open, and a dead token must not roll back the others. ──
-    for (const d of devices) {
-      const verdict = await transport.send({ token: d.token, platform: d.platform,
-                                             payload: payload.message });
-
-      const rec = await pool.connect();
-      try {
-        await withPrincipal(rec, principal, async (c) => {
-          // Written AS THE RECIPIENT, which is what makes it impossible to
-          // record a delivery to somebody who could not read the notice: the
-          // insert re-enters the same policy that just answered yes.
-          await c.query(
-            `insert into notification_delivery
-               (notification_id, token_id, person_id, payload_kind, state, detail)
-             values ($1, $2, app_user_id(), $3, $4, $5)
-             on conflict (notification_id, token_id) do update
-               set state = excluded.state, detail = excluded.detail,
-                   payload_kind = excluded.payload_kind,
-                   attempts = least(notification_delivery.attempts + 1, 100),
-                   attempted_at = now()
-             -- A device already told is not told twice. Only a row that has
-             -- not succeeded is attempted again, so running a fan-out twice
-             -- sends once.
-             where notification_delivery.state <> 'sent'`,
-            [notificationId, d.token_id, payload.kind,
-             verdict.ok ? "sent" : (verdict.rejected ? "rejected" : "failed"),
-             verdict.ok ? null : String(verdict.detail || "").slice(0, 500)]);
-
-          // A token FCM has disowned is retired, so the next fan-out does not
-          // carry a dead phone. Only on the DEVICE's own verdict — a 401 from
-          // a misconfigured key would otherwise quietly empty a school.
-          if (verdict.rejected) {
-            await c.query(
-              `update device_push_token
-                  set retired_at = now(), retired_reason = 'rejected'
-                where id = $1 and retired_at is null`, [d.token_id]);
-          }
-        });
-      } finally { rec.release(); }
-
-      if (verdict.ok) delivered++;
-      else if (verdict.rejected) { failed++; retired++; }
-      else failed++;
-    }
-  }
-
-  return { considered: candidates.length, delivered, refused, failed, retired };
 }
 
 /**
@@ -314,6 +168,15 @@ export function deviceRoutes({ pool, secret }) {
            returning id, platform, registered_at, last_seen_at`,
           [token, b.platform, principal.deviceId ?? null, label]);
         if (!rows.length) throw err("not_permitted", 403);
+        // A refreshed token (D15): the same browser, so its earlier
+        // registration is dead and would only be sent to twice. Bounded by the
+        // table's policy to the caller's own rows, and by the session's device.
+        if (principal.deviceId) {
+          await client.query(
+            `update device_push_token set retired_at = now(), retired_reason = 'replaced'
+              where retired_at is null and platform = 'web' and $1 = 'web' and device_id = $2 and id <> $3`,
+            [b.platform, principal.deviceId, rows[0].id]);
+        }
         return { id: rows[0].id, platform: rows[0].platform,
                  registeredAt: rows[0].registered_at, lastSeenAt: rows[0].last_seen_at };
       });
@@ -371,9 +234,7 @@ export function deviceRoutes({ pool, secret }) {
  * The answer carries no id and no name: a reporter is told it was taken.
  */
 /**
- * @param {{ pool: Pool, secret: string, transport?: PushTransport | null }} deps
- *   `transport` is accepted for the server's wiring and unused: nothing is
- *   pushed from a route since S2
+ * @param {{ pool: Pool, secret: string }} deps
  * @returns {Record<string, Handler>}
  */
 export function notificationRoutes({ pool, secret }) {
@@ -394,7 +255,7 @@ export function notificationRoutes({ pool, secret }) {
     // the body: nothing is read, no connection is taken.
     publish: closed("publish"),
 
-    // POST /api/notifications/:id/push — closed (D9; S3 pushes after commit).
+    // POST /api/notifications/:id/push — closed (D9; the worker pushes after commit).
     push: closed("push"),
 
     // POST /api/notifications/:id/report — one tap, no body.
