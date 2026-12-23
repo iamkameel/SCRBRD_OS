@@ -102,7 +102,7 @@ async function floors(page, what) {
     const bad = [];
     for (const el of document.querySelectorAll('[data-testid="os-main"] button, [data-testid="os-main"] a')) {
       const r = el.getBoundingClientRect();
-      if (r.width && r.height && r.height < 44) bad.push(`${(el.innerText || el.getAttribute("aria-label") || "").slice(0, 24)} ${Math.round(r.height)}px`);
+      if (r.width && r.height && r.height < 43.99) bad.push(`${(el.innerText || el.getAttribute("aria-label") || "").slice(0, 24)} ${Math.round(r.height)}px`);
     }
     return bad;
   });

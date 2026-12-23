@@ -693,7 +693,7 @@ try {
   const f2b = await floors(c.page);
   const links = await c.page.$$eval('[data-testid="evidence-trail-link"]', (els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
   ok(`trails open, phone: nothing under 12px (${f2b.small.length}), nothing tapped under 44px (${f2b.tiny.length}), every link 44px (${links.join()})`,
-     f2b.small.length === 0 && f2b.tiny.length === 0 && links.length > 0 && links.every((h) => h >= 44), [...f2b.small, ...f2b.tiny].slice(0, 4).join(" · "));
+     f2b.small.length === 0 && f2b.tiny.length === 0 && links.length > 0 && links.every((h) => h >= 43.99), [...f2b.small, ...f2b.tiny].slice(0, 4).join(" · "));
   ok("the figures are in the figure face, tabular", await c.page.$$eval('[data-testid="evidence-trail-figures"] dd', (els) => els.length > 0 && els.every((e) => /DM Mono/.test(getComputedStyle(e).fontFamily) && getComputedStyle(e).fontVariantNumeric.includes("tabular-nums"))));
   ok("the trail chunk loaded on asking: a separate script, not the Match Centre's", c.scripts.some((p) => /^\/assets\/EvidenceTrail-[^/]+\.js$/.test(p)), c.scripts.filter((p) => p.startsWith("/assets/")).slice(-6).join(" "));
   // Tab stays inside the drawer with the links in it, and Escape still closes it.

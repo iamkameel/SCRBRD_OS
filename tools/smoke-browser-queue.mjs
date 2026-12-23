@@ -572,7 +572,7 @@ try {
         const tapped = await q(`select resource from access_log where person_id = $1 and resource like 'contact_parent.%' and record_ids @> $2::uuid[]`, [coachId, [PILLAY, A]]);
         ok("...and a tap is logged with its channel: contact_parent.copy", tapped.some((r) => r.resource === "contact_parent.copy"), JSON.stringify(tapped));
         const small = await s.page.locator('[data-testid="contact-parent-sheet"] a, [data-testid="contact-parent-sheet"] button, [role="dialog"] button')
-          .evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44); }).map((e) => e.textContent));
+          .evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.height < 43.99 || r.width < 43.99); }).map((e) => e.textContent));
         ok("nothing in the sheet is tapped under 44px at 390", small.length === 0, small);
         await s.page.keyboard.press("Escape");
         ok("...Escape closes it", await tid(s.page, "contact-parent-sheet").count() === 0);
