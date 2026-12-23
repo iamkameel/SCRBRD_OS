@@ -3,18 +3,9 @@
  * next one needs no signal (public/sw.js keepDemo). The page says which files
  * it was made of, because their names change at every release: what it has
  * loaded, and what the page itself links to.
- *
- * The demonstration's two first screens are fetched too, after the pad is
- * on the screen: the short page leads to them, and it may be tapped with no
- * signal.
  */
-const loadViews = () => Promise.allSettled([
-  import("../views/DashboardView.jsx"), import("../views/MatchCentreView.jsx"),
-]);
-
 export async function keepForNoSignal() {
   if (!("serviceWorker" in navigator)) return;
-  await loadViews();
   // Every weight, not only those drawn so far: the wicket sheet's is not on the board.
   const latin = [...document.fonts].filter((f) => /U\+0+-0*FF\b/i.test(f.unicodeRange));
   await Promise.allSettled(latin.map((f) => f.load()));

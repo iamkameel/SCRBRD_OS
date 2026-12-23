@@ -7,11 +7,10 @@
  *      a reopening are both the same position. "Demo. Nothing is saved or
  *      sent." is always on it. No request leaves the page for the API, and no
  *      store on the phone holds anything of it.
- *   B  Leaving: "That's the scorer's side", and its two ways into the
- *      signed-out demonstration, each of which opens on its own screen. The
- *      demonstration's Sign in is the app's own page.
+ *   B  Leaving: "That's the scorer's side", and the pad again. No way into the
+ *      signed-out demonstration, which names real schools.
  *   C  `home` in the address: accepted, kept for next time, refused.
- *   D  No signal, after one opening: the pad, and what it leads to.
+ *   D  No signal, after one opening: the pad.
  *   E  A server that never answers: open inside three seconds.
  *   F  A signed-in scorer with a match under way opens the demo, plays with it
  *      and goes back: every store on the phone is as it was, and so is the ball.
@@ -185,32 +184,19 @@ try {
   ok("nothing of it in this phone's stores", Object.keys(none.local).length === 0 && Object.values(none.dbs).every((d) => Object.keys(d).length === 0), JSON.stringify(none));
   ok("no request left the page for the API", a.toApi().length === 0, a.toApi().slice(0, 3).join(" "));
 
-  group("B. The way out, and what it leads to");
+  group("B. The way out");
   await a.open("/app/demo");
   await a.tid("exit-scorer").click();
-  ok("That's the scorer's side", /That's the scorer's side/.test(await a.tid("demo-left").innerText()));
-  ok("...with two buttons and nothing under a floor", (await a.tid("demo-left").locator("a").count()) === 2 && (await floors(a.page)).length === 0, (await floors(a.page)).join(" | "));
+  const left = await a.tid("demo-left").innerText();
+  ok("That's the scorer's side", /That's the scorer's side/.test(left));
+  ok("...with one button, no link away, and nothing under a floor", (await a.tid("demo-left").locator("a").count()) === 0
+     && (await a.tid("demo-left").locator("button").count()) === 1 && (await floors(a.page)).length === 0, (await floors(a.page)).join(" | "));
   await a.shot("5-scorers-side-390x844");
-  const SEE = { coach: /Hilton/, scorecard: /Michaelhouse/ };
-  const see = async (p, k) => {
-    await p.open("/app/demo");
-    await p.tid("exit-scorer").click();
-    await p.tid(`demo-see-${k}`).click();
-    const drawn = await p.until(async () => SEE[k].test(await p.tid("os-main").innerText({ timeout: 500 }).catch(() => "")), 12000);
-    return drawn ? "" : (await p.page.locator("body").innerText()).slice(0, 300) || "blank";
-  };
-  for (const k of Object.keys(SEE)) {
-    const missed = await see(a, k);
-    ok(`${k}: the demonstration's own screen`, !missed, missed);
-    ok("...saying nothing on it is a school's", /Nothing on these screens is a school's/.test(await a.tid("demo-banner").innerText()));
-    await a.page.waitForTimeout(800);
-    await a.shot(`6-${k}-390x844`);
-  }
-  const after = await stores(a.page);
-  ok("the demonstration left no session on the phone", !Object.keys(after.dbs.scrbrd ?? {}).length, JSON.stringify(after.dbs));
-  ok("still nothing asked of the API", a.toApi().length === 0, a.toApi().slice(0, 3).join(" "));
-  await a.tid("demo-banner-signin").click();
-  ok("its Sign in is the app's own page", await a.until(async () => (await a.tid("login-title").count()) === 1 && new URL(a.page.url()).pathname === "/app"), a.page.url());
+  await a.tid("demo-again").click();
+  ok("Score it again is the start", await a.until(async () => (await a.board()) === START), await a.board());
+  await a.open("/app/demo/coach");
+  ok("no page behind it: any address under it is the pad", (await a.board()) === START && new URL(a.page.url()).pathname === "/app/demo", a.page.url());
+  ok("no school is named", !/Hilton|Michaelhouse|Kearsney/.test(left + (await a.page.locator("body").innerText())));
 
   group("C. The home side's name, in the address");
   const c = await phone();
@@ -238,7 +224,6 @@ try {
   ok("...at once", tookOff < 2000, `${tookOff} ms`); console.log("  opened with no signal in", tookOff, "ms");
   await d.key(/^1/);
   ok("...and scores", (await d.board()) === "39 for 2, 6.3 overs", await d.board());
-  for (const k of Object.keys(SEE)) { const missed = await see(d, k); ok(`${k} opens too`, !missed, missed); }
   await d.ctx.setOffline(false);
 
   group("E. A server that never answers");
@@ -294,8 +279,6 @@ try {
   await f.open("/app/demo?home=Oops%201XI");
   await f.key(/^6/); await f.tid("demo-start-again").click(); await f.key(/^2/);
   await f.tid("exit-scorer").click();
-  await f.tid("demo-see-coach").click();
-  await f.tid("os-main").waitFor({ timeout: 12000 });
   await f.page.waitForTimeout(1000);
   ok("nothing was asked of the API while he was there", f.toApi().length === 0, f.toApi().slice(0, 3).join(" "));
   const now = await atRest();

@@ -8,7 +8,7 @@ import { startAnalyticsIfConsented } from "./lib/firebase.js";
 // /app/demo (demo/index.jsx): the scorer's pad on a match already under way,
 // for anyone, signed out and keeping nothing. The shell is not drawn there, so
 // a scorer signed in on this phone is left as he was; and nothing is counted.
-const demo = /^\/app\/demo(?:\/([a-z]+))?\/?$/.exec(window.location.pathname);
+const demo = /^\/app\/demo(\/|$)/.test(window.location.pathname);
 if (!demo) startAnalyticsIfConsented();
 
 // Register the offline shell. Without it a reload with no signal cannot even
@@ -23,7 +23,7 @@ if ("serviceWorker" in navigator) {
 
 const root = createRoot(document.getElementById("root"));
 if (demo) {
-  import("./demo/index.jsx").then((m) => m.openDemo(root, SCRBRD_OS, demo[1] ?? null))
+  import("./demo/index.jsx").then((m) => m.openDemo(root))
     .catch(() => root.render(<p style={{ padding: "24px", font: "16px sans-serif", color: "gray" }}>The demo needs a signal the first time it opens on a phone.</p>));
 } else {
   root.render(
