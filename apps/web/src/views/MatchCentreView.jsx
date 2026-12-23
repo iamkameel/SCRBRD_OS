@@ -111,6 +111,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   const armed = useRef(/** @type {null | (() => void)} */ (null));
   const openId = openM?.id ?? null;
   useEffect(() => {
+    // Off that fixture's details tab (Back, another tab, another fixture), the hold is over: it never waits for a return.
+    if (!detailsTab || openId !== detailsTab) armed.current?.();
     if (!wantDetails.current || wantDetails.current !== detailsTab || openId !== detailsTab) return;
     wantDetails.current = null;
     armed.current?.();
@@ -123,8 +125,16 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
       watch?.disconnect();
       clearTimeout(timer);
       for (const e of HAND) window.removeEventListener(e, stop, true);
+      document.removeEventListener("focusin", moved, true);
       if (armed.current === stop) armed.current = null;
     };
+    // A screen reader moves focus with no key or touch the page can hear. Focus on something that holds the roster
+    // (the page itself, focused by the shell on arriving) is not the person going elsewhere.
+    const moved = (/** @type {FocusEvent} */ e) => {
+      const on = /** @type {Element} */ (e.target);
+      if (on.id !== "os-content" && !on.contains(document.querySelector('[data-testid="duty-roster"]') ?? document.body)) stop();
+    };
+    document.addEventListener("focusin", moved, true);
     const timer = setTimeout(stop, 8000);
     for (const e of HAND) window.addEventListener(e, stop, { capture: true, passive: true });
     armed.current = stop;
