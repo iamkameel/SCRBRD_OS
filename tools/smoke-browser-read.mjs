@@ -3203,14 +3203,13 @@ try {
       // Figures in the season this run is in, whatever the date. The seed's
       // played matches are dated back from today, so early in January they are
       // all last season's. Each fixture here starts a day apart, or closer
-      // when the season is not yet days old, and is removed below.
-      const madeMatches = [];
+      // when the season is not yet days old. ball_event is append-only, so they
+      // stay until the next walk's reset, as the walk's balls always have.
       const playedThisSeason = async (opponent, k) => {
         const id = (await owner.query(
           `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
            values ($1, '1XI', $2, now() - $3::int * least(interval '1 day', (now() - date_trunc('year', now(), 'Africa/Johannesburg')) / 8),
                    'cricket', 'T20', 20, 'live') returning id`, [HIL, opponent, k])).rows[0].id;
-        madeMatches.push(id);
         return id;
       };
       const ball = (mid, seq, inns, kind, f = {}) => owner.query(
@@ -3394,8 +3393,6 @@ try {
       ok("B2: at 320px the panel, its table open, holds inside the screen", fitB2.wide.length === 0, JSON.stringify(fitB2).slice(0, 300));
       ok("no scoping refusals or page errors for the coach", co.refusals.length === 0 && co.errors.length === 0, co.errors.join(" | "));
       await co.ctx.close();
-      await owner.query(`delete from ball_event where match_id = any($1::uuid[])`, [madeMatches]);
-      await owner.query(`delete from match where id = any($1::uuid[])`, [madeMatches]);
     } finally { await owner.end().catch(() => {}); }
   }
 
