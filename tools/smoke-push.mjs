@@ -36,7 +36,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
-import { buildPayload, buildRecall, echoTransport } from "../services/api/notify/push-api.mjs";
+import { buildPayload, buildRecall, echoTransport, PUSH_TTL_S } from "../services/api/notify/push-api.mjs";
 import { startPushWorker } from "../services/api/notify/worker.mjs";
 import { quietHoursEnd } from "../services/api/notify/push-decision.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
@@ -164,6 +164,11 @@ const systemNotice = async (publisherEmail, { title, body, requiredCapability, s
 const schoolNotice = async (title = "Fixtures", urgency = "medium") => (await q(
   `insert into notification (school_id, scope_level, kind, urgency, title, body)
    values ($1, 'school', 'fixture', $2, $3, 'All age groups at home on Saturday.') returning id`, [HIL, urgency, title]))[0].id;
+/** Is this, to the byte, the pointer to that notice, built within the last minute? */
+const isPointer = (payload, notice) => {
+  const at = (Number(payload.apns?.headers?.["apns-expiration"]) - PUSH_TTL_S) * 1000;
+  return Math.abs(Date.now() - at) < 60_000 && JSON.stringify(payload) === JSON.stringify(buildPayload(notice, at).message);
+};
 const deliveries = (noticeId) => q(
   `select d.payload_kind, d.state, d.attempts, u.email
      from notification_delivery d join app_user u on u.id = d.person_id
@@ -548,7 +553,7 @@ try {
       ok("...nor what is wrong with him", said.every((w) => !/hamstring|grade 2|moderate|injur/i.test(w)));
       ok("...nor the notice's own title", said.every((w) => !w.includes(authored.title)));
       ok("...it is the pointer, to the byte",
-         said.every((w) => w === JSON.stringify(buildPayload({ id: authored.id, urgency }).message)), said[0]);
+         out.every((s) => isPointer(s.payload, { id: authored.id, urgency })), said[0]);
     }
   }
 
@@ -658,7 +663,7 @@ try {
     const words = (await q(`select id from notification where retracts_id = $1`, [said.id]))[0].id;
     const pointers = back.filter((s) => s.payload.data.notificationId === words);
     ok("the notice that says so is an ordinary pointer",
-       pointers.length > 0 && pointers.every((s) => JSON.stringify(s.payload) === JSON.stringify(buildPayload({ id: words, urgency: "medium" }).message)));
+       pointers.length > 0 && pointers.every((s) => isPointer(s.payload, { id: words, urgency: "medium" })));
     ok("and nothing goes twice", (await deliver()).length === 0);
 
     const early = await publish(head, { scope: "school", schoolId: HIL, title: "Too soon", body: "Never mind.", urgency: "medium" });
@@ -734,6 +739,24 @@ try {
     ok("no phone was sent the same notice twice", new Set(all).size === all.length && all.length === recorded, [all.length, recorded]);
     ok("every job is done", (await Promise.all(ids.map((i) => job(i)))).every((j) => j.state === "done"));
     wa.stop(); wb.stop();
+
+    // Signed out while the job ran: the phones were listed before the first went.
+    const leaving = echoTransport(), send = leaving.send;
+    let left = null;
+    const during = await schoolNotice("Signed out meanwhile");
+    leaving.send = async (m) => {
+      const v = await send(m);
+      left ??= (await q(`update device_push_token set retired_at = now(), retired_reason = 'signed_out'
+                          where id = (select c.token_id from push_candidates_for($1) c where c.token <> all($2) order by c.person_id desc, c.token_id desc limit 1)
+                         returning id, token`, [during, leaving.sent.map((s) => s.token)]))[0];
+      return v;
+    };
+    const wd = workerOn(leaving);
+    await wd.first; await wd.run();
+    ok("a phone signed out while a job ran is sent nothing", !!left && leaving.sent.length > 1 && !leaving.sent.some((s) => s.token === left.token)
+       && (await job(during))?.state === "done", [leaving.sent.length, left, await job(during)]);
+    wd.stop();
+    await q(`update device_push_token set retired_at = null, retired_reason = null where id = $1`, [left.id]);
 
     // An instance that died holding a job keeps it five minutes and no longer.
     const orphan = await schoolNotice("Orphan");

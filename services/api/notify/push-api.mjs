@@ -33,6 +33,9 @@ export const CLOSED = Object.freeze({
 const REPORT_STATUS = Object.freeze({ no_such_notice: 404, not_reportable: 422, already_reported: 409, not_permitted: 403 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The longest Google, Apple or a browser holds a push for a phone that is off: a weekend and a day. */
+export const PUSH_TTL_S = 3 * 24 * 3600;
+
 /**
  * What a notice says on a lock screen, which is: almost nothing.
  *
@@ -57,25 +60,33 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * The body is one of two fixed lines, by urgency (D14), and the priority beside
  * it is delivery metadata: a high notice wakes a dozing phone. `webpush` says
  * the same for the browsers, which read neither of the other two.
- * @param {any} notice  a notification row, or its id and urgency
+ *
+ * Each also says how long a phone that is off may still be shown it: until the
+ * notice expires, and never longer than PUSH_TTL_S. The notice itself waits in
+ * the app.
+ * @param {any} notice  a notification row, or its id, urgency and expires_at
+ * @param {number} [nowMs]
  */
-export function buildPayload(notice) {
+export function buildPayload(notice, nowMs = Date.now()) {
   const high = notice.urgency === "high";
+  const left = notice.expires_at == null ? PUSH_TTL_S : Math.floor((new Date(notice.expires_at).getTime() - nowMs) / 1000);
+  const ttl = Math.max(0, Math.min(PUSH_TTL_S, left));
   return {
     kind: "pointer",
     message: {
       notification: { title: "SCRBRD", body: high ? "You have a notice that needs you now." : "You have a new notice." },
       data: { notificationId: String(notice.id) },
-      android: { priority: high ? "high" : "normal" },
-      apns: { headers: { "apns-priority": high ? "10" : "5" } },
-      webpush: { headers: { Urgency: high ? "high" : "normal" } },
+      android: { priority: high ? "high" : "normal", ttl: `${ttl}s` },
+      apns: { headers: { "apns-priority": high ? "10" : "5", "apns-expiration": String(Math.floor(nowMs / 1000) + ttl) } },
+      webpush: { headers: { Urgency: high ? "high" : "normal", TTL: String(ttl) } },
     },
   };
 }
 
 /**
  * D19: a notice taken back after it was pushed. Data only, nothing to show:
- * the service worker closes the notification whose tag is this id.
+ * the service worker closes the notification whose tag is this id. No TTL: held
+ * as long as Google allows, so it outlasts the push it takes back.
  * @param {string} notificationId
  */
 export const buildRecall = (notificationId) => ({ data: { notificationId: String(notificationId), recall: "1" } });

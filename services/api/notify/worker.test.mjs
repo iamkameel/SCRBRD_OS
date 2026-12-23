@@ -79,5 +79,47 @@ group("Off, on, and on without a key");
   ok("...and told at the next turn", down.asked.join() === "push_delivery(false)", down.asked);
 }
 
+group("A phone signed out while the job runs");
+{
+  // One person, two phones, listed together; the second signs out while the
+  // first is being sent to. The question is asked as that person, each time.
+  const phones = ["one", "two"].map((t) => ({ token_id: t, person_id: "p1", token: `token-${t}`, platform: "web" }));
+  const live = new Set(phones.map((p) => p.token));
+  let jobs = 1;
+  /** @type {string[]} */
+  const recorded = [];
+  let disabled = false;
+  const answer = (/** @type {string} */ sql, /** @type {any[]} */ params = []) => {
+    if (/from push_job_claim/.test(sql)) return jobs-- > 0 ? [{ notification_id: "n1", what: "push", attempts: 0 }] : [];
+    if (/from push_candidates_for/.test(sql)) return phones;
+    if (/push_job_renew/.test(sql)) return [{ ok: true }];
+    if (/app_session_begin/.test(sql) && disabled) throw Object.assign(new Error("refused"), { code: "28000" });
+    if (/from notification n/.test(sql)) return [{ id: "n1", kind: "fixture", urgency: "high", subject_person_id: null, expires_at: new Date(Date.now() + 3600_000) }];
+    if (/from device_push_token/.test(sql)) return live.has(params[0]) ? [{}] : [];
+    if (/insert into notification_delivery/.test(sql)) recorded.push(params[1]);
+    if (/push_job_settle/.test(sql)) recorded.push(`settled ${params[3]} ${params[4]}`);
+    return [];
+  };
+  const query = async (/** @type {string} */ sql, /** @type {any[]} */ params) => ({ rows: answer(sql, params) });
+  const pool = /** @type {any} */ ({ query, connect: async () => ({ query, release() {} }) });
+  const run = async (/** @type {() => void} */ meanwhile) => {
+    recorded.length = 0; jobs = 1;
+    /** @type {any[]} */
+    const sent = [];
+    const w = startPushWorker({ pool, on: true, transport: { name: "t", async send(m) { sent.push(m); meanwhile(); return { ok: true }; } } });
+    await w.first; w.stop();
+    return sent;
+  };
+  const both = await run(() => {});
+  ok("(both signed in: both are sent it)", both.map((m) => m.token).join() === "token-one,token-two" && recorded.join() === "one,two,settled null null", recorded);
+  ok("...held no longer than the notice lives", both.every((m) => /^(3600|359\d)s$/.test(m.payload.android.ttl)), both[0]?.payload);
+  const one = await run(() => live.delete("token-two"));
+  ok("the one signed out meanwhile is not", one.map((m) => m.token).join() === "token-one", one.map((m) => m.token));
+  ok("...with no record of it, and nothing to come back for", recorded.join() === "one,settled null null", recorded);
+  live.add("token-two");
+  const off = await run(() => { disabled = true; });
+  ok("nor the phones of an account disabled meanwhile", off.length === 1 && recorded.at(-1) === "settled null null", recorded);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

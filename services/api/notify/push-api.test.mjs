@@ -13,7 +13,7 @@
  *   node services/api/notify/push-api.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { buildPayload, buildRecall, notificationRoutes, CLOSED } from "./push-api.mjs";
+import { buildPayload, buildRecall, notificationRoutes, CLOSED, PUSH_TTL_S } from "./push-api.mjs";
 import { SUBJECT_KINDS } from "@scrbrd/policy/notifications";
 import { signToken } from "../auth/auth.mjs";
 
@@ -77,7 +77,8 @@ group("A. Every push is a pointer (D6, D14)");
   // screen. The old builder sent these in full; the column now chooses nothing.
   const row = { id: NOTICE, is_public: true, kind: "injury", urgency: "medium",
                 title: "Player update", body: "A hamstring strain, grade 2." };
-  const p = buildPayload(row);
+  const at = Date.parse("2026-12-23T10:00:00Z");
+  const p = buildPayload(row, at);
   const wire = JSON.stringify(p.message);
   ok("a public row travels as a pointer", p.kind === "pointer");
   ok("...with the fixed title", p.message.notification.title === "SCRBRD");
@@ -89,7 +90,16 @@ group("A. Every push is a pointer (D6, D14)");
   ok("...only the id to fetch it with",
      Object.keys(p.message.data).join() === "notificationId" && p.message.data.notificationId === NOTICE);
   ok("a restricted row is the same pointer",
-     JSON.stringify(buildPayload({ ...row, is_public: false })) === JSON.stringify(p));
+     JSON.stringify(buildPayload({ ...row, is_public: false }, at)) === JSON.stringify(p));
+  // How long a phone that is off may still be shown it, on every platform.
+  const held = (/** @type {any} */ expires_at) => {
+    const m = buildPayload({ ...row, expires_at }, at).message;
+    return [m.android.ttl, m.webpush.headers.TTL, Number(m.apns.headers["apns-expiration"]) - at / 1000].join();
+  };
+  ok("no longer than the notice lives", held(new Date(at + 90 * 60_000)) === "5400s,5400,5400" && held("2026-12-23T11:30:00Z") === "5400s,5400,5400");
+  ok("...nor than three days", held(new Date(at + 60 * 24 * 3600_000)) === `${PUSH_TTL_S}s,${PUSH_TTL_S},${PUSH_TTL_S}` && PUSH_TTL_S === 259_200);
+  ok("...which is a notice with no expiry's too", held(null) === held(new Date(at + 60 * 24 * 3600_000)) && held(undefined) === held(null));
+  ok("one expiring as it is sent is shown now or never", held(new Date(at - 1)) === "0s,0,0");
   ok("the id travels as a string", buildPayload({ id: 42 }).message.data.notificationId === "42");
 }
 
@@ -191,10 +201,10 @@ group("E. The whole payload, byte for byte (D14, D19)");
   const NAMES = Object.fromEntries(["title", "body", "kind", "team_code", "scope_level", "school_id", "subject_kind", "subject_id",
     "subject_person_id", "recipient_id", "required_capability", "published_by", "retracts_id", "player_name", "detail"]
     .map((k) => [k, "R Pillay"]));
-  const wire = (/** @type {string} */ urgency) => JSON.stringify(buildPayload({ ...NAMES, urgency, id: NOTICE }).message);
+  const wire = (/** @type {string} */ urgency) => JSON.stringify(buildPayload({ ...NAMES, urgency, id: NOTICE }, 1_000_000).message);
   const said = (/** @type {string} */ body, /** @type {string} */ p, /** @type {string} */ n) =>
     `{"notification":{"title":"SCRBRD","body":"${body}"},"data":{"notificationId":"${NOTICE}"},`
-    + `"android":{"priority":"${p}"},"apns":{"headers":{"apns-priority":"${n}"}},"webpush":{"headers":{"Urgency":"${p}"}}}`;
+    + `"android":{"priority":"${p}","ttl":"259200s"},"apns":{"headers":{"apns-priority":"${n}","apns-expiration":"260200"}},"webpush":{"headers":{"Urgency":"${p}","TTL":"259200"}}}`;
   ok("medium", wire("medium") === said("You have a new notice.", "normal", "5"));
   ok("high", wire("high") === said("You have a notice that needs you now.", "high", "10"));
   ok("an urgency nobody has heard of is the ordinary line, not the urgent one", wire("R Pillay") === wire("medium"));

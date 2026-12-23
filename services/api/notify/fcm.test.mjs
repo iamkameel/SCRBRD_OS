@@ -91,10 +91,17 @@ group("Which environments can send");
 
 group("Whose fault a refusal is");
 {
-  const fcm = (/** @type {string} */ status, /** @type {any[]} */ ...details) => JSON.stringify({ error: { status, message: `about ${PHONE}`, details } });
+  /** @type {string | null} */
+  let said = null;
+  const saying = (/** @type {string} */ words, /** @type {() => string} */ f) => { said = words; try { return f(); } finally { said = null; } };
+  const fcm = (/** @type {string} */ status, /** @type {any[]} */ ...details) => JSON.stringify({ error: { status, message: said ?? `about ${PHONE}`, details } });
   const cases = /** @type {[string, number, string, boolean, string][]} */ ([
     ["a phone wiped", 404, fcm("NOT_FOUND", { errorCode: "UNREGISTERED" }), true, "fcm_404_UNREGISTERED"],
-    ["a token that is no token", 400, fcm("INVALID_ARGUMENT", { errorCode: "INVALID_ARGUMENT" }), true, "fcm_400_INVALID_ARGUMENT"],
+    ["a token that is no token", 400, saying("The registration token is not a valid FCM registration token",
+      () => fcm("INVALID_ARGUMENT", { errorCode: "INVALID_ARGUMENT" })), true, "fcm_400_INVALID_ARGUMENT"],
+    ["a message too big", 400, saying("Message is too big", () => fcm("INVALID_ARGUMENT", { errorCode: "INVALID_ARGUMENT" })), false, "fcm_400_INVALID_ARGUMENT"],
+    ["a 400 that names nothing", 400, fcm("INVALID_ARGUMENT", { errorCode: "INVALID_ARGUMENT" }), false, "fcm_400_INVALID_ARGUMENT"],
+    ["the token named among other faults", 400, fcm("INVALID_ARGUMENT", { fieldViolations: [{ field: "message.token" }, { field: "message.data" }] }), false, "fcm_400_INVALID_ARGUMENT"],
     ["...with the field named", 400, fcm("INVALID_ARGUMENT", { fieldViolations: [{ field: "message.token" }] }), true, "fcm_400_INVALID_ARGUMENT"],
     ["our message at fault", 400, fcm("INVALID_ARGUMENT", { fieldViolations: [{ field: "message.data" }] }), false, "fcm_400_INVALID_ARGUMENT"],
     ["a wrong project", 404, fcm("NOT_FOUND"), false, "fcm_404_NOT_FOUND"],

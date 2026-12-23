@@ -20,7 +20,8 @@
  * has expired or been taken back, or when they have read it already; skipped
  * when their preference mutes it and held to 06:00 in a pupil's quiet hours
  * (push-decision.mjs); otherwise sent, and the delivery recorded as them.
- * Nobody skipped leaves a trace (map 8.15).
+ * Nobody skipped leaves a trace (map 8.15). And a phone is asked for again just
+ * before its message goes: signed out while the job ran, it is told nothing.
  *
  * WHAT TRAVELS is buildPayload()'s fixed pointer (push-api.mjs). This file
  * reads a notice's id, kind, urgency and subject, and never its words.
@@ -165,10 +166,28 @@ export function startPushWorker({ pool, transport, on, listenUrl = null, pollMs 
     unrecorded.delete(key);
   };
 
-  /** The wire, outside any transaction, unless it already went. @param {Job} j @param {Phone} d @param {any} payload */
+  /** Is this phone still theirs, now? The list was read when the job began. @param {Phone} d */
+  const stillTheirs = async (d) => {
+    try {
+      return await asThem(d.person_id, async (c) => (await c.query(
+        `select 1 from device_push_token where token = $1 and person_id = app_user_id() and retired_at is null`, [d.token])).rows.length > 0);
+    } catch (e) {
+      if (e instanceof AuthError) return false;   // disabled meanwhile
+      throw e;
+    }
+  };
+
+  /**
+   * The wire, outside any transaction, unless it already went. Null: the phone
+   * was signed out since the job began, and was sent nothing.
+   * @param {Job} j @param {Phone} d @param {any} payload
+   */
   const send = async (j, d, payload) => {
-    const v = unrecorded.get(`${j.notification_id}:${j.what}:${d.token_id}`)
-      ?? await transport_().send({ token: d.token, platform: d.platform, payload });
+    let v = unrecorded.get(`${j.notification_id}:${j.what}:${d.token_id}`);
+    if (!v) {
+      if (!(await stillTheirs(d))) return null;
+      v = await transport_().send({ token: d.token, platform: d.platform, payload });
+    }
     await record(j, d, v);
     return v;
   };
@@ -185,7 +204,7 @@ export function startPushWorker({ pool, transport, on, listenUrl = null, pollMs 
       asked = await asThem(personId, async (c) => {
         // THE QUESTION, asked as them, through the notice's own policy.
         const { rows: [n] } = await c.query(
-          `select n.id, n.kind, n.urgency, n.subject_person_id from notification n
+          `select n.id, n.kind, n.urgency, n.subject_person_id, n.expires_at from notification n
             where n.id = $1 and n.retracted_at is null and (n.expires_at is null or n.expires_at > now())
               and not exists (select 1 from notification_read r where r.notification_id = n.id and r.person_id = app_user_id())`,
           [j.notification_id]);
@@ -218,7 +237,7 @@ export function startPushWorker({ pool, transport, on, listenUrl = null, pollMs 
         if (due.getTime() > Date.now()) { next = earlier(next, due); continue; }
       }
       const v = await send(j, d, payload);
-      if (!v.ok && !v.rejected) next = earlier(next, retryAt(attempts + 1, new Date()));
+      if (v && !v.ok && !v.rejected) next = earlier(next, retryAt(attempts + 1, new Date()));
     }
     return next;
   };
@@ -228,7 +247,7 @@ export function startPushWorker({ pool, transport, on, listenUrl = null, pollMs 
     let failed = false;
     for (const d of phones) {
       const v = await send(j, d, buildRecall(j.notification_id));
-      if (!v.ok && !v.rejected) failed = true;
+      if (v && !v.ok && !v.rejected) failed = true;
     }
     return failed;
   };

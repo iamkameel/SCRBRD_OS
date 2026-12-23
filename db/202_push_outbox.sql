@@ -32,12 +32,21 @@
 --   dropped     expired, or retracted, before anything was sent (or since).
 -- A recall waits while its push is being sent, so it can never be overtaken
 -- by the push it takes back. A notice returned (notification_unretract(),
--- db/113) drops a recall not yet sent, and sends nothing new (D19).
+-- db/113) drops a recall not yet sent, and sends nothing new to anybody (D19);
+-- one nobody had been sent is queued again.
+--
+-- PUSHING NEVER STOPS ANYTHING. A notice, the ball that raised one and the
+-- disabling of an account are saved whatever happens to the push beside them:
+-- this file's triggers catch their own failures and warn with a SQLSTATE.
 --
 -- THE ADDRESS BOOK (D8). push_candidates_for(notice): when the notice names a
 -- recipient, that person's own live phones (so "your role has ended" reaches
 -- somebody whose last assignment just went); otherwise push_candidates() of
--- the notice's school (db/08), unchanged. Without the phones already told.
+-- the notice's school (db/08), unchanged. Without the phones already told,
+-- which a person's signing out and in again does not make new.
+-- push_candidates() itself was the application's to call, and so a signed-in
+-- session's; nothing calls it but the function above, as the owner, and now
+-- nothing else can.
 --
 -- TOKENS. Disabling an account retires its live tokens, 'signed_out' (§9: the
 -- words are "every device was signed out"); accounts already disabled when
@@ -70,6 +79,7 @@
 --   + bowling_directive_for(uuid, date)
 --   ~ bowling_directive_for(uuid)     db/190's, through the one above; md5-guarded
 --   ~ bowling_breach_watch()          db/113's, one statement changed; md5-guarded
+--   - push_candidates(uuid)           db/08's: no longer scrbrd_app's to call
 -- No policy, capability, role or column of an existing table changes. Its
 -- proof is db/99 §181.
 --
@@ -81,8 +91,9 @@
 --                that is somebody's, so no request can reach them); and
 --                bowling_directive_for() in both forms, which runs as its
 --                caller over player.
---   the owner    everything else, and the two tables: RLS on, no policy, no
---                privilege for the application (db/201's ledgers are the shape).
+--   the owner    everything else, push_candidates() among it, and the two
+--                tables: RLS on, no policy, no privilege for the application
+--                (db/201's ledgers are the shape).
 --   nobody else  never PUBLIC, nor a managed host's anon, authenticated or
 --                service_role (db/157).
 --
@@ -96,7 +107,9 @@
 -- checked by the md5 of their source, whitespace folded, and must be db/190's
 -- and db/113's or this file's own, as written or without their comment lines
 -- (the live databases hold them that way); the switch's row is kept as it
--- stands. SCHEMA FIRST: the API of the same PR calls push_delivery() at boot;
+-- stands, and nothing a live request is reading is dropped or locked against
+-- it. db/128 is not pasted again after this: its check expects the application
+-- to hold push_candidates(). SCHEMA FIRST: the API of the same PR calls push_delivery() at boot;
 -- its start-up check on services/api/expected-migrations.json, which lists
 -- 202, refuses to run ahead of it.
 
@@ -164,13 +177,25 @@ CREATE TABLE IF NOT EXISTS notification_push_job (
   CONSTRAINT notification_push_job_done CHECK ((state = 'queued') = (done_at IS NULL)),
   CONSTRAINT notification_push_job_claim CHECK ((claimed_at IS NULL) = (claimed_by IS NULL))
 );
-CREATE INDEX IF NOT EXISTS notification_push_job_due ON notification_push_job (due_at) WHERE state = 'queued';
 COMMENT ON TABLE notification_push_job IS
   'db/202: the push outbox, one row per notice to push and one per push to recall (NOTIFICATIONS.md D13, D19). Worked by services/api/notify/worker.mjs.';
 
 -- The owner's: RLS on, no policy, no privilege (db/06's default grant revoked).
-ALTER TABLE push_delivery_switch ENABLE ROW LEVEL SECURITY;
-ALTER TABLE notification_push_job ENABLE ROW LEVEL SECURITY;
+-- Only where it is not so already: both statements lock the table before they
+-- look, and on a second paste a notice being written holds one lock this file
+-- wants next (the trigger's) while it waits for the other.
+DO $once$
+BEGIN
+  IF to_regclass('notification_push_job_due') IS NULL THEN
+    CREATE INDEX notification_push_job_due ON notification_push_job (due_at) WHERE state = 'queued';
+  END IF;
+  IF NOT (SELECT c.relrowsecurity FROM pg_class c WHERE c.oid = 'push_delivery_switch'::regclass) THEN
+    ALTER TABLE push_delivery_switch ENABLE ROW LEVEL SECURITY;
+  END IF;
+  IF NOT (SELECT c.relrowsecurity FROM pg_class c WHERE c.oid = 'notification_push_job'::regclass) THEN
+    ALTER TABLE notification_push_job ENABLE ROW LEVEL SECURITY;
+  END IF;
+END $once$;
 REVOKE ALL ON push_delivery_switch, notification_push_job FROM PUBLIC;
 REVOKE ALL ON push_delivery_switch, notification_push_job FROM scrbrd_app;
 
@@ -180,6 +205,9 @@ REVOKE ALL ON push_delivery_switch, notification_push_job FROM scrbrd_app;
 -- ══════════════════════════════════════════════════════════════════
 -- In the notice's own transaction, so a notice rolled back is never pushed.
 -- pg_notify() reaches the worker at commit and carries the id and nothing else.
+-- Whatever goes wrong here, the notice (and the ball that raised it) is saved:
+-- the push is given up, with a warning that says the SQLSTATE and no more. A
+-- lock is waited for two seconds at most.
 CREATE OR REPLACE FUNCTION notification_enqueue() RETURNS trigger AS $$
 BEGIN
   IF NOT coalesce((SELECT s.is_on FROM push_delivery_switch s), false) THEN RETURN NULL; END IF;
@@ -197,19 +225,28 @@ BEGIN
   ELSIF NEW.retracted_at IS NULL AND OLD.retracted_at IS NOT NULL THEN
     UPDATE notification_push_job j SET state = 'dropped', done_at = now(), last_error = 'returned', claimed_at = NULL, claimed_by = NULL
      WHERE j.notification_id = NEW.id AND j.what = 'recall' AND j.state = 'queued';
-    RETURN NULL;
+    -- Its push was dropped for the retraction, or its run ended during it, and
+    -- no phone was sent it: it is still to go.
+    UPDATE notification_push_job j SET state = 'queued', queued_at = now(), due_at = now(), attempts = 0, last_error = NULL, done_at = NULL
+     WHERE j.notification_id = NEW.id AND j.what = 'push'
+       AND ((j.state = 'dropped' AND j.last_error = 'retracted') OR (j.state = 'done' AND j.done_at >= OLD.retracted_at))
+       AND NOT EXISTS (SELECT 1 FROM notification_delivery d WHERE d.notification_id = NEW.id AND d.state = 'sent');
+    IF NOT FOUND THEN RETURN NULL; END IF;
   ELSE
     RETURN NULL;
   END IF;
   PERFORM pg_notify('notification_push', NEW.id::text);
   RETURN NULL;
-END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'push: a notice was saved without its push (%)', SQLSTATE;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp SET lock_timeout = '2s';
 
-DROP TRIGGER IF EXISTS notification_enqueue_new ON notification;
-CREATE TRIGGER notification_enqueue_new AFTER INSERT ON notification
+-- Replaced in place, never dropped first: a DROP locks notification against
+-- its readers too, and can deadlock with a request on a second paste.
+CREATE OR REPLACE TRIGGER notification_enqueue_new AFTER INSERT ON notification
   FOR EACH ROW EXECUTE FUNCTION notification_enqueue();
-DROP TRIGGER IF EXISTS notification_enqueue_retracted ON notification;
-CREATE TRIGGER notification_enqueue_retracted AFTER UPDATE OF retracted_at ON notification
+CREATE OR REPLACE TRIGGER notification_enqueue_retracted AFTER UPDATE OF retracted_at ON notification
   FOR EACH ROW WHEN (OLD.retracted_at IS DISTINCT FROM NEW.retracted_at)
   EXECUTE FUNCTION notification_enqueue();
 
@@ -313,7 +350,10 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- D8. An address book, not a permission: every row goes back through the
--- notice's own policy as that person before anything is sent.
+-- notice's own policy as that person before anything is sent. A phone told is
+-- the token, or the device, that person was told on: signing out and in again
+-- makes a new registration, not a new phone. Another person's on the same
+-- phone is his own to be told on.
 CREATE OR REPLACE FUNCTION push_candidates_for(p_notice uuid)
 RETURNS TABLE (token_id uuid, person_id uuid, token text, platform text) AS $$
 #variable_conflict use_column
@@ -328,23 +368,28 @@ BEGIN
    WHERE t.retired_at IS NULL AND t.last_seen_at >= now() - interval '90 days'
      AND (t.person_id = v_to
           OR (v_to IS NULL AND t.id IN (SELECT c.token_id FROM push_candidates(v_school) c)))
-     AND NOT EXISTS (SELECT 1 FROM notification_delivery d
-                      WHERE d.notification_id = p_notice AND d.token_id = t.id AND d.state = 'sent')
+     AND NOT EXISTS (SELECT 1 FROM notification_delivery d JOIN device_push_token was ON was.id = d.token_id
+                      WHERE d.notification_id = p_notice AND d.state = 'sent' AND d.person_id = t.person_id
+                        AND (was.id = t.id OR was.token = t.token OR was.device_id = t.device_id))
    ORDER BY t.person_id, t.id;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- D19. The phones that were sent the push and are still that person's, less
 -- those already recalled (the worker writes "recalled <time>" beside it).
+-- token_id is the registration that was told; the token is the one live now on
+-- that phone, its person having signed out and in again or not.
 CREATE OR REPLACE FUNCTION push_recall_candidates(p_notice uuid)
 RETURNS TABLE (token_id uuid, person_id uuid, token text, platform text) AS $$
 #variable_conflict use_column
 BEGIN
   PERFORM push_worker_only();
   RETURN QUERY
-  SELECT t.id, t.person_id, t.token, t.platform
+  SELECT was.id, t.person_id, t.token, t.platform
     FROM notification_delivery d
     JOIN notification n ON n.id = d.notification_id AND n.retracted_at IS NOT NULL
-    JOIN device_push_token t ON t.id = d.token_id AND t.person_id = d.person_id AND t.retired_at IS NULL
+    JOIN device_push_token was ON was.id = d.token_id
+    JOIN device_push_token t ON t.person_id = d.person_id AND t.retired_at IS NULL
+                            AND (t.id = was.id OR t.token = was.token OR t.device_id = was.device_id)
    WHERE d.notification_id = p_notice AND d.state = 'sent' AND d.detail IS NULL
    ORDER BY t.person_id, t.id;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -364,15 +409,19 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 -- ══════════════════════════════════════════════════════════════════
 --  4 · A disabled account has no phones (NOTIFICATIONS.md §9)
 -- ══════════════════════════════════════════════════════════════════
+-- The account is disabled whatever happens here: a phone left live is told
+-- nothing all the same, the worker asking as somebody db/85 refuses.
 CREATE OR REPLACE FUNCTION push_tokens_account_disabled() RETURNS trigger AS $$
 BEGIN
   UPDATE device_push_token t SET retired_at = now(), retired_reason = 'signed_out'
    WHERE t.person_id = NEW.id AND t.retired_at IS NULL;
   RETURN NULL;
-END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'push: an account was disabled and its phones left as they were (%)', SQLSTATE;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp SET lock_timeout = '2s';
 
-DROP TRIGGER IF EXISTS push_tokens_account_disabled ON app_user;
-CREATE TRIGGER push_tokens_account_disabled AFTER UPDATE OF active ON app_user
+CREATE OR REPLACE TRIGGER push_tokens_account_disabled AFTER UPDATE OF active ON app_user
   FOR EACH ROW WHEN (OLD.active IS DISTINCT FROM NEW.active AND NEW.active IS NOT TRUE)
   EXECUTE FUNCTION push_tokens_account_disabled();
 
@@ -498,7 +547,8 @@ DECLARE f text; r text;
                       'push_job_settle(uuid,text,uuid,timestamptz,text)', 'push_candidates_for(uuid)',
                       'push_recall_candidates(uuid)', 'push_tokens_retire_stale()',
                       'bowling_directive_for(uuid)', 'bowling_directive_for(uuid,date)'];
-  internal text[] := ARRAY['notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()'];
+  internal text[] := ARRAY['notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()',
+                           'push_candidates(uuid)'];
 BEGIN
   FOREACH f IN ARRAY app || internal LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
@@ -530,9 +580,10 @@ BEGIN
                            'push_job_settle(uuid,text,uuid,timestamptz,text)', 'push_candidates_for(uuid)',
                            'push_recall_candidates(uuid)', 'push_tokens_retire_stale()',
                            'bowling_directive_for(uuid)', 'bowling_directive_for(uuid,date)',
-                           'notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()'] LOOP
-    app := f NOT IN ('notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()');
-    IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND prosecdef = (f NOT LIKE 'bowling_directive_for%')
+                           'notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()',
+                           'push_candidates(uuid)'] LOOP
+    app := f NOT IN ('notification_enqueue()', 'push_worker_only()', 'push_tokens_account_disabled()', 'bowling_breach_watch()', 'push_candidates(uuid)');
+    IF f <> 'push_candidates(uuid)' AND NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND prosecdef = (f NOT LIKE 'bowling_directive_for%')
                       AND 'search_path=pg_catalog, public, pg_temp' = ANY (coalesce(proconfig, '{}'))) THEN
       RAISE EXCEPTION 'db/202: % does not run as it should, or its search_path is not pinned', f;
     END IF;

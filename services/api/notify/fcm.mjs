@@ -138,11 +138,11 @@ export function mintedToken(account, { fetchImpl = fetch, now = Date.now } = {})
  * What an FCM refusal says, as codes of its own vocabulary, and whether it is
  * the DEVICE's verdict on itself.
  *
- * UNREGISTERED is: a browser cleared, a phone wiped. INVALID_ARGUMENT is too,
- * when it is the token that is invalid: a violation named on any other field
- * is a fault in our message, and would be the same for every phone in the
- * school. A bare 404 is a wrong project, and 401/403 our credential: none of
- * them may retire a parent's phone.
+ * UNREGISTERED is: a browser cleared, a phone wiped. INVALID_ARGUMENT is only
+ * when it says so of the token, by the field or in Google's own sentence:
+ * without either ("Message is too big") the fault is in our message, and would
+ * be the same for every phone in the school. A bare 404 is a wrong project,
+ * and 401/403 our credential: none of them may retire a parent's phone.
  * @param {number} status @param {string} text
  */
 export function fcmVerdict(status, text) {
@@ -152,8 +152,9 @@ export function fcmVerdict(status, text) {
   const said = [error?.status, ...details.map((/** @type {any} */ d) => d?.errorCode)];
   const fields = details.flatMap((/** @type {any} */ d) => Array.isArray(d?.fieldViolations) ? d.fieldViolations : [])
                         .map((/** @type {any} */ v) => v?.field);
-  const rejected = said.includes("UNREGISTERED")
-    || (status === 400 && said.includes("INVALID_ARGUMENT") && fields.every((/** @type {any} */ f) => f === "message.token"));
+  const badToken = fields.length ? fields.every((/** @type {any} */ f) => f === "message.token")
+    : /^The registration token is not a valid FCM registration token\b/i.test(String(error?.message ?? ""));
+  const rejected = said.includes("UNREGISTERED") || (status === 400 && said.includes("INVALID_ARGUMENT") && badToken);
   const code = said.findLast((/** @type {any} */ s) => typeof s === "string" && /^[A-Z_]{1,40}$/.test(s));
   return { rejected, detail: `fcm_${status}${code ? `_${code}` : ""}` };
 }
