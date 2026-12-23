@@ -553,7 +553,10 @@ try {
     const readAs = async (tok, path) => (await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(8000) }).then((r) => r.json())).rows ?? null;
     const tiles = (page) => page.$$eval('[data-testid="office-tile"]', (els) => els.map((e) => ({ key: e.getAttribute("data-key"), state: e.getAttribute("data-state"),
       count: e.getAttribute("data-count"), kind: e.getAttribute("data-kind"), text: e.innerText }))).catch(() => []);
-    const waitTiles = (page) => tid(page, "office-tile").first().waitFor({ timeout: 12000 }).catch(() => {});
+    const waitTiles = async (page) => {
+      await tid(page, "office-tile").first().waitFor({ timeout: 12000 }).catch(() => {});
+      await page.waitForFunction(() => !document.querySelector('[data-testid="office-tile"][data-state="reading"]'), null, { timeout: 12000 }).catch(() => {});
+    };
 
     const [p1] = await q(`insert into app_user (email, name, role) values ('office.tiles.p1@example.invalid', 'Office Tiles One', 'parent') returning id`);
     const [p2] = await q(`insert into app_user (email, name, role) values ('office.tiles.p2@example.invalid', 'Office Tiles Two', 'parent') returning id`);
@@ -656,6 +659,23 @@ try {
        && await tid(s.page, "guardian-links").getAttribute("data-fix").catch(() => null) === "here");
     ok("no console errors for the office's tiles", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
+
+    // The count looks at every boy at the school. While it is on its way the rest of Today is drawn, and its tile holds its place.
+    {
+      const h = await open(1366);
+      let free = () => {};
+      const held = new Promise((done) => { free = () => done(undefined); });
+      await h.page.route(/guardian_terms_count/, async (route) => { await held; await route.fallback(); });
+      await signIn(h.page, "registrar@example.invalid");
+      await tid(h.page, "office-tile").first().waitFor({ timeout: 12000 }).catch(() => {});
+      const before = await tiles(h.page), w = before.find((x) => x.key === "terms");
+      ok("the guardians' count still on its way: the other four tiles are drawn, and its own says Reading, with no figure", before.length === 5 && before.filter((x) => x.key !== "terms").every((x) => x.count !== "")
+         && w?.state === "reading" && w.count === "" && /Reading/.test(w.text) && !/\d/.test(w.text), JSON.stringify(before));
+      free();
+      await waitTiles(h.page);
+      ok("...then the figure, in the same place", (await tiles(h.page)).findIndex((x) => x.key === "terms" && x.count === String(want.terms)) === before.findIndex((x) => x.key === "terms"));
+      await h.ctx.close();
+    }
 
     // A count that could not be read is said so on its own tile, never as a 0.
     {

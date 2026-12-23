@@ -38,11 +38,11 @@ import { couldNotRead } from "./readState.js";
  * @typedef {import("./queue.js").Row} Row
  * @typedef {{ school: string, schoolName: string | null, may: { requests: boolean, claims: boolean, pupils: boolean },
  *             loading?: boolean, rows?: Row[], unread?: Row[], terms?: TermsCount }} OfficeList
- * @typedef {{ boys: number, agreed: number } | { error: string }} TermsCount  the figure, or why it could not be read
+ * @typedef {{ boys: number, agreed: number } | { error: string } | { reading: true }} TermsCount  the figure, why it could not be read, or that it is on its way
  * @typedef {{ loading: boolean, rows: Row[], unread: Row[], open: number, failed: number }} ResultsList
  * @typedef {{
  *   key: string, school: string | null, label: string,
- *   state: "open" | "none" | "empty" | "could_not_read",
+ *   state: "open" | "none" | "empty" | "reading" | "could_not_read",
  *   count: number | null, figure?: string, fact: string,
  *   source: string, owner: string, when: string | null,
  *   action: { kind: string, label: string, school?: string, matchId?: string, requestId?: string | null } | null,
@@ -65,12 +65,14 @@ const officeWhen = (r) => (r?.age ? `no deadline · ${r.age}` : "no deadline");
 
 /**
  * The guardians' agreement at one school: how many of its boys under 18 have a guardian who has agreed to the terms.
+ * It looks at every boy at the school, so the other tiles never wait for it: while it is read, its tile holds its place.
  * All of them is said as done; a school with no boys yet says that, never "0 of 0"; a failed read, never a 0.
  * @param {TermsCount} terms  @param {{ key: string, school: string, label: string, source: string, owner: string }} base
  * @returns {Tile}
  */
 function termsTile(terms, base) {
   const { school } = base;
+  if ("reading" in terms) return { ...base, state: "reading", count: null, fact: "Reading…", when: null, action: null };
   if ("error" in terms) return { ...base, state: "could_not_read", count: null, fact: `${couldNotRead("the guardians' agreements")} (${terms.error})`, when: null,
     action: { kind: "retry", label: "Try again", school } };
   const { boys, agreed } = terms;

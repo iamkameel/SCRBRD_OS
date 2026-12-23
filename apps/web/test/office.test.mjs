@@ -331,10 +331,14 @@ group("The office's tiles (Stitch wave 5, XP-6 follow-up): a count, its source, 
   ok("nothing answered (the read is not his): no tile", withTerms(undefined).length === 0);
   ok("the director does not manage guardian links: no tile, whatever came back", withTerms({ boys: 9, agreed: 1 }, [A("directorofsport", H)]).length === 0);
   const pair = withTerms((/** @type {string} */ s) => (s === H ? { boys: 184, agreed: 182 } : { boys: 40, agreed: 40 }), [A("schooladmin", H, { schoolName: "Hilton" }), A("schooladmin", K, { schoolName: "Kearsney" })]);
+  const [onItsWay] = withTerms({ reading: true });
+  ok("while it is read its tile holds its place, with no figure and no door, and the other tiles are drawn", onItsWay?.state === "reading" && onItsWay.count === null && onItsWay.figure === undefined
+     && onItsWay.fact === "Reading…" && onItsWay.action === null
+     && (officeTiles({ offices: list([A("schooladmin", H)], quiet).map((o) => ({ ...o, terms: { reading: true } })) }) ?? []).length === 5);
   ok("two schools: one tile each, named, counted alone", eq(pair.map((x) => [x.key, x.label, x.figure]), [[`terms:${H}`, "Guardians agreed · Hilton", "182 of 184 boys"], [`terms:${K}`, "Guardians agreed · Kearsney", "40 of 40 boys"]]), JSON.stringify(pair));
   const hook = src("../src/views/cockpit/useQueue.js");
   ok("the count is asked on Today only, where guardian links are managed, and the list of names never is",
-     /\(onOpen \? pupilSchools : \[\]\)\.map\(\(s\) => ask\("guardian_terms_count"/.test(hook) && !/guardian_terms_missing/.test(hook));
+     /if \(!signedIn\(\) \|\| !onOpen \|\| !pupilsKey\) return undefined;[\s\S]{0,300}ask\("guardian_terms_count"/.test(hook) && !/await[^;]*guardian_terms_count/.test(hook) && !/guardian_terms_missing/.test(hook));
   const groups = termsGroups([{ player_id: "a", full_name: "A Boy", team_code: "U14A", step: "agree", withdrew: true }, { player_id: "b", full_name: "B Boy", team_code: null, step: "link", withdrew: false }]);
   ok("the list groups the boys by what the office does next, linking first, empty groups left out", eq(groups.map((g) => [g.id, g.title, g.boys.map((b) => b.id)]),
      [["link", "No guardian linked", ["b"]], ["agree", "Guardian confirmed, not yet agreed", ["a"]]]) && groups[1].boys[0].tookBack === true);
