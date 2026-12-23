@@ -71,7 +71,7 @@ group("A bowler with no word the database gives keeps his count, without a chip 
 {
   ok("'14 overs this week', '1 over this week', '0 overs this week'", weekCount(14) === "14 overs this week" && weekCount(1) === "1 over this week" && weekCount(null) === "0 overs this week" && weekCount(-1) === "0 overs this week");
   const tab = readFileSync(new URL("../src/views/cockpit/CoachTab.jsx", import.meta.url), "utf8");
-  ok("the Coach tab draws the count where loadChipOf() gives no chip", /: loadChipOf\(r\)\s*\? <LoadChip/.test(tab) && /coach-week-count-\$\{r\.id\}`\} style=\{fig\(\)\}>\{weekCount\(r\.overs\)\}/.test(tab));
+  ok("the Coach tab draws the count where his mark has no chip, and only where his load is shown", /\{!mark \? null : mark\.restricted\s*\? <span/.test(tab) && /: mark\.chip\s*\? <LoadChip chip=\{mark\.chip\}/.test(tab) && /coach-week-count-\$\{r\.id\}`\} style=\{fig\(\)\}>\{weekCount\(r\.overs\)\}/.test(tab));
 }
 
 group("From the workload row: a pace bowler's word, never the ratio behind it");

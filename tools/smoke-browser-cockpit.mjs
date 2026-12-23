@@ -630,8 +630,12 @@ try {
   ok(`S9: the weather read's own words (${rawWeather?.forecast})`, s9.length === 1 && s9[0].text.includes(rawWeather.forecast) && /70 in 100 chance of rain/.test(s9[0].text), JSON.stringify(s9));
   ok("S10: no conditions set for the fixture, said as the document says it", byRule(cs, "S10").length === 1 && /platform defaults/.test(byRule(cs, "S10")[0].text), JSON.stringify(byRule(cs, "S10")));
   const s11 = byRule(cs, "S11");
-  const wantS11 = rawWork.filter((w) => w.pace && sheetIds.has(w.player_id) && ["rising", "spike"].includes(w.load_word));
-  ok(`S11: a card for each pace bowler on the sheet whose word is rising or spike (${wantS11.length})`, s11.length === wantS11.length && wantS11.length >= 2, `${s11.length} v ${wantS11.length}`);
+  // Never a boy with an open injury (Kameel, 23 Dec: "Hide it everywhere until his injury is closed"): asked of the table, not of the app.
+  const openInjury = new Set((await q(`select distinct player_id::text as id from injury where phase <> 'cleared'`)).map((r) => r.id));
+  const upS11 = rawWork.filter((w) => w.pace && sheetIds.has(w.player_id) && ["rising", "spike"].includes(w.load_word));
+  const wantS11 = upS11.filter((w) => !openInjury.has(w.player_id));
+  ok(`S11: a card for each pace bowler on the sheet whose word is rising or spike and who has no open injury (${wantS11.length})`, s11.length === wantS11.length && wantS11.length >= 1, `${s11.length} v ${wantS11.length}`);
+  ok(`...and none names a boy with an open injury (${upS11.length - wantS11.length} would have)`, upS11.filter((w) => openInjury.has(w.player_id)).every((w) => !s11.some((x) => x.text.includes(w.full_name))), s11.map((x) => x.text).join(" | "));
   ok("S11: the word and the fixed sentence, never a ratio", s11.every((x) => x.text.includes(LOAD_SENTENCE) && /this week · (rising|spike)/.test(x.text) && !/\d\.\d\d|ratio|risk/i.test(SAFE_WORDS(x.text))), s11[0]?.text);
   const s12 = byRule(cs, "S12");
   const wantS12 = rawNotes.filter((n) => n.subject_kind === "match" && n.subject_id === DAY && ["welfare", "notice", "lift"].includes(n.kind));
@@ -832,7 +836,7 @@ try {
     {
       const BACK = "cccccccc-0000-0000-0000-0000000b1d01";      // the injury this walk records, and removes
       const WORDS = /\b(no load|rested|too little to say|light|steady|rising|spike)\b|this week/i;
-      const boy = s19.team[0].id;
+      const boy = (s19.want.find((x) => x.warn) ?? s19.want[0]).id;      // on the sheet, and with a signal of his own where the seed has one
       const others = s19.team.filter((x) => x.id !== boy);
       const chipsOn = (page) => page.$$eval('[data-testid^="squad-load-"][data-word]', (els) => els.map((e) => e.getAttribute("data-testid").replace("squad-load-", "")));
       const order = (page) => page.$$eval('[data-testid="squad-rows"] [data-testid^="squad-row-"]', (els) => els.map((e) => e.getAttribute("data-testid").slice(10)));
@@ -875,7 +879,60 @@ try {
           ok("...no page errors", s.errors.length === 0, s.errors.join(" | "));
           await s.ctx.close();
         }
+        // The Coach tab, its feed and the team sheet's picker (Kameel, 23 Dec: "Hide it everywhere until his injury is closed").
+        const name = (await q(`select full_name from player where id = $1`, [boy]))[0].full_name;
+        const tabOn = async (before = async (_page) => {}) => {
+          const s = await open({ viewport: PHONE });
+          await before(s.page);
+          await signIn(s.page, "coach@example.invalid");
+          await openMatch(s.page, DAY);
+          await coachTab(s.page);
+          return s;
+        };
+        const seenOf = async (page) => {
+          const week = await page.$$eval('li[data-testid^="coach-week-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("coach-week-", ""), text: e.innerText.replace(/\s+/g, " "), chip: !!e.querySelector("[data-word]") })));
+          await openDrawer(page);
+          const signals = byRule(await cards(page), "S11").map((x) => x.text);
+          await page.keyboard.press("Escape");
+          await tid(page, "pick-side-open").click({ timeout: 4000 }).catch(() => {});
+          await tid(page, "pick-side").waitFor({ timeout: 8000 }).catch(() => {});
+          await page.waitForFunction(() => document.querySelector('[data-testid^="pick-xi-"], [data-testid^="pick-state-"]') && !document.querySelector('[data-testid="pick-side-loading"]'), null, { timeout: 8000 }).catch(() => {});
+          const picker = await page.$$eval('[data-testid^="pick-load-"][data-word]', (els) => els.map((e) => e.getAttribute("data-testid").replace("pick-load-", "")));
+          return { week, signals, picker, status: (await inner(page, `pick-status-${boy}`)).trim() };
+        };
+        const LIMITS = /\d+ a spell|\d+ a day/;
+        const hurt = await tabOn();
+        const h = await seenOf(hurt.page);
+        const his = h.week.find((r) => r.id === boy);
+        ok("RETURNING, the Coach tab: his row has his status line and his limits, and no load word or count", !!his && !his.chip && /Injured · back/.test(his.text) && LIMITS.test(his.text) && !WORDS.test(his.text) && !/strain|walk-b1d|rehab/i.test(his.text), his?.text);
+        const firstHidden = h.week.findIndex((r) => !r.chip);
+        ok("...listed by name after every boy whose load is shown", h.week.some((r) => r.chip) && h.week.slice(firstHidden).every((r) => !r.chip)
+           && h.week.slice(firstHidden).map((r) => r.text).join("|") === h.week.slice(firstHidden).map((r) => r.text).sort((x, y) => x.localeCompare(y)).join("|"), JSON.stringify(h.week));
+        ok("...no weekly signal names him", h.signals.every((x) => !x.includes(name)), h.signals.join(" | "));
+        ok("...the picker gives his status line in the chip's place, and the others keep theirs", !h.picker.includes(boy) && /^Injured · back/.test(h.status) && others.every((x) => h.picker.includes(x.id)), JSON.stringify(h));
+        ok("...no page errors", hurt.errors.length === 0, hurt.errors.join(" | "));
+        await hurt.ctx.close();
         await q(`delete from injury where id = $1`, [BACK]);
+        const fit = await tabOn();
+        const f = await seenOf(fit.page);
+        ok("HIS INJURY CLOSED: his chip is back on the Coach tab and in the picker, and his signal if his word is up", f.week.find((r) => r.id === boy)?.chip === true && f.picker.includes(boy) && f.status === ""
+           && f.signals.some((x) => x.includes(name)) === (s19.want.find((x) => x.id === boy).warn === true), JSON.stringify(f));
+        await fit.ctx.close();
+        const refused = answer((r) => r.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": `http://localhost:${WEB_PORT}`, "access-control-allow-credentials": "true" }, body: JSON.stringify({ error: "unavailable" }) }));
+        const dark = await tabOn((page) => page.route(status, refused));
+        ok("THE INJURY STATUS did not load, the Coach tab: no chip, and the line that says why", (await dark.page.$$eval('[data-testid^="coach-week-chip-"]', (e) => e.length)) === 0 && (await inner(dark.page, "coach-week-needs-status")).trim() === LOAD_NEEDS_STATUS
+           && (await dark.page.$$eval('li[data-testid^="coach-week-"]', (els) => els.map((e) => e.innerText))).every((x) => !WORDS.test(x)));
+        const dk = await seenOf(dark.page);
+        ok("...no weekly signal, no chip in the picker, and the picker says why", dk.signals.length === 0 && dk.picker.length === 0 && (await inner(dark.page, "pick-load-failed")).trim() === LOAD_NEEDS_STATUS, JSON.stringify(dk));
+        await dark.page.unroute(status);
+        await tid(dark.page, "pick-load-retry").click({ timeout: 4000 }).catch(() => {});
+        await dark.page.waitForFunction(() => document.querySelector('[data-testid^="pick-load-"][data-word]'), null, { timeout: 8000 }).catch(() => {});
+        ok("...Try again in the picker: every chip", (await dark.page.$$eval('[data-testid^="pick-load-"][data-word]', (e) => e.length)) === s19.team.length);
+        await tid(dark.page, "pick-side-close").click({ timeout: 4000 }).catch(() => {});
+        await tid(dark.page, "coach-week-status-retry").click({ timeout: 4000 }).catch(() => {});
+        await dark.page.waitForFunction(() => document.querySelector('[data-testid^="coach-week-chip-"]'), null, { timeout: 8000 }).catch(() => {});
+        ok("...and on the tab: every chip", (await dark.page.$$eval('[data-testid^="coach-week-chip-"]', (e) => e.length)) === s19.want.length);
+        await dark.ctx.close();
 
         // Not known who is injured: no load on Squad for anybody.
         const w = await open({ viewport: PHONE });

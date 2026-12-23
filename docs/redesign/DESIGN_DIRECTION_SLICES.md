@@ -237,6 +237,11 @@ the coach's fixture, the team sheet's picker and Squad.
   accepted, that Squad then shows no load when a school switches Injuries off, because it cannot
   tell who is injured; the same holds while the injury status is loading, or if it fails or is
   refused, and Squad says why. No list places a hidden boy by his load.
+- **Everywhere** (Kameel, 23 Dec 2026, asked whether the Coach tab and the team sheet should do the
+  same: "Hide it everywhere until his injury is closed"). The Coach tab's "Our bowlers this week",
+  its weekly signal (S11) and the team sheet's picker follow the same rule, from the same function
+  (`loadMarks`). S11 had also shown a boy the physio has restricted; it no longer does. His bowling
+  limits, and the cards that speak as he nears them (S2b, S2c), stay: they protect him.
 - **Where it is never drawn:** a pupil's view of a team-mate, the public pages, the ground
   display, the pad. The pad's conditions line (the bowler against the competition's cap) is a
   playing condition, not health, and stays as it is.
