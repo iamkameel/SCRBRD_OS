@@ -271,7 +271,9 @@ try {
         where p.full_name = $1 order by m.joined_on, m.left_on nulls last, m.id`, [name]))
       .map((r) => `${r.team_code}:${r.j}..${r.l ?? ""}`).join(" ");
     const [{ season, today, ago }] = await q(
-      `select s.starts_on::text season, sa_today()::text today, (sa_today() - 30)::text ago
+      `select s.starts_on::text season, sa_today()::text today,
+              -- A day inside this season (the floor below) that is not its start, the default: a month ago, or in January today.
+              (case when sa_today() - 30 > s.starts_on then sa_today() - 30 else sa_today() end)::text ago
          from season_for(sa_today(), 'school') s`);
     ok("a new boy imported with no date joined his side on the season's start",
        (await membership("New Boy One")) === `U15A:${season}..`, await membership("New Boy One"));

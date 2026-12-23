@@ -200,6 +200,9 @@ try {
   group("A known-lapsed vehicle does not carry a side");
   {
     const coord = registrar;   // schooladmin holds transport.manage
+    // The seed writes its fleet's cover as fixed dates, so the walk gives the three vehicles cover well past
+    // the "expiring" window: what is proved is that such cover reads as current, not what month it is.
+    await q(`update vehicle set insurance_expires_on = sa_today() + 200, roadworthy_expires_on = sa_today() + 200`);
     const lapsed = await vehicle(coord, { schoolId: HIL, registration: "NPS 999 KZ", description: "Old Hiace", kind: "minibus",
       capacity: 14, insuranceExpiresOn: iso(daysFromNow(-1)), roadworthyExpiresOn: iso(daysFromNow(200)) });
     ok("a vehicle can be recorded with its cover dates", lapsed.status === 200 && String(lapsed.body?.insurance_expires_on ?? lapsed.body?.insuranceExpiresOn ?? "").length > 0);
@@ -219,7 +222,8 @@ try {
     await vehicle(coord, { schoolId: HIL, registration: "NPS 999 KZ", description: "Old Hiace", kind: "minibus", capacity: 14,
       insuranceExpiresOn: iso(daysFromNow(10)), roadworthyExpiresOn: iso(daysFromNow(200)) });
     ok("a renewal that is about to lapse reads as expiring", (await vehicles(coord)).find((v) => v.registration === "NPS 999 KZ")?.cover_state === "expiring");
-    ok("the seeded fleet reads as current", vs.filter((v) => !/NPS (999|777)/.test(v.registration)).every((v) => v.cover_state === "current"));
+    const fleet = vs.filter((v) => !/NPS (999|777)/.test(v.registration));
+    ok("the seeded fleet reads as current", fleet.length > 0 && fleet.every((v) => v.cover_state === "current"));
     ok("a cover date that is not a date is refused",
        (await vehicle(coord, { schoolId: HIL, registration: "NPS 555 KZ", description: "x", kind: "car", capacity: 4, insuranceExpiresOn: "March" })).status === 400);
     // Marking the bus departed is not re-arranging it: a lapse discovered
