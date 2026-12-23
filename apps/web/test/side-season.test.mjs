@@ -20,7 +20,8 @@
 import { createElement as h } from "react";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { sideSchool, asSideSeason, MIN_MATCHES, allotmentWords, axisTop, floorNote, inningsText, resultWords, runRate, seasonOptions, seasonPoints, seasonTable, spokenSummary } from "../src/lib/sideSeason.js";
+import { asSideSeason } from "../src/lib/sideSeasonRow.js";
+import { sideSchool, MIN_MATCHES, allotmentWords, axisTop, floorNote, inningsText, resultWords, runRate, seasonOptions, seasonPoints, seasonTable, spokenSummary } from "../src/lib/sideSeason.js";
 import { readState } from "../src/lib/readState.js";
 import { ChartTablesOpen } from "../src/ui/ChartTable.jsx";
 import { SideSeasonView } from "../src/views/sideseason.jsx";
