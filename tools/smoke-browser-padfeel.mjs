@@ -611,8 +611,14 @@ try {
         return { y: Math.round(scrollY), say: pill?.innerText.trim() ?? "", px: parseFloat(getComputedStyle(pill?.lastElementChild ?? document.body).fontSize),
           seen: !!on && pill.contains(on) && p.top >= board.bottom && p.bottom <= innerHeight, pin: pin && Math.round((pin.bottom - pin.top) * 10) / 10,
           clear: !strip || pin.bottom <= strip.top || pin.right <= strip.left, over: document.documentElement.scrollWidth > innerWidth,
-          // Where every key sits on the page, whatever the scroll.
-          keys: [...document.querySelectorAll('[data-testid="basic-pad"] button')].map((k) => `${k.dataset.testid}@${Math.round(k.getBoundingClientRect().top + (k.closest('[data-testid="pad-strip"]') ? 0 : scrollY))}`).join(" ") };
+          // The no-signal banner is its own row under the pinned block, and comes and goes with the signal, as it always has.
+          banner: Math.round(document.querySelector('[data-testid="sync-banner"]')?.getBoundingClientRect().height ?? 0),
+          // Where the pad's keys sit under whatever is above them: the pinned block, then the banner when there is one.
+          keys: [...document.querySelectorAll('[data-testid="basic-pad"] button')].filter((k) => !k.closest('[data-testid="pad-strip"]'))
+            .map((k) => { const b = document.querySelector('[data-testid="sync-banner"]');
+              const beside = pin.right <= k.getBoundingClientRect().left;   // a desktop: the pad has a column of its own
+              return `${k.dataset.testid}@${Math.round(k.getBoundingClientRect().top + scrollY
+                - (b && !beside ? b.getBoundingClientRect().height + parseFloat(getComputedStyle(b).marginBottom) + 8 : 0))}`; }).join(" ") };
       });
     };
     const says = async (re, ms = 20000) => {
@@ -650,10 +656,10 @@ try {
       ok(`@${width} ${word}: the pinned block leaves the strip clear`, m.top.clear && m.end.clear, brief);
     }
     // The same ball either side of the change, so only the words differ (a new over's first ball adds the board its row of balls).
-    ok("no key moves when the line's words change, and the pinned block keeps its height",
+    ok("the line's words move no key, whichever they are, and the pinned block keeps its height",
        SIZES.every((_, i) => { const w = waiting[i], s = sent[i];
          return w.top.keys !== "" && w.top.keys === s.top.keys && w.end.keys === s.end.keys && w.top.pin === s.top.pin; }),
-       JSON.stringify([waiting, sent].map((s) => s.map((m) => [m.top.pin, m.top.keys]))));
+       JSON.stringify([waiting, sent].map((s) => s.map((m) => [m.top.pin, m.top.banner, m.top.keys]))));
     // Held sideways the line sits beside the board: on screen, and no height taken.
     await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })); await page.waitForTimeout(250);
