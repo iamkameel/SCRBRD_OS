@@ -75,6 +75,7 @@ import { retireMatches } from "./retire-match.mjs";
 import { ATTACK, PLAY, captainLogs, fixConditions } from "./fixture-captain.mjs";
 import { writeEvents } from "./fixture-matchcentre.mjs";
 import { entryTable, LOAD_SENTENCE } from "../apps/web/src/lib/cockpit.js";
+import { LOAD_NEEDS_STATUS } from "../apps/web/src/lib/loadChip.js";
 import { NEVER_ON_THE_COCKPIT } from "../apps/web/src/lib/cockpitNever.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { pickTab, tabIds } from "./walk-tabs.mjs";
@@ -825,6 +826,89 @@ try {
         await sq.page.screenshot({ path: `${SHOTS}/picker-${viewport.width}.png` });
       }
       await sq.ctx.close();
+    }
+    // Kameel, 23 Dec: "Hide on both screens until his injury is closed". A bowler with a chip is cleared to play while
+    // his injury is still open (rehab, not restricted): his load goes from the row, the 320 panel and his page.
+    {
+      const BACK = "cccccccc-0000-0000-0000-0000000b1d01";      // the injury this walk records, and removes
+      const WORDS = /\b(no load|rested|too little to say|light|steady|rising|spike)\b|this week/i;
+      const boy = s19.team[0].id;
+      const others = s19.team.filter((x) => x.id !== boy);
+      const chipsOn = (page) => page.$$eval('[data-testid^="squad-load-"][data-word]', (els) => els.map((e) => e.getAttribute("data-testid").replace("squad-load-", "")));
+      const order = (page) => page.$$eval('[data-testid="squad-rows"] [data-testid^="squad-row-"]', (els) => els.map((e) => e.getAttribute("data-testid").slice(10)));
+      const squadOn = async (viewport, before = async (_page) => {}) => {
+        const s = await open({ viewport });
+        await before(s.page);
+        await signIn(s.page, "coach@example.invalid");
+        await go(s.page, "squad");
+        await tid(s.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
+        await afterReads(s.page, 1500);
+        return s;
+      };
+      const status = "**/api/read/injury_status*";
+      const answer = (fn) => (r) => (r.request().method() === "OPTIONS" ? r.fallback() : fn(r));
+      try {
+        const was = await squadOn(PHONE);
+        const orderWas = await order(was.page);
+        ok("RETURNING, before: he wears his chip among the others", (await chipsOn(was.page)).includes(boy) && others.length >= 1, JSON.stringify(s19.team));
+        await was.ctx.close();
+        await q(`insert into injury (id, school_id, player_id, injury_type, severity, date_injured, rtw_date, phase, restricted)
+                 select $1, school_id, id, 'Side strain walk-b1d', 'minor', current_date - 9, current_date + 9, 'rehab', false from player where id = $2`, [BACK, boy]);
+        ok("...he is cleared to play: the readiness does not call him restricted", (await rows(coach, `readiness?matchId=${DAY}`)).find((r) => r.player_id === boy)?.clinically_restricted === false);
+        for (const viewport of [PHONE, DESK]) {
+          const s = await squadOn(viewport);
+          const row = await inner(s.page, `squad-row-${boy}`);
+          ok(`${viewport.width}: RETURNING: his injury is open, so his row has no chip, no load word and no count`, row !== "" && !WORDS.test(row) && !(await chipsOn(s.page)).includes(boy), row);
+          ok("...it says 'Injured · back …' once, never 'Restricted' and never the injury", (row.match(/Injured · back \w{3} \d{1,2} \w{3}/g) ?? []).length === 1 && !/restricted|strain|walk-b1d|rehab/i.test(row), row);
+          ok("...the others keep their chips", (await chipsOn(s.page)).sort().join() === others.map((x) => x.id).sort().join(), await chipsOn(s.page));
+          ok("...and he stands where he stood", (await order(s.page)).join() === orderWas.join());
+          await tid(s.page, `squad-open-${boy}`).click({ timeout: 4000 }).catch(() => {});
+          await afterReads(s.page, 1200);
+          const beside = await inner(s.page, viewport === DESK ? "squad-desk-panel" : `squad-row-${boy}`);
+          ok(`...opened${viewport === DESK ? ", the 320 panel gives his status line for his load" : ", nothing more of it"}`, beside !== "" && !WORDS.test(beside.replace(/this week's load/gi, "")) && /Injured · back/.test(beside), beside);
+          await s.page.goto(`http://localhost:${WEB_PORT}/app/players/${boy}`, { waitUntil: "networkidle" });
+          await tid(s.page, "player-page-load").waitFor({ timeout: 10000 }).catch(() => {});
+          await afterReads(s.page, 1200);
+          const his = await inner(s.page, "player-page-load");
+          ok("...his own page the same", /Injured · back/.test(his) && await tid(s.page, "player-page-load-chip").count() === 0 && !WORDS.test(his.replace(/this week's load/gi, "")), his);
+          ok("...no page errors", s.errors.length === 0, s.errors.join(" | "));
+          await s.ctx.close();
+        }
+        await q(`delete from injury where id = $1`, [BACK]);
+
+        // Not known who is injured: no load on Squad for anybody.
+        let release = () => {};
+        const held = new Promise((r) => { release = r; });
+        const w = await squadOn(PHONE, (page) => page.route(status, answer(async (r) => { await held; await r.fallback(); })));
+        await w.page.waitForTimeout(1500);
+        ok("THE INJURY STATUS STILL LOADING: the readiness and the load have answered, and no chip is drawn", w.asked.some((r) => /^workload\b/.test(r)) && w.asked.includes(`readiness?matchId=${DAY}`)
+           && (await chipsOn(w.page)).length === 0 && await tid(w.page, "squad-load-needs-status").count() === 0);
+        release();
+        await w.page.waitForFunction(() => document.querySelector('[data-testid^="squad-load-"][data-word]'), null, { timeout: 8000 }).catch(() => {});
+        ok("...answered: every chip", (await chipsOn(w.page)).length === s19.team.length);
+        await w.ctx.close();
+
+        const refuse = (code, error) => answer((r) => r.fulfill({ status: code, contentType: "application/json", headers: { "access-control-allow-origin": `http://localhost:${WEB_PORT}`, "access-control-allow-credentials": "true" }, body: JSON.stringify({ error }) }));
+        for (const [said, code, error] of [["did not load", 503, "unavailable"], ["was refused", 403, "forbidden"]]) {
+          const d = await squadOn(PHONE, (page) => page.route(status, refuse(code, error)));
+          ok(`THE INJURY STATUS ${said}: no chip, and the line that says why`, (await chipsOn(d.page)).length === 0 && (await inner(d.page, "squad-load-needs-status")).trim() === LOAD_NEEDS_STATUS
+             && !WORDS.test(await inner(d.page, "squad-rows")), await inner(d.page, "squad-load-needs-status"));
+          await d.page.unroute(status);
+          await tid(d.page, "squad-status-retry").click({ timeout: 4000 }).catch(() => {});
+          await afterReads(d.page, 1200);
+          ok("...Try again: every chip", (await chipsOn(d.page)).length === s19.team.length);
+          await d.ctx.close();
+        }
+        await q(`insert into feature_suppression (id, key, school_id) values ($1, 'injuries', $2)`, [BACK, HIL]);
+        const off = await squadOn(PHONE);
+        ok("INJURIES SWITCHED OFF at his school: no chip on Squad, the line, and nothing to try again", (await chipsOn(off.page)).length === 0
+           && (await inner(off.page, "squad-load-needs-status")).trim() === LOAD_NEEDS_STATUS && await tid(off.page, "squad-status-retry").count() === 0 && !WORDS.test(await inner(off.page, "squad-rows")));
+        await off.ctx.close();
+      } finally {
+        await q(`delete from feature_suppression where id = $1`, [BACK]);
+        await q(`delete from injury where id = $1`, [BACK]);
+        await q(`delete from notification where subject_kind = 'injury' and subject_id = $1`, [BACK]);
+      }
     }
     // An away week: the side's next fixture is at Westville. Its readiness answered for the host's team alone, so
     // Squad drew no chip and one quiet line (Kameel, 9 Dec: "Hide the chips", no chip before his status is known).
