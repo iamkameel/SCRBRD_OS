@@ -140,11 +140,27 @@ export function accountAction(person, me) {
 }
 
 /**
- * Whether to offer "Edit name" (db/203): on the terms accountAction() reads,
- * and never on a pupil's account, now or before: his name is his player
- * record's, corrected in Squad. account_rename() decides.
+ * The principal, of his own school's senior staff (db/203 account_principal_at()):
+ * somebody holding a role there the office could not have granted, and none as a
+ * principal, at a second school or for the platform. His own appointment, not a
+ * support session's (the only one that expires), and not the platform's.
  */
-export const mayRename = (person, me) => mayActOn(person, me) && !person.player
+function principalMayRename(person, me) {
+  const mine = me?.assignments ?? [];
+  if (!person?.school || !me?.user?.id || person.id === me.user.id || mine.some((a) => a.school == null)
+      || !mine.some((a) => a.role === "principal" && a.school === person.school && !a.expiresAt)) return false;
+  const standing = (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
+  return standing.every((r) => r.school === person.school && r.role !== "principal")
+    && standing.some((r) => !GRANTABLE_ROLES.schooladmin.includes(r.role));
+}
+
+/**
+ * Whether to offer "Edit name" (db/203): on the terms accountAction() reads, or
+ * to the principal on senior staff, and never on a pupil's account, now or
+ * before: his name is his player record's, corrected in Squad. account_rename()
+ * decides.
+ */
+export const mayRename = (person, me) => (mayActOn(person, me) || principalMayRename(person, me)) && !person.player
   && !["player", "selfaccess"].includes(person.role)
   && !(person.roles ?? []).some((r) => r.role === "player" || r.role === "selfaccess");
 

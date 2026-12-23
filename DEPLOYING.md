@@ -4614,16 +4614,32 @@ pupil's name could be corrected.
 - **Who.** `account_rename()` asks db/81's `auth_office_refusal()`, as disabling
   an account does: the school's office renames the people whose roles it may
   grant (coaches, parents, scorers, team managers, drivers); the director of
-  sport those he appoints; the owner's key everybody else, among them the
-  principal, the DSO, the office and an account with a role at a second school
-  (refused to its own office in words, without naming the school). Never
-  oneself. Never a pupil, now or before: his name is the player record's.
+  sport those he appoints; the owner's key everybody else, among them a
+  principal and an account with a role at a second school (refused to its own
+  office in words, without naming the school). Never oneself. Never a pupil,
+  now or before: his name is the player record's.
+- **The principal, his own school's senior staff** (Kameel, 23 Dec 2026:
+  "The principal corrects his own school's senior staff; only you correct a
+  principal's"): anybody holding a role there that the office could not have
+  granted (the DSO, the director of sport, the office, finance, the physio and
+  the like). Not himself or another principal, not a platform account, not an
+  account with a role at a second school. A live appointment only: a support
+  session, or a principal who is also the platform's, is refused. Who may be
+  *disabled* is unchanged. No refusal says what role anybody holds.
+- **A pupil's sign-in follows his record** (Kameel, the same day: "Yes, both
+  change together"). A trigger on `player` (`player_name_followed`) writes the
+  corrected name on his own account, as `player_own_accounts()` finds it, for
+  whoever may correct the record today. Never a parent's or anybody else's. A
+  pupil who also scores, and one who has left, follow. One row, as an adult's
+  has, kept to initials on the audit log; one notice, without his name. An
+  imported list can change only a name's capitals and spaces: that follows and
+  is recorded, and sends no notice.
 - **On the record.** `account_name_change` keeps one row a change: was, became,
   who, when, an optional reason. Append-only by trigger, the owner's session
   included. It has no foreign key, on purpose. The office may read it with the
   reason (no route returns it yet); a school's `audit.read` holders read it on the
   audit log (the new kind "Names"), without the reason, and with both names
-  masked where the account is a pupil's today. Never public.
+  masked where it was a pupil's correction or the account is a pupil's today. Never public.
 - **When an account goes, its names go.** A trigger on `app_user`
   (`account_names_emptied`) empties both names and the reason when the account
   is deleted, or kept empty by `pupil_claim_remove_account()`. Who, when and that
@@ -4653,15 +4669,15 @@ To paste:
 - **Any time after db/200.** It does not need db/202, and db/202 does not need
   it: they may go in either order.
 - **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
-  SQL Editor's single run). It takes brief locks on `app_user` and
-  `notification`, both at once and first; if they are not free within ten
+  SQL Editor's single run). It takes brief locks on `player`,
+  `app_user` and `notification`, all at once and first; if they are not free within ten
   seconds it stops with nothing changed, and is pasted again. It can be pasted again, and
   the second run changes nothing. Pasting db/90 again afterwards would give
   `UPDATE (name)` back: paste db/203 after it.
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 203.
 
-`sha256 743f1a0c802dd9f6434f1f4a818ceffcaf13e9624de7ecf39efad41ead785a7b`.
+`sha256 b9345a577436d8334e4b2e67a3e99187105c45a471b9841953b13212906ecc75`.
 <!-- ── end db/203 ── -->
 
 ### 5 · Cloud Run, the first time

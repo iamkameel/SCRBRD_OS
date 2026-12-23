@@ -313,8 +313,11 @@ try {
        && r.body?.detail === `There is already a ${other.toLowerCase()} here. Say why, and save again.` && (await nameOf(PARENT)) === "Helen Whitfield-Test", JSON.stringify(r.body));
     ok("the same name again is name_unchanged", (await rename(office, PARENT, "Helen Whitfield-Test")).body?.error === "name_unchanged");
     for (const [name, token, id, status, code, says] of [
-      ["a colleague's own name", office, U_REG, 403, "cannot_rename_yourself", /Ask a colleague/],
-      ["the principal's", office, U_PRINCIPAL, 403, "not_permitted", /cannot change/],
+      ["a colleague's own name", office, U_REG, 403, "cannot_rename_yourself", /the principal corrects senior staff's/],
+      ["the principal's", office, U_PRINCIPAL, 403, "not_permitted", /SCRBRD corrects a principal's/],
+      ["the DSO's", office, U_DSO, 403, "not_permitted", /cannot change/],
+      ["a parent's, asked by the principal", principal, PARENT, 403, "not_permitted", /The school office corrects most people's/],
+      ["the principal's own", principal, U_PRINCIPAL, 403, "cannot_rename_yourself", /SCRBRD corrects a principal's/],
       ["a pupil's", office, PUPIL, 409, "pupils_name", /Squad/],
       ["the director's, a parent at Westville too", office, U_SARAH, 403, "other_school", /another school/],
       ["a parent's, asked by a coach", again, PARENT, 403, "not_permitted", /cannot change/],
@@ -324,6 +327,12 @@ try {
       ok(`${name}: ${code}, before the tap and after, in words`, [p, d].every((x) => x.status === status && x.body?.error === code && says.test(x.body?.detail ?? ""))
          && !/Westville/.test(JSON.stringify([p.body, d.body])) && (await nameOf(id)) === before, JSON.stringify([p.body, d.body]));
     }
+    // Kameel, 23 Dec 2026: the principal corrects his own school's senior staff.
+    const dsoWas = await nameOf(U_DSO);
+    r = await look(principal, U_DSO);
+    ok("the principal reads the DSO's name on record", r.status === 200 && r.body?.name === dsoWas, JSON.stringify(r.body));
+    r = await rename(principal, U_DSO, "Dorothy Verify");
+    ok("...and corrects it, and the DSO is told", r.status === 200 && r.body?.told === true && (await nameOf(U_DSO)) === "Dorothy Verify", JSON.stringify(r.body));
     ok("signed out, both are refused", (await look(undefined, PARENT)).status === 401 && (await rename(undefined, PARENT, "Somebody Else")).status === 401);
   }
 } catch (e) {

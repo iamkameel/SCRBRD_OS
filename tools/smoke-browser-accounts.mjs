@@ -29,7 +29,8 @@
  *      will change, then Save; a digit refused in words; saved, the list reads
  *      the new name, Postgres holds the row and one notice without the reason,
  *      and the audit log names both; an account with a role at a second school
- *      is refused in words before anything is typed.
+ *      is refused in words before anything is typed. The principal is offered
+ *      it beside the DSO and the office and nobody else, and corrects the DSO's.
  *   7. The floors: no text under 12px, nothing tapped under 44px, at 1280 and
  *      at 390 wide with no sideways scroll; under reduced motion the buttons do
  *      not animate.
@@ -409,6 +410,23 @@ try {
      /Corrected a name: C Hendricks to Colin Hendrickse/.test(logged) && !/Misspelt/.test(logged), logged.slice(0, 300));
   ok("no console errors on the office's session", off.errors.length === 0, off.errors.join(" | "));
   await off.ctx.close();
+
+  group("Edit name, for the principal: his senior staff, and nobody else");
+  const hd = await open();
+  ok("the principal signs in and opens Users", await signIn(hd.page, PRINCIPAL) && await toUsers(hd.page));
+  for (const [who, email, n] of [["the DSO", DSO, 1], ["the office", OFFICE, 1], ["the coach", COACH, 0], ["a parent", PARENT, 0], ["a pupil", PUPIL, 0], ["himself", PRINCIPAL, 0]]) {
+    ok(`Edit name is ${n ? "" : "not "}offered beside ${who}`, await tid(hd.page, `account-name-${await idOf(hd.page, email)}`).count() === n);
+  }
+  const dsoWas = await nameOf(DSO);
+  await tid(hd.page, `account-name-${await idOf(hd.page, DSO)}`).click({ timeout: 5000 });
+  await tid(hd.page, "account-name-input").waitFor({ timeout: 8000 });
+  await tid(hd.page, "account-name-input").fill("Dorothy Verify");
+  await tid(hd.page, "account-name-save").click({ timeout: 5000 });
+  await tid(hd.page, "people-notice").waitFor({ timeout: 10000 }).catch(() => {});
+  ok("he corrects the DSO's, and the screen says so", (await tid(hd.page, "people-notice").innerText().catch(() => "")).includes(`Changed ${dsoWas} to Dorothy Verify. They have been told.`)
+     && (await nameOf(DSO)) === "Dorothy Verify");
+  ok("no console errors on the principal's session", hd.errors.length === 0, hd.errors.join(" | "));
+  await hd.ctx.close();
 
   // ── 7. 390 wide, reduced motion ──────────────────────────────────
   group("At 390 wide under reduced motion: no sideways scroll, the floors, no animation");

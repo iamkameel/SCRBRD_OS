@@ -87,6 +87,9 @@ group("The route");
     }
   }
   ok("another school is never named, only said", /another school/.test(RENAME_REFUSALS.other_school) && !/\{|\$/.test(RENAME_REFUSALS.other_school));
+  ok("who may is said the same whoever it is about, and names no role that keeps children safe",
+     [RENAME_REFUSALS.not_permitted, SIGN_IN_REFUSALS.cannot_rename_yourself[1]].every((s) => /the principal corrects senior staff's, and SCRBRD corrects a principal's\./.test(s))
+     && !/safeguarding|DSO/i.test(JSON.stringify(RENAME_REFUSALS)));
   r = await call("namePreview", { ok: true, reason: null, name: "P Moodly", sheets: 2 });
   ok("the preview answers the name on record and the sheets", r.status === 200 && JSON.stringify(r.body) === JSON.stringify({ name: "P Moodly", sheets: 2 }), r.body);
 }

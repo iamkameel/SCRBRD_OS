@@ -137,6 +137,9 @@ export function verifierFromEnv({ env = process.env, dev }) {
   return { verifier: firebaseVerifier({ projectId, fetchKeys: async () => ({ keys, maxAgeSec: 3600 }) }), test: true };
 }
 
+/** Who corrects whose name (db/203; Kameel, 23 Dec 2026), said with every refusal that is about authority. */
+const WHO_RENAMES = "The school office corrects most people's, the principal corrects senior staff's, and SCRBRD corrects a principal's.";
+
 /**
  * Each refusal on the signed-in routes: its status and the sentence the
  * screen shows. Never the provider's uid; never whether an account exists.
@@ -169,7 +172,7 @@ export const SIGN_IN_REFUSALS = {
   reason_too_long:        [422, "Keep the reason under 2,000 characters."],
   other_school:           [403, "Also holds roles at another school. This account cannot be disabled from here."],
   // db/203: the office corrects an adult's name.
-  cannot_rename_yourself: [403, "You cannot change your own name here. Ask a colleague at the office."],
+  cannot_rename_yourself: [403, `You cannot change your own name here. ${WHO_RENAMES}`],
   pupils_name:            [409, "This is a pupil's account. A pupil's name is changed on his player record, in Squad."],
   name_required:          [422, "Give the name, two letters at least."],
   name_too_long:          [422, "That name is too long. Keep it to 80 characters."],
@@ -194,11 +197,12 @@ const refuse = (code, res, own = null) => {
 
 /**
  * The refusals a rename shares with disabling an account, in a rename's words
- * (db/203). Which other school is never said.
+ * (db/203). Which other school is never said, nor what role anybody holds: the
+ * same sentence says who corrects whose name, whoever it is about.
  * @type {Record<string, string>}
  */
 export const RENAME_REFUSALS = {
-  not_permitted:   "You cannot change this person's name.",
+  not_permitted:   `You cannot change this person's name here. ${WHO_RENAMES}`,
   superadmin_only: "This account belongs to the platform. Only SCRBRD can change its name.",
   other_school:    "This person also holds a role at another school, so only SCRBRD can change the name. Ask SCRBRD to correct it.",
 };
@@ -369,7 +373,7 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
 
     // POST /api/auth/users/:id/name { name, from, reason? } — `from` is the
     // name the form was opened on, as it was read, not tidied. The office corrects an
-    // adult's name (db/203 account_rename()), which decides who may, records
+    // adult's name, and the principal his senior staff's (db/203 account_rename()), which decides who may, records
     // the change and tells the person. The name's rule is asked here first
     // only so that a misspelt request never reaches the database.
     rename: signedIn(async (req, client) => {

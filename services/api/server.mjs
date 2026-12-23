@@ -31,7 +31,7 @@
  *   POST /api/auth/users/:id/disable · /enable { reason }   the office ends an account's sessions, saying why (db/85, db/90)
  *   GET  /api/auth/users/:id/preview              what disabling an account would cut (db/90)
  *   GET  /api/auth/users/:id/name                 an adult's name on record, and what a new one would change (db/203)
- *   POST /api/auth/users/:id/name { name, reason? }   the office corrects an adult's name (db/203)
+ *   POST /api/auth/users/:id/name { name, reason? }   the office corrects an adult's name, the principal his senior staff's (db/203)
  *   POST /api/players/:id/assessment              record a coach's skill assessment
  *   POST /api/players/:id/coaching-points         a coaching point: a note with its evidence (db/104)
  *   POST /api/skills/:id/withdraw                 withdraw a score, with a reason (db/104)

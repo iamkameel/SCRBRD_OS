@@ -257,6 +257,18 @@ try {
     ok("...so the count is unchanged",
        (await q(`select count(*)::int c from player where full_name like 'New Boy%'`))[0].c === 2);
 
+    // db/203: a file finds a boy by his name, so it can correct only its
+    // capitals. His own sign-in follows, on record, and he is sent no notice.
+    const [own] = await q(`insert into app_user (school_id, email, name, role, player_id)
+       select school_id, 'newboy.two@example.invalid', full_name, 'player', id from player where full_name = 'New Boy Two' returning id`);
+    const caps = await importCsv("players", office, { csv: "full_name,team_code\nNEW Boy Two,U15A\n", schoolId: HIL, commit: true });
+    ok("a file that corrects a boy's capitals corrects his own sign-in's, on record", caps.body?.updated === 1
+       && (await q(`select name from app_user where id = $1`, [own.id]))[0].name === "NEW Boy Two"
+       && (await q(`select count(*)::int c from account_name_change where user_id = $1 and notice_id is null`, [own.id]))[0].c === 1, JSON.stringify(caps.body));
+    ok("...and sends him no notice", (await q(`select count(*)::int c from notification where recipient_id = $1`, [own.id]))[0].c === 0);
+    await importCsv("players", office, { csv: "full_name,team_code\nNew Boy Two,U15A\n", schoolId: HIL, commit: true });
+    await q(`delete from app_user where id = $1`, [own.id]);
+
     // A blank cell means "not in this file", never "delete this".
     await importCsv("players", office, {
       csv: "full_name,team_code\nNew Boy One,\n", schoolId: HIL, commit: true });

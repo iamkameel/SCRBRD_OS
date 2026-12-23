@@ -132,6 +132,19 @@ group("Disable or Enable is offered only where db/81's rule would allow it (acco
      [principal, dso, physio, twoSchools, person("off", [role("schooladmin")])].every((p) => !mayRename(p, office)));
   ok("a coach and the platform administrator are offered it on nobody; the owner's key on a principal",
      ![coachP, parent, principal].some((p) => mayRename(p, coach) || mayRename(p, platform)) && mayRename(principal, owner));
+  // Kameel, 23 Dec 2026: the principal corrects his own school's senior staff.
+  const head = me("head", ["principal", S1]);
+  const held = (r, ...more) => person(`h-${r}`, [role(r), ...more]);
+  ok("the principal is offered it on his school's DSO, director, office, finance officer and physio",
+     ["dso", "directorofsport", "schooladmin", "finance", "medical", "sportsadmin"].every((r) => mayRename(held(r), head)) && mayRename(held("dso", role("coach")), head));
+  ok("...not on a coach, a parent, a pupil, a pupil who holds a senior role, himself or another principal",
+     [coachP, parent, pupil, held("finance", role("player", S1, "ended")), person("head", [role("principal")]), principal, held("dso", role("principal"))].every((p) => !mayRename(p, head)));
+  ok("...nor on a role at a second school, a platform account, another school's staff, or one whose senior role has ended",
+     [held("dso", role("coach", S2)), held("finance", role("platformadmin", null)), person("w2", [role("dso", S2)], { school: S2 }), person("e", [role("dso", S1, "ended"), role("coach")])]
+       .every((p) => !mayRename(p, head)));
+  ok("...nor to a support session standing in for him, or a principal who is the platform's",
+     ![{ user: { id: "s" }, assignments: [{ role: "principal", school: S1, expiresAt: "2026-12-23T12:00:00Z" }] }, me("b", ["principal", S1], ["platformadmin", null])].some((m) => mayRename(dso, m)));
+  ok("...and he may still disable none of them", [dso, physio, held("schooladmin")].every((p) => accountAction(p, head) === null));
   ok("...nor an account at another school", accountAction(person("w1", [role("coach", S2)], { school: S2 }), office) === null);
   ok("...nor its own account (cannot_disable_yourself)", accountAction(person("off", [role("schooladmin")]), office) === null);
   ok("a paused role still counts; an ended or upcoming one does not",

@@ -4470,7 +4470,7 @@ function composeRatings(rows) {
 
 // "recognition" (db/142): the honours audit, joined into audit_log().
 // "dob" (db/172): every change to a boy's date of birth.
-// "name" (db/203): every correction of an adult's name.
+// "name" (db/203): every correction of the name on an account, a pupil's by his initials.
 const AUDIT_KINDS = new Set(["access", "scoring", "amendment", "scorebook", "support", "role", "duty", "recognition", "dob", "name"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
