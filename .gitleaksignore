@@ -28,3 +28,6 @@ f384487e4e10afed2857bd61d161d247d6158ce8:services/api/public/public.test.mjs:gen
 f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/public/public.test.mjs:generic-api-key:44
 f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/revision.test.mjs:github-pat:33
 f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/write/write.test.mjs:generic-api-key:297
+# Made-up values a walk starts its own local server with. Added 2026-12-23.
+a5e1c14c57a6da8d41aeb261e834ffb10748e034:tools/smoke-db-tls.mjs:generic-api-key:126
+a5e1c14c57a6da8d41aeb261e834ffb10748e034:tools/smoke-db-tls.mjs:generic-api-key:177
