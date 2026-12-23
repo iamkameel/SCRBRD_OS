@@ -67,6 +67,10 @@ self.addEventListener("fetch", (event) => {
   // The ground display (/display/, SCRBRD-133) is one of them.
   if (/^\/(live|scorecard|display|table|fixtures)\//.test(url.pathname) || url.pathname === "/public-app.js") return;
 
+  // The manifest and the push worker are asked for by the browser itself, and
+  // have fixed names: kept here, an old one would be served for ever.
+  if (url.pathname === "/manifest.webmanifest" || url.pathname === "/firebase-messaging-sw.js") return;
+
   // The home page: the network's answer, never stored; offline, the app.
   if (HOME.has(url.pathname)) {
     if (request.mode !== "navigate") return;

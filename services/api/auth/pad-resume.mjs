@@ -297,9 +297,19 @@ export function padCredentialRoutes({ pool, secret, now = Date.now }) {
     // and any older one this device was given, are refused from now on. The
     // client also forgets its keys, which ends them on the device even when
     // this request cannot reach the server.
+    //
+    // Its alerts end too (NOTIFICATIONS.md D15): the next person to hold this
+    // phone is sent nothing of theirs. Here, in the one request, because a
+    // retire of the client's own would race the session this ends. His own
+    // rows only, by the table's policy, and only this browser's.
     signOut: async (_body, req) => {
-      const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
-        (await client.query(`select pad_resume_sign_out() as n, auth_sign_out() as s`)).rows[0]);
+      const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client, principal) => {
+        if (principal.deviceId) {
+          await client.query(`update device_push_token set retired_at = now(), retired_reason = 'signed_out'
+                               where retired_at is null and platform = 'web' and device_id = $1`, [principal.deviceId]);
+        }
+        return (await client.query(`select pad_resume_sign_out() as n, auth_sign_out() as s`)).rows[0];
+      });
       return { ok: true, revoked: r?.n ?? 0, sessions: r?.s ?? 0 };
     },
   };

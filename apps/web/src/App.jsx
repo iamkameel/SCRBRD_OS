@@ -19,7 +19,7 @@ import { canScore, holdsCapability, scoped } from "./rbac/index.js";
 import { api, forgetReads, signedIn } from "./lib/api.js";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useRows } from "./lib/live.js";
-import { useNotifications } from "./lib/notifications.js";
+import { dropNoticeFromAddress, noticeInAddress, useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
 import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
@@ -298,6 +298,8 @@ export default function SCRBRD_OS() {
   // The state to go back to ("app", or "pending" for the no-school pad), or false.
   const [loginForPad, setLoginForPad] = useState(/** @type {false | "app" | "pending"} */ (false));
   const restoredRef = useRef(false);
+  // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
+  const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
 
   const handleRoleChange = (r) => {
@@ -338,6 +340,8 @@ export default function SCRBRD_OS() {
       setUserName(n || "User"); setAppState("pending"); return;
     }
     setDoor(null); dropDoor();
+    // The demonstration has no notice of anybody's to open (D16).
+    if (!signedIn()) dropNoticeFromAddress();
     // A school's account never inherits the no-school pad.
     if (scorerEntry?.homeOnly) { setScorerOpen(false); setScorerEntry(null); }
     setRole(r); setUserName(n || ROLES[r]?.label || "User");
@@ -687,13 +691,29 @@ export default function SCRBRD_OS() {
     setThing({ kind, id });
   };
 
-  // D16: a pushed notice opens /app?notice=<id> (firebase-messaging-sw.js). For a parent, whose menu has Notices,
-  // arriving on it opens Notices, which opens that notice and then drops the id from the address (FamilyNotices).
+  // D16: a pushed notice opens /app?notice=<id> (firebase-messaging-sw.js). Arriving on it opens Notices, a parent's
+  // or everyone else's, which opens that notice and drops the id from the address. A restored app has no session
+  // (the token lives in memory), so it asks him to sign in first and comes here after. A pad stays up: Notices is
+  // under it when it closes.
   useEffect(() => {
-    if (appState !== "app" || !reach.includes("notices")) return;
-    try { if (new URLSearchParams(window.location.search).get("notice")) replacePage("notices"); } catch { /* stays where it is */ }
+    if (appState !== "app" || scorerOpen || !noticeInAddress()) return;
+    if (!signedIn()) { setAppState("login"); return; }
+    (noticeKey ? setPage : replacePage)(reach.includes("notices") ? "notices" : "notifications");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appState, role, reachKey]);
+  }, [appState, role, reachKey, scorerOpen, noticeKey]);
+  /** The bar's Open, or a tap on a system notification with the app already open (shell/PushGate.jsx). */
+  const openNotice = (/** @type {string} */ id) => {
+    if (thing) setThing(null);
+    window.history.pushState(null, "", "/app?notice=" + id);
+    window.dispatchEvent(new Event("scrbrd:navigate"));
+    setNoticeKey((n) => n + 1);
+  };
+  // Alerts while the app is open. Fetched once the app is up; a phone that cannot fetch it goes without.
+  const [Push, setPush] = useState(/** @type {any} */ (null));
+  useEffect(() => {
+    if (appState === "app" && !Push) import("./shell/PushGate.jsx").then((m) => setPush(() => m.PushGate)).catch(() => {});
+  }, [appState, Push]);
+  const push = Push && <Push role={role} onPad={scorerOpen} onOpen={openNotice}/>;
 
   // PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as the Match Centre does at /app/matches.
   // Arriving on it opens the home for a reader whose menu reaches it; anyone else is left at /app. While the home
@@ -759,6 +779,7 @@ export default function SCRBRD_OS() {
           real one, where there is no stored score to seed from and the log
           starts empty. Keying on the match id says what it means and works for
           both. */}
+      {push}
       <div className="scorer-shell">
         <Suspense fallback={<Loading what="the scorer"/>}>
           <ScorerApp
@@ -874,7 +895,7 @@ export default function SCRBRD_OS() {
     sponsors:     <SponsorsView      role={role}/>,
     modules:      <ModulesView       role={role}/>,
     news:         <NewsView          role={role}/>,
-    notifications:<NotificationsView role={role} onNav={setPage}/>,
+    notifications:<NotificationsView key={noticeKey} role={role} onNav={setPage}/>,
     safeguarding: <SafeguardingView  role={role}/>,
     // The person's own Settings, under their name in the header (§1.6): Me, and their own record's passport. Slice 24d:
     // the lift club is on Family and a pupil's Passport on his Me; Settings opens each from a row where it was.
@@ -893,7 +914,7 @@ export default function SCRBRD_OS() {
     // The family app (step 4 P1–P7) and the pupil's (S1–S4).
     children:     <FamilyHome        role={role} onNav={setPage} onOpenScorer={openScorer}/>,
     fixtures:     <FamilyMatches     role={role}/>,
-    notices:      <FamilyNotices     role={role} onNav={setPage}/>,
+    notices:      <FamilyNotices     key={noticeKey} role={role} onNav={setPage}/>,
     family:       <FamilyFile        role={role} onNav={setPage}/>,
     myhome:       <PupilHome         role={role} onNav={setPage} onOpenScorer={openScorer}/>,
     mymatches:    <PupilMatches      role={role}/>,
@@ -967,6 +988,7 @@ export default function SCRBRD_OS() {
         {/* The dock (slice 31): the phone's homes, in one floating bar that never changes with the page. Not on the
             pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
         {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
+        {push}
       </div>
     </>
   );

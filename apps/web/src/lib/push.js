@@ -3,122 +3,181 @@
  *
  * This file registers a device and retires it. It does NOT decide what the
  * device receives, cache anything it received, or hold any notion of what its
- * owner is allowed to know. That is the rule the whole notify path is built
- * on: a cached notification is not permission, and the server re-asks the
- * notification's own policy, as the person, every time it sends.
+ * owner is allowed to know: the server re-asks the notice's own policy, as the
+ * person, every time it sends. So a registration can only ever REDUCE what
+ * somebody receives, by not existing, which is why it needs no capability and
+ * nobody can enrol somebody else's phone.
  *
- * So a device registration can only ever REDUCE what somebody receives — by
- * not existing. There is no arrangement of this file that widens what a person
- * may know, which is why it needs no capability and has no administrative
- * path: nobody enrols somebody else's phone.
+ * A CHOICE, AND WHOSE IT IS (NOTIFICATIONS.md D15). The browser's permission is
+ * the phone's; the choice is a person's. This device keeps who has switched
+ * alerts on here, by account id, and whose registration it holds now. Every
+ * time one of them opens the app signed in, it is registered again, quietly:
+ * Firebase has no event for a token it replaced. Nobody is asked anything by
+ * that; the browser's question comes only from his own tap in Settings. The
+ * next person to sign in on a shared phone gets nothing until he taps too.
  *
- * THREE THINGS CAN SAY NO, and none of them is an error worth shouting about:
- * the browser may not support web push at all, the person may decline the
- * permission prompt, and the deployment may have no VAPID key configured. All
- * three come back as a reason string, because a settings screen has to say
- * which one happened — "your browser does not do this" and "you said no" and
- * "we have not set this up yet" need three different sentences.
+ * Firebase's messaging code is fetched only to register: never by a person who
+ * has not switched alerts on, nor by Settings to say what it could do.
  */
-import { api } from "./api.js";
+import { api, signedIn } from "./api.js";
 import { firebaseApp } from "./firebase.js";
+import { getPref, setPref } from "./persist.js";
+import { profile } from "./session.js";
+import { PUSH_SCOPE, dropPushHere, dropped, pushLeave } from "./pushLeave.js";
 
 // The public half of the VAPID pair. Public by design — it identifies the
 // project to the browser's push service and is safe in a bundle. The PRIVATE
 // half lives with the sender and never comes near this repository.
-const VAPID = import.meta.env?.VITE_FCM_VAPID_KEY ?? null;
+const VAPID = import.meta.env?.VITE_FCM_VAPID_KEY || null;
+/** Was this build given the key? Without it no phone can register, whatever the server says. */
+export const pushKeyed = () => !!VAPID;
+
+/** An iPhone or iPad: an iPad calls itself a Mac, and is told apart by its touch screen. */
+export const onIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const fromHomeScreen = () => /** @type {any} */ (navigator).standalone === true
+  || ["standalone", "fullscreen"].some((m) => window.matchMedia?.(`(display-mode: ${m})`).matches);
 
 /**
- * Can this browser do web push at all?
- *
- * Firebase's own isSupported() is the honest test — iOS Safari only gained
- * web push for installed PWAs, and a private window with storage blocked
- * fails in ways a feature-detect on `window.Notification` does not catch.
- * Dynamic import so a browser that cannot do any of this never pays to
- * download the messaging SDK.
+ * What this browser can do about alerts, asked of the browser and not of
+ * Firebase. On an iPhone they exist only in an app opened from the Home Screen
+ * (iOS 16.4; Apple, "Sending web push notifications in web apps and browsers").
+ * @returns {import("./pushWords.js").BrowserSays}
  */
-export async function pushSupported() {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return false;
-  try {
-    const { isSupported } = await import("firebase/messaging");
-    return await isSupported();
-  } catch { return false; }
+export function browserSays() {
+  if (onIos() && !fromHomeScreen()) return "ios_browser";
+  const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && "indexedDB" in window;
+  if (!can) return onIos() ? "ios_old" : "unsupported";
+  return Notification.permission === "denied" ? "blocked" : "ready";
+}
+
+// ── The choice ──────────────────────────────────────────────────────
+/** @typedef {{ people: string[], owner: string | null, id: string | null }} Choice  `id` is the server's row for this phone. */
+const PREF = "alerts";
+const me = () => (signedIn() ? profile()?.user?.id ?? null : null);
+/** @returns {Promise<Choice>} */
+const choice = async () => {
+  const c = await getPref(PREF);
+  return { people: Array.isArray(c?.people) ? c.people : [], owner: c?.owner ?? null, id: c?.id ?? null };
+};
+/** The server's row for the registration this page made or renewed. @type {{ id: string | null }} */
+const held = { id: null };
+/** Moved by every sign-out and switch-off: a registration still on its way when it moves is thrown away. */
+let turn = 0;
+
+/** The registering that opening the app began. */
+let opening = Promise.resolve();
+/**
+ * Are alerts on here for the person signed in now, and which of his devices is
+ * this? On is chosen AND registered: a choice this phone has not managed to
+ * register is an alert that would not come. An open's own registering is given
+ * a moment to finish first.
+ */
+export async function alertsHere() {
+  await Promise.race([opening, new Promise((r) => setTimeout(r, 3000))]);
+  const who = me(), c = await choice();
+  const id = who && c.owner === who && c.people.includes(who) ? c.id : null;
+  return { on: !!id, id };
+}
+
+const retire = (/** @type {string} */ id) => api("/api/devices/retire", { method: "POST", body: { id } });
+
+pushLeave.now = () => {
+  turn++;
+  held.id = null;
+  void choice().then((c) => (c.owner ? setPref(PREF, { ...c, owner: null, id: null }) : null));
+};
+
+// ── Registering ─────────────────────────────────────────────────────
+/** The push worker, ready: Firebase subscribes at once, and a worker not yet active has nothing to subscribe. */
+async function pushWorker() {
+  const r = await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: PUSH_SCOPE });
+  const w = r.active ? null : r.installing ?? r.waiting;
+  if (w) {
+    await new Promise((resolve, reject) => {
+      const look = () => { if (w.state === "activated") resolve(null); else if (w.state === "redundant") reject(new Error("worker_failed")); };
+      w.addEventListener("statechange", look);
+      look();
+    });
+  }
+  return r;
+}
+
+/** Token, server, choice. Permission is already granted. @param {string} who */
+async function register(who) {
+  const mine = turn;
+  const still = () => mine === turn && me() === who;
+  await dropped();
+  const serviceWorkerRegistration = await pushWorker();
+  const { getMessaging, getToken } = await import("firebase/messaging");
+  const token = await getToken(getMessaging(await firebaseApp()), { vapidKey: /** @type {string} */ (VAPID), serviceWorkerRegistration });
+  if (!still()) { await dropPushHere(); return null; }
+  // The platform is what this code can actually vouch for. A user agent
+  // string could say more and would be guessing.
+  const row = await api("/api/devices", { method: "POST", body: { token, platform: "web", label: navigator.platform || null } });
+  if (!still()) { await dropPushHere(); return null; }
+  held.id = row.id;
+  const c = await choice();
+  await setPref(PREF, { people: [...new Set([...c.people, who])], owner: who, id: row.id });
+  return row.id;
 }
 
 /**
- * Ask for permission, get a token, and register it.
- *
- * Order matters: permission FIRST, because getToken() would otherwise trigger
- * the browser's own prompt at a moment the person did not ask for it, and a
- * prompt nobody expected is a prompt that gets denied permanently.
- *
- * @returns {{ok: true, id: string} | {ok: false, reason: string}}
+ * His tap in Settings. The browser is asked FIRST, before anything is awaited:
+ * Safari answers only a question asked from the tap itself.
+ * @returns {Promise<{ ok: true, id: string } | { ok: false, reason: string }>}
  */
-export async function enablePush({ label } = {}) {
-  if (!(await pushSupported())) return { ok: false, reason: "unsupported" };
-  if (!VAPID) return { ok: false, reason: "not_configured" };
-
+export async function enablePush() {
+  const who = me();
+  if (!who || !VAPID || !["ready", "blocked"].includes(browserSays())) return { ok: false, reason: "unsupported" };
   const permission = await Notification.requestPermission();
-  if (permission !== "granted") return { ok: false, reason: "declined" };
-
+  if (permission !== "granted") return { ok: false, reason: permission === "denied" ? "declined" : "dismissed" };
   try {
-    const { getMessaging, getToken } = await import("firebase/messaging");
-    // The messaging service worker, registered explicitly rather than left to
-    // the SDK's default lookup: this app already registers /sw.js for the
-    // offline shell, and letting Firebase quietly install a second worker at
-    // its default path is how two workers end up fighting over one scope.
-    const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
-    const token = await getToken(getMessaging(await firebaseApp()), {
-      vapidKey: VAPID, serviceWorkerRegistration: registration });
-    if (!token) return { ok: false, reason: "no_token" };
-
-    // The platform is what this code can actually vouch for. A user agent
-    // string could say more and would be guessing.
-    const res = await api("/api/devices", {
-      method: "POST", body: { token, platform: "web", label: label ?? null } });
-    return { ok: true, id: res.id };
-  } catch (e) {
+    const id = await register(who);
+    return id ? { ok: true, id } : { ok: false, reason: "signed_out" };
+  } catch (/** @type {any} */ e) {
     return { ok: false, reason: e?.code || "registration_failed" };
   }
 }
 
-/**
- * Turn alerts off for this phone.
- *
- * Both halves, and the order is deliberate: tell the server first, because a
- * deleted local token with a live server registration means the school keeps
- * sending to a phone that will never show it, and the delivery log fills with
- * sends nobody sees. A failed deleteToken() after a successful retire is
- * harmless — the registration is already retired and the fan-out will not
- * carry it.
- */
+/** Off, on this phone, for the person signed in now. Nothing more arrives even if the server could not be told. */
 export async function disablePush() {
-  let retired = 0;
-  try {
-    const { getMessaging, getToken, deleteToken } = await import("firebase/messaging");
-    const messaging = getMessaging(await firebaseApp());
-    const token = VAPID ? await getToken(messaging, { vapidKey: VAPID }).catch(() => null) : null;
-    if (token) {
-      const res = await api("/api/devices/retire", { method: "POST", body: { token } });
-      retired = res?.retired ?? 0;
-      await deleteToken(messaging).catch(() => {});
-    }
-  } catch { /* nothing registered, or the SDK is unavailable */ }
-  return { ok: true, retired };
+  const who = me();
+  turn++;
+  const c = await choice();
+  const id = held.id ?? (c.owner === who ? c.id : null);
+  held.id = null;
+  await setPref(PREF, { people: c.people.filter((p) => p !== who), owner: null, id: null });
+  await Promise.all([id ? retire(id).catch(() => {}) : null, dropPushHere()]);
 }
 
 /**
- * A notice that arrives while the app is open.
+ * On every open, signed in (D15). Silent whatever happens: a phone with no
+ * signal is still registered from the last time.
  *
- * The payload is a POINTER for anything not already public — an id and a
- * generic line — so this callback must not try to render it as content. It
- * exists to prompt a refetch of the notifications read, which is where the
- * authorization actually happens. Handing the payload straight to the UI
- * would be treating a push as a source of truth, and a push is a doorbell.
+ * A phone he signed out from another device (Settings, My devices) stays out:
+ * opening the app on it does not bring it back, and Settings here says off.
  */
-export async function onPushWhileOpen(handler) {
-  if (!(await pushSupported())) return () => {};
-  const { getMessaging, onMessage } = await import("firebase/messaging");
-  return onMessage(getMessaging(await firebaseApp()), (payload) => {
-    handler({ notificationId: payload?.data?.notificationId ?? null });
-  });
+export function openPush() { return (opening = reopen()); }
+async function reopen() {
+  const who = me();
+  if (!who || !("serviceWorker" in navigator)) return;
+  try {
+    // Before 23 Dec 2026 the push worker was registered over sw.js's scope: an address from then reaches a worker that shows nothing.
+    for (const r of await navigator.serviceWorker.getRegistrations())
+      if (!r.scope.endsWith(PUSH_SCOPE)) await (await r.pushManager?.getSubscription())?.unsubscribe();
+    const c = await choice();
+    if (c.owner && c.owner !== who) {
+      // Somebody else's registration, left by a session that ran out rather than signed out.
+      await dropPushHere();
+      await setPref(PREF, { ...c, owner: null, id: null });
+      c.owner = c.id = null;
+    }
+    if (!c.people.includes(who) || !VAPID || browserSays() !== "ready" || Notification.permission !== "granted") return;
+    held.id = c.id;
+    if (c.id) {
+      const { rows } = await api("/api/read/my_devices");
+      if (rows.find((/** @type {any} */ d) => d.id === c.id)?.retired_reason === "signed_out") { await disablePush(); return; }
+    }
+    await register(who);
+  } catch { /* the next open asks again */ }
 }
