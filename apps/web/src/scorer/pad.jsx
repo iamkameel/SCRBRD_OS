@@ -15,7 +15,7 @@ import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, n
  * THE PAD — step 2 of the redesign (DESIGN_DIRECTION §4).
  *
  * The score once, at the top, on the black board, pinned under the title bar
- * (usePinnedBoard); the state in one line under it; then the pad asks. By
+ * with the state in one line under it (usePinnedBoard); then the pad asks. By
  * default it asks one tap a ball, BASIC SCORING: the outcome alone (redesign
  * slice 3, asksOneTap). An innings declared full or standard, or the menu's
  * switch, asks in three phases — Shot, Area, Outcome — with a stepper that
@@ -114,6 +114,8 @@ export function PadBoard({ inn, match, target, flash = null, onFlashDone }) {
  * board leaves, which on a short phone is under the docked strip. A pad key
  * before the strip is useFocusClearOfStrip's, which reads the same band.
  * Moves nothing a tap records.
+ *
+ * The sync line is pinned with it (slice 22c), wherever fitPin finds the room.
  */
 export function usePinnedBoard() {
   // A callback ref: the pad's layout mounts after the toss and the setup
@@ -121,18 +123,18 @@ export function usePinnedBoard() {
   const [el, layout] = useState(/** @type {HTMLElement | null} */ (null));
   useEffect(() => {
     if (!el || typeof document === "undefined") return undefined;
-    const pinOf = () => el.querySelector('[data-testid="pad-pin"]');
     const measure = () => {
       const bar = document.querySelector('[data-testid="pad-titlebar"]');
       el.style.setProperty("--pad-bar-h", `${bar instanceof HTMLElement ? bar.offsetHeight : 52}px`);
+      fitPin();
     };
     const onFocus = (e) => {
       const t = e.target;
       if (!(t instanceof Element) || !el.contains(t) || !t.matches(":focus-visible")) return;
-      if (t.closest('[data-testid="pad-pin"], [data-testid="pad-strip"], [role="dialog"]')) return;
+      if (pinnedBlock()?.contains(t) || t.closest('[data-testid="pad-strip"], [role="dialog"]')) return;
       requestAnimationFrame(() => {
-        const pin = pinOf();
-        if (!t.isConnected || !(pin instanceof HTMLElement) || getComputedStyle(pin).position !== "sticky") return;
+        const pin = pinnedBlock();
+        if (!t.isConnected || !pin) return;
         const bar = document.querySelector('[data-testid="pad-titlebar"]');
         const under = (bar ? bar.getBoundingClientRect().bottom : 0) + pin.offsetHeight + RING;
         const top = t.getBoundingClientRect().top;
@@ -143,6 +145,8 @@ export function usePinnedBoard() {
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     const bar = document.querySelector('[data-testid="pad-titlebar"]');
     if (bar) ro?.observe(bar);
+    // The board's own height, a banner, another step or tab: each changes the layout's.
+    ro?.observe(el);
     addEventListener("resize", measure);
     document.addEventListener("focusin", onFocus);
     return () => { ro?.disconnect(); removeEventListener("resize", measure); document.removeEventListener("focusin", onFocus); };
@@ -223,6 +227,9 @@ const keyBase = (h) => ({
   color: T.content.primary, background: T.surface.raised, border: `1px solid ${T.line.strong}`,
   boxShadow: T.elevation.sm,
 });
+
+/** Between one row of the pad's keys and the next: 8, and 4 on a small phone upright (`--pad-row-gap`, ui.jsx). */
+const rowGap = () => `var(--pad-row-gap, ${T.space.sm})`;
 
 /** One key. `say` is its name when the face is a figure or a mark. */
 function Key({ face, say, onClick, h = px(T.floor.target), style, testid, pressed, disabled }) {
@@ -413,7 +420,7 @@ const runKey = (r, onRun, h, style) => (
  */
 function OutcomeKeys({ onRun, onWicket, note, blockRef }) {
   return (
-    <div ref={blockRef} data-testid="phase-outcome" style={{ display: "grid", gap: T.space.sm }}>
+    <div ref={blockRef} data-testid="phase-outcome" style={{ display: "grid", gap: rowGap() }}>
       {/* The wicket's own colour, T.run.wicket — the board's W chip — not
           critical: a wicket is not an error ("State, never sport", tokens.js).
           Its icon, its place at the head of the block and its weight are
@@ -559,7 +566,7 @@ function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, panel = null,
     // undocks it for a phase whose keys or field cannot fit above it
     // (useClearOfStrip): the strip then follows them, and is never over them.
     <div ref={stripRef} data-testid="pad-strip" data-docked={free ? "free" : undefined}
-      className={free ? "pad-strip-dock pad-strip-free" : "pad-strip-dock"} style={{ display: "grid", gap: T.space.sm }}>
+      className={free ? "pad-strip-dock pad-strip-free" : "pad-strip-dock"} style={{ display: "grid", gap: rowGap() }}>
       {/* An extra's runs sit on the strip's top edge, over the keys above
           it: the strip never moves, docked or in its place. */}
       {panel && <div style={{ position: "absolute", left: 0, right: 0, bottom: `calc(100% + ${T.space.sm})` }}>{panel}</div>}
@@ -595,7 +602,7 @@ function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, panel = null,
 
 // ── Keeping a phase clear of the docked strip ───────────────────
 
-/** The canvas ring the docked strip draws round itself (ui.jsx: `box-shadow: 0 0 0 T.space.sm`). */
+/** The canvas ring the docked strip and the pinned block draw round themselves (ui.jsx: T.space.sm; 4 on a small phone upright, where 8 here is that and a gap). */
 const RING = 8;
 /** The docked strip's bottom sits this far above the bottom bar's top (ui.jsx: 4px inset + 54px bar + 16px). */
 const DOCK_ABOVE_BAR = 16;
@@ -609,8 +616,51 @@ export const FIELD_MIN = 240;
  * iPhone SE held sideways) scrolls, as it did before the board was pinned.
  */
 export const FIELD_FLOOR = 180;
+/** The tallest key the pad has (dot and 1), and its ring: the room the pinned block must leave over the strip. */
+const KEY_ROOM = 88 + RING;
 /** The field's own largest size (panels.jsx: the bare wheel's `min(100%, 332px)`). */
 const FIELD_MAX = 332;
+
+/**
+ * What is pinned under the title bar now: the board and the sync line, the
+ * board alone where fitPin let the line go, or nothing (a desktop's split pad,
+ * whose head is a column of its own).
+ * @returns {HTMLElement | null}
+ */
+function pinnedBlock() {
+  const pin = document.querySelector('[data-testid="pad-pin"]');
+  const block = pin?.closest('[data-line="loose"]') ? pin.querySelector(".pad-pin-board") : pin;
+  return block instanceof HTMLElement && getComputedStyle(block).position === "sticky" ? block : null;
+}
+
+/**
+ * Pin the sync line with the board, unless that leaves no room to score in:
+ * the tallest key over the docked strip, on the Area step the smallest field
+ * over the bottom bar, or an extra's runs, which open upward from the strip. Then the board is pinned alone and the line scrolls with
+ * the page, as it did before slice 22c. Only what is pinned changes: neither
+ * the line nor a key moves on the page (`data-line` in ui.jsx).
+ */
+function fitPin() {
+  const pin = document.querySelector('[data-testid="pad-pin"]');
+  const layout = pin?.closest(".pad-layout");
+  if (!pin || !(layout instanceof HTMLElement)) return;
+  delete layout.dataset.line;
+  const block = pinnedBlock(), board = pin.querySelector(".pad-pin-board");
+  // Beside the board (a phone held sideways) the line takes no height, so letting it go gives nothing back.
+  if (!block || !(board instanceof HTMLElement) || block.offsetHeight <= board.offsetHeight) return;
+  const bar = document.querySelector('[data-testid="pad-titlebar"]');
+  const tabs = document.querySelector('[data-testid="pad-tabs"]');
+  const strip = document.querySelector('[data-testid="pad-strip"]');
+  const under = (bar?.getBoundingClientRect().bottom ?? 0) + block.offsetHeight + RING;
+  const barTop = tabs ? tabs.getBoundingClientRect().top : innerHeight;
+  const field = document.querySelector('[data-testid="area-field"]');
+  // The Area step's prompt row (44) and the gaps round it, as useClearOfStrip counts them; it shrinks the field only where the strip docks.
+  const docks = typeof matchMedia === "function" && matchMedia("(max-width: 880px)").matches;
+  const room = field ? barTop - RING - under - RING - 44 - RING - (docks ? FIELD_FLOOR : FIELD_MAX)
+    : barTop - DOCK_ABOVE_BAR - (strip?.getBoundingClientRect().height ?? 0) - under - KEY_ROOM;
+  const runs = document.querySelector('[data-testid="extra-panel"]');
+  if (room < 0 || (runs && runs.getBoundingClientRect().top < under)) layout.dataset.line = "loose";
+}
 
 /**
  * The band of the screen a phase may use, in viewport pixels: under the title
@@ -624,8 +674,8 @@ function clearBand(strip) {
   // The pinned board (usePinnedBoard) is under the bar wherever the page has
   // scrolled at all, so the band starts under it: where it is pinned, not
   // where it sits before the first scroll, which is a ring's width lower.
-  const pin = document.querySelector('[data-testid="pad-pin"]');
-  const pinned = pin instanceof HTMLElement && getComputedStyle(pin).position === "sticky" ? pin.offsetHeight + RING : 0;
+  const pin = pinnedBlock();
+  const pinned = pin ? pin.offsetHeight + RING : 0;
   const top = (head ? Math.max(0, head.getBoundingClientRect().bottom) : 0) + pinned + RING;
   const barTop = tabs ? tabs.getBoundingClientRect().top : innerHeight;
   const docks = typeof matchMedia === "function" && matchMedia("(max-width: 880px)").matches;
@@ -681,6 +731,7 @@ function useClearOfStrip({ active, phase, stripRef, blockRef, stepperRef }) {
     if (ballStart.current == null) ballStart.current = scrollY;
     const strip = stripRef.current, block = blockRef.current;
     if (!strip || !block) return;
+    fitPin();
     const band = clearBand(strip);
     let want = { free: false, field: null };
     if (band.dockFloor != null) {
@@ -779,6 +830,8 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   const stripRef = useRef(null), blockRef = useRef(null), stepperRef = useRef(null);
   const fit = useClearOfStrip({ active: !!inn && !basic, phase, stripRef, blockRef, stepperRef });
   useFocusClearOfStrip(stripRef);
+  // An extra's runs open over the keys without changing the page's height, so nothing else measures them.
+  useLayoutEffect(() => fitPin(), [extra]);
   if (!inn) return null;
 
   const reset = () => { setPhase(1); setShot(null); setArea(null); setExtra(null); setRunsOnly(false); };
@@ -848,7 +901,7 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   const behind = extra ? { visibility: "hidden" } : undefined;
 
   if (basic) return (
-    <div data-testid="basic-pad" style={{ display: "grid", gap: T.space.sm }}>
+    <div data-testid="basic-pad" style={{ display: "grid", gap: rowGap() }}>
       <h2 style={{ ...sectionLabel(), margin: 0 }}>Basic Scoring</h2>
       <div style={behind}><OutcomeKeys onRun={basicRun} onWicket={() => onWicketCtx(null, null, null)}/></div>
       {strip}
