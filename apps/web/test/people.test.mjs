@@ -262,11 +262,16 @@ group("Correcting an adult's name: the current name, what will change, then Save
      && next.indexOf("account-name-changes") < next.indexOf("account-name-save") && !/data-testid="account-name-save"[^>]*disabled/.test(next));
   const lines = renameLines({ was: "P Moodly", name: "P Moodley", sheets: 1 }).join(" ");
   ok("...the sheets to come, what stays as written, and that they are told", /One match sheet still to be played changes too/.test(lines)
-     && /Finished matches, signed forms and past records keep the old name/.test(lines) && /They are told/.test(lines) && /audit log/.test(lines));
+     && /Matches already started or finished, signed forms and past records keep the old name/.test(lines) && /They are told/.test(lines) && /audit log/.test(lines));
   ok("...no sheet, no line about one", !/match sheet/.test(renameLines({ was: "a", name: "b", sheets: 0 }).join(" ")));
   const bad = draw({ record: RECORD, typed: "P Moodley 2" });
   ok("a digit is refused in words beside the field, with no Save", /role="alert"[^>]*>Use letters/.test(bad) && /aria-invalid="true"/.test(bad)
      && /data-testid="account-name-save"[^>]*disabled/.test(bad) && nameProblem("P") === null && !renameReady("P", "P Moodly"));
+  const twice = (reason) => draw({ record: RECORD, typed: "P Moodley", needsWhy: true, reason, refusal: "There is already a P Moodley here. Say why, and save again." });
+  ok("another adult's name: said in words, the reason asked for, and Save waits for one", /There is already a P Moodley here\. Say why/.test(twice(" "))
+     && !/optional/.test(twice("")) && /data-testid="account-name-save"[^>]*disabled/.test(twice(" "))
+     && !/data-testid="account-name-save"[^>]*disabled/.test(twice("His son")));
+  ok("nobody is said to read the reason, only that it is kept", /Why\? \(optional; kept on record; they are not shown it\)/.test(next) && !/office reads/.test(next));
   const no = draw({ record: { words: "They also hold a role at another school." }, typed: "" });
   ok("a refusal is shown as it comes, with nothing to type and only Close", /They also hold a role at another school\./.test(no)
      && !/account-name-input|account-name-save/.test(no) && />Close</.test(no));

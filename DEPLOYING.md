@@ -4620,14 +4620,26 @@ pupil's name could be corrected.
   oneself. Never a pupil, now or before: his name is the player record's.
 - **On the record.** `account_name_change` keeps one row a change: was, became,
   who, when, an optional reason. Append-only by trigger, the owner's session
-  included. It has no foreign key, on purpose. The office reads it with the
-  reason; a school's `audit.read` holders read it on the audit log (the new kind
-  "Names"), without the reason. Never public.
+  included. It has no foreign key, on purpose. The office may read it with the
+  reason (no route returns it yet); a school's `audit.read` holders read it on the
+  audit log (the new kind "Names"), without the reason, and with both names
+  masked where the account is a pupil's today. Never public.
+- **When an account goes, its names go.** A trigger on `app_user`
+  (`account_names_emptied`) empties both names and the reason when the account
+  is deleted, or kept empty by `pupil_claim_remove_account()`. Who, when and that
+  a name changed stay. No row can be changed any other way.
+- **A name** is letters of A to Z with their marks (and Æ Œ Ø Đ Ł ß), spaces,
+  hyphens, apostrophes and full stops; a click is one "!" straight before a letter
+  (!Xóbile, N!xau). Letters that pass for others (ǀ, ǃ, a dotless i), strokes
+  laid over letters, and a name with no A to Z in it are refused.
+- **Another adult's exact name** at the school needs a reason (`name_in_use`).
+- **Two people at once.** The act is given the name the form was opened on, and
+  is refused (`name_changed`) when that is no longer the name on record.
 - **The person is told**, by one `system` notice: "Your name on SCRBRD was
   corrected to …". `notification_name_changed` lets him read it with no role at
   all.
-- **Copies.** A match sheet (`match_official`) not finished or abandoned follows
-  where it read as the old name did. Finished matches, signed forms, logs, an
+- **Copies.** A match sheet (`match_official`) of a fixture from today on that has
+  not started follows where it read as the old name did. Matches started or finished, signed forms, logs, an
   uploaded staff list and emergency contacts stay as written. The officials'
   register changes only when its keeper does the renaming.
 - **The plain door shut.** `scrbrd_app` loses `UPDATE (name)` on `app_user`; no
@@ -4641,14 +4653,15 @@ To paste:
 - **Any time after db/200.** It does not need db/202, and db/202 does not need
   it: they may go in either order.
 - **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
-  SQL Editor's single run). Ten-second `lock_timeout`. It takes no lock on
-  `app_user`, and one brief one on `notification`. It can be pasted again, and
+  SQL Editor's single run). It takes brief locks on `app_user` and
+  `notification`, both at once and first; if they are not free within ten
+  seconds it stops with nothing changed, and is pasted again. It can be pasted again, and
   the second run changes nothing. Pasting db/90 again afterwards would give
   `UPDATE (name)` back: paste db/203 after it.
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 203.
 
-`sha256 ab3726324579d8387dfdd22a80ef49262b64e94bf022da0911bf84b3bffc7b1d`.
+`sha256 743f1a0c802dd9f6434f1f4a818ceffcaf13e9624de7ecf39efad41ead785a7b`.
 <!-- ── end db/203 ── -->
 
 ### 5 · Cloud Run, the first time

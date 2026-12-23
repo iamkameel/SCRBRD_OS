@@ -360,6 +360,28 @@ try {
   ok("Cancel changes nothing", (await nameOf(COACH)) === "C Hendricks" && await tid(off.page, "account-name-form").count() === 0);
   await nameBtn(coachId).click({ timeout: 5000 });
   await tid(off.page, "account-name-input").waitFor({ timeout: 8000 });
+  // Somebody else corrects it while the sheet is open; then a parent's own name is typed.
+  await q(`update app_user set name = 'Col Hendricks' where id = $1`, [coachId]);
+  await tid(off.page, "account-name-input").fill("Colin Hendrickse");
+  await tid(off.page, "account-name-save").click({ timeout: 5000 });
+  await off.page.locator('[data-testid="account-name-current"]', { hasText: "Col Hendricks" }).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("a name changed meanwhile is not written over: said in words, the new one shown, what was typed kept",
+     /Somebody else has changed this name/.test(await tid(off.page, "account-name-refused").innerText().catch(() => ""))
+     && /Col Hendricks/.test(await tid(off.page, "account-name-current").innerText()) && (await nameOf(COACH)) === "Col Hendricks"
+     && (await tid(off.page, "account-name-input").inputValue()) === "Colin Hendrickse");
+  await q(`update app_user set name = 'C Hendricks' where id = $1`, [coachId]);
+  await tid(off.page, "account-name-cancel").click();
+  await nameBtn(coachId).click({ timeout: 5000 });
+  await tid(off.page, "account-name-input").waitFor({ timeout: 8000 });
+  const parentName = await nameOf(PARENT);
+  await tid(off.page, "account-name-input").fill(parentName);
+  await tid(off.page, "account-name-save").click({ timeout: 5000 });
+  await tid(off.page, "account-name-refused").waitFor({ timeout: 8000 }).catch(() => {});
+  ok("another adult's name: the server's sentence, and Save waits for a reason",
+     (await tid(off.page, "account-name-refused").innerText().catch(() => "")) === `There is already a ${parentName} here. Say why, and save again.`
+     && await tid(off.page, "account-name-save").isDisabled() && (await nameOf(COACH)) === "C Hendricks");
+  await tid(off.page, "account-name-reason").fill("Father and son");
+  ok("...and is offered once there is one", await tid(off.page, "account-name-save").isEnabled());
   await tid(off.page, "account-name-input").fill("Colin Hendrickse");
   await tid(off.page, "account-name-reason").fill("Misspelt on the first list");
   const nf = await floors(off.page, '[data-testid="account-name-form"]');

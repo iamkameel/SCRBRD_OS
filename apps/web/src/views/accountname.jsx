@@ -12,13 +12,16 @@ import { FormBtn } from "./enrol.jsx";
  * `GET /api/auth/users/:id/name` gives the name on record and how many match
  * sheets a new one would change; `POST` it corrects it. account_rename()
  * decides who may, keeps the record and tells the person; every refusal comes
- * with its sentence in `detail`, shown as it comes. The sheet says the current
+ * with its sentence in `detail`, shown as it comes. The name the form was
+ * opened on goes with the new one: if somebody else has corrected it since,
+ * nothing is written and the sheet reads the record again. Another adult's
+ * exact name at the school is saved only with a reason. The sheet says the current
  * name first, then what will change, then offers Save. No motion.
  */
 
 const WORDS = {
   name_too_long: `Keep the name to ${PERSON_NAME_MAX} characters.`,
-  name_letters: "Use letters, spaces, hyphens and apostrophes only. A full stop goes after a word or an initial, with a space after it.",
+  name_letters: "Use letters, spaces, hyphens and apostrophes only. A full stop goes after a word or an initial, with a space after it. Write a click as !, straight before a letter.",
   signed_out: "You were signed out. Sign in again.",
   unread: "The name on record could not be read just now. Close this and try again.",
   unreachable: "The server did not answer. Read the list again before trying: the name may or may not have changed.",
@@ -41,7 +44,7 @@ export const renameRefusalWords = (e, otherwise = WORDS.unreachable) =>
 export function renameLines({ was, name, sheets }) {
   const lines = [`Lists and screens show “${name}” in place of “${was}”.`];
   if (sheets > 0) lines.push(`${sheets === 1 ? "One match sheet" : `${sheets} match sheets`} still to be played ${sheets === 1 ? "changes" : "change"} too.`);
-  lines.push("Finished matches, signed forms and past records keep the old name.");
+  lines.push("Matches already started or finished, signed forms and past records keep the old name.");
   lines.push("They are told their name was corrected, and the change goes on the school's audit log.");
   return lines;
 }
@@ -58,12 +61,14 @@ const FIELD = () => ({ minHeight: "44px", boxSizing: "border-box", width: "100%"
 /**
  * The sheet, as drawn; stateless, so a test can draw each state.
  * `record`: { loading } | { name, sheets } | { words } (refused or unread, and
- * then there is nothing to type into).
+ * then there is nothing to type into). `needsWhy`: the name typed is another
+ * adult's here, so Save waits for a reason.
  */
-export function RenameSheet({ person, record, typed, onTyped, reason, onReason, busy, refusal, onSave, onCancel }) {
+export function RenameSheet({ person, record, typed, onTyped, reason, onReason, busy, refusal, needsWhy, onSave, onCancel }) {
   const nameId = useId(), whyId = useId(), saysId = useId();
   const problem = nameProblem(typed);
-  const ready = renameReady(typed, record?.name);
+  const fresh = renameReady(typed, record?.name);
+  const ready = fresh && !(needsWhy && !reason?.trim());
   return (
     <form data-testid="account-name-form" aria-label={`Correct the name of ${person.name}`}
           onSubmit={(e) => { e.preventDefault(); if (ready && !busy) onSave?.(); }}
@@ -83,15 +88,15 @@ export function RenameSheet({ person, record, typed, onTyped, reason, onReason, 
                    onChange={(e) => onTyped?.(e.target.value)} style={FIELD()}/>
             {problem && <div id={saysId} role="alert" data-testid="account-name-problem" style={{ ...SUB(), color: textOn(D.rose) }}>{problem}</div>}
           </div>
-          {ready && (
+          {fresh && (
             <>
               <ul data-testid="account-name-changes" aria-label="What will change"
                   style={{ margin: 0, paddingLeft: "18px", display: "grid", gap: "4px", ...SUB(), color: D.textPrimary, overflowWrap: "anywhere" }}>
                 {renameLines({ was: record.name, name: tidyPersonName(typed), sheets: record.sheets }).map((l) => <li key={l}>{l}</li>)}
               </ul>
               <div style={{ display: "grid", gap: "4px" }}>
-                <label htmlFor={whyId} style={LABEL()}>Why? (optional; the office reads it, they do not)</label>
-                <input id={whyId} data-testid="account-name-reason" value={reason} maxLength={2000} autoComplete="off" disabled={busy}
+                <label htmlFor={whyId} style={LABEL()}>{needsWhy ? "Why? (kept on record; they are not shown it)" : "Why? (optional; kept on record; they are not shown it)"}</label>
+                <input id={whyId} data-testid="account-name-reason" value={reason} maxLength={2000} autoComplete="off" disabled={busy} required={!!needsWhy}
                        onChange={(e) => onReason?.(e.target.value)} placeholder="e.g. Misspelt on the first list" style={FIELD()}/>
               </div>
             </>
@@ -115,6 +120,7 @@ export function RenameButton({ person, onRenamed }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState("");
+  const [taken, setTaken] = useState(null); // the name refused as another adult's here
   const url = `/api/auth/users/${encodeURIComponent(person.id)}/name`;
 
   useEffect(() => {
@@ -128,17 +134,23 @@ export function RenameButton({ person, onRenamed }) {
 
   if (!open) {
     return <FormBtn variant="ghost" data-testid={`account-name-${person.id}`} aria-label={`Edit the name of ${person.name}`}
-                    onClick={() => { setReason(""); setRefusal(""); setOpen(true); }}>Edit name</FormBtn>;
+                    onClick={() => { setReason(""); setRefusal(""); setTaken(null); setOpen(true); }}>Edit name</FormBtn>;
   }
   const save = async () => {
     setRefusal(""); setBusy(true);
+    const name = tidyPersonName(typed);
     try {
-      const out = await api(url, { method: "POST", body: { name: tidyPersonName(typed), reason: reason.trim() || undefined } });
+      const out = await api(url, { method: "POST", body: { name, from: record.name, reason: reason.trim() || undefined } });
       setOpen(false);
       onRenamed?.(out);
-    } catch (e) { setRefusal(renameRefusalWords(e)); }
+    } catch (e) {
+      setRefusal(renameRefusalWords(e));
+      if (e?.code === "name_in_use") setTaken(name);
+      // The name on record is not the one shown: read it again, and keep what was typed.
+      if (e?.code === "name_changed") setRecord(await api(url).catch((x) => ({ words: renameRefusalWords(x, WORDS.unread) })));
+    }
     finally { setBusy(false); }
   };
-  return <RenameSheet person={person} record={record} typed={typed} onTyped={setTyped} reason={reason} onReason={setReason}
-                      busy={busy} refusal={refusal} onSave={save} onCancel={() => setOpen(false)}/>;
+  return <RenameSheet person={person} record={record} typed={typed} onTyped={(v) => { setTyped(v); setRefusal(""); }} reason={reason} onReason={setReason}
+                      busy={busy} refusal={refusal} needsWhy={!!taken && taken === tidyPersonName(typed)} onSave={save} onCancel={() => setOpen(false)}/>;
 }

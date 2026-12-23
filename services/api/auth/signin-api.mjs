@@ -173,8 +173,10 @@ export const SIGN_IN_REFUSALS = {
   pupils_name:            [409, "This is a pupil's account. A pupil's name is changed on his player record, in Squad."],
   name_required:          [422, "Give the name, two letters at least."],
   name_too_long:          [422, "That name is too long. Keep it to 80 characters."],
-  name_letters:           [422, "Use letters, spaces, hyphens and apostrophes only. A full stop goes after a word or an initial, with a space after it."],
+  name_letters:           [422, "Use letters, spaces, hyphens and apostrophes only. A full stop goes after a word or an initial, with a space after it. Write a click as !, straight before a letter."],
   name_unchanged:         [422, "That is already the name on record."],
+  name_changed:           [409, "Somebody else has changed this name since you opened it. Check the name on record, and save again if yours is right."],
+  name_in_use:            [409, "There is already somebody with that name here. Say why, and save again."],
   // D21: a dead token's holder is told the same for every reason (db/85).
   session_revoked:        [401, "You were signed out. Sign in again."],
   refused:                [409, "The database refused this."],
@@ -365,7 +367,8 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
       return { ok: true, name: r.name, sheets: r.sheets };
     }),
 
-    // POST /api/auth/users/:id/name { name, reason? } — the office corrects an
+    // POST /api/auth/users/:id/name { name, from, reason? } — `from` is the
+    // name the form was opened on, as it was read, not tidied. The office corrects an
     // adult's name (db/203 account_rename()), which decides who may, records
     // the change and tells the person. The name's rule is asked here first
     // only so that a misspelt request never reaches the database.
@@ -373,8 +376,10 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
       const id = idOf(req);
       const c = cleanPersonName(req.body?.name);
       if (!c.ok) return { ok: false, reason: c.reason };
-      const { rows: [r] } = await client.query(`select * from account_rename($1, $2, $3)`,
-                                               [id, c.name, typeof req.body?.reason === "string" ? req.body.reason : null]);
+      const { rows: [r] } = await client.query(`select * from account_rename($1, $2, $3, $4)`,
+                                               [id, c.name, typeof req.body?.from === "string" ? req.body.from : null,
+                                                typeof req.body?.reason === "string" ? req.body.reason : null]);
+      if (r?.reason === "name_in_use") return { ok: false, reason: r.reason, detail: `There is already a ${c.name} here. Say why, and save again.` };
       if (!r?.ok) return { ok: false, reason: r?.reason, detail: RENAME_REFUSALS[r?.reason] };
       return { ok: true, name: r.name, was: r.was, sheets: r.sheets, told: r.told };
     }),

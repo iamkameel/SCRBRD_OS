@@ -284,7 +284,7 @@ try {
   {
     const PARENT = "88888888-0000-0000-0000-000000000010", PUPIL = "88888888-0000-0000-0000-000000000009";
     const nameOf = async (id) => (await q(`select name from app_user where id = $1`, [id]))[0].name;
-    const rename = (token, id, name, reason) => api(`/api/auth/users/${id}/name`, { method: "POST", token, body: { name, reason } });
+    const rename = async (token, id, name, reason, from) => api(`/api/auth/users/${id}/name`, { method: "POST", token, body: { name, from: from ?? await nameOf(id), reason } });
     const look = (token, id) => api(`/api/auth/users/${id}/name`, { token });
     const was = await nameOf(PARENT);
     const parent = await tokenFor("parent.whitfield@example.invalid");
@@ -304,6 +304,13 @@ try {
     const log = ((await read(principal, "audit_log?kinds=name")).body?.rows ?? []);
     ok("...the principal reads it on the audit log, without the reason", log.some((x) => x.action === `Corrected a name: ${was} to Helen Whitfield-Test`)
        && !/Misspelt/.test(JSON.stringify(log)), JSON.stringify(log).slice(0, 300));
+    r = await rename(office, PARENT, "Helen Whitfield", undefined, was);
+    ok("from a name no longer on record: name_changed in words, and nothing moves", r.status === 409 && r.body?.error === "name_changed"
+       && /since you opened it/.test(r.body?.detail) && (await nameOf(PARENT)) === "Helen Whitfield-Test", JSON.stringify(r.body));
+    const other = await nameOf(U_COACH);
+    r = await rename(office, PARENT, other.toLowerCase());
+    ok("another adult's name with no reason: name_in_use in words, and nothing moves", r.status === 409 && r.body?.error === "name_in_use"
+       && r.body?.detail === `There is already a ${other.toLowerCase()} here. Say why, and save again.` && (await nameOf(PARENT)) === "Helen Whitfield-Test", JSON.stringify(r.body));
     ok("the same name again is name_unchanged", (await rename(office, PARENT, "Helen Whitfield-Test")).body?.error === "name_unchanged");
     for (const [name, token, id, status, code, says] of [
       ["a colleague's own name", office, U_REG, 403, "cannot_rename_yourself", /Ask a colleague/],

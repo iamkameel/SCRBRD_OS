@@ -25,18 +25,24 @@
 --                                session included. RLS: user.invite at the
 --                                school reads it, never the person it is about
 --                                (the reason is the office's, db/90 D4).
+--                                When the account is deleted, or emptied to
+--                                "Removed account" (db/168), a trigger on
+--                                app_user empties the names and the reason, and
+--                                keeps who, when and that a name changed.
 --                                NO FOREIGN KEY, on purpose: a cascade could
 --                                not rewrite an append-only row, and creating
---                                one locks app_user, which every sign-in writes.
+--                                one would tie the record to a row that may go.
 --   + adult_name_refusal(text)   the rule for a name
---   + account_rename(uuid, text, text), account_rename_preview(uuid)
+--   + account_rename(uuid, text, text, text), account_rename_preview(uuid)
 --   + account_name_notice_is_mine(uuid), and the PERMISSIVE SELECT policy
 --     notification_name_changed: the person reads the notice about his name.
 --     Every RESTRICTIVE cut on notification stands over it.
 --   ~ audit_log()                gains the kind 'name': who corrected whose
 --                                name, from what to what, never why. That is how
 --                                a school's audit.read holders read it (READERS
---                                Q2: audit.read opens the log and no reason).
+--                                Q2: audit.read opens the log and no reason). An
+--                                account that is a pupil's today, or gone, has
+--                                both names masked, as every other row has.
 --                                Patched by needle over the live body, on code
 --                                and not on comments.
 --   - scrbrd_app loses UPDATE (name) on app_user. db/90 gave it back when it
@@ -44,12 +50,13 @@
 --     no row and no notice.
 --
 -- COPIES OF A NAME. Every list reads app_user.name and follows by itself. One
--- live copy is changed here: match_official.person_name, for a fixture not
--- completed or abandoned, where the row is linked to the account, stands, and
--- reads as the old name did, at a school whose office the caller is. The
+-- live copy is changed here: match_official.person_name, for a fixture from today
+-- on (the South African day) that has not started, where the row is linked to the
+-- account, stands, and reads as the old name did, at a school whose office the
+-- caller is. The
 -- officials' register (official.full_name) is no school's: it changes only for
--- a caller who keeps it (officiating.registry.manage). Left as written: a
--- finished match's sheet, a signed form, every log row, an uploaded staff list
+-- a caller who keeps it (officiating.registry.manage). Left as written: the sheet
+-- of a match started, finished or past its day, a signed form, every log row, an uploaded staff list
 -- (school_register), and an emergency contact (typed by the family, tied to no
 -- account). staff and coach (db/00) carry no link to an account, and nothing in
 -- the application writes them.
@@ -57,10 +64,10 @@
 -- EXISTING ROWS. None is changed.
 --
 -- TO PASTE: any time after db/200, as the schema owner, as one run. It does not
--- need db/202. The one busy table it locks is `notification`, once, for the
--- policy; nothing is locked before it that a request could be holding, so it
--- cannot deadlock with one. A wait past ten seconds stops with lock_timeout and
--- changes nothing. Safe to paste twice: the second run changes nothing.
+-- need db/202. It locks two busy tables, app_user (a trigger) and notification (a
+-- policy), both at once and first, never holding one while it waits for the
+-- other, so it cannot deadlock with a request. Not free within ten seconds, it
+-- stops and changes nothing. Safe to paste twice: the second run changes nothing.
 -- SCHEMA FIRST: services/api/expected-migrations.json lists 203.
 -- Its proof is db/99 §182.
 
@@ -89,6 +96,24 @@ BEGIN
   END IF;
 END $guard$;
 
+-- Both or neither: a request that holds one may be waiting for the other.
+DO $locks$
+DECLARE v_until timestamptz := clock_timestamp() + interval '10 seconds';
+BEGIN
+  LOOP
+    BEGIN
+      LOCK TABLE app_user IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+      LOCK TABLE notification IN ACCESS EXCLUSIVE MODE NOWAIT;
+      EXIT;
+    EXCEPTION WHEN lock_not_available THEN
+      IF clock_timestamp() > v_until THEN
+        RAISE EXCEPTION 'db/203: app_user or notification was busy for ten seconds. Nothing has changed: paste it again';
+      END IF;
+      PERFORM pg_sleep(0.1);
+    END;
+  END LOOP;
+END $locks$;
+
 
 -- ── 1 · The record ─────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS account_name_change (
@@ -96,22 +121,37 @@ CREATE TABLE IF NOT EXISTS account_name_change (
   user_id     uuid NOT NULL,
   -- The account's school then. NULL for an account with no school.
   school_id   uuid,
-  was         text NOT NULL,
-  became      text NOT NULL CHECK (length(became) BETWEEN 2 AND 80),
+  -- Both NULL, and the reason, once the account has gone (account_gone()).
+  was         text,
+  became      text CHECK (length(became) BETWEEN 2 AND 80),
   reason      text CHECK (length(btrim(reason)) > 0 AND length(reason) <= 2000),
   changed_by  uuid NOT NULL,
   changed_at  timestamptz NOT NULL DEFAULT now(),
   -- The notice to the person; NULL when there was no school to send it at.
-  notice_id   uuid
+  notice_id   uuid,
+  CONSTRAINT account_name_change_names CHECK ((was IS NULL) = (became IS NULL) AND (was IS NOT NULL OR reason IS NULL))
 );
 COMMENT ON TABLE account_name_change IS
-  'db/203: every correction of an adult''s name, append-only, written by account_rename() alone. No foreign keys, on purpose.';
+  'db/203: every correction of an adult''s name, append-only, written by account_rename() alone. The names and the reason are emptied when the account goes. No foreign keys, on purpose.';
 CREATE INDEX IF NOT EXISTS account_name_change_user_idx ON account_name_change (user_id, changed_at DESC);
 CREATE INDEX IF NOT EXISTS account_name_change_school_idx ON account_name_change (school_id, changed_at DESC);
 CREATE INDEX IF NOT EXISTS account_name_change_notice_idx ON account_name_change (notice_id) WHERE notice_id IS NOT NULL;
 
+/** Whether an account is gone: no row, or the row db/168's pupil_claim_remove_account() keeps, emptied, where the record still names it. */
+CREATE OR REPLACE FUNCTION account_gone(p_user uuid) RETURNS boolean AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_user
+                        AND NOT (u.name = 'Removed account' AND u.email = 'removed+' || u.id::text || '@removed.invalid'))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One change is let through: the names and the reason emptied, and nothing
+-- else touched, on the row of an account that is gone.
 CREATE OR REPLACE FUNCTION account_name_change_append_only() RETURNS trigger AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.was IS NULL AND NEW.became IS NULL AND NEW.reason IS NULL
+     AND to_jsonb(NEW) - ARRAY['was', 'became', 'reason'] = to_jsonb(OLD) - ARRAY['was', 'became', 'reason']
+     AND account_gone(OLD.user_id) THEN
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'account_name_change is append-only: a row is never %d (db/203)', lower(TG_OP)
     USING ERRCODE = 'check_violation';
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
@@ -124,6 +164,19 @@ CREATE OR REPLACE TRIGGER account_name_change_no_truncate BEFORE TRUNCATE ON acc
 ALTER TABLE account_name_change ENABLE ALWAYS TRIGGER account_name_change_no_update;
 ALTER TABLE account_name_change ENABLE ALWAYS TRIGGER account_name_change_no_delete;
 ALTER TABLE account_name_change ENABLE ALWAYS TRIGGER account_name_change_no_truncate;
+
+-- When the account goes, its names go, whoever deletes it and however.
+CREATE OR REPLACE FUNCTION account_name_change_empty() RETURNS trigger AS $$
+BEGIN
+  IF account_gone(OLD.id) THEN
+    UPDATE account_name_change c SET was = NULL, became = NULL, reason = NULL
+     WHERE c.user_id = OLD.id AND c.was IS NOT NULL;
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE TRIGGER account_names_emptied AFTER DELETE OR UPDATE OF name, email ON app_user
+  FOR EACH ROW EXECUTE FUNCTION account_name_change_empty();
+ALTER TABLE app_user ENABLE ALWAYS TRIGGER account_names_emptied;
 
 ALTER TABLE account_name_change ENABLE ROW LEVEL SECURITY;
 DO $read$
@@ -145,25 +198,54 @@ SELECT pad_scope_guard_install('account_name_change'::regclass);
 -- ── 2 · What a name may be ─────────────────────────────────────────
 /**
  * NULL when the name will do, else why not: name_required (under two letters)
- * · name_too_long (over 80) · name_letters. Letters of the Latin alphabet with
- * their marks (a look-alike from another alphabet is how one person's name is
- * made to pass for another's), joined by single spaces, hyphens and
- * apostrophes; a full stop ends a word (Jnr.) or stands between initials
- * (J.P.), so a web address is not a name. packages/policy/src/person-name.mjs
- * is the same rule for the API and the screen.
+ * · name_too_long (over 80) · name_letters. A letter is A to Z, or one of
+ * Æ Œ Ø Đ Ł ß, with up to two of the marks names are written with (é, š, the
+ * Venda ṱ and ḓ, ẹ́). Refused, because each passes for another letter or strikes
+ * it out: other alphabets, the click letters ǀ ǁ ǂ ǃ, a dotless i or a doubled
+ * dot, a long s, a stroke laid over a letter; and a name with no A to Z in it.
+ * A click is written as official records write it, with one "!" straight before a letter
+ * (!Xóbile, N!xau); "|" and "/" are refused. Words are joined by single spaces,
+ * hyphens and apostrophes; a full stop ends a word (Jnr.) or stands between
+ * initials (J.P.), so a web address is not a name.
+ * packages/policy/src/person-name.mjs is the same rule for the API and the
+ * screen.
  */
 CREATE OR REPLACE FUNCTION adult_name_refusal(p_name text) RETURNS text AS $$
 DECLARE
-  L constant text := '[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]';
-  G constant text := '(?:' || L || '[\u0300-\u036F]{0,2})';
-  P constant text := '(?:(?:' || G || '\.)+' || G || '?|[''\u2019]?' || G || '+(?:[''\u2019]' || G || '+)*\.?)';
+  -- Decomposed, so a letter is told from its marks.
+  D constant text := normalize(p_name, NFD);
+  B constant text := '[A-Za-z\u00C6\u00E6\u0152\u0153\u00D8\u00F8\u0110\u0111\u0141\u0142\u00DF]';
+  M constant text := '[\u0300-\u0304\u0306-\u030C\u031B\u0323\u0326-\u0328\u032D\u0331]';
+  G constant text := '(?:(?![ij][\u0300-\u036F]?\u0307)' || B || M || '{0,2})';
+  W constant text := '(?:(?:' || G || '*!)?' || G || '+)';
+  P constant text := '(?:(?:' || G || '\.)+' || G || '?|[''\u2019]?' || W || '(?:[''\u2019]' || W || ')*\.?)';
 BEGIN
   IF p_name IS NULL OR length(p_name) < 2 THEN RETURN 'name_required'; END IF;
   IF length(p_name) > 80 THEN RETURN 'name_too_long'; END IF;
-  IF p_name !~ ('^' || P || '(?:[ -]' || P || ')*$') THEN RETURN 'name_letters'; END IF;
-  IF length(p_name) - length(regexp_replace(p_name, L, '', 'g')) < 2 THEN RETURN 'name_required'; END IF;
+  IF D !~ ('^' || P || '(?:[ -]' || P || ')*$') OR D !~ '[A-Za-z]' THEN RETURN 'name_letters'; END IF;
+  IF length(D) - length(regexp_replace(D, B, '', 'g')) < 2 THEN RETURN 'name_required'; END IF;
   RETURN NULL;
 END $$ LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
+
+/** A name as it is compared: accents composed, case and spaces folded. */
+CREATE OR REPLACE FUNCTION person_name_fold(p_name text) RETURNS text AS $$
+  SELECT lower(btrim(regexp_replace(normalize(p_name, NFC), '\s+', ' ', 'g')))
+$$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
+
+/** The schools an account is at: its own, and those of its roles. */
+CREATE OR REPLACE FUNCTION account_schools(p_user uuid) RETURNS SETOF uuid AS $$
+  SELECT u.school_id FROM app_user u WHERE u.id = p_user AND u.school_id IS NOT NULL
+  UNION
+  SELECT a.school_id FROM role_assignment a WHERE a.person_id = p_user AND a.active AND a.school_id IS NOT NULL
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** Whether another adult at a school of this account's has exactly this name. Never says that a pupil has it. */
+CREATE OR REPLACE FUNCTION account_name_taken(p_user uuid, p_name text) RETURNS boolean AS $$
+  SELECT EXISTS (SELECT 1 FROM app_user u
+                  WHERE u.id <> p_user AND person_name_fold(u.name) = person_name_fold(p_name)
+                    AND NOT audit_names_pupil(u.id)
+                    AND EXISTS (SELECT account_schools(p_user) INTERSECT SELECT account_schools(u.id)))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
 -- ── 3 · Who may, asked by both doors ───────────────────────────────
@@ -178,7 +260,7 @@ CREATE OR REPLACE FUNCTION account_rename_refusal(p_user uuid) RETURNS text AS $
 DECLARE v_me uuid := app_user_id(); v_no text; v_school uuid;
 BEGIN
   IF v_me IS NULL THEN RETURN 'not_signed_in'; END IF;
-  IF p_user IS NULL THEN RETURN 'not_permitted'; END IF;
+  IF p_user IS NULL OR account_gone(p_user) THEN RETURN 'not_permitted'; END IF;
   IF p_user = v_me THEN RETURN 'cannot_rename_yourself'; END IF;
   v_no := auth_office_refusal(p_user);
   IF v_no = 'not_permitted' AND NOT app_pad_scoped() THEN
@@ -201,12 +283,13 @@ BEGIN
   RETURN NULL;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/** The match sheets still to be played, or being played, that carry the account's name as it reads now. */
+/** The match sheets still to be played, from today on, that carry the account's name as it reads now. */
 CREATE OR REPLACE FUNCTION account_rename_sheets(p_user uuid, p_was text) RETURNS SETOF uuid AS $$
   SELECT o.id FROM match_official o JOIN match m ON m.id = o.match_id
    WHERE o.person_id = p_user AND NOT o.withdrawn
-     AND m.status NOT IN ('complete', 'abandoned')
-     AND lower(btrim(regexp_replace(o.person_name, '\s+', ' ', 'g'))) = lower(btrim(regexp_replace(p_was, '\s+', ' ', 'g')))
+     AND m.status IN ('scheduled', 'postponed')
+     AND (m.starts_at AT TIME ZONE 'Africa/Johannesburg')::date >= sa_today()
+     AND person_name_fold(o.person_name) = person_name_fold(p_was)
      AND app_can('user.invite', o.school_id, '*'::text,
                  '00000000-0000-0000-0000-000000000000'::uuid,
                  '00000000-0000-0000-0000-000000000000'::uuid)
@@ -228,13 +311,16 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 
 -- ── 5 · The act ────────────────────────────────────────────────────
 /**
- * Correct an adult's name. Refusals: account_rename_refusal()'s, then
- * name_required · name_too_long · name_letters · reason_too_long ·
- * name_unchanged. Writes the name, the live match sheets, one row and one
+ * Correct an adult's name. p_from is the name the caller was looking at.
+ * Refusals: account_rename_refusal()'s, then name_required · name_too_long ·
+ * name_letters · reason_too_long · name_changed (it is no longer p_from: somebody
+ * else corrected it meanwhile) · name_unchanged · name_in_use (another adult
+ * at the school has exactly this name, and no reason was given: fathers and
+ * sons do share one, and so does somebody passing for a colleague). Writes the name, the live match sheets, one row and one
  * notice to the person, in one transaction. `told` is false only when the
  * account belongs to no school, so there is nowhere to send a notice.
  */
-CREATE OR REPLACE FUNCTION account_rename(p_user uuid, p_name text, p_reason text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION account_rename(p_user uuid, p_name text, p_from text, p_reason text DEFAULT NULL)
 RETURNS TABLE (ok boolean, reason text, name text, was text, sheets integer, told boolean) AS $$
 #variable_conflict use_column
 DECLARE
@@ -252,8 +338,16 @@ BEGIN
   v_no := coalesce(account_rename_refusal(p_user), adult_name_refusal(v_name),
                    CASE WHEN length(v_why) > 2000 THEN 'reason_too_long' END);
   IF v_no IS NULL THEN
-    SELECT u.name, u.school_id INTO v_was, v_school FROM app_user u WHERE u.id = p_user FOR UPDATE;
-    IF v_was = v_name THEN v_no := 'name_unchanged'; END IF;
+    -- The sheets, then the account: the order duty_link() (db/166) takes them
+    -- in. NO KEY, so a row being written about this person waits for nothing.
+    PERFORM 1 FROM match_official o WHERE o.id IN (SELECT s FROM account_rename_sheets(p_user, p_from) s)
+      ORDER BY o.id FOR NO KEY UPDATE;
+    SELECT u.name, u.school_id INTO v_was, v_school FROM app_user u WHERE u.id = p_user FOR NO KEY UPDATE;
+    -- Asked again, of what had committed by the time the row was ours.
+    v_no := coalesce(account_rename_refusal(p_user),
+                     CASE WHEN v_was IS DISTINCT FROM p_from THEN 'name_changed'
+                          WHEN v_was = v_name THEN 'name_unchanged'
+                          WHEN v_why IS NULL AND account_name_taken(p_user, v_name) THEN 'name_in_use' END);
   END IF;
   IF v_no IS NOT NULL THEN
     RETURN QUERY SELECT false, v_no, NULL::text, NULL::text, NULL::int, NULL::boolean; RETURN;
@@ -265,7 +359,7 @@ BEGIN
   GET DIAGNOSTICS v_sheets = ROW_COUNT;
   IF app_can('officiating.registry.manage') THEN
     UPDATE official r SET full_name = v_name
-     WHERE r.person_id = p_user AND lower(btrim(r.full_name)) = lower(btrim(v_was));
+     WHERE r.person_id = p_user AND person_name_fold(r.full_name) = person_name_fold(v_was);
   END IF;
 
   -- The person is told, always: an account wearing a wrong name is how
@@ -324,10 +418,13 @@ BEGIN
       E'\n( +\\),\n +page AS \\(\n)',
       E'\n        UNION ALL\n'
       || E'        -- account_name_change (db/203): an adult''s name corrected, and by whom. Never why.\n'
-      || E'        SELECT nc.changed_at, ''name'', ''Corrected a name: '' || nc.was || '' to '' || nc.became,\n'
+      || E'        -- Masked where the account is a pupil''s today, or gone (and then empty).\n'
+      || E'        SELECT nc.changed_at, ''name'', ''Corrected a name'' || coalesce('': '' || nn.was || '' to '' || nn.became, ''''),\n'
       || E'               nc.changed_by, NULL, nc.user_id, NULL, NULL, NULL, NULL, nc.school_id,\n'
-      || E'               jsonb_build_object(''was'', nc.was, ''became'', nc.became), ''name:'' || nc.id::text\n'
+      || E'               jsonb_strip_nulls(jsonb_build_object(''was'', nn.was, ''became'', nn.became)), ''name:'' || nc.id::text\n'
       || E'          FROM account_name_change nc\n'
+      || E'         CROSS JOIN LATERAL (SELECT audit_names_pupil(nc.user_id) OR account_gone(nc.user_id) AS hide OFFSET 0) nh\n'
+      || E'         CROSS JOIN LATERAL (SELECT audit_mask_name(nc.was, nh.hide) AS was, audit_mask_name(nc.became, nh.hide) AS became) nn\n'
       || E'         WHERE ''name'' = ANY (v_kinds) AND nc.school_id = p_school\n\\1');
   END IF;
 END $log$;
@@ -335,27 +432,27 @@ END $log$;
 
 -- ── 8 · Who may call these, and the plain door closed ──────────────
 DO $grants$
-DECLARE f text; r text;
+DECLARE
+  f text; r text;
+  opened constant text[] := ARRAY['account_rename_preview(uuid)', 'account_rename(uuid,text,text,text)', 'account_name_notice_is_mine(uuid)'];
+  closed constant text[] := ARRAY['adult_name_refusal(text)', 'person_name_fold(text)', 'account_schools(uuid)',
+                                  'account_name_taken(uuid,text)', 'account_gone(uuid)', 'account_rename_refusal(uuid)',
+                                  'account_rename_sheets(uuid,text)', 'account_name_change_append_only()', 'account_name_change_empty()'];
 BEGIN
   REVOKE ALL ON account_name_change FROM PUBLIC, scrbrd_app;
   GRANT SELECT ON account_name_change TO scrbrd_app;
   REVOKE UPDATE (name) ON app_user FROM scrbrd_app;
-  FOREACH f IN ARRAY ARRAY['adult_name_refusal(text)', 'account_rename_refusal(uuid)', 'account_rename_sheets(uuid,text)',
-                           'account_rename_preview(uuid)', 'account_rename(uuid,text,text)',
-                           'account_name_notice_is_mine(uuid)', 'account_name_change_append_only()'] LOOP
+  FOREACH f IN ARRAY opened || closed LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
   END LOOP;
-  FOREACH f IN ARRAY ARRAY['account_rename_preview(uuid)', 'account_rename(uuid,text,text)',
-                           'account_name_notice_is_mine(uuid)'] LOOP
+  FOREACH f IN ARRAY opened LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f);
   END LOOP;
   -- A managed host's API roles (Supabase grants new objects to them).
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
     IF to_regrole(r) IS NOT NULL THEN
       EXECUTE format('REVOKE ALL ON account_name_change FROM %I', r);
-      FOREACH f IN ARRAY ARRAY['adult_name_refusal(text)', 'account_rename_refusal(uuid)', 'account_rename_sheets(uuid,text)',
-                               'account_rename_preview(uuid)', 'account_rename(uuid,text,text)',
-                               'account_name_notice_is_mine(uuid)', 'account_name_change_append_only()'] LOOP
+      FOREACH f IN ARRAY opened || closed LOOP
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
       END LOOP;
     END IF;
@@ -381,6 +478,10 @@ BEGIN
          AND tgenabled = 'A' AND tgfoid = 'account_name_change_append_only()'::regprocedure) <> 3 THEN
     RAISE EXCEPTION 'db/203: account_name_change is not append-only';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'app_user'::regclass AND tgname = 'account_names_emptied'
+                    AND tgenabled = 'A' AND tgfoid = 'account_name_change_empty()'::regprocedure) THEN
+    RAISE EXCEPTION 'db/203: the names would outlive the account';
+  END IF;
   IF has_column_privilege('scrbrd_app', 'app_user', 'name', 'UPDATE') THEN
     RAISE EXCEPTION 'db/203: the application may still write app_user.name';
   END IF;
@@ -394,7 +495,8 @@ BEGIN
     RAISE EXCEPTION 'db/203: audit_log() does not carry the names once';
   END IF;
   FOREACH f IN ARRAY ARRAY['account_rename_refusal(uuid)', 'account_rename_sheets(uuid,text)', 'account_rename_preview(uuid)',
-                           'account_rename(uuid,text,text)', 'account_name_notice_is_mine(uuid)'] LOOP
+                           'account_rename(uuid,text,text,text)', 'account_name_notice_is_mine(uuid)', 'account_schools(uuid)',
+                           'account_name_taken(uuid,text)', 'account_gone(uuid)', 'account_name_change_empty()'] LOOP
     IF NOT (SELECT prosecdef AND array_to_string(proconfig, ',') = 'search_path=pg_catalog, public, pg_temp'
               FROM pg_proc WHERE oid = f::regprocedure) THEN
       RAISE EXCEPTION 'db/203: % is not a definer with its search_path pinned', f;
@@ -404,7 +506,7 @@ BEGIN
       RAISE EXCEPTION 'db/203: % is executable by PUBLIC', f;
     END IF;
     IF has_function_privilege('scrbrd_app', f, 'EXECUTE') IS DISTINCT FROM
-       (f IN ('account_rename_preview(uuid)', 'account_rename(uuid,text,text)', 'account_name_notice_is_mine(uuid)')) THEN
+       (f IN ('account_rename_preview(uuid)', 'account_rename(uuid,text,text,text)', 'account_name_notice_is_mine(uuid)')) THEN
       RAISE EXCEPTION 'db/203: the application''s right to call % is not what it should be', f;
     END IF;
   END LOOP;
