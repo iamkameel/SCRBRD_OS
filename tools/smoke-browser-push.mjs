@@ -313,8 +313,8 @@ try {
   const n6 = await notice("Rollers out early");
   await w.push(message(n6));
   ok("nothing while it is up", await w.page.locator(".scorer-shell").count() === 1 && await w.tid("push-bar").count() === 0 && (await w.lock()).length === 0);
-  await w.page.locator('.scorer-shell button', { hasText: /Matches|Today|Home/ }).first().click({ timeout: 4000 }).catch(() => {});
-  await w.page.locator('.scorer-shell [data-testid="pad-exit"], .os-exit-scorer').first().click({ timeout: 2000 }).catch(() => {});
+  await w.page.keyboard.press("Escape"); await w.page.waitForTimeout(500);   // the toss sheet, over the pad's bar
+  await w.tid("exit-scorer").first().click({ timeout: 4000 });
   await afterReads(w.page, 1000);
   ok("the bar, once it closes", await w.page.locator(".scorer-shell").count() === 0 && await w.tid("push-bar").count() === 1, (await w.page.locator("body").innerText()).slice(0, 200));
 
