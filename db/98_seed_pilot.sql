@@ -45,6 +45,9 @@ SELECT set_config('app.effective_on', '2026-01-15', false);
 -- enough that majority is a year or more away rather than next month, and not
 -- all born on the same day.
 --
+-- M Cele is seventeen and five months, and must stay a minor: his guardian's
+-- link is the one that waits for her yes, and it ends the day he turns eighteen.
+--
 -- S NAIDOO IS THE DELIBERATE EXCEPTION, at eighteen years and four months.
 -- Two things need him there at once. smoke-workload.mjs reads him as the Open
 -- bowler with no spell limit, and the school age bands are taken at the season
@@ -63,7 +66,7 @@ INSERT INTO player (id, school_id, team_code, full_name, squad_no, playing_role,
   ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', '1XI', 'James Whitfield', 1, 'batter',     (current_date - interval '16 years 7 months')::date, 'Howick',      'McKenzie', 181, 74, '{"name":"A Whitfield","relation":"father","phone":"+27 82 000 0001"}'),
   ('aaaaaaaa-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', '1XI', 'T Bekker',        2, 'allrounder', (current_date - interval '16 years 2 months')::date, 'Pietermaritzburg', 'Falcon', 176, 70, '{"name":"M Bekker","relation":"mother","phone":"+27 82 000 0002"}'),
   ('aaaaaaaa-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', '1XI', 'S Naidoo',        3, 'bowler',     (current_date - interval '18 years 4 months')::date, 'Durban',      'Pearce',   179, 68, '{"name":"R Naidoo","relation":"father","phone":"+27 82 000 0003"}'),
-  ('aaaaaaaa-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', '1XI', 'M Cele',          4, 'keeper',     '2009-01-09', 'Pinetown',    'McKenzie', 172, 66, '{"name":"N Cele","relation":"mother","phone":"+27 82 000 0004"}'),
+  ('aaaaaaaa-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', '1XI', 'M Cele',          4, 'keeper',     (current_date - interval '17 years 5 months')::date, 'Pinetown',    'McKenzie', 172, 66, '{"name":"N Cele","relation":"mother","phone":"+27 82 000 0004"}'),
   -- p5 is the injured player 99_rls_verify.sql looks for.
   ('aaaaaaaa-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', '1XI', 'R Pillay',        5, 'allrounder', (current_date - interval '16 years 10 months')::date, 'Umhlanga',    'Falcon',   183, 77, '{"name":"D Pillay","relation":"father","phone":"+27 82 000 0005"}'),
   -- A second team, so a team-scoped coach has something to be excluded from.

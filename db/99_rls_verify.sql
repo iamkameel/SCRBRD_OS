@@ -216,19 +216,6 @@ CREATE OR REPLACE FUNCTION _id_follows(p_id text, p_born date) RETURNS text AS $
   SELECT CASE WHEN p_id IS NULL OR p_born IS NULL THEN p_id ELSE to_char(p_born, 'YYMMDD') || substr(p_id, 7) END
 $$ LANGUAGE sql IMMUTABLE;
 
--- The seed's one minor of the 1XI with a date of birth written as a date: M Cele
--- (db/98: 9 January 2009) is a man on 9 January 2027, and the link his guardian
--- waits to agree has ended with his childhood. Sections 43 and 49 (his guardian
--- is told, and told she must still agree) need him a boy, so here he is 17 this
--- year on 1 July, whatever the year, and her waiting link is open, as the seed
--- leaves both until that day. Rolled back with everything else.
-DO $seed_minor$
-DECLARE P uuid := 'aaaaaaaa-0000-0000-0000-000000000004'; d date := make_date(extract(year FROM sa_today())::int - 17, 7, 1);
-BEGIN
-  UPDATE player SET born = d, id_number = _id_follows(id_number, d) WHERE id = P;
-  UPDATE assignment_subject SET valid_until = NULL WHERE player_id = P AND relationship = 'parent' AND consent_state = 'pending';
-END $seed_minor$;
-
 -- Move a child's eighteenth birthday, or take their date of birth away. Both
 -- are owner-only edits, and both roll back with the transaction.
 CREATE OR REPLACE FUNCTION _set_born(p_player uuid, p_born date) RETURNS void AS $$
