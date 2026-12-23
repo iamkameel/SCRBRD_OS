@@ -199,7 +199,8 @@ try {
   await q(`with u as (insert into app_user (school_id, email, name, role) values ($1, $2, 'N Mabuza', 'guardian') returning id),
                 a as (insert into role_assignment (person_id, role, school_id) select id, 'guardian', $1 from u returning id),
                 b as (insert into player (school_id, team_code, full_name, born) values ($1, 'U13A', 'Themba Mabuza', sa_today() - 4600) returning id)
-           insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_at) select a.id, b.id, 'parent', 'verified', now() from a, b`, [HILTON, LONE]);
+           insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at)
+           select a.id, b.id, 'parent', 'verified', (select id from app_user where email = $3), now() from a, b`, [HILTON, LONE, OFFICE]);
 
   // The coach, signed in on a phone before anything happens.
   const coachToken = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
