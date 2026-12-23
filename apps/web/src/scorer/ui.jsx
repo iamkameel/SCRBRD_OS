@@ -59,11 +59,38 @@ const GS = () => (
        (pad.jsx usePinnedBoard). Beside the pad at a desktop the head is its
        own sticky column again, and the board sits in it. */
     .pad-head{display:contents}
+    /* A small phone upright (390 × 667): the pad, the docked strip and the
+       pinned block are taller together than the screen, and Wicket, the pad's
+       top key, sat part under the line at the end of the scroll. The rows
+       stand closer, the rings that mask them with it, and the title bar and
+       the page's foot give up their spare: no key is smaller, no text is. */
+    @media(max-width:599px) and (max-height:700px) and (orientation:portrait){
+      :root{--pad-row-gap:${T.space.xs};--pad-bar-pad:2px}
+      .pad-layout{padding-bottom:2px}
+    }
     /* The sides in the title bar: by code on a phone, up to 480px (Kameel, 9 Dec 2026), in full above (engine.jsx codeSide). */
     .pad-sides-short{display:none}
     @media(max-width:480px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}
     .pad-pin{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
-      box-shadow:0 0 0 ${T.space.sm} ${T.surface.canvas};border-radius:${T.radius.lg}}
+      box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas};border-radius:${T.radius.lg};
+      display:grid;grid-template-columns:minmax(0,1fr);gap:var(--pad-row-gap,${T.space.sm})}
+    /* The sync line, pinned with the board (slice 22c): one row of fixed
+       height whatever it says, so the keys never move; its pill is drawn in
+       it and tapped at 44 (engine.jsx SyncPill). */
+    .pad-pin-line{display:flex;align-items:center;height:28px;min-width:0;white-space:nowrap}
+    /* No room for a key under both (pad.jsx fitPin): the board stays pinned
+       alone and the line scrolls with the page. Nothing moves: each sits
+       where it did. */
+    .pad-layout[data-line="loose"] .pad-pin{display:contents}
+    .pad-layout[data-line="loose"] .pad-pin-board{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
+      box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas};border-radius:${T.radius.lg}}
+    /* A phone held sideways, or a desktop at 200%: wide and short, so the line
+       sits beside the board and takes no height at all. Nothing is above it
+       there but the title bar, so the refused line's 44 starts at its top. */
+    @media(min-width:600px) and (max-width:1023px) and (max-height:480px){
+      .pad-pin{grid-template-columns:minmax(0,1fr) 184px;align-items:start}
+      .pad-pin-line{height:auto;white-space:normal;--pad-held-up:0px}
+    }
     /* The pad moves the page itself (pad.jsx useClearOfStrip): the browser's
        scroll anchoring may not move it too. With the board pinned, the anchor
        it chose was a key of the phase being replaced, and a step from Shot to
@@ -80,7 +107,7 @@ const GS = () => (
     .pad-strip-dock{position:relative}
     @media(max-width:880px){
       .pad-strip-dock{position:sticky;bottom:calc(74px + env(safe-area-inset-bottom));z-index:10;
-        background:${T.surface.canvas};box-shadow:0 0 0 ${T.space.sm} ${T.surface.canvas}}
+        background:${T.surface.canvas};box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas}}
       .pad-strip-dock::after{content:"";position:absolute;left:-${T.space.lg};right:-${T.space.lg};top:100%;
         height:calc(74px + env(safe-area-inset-bottom));background:${T.surface.canvas}}
       /* A step whose keys or field cannot fit above the docked strip (a phone
