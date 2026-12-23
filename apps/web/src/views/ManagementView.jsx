@@ -315,7 +315,7 @@ function SidesField({ id, teams, value, disabled, onChange }) {
   );
   return (
     <fieldset data-testid={`request-sides-${id}`} style={{width:"100%",minWidth:0,border:"none",margin:0,padding:0}}>
-      <legend style={{padding:0,marginBottom:"6px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Which side? He is given only the sides you tick.</legend>
+      <legend style={{padding:0,marginBottom:"6px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Which side? Only the sides you tick are given.</legend>
       <div style={{display:"flex",flexWrap:"wrap",gap:"8px"}}>
         {teams.map((t)=>box(t, t, value.includes(t), (on)=>onChange(teams.filter((x)=>x===t?on:value.includes(x)))))}
         {teams.length>1&&box("all", `The whole school: all ${teams.length} sides`, all, (on)=>onChange(on?[...teams]:[]))}
