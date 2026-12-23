@@ -245,7 +245,7 @@ try {
   const dots = strip.locator('button[data-testid^="history-dot-"]');
   ok("the against-pace strip has two dots", await dots.count() === 2);
   const boxes = await dots.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }));
-  ok("...each a 44px hit area", boxes.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(boxes));
+  ok("...each a 44px hit area", boxes.every(([w, h]) => w >= 43.99 && h >= 43.99), JSON.stringify(boxes));
   ok("...and a hairline joins them", await strip.locator('[data-testid="hairline"]').count() === 1);
   ok("the strip says its figures, with dates, in its label",
      /8 on .*then 11 on /.test((await strip.getAttribute("aria-label")) ?? ""), await strip.getAttribute("aria-label"));

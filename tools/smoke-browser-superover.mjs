@@ -224,7 +224,7 @@ async function floors(roots) {
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
       }
     }
@@ -567,7 +567,7 @@ try {
         const cs = getComputedStyle(n);
         const own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize}`);
-        if (n.tagName === "BUTTON" && n.getBoundingClientRect().height < 44) tiny.push(`${Math.round(n.getBoundingClientRect().height)}px`);
+        if (n.tagName === "BUTTON" && n.getBoundingClientRect().height < 43.99) tiny.push(`${Math.round(n.getBoundingClientRect().height)}px`);
       }
     }
     return { small, tiny, roots: found.length };

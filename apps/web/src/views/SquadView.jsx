@@ -6,8 +6,8 @@ import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { SegmentedControl } from "../ui/data.jsx";
-import { readLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
-import { SQUAD_LOAD_ELSEWHERE, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../lib/loadChip.js";
+import { readLive, useLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
+import { LOAD_NEEDS_STATUS, SQUAD_LOAD_ELSEWHERE, mayReadLoad, mayReadStatus, restrictedWords, sideLoadMarks, squadLoadView, statusKnown } from "../lib/loadChip.js";
 import { cockpitGate } from "../lib/cockpit.js";
 import { clockWords } from "../lib/corrections.js";
 import { useOnline } from "../lib/useOnline.js";
@@ -113,27 +113,25 @@ function useSideReadiness(matchId, on) {
  * medical.status.read), asked only for staff who hold the status tier; a
  * pupil, a parent or anybody without the tier makes no request and draws no
  * line. Each boy's line is lib/injury.js injuredLine(): "Injured · back Fri
- * 4 Dec", or "Injured", never the injury.
- * @param {boolean} on
- * @returns {Map<string, string> | null}  null until the read has answered, or when it failed
+ * 4 Dec", or "Injured", never the injury. The load chips are decided from the
+ * same read (lib/loadChip.js loadMarks), so the two never disagree.
+ * @param {boolean} on  @param {string} role
+ * @returns {{read: ReturnType<typeof useLive>, retry: () => void, lines: Map<string, string> | null}}  lines: null until the read has answered, or when it failed
  */
-function useInjured(on) {
-  const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
-  useEffect(() => {
-    if (!on) return undefined;
-    let cancelled = false;
-    readLive("injury_status").then((r) => { if (!cancelled) setRows(r); });
-    return () => { cancelled = true; };
-  }, [on]);
-  return useMemo(() => {
-    if (!on || !rows) return null;
+function useInjured(on, role) {
+  const [nonce, setNonce] = useState(0);
+  const read = useLive(on ? "injury_status" : null, role, nonce);
+  const lines = useMemo(() => {
+    if (!on || statusKnown(read) !== "yes") return null;
+    const { rows } = read;
     const out = new Map();
     for (const id of new Set(rows.map((r) => r.player))) {
       const line = injuredLine(rows, { id }, (d) => humanDay(d));
       if (line) out.set(id, line);
     }
     return out;
-  }, [on, rows]);
+  }, [on, read]);
+  return { read, retry: () => setNonce((n) => n + 1), lines };
 }
 
 // ══════════════════════════════════════════════════════
@@ -177,7 +175,6 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // view to other children). Drawn only for staff who read the injury status
   // tier themselves, never a guardian or a pupil's own access (slice 20).
   const seesFitness = seesStatusTier(role);
-  const injured = useInjured(signedIn() && seesFitness);
   // The same nonce as the roster: Retry re-runs both reads with the same role.
   const skillsRead = useSkills(role, rosterNonce);
   const SKILLS_MATRIX = skillsRead.skills;
@@ -218,6 +215,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // assignment covers this side and grants the load read; nobody else asks.
   const loadSchool = team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
   const loadOn = signedIn() && mayReadLoad(profile()?.assignments, loadSchool, team);
+  // Who is injured: the rows' lines, and what decides whether a load may be drawn at all.
+  const { read: statusRead, retry: retryStatus, lines: injured } = useInjured(signedIn() && (seesFitness || loadOn), role);
   const online = useOnline();
   // A restricted boy's status line in place of his chip, from the side's next
   // fixture's readiness, read under the cockpit's own gate for that fixture.
@@ -232,10 +231,12 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const sideLoad = useSideLoad(loadSchool, team, chipsPossible);
   // Kameel, 9 Dec ("Hide the chips"): no chip until the readiness has answered; a read this reader's grant
   // does not reach, or that failed, draws none, and one quiet line instead.
-  const loadView = loadOn ? squadLoadView({ nextEnd: nextGate?.end ?? null, mayAsk: !!nextGate?.panels.side, readiness: sideReady.rows, done: sideReady.done }) : "none";
-  const marks = loadView==="chips" ? sideLoadMarks(sideLoad.rows, sideReady.rows, { status: nextGate?.panels.status===true }) : new Map();
+  const loadView = loadOn ? squadLoadView({ nextEnd: nextGate?.end ?? null, mayAsk: !!nextGate?.panels.side, readiness: sideReady.rows, done: sideReady.done, status: statusRead }) : "none";
+  // Kameel, 23 Dec ("Hide on both screens until his injury is closed"): no chip while any injury of his is open,
+  // though he may play again, and none for anybody until the injury status has answered.
+  const marks = loadView==="chips" ? sideLoadMarks(sideLoad.rows, sideReady.rows, statusRead, (w) => mayReadStatus(profile()?.assignments, w)) : new Map();
   const markFor = (p) => (p.school===loadSchool ? marks.get(p.id) ?? null : null);
-  const anyChip = players.some((p)=>markFor(p));
+  const anyChip = players.some((p)=>markFor(p)?.restricted===false);
   // A new boy goes to the side on show unless the form says otherwise.
   const npTeam = np.teamCode || team || "1XI";
   // The same capability the insert policy on `player` actually checks —
@@ -400,11 +401,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const mayPick = !!onNav && !!match && signedIn() && cockpitGate(profile()?.assignments, match)?.panels.select === true;
   const pickSide = (m) => { requestCoach(m.id, false); onNav?.("matches"); };
   const careerFailed = rosterRead.state === "partial";
-  // His mark on the row: the load chip, or the restricted line in its place (slice 19).
+  // His mark on the row: the load chip, or his status line in its place (slice 19).
   const rowMark = (p) => {
     const m = markFor(p);
     if (!m) return null;
-    return m.restricted ? { restricted: true, text: restrictedWords(m.back, (d) => humanDay(d)) } : { restricted: false, chip: m.chip };
+    return m.restricted ? { restricted: true, text: restrictedWords(m.back, (d) => humanDay(d), m.said) } : { restricted: false, chip: m.chip };
   };
   const rowProps = (p, answer, group) => ({
     player: p, answer, group, ...rowExtras(p, { statusTier: seesFitness, loadOn, mark: rowMark(p), injured, careerFailed }),
@@ -412,6 +413,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
     onOpen: () => { setSelected(selected?.id === p.id ? null : p); setAct(null); },
     panel: !desk && selected?.id === p.id ? panel : null, asideId: desk ? "squad-desk-panel" : null,
   });
+  const tryAgain = (testid, onClick) => (
+    <button type="button" data-testid={testid} className="pressBtn os-state" onClick={onClick} style={{minHeight:"44px",padding:"0 18px",borderRadius:D.pill,
+      border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",...T.role.control,fontWeight:600,color:D.textPrimary}}>Try again</button>
+  );
   const openAdd = () => { setNp(n=>({...n,teamCode:""})); setAddModal(true); };
   // Quiet at the head of the list; the filled button only when the side is empty.
   const addButton = canEdit ? (
@@ -529,11 +534,16 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             {loadOn&&sideLoad.failed&&!sideLoad.rows&&(
               <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
                 <p data-testid="squad-load-failed" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The week's load did not load.</p>
-                <button type="button" data-testid="squad-load-retry" className="pressBtn os-state" onClick={sideLoad.retry} style={{minHeight:"44px",padding:"0 18px",borderRadius:D.pill,
-                  border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",...T.role.control,fontWeight:600,color:D.textPrimary}}>Try again</button>
+                {tryAgain("squad-load-retry", sideLoad.retry)}
               </div>
             )}
             {loadView==="coach-tab"&&<p data-testid="squad-load-elsewhere" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>{SQUAD_LOAD_ELSEWHERE}</p>}
+            {loadView==="needs-status"&&(
+              <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
+                <p data-testid="squad-load-needs-status" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>{LOAD_NEEDS_STATUS}</p>
+                {statusRead.error&&tryAgain("squad-status-retry", retryStatus)}
+              </div>
+            )}
             {anyChip&&<div style={{display:"grid",gap:"4px"}}>
               <LoadSentence testid="squad-load-sentence"/>
               {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}
