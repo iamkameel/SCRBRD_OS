@@ -170,6 +170,11 @@ try {
     const [boy] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
        values ($1, 'U15A', 'Walkroster Renamee', 977, 'batter', current_date - interval '15 years')
        returning id, team_code, squad_no, born::text, surname, known_as`, [hilton]);
+    // His own sign-in, its name drifted already, and a coach of his very name.
+    const [mine] = await q(`insert into app_user (school_id, email, name, role, player_id)
+       values ($1, 'walkroster.renamee@example.invalid', 'Walkroster R', 'player', $2) returning id`, [hilton, boy.id]);
+    const [coach] = await q(`insert into app_user (school_id, email, name, role)
+       values ($1, 'walkroster.namesake@example.invalid', 'Walkroster Renamee', 'coach') returning id`, [hilton]);
     const rename = (token, fullName, id = boy.id) => api(`/api/players/${id}/name`, { method: "POST", token, body: { fullName } });
     const nameNow = async () => (await q(`select full_name from player where id = $1`, [boy.id]))[0].full_name;
 
@@ -182,6 +187,16 @@ try {
        && after.surname === boy.surname && after.known_as === boy.known_as);
     ok("...and the answer carries his id and the name, nothing more",
        JSON.stringify(Object.keys(done.body ?? {}).sort()) === JSON.stringify(["fullName", "playerId"]));
+
+    // db/203 (Kameel, 23 Dec 2026: "Yes, both change together").
+    const accounts = await q(`select id, name from app_user where id = any($1)`, [[mine.id, coach.id]]);
+    ok("...the name on his own sign-in follows, and a coach's of the same name does not",
+       accounts.find((a) => a.id === mine.id)?.name === "Walkroster Renamed" && accounts.find((a) => a.id === coach.id)?.name === "Walkroster Renamee", JSON.stringify(accounts));
+    const told = await q(`select c.was, c.became, c.changed_by, n.title, n.body, n.recipient_id from account_name_change c
+                            left join notification n on n.id = c.notice_id where c.player_id = $1`, [boy.id]);
+    ok("...on record once, and he is told in words that carry no part of his name",
+       told.length === 1 && told[0].was === "Walkroster R" && told[0].became === "Walkroster Renamed" && told[0].recipient_id === mine.id
+       && /^Your school corrected your name on SCRBRD/.test(told[0].body) && !/Walkroster|Rename/.test(told[0].title + told[0].body), JSON.stringify(told));
 
     const empty = await rename(office, "   ");
     ok("an empty name is refused in words, and nothing is written", empty.status === 400 && empty.body?.error === "name_required" && await nameNow() === "Walkroster Renamed");
@@ -200,7 +215,9 @@ try {
     ok("signed out is refused", unsigned.status === 401 || unsigned.status === 403);
     const notAnId = await rename(office, "Walkroster Nobody", "not-a-uuid");
     ok("an id that is not a player's is refused, not a server error", notAnId.status === 403);
+    ok("no refused rename touched his sign-in", (await q(`select count(*)::int c from account_name_change where player_id = $1`, [boy.id]))[0].c === 1);
 
+    await q(`delete from app_user where id = any($1)`, [[mine.id, coach.id]]).catch(() => {});
     await q(`delete from player where id = $1`, [boy.id]).catch(() => {});
   }
 

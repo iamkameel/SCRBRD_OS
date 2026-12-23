@@ -465,6 +465,8 @@ const HAND_WRITTEN_SINCE_47 = {
   availability_reminder: {},
   // db/201: which guardian was told the boy's answer given by someone else, and the answer, is never public as a whole (N2).
   availability_answer_told: {},
+  // db/203: the name on a boy's sign-in before and after his record was corrected is never public as a whole (N4).
+  account_name_change: {},
 };
 
 /** The db/NN files from 47 on, which is where hand-written pupil tables are held to this. */

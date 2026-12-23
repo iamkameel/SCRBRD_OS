@@ -308,7 +308,9 @@ try {
   // ── 5a. What is no longer there ──────────────────────────────────
   group("The fake actions are gone, and so is the line that said disabling was coming");
   const buttons = await off.page.locator('[data-testid="os-main"] button').allInnerTexts();
-  ok("no Edit, Promote, Suspend, Restore or Delete anywhere on the screen", !buttons.some((b) => /^(Edit|Promote|Suspend|Restore|Delete)\b/i.test(b.trim())), buttons.join(" | "));
+  // "Edit name" is real since db/203 (tools/smoke-browser-accounts.mjs walks it); no other Edit is.
+  ok("no Edit but Edit name, no Promote, Suspend, Restore or Delete anywhere on the screen",
+     !buttons.some((b) => b.trim() !== "Edit name" && /^(Edit|Promote|Suspend|Restore|Delete)\b/i.test(b.trim())), buttons.join(" | "));
   ok("no per-row status toggle or role dropdown on a row: only Add role, End role beside each live appointment, and Sign-in code",
      await sarahRow.locator("select").count() === 0
      && (await sarahRow.locator("button").allInnerTexts()).every((t) => /^(Add role|End role|Sign-in code)$/.test(t.trim()))

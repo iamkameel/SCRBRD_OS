@@ -28332,6 +28332,180 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/202 (section 181) helpers ──────────────────────────────────────
 
+-- ┌── db/203 (section 182) ────────────────────────────────────────────
+-- §182's people and fixtures, invented, all at Hilton but the second school's
+-- row: a coach, a bare account (no role), a coach who is also a parent at
+-- Westville, a former pupil's account who is now a scorer, an account with an
+-- unanswered pupil's claim, two enrolled as adults and renamed, one of them a
+-- player since, and three accounts to go; and the coach's name on ten match
+-- sheets.
+CREATE OR REPLACE FUNCTION _v203_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+  WES constant uuid := '22222222-2222-2222-2222-222222222222';
+  coach uuid; bare uuid; two uuid; was_pupil uuid; claimant uuid; away uuid; reg uuid; more jsonb := '{}';
+  today timestamptz := sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg';
+  m uuid; o uuid; sheets jsonb := '{}'; r record;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v203.coach@example.invalid', 'P Verifi', 'coach') RETURNING id INTO coach;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (coach, 'coach', HIL, 'U15A');
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v203.bare@example.invalid', 'V Bare', 'spectator') RETURNING id INTO bare;
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v203.two@example.invalid', 'Two Schools', 'coach') RETURNING id INTO two;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (two, 'coach', HIL, 'U15A'), (two, 'guardian', WES, NULL);
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v203.waspupil@example.invalid', 'Was Pupil', 'scorer') RETURNING id INTO was_pupil;
+  INSERT INTO role_assignment (person_id, role, school_id, active) VALUES (was_pupil, 'player', HIL, false);
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (was_pupil, 'scorer', HIL);
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v203.claim@example.invalid', 'Says Pupil', 'spectator') RETURNING id INTO claimant;
+  INSERT INTO pupil_claim (user_id, school_id, typed_name, said_under_18_on) VALUES (claimant, HIL, 'Says Pupil', sa_today());
+  INSERT INTO official (full_name, born, person_id) VALUES ('P Verifi', '1980-01-01', coach) RETURNING id INTO reg;
+  FOR r IN SELECT * FROM (VALUES ('lad', HIL, 'Sizwe Tau Verifi', 'scorer'), ('gone', HIL, 'Gone Verifi', 'spectator'),
+                                 ('kept', HIL, 'Kept Verifi', 'spectator'), ('plain', HIL, 'Plain Verifi', 'spectator'),
+                                 ('namesake', HIL, 'Ann  Twice', 'coach'), ('afar', WES, 'Afar Verify', 'coach'),
+                                 ('visits', WES, 'Visits Verify', 'coach')) AS t(k, sch, nm, rl) LOOP
+    INSERT INTO app_user (school_id, email, name, role) VALUES (r.sch, 'v203.' || r.k || '@example.invalid', r.nm, r.rl) RETURNING id INTO o;
+    more := more || jsonb_build_object(r.k, o);
+  END LOOP;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES ((more->>'lad')::uuid, 'scorer', HIL), ((more->>'visits')::uuid, 'scorer', HIL);
+  -- One sheet a status, one a day, one typed another way, one stood down, one at Westville.
+  FOR r IN SELECT * FROM (VALUES ('scheduled', HIL, 'p  verifi', false, now() + interval '3 days'), ('live', HIL, 'P Verifi', false, now()),
+                                 ('postponed', HIL, 'P Verifi', false, now() + interval '3 days'),
+                                 ('today', HIL, 'P Verifi', false, today), ('yesterday', HIL, 'P Verifi', false, today - interval '1 minute'),
+                                 ('complete', HIL, 'P Verifi', false, now() + interval '3 days'), ('abandoned', HIL, 'P Verifi', false, now() + interval '3 days'),
+                                 ('typed', HIL, 'Coach Verifi', false, now() + interval '3 days'), ('withdrawn', HIL, 'P Verifi', true, now() + interval '3 days'),
+                                 ('away', WES, 'P Verifi', false, now() + interval '3 days')) AS t(k, sch, nm, gone, at) LOOP
+    INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+    VALUES (r.sch, 'U15A', 'Verify 203 Opponents', r.at, 'cricket', 'T20', 20, 'scheduled') RETURNING id INTO m;
+    INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, withdrawn)
+    VALUES (m, r.sch, 'umpire', r.nm, coach, r.gone) RETURNING id INTO o;
+    IF r.k IN ('live', 'complete', 'abandoned', 'postponed') THEN UPDATE match SET status = r.k WHERE id = m; END IF;
+    sheets := sheets || jsonb_build_object(r.k, o);
+  END LOOP;
+  RETURN more || jsonb_build_object('coach', coach, 'bare', bare, 'two', two, 'wasPupil', was_pupil, 'claimant', claimant,
+                            'register', reg, 'sheets', sheets);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Kameel's two answers (23 Dec 2026). At Hilton: a DSO on a sheet to come, a
+-- finance officer, a sports administrator, a director of sport, a second principal, a DSO who is a
+-- parent at Westville, a finance officer who is the platform's too, and two who
+-- must not count as its principal: a support session's, and a principal who is
+-- the platform's. And the roster: a boy who also scores ('boy'), one linked by
+-- his self link alone, his account's name drifted ('drift'), one with an account
+-- and no role ('bareboy'), one who leaves ('left'); the first boy's parent and a
+-- coach, both of his very name.
+CREATE OR REPLACE FUNCTION _v203_more() RETURNS jsonb AS $$
+DECLARE
+  HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+  WES constant uuid := '22222222-2222-2222-2222-222222222222';
+  z jsonb := '{}'; r record; o uuid; a uuid; m uuid; pl uuid;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+      ('dso', 'D Verifi', 'dso', HIL), ('bursar', 'Money Verifi', 'finance', HIL), ('sports', 'Sport Verifi', 'sportsadmin', HIL),
+      ('dos', 'Dos Verifi', 'directorofsport', HIL),
+      ('head2', 'Head Verifi', 'principal', HIL), ('dsoTwo', 'Dee Verifi', 'dso', HIL), ('dsoTwo', NULL, 'coach', WES),
+      ('finPlat', 'Fin Verifi', 'finance', HIL), ('finPlat', NULL, 'platformadmin', NULL),
+      ('platHead', 'Plat Verifi', 'principal', HIL), ('platHead', NULL, 'platformadmin', NULL),
+      ('stand', 'Stand Verifi', 'principal', HIL), ('sameCoach', 'Sipho Tau Verifi', 'coach', HIL)) AS t(k, nm, rl, sch) LOOP
+    IF NOT z ? r.k THEN
+      INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v203.' || lower(r.k) || '.b@example.invalid', r.nm, r.rl) RETURNING id INTO o;
+      z := z || jsonb_build_object(r.k, o);
+    END IF;
+    INSERT INTO role_assignment (person_id, role, school_id, team_code, expires_at)
+    VALUES ((z->>r.k)::uuid, r.rl, r.sch, CASE WHEN r.rl = 'coach' THEN 'U15A' END, CASE WHEN r.k = 'stand' THEN now() + interval '1 hour' END)
+    RETURNING id INTO a;
+    IF r.k = 'stand' THEN
+      INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at)
+      VALUES (o, HIL, 'principal', 'Verify: a support hour', a, now() + interval '1 hour');
+    END IF;
+  END LOOP;
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, 'U15A', 'Verify 203 Opponents', now() + interval '4 days', 'cricket', 'T20', 20, 'scheduled') RETURNING id INTO m;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (m, HIL, 'umpire', 'D Verifi', (z->>'dso')::uuid) RETURNING id INTO o;
+  z := z || jsonb_build_object('sheets', jsonb_build_object('dso', o));
+  FOR r IN SELECT * FROM (VALUES ('boy', 'Sipho Tau Verifi', 'Sipho Tau Verifi'), ('drift', 'Thabo Verifi', 'Tabo V'),
+                                 ('bareboy', 'Neo Kay Verifi', 'Neo Kay Verifi'), ('left', 'Lwazi Verifi', 'Lwazi Verifi')) AS t(k, nm, acc) LOOP
+    INSERT INTO player (school_id, team_code, full_name, born) VALUES (HIL, 'U15A', r.nm, sa_today() - 5300) RETURNING id INTO pl;
+    INSERT INTO app_user (school_id, email, name, role, player_id)
+    VALUES (HIL, 'v203.' || r.k || '@example.invalid', r.acc, 'player', CASE WHEN r.k <> 'drift' THEN pl END) RETURNING id INTO o;
+    z := z || jsonb_build_object(r.k, o, r.k || 'Rec', pl);
+    IF r.k <> 'bareboy' THEN
+      INSERT INTO role_assignment (person_id, role, school_id) VALUES (o, 'selfaccess', HIL) RETURNING id INTO a;
+      INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+      VALUES (a, pl, 'self', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'granted', 'popia-2026-01', now());
+      INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (o, 'player', HIL, 'U15A');
+    END IF;
+  END LOOP;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES ((z->>'boy')::uuid, 'scorer', HIL);
+  INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v203.parent@example.invalid', 'Sipho Tau Verifi', 'guardian') RETURNING id INTO o;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (o, 'guardian', HIL) RETURNING id INTO a;
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+  VALUES (a, (z->>'boyRec')::uuid, 'parent', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'granted', 'popia-2026-01', now());
+  RETURN z || jsonb_build_object('parent', o);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A player record's name written by the CALLER as the roster's route and the
+-- import write it: the rows it reached. Not a definer.
+CREATE OR REPLACE FUNCTION _v203_correct(p_player uuid, p_name text) RETURNS integer AS $$
+DECLARE n int;
+BEGIN
+  UPDATE player SET full_name = p_name WHERE id = p_player;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- What a sheet, the register, an account and its record say, as the owner reads
+-- them. VOLATILE, so one read in the same statement as a rename sees what it did.
+CREATE OR REPLACE FUNCTION _v203_sheet(z jsonb, p_key text) RETURNS text AS $$
+  SELECT o.person_name FROM match_official o WHERE o.id = (z->'sheets'->>p_key)::uuid
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v203_register(z jsonb) RETURNS text AS $$
+  SELECT r.full_name FROM official r WHERE r.id = (z->>'register')::uuid
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v203_name(p_user uuid) RETURNS text AS $$
+  SELECT u.name FROM app_user u WHERE u.id = p_user
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v203_rows(p_user uuid) RETURNS integer AS $$
+  SELECT count(*)::int FROM account_name_change c WHERE c.user_id = p_user
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v203_row(p_user uuid, p_became text) RETURNS jsonb AS $$
+  SELECT to_jsonb(c) FROM account_name_change c WHERE c.user_id = p_user AND c.became = p_became
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The owner's own UPDATE, DELETE and TRUNCATE of the record: the SQLSTATE each meets.
+CREATE OR REPLACE FUNCTION _v203_owner_try(p_sql text) RETURNS text AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN 'ok';
+EXCEPTION WHEN OTHERS THEN RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the owner does to an account: enrol him as a player; send a pupil's claim
+-- the office declines, then remove it as db/168 does ('gone'), the same with the
+-- account on the access log, so that its row stays, emptied ('kept'), or delete it plainly.
+CREATE OR REPLACE FUNCTION _v203_account(p_user uuid, p_how text) RETURNS boolean AS $$
+DECLARE HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+BEGIN
+  IF p_how = 'enrol' THEN
+    INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (p_user, 'player', HIL, 'U15A');
+  ELSIF p_how = 'plain' THEN
+    DELETE FROM app_user WHERE id = p_user;
+  ELSE
+    INSERT INTO pupil_claim (user_id, school_id, typed_name, said_under_18_on, state, decided_at)
+    VALUES (p_user, HIL, 'Says Pupil', sa_today(), 'declined', now());
+    IF p_how = 'kept' THEN INSERT INTO access_log (school_id, person_id, resource) VALUES (HIL, p_user, 'news'); END IF;
+    RETURN pupil_claim_remove_account(p_user);
+  END IF;
+  RETURN true;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Every row about one account, as the owner reads them.
+CREATE OR REPLACE FUNCTION _v203_all(p_user uuid) RETURNS jsonb AS $$
+  SELECT coalesce(jsonb_agg(to_jsonb(c)), '[]') FROM account_name_change c WHERE c.user_id = p_user
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- account_rename() as the CALLER, who saw the name on record or p_from: its
+-- refusal, or 'ok', or the SQLSTATE. Not a definer.
+CREATE OR REPLACE FUNCTION _v203_try(p_user uuid, p_name text, p_reason text DEFAULT NULL, p_from text DEFAULT NULL) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  SELECT coalesce(r.reason, 'ok') INTO v FROM account_rename(p_user, p_name, coalesce(p_from, _v203_name(p_user)), p_reason) r;
+  RETURN v;
+EXCEPTION WHEN OTHERS THEN RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/203 (section 182) ────────────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -42094,9 +42268,10 @@ $v49$;
     END LOOP;
     PERFORM _assert((_v85_state(V_SCORER)->>'active')::boolean, '§69 (column): the scorer was disabled by a plain UPDATE');
     PERFORM _as(V_OFFICE);
-    v_got := _v85_try(format('UPDATE app_user SET name = name WHERE id = %L', V_SCORER));
+    -- (`teams`, not `name`: db/203 closed `name` too, and §182 proves it.)
+    v_got := _v85_try(format('UPDATE app_user SET teams = teams WHERE id = %L', V_SCORER));
     PERFORM _assert(v_got = 'ok' AND NOT has_column_privilege('app_user', 'active', 'UPDATE')
-                    AND has_column_privilege('app_user', 'name', 'UPDATE'),
+                    AND has_column_privilege('app_user', 'teams', 'UPDATE'),
       format('§69 (column): the rest of the row is not writable as before (%s)', v_got));
 
     -- (signature)
@@ -66294,6 +66469,474 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/202 (section 181) ─────────────────────────────────────────
+
+  -- ┌── db/203 (section 182) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§182 The office corrects an adult''s name (db/203)');
+  -- ── 182. account_rename() and its preview, on db/81's rule for acting on
+  -- somebody else's account; never a pupil's; a row and a notice every time ──
+  -- Rows are _v203_stage()'s, invented. Labels:
+  --   (may)       Hilton's office renames its coach; the director of sport the
+  --               physio; the owner's key an account with roles at two schools,
+  --               a principal, an office holder and the platform's own account
+  --   (principal) the principal renames his school's DSO, director of sport,
+  --               office, finance officer and physio, and the DSO's sheet to come
+  --               follows; not a coach, a parent, himself, another principal,
+  --               somebody with a role at a second school (other_school), or the
+  --               platform's; a pupil is pupils_name; not from a pad, nor a
+  --               principal of another school, one who is the platform's, or a
+  --               support session standing in for one
+  --   (disable)   he may still disable none of them: auth_office_refusal()
+  --   (unsaid)    everyone else is answered about the DSO as about the finance officer
+  --   (may not)   oneself; the office its principal, its physio, the platform's
+  --               account; a coach, a principal and a platform administrator
+  --               (neither holds user.invite), another school's office, a pad,
+  --               anybody about nobody. An account with a role at another school is
+  --               other_school to its own office, not_permitted to the other
+  --   (pupil)     a pupil's account, a former pupil's and a waiting claimant's
+  --               are pupils_name, to the office and to the owner's key
+  --   (name)      trimmed, one space between words; each bad name refused by
+  --               its code, and nothing changed
+  --   (record)    one row: was, became, who, the reason or none; the same name
+  --               again writes nothing; the application can write neither the
+  --               record nor app_user.name; the owner cannot change, delete or
+  --               empty the record
+  --   (readers)   the office reads the row with its reason; the principal reads
+  --               who, was and became on the audit log, never why; a coach, the
+  --               bursar, the other school and the person read nothing, and an
+  --               office holder no row about himself
+  --   (told)      one 'system' notice to the person, naming the new name and
+  --               never the reason; he reads it, with no role at all too;
+  --               nobody else does
+  --   (copies)    a match sheet scheduled or postponed follows, today's too;
+  --               one live, finished, abandoned, a day past and never scored,
+  --               stood down, typed another way or at another school does
+  --               not; the officials' register follows only its keeper's rename
+  --   (seen)      a name that is no longer the one the caller was looking at
+  --               is name_changed, and nothing written
+  --   (shared)    another adult's exact name at the school, case and spaces
+  --               folded, needs a reason; one at another school does not, and a
+  --               pupil's is never said
+  --   (masked)    the audit log gives both names of an account that is a
+  --               pupil's today by its initials, in the action and the detail
+  --   (gone)      an account removed by db/168, deleted or kept empty, or
+  --               deleted plainly, leaves who, when and that a name changed, and
+  --               no name or reason, in the record or on the audit log; no row
+  --               is emptied while the account stands, or filled again after
+  --   (locks)     the sheets, then the account, neither against a foreign key
+  --   (follows)   a pupil's name corrected on his record: the name on his own
+  --               sign-in is the corrected one, though he also scores, though it
+  --               had drifted, by his self link alone, after he has left, and by
+  --               a sports administrator, who may correct the record and holds
+  --               no user.invite; one row, with the record it came from
+  --   (nobody else) his parent's account and a coach's, both of his name, stay;
+  --               a coach, the principal and another school's office correct
+  --               nothing; another column, or the same name, writes no row
+  --   (boy told)  one notice, with no part of his name in it, that he reads and
+  --               nobody else does
+  --   (list)      capitals and spaces, all an uploaded list can change: the
+  --               name follows, on record, and no notice is sent
+  --   (boy masked) initials on the audit log, still so when the account is no
+  --               longer linked to him; and no name once the account is deleted
+  --
+  -- Falsified, each red at its label with the one line broken inside this
+  -- section's transaction, and green again (23 Dec 2026):
+  --   account_rename_refusal() without its own-account line, without
+  --     auth_office_refusal(), or without other_school        → (may not)
+  --   without audit_names_pupil(), or asking only for a player
+  --     record (a former pupil comes through)                 → (pupil)
+  --   adult_name_refusal() answering NULL for name_letters    → (name)
+  --   the record's INSERT removed; its DELETE trigger
+  --     disabled; UPDATE (name) granted back                  → (record)
+  --   the read policy without `user_id <> app_user_id()`, or
+  --     on audit.read; audit_log()'s arm shut, or with the
+  --     reason in it                                          → (readers)
+  --   the notice not written                                  → (may): told false
+  --   the reason in the notice; its policy dropped            → (told)
+  --   the live sheets not written; the register written for
+  --     anybody                                               → (copies)
+  --   account_rename_sheets() without the status test, or with
+  --     another school's sheets                               → (may): the preview's count
+  --   account_rename_sheets() with a live match's, or with no
+  --     day                                                   → (may): the preview's count
+  --   without name_changed                                    → (seen)
+  --   without account_name_taken(), or comparing the names
+  --     as typed; asking no school; naming a pupil            → (shared)
+  --   audit_log()'s arm unmasked, the action or the detail    → (masked)
+  --   app_user's trigger dropped; the emptying let through
+  --     with no account_gone(), or with another column        → (gone)
+  --   the account locked FOR UPDATE, or before the sheets     → (locks)
+  --   the principal's arm of account_rename_refusal() gone; a
+  --     support session's, another school's or the platform's
+  --     principal let in, or a pad; another principal, a
+  --     platform account or a role at a second school let
+  --     through; his school's sheets left out                 → (principal)
+  --   ...any of the staff, not the senior alone               → (may not)
+  --   account_set_active() open to the principal              → (disable)
+  --   the DSO refused by a code of his own                    → (unsaid)
+  --   player_name_follows() off; only where the names agreed;
+  --     by app_user.player_id alone; not for one who left;
+  --     only for a holder of user.invite; without the player
+  --     record on its row; refusing the owner's own hand      → (follows)
+  --   ...by the name, or for his family; anybody may write
+  --     the player record                                     → (nobody else)
+  --   ...the name in the notice, or no notice                 → (boy told)
+  --   ...a notice for capitals too                            → (list)
+  --   audit_log()'s arm without the row's own player record   → (boy masked)
+  --   ASCII letters only, or any mark at all, or click
+  --     letters again                                         → (name)
+  DECLARE
+    HIL       constant uuid := '11111111-1111-1111-1111-111111111111';
+    WES       constant uuid := '22222222-2222-2222-2222-222222222222';
+    V_OFFICE  constant uuid := '88888888-0000-0000-0000-00000000000c';  -- schooladmin, Hilton
+    V_HEAD    constant uuid := '88888888-0000-0000-0000-000000000016';  -- principal: audit.read, no user.invite
+    V_DOS     constant uuid := '88888888-0000-0000-0000-000000000007';  -- director of sport, Hilton: user.invite
+    V_BURSAR  constant uuid := '88888888-0000-0000-0000-000000000015';
+    V_COACH2  constant uuid := '88888888-0000-0000-0000-00000000000a';
+    V_PHYSIO  constant uuid := '88888888-0000-0000-0000-000000000003';
+    V_WES     constant uuid := '88888888-0000-0000-0000-00000000000d';  -- schooladmin, Westville
+    V_PLAT    constant uuid := '88888888-0000-0000-0000-000000000014';  -- platformadmin
+    V_OWN     constant uuid := '88888888-0000-0000-0000-000000000022';  -- the owner's key
+    V_PUPIL   constant uuid := '88888888-0000-0000-0000-000000000009';
+    z         jsonb := _v203_stage();
+    y         jsonb := _v203_more();
+    COACH     uuid := (z->>'coach')::uuid;
+    BARE      uuid := (z->>'bare')::uuid;
+    TWO       uuid := (z->>'two')::uuid;
+    who uuid; got text; p record; r record; j jsonb; n_row jsonb; n int; note uuid; stray uuid;
+  BEGIN
+    -- (may not)
+    FOR r IN SELECT * FROM (VALUES
+        (V_OFFICE, V_OFFICE,          'cannot_rename_yourself'),
+        (V_OWN,    V_OWN,             'cannot_rename_yourself'),
+        (V_OFFICE, V_HEAD,            'not_permitted'),
+        (V_OFFICE, V_PHYSIO,          'not_permitted'),
+        (V_OFFICE, V_PLAT,            'superadmin_only'),
+        (V_OFFICE, gen_random_uuid(), 'not_permitted'),
+        (V_OFFICE, NULL::uuid,        'not_permitted'),
+        (V_HEAD,   COACH,             'not_permitted'),
+        (V_COACH2, COACH,             'not_permitted'),
+        (V_WES,    COACH,             'not_permitted'),
+        (V_PLAT,   COACH,             'not_permitted'),
+        (V_PLAT,   V_HEAD,            'not_permitted'),
+        (V_OFFICE, TWO,               'other_school'),
+        (V_WES,    TWO,               'not_permitted')) AS t(caller, about, says) LOOP
+      PERFORM _as(r.caller);
+      got := _v203_try(r.about, 'Z Renamed');
+      PERFORM _assert(got = r.says, format('§182 (may not): %s about %s was answered %s, not %s', r.caller, r.about, got, r.says));
+      SELECT * INTO p FROM account_rename_preview(r.about);
+      PERFORM _assert(NOT p.ok AND p.reason = r.says AND p.name IS NULL AND p.sheets IS NULL,
+        format('§182 (may not): the preview to %s about %s reads %s', r.caller, r.about, row_to_json(p)));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v203_try(COACH, 'Z Renamed') = 'not_signed_in', '§182 (may not): nobody signed in was answered');
+    PERFORM _as(V_OFFICE);
+    PERFORM set_config('app.scope', 'pad', true);
+    got := _v203_try(COACH, 'Z Renamed');
+    PERFORM set_config('app.scope', '', true);
+    PERFORM _assert(got = 'not_permitted', format('§182 (may not): a pad''s request was answered %s', got));
+    PERFORM _assert(_v203_name(COACH) = 'P Verifi' AND _v203_name(TWO) = 'Two Schools' AND _v203_name(V_HEAD) <> 'Z Renamed'
+                    AND _v203_name(V_OFFICE) <> 'Z Renamed' AND _v203_rows(COACH) + _v203_rows(TWO) + _v203_rows(V_HEAD) = 0,
+      '§182 (may not): a refused rename changed a name, or wrote a row');
+
+    -- (pupil)
+    FOREACH who IN ARRAY ARRAY[V_OFFICE, V_OWN] LOOP
+      PERFORM _as(who);
+      FOR r IN SELECT * FROM (VALUES (V_PUPIL, 'a pupil'), ((z->>'wasPupil')::uuid, 'a former pupil'),
+                                     ((z->>'claimant')::uuid, 'a waiting claimant')) AS t(id, what) LOOP
+        got := _v203_try(r.id, 'Z Renamed');
+        PERFORM _assert(got = 'pupils_name' AND _v203_name(r.id) <> 'Z Renamed',
+          format('§182 (pupil): %s renaming %s was answered %s', who, r.what, got));
+      END LOOP;
+    END LOOP;
+
+    -- (name)
+    PERFORM _as(V_OFFICE);
+    FOR r IN SELECT * FROM (VALUES
+        (NULL, 'name_required'), ('   ', 'name_required'), ('A', 'name_required'), ('A.', 'name_required'),
+        (repeat('a', 81), 'name_too_long'), ('P Verify 2', 'name_letters'), ('www.example.invalid', 'name_letters'),
+        ('t.co', 'name_letters'), ('http://a', 'name_letters'), ('P <b>Verify', 'name_letters'),
+        (E'P Ver\u0007ify', 'name_letters'), (E'P Ver\u202Eify', 'name_letters'), (E'\u0420 Verify', 'name_letters'),
+        -- What passes for a letter, strikes one out, or stands for no letter at all.
+        (E'\u01C0an Verify', 'name_letters'), (E'\u01C3\u01C3 \u01C3\u01C3', 'name_letters'), (E'\u01C3Xu Verify', 'name_letters'),
+        (E'P\u0336 V\u0336erify', 'name_letters'), (E'P \u0180erify', 'name_letters'), (E'\u0131an Verify', 'name_letters'),
+        (E'i\u0307an Verify', 'name_letters'), (E'Mi\u017Fs Verify', 'name_letters'), (E'\u00D8\u00D8', 'name_letters'),
+        ('!!', 'name_letters'), ('!!Xu Verify', 'name_letters'), ('Xu! Verify', 'name_letters'), ('! Verify', 'name_letters'),
+        ('|Xam Verify', 'name_letters')) AS t(typed, says) LOOP
+      got := _v203_try(COACH, r.typed);
+      PERFORM _assert(got = r.says, format('§182 (name): %L was answered %s, not %s', r.typed, got, r.says));
+    END LOOP;
+    PERFORM _assert(_v203_try(COACH, 'P Verify', repeat('x', 2001)) = 'reason_too_long', '§182 (name): a reason of 2,001 characters was taken');
+    PERFORM _assert(_v203_name(COACH) = 'P Verifi' AND _v203_rows(COACH) = 0, '§182 (name): a refused name was written');
+    FOREACH got IN ARRAY ARRAY['Al', 'J.P. van der Verify', 'Zo' || E'\u00EB' || ' O''Verify-Smith Jnr.', E'\'t Verify', repeat('a', 80),
+                               E'!X\u00F3bile Verify', 'N!xau Verify', E'Tshi\u1E71angano \u1E12\u1E3D\u1E4Bu', E'S\u00F8ren \u0141ukasz', E'\u1EB9\u0301b\u1ECD Verify'] LOOP
+      PERFORM _assert(_v203_try(BARE, got) = 'ok' AND _v203_name(BARE) = normalize(got, NFC), format('§182 (name): %L was not taken', got));
+    END LOOP;
+
+    -- (may), (record)
+    SELECT * INTO p FROM account_rename_preview(COACH);
+    PERFORM _assert(p.ok AND p.name = 'P Verifi' AND p.sheets = 3, format('§182 (may): the office''s preview reads %s', row_to_json(p)));
+    -- (seen)
+    PERFORM _assert(_v203_try(COACH, 'P Verify', NULL, 'P Somebody') = 'name_changed'
+                    AND (SELECT reason FROM account_rename(COACH, 'P Verify', NULL)) = 'name_changed'
+                    AND _v203_name(COACH) = 'P Verifi' AND _v203_rows(COACH) = 0,
+      '§182 (seen): a rename from a name that is no longer on record was written');
+    SELECT * INTO p FROM account_rename(COACH, E'  P \t Verify ', 'P Verifi', '  Misspelt on the first list  ');
+    PERFORM _assert(p.ok AND p.name = 'P Verify' AND p.was = 'P Verifi' AND p.sheets = 3 AND p.told AND _v203_name(COACH) = 'P Verify',
+      format('§182 (may): Hilton''s office renaming its coach was answered %s', row_to_json(p)));
+    j := _v203_row(COACH, 'P Verify');
+    PERFORM _assert(_v203_rows(COACH) = 1 AND j->>'was' = 'P Verifi' AND (j->>'changed_by')::uuid = V_OFFICE
+                    AND (j->>'school_id')::uuid = HIL AND j->>'reason' = 'Misspelt on the first list' AND j->>'changed_at' IS NOT NULL,
+      format('§182 (record): the row reads %s', j));
+    note := (j->>'notice_id')::uuid;
+    PERFORM _assert(_v203_try(COACH, 'P Verify') = 'name_unchanged' AND _v203_rows(COACH) = 1, '§182 (record): the same name again wrote a row');
+    PERFORM _assert(_v203_row(BARE, 'Al')->>'reason' IS NULL AND _v203_rows(BARE) = 10, '§182 (record): a rename with no reason is not on record with none');
+    PERFORM _assert(_v85_try(format('INSERT INTO account_name_change (user_id, was, became, changed_by) VALUES (%L, ''Aa'', ''Bb'', %L)', COACH, V_OFFICE)) = '42501'
+                    AND _v85_try('UPDATE account_name_change SET became = ''Bb''') = '42501'
+                    AND _v85_try('DELETE FROM account_name_change') = '42501',
+      '§182 (record): the application wrote the record itself');
+    FOREACH who IN ARRAY ARRAY[V_OFFICE, V_HEAD, V_OWN] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(_v85_try(format('UPDATE app_user SET name = ''Z Renamed'' WHERE id = %L', COACH)) = '42501',
+        format('§182 (record): %s wrote app_user.name with no record', who));
+    END LOOP;
+    FOREACH got IN ARRAY ARRAY['UPDATE account_name_change SET became = ''Bb''', 'DELETE FROM account_name_change', 'TRUNCATE account_name_change'] LOOP
+      PERFORM _assert(_v203_owner_try(got) = '23514', format('§182 (record): the owner''s "%s" was not refused', got));
+    END LOOP;
+
+    -- (told)
+    j := _row_89(note);
+    PERFORM _assert(j->>'kind' = 'system' AND (j->>'recipient_id')::uuid = COACH AND j->>'title' = 'Your name was corrected'
+                    AND position('Your name on SCRBRD was corrected to P Verify on ' IN j->>'body') = 1
+                    AND position('Misspelt' IN j->>'body') = 0 AND NOT (j->>'is_public')::boolean,
+      format('§182 (told): the notice is %s', j));
+    PERFORM _as(COACH);
+    PERFORM _assert(EXISTS (SELECT 1 FROM my_notifications m WHERE m.id = note), '§182 (told): the coach cannot read that his name changed');
+    FOREACH who IN ARRAY ARRAY[V_OFFICE, V_HEAD, V_COACH2, V_OWN] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM notification x WHERE x.id = note), format('§182 (told): %s read the coach''s notice', who));
+    END LOOP;
+    note := (_v203_row(BARE, 'Al')->>'notice_id')::uuid;
+    stray := _v90_stray(BARE);
+    PERFORM _as(BARE);
+    PERFORM _assert(EXISTS (SELECT 1 FROM my_notifications m WHERE m.id = note), '§182 (told): an account with no role cannot read that its name changed');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM notification x WHERE x.id = stray), '§182 (told): a system notice no rename wrote came through the door');
+
+    -- (readers)
+    FOREACH who IN ARRAY ARRAY[V_OFFICE, V_DOS, V_OWN] LOOP
+      PERFORM _as(who);
+      SELECT count(*) INTO n FROM account_name_change c WHERE c.user_id = COACH AND c.reason = 'Misspelt on the first list';
+      PERFORM _assert(n = 1, format('§182 (readers): %s reads %s of the coach''s one row', who, n));
+    END LOOP;
+    FOREACH who IN ARRAY ARRAY[V_HEAD, V_BURSAR, V_COACH2, V_WES, COACH] LOOP
+      PERFORM _as(who);
+      SELECT count(*) INTO n FROM account_name_change c WHERE c.user_id = COACH;
+      PERFORM _assert(n = 0, format('§182 (readers): %s reads %s of the coach''s rows', who, n));
+    END LOOP;
+    PERFORM _as(V_HEAD);
+    SELECT to_jsonb(a) INTO j FROM audit_log(HIL, ARRAY['name']) a WHERE a.detail->>'became' = 'P Verify';
+    PERFORM _assert(j->>'kind' = 'name' AND j->>'action' = 'Corrected a name: P Verifi to P Verify' AND j->>'subject' = 'P Verify'
+                    AND j->>'actor' = _v203_name(V_OFFICE) AND j->'detail'->>'was' = 'P Verifi' AND position('Misspelt' IN j::text) = 0,
+      format('§182 (readers): the principal''s audit log reads %s', j));
+    -- By its cursor: this file's sections share one now(), and a page is 200 rows at most.
+    PERFORM _assert((SELECT count(*) FROM audit_log(HIL, NULL::text[], now() - interval '1 minute', now(), 'name:~') a WHERE a.kind = 'name') >= 1,
+      '§182 (readers): the whole audit log leaves the names out');
+    FOREACH who IN ARRAY ARRAY[V_COACH2, V_WES, COACH] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM audit_log(HIL, ARRAY['name']) a), format('§182 (readers): %s reads names on Hilton''s audit log', who));
+    END LOOP;
+
+    -- (copies)
+    PERFORM _assert(_v203_sheet(z, 'scheduled') = 'P Verify' AND _v203_sheet(z, 'postponed') = 'P Verify' AND _v203_sheet(z, 'today') = 'P Verify',
+      '§182 (copies): a sheet still to be played keeps the wrong name');
+    PERFORM _assert(_v203_sheet(z, 'live') = 'P Verifi' AND _v203_sheet(z, 'yesterday') = 'P Verifi',
+      '§182 (copies): the sheet of a match started, or of a fixture a day past, was rewritten');
+    PERFORM _assert(_v203_sheet(z, 'complete') = 'P Verifi' AND _v203_sheet(z, 'abandoned') = 'P Verifi' AND _v203_sheet(z, 'withdrawn') = 'P Verifi',
+      '§182 (copies): a finished match''s sheet, or a duty stood down, was rewritten');
+    PERFORM _assert(_v203_sheet(z, 'typed') = 'Coach Verifi' AND _v203_sheet(z, 'away') = 'P Verifi',
+      '§182 (copies): a name typed another way, or another school''s sheet, was rewritten');
+    PERFORM _assert(_v203_register(z) = 'P Verifi', '§182 (copies): a school''s office rewrote the officials'' register');
+
+    -- (may), the platform's
+    PERFORM _as(V_OWN);
+    PERFORM _assert(_v203_try(TWO, 'Two Verify') = 'ok' AND _v203_name(TWO) = 'Two Verify', '§182 (may): the owner''s key could not rename an account with roles at two schools');
+    PERFORM _assert(_v203_try(COACH, 'P Verifi') = 'ok' AND _v203_try(COACH, 'P Verify') = 'ok', '§182 (may): the owner''s key could not rename a coach');
+    PERFORM _assert(_v203_register(z) = 'P Verify' AND _v203_sheet(z, 'away') = 'P Verify' AND _v203_sheet(z, 'complete') = 'P Verifi',
+      '§182 (copies): the register''s keeper renamed him and the register, or the other school''s sheet, did not follow');
+    PERFORM _assert(_v203_try(V_HEAD, 'N Verify') = 'ok' AND _v203_try(V_OFFICE, 'B Verify') = 'ok' AND _v203_try(V_PLAT, 'Plat Verify') = 'ok',
+      '§182 (may): the owner''s key could not rename a principal, an office holder or the platform''s account');
+    PERFORM _as(V_DOS);
+    PERFORM _assert(_v203_try(V_PHYSIO, 'L Verify') = 'ok', '§182 (may): the director of sport could not rename the physio he appoints');
+    PERFORM _as(V_OFFICE);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM account_name_change c WHERE c.user_id = V_OFFICE)
+                    AND EXISTS (SELECT 1 FROM account_name_change c WHERE c.user_id = V_HEAD),
+      '§182 (readers): the office read a row about itself, or no row about the principal');
+
+    -- (shared)
+    got := _v203_try(BARE, 'ann twice');
+    PERFORM _assert(got = 'name_in_use' AND _v203_try(BARE, 'Ann Twice', '   ') = 'name_in_use' AND _v203_name(BARE) <> 'ann twice',
+      format('§182 (shared): another adult''s name, with no reason, was answered %s', got));
+    PERFORM _assert(_v203_try(BARE, 'Ann Twice', 'His son') = 'ok', '§182 (shared): a shared name with a reason was refused');
+    PERFORM _assert(_v203_try(BARE, 'Visits Verify') = 'name_in_use', '§182 (shared): the name of somebody at the school by his role went unsaid');
+    PERFORM _assert(_v203_try(BARE, 'Afar Verify') = 'ok', '§182 (shared): a name used only at another school was refused, or said');
+    PERFORM _assert(_v203_try(BARE, _v203_name((z->>'claimant')::uuid)) = 'ok', '§182 (shared): the office was told that a pupil has the name');
+
+    -- (masked)
+    who := (z->>'lad')::uuid;
+    PERFORM _assert(_v203_try(who, 'Sizwe Tau Verify') = 'ok', '§182 (masked): the office could not rename a scorer');
+    PERFORM _as(V_HEAD);
+    PERFORM _assert(EXISTS (SELECT 1 FROM audit_log(HIL, ARRAY['name']) a WHERE a.action = 'Corrected a name: Sizwe Tau Verifi to Sizwe Tau Verify'),
+      '§182 (masked): an adult''s two names are not on the audit log');
+    PERFORM _v203_account(who, 'enrol');
+    SELECT to_jsonb(a) INTO j FROM audit_log(HIL, ARRAY['name']) a WHERE a.key = 'name:' || (_v203_row(who, 'Sizwe Tau Verify')->>'id');
+    PERFORM _assert(j->>'action' = 'Corrected a name: S T Verifi to S T Verify' AND j->'detail'->>'was' = 'S T Verifi'
+                    AND j->'detail'->>'became' = 'S T Verify' AND position('Sizwe' IN j::text) = 0,
+      format('§182 (masked): a pupil''s names on the audit log read %s', j));
+
+    -- (gone)
+    FOREACH got IN ARRAY ARRAY['gone', 'kept', 'plain'] LOOP
+      who := (z->>got)::uuid;
+      PERFORM _as(V_OFFICE);
+      PERFORM _assert(_v203_try(who, 'Away Verify', 'Verifi was misspelt') = 'ok', format('§182 (gone): the office could not rename %s', got));
+      PERFORM _assert(_v203_owner_try(format('UPDATE account_name_change SET was = NULL, became = NULL, reason = NULL WHERE user_id = %L', who)) = '23514',
+        '§182 (gone): a row was emptied while the account stands');
+      PERFORM _assert(_v203_account(who, got) AND _v203_name(who) IS NOT DISTINCT FROM CASE got WHEN 'kept' THEN 'Removed account' END,
+        format('§182 (gone): the account %s was not removed as staged', got));
+      j := _v203_all(who);
+      PERFORM _assert(jsonb_array_length(j) = 1 AND position('Verif' IN j::text) = 0 AND (j->0->>'changed_by')::uuid = V_OFFICE
+                      AND j->0->>'changed_at' IS NOT NULL AND (j->0->>'school_id')::uuid = HIL,
+        format('§182 (gone): with the account %s, the record reads %s', got, j));
+      PERFORM _assert(_v203_owner_try(format('UPDATE account_name_change SET was = ''Aa'', became = ''Bb'' WHERE user_id = %L', who)) = '23514'
+                      AND _v203_owner_try(format('UPDATE account_name_change SET changed_by = %L WHERE user_id = %L', V_HEAD, who)) = '23514'
+                      AND _v203_owner_try(format('DELETE FROM account_name_change WHERE user_id = %L', who)) = '23514',
+        format('§182 (gone): with the account %s, its row was changed again', got));
+      PERFORM _assert(_v203_try(who, 'Back Verify', NULL, 'Removed account') = 'not_permitted', format('§182 (gone): the account %s was given a name', got));
+      PERFORM _as(V_HEAD);
+      SELECT to_jsonb(a) INTO n_row FROM audit_log(HIL, ARRAY['name']) a WHERE a.key = 'name:' || (j->0->>'id');
+      PERFORM _assert(n_row->>'action' = 'Corrected a name' AND n_row->'detail' = '{}'::jsonb AND n_row->>'actor' IS NOT NULL,
+        format('§182 (gone): with the account %s, the audit log reads %s', got, n_row));
+    END LOOP;
+
+    -- (locks) One session cannot meet its own lock, so the order and the strength are read from the function itself.
+    got := (SELECT prosrc FROM pg_proc WHERE oid = 'account_rename(uuid,text,text,text)'::regprocedure);
+    PERFORM _assert(got !~ 'FOR\s+UPDATE' AND got ~ 'FROM match_official[^;]*FOR NO KEY UPDATE;.*FROM app_user[^;]*FOR NO KEY UPDATE;',
+      '§182 (locks): the act locks the account before the match sheets, or against a foreign key');
+
+    -- (principal)
+    FOR r IN SELECT * FROM (VALUES
+        ('head', COACH, 'not_permitted'), ('head', (y->>'parent')::uuid, 'not_permitted'), ('head', V_HEAD, 'cannot_rename_yourself'),
+        ('head', (y->>'head2')::uuid, 'not_permitted'), ('head', (y->>'dsoTwo')::uuid, 'other_school'), ('head', TWO, 'not_permitted'),
+        ('head', (y->>'finPlat')::uuid, 'superadmin_only'), ('head', V_PLAT, 'not_permitted'), ('head', V_OWN, 'not_permitted'),
+        ('head', V_WES, 'not_permitted'), ('head', (y->>'boy')::uuid, 'not_permitted'), ('head', NULL::uuid, 'not_permitted'),
+        ('stand', (y->>'dso')::uuid, 'not_permitted'), ('platHead', (y->>'dso')::uuid, 'not_permitted'),
+        ('wes', (y->>'dso')::uuid, 'not_permitted'), ('bursar', (y->>'dso')::uuid, 'not_permitted')) AS t(caller, about, says) LOOP
+      PERFORM _as(CASE r.caller WHEN 'head' THEN V_HEAD WHEN 'wes' THEN V_WES ELSE (y->>r.caller)::uuid END);
+      got := _v203_try(r.about, 'Z Renamed');
+      SELECT * INTO p FROM account_rename_preview(r.about);
+      PERFORM _assert(got = r.says AND p.reason = r.says AND p.name IS NULL,
+        format('§182 (principal): %s about %s was answered %s, and the preview %s, not %s', r.caller, r.about, got, p.reason, r.says));
+    END LOOP;
+    PERFORM _as(V_HEAD);
+    PERFORM set_config('app.scope', 'pad', true);
+    got := _v203_try((y->>'dso')::uuid, 'Z Renamed');
+    PERFORM set_config('app.scope', '', true);
+    PERFORM _assert(got = 'not_permitted', format('§182 (principal): a pad''s request was answered %s', got));
+    SELECT * INTO p FROM account_rename_preview((y->>'dso')::uuid);
+    PERFORM _assert(p.ok AND p.name = 'D Verifi' AND p.sheets = 1, format('§182 (principal): the preview about the DSO reads %s', row_to_json(p)));
+    FOR r IN SELECT * FROM (VALUES ((y->>'dso')::uuid), ((y->>'dos')::uuid), (V_OFFICE), ((y->>'bursar')::uuid), (V_PHYSIO), ((y->>'sports')::uuid)) AS t(about) LOOP
+      got := _v203_try(r.about, 'Senior Verify', 'His own office');
+      PERFORM _assert(got = 'ok' AND _v203_name(r.about) = 'Senior Verify' AND (_v203_row(r.about, 'Senior Verify')->>'changed_by')::uuid = V_HEAD,
+        format('§182 (principal): the principal renaming %s was answered %s', r.about, got));
+    END LOOP;
+    PERFORM _assert(_v203_sheet(y, 'dso') = 'Senior Verify', '§182 (principal): the DSO''s sheet still to be played keeps the wrong name');
+    -- (disable)
+    FOR r IN SELECT * FROM (VALUES ((y->>'dso')::uuid), (V_OFFICE), ((y->>'bursar')::uuid)) AS t(about) LOOP
+      SELECT coalesce(a.reason, 'ok') INTO got FROM account_set_active(r.about, false, 'Verify: no right to do this') a;
+      PERFORM _assert(got = 'not_permitted', format('§182 (disable): the principal disabling %s was answered %s', r.about, got));
+    END LOOP;
+    -- (unsaid)
+    FOREACH who IN ARRAY ARRAY[V_OFFICE, V_DOS, V_BURSAR, V_COACH2, V_WES, V_PLAT, COACH] LOOP
+      PERFORM _as(who);
+      SELECT string_agg(DISTINCT _v203_try(x, 'Z Renamed'), ',') INTO got FROM unnest(ARRAY[(y->>'dso')::uuid, (y->>'bursar')::uuid]) x;
+      PERFORM _assert(got = 'not_permitted', format('§182 (unsaid): %s was answered %s about the DSO and the finance officer', who, got));
+    END LOOP;
+
+    -- (nobody else), before anybody has corrected anything
+    FOREACH who IN ARRAY ARRAY[V_COACH2, V_HEAD, V_WES] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(_v203_correct((y->>'boyRec')::uuid, 'Z Renamed') = 0 AND _v203_name((y->>'boy')::uuid) = 'Sipho Tau Verifi' AND _v203_rows((y->>'boy')::uuid) = 0,
+        format('§182 (nobody else): %s changed a pupil''s name', who));
+    END LOOP;
+    -- (follows)
+    PERFORM _as(V_OFFICE);
+    PERFORM _assert(_v203_correct((y->>'boyRec')::uuid, 'Sipho Tau Verify') = 1 AND _v203_name((y->>'boy')::uuid) = 'Sipho Tau Verify',
+      format('§182 (follows): corrected on his record, his sign-in reads %s', _v203_name((y->>'boy')::uuid)));
+    j := _v203_row((y->>'boy')::uuid, 'Sipho Tau Verify');
+    PERFORM _assert(_v203_rows((y->>'boy')::uuid) = 1 AND j->>'was' = 'Sipho Tau Verifi' AND (j->>'changed_by')::uuid = V_OFFICE AND (j->>'school_id')::uuid = HIL
+                    AND j->>'player_id' = y->>'boyRec' AND j->>'reason' IS NULL,
+      format('§182 (follows): the row reads %s', j));
+    note := (j->>'notice_id')::uuid;
+    PERFORM _assert(_v203_correct((y->>'driftRec')::uuid, 'Thabo Verify') = 1 AND _v203_name((y->>'drift')::uuid) = 'Thabo Verify'
+                    AND _v203_row((y->>'drift')::uuid, 'Thabo Verify')->>'was' = 'Tabo V',
+      format('§182 (follows): a name that had drifted reads %s', _v203_name((y->>'drift')::uuid)));
+    PERFORM _assert((SELECT l.ok FROM player_leave((y->>'leftRec')::uuid, sa_today(), 'finished', NULL, NULL) l)
+                    AND _v203_correct((y->>'leftRec')::uuid, 'Lwazi Verify') = 1 AND _v203_name((y->>'left')::uuid) = 'Lwazi Verify',
+      '§182 (follows): a pupil who has left keeps the wrong name on his sign-in');
+    PERFORM _as((y->>'sports')::uuid);
+    PERFORM _assert(_v203_correct((y->>'bareboyRec')::uuid, 'Neo Kay Verify') = 1 AND _v203_name((y->>'bareboy')::uuid) = 'Neo Kay Verify'
+                    AND (_v203_row((y->>'bareboy')::uuid, 'Neo Kay Verify')->>'changed_by') = y->>'sports',
+      '§182 (follows): corrected by the sports administrator, his sign-in did not follow');
+    -- (nobody else)
+    PERFORM _assert(_v203_name((y->>'parent')::uuid) = 'Sipho Tau Verifi' AND _v203_name((y->>'sameCoach')::uuid) = 'Sipho Tau Verifi'
+                    AND _v203_rows((y->>'parent')::uuid) + _v203_rows((y->>'sameCoach')::uuid) = 0,
+      '§182 (nobody else): a parent''s or a coach''s account took the pupil''s name');
+    PERFORM _as(V_OFFICE);
+    UPDATE player SET squad_no = 77, full_name = full_name WHERE id = (y->>'boyRec')::uuid;
+    PERFORM _assert(_v203_rows((y->>'boy')::uuid) = 1, '§182 (nobody else): another column, or the same name, wrote a row');
+    -- (boy told)
+    j := _row_89(note);
+    PERFORM _assert(j->>'kind' = 'system' AND j->>'recipient_id' = y->>'boy' AND j->>'subject_person_id' = y->>'boyRec' AND NOT (j->>'is_public')::boolean
+                    AND j->>'title' = 'Your name was corrected' AND position('Your school corrected your name' IN j->>'body') = 1
+                    AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['Sipho', 'Tau', 'Verif']) w WHERE position(w IN (j->>'title') || (j->>'body')) > 0),
+      format('§182 (boy told): the notice is %s', j));
+    PERFORM _as((y->>'boy')::uuid);
+    PERFORM _assert(EXISTS (SELECT 1 FROM my_notifications n1 WHERE n1.id = note), '§182 (boy told): he cannot read that his name changed');
+    FOREACH who IN ARRAY ARRAY[V_OFFICE, V_HEAD, V_COACH2, V_OWN, (y->>'parent')::uuid] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM notification x WHERE x.id = note), format('§182 (boy told): %s read his notice', who));
+    END LOOP;
+    -- (list)
+    PERFORM _as(V_OFFICE);
+    PERFORM _assert(_v203_correct((y->>'driftRec')::uuid, 'thabo  VERIFY') = 1 AND _v203_name((y->>'drift')::uuid) = 'thabo  VERIFY',
+      '§182 (list): capitals and spaces did not follow');
+    j := _v203_row((y->>'drift')::uuid, 'thabo  VERIFY');
+    PERFORM _assert(j IS NOT NULL AND j->>'notice_id' IS NULL AND _v203_row((y->>'drift')::uuid, 'Thabo Verify')->>'notice_id' IS NOT NULL,
+      format('§182 (list): the row reads %s', j));
+    -- (boy masked)
+    PERFORM _as(V_HEAD);
+    SELECT to_jsonb(a) INTO j FROM audit_log(HIL, ARRAY['name']) a WHERE a.key = 'name:' || (_v203_row((y->>'bareboy')::uuid, 'Neo Kay Verify')->>'id');
+    PERFORM _assert(j->>'action' = 'Corrected a name: N K Verifi to N K Verify' AND j->'detail'->>'became' = 'N K Verify' AND position('Neo' IN j::text) = 0,
+      format('§182 (boy masked): the audit log reads %s', j));
+    PERFORM _assert(_v203_owner_try(format('UPDATE app_user SET player_id = NULL, name = ''Not Him'' WHERE id = %L', y->>'bareboy')) = 'ok', '§182 (boy masked): the account was not unlinked as staged');
+    SELECT to_jsonb(a) INTO j FROM audit_log(HIL, ARRAY['name']) a WHERE a.key = 'name:' || (_v203_row((y->>'bareboy')::uuid, 'Neo Kay Verify')->>'id');
+    PERFORM _assert(j->>'action' = 'Corrected a name: N K Verifi to N K Verify' AND position('Neo' IN j::text) = 0,
+      format('§182 (boy masked): once the account is no longer his, the audit log reads %s', j));
+    PERFORM _assert(_v203_account((y->>'bareboy')::uuid, 'plain'), '§182 (boy masked): the account was not deleted as staged');
+    j := _v203_all((y->>'bareboy')::uuid);
+    PERFORM _assert(jsonb_array_length(j) = 1 AND position('Verif' IN j::text) = 0, format('§182 (boy masked): with his account deleted the record reads %s', j));
+    -- (follows), by the schema owner's own hand: nobody is named, and nothing refused.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v203_owner_try(format('UPDATE player SET full_name = ''Lwazi Verity'' WHERE id = %L', y->>'leftRec')) = 'ok'
+                    AND _v203_name((y->>'left')::uuid) = 'Lwazi Verity' AND _v203_row((y->>'left')::uuid, 'Lwazi Verity')->>'changed_by' IS NULL,
+      '§182 (follows): the owner''s correction was refused, or did not follow');
+
+    -- (doors) The helpers are the owner's.
+    PERFORM _as(V_OFFICE);
+    FOREACH got IN ARRAY ARRAY[format('SELECT account_name_taken(%L, ''Ab'')', COACH), format('SELECT account_schools(%L)', COACH), format('SELECT account_gone(%L)', COACH), 'SELECT adult_name_refusal(''Ab'')', format('SELECT account_rename_refusal(%L)', COACH), format('SELECT account_rename_sheets(%L, ''Ab'')', COACH), format('SELECT account_principal_at(%L)', HIL)] LOOP
+      PERFORM _assert(_v85_try(got) = '42501', format('§182 (doors): the application ran %s', got));
+    END LOOP;
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/203 (section 182) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

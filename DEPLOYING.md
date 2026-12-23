@@ -4610,8 +4610,8 @@ Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green
 <!-- ── db/202: the push outbox, and the bowling limit on the fixture's day ── -->
 #### Push to phones, the server's half, and the bowling limit on the day (db/202)
 
-`db/202_push_outbox.sql` (branch claude/wip-push-server-1223). Not pasted yet.
-Hash: `sha256 71eac769…`.
+`db/202_push_outbox.sql` (branch claude/wip-push-server-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 71eac769…`. Merged in #546 (1094acbe). The paste left out the ledger row, so the API refused to start until it was added to both by hand; the version before kept serving. Make a paste with `node tools/bundle-sql.mjs --apply NN`, which carries the row, and check `schema_migration` after it.
 docs/design/NOTIFICATIONS.md S3, on Kameel's "Yes" of 21 Dec 2026. **Merging
 and pasting this sends nothing**: delivery is off until `PUSH_DELIVERY=on` is
 set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
@@ -4670,6 +4670,85 @@ redeploy, and `GET /api/health` says `"push":"on"`; `"on_without_key"` means
 `FCM_SERVICE_ACCOUNT` is missing or cannot be read. To stop, unset it and
 redeploy.
 <!-- ── end db/202 ── -->
+
+<!-- ── db/203: the office corrects an adult's name ── -->
+#### The office corrects an adult's name (db/203)
+
+`db/203_adult_rename.sql` (branch claude/wip-adult-rename-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 b9345a57…`. Its ledger row, too, was added by hand (db/202).
+
+Kameel moved
+this up on 23 Dec 2026: a school's first list has spelling mistakes, and only a
+pupil's name could be corrected.
+
+- **Who.** `account_rename()` asks db/81's `auth_office_refusal()`, as disabling
+  an account does: the school's office renames the people whose roles it may
+  grant (coaches, parents, scorers, team managers, drivers); the director of
+  sport those he appoints; the owner's key everybody else, among them a
+  principal and an account with a role at a second school (refused to its own
+  office in words, without naming the school). Never oneself. Never a pupil,
+  now or before: his name is the player record's.
+- **The principal, his own school's senior staff** (Kameel, 23 Dec 2026:
+  "The principal corrects his own school's senior staff; only you correct a
+  principal's"): anybody holding a role there that the office could not have
+  granted (the DSO, the director of sport, the office, finance, the physio and
+  the like). Not himself or another principal, not a platform account, not an
+  account with a role at a second school. A live appointment only: a support
+  session, or a principal who is also the platform's, is refused. Who may be
+  *disabled* is unchanged. No refusal says what role anybody holds.
+- **A pupil's sign-in follows his record** (Kameel, the same day: "Yes, both
+  change together"). A trigger on `player` (`player_name_followed`) writes the
+  corrected name on his own account, as `player_own_accounts()` finds it, for
+  whoever may correct the record today. Never a parent's or anybody else's. A
+  pupil who also scores, and one who has left, follow. One row, as an adult's
+  has, kept to initials on the audit log; one notice, without his name. An
+  imported list can change only a name's capitals and spaces: that follows and
+  is recorded, and sends no notice.
+- **On the record.** `account_name_change` keeps one row a change: was, became,
+  who, when, an optional reason. Append-only by trigger, the owner's session
+  included. It has no foreign key, on purpose. The office may read it with the
+  reason (no route returns it yet); a school's `audit.read` holders read it on the
+  audit log (the new kind "Names"), without the reason, and with both names
+  masked where it was a pupil's correction or the account is a pupil's today. Never public.
+- **When an account goes, its names go.** A trigger on `app_user`
+  (`account_names_emptied`) empties both names and the reason when the account
+  is deleted, or kept empty by `pupil_claim_remove_account()`. Who, when and that
+  a name changed stay. No row can be changed any other way.
+- **A name** is letters of A to Z with their marks (and Æ Œ Ø Đ Ł ß), spaces,
+  hyphens, apostrophes and full stops; a click is one "!" straight before a letter
+  (!Xóbile, N!xau). Letters that pass for others (ǀ, ǃ, a dotless i), strokes
+  laid over letters, and a name with no A to Z in it are refused.
+- **Another adult's exact name** at the school needs a reason (`name_in_use`).
+- **Two people at once.** The act is given the name the form was opened on, and
+  is refused (`name_changed`) when that is no longer the name on record.
+- **The person is told**, by one `system` notice: "Your name on SCRBRD was
+  corrected to …". `notification_name_changed` lets him read it with no role at
+  all.
+- **Copies.** A match sheet (`match_official`) of a fixture from today on that has
+  not started follows where it read as the old name did. Matches started or finished, signed forms, logs, an
+  uploaded staff list and emergency contacts stay as written. The officials'
+  register changes only when its keeper does the renaming.
+- **The plain door shut.** `scrbrd_app` loses `UPDATE (name)` on `app_user`; no
+  route used it.
+
+`audit_log()` is re-emitted from the catalog with two insertions, found on code
+and not on comments. No capability or role changes. Its proof is db/99 §182.
+
+To paste:
+
+- **Any time after db/200.** It does not need db/202, and db/202 does not need
+  it: they may go in either order.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). It takes brief locks on `player`,
+  `app_user` and `notification`, all at once and first; if they are not free within ten
+  seconds it stops with nothing changed, and is pasted again. It can be pasted again, and
+  the second run changes nothing. Pasting db/90 again afterwards would give
+  `UPDATE (name)` back: paste db/203 after it.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 203.
+
+`sha256 b9345a577436d8334e4b2e67a3e99187105c45a471b9841953b13212906ecc75`.
+<!-- ── end db/203 ── -->
 
 ### 5 · Cloud Run, the first time
 

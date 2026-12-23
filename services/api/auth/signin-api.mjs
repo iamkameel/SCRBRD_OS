@@ -28,6 +28,8 @@
  *   POST /api/auth/users/:id/disable · /enable { reason }   the office or the owner (GA-I03,
  *                                                account lifecycle slice 2, db/90)
  *   GET  /api/auth/users/:id/preview             what disabling would cut (db/90)
+ *   GET  /api/auth/users/:id/name                the name on record, before a correction (db/203)
+ *   POST /api/auth/users/:id/name { name, reason? }   the office corrects an adult's name (db/203)
  * and two reads on the governed read path: my_sign_ins, sign_in_claims.
  *
  * ENDING A SESSION (GA-I03, db/85). Removing a way to sign in — yours, or the
@@ -48,6 +50,7 @@ import { firebaseVerifier, keysFromJwks, FIREBASE_PROJECT, FRESH_SEC } from "./f
 import { retirePush } from "../notify/push-sign-out.mjs";
 import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
+import { cleanPersonName } from "@scrbrd/policy/person-name";
 /** @import { Pool, Handler, ApiRequest, ApiResponse, ExactHandler } from "../api-types.mjs" */
 /** @import { FirebaseVerifier } from "./firebase-verify.mjs" */
 
@@ -163,6 +166,9 @@ export function verifierFromEnv({ env = process.env, dev }) {
   return { verifier: firebaseVerifier({ projectId, fetchKeys: async () => ({ keys, maxAgeSec: 3600 }) }), test: true };
 }
 
+/** Who corrects whose name (db/203; Kameel, 23 Dec 2026), said with every refusal that is about authority. */
+const WHO_RENAMES = "The school office corrects most people's, the principal corrects senior staff's, and SCRBRD corrects a principal's.";
+
 /**
  * Each refusal on the signed-in routes: its status and the sentence the
  * screen shows. Never the provider's uid; never whether an account exists.
@@ -194,6 +200,15 @@ export const SIGN_IN_REFUSALS = {
   reason_required:        [422, "Say why, in at least ten characters. It goes on the school's record, not to the person."],
   reason_too_long:        [422, "Keep the reason under 2,000 characters."],
   other_school:           [403, "Also holds roles at another school. This account cannot be disabled from here."],
+  // db/203: the office corrects an adult's name.
+  cannot_rename_yourself: [403, `You cannot change your own name here. ${WHO_RENAMES}`],
+  pupils_name:            [409, "This is a pupil's account. A pupil's name is changed on his player record, in Squad."],
+  name_required:          [422, "Give the name, two letters at least."],
+  name_too_long:          [422, "That name is too long. Keep it to 80 characters."],
+  name_letters:           [422, "Use letters, spaces, hyphens and apostrophes only. A full stop goes after a word or an initial, with a space after it. Write a click as !, straight before a letter."],
+  name_unchanged:         [422, "That is already the name on record."],
+  name_changed:           [409, "Somebody else has changed this name since you opened it. Check the name on record, and save again if yours is right."],
+  name_in_use:            [409, "There is already somebody with that name here. Say why, and save again."],
   // D21: a dead token's holder is told the same for every reason (db/85).
   session_revoked:        [401, "You were signed out. Sign in again."],
   refused:                [409, "The database refused this."],
@@ -207,6 +222,18 @@ export const SIGN_IN_REFUSALS = {
 const refuse = (code, res, own = null) => {
   const [status, detail] = SIGN_IN_REFUSALS[code] ?? SIGN_IN_REFUSALS.refused;
   return res.status(status).json({ error: code, detail: own ?? detail });
+};
+
+/**
+ * The refusals a rename shares with disabling an account, in a rename's words
+ * (db/203). Which other school is never said, nor what role anybody holds: the
+ * same sentence says who corrects whose name, whoever it is about.
+ * @type {Record<string, string>}
+ */
+export const RENAME_REFUSALS = {
+  not_permitted:   `You cannot change this person's name here. ${WHO_RENAMES}`,
+  superadmin_only: "This account belongs to the platform. Only SCRBRD can change its name.",
+  other_school:    "This person also holds a role at another school, so only SCRBRD can change the name. Ask SCRBRD to correct it.",
 };
 
 /**
@@ -365,6 +392,32 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
       if (!r?.ok) return { ok: false, reason: r?.reason };
       return { ok: true, active: r.active, sessions: r.sessions, padCredentials: r.pad_credentials,
                scoringTokens: r.scoring_tokens ?? [], duties: r.duties, lifts: r.lifts, children: r.children };
+    }),
+
+    // GET /api/auth/users/:id/name — the name on record, and how many match
+    // sheets still to be played a new one would change (db/203
+    // account_rename_preview()). Refused as the act is.
+    namePreview: signedIn(async (req, client) => {
+      const { rows: [r] } = await client.query(`select * from account_rename_preview($1)`, [idOf(req)]);
+      if (!r?.ok) return { ok: false, reason: r?.reason, detail: RENAME_REFUSALS[r?.reason] };
+      return { ok: true, name: r.name, sheets: r.sheets };
+    }),
+
+    // POST /api/auth/users/:id/name { name, from, reason? } — `from` is the
+    // name the form was opened on, as it was read, not tidied. The office corrects an
+    // adult's name, and the principal his senior staff's (db/203 account_rename()), which decides who may, records
+    // the change and tells the person. The name's rule is asked here first
+    // only so that a misspelt request never reaches the database.
+    rename: signedIn(async (req, client) => {
+      const id = idOf(req);
+      const c = cleanPersonName(req.body?.name);
+      if (!c.ok) return { ok: false, reason: c.reason };
+      const { rows: [r] } = await client.query(`select * from account_rename($1, $2, $3, $4)`,
+                                               [id, c.name, typeof req.body?.from === "string" ? req.body.from : null,
+                                                typeof req.body?.reason === "string" ? req.body.reason : null]);
+      if (r?.reason === "name_in_use") return { ok: false, reason: r.reason, detail: `There is already a ${c.name} here. Say why, and save again.` };
+      if (!r?.ok) return { ok: false, reason: r?.reason, detail: RENAME_REFUSALS[r?.reason] };
+      return { ok: true, name: r.name, was: r.was, sheets: r.sheets, told: r.told };
     }),
   };
 }
