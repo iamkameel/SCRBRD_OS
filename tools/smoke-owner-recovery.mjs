@@ -14,7 +14,9 @@
  *   node tools/smoke-owner-recovery.mjs
  */
 import { spawn } from "node:child_process";
+import pg from "pg";
 import { appUrl, port } from "./db-url.mjs";
+import { RECOVER_RATE } from "../services/api/write/owner-recovery-api.mjs";
 
 const OWNER = "owner@example.invalid";      // superadmin, school_id NULL — see db/98_seed_pilot.sql
 const NOT_OWNER = "coach@example.invalid";  // a real account, but not a platform-wide superadmin
@@ -52,9 +54,9 @@ async function withServer(port, env, fn) {
   }
 }
 
-const recover = (api, email, secretHeader) => api("/api/auth/owner/recover", {
+const recover = (api, email, secretHeader, from) => api("/api/auth/owner/recover", {
   method: "POST",
-  headers: secretHeader === undefined ? {} : { "x-owner-recovery-secret": secretHeader },
+  headers: { ...(secretHeader === undefined ? {} : { "x-owner-recovery-secret": secretHeader }), ...(from ? { "x-forwarded-for": from } : {}) },
   body: { email },
 });
 
@@ -97,6 +99,39 @@ try {
     ok("the earlier code is spent, not just superseded", staleRedeem.status !== 200, JSON.stringify(staleRedeem.body));
     const freshRedeem = await api("/api/auth/redeem", { method: "POST", body: { email: OWNER, code: second.body.code, deviceId: "recovery-phone" } });
     ok("the fresh one works", freshRedeem.status === 200 && !!freshRedeem.body?.token);
+  });
+
+  // The function itself, as the application role (db/204): only the route's own
+  // call answers. Every try is rolled back.
+  group("Only the recovery route may call it");
+  {
+    const c = new pg.Client({ connectionString: appUrl() });
+    await c.connect();
+    const owner = "88888888-0000-0000-0000-000000000022";
+    const ask = async (user, mark) => {
+      await c.query("begin");
+      try {
+        await c.query(`select set_config('app.user_id', $1, true), set_config('app.owner_recovery', $2, true)`, [user, mark]);
+        return (await c.query(`select ok, reason from owner_recovery_issue($1, 'smoke-hash', 3600)`, [OWNER])).rows[0]?.ok === true ? "issued" : "refused";
+      } catch (e) { return e.code; } finally { await c.query("rollback"); }
+    };
+    ok("a session with nobody signed in cannot", await ask("", "") === "42501");
+    ok("...nor one signed in, the owner's own included, marked or not", await ask(owner, "") === "42501" && await ask(owner, "on") === "42501");
+    ok("the route's own call is answered", await ask("", "on") === "issued");
+    await c.end();
+  }
+
+  group("The route is limited per address, and a flood from elsewhere never keeps the owner out");
+  await withServer(port(8892), { SESSION_SECRET: "smoke-recovery-c", OWNER_RECOVERY_SECRET: RECOVERY_SECRET, PUBLIC_TRUST_PROXY_HOPS: "1" }, async (api) => {
+    const tries = [];
+    for (let i = 0; i < RECOVER_RATE.burst; i++) tries.push((await recover(api, OWNER, "not-the-secret", "203.0.113.5")).status);
+    ok(`${RECOVER_RATE.burst} wrong keys from one address are each told so`, tries.every((s) => s === 403), tries.join());
+    const over = await recover(api, OWNER, "not-the-secret", "203.0.113.5");
+    ok("the next is asked to wait", over.status === 429 && over.body?.error === "rate_limited", JSON.stringify(over.body));
+    const mine = await recover(api, OWNER, RECOVERY_SECRET, "198.51.100.7");
+    ok("the owner, from his own address, gets his code meanwhile", mine.status === 200 && !!mine.body?.code, JSON.stringify(mine.body));
+    const back = await api("/api/auth/redeem", { method: "POST", body: { email: OWNER, code: mine.body?.code, deviceId: "recovery-flood" } });
+    ok("...and it signs him in", back.status === 200 && !!back.body?.token);
   });
 } finally {
   console.log(`\n${"─".repeat(52)}\nOWNER RECOVERY SMOKE: ${pass} passed, ${fail} failed`);

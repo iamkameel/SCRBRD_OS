@@ -559,7 +559,7 @@ const guardEnd = guardianEndingRoutes({ pool, secret: SECRET });
 const squad   = squadRoutes({ pool, secret: SECRET });
 const toss    = tossRoutes({ pool, secret: SECRET });
 const officials = officialRoutes({ pool, secret: SECRET });
-const ownerRecovery = ownerRecoveryRoutes({ pool, secret: SECRET });
+const ownerRecovery = ownerRecoveryRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const register  = officialRegisterRoutes({ pool, secret: SECRET });
 const avail    = availabilityRoutes({ pool, secret: SECRET });
 const trips    = transportRoutes({ pool, secret: SECRET });
@@ -631,7 +631,7 @@ const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY
 // Behind a proxy with no hops set, every request carries the proxy's address:
 // the per-address limits above are skipped rather than lock out everybody.
 if (!DEV && !Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0)) {
-  console.warn("limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — per-address limits on the code redeem and the AI routes are off; per-email and per-account limits stand");
+  console.warn("limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — per-address limits on the code redeem, the owner's recovery and the AI routes are off; per-email and per-account limits stand");
 }
 /**
  * The signed-in caller of an AI route, then one token from the account's
