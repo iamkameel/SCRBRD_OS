@@ -318,7 +318,8 @@ In Secret Manager, on the project:
 | `DATABASE_URL` | `postgres://scrbrd_app:<app secret>@/scrbrd?host=/cloudsql/scrbrd-os:africa-south1:<instance>` |
 | `SESSION_SECRET` | 32+ random bytes; the API refuses to start without it outside development |
 | `WEB_ORIGIN` | only when the client is served from another origin (Firebase Hosting: `https://scrbrd-os.web.app`). Unset on Render, where the API serves the client itself |
-| `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null |
+| `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null. They run on Claude Opus 5.6, whose requests Anthropic keeps for 30 days; children's names are masked before anything is sent |
+| `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
 | `PUBLIC_PAGES` | **leave unset** until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (filed in `docs/policy/`). Unset (or anything but `on`), every public path — `/api/public/*`, `/live/*`, `/scorecard/*`, `/table/*`, `/fixtures/*` — answers the one 404. `on` serves the signed-out pages (SCRBRD-083, see below), while the platform's in-app switch (db/179, Platform → Public pages) is on too: both must say on, and the variable stays the outer gate |

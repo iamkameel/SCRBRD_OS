@@ -88,7 +88,7 @@ const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
          SCOREBOOK_STORE_DIR: STORE, SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "",
          // The reader replays the demo's recorded answer (group R): never the
          // provider, whatever key the environment holds.
-         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "",
+         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", SCOREBOOK_READER_API_KEY: "",
          SCOREBOOK_READER_REPLAY: fileURLToPath(new URL("./demo/scorebook/reader-response.json", import.meta.url)) },
   stdio: ["ignore", "pipe", "pipe"],
 });

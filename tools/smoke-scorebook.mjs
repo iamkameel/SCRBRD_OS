@@ -77,7 +77,7 @@ const server = spawn(process.execPath, ["services/api/server.mjs"], {
          SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "",
          // No provider: this server's reader is `unconfigured` (group L), and
          // no walk ever reaches the real one.
-         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", SCOREBOOK_READER_REPLAY: "" },
+         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", SCOREBOOK_READER_API_KEY: "", SCOREBOOK_READER_REPLAY: "" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const serverErr = [];
@@ -95,7 +95,7 @@ const readerServer = spawn(process.execPath, ["services/api/server.mjs"], {
   env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(READER_PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1",
          SESSION_SECRET: "smoke-scorebook-secret", SCOREBOOK_STORE_DIR: STORE,
          SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "",
-         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", SCOREBOOK_READER_REPLAY: REPLAY },
+         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", SCOREBOOK_READER_API_KEY: "", SCOREBOOK_READER_REPLAY: REPLAY },
   stdio: ["ignore", "pipe", "pipe"],
 });
 readerServer.stderr.on("data", (d) => serverErr.push(d.toString()));
