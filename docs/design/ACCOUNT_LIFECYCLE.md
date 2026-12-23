@@ -163,6 +163,9 @@ What that means, school by school:
 | a platform-wide role | a superadmin only (`superadmin_only`) |
 | nothing (a school-less Google account, 140 §4) | `auth_office_refusal()` reads `app_user.school_id`, which is NULL, so only a platform-wide `user.invite` passes: the owner's key. See Q2 |
 
+**Changed 23 Dec 2026 (Kameel):** a principal may switch off a schooladmin's or director of sport's account,
+as well as the owner: "The school's principal, as well as you". It is being built in db/204.
+
 **`platformadmin` cannot disable a school's account.** It holds `user.role.assign` platform-wide and no
 `user.invite`. That is right: disabling is the school's act on its own people. The platform's way in, when a
 school has nobody who can act, is the support session (db/22), an hour as that school's office, every read
