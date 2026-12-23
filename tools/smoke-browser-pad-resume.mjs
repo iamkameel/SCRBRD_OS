@@ -414,6 +414,7 @@ try {
   ok("the match stays released", (await dbq(`select state from scoring_session where match_id = $1`, [MATCH]))[0]?.state === "idle");
 
   group("E. Signed in from the pad: what was kept goes, and the phone is issued a new credential");
+  await clearBlockers();   // D's ball ended the over: the next bowler is asked for first
   await tap("sync-signin");
   await page.waitForTimeout(1000);
   await click(/Scorer/, 4000);
