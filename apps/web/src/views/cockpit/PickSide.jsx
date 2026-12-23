@@ -139,10 +139,13 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     setFocusId(null);
   }, [focusId, added]);
 
+  // The latest onClose, read when it is needed: an effect that followed it took the focus back at every redraw.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   useEffect(() => {
     panel.current?.focus();
     const onKey = (/** @type {KeyboardEvent} */ e) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); return; }
+      if (e.key === "Escape") { e.stopPropagation(); close.current(); return; }
       if (e.key !== "Tab" || !panel.current) return;
       const f = [...panel.current.querySelectorAll("button:not([disabled]), select:not([disabled]), input:not([disabled])")];
       if (!f.length) return;
@@ -152,7 +155,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const boys = useMemo(() => read?.players == null ? []
     : candidates(read.players, read.readiness, read.squad, { school: gate.school, teamCode: gate.teamCode, end: gate.end, may: { status: gate.panels.status === true }, added }),

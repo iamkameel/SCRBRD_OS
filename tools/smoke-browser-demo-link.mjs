@@ -173,6 +173,17 @@ try {
   await a.key(/^4/);
   await putAway(10_000);
   ok("a glance at another app loses nothing", (await a.board()) === "42 for 2, 6.3 overs", await a.board());
+  // A name typed while the pad draws again behind the sheet (a sync answers, the phone turns dark): the field keeps
+  // the keyboard. A sheet that took the focus back lost every letter after the redraw.
+  for (let i = 0; i < 3; i++) await a.key(/^1/);
+  const named = a.page.getByLabel("Bowler name");
+  ok("the over is done, and the sheet asks who bowls next", await a.until(async () => (await named.count()) === 1), await a.board());
+  await named.click();
+  await a.page.keyboard.type("Ba");
+  await a.page.emulateMedia({ colorScheme: "dark" }); await a.page.waitForTimeout(200);
+  await a.page.keyboard.type("ker");
+  await a.page.emulateMedia({ colorScheme: "light" });
+  ok("a name typed while the pad draws again keeps every letter", (await named.inputValue()) === "Baker", await named.inputValue());
   await putAway(120_000);
   ok("put away and opened again, it is fresh", await a.until(async () => (await a.board()) === START), await a.board());
   await a.page.getByRole("button", { name: "Analysis" }).first().click();
