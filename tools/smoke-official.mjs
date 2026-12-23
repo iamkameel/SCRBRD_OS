@@ -87,12 +87,14 @@ const official = (m, token) => api(`/api/matches/${m}/official`, { token });
 const post = (path, token, body) => api(path, { method: "POST", token, body });
 
 /** A league under the pilot's figures. */
-async function league() {
+/** @param {string | null} [confirmedBy]  its results.confirmed_by (D4), where its rules say */
+async function league(confirmedBy = null) {
   const [{ id: c }] = await q(`insert into competition (school_id, name, comp_type, format, level) values (null, 'Smoke 114 League', 'league', 'T20', 'school') returning id`);
   for (const [school, team, name] of [[HIL, "1XI", "Smoke 114 Hilton 1st XI"], [WES, "1XI", "Smoke 114 Westville 1st XI"]])
     await q(`insert into competition_entrant (competition_id, school_id, team_code, display_name) values ($1, $2, $3, $4)`, [c, school, team, name]);
   const [{ id: s }] = await q(`insert into condition_set (competition_id, version, title, effective_from, created_by) values ($1, 1, 'Smoke 114 v1', '2026-09-28', $2) returning id`, [c, OWNER]);
-  for (const [k, val] of [["points.win", 4], ["points.tie", 2], ["points.no_result", 2], ["points.loss", 0]])
+  for (const [k, val] of [["points.win", 4], ["points.tie", 2], ["points.no_result", 2], ["points.loss", 0],
+                         ...(confirmedBy ? [["results.confirmed_by", confirmedBy]] : [])])
     await q(`insert into condition_value (set_id, key, value, status, source_document, source_clause, source_date, entered_by)
              values ($1, $2, $3, 'confirmed', 'Pilot league decision, Kameel', '8.3a', '2026-09-30', $4)`, [s, k, JSON.stringify(val), OWNER]);
   await q(`update condition_set set status = 'published', published_by = $2, published_at = '2026-09-27 12:00+02' where id = $1`, [s, OWNER]);
@@ -407,6 +409,29 @@ try {
   ok("he confirms it (no umpire on SCRBRD): official, and the next sweep takes the reminder back",
      h3.body?.ok === true && (await official(H, wesDos)).body?.state === "official" && r2.length === 1 && r2[0].retraction_kind === "superseded",
      `${show(h3)} ${JSON.stringify(r2)}`);
+
+  // ── I ──────────────────────────────────────────────────────────
+  group("I. Whom a competition fixture's result waits on is what its own rules say (D4), to staff");
+  const family = await login("parent@example.invalid");
+  for (const rule of ["home_school", "either_school", null]) {
+    const L = await league(rule);
+    const [{ id: X }] = await q(
+      `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status, competition_id)
+       values ($1, '1XI', $2, '1XI', 'x', $3, 'cricket', 'T20', 20, 'scheduled', $4) returning id`, [HIL, WES, STARTS, L]);
+    await score(scorer, X, [
+      { bat: "1XI", bowl: "Westville 1XI", squad: HIL_XI, bowlingSquad: WES_XI, runs: [1, 1, 1, 1, 1, 1] },
+      { bat: "Westville 1XI", bowl: "1XI", squad: WES_XI, bowlingSquad: HIL_XI, runs: [0, 0, 0, 0, 0, 0], target: 7 },
+    ]);
+    await q(`update match set status = 'complete' where id = $1`, [X]);
+    const [{ who }] = await q(`select result_confirmer_of($1) as who`, [X]);
+    const reads = [await official(X, sarah), await official(X, wesCoach), await official(X, lg)];
+    ok(`${rule ?? "rules that say nothing"}: Hilton's director, Westville's coach and the organiser are each told ${rule ?? "the organiser"}, as the database decides it`,
+       who === (rule ?? "organiser") && reads.every((r) => r.body?.staff === true && (r.body.confirmedBy ?? "organiser") === who),
+       `${who} ${reads.map(show).join(" ")}`);
+    ok("...and Hilton's director may confirm it exactly when the rules let a school", reads[0].body?.may?.confirm === (rule != null), show(reads[0]));
+    const fam = await official(X, family);
+    ok("...a parent is never told whom it waits on", fam.status === 200 && fam.body.staff === false && fam.body.confirmedBy === null, show(fam));
+  }
 } catch (err) {
   ok(`the walk threw: ${err.message?.slice(0, 300)}`, false);
   console.log(err.stack?.split("\n").slice(0, 6).join("\n"));

@@ -5,6 +5,7 @@ import { humanDateTime } from "../../lib/format.js";
 import { clockWords } from "../../lib/corrections.js";
 import { holdsCapability } from "../../rbac/index.js";
 import { competitionOf, deliveryOptions, nextFixtureOf } from "../../lib/matchCentre.js";
+import { waitsOn } from "../../lib/official.js";
 import { Icon } from "../../ui/icons.jsx";
 import { CardHead, Panel, Quiet, SideName } from "./bits.jsx";
 
@@ -89,6 +90,9 @@ const fieldStyle = () => ({
   border: `1px solid ${T.line.normal}`, background: T.surface.raised, color: T.content.primary,
   fontFamily: T.type.body, fontSize: T.role.control.fontSize, boxSizing: "border-box",
 });
+/** Who makes it official, by lib/official.js waitsOn(). */
+const CONFIRMS = { organiser: "the organiser", home: "the home school’s director of sport or principal",
+  either: "either school’s director of sport or principal", director: "the home school’s director of sport or principal" };
 const REQUEST_REFUSAL = {
   target_required: "Choose a delivery first.",
   reason_required: "Say what is wrong with it.",
@@ -168,7 +172,7 @@ export function ConfirmScorecardPrompt({ match, role, commentary, innings, onFil
         </div>
         {!(official?.may?.confirm && onConfirm) && (
           <p data-testid="mc-confirm-device" style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>
-            “Looks right” is checked on this phone only · it does not make the result official; {competitionOf(match) != null ? "the organiser" : "the home school’s director of sport or principal"} does that.
+            “Looks right” is checked on this phone only · it does not make the result official; {CONFIRMS[waitsOn(official, competitionOf(match) != null)]} does that.
           </p>
         )}
         {!canRequest && (

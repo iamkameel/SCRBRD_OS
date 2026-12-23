@@ -2058,6 +2058,7 @@ try {
     await addBtn.click({ timeout: 4000 });
     await afterReads(c.page, 1200);
     ok("saving closes the modal", await modal.count() === 0);
+    ok("...and she, who may not write the family list, is asked nothing about a parent", await tid("add-parent-ask").count() === 0);
     const tok = await (await fetch(`${API}/api/auth/dev-login`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "sarah@example.invalid", deviceId: "browser-read" }),
@@ -2068,6 +2069,71 @@ try {
     ok("...with the arm and pace/spin captured as independent facts, not folded into one style string",
        p?.batting_style === "R" && p?.bowling_arm === "L" && p?.bowling_style === "S");
     ok("no console errors", c.errors.length === 0);
+    await c.ctx.close();
+  }
+
+  // Kameel, 17 Dec 2026: the office is then asked "Add his parent now?". Yes opens a new family-list row filled with him.
+  group("The office adds a player: \"Add his parent now?\" goes to a family-list row already filled with him");
+  for (const [boy, opts] of /** @type {[string, any][]} */ ([
+    ["Themba Smoke Mokoena", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: "dark" }],
+    ["Pieter Smoke Naude", { viewport: { width: 1366, height: 900 }, colorScheme: "light" }]])) {
+    const at = `${opts.viewport.width}, ${opts.colorScheme}`;
+    const SHOTS = process.env.BROWSER_READ_SHOTS;
+    const c = await open(opts);
+    await signIn(c.page, /Registrar|School Admin|registrar@example\.invalid/);
+    const tid = (id) => c.page.locator(`[data-testid="${id}"]`);
+    const add = async (name) => {
+      await nav(c.page, "Squad"); await afterReads(c.page, 1000);
+      await tid("squad-add").click({ timeout: 6000 });
+      const m = c.page.locator('[data-testid="modal-backdrop"]');
+      // Typed, not filled: a dialog that takes the focus back at each letter keeps only the first.
+      await m.locator('input[type="text"]').first().click();
+      await c.page.keyboard.type(name);
+      ok(`he is typed by hand, every letter kept: ${name}`, await m.locator('input[type="text"]').first().inputValue() === name);
+      await m.locator('input[type="date"]').fill("2012-03-04");
+      await m.locator("button", { hasText: /^Add a player$/ }).click({ timeout: 4000 });
+      await tid("add-parent-ask").waitFor({ timeout: 8000 }).catch(() => {});
+    };
+    await add(boy);
+    const dialog = c.page.getByRole("dialog", { name: "Add his parent now?" });
+    ok(`at ${at}: once he is saved the office is asked, by his name`, await dialog.count() === 1 && (await tid("add-parent-ask").innerText()).includes(boy));
+    const said = await dialog.innerText().catch(() => "");
+    ok("...told that listing links nobody, and that the parent still signs in", /does not link anybody/.test(said) && /still signs in/.test(said) && !/\b(is|are|now) linked\b/i.test(said), said);
+    ok("...with the focus on the question", await dialog.evaluate((el) => el === document.activeElement).catch(() => false));
+    const f = await floors(c.page);
+    ok(`...nothing under 12px (${f.small.length}), nothing tapped under 44px (${f.tiny.length})`, f.small.length === 0 && f.tiny.length === 0, [...f.small, ...f.tiny].slice(0, 4).join(" · "));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/add-parent-${opts.viewport.width}.png` });
+    if (opts.viewport.width === 1366) {
+      await tid("add-parent-later").focus();
+      await c.page.keyboard.press("Enter");
+      ok("Not now, by the keyboard: it closes, on Squad, with the focus back on Add a player", await dialog.count() === 0
+         && await tid("os-main").getAttribute("data-page") === "squad" && await tid("squad-add").evaluate((el) => el === document.activeElement));
+      await add("Johan Smoke Venter");
+      await tid("add-parent-now").focus();
+      await c.page.keyboard.press("Enter");
+    } else await tid("add-parent-now").click({ timeout: 4000 });
+    const want = opts.viewport.width === 1366 ? "Johan Smoke Venter" : boy;
+    await tid("family-list-draft-row").waitFor({ timeout: 8000 }).catch(() => {});
+    await afterReads(c.page, 1200);
+    const child = tid("family-list-child");
+    ok("Yes opens People, one new row, filled with him", await tid("os-main").getAttribute("data-page") === "staff" && await tid("family-list-draft-row").count() === 1
+       && (await child.evaluate((el) => el.selectedOptions[0]?.textContent ?? "")).startsWith(want), await child.innerText().catch(() => "no row"));
+    ok("...the focus on the address, his name in its group's, and the row in view", await tid("family-list-email").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el === document.activeElement && r.top >= 0 && r.bottom <= innerHeight;
+    }) && (await tid("family-list-draft-row").locator("legend").innerText()).includes(want));
+    const f2 = await floors(c.page);
+    const mine = [...f2.small, ...f2.tiny];
+    ok("...the floors kept there", mine.length === 0, mine.slice(0, 4).join(" · "));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/add-parent-row-${opts.viewport.width}.png` });
+    await c.page.keyboard.type("smoke.addparent@example.invalid");
+    await tid("family-list-check").click({ timeout: 4000 });
+    await tid("family-list-done").waitFor({ timeout: 8000 }).catch(() => {});
+    ok("...and the server accepts the row as it stands: ready to list", /1 row is ready to list/.test(await tid("family-list-done").innerText().catch(() => "")));
+    await nav(c.page, "Squad"); await afterReads(c.page, 800);
+    await openSettingsPart(c.page, "users", 1400);
+    ok("...asked once: People opened again starts an empty row", await tid("family-list-child").inputValue() === "");
+    ok("no page errors", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close();
   }
 

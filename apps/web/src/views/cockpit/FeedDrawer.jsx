@@ -39,10 +39,13 @@ export function FeedDrawer({ feed, gate, onClose, openScreen = null, makePoint =
   const toggle = (/** @type {string} */ k) => setTrails((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const cards = showSeen ? feed.cards : feed.open;
 
+  // The latest onClose, read when it is needed: an effect that followed it took the focus back at every redraw.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   useEffect(() => {
     panel.current?.focus();
     const onKey = (/** @type {KeyboardEvent} */ e) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); return; }
+      if (e.key === "Escape") { e.stopPropagation(); close.current(); return; }
       if (e.key !== "Tab" || !panel.current) return;
       const f = [...panel.current.querySelectorAll("button:not([disabled]), a[href]")];
       if (!f.length) return;
@@ -52,7 +55,7 @@ export function FeedDrawer({ feed, gate, onClose, openScreen = null, makePoint =
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   /** @type {Record<string, number>} */
   const perRule = {};

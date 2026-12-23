@@ -19,6 +19,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { matchDay } from "@scrbrd/scoring";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8835);
@@ -83,7 +84,7 @@ try {
     ok("...as a CSV", /text\/csv/.test(r.headers.get("content-type") ?? ""));
     ok("...as a download", /attachment/.test(r.headers.get("content-disposition") ?? ""));
     ok("...with the day in the filename, so two terms' files differ",
-       new RegExp(new Date().toISOString().slice(0, 10)).test(r.headers.get("content-disposition") ?? ""));
+       new RegExp(matchDay(new Date()) ?? "no day").test(r.headers.get("content-disposition") ?? ""));
     ok("...and the row count as a header",
        Number(r.headers.get("x-scrbrd-rows")) > 0);
     // The BYTES, not the decoded text. fetch's .text() performs a UTF-8 decode
