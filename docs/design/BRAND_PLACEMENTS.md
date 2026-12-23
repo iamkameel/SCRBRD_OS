@@ -220,3 +220,209 @@ A **second look** means: the platform's second person confirms the advertiser (D
 ### 6.3 Where the law sits
 
 These are questions, not answers, and they are in §14: the Advertising Regulatory Board's code and its section on children; the Consumer Protection Act on marketing and promotional competitions; POPIA on a child's information, on further processing for a new purpose, and on who the responsible party is when the operator earns from a school's pages; draft food-labelling rules that restrict marketing foods to children; the schools' own governance of sponsorship money. The design is built so that most of them have an easy answer: no child's information is used for, given to or measured by any advert.
+
+---
+
+## 7 · Approval, and taking one down
+
+### 7.1 Who signs
+
+| step | a school's own campaign | an organiser's | SCRBRD's |
+|---|---|---|---|
+| propose the advertiser | `sponsorship.manage` | the organiser's manager | `platform.partner.manage` |
+| confirm the advertiser and its category (once per brand) | `platform.partner.approve`, never the proposer (D20) | the same | the same |
+| agree the campaign (dates, money, exclusivity) | `sponsorship.manage` | the organiser's manager | `platform.partner.manage` |
+| waive an exclusivity, or accede to another's | `sponsorship.exclusivity.waive` (the principal) | the organiser's head | two platform people |
+| approve artwork and each booking | `sponsorship.approve` (the principal), never the author (D22) | the organiser's approver | `platform.partner.approve`, never the author |
+| the school's "yes" to brands on its pages | the principal, naming his authority (D29) | n/a | n/a |
+
+The office and the sponsorship lead place; the principal approves. That is the split the waiver already has, for the same reason. The platform's seller and the platform's approver are two roles (`partnersales`, `partnerapproval`), neither holds anything sensitive, and §11.6's test covers both by name (D35). A principal who is also the only person in the office cannot approve his own row: the booking waits for a second holder, and the desk says so in words.
+
+### 7.2 Taking one down at once
+
+| who | what he can stop | how |
+|---|---|---|
+| either school with children on the page: `broadcast.publish` for one fixture, `sponsorship.approve` for a campaign or a category | that brand on that school's fixture pages, home or away | one tap, a reason of ten characters or more |
+| the spot's owner (school, organiser) | the booking or the whole campaign | the same |
+| the platform: any holder of `platform.partner.approve` or `platform.tenant.manage` | an advertiser everywhere, a spot everywhere, a school, a league, or everything | a `brand_hold` row (§11) |
+
+One person is enough, at any hour (D23). The public cache is dropped on commit, so the brand is gone on the next request, and from a phone without signal within five minutes (D34). The reason is free text and is refused if it names a boy (the news scan again).
+
+**The three cases.** *A brand in the news:* the platform holds the advertiser; every seller's bookings for it stop, and each seller's desk shows "held by SCRBRD on 14 March" with no reason beyond the platform's own words. *A complaint:* the "About partners" page (§10.3) gives the school's and SCRBRD's contact; whoever receives it takes the brand off that school's pages first and asks afterwards. *A mistake* (wrong name, wrong fixture, a line that should not have passed): the approver withdraws the artwork, which stops every booking that uses it; a corrected artwork is a new row and a new approval.
+
+**In its place:** nothing (D24). The row closes; the title line reads "U15 League" and stops. **The brand is told** by the seller, outside the app: that it was taken down, from when, on how many fixtures. Never who asked or why, unless the seller chooses to say.
+
+**Putting it back** is a new approval by the second person, and for a platform hold a lift by a platform person who did not place it. Every one of these acts is a row in the control log (PLATFORM_CONTROLS D19): who, what, from and to, why, when, who seconded.
+
+---
+
+## 8 · Who sees the money
+
+| reader | sees |
+|---|---|
+| a school's `sponsorship.finance.read` (the sponsorship lead, the bursar where assigned) | its own campaigns: value, contract reference, every share row of that campaign, the brand's contact |
+| a school's `sponsorship.read` (office, director of sport, coaches as today) | who sponsors what, where and until when; no value, no share, no contact |
+| a school hosting an organiser's or SCRBRD's campaign | the brand, the spots on its pages, the dates, its count of fixtures carried, and **its own share row**. Not the campaign's value, not another school's share, not how many schools share |
+| the organiser | its own campaigns in full; each school's share row it wrote |
+| SCRBRD's `platform.partner.manage` | SCRBRD's own campaigns in full; for anybody else's campaign, only a share row that names SCRBRD (D26) |
+| SCRBRD's other platform roles, support sessions included | no money. A support session into a school reads what the hour's role reads, as today |
+| the public, the brand, everybody else | nothing. `public_brand_slots()` selects no money column, as `broadcast_state()` selects none today |
+
+**What the tool records, and no more:** the agreed value, a contract reference (a string: the document lives in the seller's own files), the share rows, and the dates. It raises no invoice, records no payment, holds no bank detail and does not chase. It prints a **statement of shares** per party per period, so a school can check what a league says it is owed. Invoices stay in each party's own books.
+
+**Sensitivity.** These figures are commercially confidential and are not personal information about anybody, so they stay at level 1 on the policy scale, protected by their own capability, as the scale's note already says. The brand's contact person is an adult's business details and is masked with the money.
+
+---
+
+## 9 · What a brand gets back
+
+### 9.1 The figures, and how each is made
+
+| figure | made from | says | must not be read as |
+|---|---|---|---|
+| **Fixtures carried** | published fixtures in the booking's context and dates where D21 passed at the first ball | the spot was up for this match | that anybody opened the page |
+| **Fixtures not carried** | the same list, where a refusal, a hold, a "no partners" mark or an unpublished side stopped it | counted, with the one word "not carried" | a reason; none is given |
+| **Results** | match status: completed, abandoned, no result | how the fixtures ended | |
+| **Balls bowled** | non-void `ball` events of the carried fixtures | how much cricket was played under the name | attention, or deliveries "seen" |
+| **Live minutes available** | first ball's time to the last ball's, less recorded stoppages, for carried fixtures scored live. A backfilled or imported match has no true clock and counts for fixtures and balls only | how long the match was live while the spot was booked | time on screen, time viewed (§1 point 6) |
+| **Days on a page** | calendar days the booking was live on a table, fixtures or front page | availability | visits |
+| **Display and stream** | fixtures for which the school issued a display link; fixtures whose broadcast was published | the school set it up | that a screen was on, or a stream was watched |
+| **Days taken down** | `taken_down_at` to restoration or the end | the gap, plainly | |
+
+The fixture list in a report is team-level: date, teams by code, competition, result, the figures above. No player's label, no top scorer, no "match in which D Erasmus made a hundred", no photograph, no school the brand's spot did not run on.
+
+**It never claims** views, visits, reach, impressions, an audience, clicks, engagement, demographics, ages, places, devices or "seen by". The report's first paragraph says so in a sentence, so that a brand's own agency does not invent the figure: *"SCRBRD does not count or identify who looks at a page. These figures describe the cricket your name stood beside."*
+
+**As issued.** A report is stored when it is made (`campaign_report`), with its date. A ball corrected afterwards changes the next report, not the one already sent; a reissue is marked "reissued" with the date.
+
+### 9.2 No sign-in
+
+The seller opens the report page at the desk, prints it to PDF with the browser, and sends it himself (D28). There is no brand account, no shared link and no email from the app in v1. SCRBRD-036 (an external sponsor viewer) stays unbuilt: its own entry names the trap, "sponsor entitlement must never become a back door into protected participant data", and the cheapest way not to build a back door is not to build the door. §11.6 keeps asserting that no such role exists.
+
+---
+
+## 10 · Consent, and the words
+
+### 10.1 The school
+
+A school switches brands on with one act by the principal (D29). The screen says:
+
+> **Partners on your public pages.** When this is on, your public fixtures page, the public pages of your matches, your ground display and your stream may show a partner's name. You approve each one before it shows, and you can take any of them down at once. A league you play in may show its own partner on your match pages; you will be told seven days before, and you may say no. No partner is ever told anything about a pupil or a family, nothing known about a reader chooses what is shown, and no partner's name is ever placed on a pupil, an award or a record. Nothing shows until fourteen days after the date you tell your parents.
+> *On whose authority are you agreeing this?* (for example a governing body resolution and its date) · *Date parents were told*
+
+Switching off is one tap and immediate. It ends nothing in the diary; it stops everything on the school's pages.
+
+### 10.2 A parent
+
+**For the guardian's terms** (their "left out" line says no sentence on advertising could be traced; after this design is built one can be). Drafted, each clause traced to a decision:
+
+> **Sponsors**
+> A public page of the school's matches, a league table or the ground's screen may show a sponsor's name, chosen or accepted by the school. No sponsor is given anything about your child, nothing about him is used to choose what is shown, and no sponsor's name is placed on him, his awards or his record. No sponsor is told who looked.
+
+Trace: "may show … name" D9, D16; "chosen or accepted by the school" D21, D29, D31; "given anything" D27, D28, §6.1; "used to choose" §4.3, D10; "placed on him" D11, D12, D13; "told who looked" D27. It goes into the **next** version of the terms when one is cut; whether a new version must be re-agreed by every parent before a school's first spot is C2.
+
+**For the privacy notice**, the same paragraph, with one sentence more: *"SCRBRD may show its own supporter's name on its front page."*
+
+**The notice a school sends** before its first spot, in the app's ordinary notice (which carries no brand) and by the school's own channels: *"From 14 March, the public pages of our fixtures may show a sponsor's name. Nothing about your son is shared with a sponsor or used to choose what is shown. If you would rather his name were not on a public page at all, you can change that in Family → Consents at any time."* A parent has no switch for brands themselves, because no spot is about her child; what she controls is whether his name is public, and that switch already exists and is immediate.
+
+### 10.3 A spectator
+
+Each public page that carries a brand has one footer link, "About partners", to a static page:
+
+> **About partners on SCRBRD.** A partner's name on this page was approved by the school or the competition it supports. Partners pay to be named; they do not choose what you see, and nobody is shown anything different because of who they are. SCRBRD does not tell a partner who looked at a page. Some kinds of business are never shown here, among them alcohol, betting and tobacco. If something here should not be, tell the school ({school contact}) or SCRBRD ({SCRBRD contact}).
+
+It is on the public router, `noindex` like every public page, and holds no form.
+
+---
+
+## 11 · SCRBRD's own switches
+
+Nothing shows unless **every** layer says yes; any one "no" is enough.
+
+| layer | default | who | where it lives |
+|---|---|---|---|
+| the `sponsors` module, platform default | **off** | `platform.feature.manage` | the feature flags as built |
+| the module's grant to one school | **none**; required; with a reason and an end date | `platform.feature.manage` | `feature_grant` with PLATFORM_CONTROLS D3 and D4 |
+| the school's "yes" | **off** | the principal | `school_advertising` (D29) |
+| the school's refusals | none | §7.2 | `brand_refusal` |
+| the holds | none | §7.2 | `brand_hold` |
+| a freeze on the match or school; a suspended or archived school | n/a | PLATFORM_CONTROLS | read by `public_brand_slots()` (D32) |
+
+**`brand_hold`** is shaped like `freeze`: a new hold is a new row, a lift is an update, a reason is required, each is in the control log. Its scopes: `platform` (everything, everywhere), `school`, `competition`, `event`, `spot` (one kind of spot everywhere, for the day a component misbehaves), `advertiser`, `booking`.
+
+**One home.** The SuperAdmin home of PLATFORM_CONTROLS §7 gains a **Partners** block: the live holds first, then advertisers waiting to be confirmed, second-look confirmations with their notes, bookings live today by owner, and the log. A red **Stop all partners** button writes the platform-scope hold. No money is on it, and no child's name.
+
+**The pilot.** The first school has no grant, so three layers are off before a hold is needed. Granting the module to a school is a deliberate act with a reason in the log; a school on a free pilot is not granted it, and the Partners block lists every grant so one made by mistake is seen.
+
+**What never switches off:** a school's power to take a brand off its pages; the refused categories (changing one is a reviewed migration, as today, never a form); the rule that no signed-in screen carries a brand.
+
+---
+
+## 12 · Slices, in build order
+
+All after the pilot. Each slice begins with Haiku's map and ends with Sonnet's records. Migration numbers are the next free ones when built.
+
+| # | slice | tier | migration | screens | the test that proves it |
+|---|---|---|---|---|---|
+| **B1** | **The school's desk, finished, and two spots that name no child.** `advertiser`, `campaign`, `booking`, `artwork`, `spot`, `school_advertising`, `brand_refusal`, `brand_hold`; category standings and the new rows; `sponsorship.approve`; the exclusivity trigger on `campaign` with D7's waiver; `public_brand_slots()`; `broadcast_state()` loses its sponsor. Draws `fixtures_partner` and `stream_plate`; records `ground_board`. Useful alone: a school signs a sponsor, the principal approves, it shows on the school's fixtures page and stream, and anyone entitled takes it down | Opus (schema, policy, the resolver, the public component); Sonnet (the desk's forms) | yes | `SponsorsView` reworked: propose, agree, approve, end early, take down; Settings → School: the "yes"; the public fixtures page; the overlay | a db/99 section: every D21 test alone turns the row off; the author cannot approve; a refused and a brand-sharing category are refused; the waiver is checked at the seller. `separation.test` §11.6 extended. A browser walk: no `[data-brand]` on any signed-in route. The take-down walk: hold, then the next public read is empty. `check-bundle` under the ceiling |
+| **B2** | **Other sellers, and the title line.** Seller kinds, `rights_grant`, `campaign_share`, `campaign_accession`, the 7-day window and its notices, the platform's roles, the Partners block and Stop all. Draws `title` on the table page and `home_partner` | Opus | yes | the platform's desk; the organiser's desk; the school's "campaigns on your pages" list with refuse; SuperAdmin → Partners | db/99: a seller cannot book a spot it does not own without a live grant; a competition's exclusivity leaves a non-acceded school's bank standing; a school reads only its own share row; a mid-season entrant is not carried before its window ends |
+| **B3** | **The match page.** `match_partner`, `title` on match pages, the "no partners on this fixture" switch. **Starts only after C1 and C2 are answered and Q3 is decided** | Opus | no | the public live page and scorecard; Publication: the switch | the attachment walk of §5.2 at 390 and 1366 in both themes: no brand inside a label-taking component, no sentence or `aria-label` with both, no brand in a card or a link preview; the same row with every boy named and with none; either school's refusal empties it; stale after five minutes drops it |
+| **B4** | **The ground display and team moments.** `display_panel`, `team_moment`, the title on the holds, the set-up tick. After SCRBRD-133's own phases | Opus | no | the display; Publication → Ground display | the display walk: the panel takes one turn in seven, yields to a moment card at once, is absent from Stopped, innings-break and result; no moment card of an individual ever carries a line; reduced motion |
+| **B5** | **The report.** The figures of §9.1 as one function, `campaign_report`, the print page, the statement of shares | Opus (the function); Sonnet (the page) | yes | desk → Report; desk → Statement | each figure against a seeded season by hand; a "not carried" fixture is counted and unexplained; no player label anywhere in the output; a corrected ball changes the next report and not the stored one |
+| **B6** | **Events.** `event`, `event_fixture`, the event's title line and accession | Opus | yes (unless A3 finds a table) | the organiser's desk | db/99: a festival's title reaches only its fixtures; each school's window runs from its own date |
+| **B7** | **The words.** The terms' paragraph in the next version, the privacy notice, "About partners", the school's notice. After counsel | Sonnet, reviewed by the lead | no | the terms screen; the notice | the terms' trace table gains its rows; the notice walk: no brand in any notice or push |
+
+Not planned: image artwork (Q10), links (Q5), audience counts (Q6), any signed-in spot (Q2), a brand's sign-in (D28).
+
+---
+
+## 13 · Questions for Kameel
+
+Each can be answered "as recommended". Most consequential first.
+
+1. **Who may sell a league?** *Recommended:* its organiser; SCRBRD only under the organiser's recorded grant, and no league deal reaches a school's own spots unless that school signs up to it (D3, D6). The other way, SCRBRD sells every league on the platform as its own inventory, is simpler to sell and is a promise about pages and schools SCRBRD does not speak for.
+2. **Does any signed-in screen carry a brand?** *Recommended:* none in v1 (D10). Brands then reach spectators and parents on the public page, the display and the stream, and never a pupil in his own app. The other way reaches more adults and means deciding, screen by screen and role by role, where a brand may sit beside full names; if it is ever wanted, adults' screens only, as its own design.
+3. **A brand on a public match page where consenting boys are named?** *Recommended:* yes under the attachment rule of §5.2, built third and only after counsel answers C1. The strict alternative is brands only where no player's label appears at all (fixtures page, table, front page, stream, the display's holds): less to sell, nothing to argue.
+4. **Sponsored moments and awards?** *Recommended:* team moments only, and no award or honour ever (D12, D13). The other way, "fifty presented by", is the most saleable thing in the outline and puts a brand on a child's act.
+5. **Links?** *Recommended:* none in v1 (D18). If later: one approved address, no referrer, no parameters, never counted.
+6. **Any audience figure for a brand?** *Recommended:* none (D27). The alternative is a daily count of pages served with no identifier kept, never shown below a floor and never per match for a small fixture, where a count of nine is the nine families. It is the first thing a brand will ask for, and "we do not count who looks" is worth more to a school than the figure is to a brand.
+7. **The category lists of §6.2.** *Recommended:* as drawn: energy drinks, supplements, credit, crypto and trading, dating, weight loss and cosmetic, age-restricted media and weapons refused; fast food and sugary drinks, health services, religious bodies, other schools and academies, prize draws and agents on second look. The fork that matters is fast food and sugary drinks: refuse outright (cleaner, and it turns away the local sponsors schools have today) or second look, name only.
+8. **Does SCRBRD read what a school's own sponsor paid?** *Recommended:* no; only a share row that names SCRBRD (D26). A percentage of a school's deals would need that read, and would make every platform commercial role a reader of each school's contracts.
+9. **A school's "yes".** *Recommended:* the principal's act naming his authority, in force 14 days after parents are told; a league's partner shows after a 7-day window unless refused; either school in a match can remove a brand from that match (D29, D31). The other way, a league's partner needs each school's explicit yes each time, is safer still and makes a league deal slow to start.
+10. **Type or logos?** *Recommended:* type and an accent bar in v1 (D16). Logos mean an upload and review pipeline, images sized for each spot and theme, a low-data fallback, and raising the public bundle's ceiling or serving images outside it; brands will want them, and it is a second version once the rules have held for a season.
+
+---
+
+## 14 · Questions for counsel
+
+Asked, not answered. C1 and C2 gate slice B3; C3 gates any SCRBRD-sold campaign.
+
+- **C1 · A name and a brand on one page.** A parent consented to her son's initial and surname on a public match page. Is showing a sponsor's name elsewhere on that page a further processing of his information for a new, commercial purpose, needing its own consent, or is it outside POPIA because nothing of his is used for it?
+- **C2 · The terms.** Must the guardian's terms carry the sponsors paragraph and be re-agreed before a school's first spot, or is the privacy notice and the school's 14-day notice enough?
+- **C3 · Who is responsible.** The school is the responsible party and SCRBRD its operator. When SCRBRD sells a spot for its own account on pages built from the school's records, does it act outside the operator's mandate, and what must the agreement with a school say?
+- **C4 · The advertising code.** Which provisions of the Advertising Regulatory Board's code on children apply to a name and one line shown to an audience that includes children, and is the label "Match partner" or "presented by" enough to identify it as advertising?
+- **C5 · Categories.** Are any of §6.2's permitted or second-look categories restricted by law or code for an audience of minors (food and drink under the draft labelling and advertising rules, financial products, medicines and health services), and is the brand-sharing rule (D19) what the alcohol and gambling codes expect?
+- **C6 · Who may agree for a school.** For a public school, does sponsorship on a school's pages need the governing body's resolution, and do provincial rules limit advertising to learners? Is the `authority_note` (D29) the right record?
+- **C7 · Competitions.** §6.1 refuses every invitation to enter anything, and §6.2 puts prize draws on second look. Is there any form of promotional competition that could be allowed to an audience including minors, or is refusal the only safe line?
+- **C8 · The report.** Is a team-level list of fixtures, results and ball counts free of personal information when given to a brand, including for a small school where a team is eleven known boys?
+- **C9 · A complaint.** If a parent objects to a brand on a page naming her son, is taking it off that school's pages (and her existing power to take his name off) a sufficient answer to an objection under POPIA?
+- **C10 · The stream.** A stream is permanent and copyable. Does a sponsor's plate on a recording of children playing, where no child is named, raise anything the pages do not?
+
+---
+
+## 15 · Assumptions
+
+Each is to be confirmed by Haiku's map or by Kameel before the slice that leans on it.
+
+- **A1** No client screen draws a sponsor today, and production holds no sponsor, placement or category change, so `sponsor` and `sponsorship` can be replaced rather than migrated (the brief).
+- **A2** A competition records who organises it, as a school or a body with an account. If it does not, B2 adds an organiser to the competition, and a union without an account is represented only by `rights_grant` rows.
+- **A3** No table for a festival or a one-off event exists apart from `competition`. If `competition` already has a kind that fits, B6 uses it and adds nothing.
+- **A4** The public header read of SCRBRD-083 can carry four more strings per page, and its cache is dropped by the notify triggers db/59 already has; the public pages can tell how old their last good read is.
+- **A5** "Home" on a fixture is recorded and is one school. Where it is not, the partner row is empty.
+- **A6** The public news scan (db/83, db/118) can be called on a short string from a trigger.
+- **A7** `feature_grant` gained its reason and end date as PLATFORM_CONTROLS D3 and D4 decided, and the control log of its D19 exists or is built first.
+- **A8** A principal exists at every school that switches brands on. A school with no second person cannot approve its own bookings, and the desk says so.
+- **A9** First-ball and last-ball times in the log are the server's for a match scored live, and a backfilled or imported match is marked as such.
+- **A10** The public bundle's 4 KB of headroom is still there when B1 is built; if not, the ceiling question goes to Kameel before any code.
+- **A11** The away school's sponsor staying off the match page (D5), the 7-day and 14-day windows (D29, D31), the five-minute stale rule (D34) and the one-turn-in-seven panel (D14) are this design's own choices and can each be changed by Kameel without disturbing the rest.
+- **A12** Organisers' own roles (manager, approver, head) do not exist yet; B2 defines them, and PLATFORM_CONTROLS D23 left unions for a later design, which B2 should follow rather than pre-empt.
