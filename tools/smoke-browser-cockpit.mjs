@@ -866,7 +866,8 @@ try {
           await afterReads(s.page, 1200);
           const beside = await inner(s.page, viewport === DESK ? "squad-desk-panel" : `squad-row-${boy}`);
           ok(`...opened${viewport === DESK ? ", the 320 panel gives his status line for his load" : ", nothing more of it"}`, beside !== "" && !WORDS.test(beside.replace(/this week's load/gi, "")) && /Injured · back/.test(beside), beside);
-          await s.page.goto(`http://localhost:${WEB_PORT}/app/players/${boy}`, { waitUntil: "networkidle" });
+          // His address, without a reload: that would drop the token.
+          await s.page.evaluate((to) => { history.pushState({}, "", to); dispatchEvent(new PopStateEvent("popstate")); }, `/app/players/${boy}`);
           await tid(s.page, "player-page-load").waitFor({ timeout: 10000 }).catch(() => {});
           await afterReads(s.page, 1200);
           const his = await inner(s.page, "player-page-load");
@@ -877,13 +878,19 @@ try {
         await q(`delete from injury where id = $1`, [BACK]);
 
         // Not known who is injured: no load on Squad for anybody.
-        let release = () => {};
-        const held = new Promise((r) => { release = r; });
-        const w = await squadOn(PHONE, (page) => page.route(status, answer(async (r) => { await held; await r.fallback(); })));
-        await w.page.waitForTimeout(1500);
-        ok("THE INJURY STATUS STILL LOADING: the readiness and the load have answered, and no chip is drawn", w.asked.some((r) => /^workload\b/.test(r)) && w.asked.includes(`readiness?matchId=${DAY}`)
-           && (await chipsOn(w.page)).length === 0 && await tid(w.page, "squad-load-needs-status").count() === 0);
-        release();
+        const w = await open({ viewport: PHONE });
+        await signIn(w.page, "coach@example.invalid");
+        let heldFrom = 0, answered = false;
+        await w.page.route(status, answer(async (r) => { heldFrom ||= Date.now(); await new Promise((done) => setTimeout(done, 5000)); answered = true; await r.fallback(); }));
+        w.asked.length = 0;                        // the Home's own reads are not Squad's
+        await (await destLocator(w.page, "squad")).click({ timeout: 6000 });
+        let early = 0, looks = 0;
+        for (const until = Date.now() + 15000; !answered && Date.now() < until; looks++) {
+          early += await w.page.$$eval('[data-testid^="squad-load-"]', (els) => els.length);
+          await w.page.waitForTimeout(100);
+        }
+        ok("THE INJURY STATUS STILL LOADING: the side's readiness and load were asked, and no chip was ever drawn", heldFrom > 0 && looks > 10 && early === 0
+           && w.asked.some((r) => /^workload\b/.test(r)) && w.asked.includes(`readiness?matchId=${DAY}`), JSON.stringify({ heldFrom, looks, early, asked: w.asked }));
         await w.page.waitForFunction(() => document.querySelector('[data-testid^="squad-load-"][data-word]'), null, { timeout: 8000 }).catch(() => {});
         ok("...answered: every chip", (await chipsOn(w.page)).length === s19.team.length);
         await w.ctx.close();
