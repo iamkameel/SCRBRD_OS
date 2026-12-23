@@ -97,8 +97,8 @@ export function SidesList({ role, school, players, held, onOpenTeam }) {
                   background: T.surface.raised, color: T.content.primary, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, font: "inherit" }}>
                 <span style={{ display: "grid", gap: "2px", flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                   <span style={{ ...T.role.body, fontWeight: 700 }}>{c}{first.includes(c) && <span style={{ fontWeight: 400, color: T.content.secondary }}> · your side</span>}</span>
-                  {now && <span data-testid={`sides-list-live-${c}`} data-kind={now.kind} style={{ ...quiet, fontWeight: 600, color: now.kind === "live" ? T.brand.accentText : T.content.primary }}>
-                    {now.kind === "live" && <span className="live-dot" aria-hidden="true" style={{ marginRight: T.space.xs }}/>}{now.text}</span>}
+                  {now && <span data-testid={`sides-list-live-${c}`} data-kind={now.kind} style={{ ...quiet, display: "flex", alignItems: "center", gap: T.space.xs, fontWeight: 600, color: now.kind === "live" ? T.brand.accentText : T.content.primary }}>
+                    {now.kind === "live" && <span className="live-dot" aria-hidden="true"/>}<span style={{ minWidth: 0 }}>{now.text}</span></span>}
                   <span data-testid={`sides-list-record-${c}`} style={quiet}>{said(c)}</span>
                 </span>
                 <span aria-hidden="true">›</span><span className="sr-only">Open its page</span>

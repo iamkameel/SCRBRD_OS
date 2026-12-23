@@ -48,9 +48,9 @@ const pair = () => ({ display: "grid", gridTemplateColumns: "repeat(auto-fit,min
 const settled = (/** @type {{state: string}} */ said) => ["ok", "stale", "empty"].includes(said.state);
 
 /** One section of the page: its heading, then what its own read says. */
-function Section({ title, testid, children }) {
+function Section({ title, testid, sx = {}, children }) {
   return (
-    <Card sx={{ padding: T.space.lg, minWidth: 0 }} data-testid={testid}>
+    <Card sx={{ padding: T.space.lg, minWidth: 0, ...sx }} data-testid={testid}>
       <h3 style={{ margin: `0 0 ${T.space.sm}`, ...T.role.title.md, color: T.content.primary }}>{title}</h3>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: T.space.sm }}>{children}</div>
     </Card>
@@ -149,7 +149,8 @@ function TeamBody({ role, school, code, onNav }) {
           <TablePlace role={role} school={school} code={code}/>
         </div>
         <div style={pair()}>
-          <Section title="Results" testid="team-results">
+          {/* Beside the longer season panel it stays in view as that scrolls; alone in its row on a phone, it does nothing. */}
+          <Section title="Results" testid="team-results" sx={{ position: "sticky", top: T.space.lg }}>
             {!settled(said) ? <ReadState read={said} compact testId="team-results-read" onRetry={retry}/>
               : results.shown.length === 0 ? <p data-testid="team-results-none" style={line()}>No completed match of this side's that this account can read, this season. A match it cannot read is not listed, and is not counted as none.</p>
               : (

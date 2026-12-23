@@ -68,7 +68,7 @@ export function meetings(rows, match, end) {
   if (!met.length) return { met: 0, words: "They have not met before on SCRBRD, as far as this account can read.", basis };
   const since = met.map((r) => String(saDate(r.startsAt) ?? "").slice(0, 4)).sort()[0];
   const rec = sideRecord(met).words ?? "";
-  return { met: met.length, words: `Met ${met.length === 1 ? "once" : `${met.length} times`} since ${since}: ${rec.charAt(0).toLowerCase()}${rec.slice(1)}.`, basis };
+  return { met: met.length, words: `Met ${met.length === 1 ? `once, in ${since}` : `${met.length} times since ${since}`}: ${rec.charAt(0).toLowerCase()}${rec.slice(1)}.`, basis };
 }
 
 // ── The table ──
@@ -97,7 +97,7 @@ export function tablePlaces(ladder, competitions, school, code) {
       id: r.id,
       name: [c?.name ?? "A competition", r.division?.name, c?.season].filter(Boolean).join(" · "),
       place: played > 0 && r.rank != null ? `${joint ? "Joint " : ""}${ordinal(r.rank)} of ${field.length}` : null,
-      line: played > 0 ? `Played ${played}: ${did}${r.points != null ? `. ${plural(r.points, "point", "points")}` : ""}` : "No match played in it yet, so no place.",
+      line: played > 0 ? `Played ${played}: ${did}${r.points != null ? `. ${plural(r.points, "point", "points")}` : ""}` : r.basis === "entered" ? "The schools have entered no result in its table yet, so no place." : "No result counts in its table yet, so no place.",
       basis: r.basis === "entered" ? "As the schools entered it" : "Worked out from each match's result",
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
