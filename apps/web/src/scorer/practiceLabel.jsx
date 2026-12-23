@@ -34,6 +34,18 @@ export function PilotLabel({ saved = null, compact = false }) {
 }
 
 /**
+ * The demo's words (/app/demo), under the board where a match says whether its
+ * balls are safe: these are kept and sent nowhere, and the line always says so.
+ */
+export function DemoLabel() {
+  return (
+    <span data-testid="demo-label" style={{ ...T.role.body, lineHeight: "24px", color: T.content.secondary, minWidth: 0 }}>
+      Demo. Nothing is saved or sent.
+    </span>
+  );
+}
+
+/**
  * The small weather chip in the practice pad's header: what the weather is
  * now, in words ("Overcast · 18°C"), from the record (lib/practice.js
  * weatherChipWords). Text only, not a control; nothing when none is recorded.

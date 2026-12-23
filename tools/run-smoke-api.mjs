@@ -745,6 +745,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // all deleted from the page's own confirmation, and nothing left in
   // IndexedDB or localStorage; 390 wide.
   "browser-practice",
+  // /app/demo (Kameel, 23 Dec 2026): the pad on a match under way, for anyone, on
+  // the phone and nowhere else; fresh each time; with no signal, or a server
+  // asleep; and a scorer signed in on the phone is left on the same ball.
+  "browser-demo-link",
   // Pilot Match phase 2, slice 3 (db/151): the phone sends a granted account's
   // match with no name in a ball; an ungranted one stays on the phone, in words.
   "browser-pilot",
