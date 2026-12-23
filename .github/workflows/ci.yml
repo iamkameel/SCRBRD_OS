@@ -599,7 +599,8 @@ jobs:
       # shards keep the tuning.
 
       # The repo depends on playwright-core, which drives a browser but does not
-      # download one. The full package is pulled in here only to fetch Chromium
+      # download one. The full package, at the version the lockfile installed so
+      # the two cannot drift, is pulled in here only to fetch Chromium
       # and its system libraries; tools/chromium.mjs then finds it through
       # PLAYWRIGHT_BROWSERS_PATH without any path hard-coded in a walk.
       # --with-deps fetches extra fonts through apt. When the Ubuntu mirrors
@@ -609,12 +610,13 @@ jobs:
       # it and say so.
       - name: Install Chromium
         run: |
+          v=$(node -p "require('playwright-core/package.json').version")
           for i in 1 2; do
-            npx --yes playwright@1.62.1 install --with-deps chromium && exit 0
+            npx --yes "playwright@$v" install --with-deps chromium && exit 0
             sleep $((i * 20))
           done
           echo "::warning::apt unreachable; installing Chromium without its system packages"
-          npx --yes playwright@1.62.1 install chromium
+          npx --yes "playwright@$v" install chromium
 
       # The walks serve apps/web/dist, so it has to exist. Locally it survives
       # from a previous build and the need is invisible; on a clean runner the
