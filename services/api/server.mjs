@@ -1671,7 +1671,9 @@ async function serveClient(req, res, path) {
   const cache = file.endsWith(".html")
     ? "no-cache"
     : (path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache");
-  res.writeHead(200, { "content-type": type, "cache-control": cache });
+  // The demo (/app/demo) is handed over by a person, not found by a search.
+  const robots = /^\/app\/demo(\/|$)/.test(path) ? { "x-robots-tag": "noindex, nofollow" } : {};
+  res.writeHead(200, { "content-type": type, "cache-control": cache, ...robots });
   res.end(req.method === "HEAD" ? undefined : body);
   return true;
 }

@@ -340,7 +340,7 @@ ${actAs(TRANSPORT_WES)}
   INSERT INTO vehicle (school_id, registration, description, kind, capacity, condition, next_service_on, active, notes,
                        insurance_expires_on, roadworthy_expires_on)
   VALUES (${q(WES.id)}, 'WES DEMO 1', 'Demo minibus, 22 seats', 'minibus', 22, 'good', NULL, true, ${q(MARK)},
-          date '2027-03-31', date '2027-01-31')
+          current_date + 300, current_date + 200)
   RETURNING id INTO v;
   IF v IS NULL THEN RAISE EXCEPTION 'The transport coordinator could not add the minibus. Nothing was changed.'; END IF;
   INSERT INTO trip (match_id, school_id, vehicle_id, driver_id, depart_at, return_at, pickup, seats_taken, notes, arranged_by, arranged_at)

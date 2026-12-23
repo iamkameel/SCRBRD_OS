@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   isLocalUrl, describeUrl, parseShipped, compareLedgers, compareCounts, rolesInAcl, parseCounts, majorOf, withoutPublicSchema,
-  childConnection, shapeProblems, shapeAdvice,
+  childConnection, shapeProblems, shapeAdvice, cleanPassword, productionUrls, sourceUrls, schemaObjects, compareSchemas, readSql, safeStderr, withoutTlsSettings,
 } from "./backup-verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -196,9 +196,64 @@ ok("majorOf reads server and client versions", majorOf("16.13 (Ubuntu 16.13-0ubu
   ok("only the problem a string has is named (one fault, one message)", onePort.length === 1, JSON.stringify(onePort));
 }
 
-// ── the guard, as a process ──
 const run = (/** @type {string[]} */ args, /** @type {Record<string,string>} */ env) =>
   spawnSync(process.execPath, [join(HERE, "backup-verify.mjs"), ...args], { encoding: "utf8", timeout: 20000, env: { ...process.env, ...env } });
+// ── production by its password alone ──
+{
+  ok("a pasted password loses the spaces and invisible characters a copy adds", cleanPassword("\u200B  ab\u200Bc9 \n") === "abc9");
+  ok("a whole string pasted by habit gives up its password", cleanPassword("postgresql://postgres.ref:p%40ss@h.pooler.supabase.com:5432/postgres") === "p@ss");
+  const urls = productionUrls("a@b/c#d?e:f%");
+  ok("both pooler names are tried, on the session port", urls.length === 2 && urls.every((u) => new URL(u).port === "5432"));
+  ok("...any character in the password survives", urls.every((u) => decodeURIComponent(new URL(u).password) === "a@b/c#d?e:f%"));
+  ok("...and neither has a shape problem", urls.every((u) => shapeProblems(u).length === 0), JSON.stringify(shapeProblems(urls[0])));
+  ok("DATABASE_URL still wins", sourceUrls({ DATABASE_URL: "x", SCRBRD_PROD_DB_PASSWORD: "p" }).length === 1);
+  ok("the password alone names production", sourceUrls({ SCRBRD_PROD_DB_PASSWORD: "p" }).length === 2);
+  const to = run(["restore", "--from", "/nonexistent.dump"], { DATABASE_URL: urls[0] });
+  ok("a restore into production is refused", to.status === 2 && /refusing to restore/.test(to.stderr), to.stderr);
+}
+// ── the schema, object by object ──
+{
+  const A = "SET x = 1;\n--\n-- Name: t; Type: TABLE; Schema: public; Owner: postgres\n--\n\nCREATE TABLE public.t (id int);\n\n--\n-- Name: t p; Type: POLICY; Schema: public; Owner: postgres\n--\n\nCREATE POLICY p ON public.t USING (false);\n";
+  const B = "--\n-- TOC entry 9 (class 1 OID 2)\n-- Dependencies: 7\n-- Name: t p; Type: POLICY; Schema: public; Owner: -\n--\n\nCREATE POLICY p ON public.t USING (false);\n\n--\n-- TOC entry 8 (class 1 OID 1)\n-- Name: t; Type: TABLE; Schema: public; Owner: -\n--\n\nCREATE TABLE public.t (id int);\n";
+  const a = schemaObjects(A), b = schemaObjects(B);
+  ok("two scripts of one schema agree, in any order", a.size === 2 && compareSchemas(a, b).length === 0, JSON.stringify([[...a], [...b]]));
+  ok("a policy loosened in the copy is a difference", compareSchemas(a, schemaObjects(B.replace("false", "true"))).join() === "t p; Type: POLICY: differs in the restored copy");
+  const one = (/** @type {string} */ k, /** @type {string} */ v) => new Map([[k, v]]);
+  ok("spare brackets in a trigger are not a difference", compareSchemas(one("t x; Type: TRIGGER", "WHEN (((a) OR (b)) OR (c))"), one("t x; Type: TRIGGER", "WHEN ((a) OR (b) OR (c))")).length === 0);
+  const v = (/** @type {string} */ q) => one("v; Type: VIEW", q);
+  ok("...a bracket that decides the meaning is one, in a view too",
+     compareSchemas(v("WHERE (((own) OR (staff)) AND (consent))"), v("WHERE ((own) OR ((staff) AND (consent)))")).length === 1);
+  ok("...NOT keeps its bracket", readSql("(NOT (a AND b)) AND c") !== readSql("(NOT a AND b) AND c"));
+  ok("...a bracket in a string is text", readSql("x = '(a)'") !== readSql("x = 'a'"));
+  const acl = (/** @type {string} */ g) => one("SCHEMA public; Type: ACL", g);
+  const G = "REVOKE USAGE ON SCHEMA public FROM PUBLIC;\nGRANT USAGE ON SCHEMA public TO scrbrd_app;\nGRANT ALL ON SCHEMA public TO postgres;";
+  ok("the schema's owner may differ by machine", compareSchemas(acl(G), acl(G.replace("TO postgres", "TO pg_database_owner"))).length === 0);
+  ok("...the app's way in and the public's may not", compareSchemas(acl(G), acl(G.replace("GRANT USAGE ON SCHEMA public TO scrbrd_app;\n", ""))).length === 1
+     && compareSchemas(acl(G), acl(G + "\nGRANT CREATE ON SCHEMA public TO PUBLIC;")).length === 1 && compareSchemas(acl(G), new Map()).length === 1);
+  ok("...in a policy they are", compareSchemas(one("t p; Type: POLICY", "USING (((a) OR (b)) AND (c))"), one("t p; Type: POLICY", "USING ((a) OR ((b) AND (c)))")).length === 1);
+  const lost = new Map(b); lost.delete("t p; Type: POLICY");
+  ok("a policy missing from the copy is a difference", /not in the restored copy/.test(compareSchemas(a, lost).join()));
+}
+
+// ── what may be printed ──
+{
+  const said = safeStderr(`pg_restore: while PROCESSING TOC:
+pg_restore: from TOC entry 9; 0 1 TABLE DATA player postgres
+pg_restore: error: COPY failed for table "player": ERROR:  new row for relation "player" violates check constraint "player_born_ck"
+DETAIL:  Failing row contains (7, K Botha, 2008-04-25).
+CONTEXT:  COPY player, line 3: "7	K Botha	2008-04-25"
+pg_restore: error: could not execute query: ERROR:  invalid input syntax for type date: "K Botha"
+Command was: INSERT INTO player VALUES ('K Botha')
+pg_dump: error: could not translate host name "aws-1.pooler.supabase.com" to address: no`);
+  ok("a failed restore names the rule that failed", /constraint "player_born_ck"/.test(said) && /relation "player"/.test(said), said);
+  ok("...and never the row, a value or a host", !/Botha|2008|supabase|DETAIL|INSERT/.test(said), said);
+  ok("nothing safe to say is said so", /no reason/.test(safeStderr("DETAIL: Failing row contains (K Botha)")));
+  const off = withoutTlsSettings("postgresql://o:p@h.pooler.supabase.com:5432/postgres?sslmode=disable&sslrootcert=/x&application_name=y");
+  ok("a remote string has no say over its encryption", !/ssl/i.test(off) && /application_name=y/.test(off) && /o:p@h/.test(off), off);
+  ok("...a local one is left alone", withoutTlsSettings("postgres://a@127.0.0.1/b?sslmode=disable").endsWith("sslmode=disable"));
+}
+
+// ── the guard, as a process ──
 const refused = run(["restore", "--from", "/nonexistent.dump"], { DATABASE_URL: REMOTE });
 ok("restore into a managed host is refused with exit 2", refused.status === 2, `status ${refused.status}\n    ${refused.stderr}`);
 ok("the refusal names neither the host, the reference nor the password",

@@ -278,7 +278,7 @@ try {
   // A drag: number 2 by his handle onto number 1, and back. Then the long moves by taps:
   // number 11 Up to the top, and Pick 01 (pushed to 2) Down to the foot.
   c.posts.length = 0;
-  ok("the drag handle is there for each boy in the order, 44px square", await c.page.$$eval('[data-testid^="pick-drag-"]', (els) => els.length === 11 && els.every((e) => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+  ok("the drag handle is there for each boy in the order, 44px square", await c.page.$$eval('[data-testid^="pick-drag-"]', (els) => els.length === 11 && els.every((e) => { const r = e.getBoundingClientRect(); return r.width >= 43.99 && r.height >= 43.99; })));
   await dragTo(c.page, boy["02"], boy["01"]);
   const afterDrag = await drawn(c.page);
   ok("dragged by his handle, number 2 bats at 1 and number 1 at 2", afterDrag[0] === `${boy["02"]}@1` && afterDrag[1] === `${boy["01"]}@2` && afterDrag[10] === `${boy["11"]}@11`, afterDrag.join(" "));

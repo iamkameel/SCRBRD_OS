@@ -10,10 +10,9 @@ import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { api } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
-import { injuredLine } from "../lib/injury.js";
 import { Icon } from "../ui/icons.jsx";
 import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
-import { LOAD_NEEDS_STATUS, mayReadStatus, trainingLoadMarks, trainingLoadOrder } from "../lib/loadChip.js";
+import { LOAD_NEEDS_STATUS, loadMarks, mayReadStatus, restrictedWords, trainingLoadOrder } from "../lib/loadChip.js";
 
 // ══════════════════════════════════════════════════════
 //  TRAINING VIEW (Stitch slice 33)
@@ -276,7 +275,7 @@ function LoadPanel({ rows, role }) {
   const [nonce, setNonce] = useState(0);
   const mayKnow = (r) => mayReadStatus(profile()?.assignments, r);
   const statusRead = useLive(rows.some(mayKnow) ? "injury_status" : null, role, nonce);
-  const known = trainingLoadMarks(rows, statusRead, mayKnow);
+  const known = loadMarks(rows, statusRead, mayKnow);
   const said = readState(statusRead, { what: "the injury status" });
   const { shown, marks } = trainingLoadOrder(rows, known);
   const flagged = shown.filter(({ r, mark }) => mark.chip?.tone === "warning" || r.breaches28d > 0).length;
@@ -310,7 +309,7 @@ function LoadPanel({ rows, role }) {
                 <span style={{padding:"1px 6px",borderRadius:D.pill,border:`1px solid ${D.border}`}}>{r.clause.code} · {r.clause.title}</span></button>}
             </span>
             {mark?.restricted&&<span data-testid={`load-status-${r.playerId}`} style={{fontFamily:D.body,fontSize:"14px",color:D.textPrimary,fontWeight:600}}>
-              {injuredLine([{player:r.playerId,open:true,rtw:mark.back}],{id:r.playerId},humanDay)}</span>}
+              {restrictedWords(mark.back,(d)=>humanDay(d),mark.said)}</span>}
             {mark&&!mark.restricted&&<span style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 10px"}}>
               <LoadChip chip={mark.chip} testid={`load-chip-${r.playerId}`}/>
               <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{plural(r.sessions7d??0,"session")} this week</span>

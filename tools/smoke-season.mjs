@@ -86,14 +86,19 @@ try {
     ok("a February date is still last summer's club season", (await f("2026-02-01", "club")).label === "2025/26" && (await f("2026-02-01", "club")).cutoff_on === "2026-01-01");
     ok("a date the calendar does not hold still gets its label, unanchored", (await f("2041-03-01", "school")).label === "2041" && (await f("2041-03-01", "school")).anchored === false);
     ok("the band cut-off is 1 January", (await one(`select season_cutoff('2026-09-12'::date)::text c`)).c === "2026-01-01");
-    // Born 1 January 2012: fourteen exactly on 1 January 2026, so U14 — and
-    // the eligibility trigger must refuse him for a U13 fixture on the same
-    // rule, while a boy born a day later is thirteen, U13, and takes the field.
-    const boy = (await one(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', 'B Jansen', 41, 'batter', '2012-01-01') returning id`, [HIL])).id;
-    ok("a boy fourteen on 1 January is U14 to the band", (await one(`select age_band('2012-01-01') b`)).b === "U14");
-    ok("...and a boy born the next day is U13", (await one(`select age_band('2012-01-02') b`)).b === "U13");
-    const u13 = (await one(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs) values ($1, 'U13A', 'Cordwalles', now() + interval '2 days', 'cricket', 'T20', 20) returning id`, [HIL])).id;
-    const u14 = (await one(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs) values ($1, 'U14A', 'Cordwalles', now() + interval '2 days', 'cricket', 'T20', 20) returning id`, [HIL])).id;
+    // Two fixtures the day after tomorrow. A boy fourteen exactly on 1 January
+    // of THEIR year (born 1 January 2012 for a 2026 fixture) is U14 — and the
+    // eligibility trigger must refuse him for a U13 fixture on the same rule,
+    // while a boy born a day later is thirteen, U13, and takes the field. The
+    // year is the calendar's, read from the database, so it holds in any month.
+    const { on, at, y } = await one(`select d::text as on, (d + time '10:00') at time zone 'Africa/Johannesburg' as at,
+                                            extract(year from season_cutoff(d))::int as y from (select sa_today() + 2 as d) x`);
+    const turned14 = `${y - 14}-01-01`, dayLater = `${y - 14}-01-02`;
+    const boy = (await one(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', 'B Jansen', 41, 'batter', $2) returning id`, [HIL, turned14])).id;
+    ok("a boy fourteen on 1 January is U14 to the band", (await one(`select age_band($1::date, $2::date) b`, [turned14, on])).b === "U14");
+    ok("...and a boy born the next day is U13", (await one(`select age_band($1::date, $2::date) b`, [dayLater, on])).b === "U13");
+    const u13 = (await one(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs) values ($1, 'U13A', 'Cordwalles', $2, 'cricket', 'T20', 20) returning id`, [HIL, at])).id;
+    const u14 = (await one(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs) values ($1, 'U14A', 'Cordwalles', $2, 'cricket', 'T20', 20) returning id`, [HIL, at])).id;
     await q(`insert into role_assignment (person_id, role, school_id) select id, 'guardian', $1 from app_user where email = 'parent@example.invalid' limit 1`, [HIL]).catch(() => {});
     // He needs a verified guardian to be selected at all; that is not what this proves, so give him one.
     const ga = (await one(`select id from role_assignment where role = 'guardian' and person_id = (select id from app_user where email = 'parent@example.invalid') limit 1`)).id;

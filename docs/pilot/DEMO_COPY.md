@@ -19,6 +19,8 @@ Three rules, none negotiable:
 
 It takes about 30 minutes. It costs nothing on the free plans.
 
+The pad itself, for a teacher to tap, needs none of this: open `/app/demo?home=Westville%201XI` on the phone (production or the demo copy), then Share → Add to Home Screen (iPhone, Safari) or ⋮ → Add to Home screen (Android, Chrome), and open it once from the new icon while there is signal; after that it opens with none.
+
 ## 1. Make the two SQL files
 
 On a computer with the repository and Node:

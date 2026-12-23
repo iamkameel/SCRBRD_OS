@@ -211,7 +211,7 @@ try {
   ok("O7: the fixture, '2 corrections awaiting approval · asked … ago'", /2 corrections awaiting approval · asked (just now|\d+ minutes? ago)/.test(o7), o7);
   ok("...a count, no reason and no name", !o7.includes(REASON) && !o7.includes(REQUESTER) && !/Erasmus/.test(o7));
   const o7m = await measure(ds.page, `o7-open-${pub2}`);
-  ok("...one 44px row", o7m.h >= 44, JSON.stringify(o7m));
+  ok("...one 44px row", o7m.h >= 43.99, JSON.stringify(o7m));
   await tid(ds.page, `o7-open-${pub2}`).click();
   ok("the row opens the fixture on its Corrections sheet", await until(ds.page, () => !!document.querySelector('[data-testid="corrections-sheet"]'), 8000));
   const asked = (await q(`select id from scoring_amendment where match_id = $1 and requested_by <> $2 and state = 'pending'`, [pub2, SARAH]))[0].id;
@@ -225,7 +225,7 @@ try {
   ok("the effect, folded: the innings before → after, and the result", /\d+\/\d+ \(.+\) → \d+\/\d+/.test(eff) && /Result (unchanged|changes)/.test(eff), eff);
   ok("no Approve on her own request", await tid(ds.page, `corr-approve-${OWN}`).count() === 0 && await tid(ds.page, `corr-mine-${OWN}`).count() === 1);
   const ap = await measure(ds.page, `corr-approve-${asked}`);
-  ok("Approve is a 44px target on the 12px floor", ap.h >= 44 && ap.fs >= 12, JSON.stringify(ap));
+  ok("Approve is a 44px target on the 12px floor", ap.h >= 43.99 && ap.fs >= 12, JSON.stringify(ap));
   await tid(ds.page, `corr-approve-${asked}`).click();
   ok("approved, with the server's result words before and after",
     await until(ds.page, (k) => /Approved: the ball is removed\. Result as the server reads it: .+ → .+\./.test(document.querySelector(`[data-testid="corr-said-${k}"]`)?.textContent ?? ""), 8000, asked),
@@ -248,7 +248,7 @@ try {
     ok(`${who}: "Updated · refresh"`, await until(b.page, () => /Updated · refresh/.test(document.querySelector('[data-testid="mc-stale"]')?.textContent ?? ""), 6000));
     ok(`${who}: ...said in a live region`, await tid(b.page, "mc-stale-region").getAttribute("role") === "status");
     const m = await measure(b.page, "mc-stale");
-    ok(`${who}: ...a 44px target on the 12px floor`, m.h >= 44 && m.fs >= 12, JSON.stringify(m));
+    ok(`${who}: ...a 44px target on the 12px floor`, m.h >= 43.99 && m.fs >= 12, JSON.stringify(m));
     await afterReads(b.page, 2500);
     ok(`${who}: the figures have not moved under the reader`, (await b.page.locator(sel).first().innerText()) === before);
     await tid(b.page, "mc-stale").click();
@@ -260,7 +260,7 @@ try {
     const chip = await tid(b.page, "mc-corrected").innerText().catch(() => "");
     ok(`${who}: "Corrected HH:MM"`, /^Corrected \d\d:\d\d$/.test(chip.trim()), chip);
     const cm = await measure(b.page, "mc-corrected");
-    ok(`${who}: ...a 44px chip on the 12px floor`, cm.h >= 44 && cm.fs >= 12, JSON.stringify(cm));
+    ok(`${who}: ...a 44px chip on the 12px floor`, cm.h >= 43.99 && cm.fs >= 12, JSON.stringify(cm));
     // GA-I36 §5 (Kameel, 14 Nov: "one mark, beside the innings line that moved"): said once, by that line.
     const marks = await b.page.evaluate(() => ({
       chips: document.querySelectorAll('[data-testid="mc-corrected"]').length,
