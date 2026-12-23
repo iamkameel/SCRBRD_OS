@@ -9,7 +9,7 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { alertState, enableRefusal } from "../src/lib/pushWords.js";
+import { alertState, deviceName, enableRefusal } from "../src/lib/pushWords.js";
 import { PUSH_SCOPE, asNoticeId } from "../src/lib/pushLeave.js";
 import { receive, take, waitingNotice } from "../src/lib/pushInbox.js";
 import { buildPayload, buildRecall } from "../../../services/api/notify/push-api.mjs";
@@ -155,6 +155,16 @@ for (const [what, w] of /** @type {[string, any][]} */ ([["hidden", win(true, "h
   ok("on an iPhone, where a push that shows nothing loses the permission, one the open app took is drawn in the plain words, silently, and closed; a recall is not",
      p.lock().length === 0 && p.drawn.length === 1 && p.drawn.every((n) => n.silent === true && n.body === "You have a new notice."), p.drawn);
 }
+
+const AGENTS = /** @type {[string, boolean, string | null][]} */ ([
+  ["Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36", false, "Android phone"],
+  ["Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36", false, "Android tablet"],
+  ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", true, "iPhone"],
+  ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", true, "iPad"],
+  ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", false, "Mac"],
+  ["Mozilla/5.0 (Windows NT 10.0; Win64; x64)", false, "Windows computer"],
+  ["something else", false, null]]);
+ok("a device is listed by what a person calls it", AGENTS.every(([ua, ios, name]) => deviceName(ua, ios) === name), AGENTS.map(([ua, ios]) => deviceName(ua, ios)).join());
 
 group("The two workers, and the Home Screen app");
 ok("the push worker's scope is its own, and never the offline app's", PUSH_SCOPE.length > 1 && !"/app".startsWith(PUSH_SCOPE)

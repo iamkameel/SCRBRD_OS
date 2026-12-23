@@ -24,6 +24,7 @@ import { api, signedIn } from "./api.js";
 import { firebaseApp } from "./firebase.js";
 import { getPref, setPref } from "./persist.js";
 import { profile } from "./session.js";
+import { deviceName } from "./pushWords.js";
 import { ALERTS, PUSH_SCOPE, dropPushHere, dropped, turn } from "./pushLeave.js";
 
 // The public half of the VAPID pair. Public by design — it identifies the
@@ -99,9 +100,8 @@ async function register(who) {
   const { getMessaging, getToken } = await import("firebase/messaging");
   const token = await getToken(getMessaging(await firebaseApp()), { vapidKey: /** @type {string} */ (VAPID), serviceWorkerRegistration });
   if (!still()) { await dropPushHere(); return null; }
-  // The platform is what this code can actually vouch for. A user agent
-  // string could say more and would be guessing.
-  const row = await api("/api/devices", { method: "POST", body: { token, platform: "web", label: navigator.platform || null } });
+  // The label is for his own list of devices, and never sent on.
+  const row = await api("/api/devices", { method: "POST", body: { token, platform: "web", label: deviceName(navigator.userAgent, onIos()) } });
   if (!still()) { await dropPushHere(); return null; }
   await setPref(ALERTS, { person: who, id: row.id });
   return row.id;

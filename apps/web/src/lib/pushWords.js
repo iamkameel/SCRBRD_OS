@@ -49,3 +49,13 @@ export function enableRefusal(reason) {
   if (reason === "declined") return "Notifications were not allowed, so alerts stay off.";
   return "Alerts could not be turned on just now. Check your signal and try again.";
 }
+
+/** What a person calls the thing in his hand, for his own list of devices. An iPad says it is a Mac, so `ios` is asked first. @param {string} ua @param {boolean} ios */
+export function deviceName(ua, ios) {
+  if (ios) return /iPhone|iPod/.test(ua) ? "iPhone" : "iPad";
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android phone" : "Android tablet";
+  if (/Windows/.test(ua)) return "Windows computer";
+  if (/Macintosh/.test(ua)) return "Mac";
+  if (/CrOS/.test(ua)) return "Chromebook";
+  return /Linux/.test(ua) ? "Linux computer" : null;
+}
