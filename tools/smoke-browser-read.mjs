@@ -39,7 +39,7 @@ import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { bookCard, writeBookInnings } from "./book-innings.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
-import { destByWord, destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
+import { boyPanel, destByWord, destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 
@@ -831,7 +831,7 @@ try {
     // The floors over what this change draws: the tabs, the radar, its figures and the table.
     const myFloors = () => P.evaluate(() => {
       const small = [], tiny = [];
-      for (const root of document.querySelectorAll('[data-testid^="skills-tab-"], [data-testid="skills-overall"], [data-testid="skills-overall-all"], [data-testid="squad-skills-snapshot"], [data-testid="profile-skills-radar"]')) {
+      for (const root of document.querySelectorAll('[data-testid^="skills-tab-"], [data-testid="skills-overall"], [data-testid="skills-overall-all"], [data-testid="squad-skills-snapshot"], [data-testid="player-page-skills"], [data-testid="profile-skills-radar"]')) {
         for (const n of [root, ...root.querySelectorAll("*")]) {
           const own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
           const fs = parseFloat(getComputedStyle(n).fontSize);
@@ -845,8 +845,14 @@ try {
     // His four groups from the rows as they stand (newest score per skill), so
     // the figures asserted are the database's, not a copy typed here.
     const owner = new pg.Pool({ connectionString: ownerUrl() });
-    let want = null;
+    let want = null, scores = null;
+    // One skill as "category lineandlength 14": the key's letters and the screen's label's letters are the same.
+    const skillLine = (cat, name, score) => `${cat} ${name.toLowerCase().replace(/[^a-z]/g, "")} ${Number(score)}`;
     try {
+      scores = (await owner.query(
+        `select distinct on (category, metric) category, metric, score from player_skill
+          where player_id = $1 and withdrawn_at is null order by category, metric, assessed_on desc`, [WHITFIELD])).rows
+        .map((r) => skillLine(r.category, r.metric, r.score)).sort();
       const { rows } = await owner.query(
         `select category, avg(score)::float as m from (select distinct on (category, metric) category, score from player_skill
           where player_id = $1 and withdrawn_at is null order by category, metric, assessed_on desc) s group by category`, [WHITFIELD]);
@@ -911,8 +917,30 @@ try {
     await P.setViewportSize({ width: 1280, height: 900 });
     await P.waitForTimeout(300);
 
-    // Squad Management: his card, the Skills snapshot, the same radar.
+    // Squad at a desk (Stitch slice 28): the panel beside the list snapshots the coach's score for each skill, no total.
     ok("the squad screen opens", await nav(P, /Squad/));
+    await at(`squad-open-${WHITFIELD}`).click({ timeout: 4000 }).catch(() => {});
+    const desk = at("player-page-skills");
+    await desk.waitFor({ timeout: 6000 }).catch(() => {});
+    const deskScores = (await desk.locator('[data-testid^="player-page-skills-"]').evaluateAll((gs) => gs.flatMap((g) =>
+      [...g.querySelectorAll("li")].map((li) => [g.getAttribute("data-testid").slice("player-page-skills-".length), li.children[0].textContent, li.children[1].firstChild.textContent])))
+      .catch(() => [])).map((r) => skillLine(...r)).sort();
+    ok("at a desk, Squad's Skills snapshot is his score for each skill, as the database has them", !!scores?.length && deskScores.join() === scores.join(), { deskScores, scores });
+    ok("...out of 20, with no overall and no radar", /out of 20/.test(await said(desk)) && !/overall|total|average/i.test(await said(desk))
+       && await at("overall-radar-chart").count() === 0 && await at("squad-overall-radar").count() === 0);
+    {
+      const fl = await myFloors();
+      ok(`...nothing in it under 12px (${fl.small.length})`, fl.small.length === 0, fl.small.slice(0, 4).join(" · "));
+    }
+    await shot(P, "squad-skills-desk");
+    await at(`squad-open-${PILLAY_ID}`).click({ timeout: 4000 }).catch(() => {});
+    await at("player-page-skills-read-state").waitFor({ timeout: 6000 }).catch(() => {});
+    ok("...and a boy with no assessment is 'Not assessed yet' beside the list, with no score",
+       /Not assessed yet/.test(await said(at("player-page-skills-read-state"))) && await desk.locator("li").count() === 0);
+
+    // Below 1200 wide: his panel under his row, the Skills snapshot, the same radar.
+    await P.setViewportSize({ width: 1100, height: 900 });
+    await P.waitForTimeout(300);
     await at(`squad-open-${WHITFIELD}`).click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(600);
     const snap = at("squad-skills-snapshot");
@@ -929,6 +957,8 @@ try {
     await P.waitForTimeout(500);
     ok("...and a boy with no assessment is 'Not assessed yet', with no radar",
        /Not assessed yet/.test(await said(at("squad-skills-read-state"))) && await P.locator('[data-testid="overall-radar-chart"]').count() === 0);
+    await P.setViewportSize({ width: 1280, height: 900 });
+    await P.waitForTimeout(300);
 
     // Profiles: his page, the same radar.
     ok("the profiles screen opens", await nav(P, /Profiles/));
@@ -3164,11 +3194,11 @@ try {
       ok("...and the school's other side is one tap away", await sq("squad-team-1XI").count() === 1);
       await sq("squad-open-" + KD).click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 800);
-      ok("a boy opened on U16B shows his panel", /SEASON STATS/.test(await text(s.page)));
+      ok("a boy opened on U16B shows his panel", await boyPanel(s.page).count() === 1 && /K Dlamini/.test(await boyPanel(s.page).innerText()));
       await sq("squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 800);
       ok("changing side to 1XI clears the open boy, and the 1XI roster shows",
-         !/SEASON STATS/.test(await text(s.page)) && await sq("squad-row-" + KD).count() === 0
+         await boyPanel(s.page).count() === 0 && await sq("squad-row-" + KD).count() === 0
          && await s.page.locator('[data-testid^="squad-row-"]').count() >= 1);
       // GA-I23: Analytics' performance tab draws career_by_season, the same read
       // the Awards tab uses, for the side on screen — and no invented figure.

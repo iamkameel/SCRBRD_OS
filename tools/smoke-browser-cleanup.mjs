@@ -40,7 +40,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, boyPanel, destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(5481);
 const API_PORT = port(5482);
@@ -267,16 +267,15 @@ try {
   const pick = async (page, id) => {
     const c = tid(page, `squad-open-${id}`);
     try { await c.click({ timeout: 5000 }); } catch { return false; }
-    await page.waitForTimeout(600);
-    return true;
+    return boyPanel(page).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
   };
   ok("he opens a player's panel", await pick(dir.page, PILLAY));
   const pt = await main(dir.page);
   ok("Log Injury is gone", !/Log Injury/.test(pt));
   ok("Edit Profile and Set Availability are offered to him",
-     await tid(dir.page, "player-edit-profile").count() === 1 && await tid(dir.page, "player-set-availability").count() === 1);
+     await boyAction(dir.page, "edit-profile").count() === 1 && await boyAction(dir.page, "set-availability").count() === 1);
 
-  await tid(dir.page, "player-set-availability").click();
+  await boyAction(dir.page, "set-availability").click();
   await dir.page.waitForTimeout(1500);
   const sa = tid(dir.page, "set-availability");
   ok("Set Availability opens on the side's coming fixture", await sa.count() === 1);
@@ -298,7 +297,7 @@ try {
   const af = await floors(dir.page, "set-availability");
   ok("Set Availability keeps the floors", af.small.length === 0 && af.tiny.length === 0, [...af.small, ...af.tiny].join(" · "));
 
-  await tid(dir.page, "player-edit-profile").click();
+  await boyAction(dir.page, "edit-profile").click();
   await dir.page.waitForTimeout(1500);
   const ep = tid(dir.page, "edit-profile");
   ok("Edit Profile opens", await ep.count() === 1);
@@ -331,7 +330,7 @@ try {
     await dir.page.waitForTimeout(600);
     const opened = await pick(dir.page, boy.id);
     ok("the office opens his panel", opened, opened ? "" : await where(dir.page, `squad-row-${boy.id}`));
-    await tid(dir.page, "player-edit-profile").click();
+    await boyAction(dir.page, "edit-profile").click();
     await dir.page.waitForTimeout(800);
     await tid(dir.page, "edit-leave-open").click();
     const says = await tid(dir.page, "edit-leave-says").innerText();
@@ -376,7 +375,7 @@ try {
   const pk = sq && await pick(coach.page, PILLAY);
   ok("he opens a player's panel", pk, pk ? "" : await where(coach.page, `squad-row-${PILLAY}`));
   ok("the coach is offered Set Availability and not Edit Profile",
-     await tid(coach.page, "player-set-availability").count() === 1 && await tid(coach.page, "player-edit-profile").count() === 0);
+     await boyAction(coach.page, "set-availability").count() === 1 && await boyAction(coach.page, "edit-profile").count() === 0);
   ok("...and no Log Injury", !/Log Injury/.test(await main(coach.page)));
 
   // ── 5. Profiles, 3, 7. In a demonstration ─────────────────────────
@@ -387,9 +386,9 @@ try {
   const firstCard = demo.page.locator('[data-testid^="squad-open-"]').first();
   await firstCard.click({ timeout: 5000 }).catch(() => {});
   await demo.page.waitForTimeout(600);
-  ok("a player's panel opens", /SEASON STATS/.test(await main(demo.page)));
+  ok("a player's panel opens", await boyPanel(demo.page).count() === 1);
   ok("...with no Edit Profile, Set Availability or Log Injury",
-     await tid(demo.page, "player-edit-profile").count() === 0 && await tid(demo.page, "player-set-availability").count() === 0
+     await boyAction(demo.page, "edit-profile").count() === 0 && await boyAction(demo.page, "set-availability").count() === 0
      && !/Log Injury/.test(await main(demo.page)));
 
   ok("Profiles opens (demo)", await go(demo.page, "profiles"));

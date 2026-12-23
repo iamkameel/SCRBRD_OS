@@ -35,7 +35,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { boyAction, boyPanel, destLocator, openSettingsPart } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4362);
 const API_PORT = port(8899);
@@ -160,7 +160,7 @@ async function toEdit(page) {
   if (!(await go(page, "squad"))) return false;
   try { await tid(page, `squad-open-${BEKKER}`).click({ timeout: 5000 }); } catch { return false; }
   await page.waitForTimeout(600);
-  try { await tid(page, "player-edit-profile").click({ timeout: 4000 }); } catch { return false; }
+  try { await boyAction(page, "edit-profile").click({ timeout: 4000 }); } catch { return false; }
   await afterReads(page, 1500);
   return true;
 }
@@ -295,7 +295,8 @@ try {
   ok("the coach signs in", await signIn(coach.page, "coach@example.invalid"));
   ok("Squad → T Bekker: no Edit Profile", await go(coach.page, "squad")
      && await tid(coach.page, `squad-open-${BEKKER}`).click({ timeout: 5000 }).then(() => true, () => false)
-     && await tid(coach.page, "player-edit-profile").count() === 0);
+     && await boyPanel(coach.page).first().waitFor({ timeout: 5000 }).then(() => true, () => false)
+     && await boyAction(coach.page, "edit-profile").count() === 0);
   ok("...and no public-name section or names-off switch anywhere", await tid(coach.page, "edit-public-name").count() === 0
      && await coach.page.locator('[data-testid^="names-off-"]').count() === 0);
 

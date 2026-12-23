@@ -28,7 +28,7 @@ import { readShared, signedIn } from "./api.js";
 import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
-import { asSideSeason } from "./sideSeason.js";
+import { asSideSeason } from "./sideSeasonRow.js";
 import { scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
 
 /** DB fixture status → the vocabulary the views filter on. */
