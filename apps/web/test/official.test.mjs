@@ -72,6 +72,17 @@ group("After the coach's confirm: who the official result waits on (Kameel, 25 N
      friendly?.words === "Official result: waiting for the director of sport" && friendly.kind === "provisional" && friendly.why === null, friendly);
   ok("a finished competition fixture: \"Official result: waiting for the organiser\"",
      at({ state: "provisional" }, { finished: true, competition: true })?.words === WAITING_WORDS.organiser);
+  // OFFICIAL_RESULT D4: the competition's own rules may name the home school, or either school. The server's word, never this screen's.
+  const by = (confirmedBy, o = {}, f = {}) => at({ state: "provisional", confirmedBy, ...o }, { finished: true, competition: true, ...f });
+  ok("a competition whose rules let the home school confirm names its director of sport, not the organiser",
+     by("home_school")?.words === "Official result: waiting for the home school's director of sport", by("home_school")?.words);
+  ok("...either school's where they say either", by("either_school")?.words === "Official result: waiting for either school's director of sport");
+  ok("...and the organiser where they say so, or say nothing", by("organiser")?.words === WAITING_WORDS.organiser && by(null)?.words === WAITING_WORDS.organiser);
+  ok("...the same once the umpire has confirmed it, and when it is Pending",
+     / · awaiting the home school's director of sport$/.test(by("home_school", { umpireConfirmedAt: AT })?.why ?? "")
+     && / · awaiting confirmation by the home school's director of sport$/.test(by("home_school", { state: "pending", umpireConfirmedAt: AT })?.why ?? ""));
+  ok("...he who may confirm it still reads that it is his", by("home_school", { may: { confirm: true } })?.words === WAITING_WORDS.yours);
+  ok("...a family reads none of it", officialWords({ staff: false, state: "provisional" }, names, LATER, { finished: true, competition: true })?.words === undefined);
   ok("before he confirms, the line is as it was", at({ state: "provisional" }, { finished: false })?.why === "awaiting confirmation"
      && at({ state: "provisional" }, { finished: false })?.words === undefined);
   ok("...and with no fixture said, as it was", at({ state: "provisional" })?.why === "awaiting confirmation");
