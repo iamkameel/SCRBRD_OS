@@ -13,7 +13,7 @@ Last checked: [date], by [the lead].
 |---|---|---|---|
 | `SESSION_SECRET` | Render, environment variables: [Render dashboard path] | set a new value, then redeploy | everyone signs in again. On a match day, rotate last, and never mid-innings |
 | `DATABASE_URL` (the `scrbrd_app` role's password) | Supabase, the role's password: [Supabase path]; then Render, environment variables: [Render path] | reset the role's password in Supabase; set the connection string in Render; redeploy | the API is down for the redeploy |
-| `SCRBRD_PROD_OWNER_URL` (the owner connection string) | GitHub secret: [GitHub path]; the owner's machine | reset the owner's password in Supabase; update the GitHub secret | the drill workflow needs the new one |
+| the owner's database password (`SCRBRD_PROD_DB_PASSWORD` in GitHub's `backup-drill` environment; `SCRBRD_PROD_OWNER_URL` in the owner's shell) | GitHub secret: [GitHub path]; the owner's machine | reset the owner's password in Supabase; update the GitHub secret | the drill workflow needs the new one |
 | `OWNER_RECOVERY_SECRET` | Render, environment variables: [Render path] | set a new value, or unset it | owner recovery is closed until it is set again |
 | `PUBLIC_PSEUDONYM_SECRET` (32 or more characters) | Render, environment variables: [Render path] | set a new value of 32 or more characters | every public pseudonym changes; shared public links to pseudonymous ids stop resolving. Rotate only on exposure |
 | `BACKUP_PASSPHRASE` | GitHub secret: [GitHub path]; the password manager | a new passphrase; re-encrypt the kept dumps; delete the drill's encrypted artifacts made under the old one | — (none recorded) |

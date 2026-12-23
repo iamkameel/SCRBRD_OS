@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   isLocalUrl, describeUrl, parseShipped, compareLedgers, compareCounts, rolesInAcl, parseCounts, majorOf, withoutPublicSchema,
-  childConnection, shapeProblems, shapeAdvice,
+  childConnection, shapeProblems, shapeAdvice, cleanPassword, productionUrls, sourceUrls, schemaObjects, compareSchemas,
 } from "./backup-verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -196,9 +196,36 @@ ok("majorOf reads server and client versions", majorOf("16.13 (Ubuntu 16.13-0ubu
   ok("only the problem a string has is named (one fault, one message)", onePort.length === 1, JSON.stringify(onePort));
 }
 
-// ── the guard, as a process ──
 const run = (/** @type {string[]} */ args, /** @type {Record<string,string>} */ env) =>
   spawnSync(process.execPath, [join(HERE, "backup-verify.mjs"), ...args], { encoding: "utf8", timeout: 20000, env: { ...process.env, ...env } });
+// ── production by its password alone ──
+{
+  ok("a pasted password loses the spaces and invisible characters a copy adds", cleanPassword("\u200B  ab\u200Bc9 \n") === "abc9");
+  ok("a whole string pasted by habit gives up its password", cleanPassword("postgresql://postgres.ref:p%40ss@h.pooler.supabase.com:5432/postgres") === "p@ss");
+  const urls = productionUrls("a@b/c#d?e:f%");
+  ok("both pooler names are tried, on the session port", urls.length === 2 && urls.every((u) => new URL(u).port === "5432"));
+  ok("...any character in the password survives", urls.every((u) => decodeURIComponent(new URL(u).password) === "a@b/c#d?e:f%"));
+  ok("...and neither has a shape problem", urls.every((u) => shapeProblems(u).length === 0), JSON.stringify(shapeProblems(urls[0])));
+  ok("DATABASE_URL still wins", sourceUrls({ DATABASE_URL: "x", SCRBRD_PROD_DB_PASSWORD: "p" }).length === 1);
+  ok("the password alone names production", sourceUrls({ SCRBRD_PROD_DB_PASSWORD: "p" }).length === 2);
+  const to = run(["restore", "--from", "/nonexistent.dump"], { DATABASE_URL: urls[0] });
+  ok("a restore into production is refused", to.status === 2 && /refusing to restore/.test(to.stderr), to.stderr);
+}
+// ── the schema, object by object ──
+{
+  const A = "SET x = 1;\n--\n-- Name: t; Type: TABLE; Schema: public; Owner: postgres\n--\n\nCREATE TABLE public.t (id int);\n\n--\n-- Name: t p; Type: POLICY; Schema: public; Owner: postgres\n--\n\nCREATE POLICY p ON public.t USING (false);\n";
+  const B = "--\n-- TOC entry 9 (class 1 OID 2)\n-- Dependencies: 7\n-- Name: t p; Type: POLICY; Schema: public; Owner: -\n--\n\nCREATE POLICY p ON public.t USING (false);\n\n--\n-- TOC entry 8 (class 1 OID 1)\n-- Name: t; Type: TABLE; Schema: public; Owner: -\n--\n\nCREATE TABLE public.t (id int);\n";
+  const a = schemaObjects(A), b = schemaObjects(B);
+  ok("two scripts of one schema agree, in any order", a.size === 2 && compareSchemas(a, b).length === 0, JSON.stringify([[...a], [...b]]));
+  ok("a policy loosened in the copy is a difference", compareSchemas(a, schemaObjects(B.replace("false", "true"))).join() === "t p; Type: POLICY: differs in the restored copy");
+  const one = (/** @type {string} */ k, /** @type {string} */ v) => new Map([[k, v]]);
+  ok("spare brackets in a trigger are not a difference", compareSchemas(one("t x; Type: TRIGGER", "WHEN (((a) OR (b)) OR (c))"), one("t x; Type: TRIGGER", "WHEN ((a) OR (b) OR (c))")).length === 0);
+  ok("...in a policy they are", compareSchemas(one("t p; Type: POLICY", "USING (((a) OR (b)) AND (c))"), one("t p; Type: POLICY", "USING ((a) OR ((b) AND (c)))")).length === 1);
+  const lost = new Map(b); lost.delete("t p; Type: POLICY");
+  ok("a policy missing from the copy is a difference", /not in the restored copy/.test(compareSchemas(a, lost).join()));
+}
+
+// ── the guard, as a process ──
 const refused = run(["restore", "--from", "/nonexistent.dump"], { DATABASE_URL: REMOTE });
 ok("restore into a managed host is refused with exit 2", refused.status === 2, `status ${refused.status}\n    ${refused.stderr}`);
 ok("the refusal names neither the host, the reference nor the password",

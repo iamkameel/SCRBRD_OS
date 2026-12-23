@@ -15,6 +15,10 @@
  *       inside that SAME snapshot, so the counts describe exactly what is in
  *       the dump even while scorers are writing. Records the dump's sha256.
  *
+ *       In place of DATABASE_URL, SCRBRD_PROD_DB_PASSWORD (production's database
+ *       password alone) builds production's address here; a remote connection is
+ *       always encrypted and checked against Supabase's certificate.
+ *
  *   node tools/backup-verify.mjs counts --out FILE.counts.json
  *       READ ONLY. The counts and ledger alone, with no dump.
  *
@@ -26,7 +30,8 @@
  *   node tools/backup-verify.mjs verify --counts FILE.counts.json [--dump FILE.dump]
  *       READ ONLY. Compares the target's ledger with db/SHIPPED.sha256 and with
  *       the ledger at dump time, and every table's row count with the counts
- *       file (and, given --dump, the file's sha256 with the one recorded).
+ *       file (and, given --dump, the file's sha256 with the one recorded, and
+ *       every table, policy, function, trigger and grant with the dump's).
  *       Exit 1 on any mismatch.
  *
  * The database is the repository's usual one (tools/db-url.mjs): DATABASE_URL
@@ -45,8 +50,17 @@ import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerUrl } from "./db-url.mjs";
+import { PRODUCTION_REF } from "../services/api/dev-login-guard.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * Supabase's own certificate authority, public, from its documentation
+ * (sha256 80:70:25:AD…CA:FA, valid to 26 April 2031). A remote connection here
+ * is always encrypted AND checked against it: this tool carries a whole
+ * database of children's records, so "encrypted to somebody" is not enough.
+ */
+const SUPABASE_CA = join(ROOT, "tools", "certs", "supabase-ca-2021.crt");
 
 // ── Pure parts (tools/backup-verify.test.mjs) ─────────────────────
 
@@ -103,6 +117,82 @@ export function childConnection(url) {
   if (param != null) { password = param; u.searchParams.delete("password"); }
   u.password = "";
   return { dbname: u.toString(), env: password ? { PGPASSWORD: password } : {} };
+}
+
+/**
+ * A pasted password without what a copy adds and nobody can see: spaces and
+ * line breaks at the ends, and zero-width characters anywhere. A whole
+ * connection string pasted by habit gives up its password.
+ * @param {string} raw
+ */
+export function cleanPassword(raw) {
+  const s = String(raw).replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "").trim();
+  if (/^postgres(ql)?:\/\//i.test(s)) {
+    try { const p = decodeURIComponentSafe(new URL(s).password); if (p) return p; } catch { /* not a string this can split */ }
+  }
+  return s;
+}
+
+/**
+ * Production's owner through the session pooler, from the password alone: the
+ * rest is no secret, and a long string pasted by hand failed seven times
+ * (4 and 5 Nov 2026). GitHub's runners have no IPv6, so the pooler. Which of
+ * its two host names a project has is not said by its reference: both are tried.
+ * @param {string} password @returns {string[]}
+ */
+export const productionUrls = (password) => ["aws-1", "aws-0"].map((h) =>
+  `postgresql://postgres.${PRODUCTION_REF}:${encodeURIComponent(cleanPassword(password))}@${h}-eu-west-1.pooler.supabase.com:5432/postgres`);
+
+/**
+ * Where a dump reads from: DATABASE_URL, else production by its password
+ * (SCRBRD_PROD_DB_PASSWORD), else the local database.
+ * @param {Record<string, string | undefined>} env @returns {string[]}
+ */
+export const sourceUrls = (env) =>
+  !env.DATABASE_URL && env.SCRBRD_PROD_DB_PASSWORD ? productionUrls(env.SCRBRD_PROD_DB_PASSWORD) : [ownerUrl()];
+
+/**
+ * A schema script cut into its objects, "Name; Type" to its statements, with
+ * pg_dump's own comments and numbering left out: what two copies of one schema
+ * must agree on, in any order.
+ * @param {string} script  pg_dump or pg_restore --schema-only output
+ */
+export function schemaObjects(script) {
+  /** @type {Map<string, string>} */
+  const m = new Map();
+  const parts = script.split(/^--\n-- (?:TOC entry [^\n]*\n-- (?:Dependencies: [^\n]*\n-- )?)?Name: /m).slice(1);
+  for (const p of parts) {
+    const nl = p.indexOf("\n");
+    const head = p.slice(0, nl).replace(/; Owner:.*$/, "").replace(/; Schema: public/, "");
+    const body = p.slice(nl).split("\n").filter((l) => !/^--( |$)/.test(l) && !/^(SET |SELECT pg_catalog\.set_config|\\(un)?restrict )/.test(l)).join("\n").trim();
+    m.set(head, m.has(head) ? `${m.get(head)}\n${body}` : body);
+  }
+  return m;
+}
+
+/**
+ * Differences between the schema in a dump and the schema of its restored
+ * copy: every table, column, function, trigger, policy, constraint and grant.
+ * Names only. The public schema's own entry is the target's, not the dump's.
+ * Postgres flattens nested ANDs and names an unnamed column when it reads its
+ * own output back, so a trigger, view or table may differ by spare brackets or
+ * "AS text". A policy, a function and a grant must match to the letter.
+ * @param {Map<string,string>} dumped @param {Map<string,string>} restored
+ */
+export function compareSchemas(dumped, restored) {
+  /** @type {string[]} */
+  const out = [];
+  const own = (/** @type {string} */ k) => /^(public|SCHEMA public); Type: (SCHEMA|COMMENT|ACL)/.test(k);
+  const loose = (/** @type {string} */ v) => v.replace(/::text AS text\b/g, "::text").replace(/[()\s]+/g, " ");
+  const same = (/** @type {string} */ k, /** @type {string} */ x, /** @type {string} */ y) =>
+    x === y || (/; Type: (TRIGGER|VIEW|TABLE|CONSTRAINT|CHECK CONSTRAINT)$/.test(k) && loose(x) === loose(y));
+  for (const [k, v] of dumped) {
+    if (own(k)) continue;
+    if (!restored.has(k)) out.push(`${k}: in the dump, not in the restored copy`);
+    else if (!same(k, v, restored.get(k) ?? "")) out.push(`${k}: differs in the restored copy`);
+  }
+  for (const k of restored.keys()) if (!own(k) && !dumped.has(k)) out.push(`${k}: in the restored copy, not in the dump`);
+  return out.sort();
 }
 
 /**
@@ -338,10 +428,43 @@ const sha256File = (file) => new Promise((resolve, reject) => {
 /** Set once the shape problems have been printed before connecting. */
 let shapeShown = false;
 
+/** libpq's half of the same rule (pg_dump): encrypted, and the certificate checked. @param {string} url */
+const childTls = (url) => (isLocalUrl(url) ? {} : { PGSSLMODE: "verify-full", PGSSLROOTCERT: SUPABASE_CA });
+
+/** What a refused sign-in means, in words the owner can act on. @param {string | undefined} code */
+const CONNECT_WORDS = (code) => (code === "28P01" ? "the password was refused"
+  : code === "XX000" || code === "ENOTFOUND" ? "not this project's pooler"
+    : /CERT|SSL|TLS/.test(code ?? "") ? "the certificate was not Supabase's" : "no connection");
+
+/**
+ * The first of production's two pooler names that lets the owner in.
+ * @param {string[]} urls
+ */
+async function connectSource(urls) {
+  if (urls.length === 1) return { url: urls[0], client: await connect(urls[0]) };
+  const { default: pg } = await import("pg");
+  const why = [];
+  for (const [i, url] of urls.entries()) {
+    const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify", connectionTimeoutMillis: 20_000,
+      ssl: { ca: readFileSync(SUPABASE_CA, "utf8"), rejectUnauthorized: true } });
+    try { await client.connect(); console.log("✓ connected to production, encrypted, the certificate checked"); return { url, client }; }
+    catch (e) {
+      const code = /** @type {{code?: string}} */ (e).code;
+      why.push(`  address ${i + 1} of ${urls.length}: ${CONNECT_WORDS(code)} (${code ?? "no code"})`);
+      await client.end().catch(() => {});
+    }
+  }
+  console.error("✗ could not connect to production");
+  for (const l of why) console.error(l);
+  console.error("  The password is the DATABASE password (Supabase → Project Settings → Database), never the scrbrd_app one.");
+  process.exit(1);
+}
+
 /** @param {string} url */
 async function connect(url) {
   const { default: pg } = await import("pg");
-  const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify" });
+  const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify",
+    ...(isLocalUrl(url) ? {} : { ssl: { ca: readFileSync(SUPABASE_CA, "utf8"), rejectUnauthorized: true } }) });
   try { await client.connect(); }
   catch (e) {
     // The driver's message can carry the host; say only what kind of failure it was.
@@ -392,7 +515,7 @@ async function beginReadOnly(client) {
 
 /** @param {{out?: string, counts?: string}} opts @param {boolean} withDump */
 async function takeCounts(opts, withDump) {
-  const url = ownerUrl();
+  const urls = sourceUrls(process.env);
   const countsPath = withDump ? opts.counts : opts.out;
   if (!countsPath) usage(withDump ? "dump needs --counts FILE" : "counts needs --out FILE");
   if (withDump && !opts.out) usage("dump needs --out FILE");
@@ -406,15 +529,15 @@ async function takeCounts(opts, withDump) {
   process.umask(0o077);
   // The drill reads production through a pasted secret: say what is wrong with
   // its shape before trying it, so a DNS or password failure has its cause.
-  if (!isLocalUrl(url)) {
-    const problems = shapeProblems(url);
+  if (urls.length === 1 && !isLocalUrl(urls[0])) {
+    const problems = shapeProblems(urls[0]);
     if (problems.length) {
       console.error("! before connecting:");
-      for (const l of shapeAdvice(url)) console.error(l);
+      for (const l of shapeAdvice(urls[0])) console.error(l);
       shapeShown = true;
     }
   }
-  const client = await connect(url);
+  const { url, client } = await connectSource(urls);
   try {
     await beginReadOnly(client);
     const facts = await snapshotFacts(client);
@@ -432,7 +555,7 @@ async function takeCounts(opts, withDump) {
       const conn = childConnection(url);
       const r = spawnSync("pg_dump", ["--format=custom", "--schema=public", `--snapshot=${snap}`,
         "--no-password", "--file", opts.out, "--dbname", conn.dbname],
-        { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...conn.env } });
+        { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, ...childTls(url), ...conn.env } });
       if (r.status !== 0) {
         console.error(`✗ pg_dump failed (exit ${r.status})`);
         // pg_dump names objects, not rows; a connection failure names the host,
@@ -554,6 +677,20 @@ async function verify(opts) {
     report("the dump file is the one the counts were taken with",
       !expected.dump ? ["the counts file records no dump (it was written by `counts`, not `dump`)"]
         : sum === expected.dump.sha256 ? [] : [`sha256 ${sum.slice(0, 12)}…, recorded ${expected.dump.sha256.slice(0, 12)}…`]);
+    // The rules that guard the rows, not only the rows: a copy whose policies
+    // or grants went missing would pass every count.
+    const conn = childConnection(url);
+    const big = { encoding: /** @type {const} */ ("utf8"), maxBuffer: 256 * 1024 * 1024 };
+    const a = spawnSync("pg_restore", ["--schema-only", "--no-owner", "--file", "-", opts.dump], big);
+    const b = spawnSync("pg_dump", ["--schema-only", "--no-owner", "--schema=public", "--no-password", "--dbname", conn.dbname],
+      { ...big, env: { ...process.env, ...childTls(url), ...conn.env } });
+    if (a.status !== 0 || b.status !== 0) report("the schema of the dump and of the copy could be read", ["pg_restore or pg_dump failed"]);
+    else {
+      const want = schemaObjects(a.stdout), got = schemaObjects(b.stdout);
+      const n = (/** @type {string} */ t) => [...want.keys()].filter((k) => k.includes(`; Type: ${t}`)).length;
+      report(`the schema matches the dump's (${want.size} objects: ${n("TABLE")} tables, ${n("POLICY")} policies, ${n("FUNCTION")} functions, ${n("TRIGGER")} triggers, ${n("ACL")} grants)`,
+        want.size ? compareSchemas(want, got) : ["the dump's schema could not be split into objects"]);
+    }
   }
   if (majorOf(facts.serverVersion) !== majorOf(expected.serverVersion)) {
     console.log(`! the source was Postgres ${majorOf(expected.serverVersion)}, this copy is ${majorOf(facts.serverVersion)} (fine for a drill; a production restore should match)`);
