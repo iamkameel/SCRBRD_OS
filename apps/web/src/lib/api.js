@@ -119,11 +119,41 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize, ke
   }
 }
 
+// The requests on their way, and who is waiting for them all to have answered.
+let _reading = 0, _asked = 0;
+/** @type {Set<() => void>} */
+const _waiting = new Set();
+
+/** Is any request on its way? */
+export function requestsOut() { return _reading > 0; }
+
+/**
+ * Call `fn` once no request is on its way, and two frames after the last
+ * answer none has been sent: an answer is drawn, and whatever that drawing
+ * asks for is asked, inside those frames.
+ * @param {() => void} fn  @returns {() => void}  to stop waiting
+ */
+export function whenReadsSettle(fn) {
+  let off = false;
+  const look = () => {
+    if (off) return;
+    if (_reading) { _waiting.add(look); return; }
+    const asked = _asked;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (off) return;
+      if (_reading || asked !== _asked) look(); else fn();
+    }));
+  };
+  look();
+  return () => { off = true; _waiting.delete(look); };
+}
+
 /** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] */
 async function request(path, method, body, timeoutMs, authorize, keepalive = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
+  _reading++; _asked++;
   try {
     const authorization = authorize ? await authorize(text ?? "") : (_token ? `Bearer ${_token}` : null);
     const res = await fetch(`${BASE}${path}`, {
@@ -150,6 +180,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
     return data;
   } finally {
     clearTimeout(timer);
+    if (--_reading === 0) for (const f of [..._waiting]) { _waiting.delete(f); f(); }
   }
 }
 
