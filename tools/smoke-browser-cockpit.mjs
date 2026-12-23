@@ -1169,6 +1169,42 @@ try {
        && await tid(r.page, "match-details").getAttribute("data-match") === MICH && await tid(r.page, "duty-roster").count() === 1
        && await tid(r.page, "mc-panel-details").count() === 1);
     ok("...the duty roster brought into view on a phone (its top is on the screen)", !!box && box.y < 400 && box.y > -20, JSON.stringify(box));
+    // The hold on the roster lets go when he goes elsewhere. Nothing here is a key, a touch or a wheel, each of which
+    // already let it go: a screen reader moves focus, and goes back, with none of them. `pulled` puts the top of the page in view,
+    // grows the page as a late read would, and says whether the roster was brought back.
+    const pulled = () => r.page.evaluate(async () => {
+      const wait = (/** @type {number} */ ms) => new Promise((f) => setTimeout(f, ms));
+      const top = () => Math.round(document.querySelector('[data-testid="duty-roster"]').getBoundingClientRect().top);
+      document.querySelector('[data-testid="mc-back"]').scrollIntoView({ block: "end", behavior: "instant" });
+      const before = top();
+      const late = document.createElement("div"); late.style.height = "40px";
+      document.querySelector('[data-testid="match-view"]').append(late);
+      await wait(300);
+      const after = top();
+      late.remove();
+      await wait(100);
+      return { before, after, pulled: before - after > 100 };
+    });
+    const toDuties = async () => {
+      await go(r.page, "readiness");
+      await r.page.locator(`[data-testid="queue-group"][data-match="${MICH}"] [data-rule="O4"] button`).first().click({ timeout: 15000 });
+      await tid(r.page, "duty-roster").waitFor({ timeout: 15000 });
+    };
+    await toDuties();
+    const held = await pulled();
+    await r.page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-testid="mc-back"]')).focus({ preventScroll: true }));
+    const freed = await pulled();
+    ok("...a page still growing brings the roster back, until focus moves elsewhere on it", held.pulled && !freed.pulled, JSON.stringify({ held, freed }));
+    await toDuties();
+    const held2 = await pulled();
+    // Another tab, chosen as a screen reader chooses it (a click with no touch before it), then Back to this one.
+    await r.page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[role="tab"][data-testid^="mc-tab-"]:not([aria-selected="true"])')).click());
+    await tid(r.page, "match-details").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+    const left = await tid(r.page, "match-details").count() === 0;
+    await r.page.evaluate(() => history.back());
+    await tid(r.page, "duty-roster").waitFor({ timeout: 5000 }).catch(() => {});
+    const again = await tid(r.page, "duty-roster").count() ? await pulled() : null;
+    ok("...and leaving the tab lets it go for good: coming back to it does not pull the page", held2.pulled && left && !!again && !again.pulled, JSON.stringify({ held2, left, again }));
     await r.page.setViewportSize(DESK);
     await r.page.waitForTimeout(600);
     ok("back on To resolve, tonight's row opens its own fixture", await go(r.page, "readiness"));

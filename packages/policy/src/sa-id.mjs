@@ -35,6 +35,7 @@
  * disagreeing is a question somebody must answer) while a bad check digit is
  * surfaced for a human to look at.
  */
+import { onSaClock } from "./sa-day.mjs";
 
 /** Digits only, and exactly thirteen of them. */
 const WELL_FORMED = /^[0-9]{13}$/;
@@ -80,7 +81,7 @@ export function luhnCheckDigit(body) {
  * @returns {Date|null}
  */
 export function resolveCentury(yy, mm, dd, today = new Date()) {
-  const thisYear = today.getUTCFullYear();
+  const thisYear = onSaClock(today).getUTCFullYear();
   for (const century of [2000, 1900]) {
     const year = century + yy;
     if (year > thisYear) continue;                 // not born yet

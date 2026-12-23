@@ -66,6 +66,10 @@ ok("...and one that has just happened does not",
 // Dates that do not exist. JavaScript's Date rolls these forward silently —
 // 31 February becomes 3 March — so a validator that does not check the round
 // trip accepts them and invents a birthday.
+// 00:30 on 1 January 2027 in South Africa is still 2026 in UTC: a baby born that day is not a hundred years old.
+const NEW_YEAR = new Date("2027-01-01T00:30:00+02:00");
+ok("the year turns at midnight in South Africa, not two hours later", resolveCentury(27, 1, 1, NEW_YEAR)?.getUTCFullYear() === 2027);
+ok("...and not a minute before", resolveCentury(27, 1, 1, new Date("2026-12-31T23:59:00+02:00"))?.getUTCFullYear() === 1927);
 ok("31 February is not a date of birth", resolveCentury(8, 2, 31, TODAY) === null);
 ok("31 April is not either", resolveCentury(8, 4, 31, TODAY) === null);
 ok("month 13 is not either", resolveCentury(8, 13, 1, TODAY) === null);

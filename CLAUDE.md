@@ -76,7 +76,9 @@ hand".
   beside it and a brief that names what to read.
 - **A read-only audit when Kameel asks** (2026-10-21): code on a given reading
   list, such as a red-team of what reaches a child's data. It writes findings;
-  Opus fixes from them. One at a time, on Kameel's say each time.
+  Opus fixes from them. One at a time, on Kameel's say each time, and a read of
+  the sign-in and push code before the pilot (a read-only audit, 23 Dec 2026,
+  Kameel).
 
 ### Opus (`model: "opus"`) — where a mistake is expensive or silent
 
@@ -155,7 +157,9 @@ three quarters of cache reads were in contexts over 200k. So:
   lock or sit through a long run. CI is checked at the sweep.
 - **Fix once.** Collect every failure of a CI run first, then make one fix pass.
 - **Default load: three builders at once** (two Opus and one Sonnet), plus Haiku
-  for maps. More only on Kameel's say, for a named window.
+  for maps. More only on Kameel's say, for a named window. Until 4 January 2027
+  the plan's allowance is doubled: up to five builders at once (Kameel,
+  23 Dec 2026).
 - **Measure at every sweep** and before starting any agent:
   `node tools/claude/usage.mjs --plan`, which reads what the status line saved
   (switch it on in `.claude/settings.local.json`: a `statusLine` running

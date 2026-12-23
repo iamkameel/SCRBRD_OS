@@ -61,5 +61,7 @@ services:
       # PUBLIC_PAGES is deliberately absent too: the signed-out match pages
       # (SCRBRD-083) stay off until the information officer has confirmed
       # PUBLIC_DATA.md. Turning them on is PUBLIC_PAGES=on plus a
-      # PUBLIC_PSEUDONYM_SECRET of their own and PUBLIC_TRUST_PROXY_HOPS=1 —
+      # PUBLIC_PSEUDONYM_SECRET of their own and PUBLIC_TRUST_PROXY_HOPS=3 on
+      # Render (Cloudflare and Render each add to X-Forwarded-For; the server's
+      # "limits: proxy check" line must say "public in 5" after five visits) —
       # DEPLOYING.md, "Turning the public pages on".

@@ -35,7 +35,7 @@ export const UPGRADES = [
   { id: "up3",  category: "Integrations",  priority: "high",   status: "shipped", title: "Live Score Sync",
     desc: "Match Centre reads the live fold from the ball log. Offline queue, device handover, voided balls and a way out of quarantine all covered — a stale-epoch ball is reviewed and released or discarded from a panel in Match Centre, by whoever holds the approval capability, not by editing the table by hand. A delivery that completes an innings opens a review of the derived figures rather than sealing it, and confirming writes the innings_end event that records why it ended.", effort: "Medium", walk: ["sync", "browser-sync", "handover", "browser-handover", "quarantine", "browser-quarantine", "browser-innings-end"] },
   { id: "up4",  category: "Comms",         priority: "high",   status: "shipped", title: "Parent Broadcast Alerts",
-    desc: "Push to a registered device when something happens to their child. Delivery is per-person and permission-scoped; the prompt itself names nobody.", effort: "Medium", walk: ["push", "broadcast"] },
+    desc: "Push to a registered device when something happens to their child. Delivery is per-person and permission-scoped; the prompt itself names nobody. Built, and switched off until it has been tried on real phones.", effort: "Medium", walk: ["push", "browser-push", "broadcast"] },
   { id: "up12", category: "Fitness",       priority: "medium", status: "shipped", title: "Medical Clearance Workflow",
     desc: "Clearance requirements, adult clearances and a register a school can actually be audited against.", effort: "Medium", walk: ["clearance"] },
   { id: "up15", category: "Fitness",       priority: "high",   status: "shipped", title: "Bowling Workload & Welfare",
