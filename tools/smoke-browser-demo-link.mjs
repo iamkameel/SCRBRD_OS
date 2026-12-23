@@ -140,6 +140,7 @@ try {
   ok("...in the first screen", await a.tid("demo-label").evaluate((n) => { const r = n.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
   ok("the title a home screen takes", (await a.page.title()) === "SCRBRD demo"
      && (await a.page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute("content")) === "SCRBRD demo");
+  ok("...and its icon opens the demo, not the app's sign-in: no manifest names another address", (await a.page.locator('link[rel="manifest"]').count()) === 0);
   ok("not for a search engine", /noindex/.test(await a.page.locator('meta[name="robots"]').getAttribute("content")));
   await a.shot("1-pad-390x844");
   await a.key(/^4/);

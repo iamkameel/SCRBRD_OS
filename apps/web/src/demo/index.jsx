@@ -40,6 +40,8 @@ export function openDemo(root) {
   document.title = "SCRBRD demo";
   meta("apple-mobile-web-app-title", "SCRBRD demo");
   meta("application-name", "SCRBRD demo");
+  // The app's manifest opens an icon at /app; without it, an icon made here opens this address.
+  document.querySelector('link[rel="manifest"]')?.remove();
   meta("robots", "noindex, nofollow");
   meta("referrer", "no-referrer");
   /** @type {Storage | null} */
