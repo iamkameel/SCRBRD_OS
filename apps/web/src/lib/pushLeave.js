@@ -4,6 +4,8 @@
  * a push may name. Nothing here loads Firebase.
  */
 
+import { getPref, setPref } from "./persist.js";
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** A notice's id, or null for anything else (D16): never a path, a link or words. @param {unknown} v */
 export const noticeId = (v) => (typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null);
@@ -15,8 +17,10 @@ export const noticeId = (v) => (typeof v === "string" && UUID.test(v) ? v.toLowe
  */
 export const PUSH_SCOPE = "/firebase-cloud-messaging-push-scope";
 
-/** What lib/push.js, once loaded, forgets as a person leaves. */
-export const pushLeave = { /** @type {null | (() => void)} */ now: null };
+/** This device's own record (lib/push.js): who pressed the switch here last, and the server's row while it is registered. */
+export const ALERTS = "alerts";
+/** Moved by every sign-out and switch-off: a registration still on its way when it moves is thrown away. */
+export const turn = { n: 0 };
 
 let dropping = Promise.resolve();
 /** Until a drop under way has finished, nothing registers. */
@@ -41,8 +45,13 @@ export function dropPushHere() {
   return dropping;
 }
 
-/** Signing out (lib/session.js). The server retires its row in the same request that ends the session (pad-resume.mjs signOut). */
+/**
+ * Signing out (lib/session.js), after the server has been asked to end the
+ * session and with it this phone's registration. This half waits for no
+ * answer: with no signal the phone still gives up its own.
+ */
 export function leavePush() {
-  pushLeave.now?.();
+  turn.n++;
+  void getPref(ALERTS).then((c) => (c?.id ? setPref(ALERTS, { ...c, id: null }) : null));
   void dropPushHere();
 }

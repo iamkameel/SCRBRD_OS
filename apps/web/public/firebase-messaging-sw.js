@@ -9,10 +9,10 @@
  * as) and stores nothing. A message it cannot read is the first line, because
  * a browser that is sent a push and shown nothing takes the permission away.
  *
- * NO FIREBASE CODE RUNS HERE. Firebase's own worker shows any message with a
- * `notification` in it by itself, in the words it was sent and with no tag,
- * before the app is asked: each notice would show twice, and a recall could not
- * find the first. An FCM web push is an ordinary push event whose text is the
+ * NO FIREBASE CODE RUNS HERE, and the server sends no `notification` block
+ * (push-api.mjs buildPayload). Firebase's own worker shows such a block by
+ * itself, in the words it was sent and with no tag, and the app's handler shows
+ * it again: twice for each notice, and a recall could not find the first. An FCM web push is an ordinary push event whose text is the
  * message as JSON, which is all this needs. The page still gets its token from
  * Firebase (src/lib/push.js).
  *
@@ -39,8 +39,8 @@ function read(event) {
   const id = m?.data?.notificationId;
   return {
     id: typeof id === "string" && UUID.test(id) ? id.toLowerCase() : null,
-    recall: !m?.notification && m?.data?.recall === "1",
-    urgent: m?.notification?.body === URGENT,
+    recall: m?.data?.recall === "1",
+    urgent: m?.data?.urgent === "1",
   };
 }
 
@@ -53,20 +53,20 @@ const show = (id, urgent, more = {}) => self.registration.showNotification("SCRB
   ...more,
 });
 
-async function close(tag) {
+async function closeShown(tag) {
   for (const n of await self.registration.getNotifications({ tag })) n.close();
 }
 
 /**
  * Apple: "Safari doesn't support invisible push notifications … If you don't
  * [present it], Safari revokes the push notification permission for your site."
- * So where nothing should show, Safari is shown the plain line, silently, and
- * it is closed at once.
+ * So when the open app has taken a notice, Safari is shown the plain line,
+ * silently, and it is closed at once. A recall shows nothing anywhere.
  */
 async function shownToSafari(id) {
   if (!WEBKIT) return;
   await show(id, false, { silent: true });
-  await close(id ?? "scrbrd");
+  await closeShown(id ?? "scrbrd");
 }
 
 /** Ask a window; true only if the app in it says yes in time. */
@@ -84,9 +84,9 @@ self.addEventListener("push", (event) => {
     if (recall) {
       if (id) {
         for (const w of await windows()) w.postMessage({ scrbrdPush: "recall", id });
-        await close(id);
+        await closeShown(id);
       }
-      return shownToSafari(id);
+      return undefined;
     }
     // The app is open in front of him: it says so itself (D16), and nothing
     // shows over it. A page that is not the app, or is signed out, says nothing.

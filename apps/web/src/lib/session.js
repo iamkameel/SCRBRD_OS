@@ -111,8 +111,8 @@ export function signOut() {
   // request never arrives (no signal): without the key nothing can sign.
   if (getToken()) api("/api/auth/sign-out", { method: "POST" }).catch(() => {});
   forgetAllPadCredentials().catch(() => {});
-  // And its alerts: the server retires this phone in the same request, and the
-  // phone gives up its own end, which holds with no signal (lib/pushLeave.js).
+  // And its alerts: the server was asked first, above; the phone gives up its
+  // own end whether or not that arrives (lib/pushLeave.js).
   leavePush();
   _profile = null;
   resetApi();

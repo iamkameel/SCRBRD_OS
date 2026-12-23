@@ -43,7 +43,7 @@ ok("still asking, and an answer that never came, promise nothing", st({ server: 
 ok("signed out, or the demonstration: never offered", st({ signedIn: false }).state === "signed_out" && st({ signedIn: false }).can === null);
 for (const s of [st({}), st({ browser: "blocked" }), st({ browser: "unsupported" }), st({ server: null }), st({ server: { available: false } })])
   ok(`${s.state}: the notices are still in the app`, /still in the app/.test(s.words));
-ok("a question closed without an answer is not called a refusal", enableRefusal("dismissed") !== enableRefusal("declined") && /try again/.test(enableRefusal("messaging/x")));
+ok("a question closed without an answer is not called a refusal", enableRefusal("dismissed") !== enableRefusal("declined") && /try again/.test(enableRefusal("messaging/x")) && /ten devices/.test(enableRefusal("too_many_devices")));
 
 group("What an address or a push may name");
 ok("a notice's id", noticeId(ID.toUpperCase()) === ID);
@@ -111,9 +111,10 @@ const face = (/** @type {any} */ n) => [n?.title, n?.body];
   ok("the same notice again takes its place", p.lock().length === 1);
   await p.push(sent(OTHER, "high"));
   ok("another is its own, and an urgent one says so", p.lock().length === 2 && p.lock()[1].body === "You have a notice that needs you now.");
+  ok("...and the server sent no words for either: they are this worker's", !("notification" in sent(ID)) && !("notification" in sent(OTHER, "high")));
   await p.push({ from: "1", ...buildRecall(ID) });
   ok("a recall closes that one and shows nothing", p.lock().length === 1 && p.lock()[0].tag === OTHER && p.drawn.length === 3, p.lock());
-  await p.push({ data: { recall: "1", notificationId: "not-an-id" } });
+  await p.push({ notification: { title: "R Pillay" }, data: { recall: "1", notificationId: "not-an-id" } });
   ok("a recall of nothing it knows does nothing", p.lock().length === 1 && p.drawn.length === 3);
   ok("it fetched, kept and logged nothing, and loaded no script", p.reached.length === 0, p.reached);
   ok("it answers no page's requests: sw.js holds the offline pad", !("fetch" in p.on) && !/\bcaches\b|importScripts|\bfetch\(/.test(SOURCE.replace(/\/\*[\s\S]*?\*\//g, "")));
@@ -147,8 +148,8 @@ for (const [what, w] of /** @type {[string, any][]} */ ([["hidden", win(true, "h
 }
 { const p = phone({ ua: IPHONE, windows: [win(true)] });
   await p.push(sent(ID)); await p.push({ data: { recall: "1", notificationId: ID } });
-  ok("on an iPhone, where a push that shows nothing loses the permission, each is drawn in the plain words, silently, and closed",
-     p.lock().length === 0 && p.drawn.length === 2 && p.drawn.every((n) => n.silent === true && n.body === "You have a new notice."), p.drawn);
+  ok("on an iPhone, where a push that shows nothing loses the permission, one the open app took is drawn in the plain words, silently, and closed; a recall is not",
+     p.lock().length === 0 && p.drawn.length === 1 && p.drawn.every((n) => n.silent === true && n.body === "You have a new notice."), p.drawn);
 }
 
 group("The two workers, and the Home Screen app");

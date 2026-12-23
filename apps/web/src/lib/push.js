@@ -9,12 +9,13 @@
  * nobody can enrol somebody else's phone.
  *
  * A CHOICE, AND WHOSE IT IS (NOTIFICATIONS.md D15). The browser's permission is
- * the phone's; the choice is a person's. This device keeps who has switched
- * alerts on here, by account id, and whose registration it holds now. Every
- * time one of them opens the app signed in, it is registered again, quietly:
- * Firebase has no event for a token it replaced. Nobody is asked anything by
- * that; the browser's question comes only from his own tap in Settings. The
- * next person to sign in on a shared phone gets nothing until he taps too.
+ * the phone's; the choice is a person's. This device remembers one thing: the
+ * account that pressed the switch here last. Each time that person opens the
+ * app signed in, he is registered again, quietly: Firebase has no event for a
+ * token it replaced. Nobody is asked anything by that; the browser's question
+ * comes only from a tap in Settings. The next person to sign in on a shared
+ * phone gets nothing until he presses it too, and then it is his. It is no
+ * list of who a push is for: the server asks that, as the recipient, each time.
  *
  * Firebase's messaging code is fetched only to register: never by a person who
  * has not switched alerts on, nor by Settings to say what it could do.
@@ -23,7 +24,7 @@ import { api, signedIn } from "./api.js";
 import { firebaseApp } from "./firebase.js";
 import { getPref, setPref } from "./persist.js";
 import { profile } from "./session.js";
-import { PUSH_SCOPE, dropPushHere, dropped, pushLeave } from "./pushLeave.js";
+import { ALERTS, PUSH_SCOPE, dropPushHere, dropped, turn } from "./pushLeave.js";
 
 // The public half of the VAPID pair. Public by design — it identifies the
 // project to the browser's push service and is safe in a bundle. The PRIVATE
@@ -51,41 +52,28 @@ export function browserSays() {
 }
 
 // ── The choice ──────────────────────────────────────────────────────
-/** @typedef {{ people: string[], owner: string | null, id: string | null }} Choice  `id` is the server's row for this phone. */
-const PREF = "alerts";
 const me = () => (signedIn() ? profile()?.user?.id ?? null : null);
-/** @returns {Promise<Choice>} */
+/** `id` is the server's row for this phone, while it is registered. @returns {Promise<{ person: string | null, id: string | null }>} */
 const choice = async () => {
-  const c = await getPref(PREF);
-  return { people: Array.isArray(c?.people) ? c.people : [], owner: c?.owner ?? null, id: c?.id ?? null };
+  const c = await getPref(ALERTS);
+  return { person: c?.person ?? null, id: c?.id ?? null };
 };
-/** The server's row for the registration this page made or renewed. @type {{ id: string | null }} */
-const held = { id: null };
-/** Moved by every sign-out and switch-off: a registration still on its way when it moves is thrown away. */
-let turn = 0;
 
 /** The registering that opening the app began. */
 let opening = Promise.resolve();
 /**
  * Are alerts on here for the person signed in now, and which of his devices is
- * this? On is chosen AND registered: a choice this phone has not managed to
- * register is an alert that would not come. An open's own registering is given
- * a moment to finish first.
+ * this? On is chosen, allowed AND registered: anything less is an alert that
+ * would not come. An open's own registering is given a moment to finish first.
  */
 export async function alertsHere() {
   await Promise.race([opening, new Promise((r) => setTimeout(r, 3000))]);
-  const who = me(), c = await choice();
-  const id = who && c.owner === who && c.people.includes(who) ? c.id : null;
-  return { on: !!id, id };
+  const c = await choice();
+  const id = c.person && c.person === me() ? c.id : null;
+  return { on: !!id && globalThis.Notification?.permission === "granted", id };
 }
 
 const retire = (/** @type {string} */ id) => api("/api/devices/retire", { method: "POST", body: { id } });
-
-pushLeave.now = () => {
-  turn++;
-  held.id = null;
-  void choice().then((c) => (c.owner ? setPref(PREF, { ...c, owner: null, id: null }) : null));
-};
 
 // ── Registering ─────────────────────────────────────────────────────
 /** The push worker, ready: Firebase subscribes at once, and a worker not yet active has nothing to subscribe. */
@@ -104,8 +92,8 @@ async function pushWorker() {
 
 /** Token, server, choice. Permission is already granted. @param {string} who */
 async function register(who) {
-  const mine = turn;
-  const still = () => mine === turn && me() === who;
+  const mine = turn.n;
+  const still = () => mine === turn.n && me() === who;
   await dropped();
   const serviceWorkerRegistration = await pushWorker();
   const { getMessaging, getToken } = await import("firebase/messaging");
@@ -115,9 +103,7 @@ async function register(who) {
   // string could say more and would be guessing.
   const row = await api("/api/devices", { method: "POST", body: { token, platform: "web", label: navigator.platform || null } });
   if (!still()) { await dropPushHere(); return null; }
-  held.id = row.id;
-  const c = await choice();
-  await setPref(PREF, { people: [...new Set([...c.people, who])], owner: who, id: row.id });
+  await setPref(ALERTS, { person: who, id: row.id });
   return row.id;
 }
 
@@ -142,12 +128,13 @@ export async function enablePush() {
 /** Off, on this phone, for the person signed in now. Nothing more arrives even if the server could not be told. */
 export async function disablePush() {
   const who = me();
-  turn++;
+  turn.n++;
   const c = await choice();
-  const id = held.id ?? (c.owner === who ? c.id : null);
-  held.id = null;
-  await setPref(PREF, { people: c.people.filter((p) => p !== who), owner: null, id: null });
-  await Promise.all([id ? retire(id).catch(() => {}) : null, dropPushHere()]);
+  if (c.person !== who) return;
+  await setPref(ALERTS, null);
+  // The server first; the phone's own end goes whatever it answers, or if it never does.
+  if (c.id) await retire(c.id).catch(() => {});
+  await dropPushHere();
 }
 
 /**
@@ -166,14 +153,12 @@ async function reopen() {
     for (const r of await navigator.serviceWorker.getRegistrations())
       if (!r.scope.endsWith(PUSH_SCOPE)) await (await r.pushManager?.getSubscription())?.unsubscribe();
     const c = await choice();
-    if (c.owner && c.owner !== who) {
-      // Somebody else's registration, left by a session that ran out rather than signed out.
-      await dropPushHere();
-      await setPref(PREF, { ...c, owner: null, id: null });
-      c.owner = c.id = null;
+    if (c.person !== who) {
+      // Somebody else's registration, left by a session that ran out rather than signed out. His choice stands.
+      if (c.id) { await setPref(ALERTS, { ...c, id: null }); await dropPushHere(); }
+      return;
     }
-    if (!c.people.includes(who) || !VAPID || browserSays() !== "ready" || Notification.permission !== "granted") return;
-    held.id = c.id;
+    if (!VAPID || browserSays() !== "ready" || Notification.permission !== "granted") return;
     if (c.id) {
       const { rows } = await api("/api/read/my_devices");
       if (rows.find((/** @type {any} */ d) => d.id === c.id)?.retired_reason === "signed_out") { await disablePush(); return; }

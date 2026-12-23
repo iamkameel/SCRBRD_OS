@@ -19,7 +19,7 @@ import { canScore, holdsCapability, scoped } from "./rbac/index.js";
 import { api, forgetReads, signedIn } from "./lib/api.js";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useRows } from "./lib/live.js";
-import { dropNoticeFromAddress, noticeInAddress, useNotifications } from "./lib/notifications.js";
+import { SIGN_IN_TO_READ, dropNoticeFromAddress, noticeInAddress, useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
 import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
@@ -764,7 +764,7 @@ export default function SCRBRD_OS() {
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
-      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad}
+      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null}
         onBack={loginForPad ? () => { const back = loginForPad; setLoginForPad(false); setAppState(back); } : undefined}/>
     </>
   );

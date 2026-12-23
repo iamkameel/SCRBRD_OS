@@ -45,6 +45,7 @@ export function alertState({ signedIn, server, keyed, browser, ios, on }) {
 /** What a tap on the switch came to, when it did not work. @param {string} reason */
 export function enableRefusal(reason) {
   if (reason === "dismissed") return "Nothing has changed: this device was not given permission. Turn alerts on again and choose Allow.";
+  if (reason === "too_many_devices") return "You have alerts on ten devices already. Stop one under My devices, then turn this one on.";
   if (reason === "declined") return "Notifications were not allowed, so alerts stay off.";
   return "Alerts could not be turned on just now. Check your signal and try again.";
 }

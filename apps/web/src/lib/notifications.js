@@ -37,6 +37,8 @@ import { noticeId } from "./pushLeave.js";
 
 /** D16's one sentence, the server's own words for "not available". */
 export const GONE = "This notice is no longer available.";
+/** What a person who is not signed in is told of a notice he arrived at (D16): never whose it is, nor whether it is there. */
+export const SIGN_IN_TO_READ = "Sign in to read this.";
 
 /**
  * The words that end a decided-match notice (db/171, redesign slice 4): "U13E
@@ -263,6 +265,7 @@ export async function open(role, id) {
       return opened;
     }
     set(before);
+    if (e?.status === 401) return { failed: true, sentence: SIGN_IN_TO_READ };
     return { failed: true, sentence: "Could not open this notice. Try again." };
   }
 }

@@ -14,6 +14,8 @@ const err = (code, status = 400, detail = undefined) =>
   Object.assign(new Error(code), { status, ...(detail ? { detail } : {}) });
 
 const PLATFORMS = ["web", "android", "ios"];
+/** The longest registration token taken, and the most phones one person may have live. */
+export const TOKEN_MAX = 4096, DEVICES_MAX = 10;
 
 // ── THE CLOSURE (docs/design/NOTIFICATIONS.md D9, slice S2) ──
 //
@@ -57,9 +59,13 @@ export const PUSH_TTL_S = 3 * 24 * 3600;
  * matter, and a lock screen reading `injury` about a school a bystander can
  * see is most of the disclosure with none of the words.
  *
- * The body is one of two fixed lines, by urgency (D14), and the priority beside
- * it is delivery metadata: a high notice wakes a dozing phone. `webpush` says
- * the same for the browsers, which read neither of the other two.
+ * DATA ONLY: no `notification` block, so no words at all. The phone's own
+ * worker holds the two fixed lines (apps/web/public/firebase-messaging-sw.js)
+ * and shows one, once, for every push, which is also what an iPhone requires of
+ * it. With a block, Firebase's worker shows the notice by itself and the app's
+ * handler shows it again. `urgent` picks the line (D14); the priority beside it
+ * is delivery metadata: a high notice wakes a dozing phone. `webpush` says the
+ * same for the browsers, which read neither of the other two.
  *
  * Each also says how long a phone that is off may still be shown it: until the
  * notice expires, and never longer than PUSH_TTL_S. The notice itself waits in
@@ -74,8 +80,7 @@ export function buildPayload(notice, nowMs = Date.now()) {
   return {
     kind: "pointer",
     message: {
-      notification: { title: "SCRBRD", body: high ? "You have a notice that needs you now." : "You have a new notice." },
-      data: { notificationId: String(notice.id) },
+      data: { notificationId: String(notice.id), ...(high ? { urgent: "1" } : {}) },
       android: { priority: high ? "high" : "normal", ttl: `${ttl}s` },
       apns: { headers: { "apns-priority": high ? "10" : "5", "apns-expiration": String(Math.floor(nowMs / 1000) + ttl) } },
       webpush: { headers: { Urgency: high ? "high" : "normal", TTL: String(ttl) } },
@@ -156,12 +161,23 @@ export function deviceRoutes({ pool, secret }) {
     register: handle(async (req) => {
       const b = req.body || {};
       const token = String(b.token ?? "").trim();
-      if (token.length < 16) throw err("token_invalid");
+      if (token.length < 16 || token.length > TOKEN_MAX) throw err("token_invalid");
       if (!PLATFORMS.includes(b.platform)) throw err("platform_invalid");
+      // His own words for it, for his own list: capped, and never sent on.
       const label = b.label == null || String(b.label).trim() === ""
         ? null : String(b.label).trim().slice(0, 60);
 
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client, principal) => {
+        // Ten live at most, counted one registration at a time. This phone's
+        // own earlier rows are about to be replaced, so they are not counted:
+        // a phone already on is always registered again.
+        await client.query(`select pg_advisory_xact_lock(hashtextextended('push-devices:' || app_user_id()::text, 0))`);
+        const { rows: [others] } = await client.query(
+          `select count(*)::int as n from device_push_token
+            where person_id = app_user_id() and retired_at is null and token <> $1
+              and not ($2 = 'web' and platform = 'web' and device_id is not distinct from $3)`,
+          [token, b.platform, principal.deviceId ?? null]);
+        if (others.n >= DEVICES_MAX) throw err("too_many_devices", 409);
         const { rows } = await client.query(
           // person_id and device_id come from the PRINCIPAL, never the body.
           // The same lesson as declared_by on an availability row: the person

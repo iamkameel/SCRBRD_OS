@@ -20,8 +20,9 @@
  *      sign in and then opens that notice; one that is gone says so.
  *   5. THE PAD: nothing over it while scoring, the bar when it closes; and
  *      with alerts on and no signal, it reopens.
- *   6. SIGNED OUT: the server's row is retired, the phone has no push address
- *      left, and the parent who signs in next has nothing, until she taps.
+ *   6. SIGNED OUT: the server is told, and the phone has no push address left,
+ *      with a signal or without; the parent who signs in next has nothing,
+ *      until she presses the switch, and then it is hers alone.
  *   7. A PHONE SIGNED OUT FROM ANOTHER ONE stays out on the next open.
  *   8. EACH REASON: blocked, not switched on by SCRBRD, an iPhone in Safari,
  *      an iPhone's Home Screen app, the demonstration.
@@ -259,7 +260,7 @@ try {
   ok("Dismiss is the end of it", await a.tid("push-bar").count() === 0);
 
   group("4. The app closed");
-  await a.page.goto(`${WEB}/robots.txt`);
+  await a.page.goto(`${WEB}/recover.html`);
   const n3 = await notice("Colours on Friday"), n4 = await notice("Lightning: come off now", "high");
   await a.push(message(n3)); await a.push(message(n3));
   ok("one notification for one notice, sent twice", (await a.lock()).length === 1 && plain(await a.lock()), await a.lock());
@@ -275,7 +276,7 @@ try {
   ok("the notification keeps the notice's id and nothing else", JSON.stringify(n3b.find((n) => n.tag === n3)?.data) === JSON.stringify({ notificationId: n3 }), n3b);
   // The tap's own address (the worker's placeOf, held by apps/web/test/push.test.mjs), opened as the browser would open it.
   await a.open(`/app?notice=${n3}`);
-  ok("opened cold, it asks him to sign in, and shows no demonstration", await a.page.locator("#login-email").count() === 1 && await a.tid("demo-banner").count() === 0);
+  ok("opened cold, it says Sign in to read this, and shows no demonstration", await a.page.locator("#login-email").count() === 1 && (await a.tid("login-to-read").innerText().catch(() => "")) === "Sign in to read this." && await a.tid("demo-banner").count() === 0);
   await a.signIn(SCORER);
   ok("...and then goes there", await a.page.locator(`[data-notice-id="${n3}"] [aria-expanded="true"]`).count() === 1 && await seenBy(n3, SCORER), a.page.url());
   await a.open("/app?notice=99999999-9999-4999-8999-999999999999"); await a.signIn(SCORER);
@@ -320,12 +321,14 @@ try {
   group("6. Signed out");
   const shared = /** @type {string} */ (await w.device());
   ok("before: registered, with an address", !!(await w.address()) && (await rows(shared)).filter((x) => !x.retired_reason).length === 1);
+  /** @type {string[]} */ const told = [];
+  w.page.on("request", (r) => { if (r.url() === `${API}/api/auth/sign-out` && r.method() === "POST") told.push(r.headers().authorization ?? ""); });
   await w.signOut();
-  ok("the server retires this phone", (await rows(shared)).every((x) => x.retired_reason === "signed_out"), await rows(shared));
+  ok("the server is told, as him", told.length === 1 && told[0].startsWith("Bearer "), told);
   ok("the phone has no push address and no push worker, and keeps the offline app's", (await w.address()) === null && (await w.scopes()).join() === "/ /sw.js", await w.scopes());
   const tokens = w.google.tokens;
   await w.signIn(PARENT); await w.page.waitForTimeout(1200);
-  ok("the parent who signs in next on it is registered for nothing", (await rows(shared)).length === 1 && w.google.tokens === tokens && (await w.address()) === null, await rows(shared));
+  ok("the parent who signs in next on it is registered for nothing", (await rows(shared)).every((x) => x.email === SCORER) && w.google.tokens === tokens && (await w.address()) === null, await rows(shared));
   ok("...and Settings tells her Off", (await w.alerts()) === "off");
   await w.signOut(); await w.signIn(SCORER); await w.page.waitForTimeout(2500);
   ok("he signs in again: his choice stands, and nothing is asked", (await rows(shared)).filter((x) => !x.retired_reason && x.email === SCORER).length === 1, await rows(shared));
@@ -334,6 +337,16 @@ try {
   if (!(await w.page.locator("#login-email").count())) await w.tid("demo-banner-signin").click();
   await w.signIn(PARENT); await w.page.waitForTimeout(1200);
   ok("a session that ran out, then somebody else: his address goes from the phone", (await w.address()) === null && (await w.scopes()).join() === "/ /sw.js", await w.scopes());
+
+  await w.signOut(); await w.signIn(SCORER); await w.page.waitForTimeout(2500);
+  await w.ctx.setOffline(true); await w.signOut();
+  ok("signed out with no signal: the phone gives its address up all the same", (await w.address()) === null && (await w.scopes()).join() === "/ /sw.js", await w.scopes());
+  await w.ctx.setOffline(false);
+  await w.signIn(PARENT); await w.alerts();
+  await w.tid("alerts-here-switch").click(); await w.page.waitForTimeout(2500); await w.settled();
+  ok("she presses the switch: this phone is hers", await w.tid("alerts-here").getAttribute("data-state") === "on" && (await rows(shared))[0].email === PARENT && !(await rows(shared))[0].retired_reason, await rows(shared));
+  await w.signOut(); await w.signIn(SCORER); await w.page.waitForTimeout(1500);
+  ok("...and no longer his: he is not registered again until he presses it", (await w.address()) === null && (await w.alerts()) === "off");
 
   group("6b. The parent, at 1366 in dark");
   const p = await phone({ viewport: DESK, scheme: "dark" });

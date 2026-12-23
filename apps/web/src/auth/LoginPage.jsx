@@ -72,7 +72,7 @@ const PILOT_ACCOUNTS = [
 // (SCRBRD-078). There is a server behind that pad whatever the check below
 // says — the phone may have had no signal when it asked — so the demo is never
 // offered and a failed sign-in is a failed sign-in. `onBack` returns to the pad.
-function LoginPage({ onLogin, liveOnly = false, onBack }) {
+function LoginPage({ onLogin, liveOnly = false, toRead = null, onBack }) {
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");
   // Whether THIS SERVER accepts the development sign-in. Asked, not assumed.
@@ -235,6 +235,8 @@ function LoginPage({ onLogin, liveOnly = false, onBack }) {
               Sign in to send the scores saved on this phone. Nothing is lost.
             </div>
           )}
+          {/* Arrived on a pushed notice's address (NOTIFICATIONS.md D16). */}
+          {toRead && !liveOnly && <div data-testid="login-to-read" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",color:T.content.secondary}}>{toRead}</div>}
           {/* One door (EXPERIENCE_PASS §2.2, Q13, 13 Nov 2026): a new person
               comes in through Google or a code, and is never asked for a
               role. The account starts with no school; only the school's own
