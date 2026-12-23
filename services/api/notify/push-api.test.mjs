@@ -1,20 +1,19 @@
 #!/usr/bin/env node
 /**
- * The closed routes, the report, the pointer, and the expired notice:
- * notifications slices S0 and S2 (docs/design/NOTIFICATIONS.md D6, D9, D11,
- * D14), with no database.
+ * The closed routes, the report and the pointer: notifications slices S0, S2
+ * and S3 (docs/design/NOTIFICATIONS.md D6, D9, D11, D14, D19), with no
+ * database. An expired notice is the worker's to drop: tools/smoke-push.mjs.
  *
  * The two closed routes answer 410 before a connection is taken, so a pool
  * that throws when touched proves it. Where the work reaches the database, a
- * fake client answers the handful of statements push-api.mjs sends, and
- * records them, so the test can also say what was NOT asked: an expired
- * notice never reaches the address book or the wire. tools/smoke-push.mjs and
+ * fake client answers the statements push-api.mjs sends, and records them.
+ * tools/smoke-push.mjs and
  * db/99 §70 walk the same rules against a real database.
  *
  *   node services/api/notify/push-api.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { buildPayload, fanOut, echoTransport, notificationRoutes, CLOSED } from "./push-api.mjs";
+import { buildPayload, buildRecall, notificationRoutes, CLOSED, PUSH_TTL_S } from "./push-api.mjs";
 import { SUBJECT_KINDS } from "@scrbrd/policy/notifications";
 import { signToken } from "../auth/auth.mjs";
 
@@ -39,9 +38,9 @@ const untouchable = {
 
 /**
  * A pool whose one client answers what push-api.mjs asks, and keeps a list.
- * @param {{ notice?: any, gate?: boolean, report?: any }} o
+ * @param {{ report?: any }} o
  */
-function fakePool({ notice = null, gate = true, report = null } = {}) {
+function fakePool({ report = null } = {}) {
   /** @type {{ sql: string, params: any[] }[]} */
   const asked = [];
   const client = {
@@ -49,9 +48,6 @@ function fakePool({ notice = null, gate = true, report = null } = {}) {
       asked.push({ sql, params });
       if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql.trim())) return { rows: [] };
       if (sql.includes("app_session_begin")) return { rows: [{}] };
-      if (sql.includes("from notification where id")) return { rows: notice ? [notice] : [] };
-      if (sql.includes("app_can(")) return { rows: [{ ok: gate }] };
-      if (sql.includes("push_candidates")) return { rows: [] };
       if (sql.includes("notification_report(")) return { rows: report ? [report] : [] };
       throw new Error("unexpected statement: " + sql.slice(0, 60));
     },
@@ -81,7 +77,8 @@ group("A. Every push is a pointer (D6, D14)");
   // screen. The old builder sent these in full; the column now chooses nothing.
   const row = { id: NOTICE, is_public: true, kind: "injury", urgency: "medium",
                 title: "Player update", body: "A hamstring strain, grade 2." };
-  const p = buildPayload(row);
+  const at = Date.parse("2026-12-23T10:00:00Z");
+  const p = buildPayload(row, at);
   const wire = JSON.stringify(p.message);
   ok("a public row travels as a pointer", p.kind === "pointer");
   ok("...with the fixed title", p.message.notification.title === "SCRBRD");
@@ -93,7 +90,16 @@ group("A. Every push is a pointer (D6, D14)");
   ok("...only the id to fetch it with",
      Object.keys(p.message.data).join() === "notificationId" && p.message.data.notificationId === NOTICE);
   ok("a restricted row is the same pointer",
-     JSON.stringify(buildPayload({ ...row, is_public: false })) === JSON.stringify(p));
+     JSON.stringify(buildPayload({ ...row, is_public: false }, at)) === JSON.stringify(p));
+  // How long a phone that is off may still be shown it, on every platform.
+  const held = (/** @type {any} */ expires_at) => {
+    const m = buildPayload({ ...row, expires_at }, at).message;
+    return [m.android.ttl, m.webpush.headers.TTL, Number(m.apns.headers["apns-expiration"]) - at / 1000].join();
+  };
+  ok("no longer than the notice lives", held(new Date(at + 90 * 60_000)) === "5400s,5400,5400" && held("2026-12-23T11:30:00Z") === "5400s,5400,5400");
+  ok("...nor than three days", held(new Date(at + 60 * 24 * 3600_000)) === `${PUSH_TTL_S}s,${PUSH_TTL_S},${PUSH_TTL_S}` && PUSH_TTL_S === 259_200);
+  ok("...which is a notice with no expiry's too", held(null) === held(new Date(at + 60 * 24 * 3600_000)) && held(undefined) === held(null));
+  ok("one expiring as it is sent is shown now or never", held(new Date(at - 1)) === "0s,0,0");
   ok("the id travels as a string", buildPayload({ id: 42 }).message.data.notificationId === "42");
 }
 
@@ -123,7 +129,7 @@ group("A2. A withdrawn notice, and the one that says so, are the same pointer (d
 
 group("B. The publish and push routes are closed, before any connection (D9)");
 {
-  const routes = notificationRoutes({ pool: /** @type {any} */ (untouchable), secret: SECRET, transport: echoTransport() });
+  const routes = notificationRoutes({ pool: /** @type {any} */ (untouchable), secret: SECRET });
   // What the S0 lock let through, and what it refused: all of it is 410 now.
   const bodies = [good(), good({ urgency: "medium" }), good({ kind: "injury" }), good({ isPublic: true }),
                   good({ subjectPersonId: NOTICE }), {}, null];
@@ -188,37 +194,22 @@ group("D. The shared list (D1, D5)");
   ok("...and the route's list is the database's", stored.sort().join() === [...SUBJECT_KINDS].sort().join());
 }
 
-group("E. An expired notice is not sent");
+group("E. The whole payload, byte for byte (D14, D19)");
 {
-  const base = { id: NOTICE, school_id: SCHOOL, team_code: null, scope_level: "school", kind: "notice",
-                 urgency: "medium", title: "T", body: "B", is_public: false, subject_person_id: null };
-
-  const expiredPool = fakePool({ notice: { ...base, expires_at: new Date(Date.now() - 60_000), expired: true } });
-  const echo = echoTransport();
-  let refused = /** @type {any} */ (null);
-  try {
-    await fanOut({ pool: /** @type {any} */ (expiredPool), secret: SECRET, bearer: BEARER,
-                   notificationId: NOTICE, transport: echo });
-  } catch (e) { refused = e; }
-  ok("an expired notice is refused", refused?.message === "notice_expired" && refused?.status === 410);
-  ok("...nothing went on the wire", echo.sent.length === 0);
-  ok("...and nobody's devices were looked up", !expiredPool.asked.some((a) => a.sql.includes("push_candidates")));
-  const read = expiredPool.asked.find((a) => a.sql.includes("from notification where id"));
-  ok("the read selects expires_at and asks the database's clock",
-     /expires_at/.test(read?.sql ?? "") && /now\(\)/.test(read?.sql ?? ""));
-
-  // The gate comes first: a caller who may not publish learns nothing more.
-  const ungated = fakePool({ notice: { ...base, expired: true }, gate: false });
-  let code = null;
-  try { await fanOut({ pool: /** @type {any} */ (ungated), secret: SECRET, bearer: BEARER, notificationId: NOTICE, transport: echoTransport() }); }
-  catch (e) { code = /** @type {any} */ (e).message; }
-  ok("a caller who may not push it is told not_permitted, not that it expired", code === "not_permitted");
-
-  const live = fakePool({ notice: { ...base, expires_at: null, expired: false } });
-  const out = await fanOut({ pool: /** @type {any} */ (live), secret: SECRET, bearer: BEARER,
-                             notificationId: NOTICE, transport: echoTransport() });
-  ok("a notice with no expiry goes on to the address book",
-     live.asked.some((a) => a.sql.includes("push_candidates")) && out.considered === 0);
+  // A row with a name in every field a row has, and some it has not. Nothing
+  // of it may travel but the id.
+  const NAMES = Object.fromEntries(["title", "body", "kind", "team_code", "scope_level", "school_id", "subject_kind", "subject_id",
+    "subject_person_id", "recipient_id", "required_capability", "published_by", "retracts_id", "player_name", "detail"]
+    .map((k) => [k, "R Pillay"]));
+  const wire = (/** @type {string} */ urgency) => JSON.stringify(buildPayload({ ...NAMES, urgency, id: NOTICE }, 1_000_000).message);
+  const said = (/** @type {string} */ body, /** @type {string} */ p, /** @type {string} */ n) =>
+    `{"notification":{"title":"SCRBRD","body":"${body}"},"data":{"notificationId":"${NOTICE}"},`
+    + `"android":{"priority":"${p}","ttl":"259200s"},"apns":{"headers":{"apns-priority":"${n}","apns-expiration":"260200"}},"webpush":{"headers":{"Urgency":"${p}","TTL":"259200"}}}`;
+  ok("medium", wire("medium") === said("You have a new notice.", "normal", "5"));
+  ok("high", wire("high") === said("You have a notice that needs you now.", "high", "10"));
+  ok("an urgency nobody has heard of is the ordinary line, not the urgent one", wire("R Pillay") === wire("medium"));
+  ok("a recall is the id and the word, with nothing to show",
+     JSON.stringify(buildRecall(NOTICE)) === `{"data":{"notificationId":"${NOTICE}","recall":"1"}}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -5024,13 +5024,20 @@ export function exportRoute({ pool, secret }) {
   };
 }
 
+/**
+ * What my_devices says beside the phones (NOTIFICATIONS.md D15): can this
+ * server push at all? The browser's own half ("unsupported") is the client's.
+ * @param {"off" | "on" | "on_without_key"} push
+ */
+const pushEnvelope = (push) => (push === "on" ? { available: true, reason: "ok" } : { available: false, reason: "not_configured" });
+
 // ── Express/Fastify route: GET /read/:resource ──
-/** @param {{ pool: Pool, secret: string }} deps @returns {Handler} */
-export function readRoute({ pool, secret }) {
+/** @param {{ pool: Pool, secret: string, push?: "off" | "on" | "on_without_key" }} deps @returns {Handler} */
+export function readRoute({ pool, secret, push = "off" }) {
   return async (req, res) => {
     try {
       const rows = await readResource(pool, secret, req.headers?.authorization, /** @type {string} */ (req.params.resource), req.query || {});   // set by the dispatcher, from the path
-      res.json({ resource: req.params.resource, rows });
+      res.json({ resource: req.params.resource, rows, ...(req.params.resource === "my_devices" ? { push: pushEnvelope(push) } : {}) });
     } catch (/** @type {any} */ e) {
       // A word the read's SQL refuses with (invalid_parameter_value), said as
       // that word: the caller asked wrongly, and the server did not fail.
