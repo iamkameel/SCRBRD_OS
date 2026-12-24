@@ -30140,6 +30140,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       safeguarding_upward_held:d624220b9ebe58beef61022d8b38bb7d'),
     ('named', 'Whether the caller may read the never-public mark: asked held, so the ground screen names a side as it did. It returns what the public page has.',
      'ground_screen_names:f17caa9995ce178e7a56555fcbc9bceb'),
+    ('named', 'What is shut to the caller, for the API to say: names of capabilities, from her appointments, and no record.',
+     'second_step_kept:2702eb58f73069d0d5a552d4142f1a65'),
     ('named', 'What a safeguarding officer shared with one person by name: no capability guards it, so they ask second_step_passed().',
      'my_safeguarding_shares:8168ec15c83a48f07b558dd6e35c2a34 safeguarding_share_open:b95d1d22dce7a5a79ee8a34ff4e238ca'),
     ('named', 'What the step hides from the caller: yes or no, and a count by kind. No title, name or id.',
