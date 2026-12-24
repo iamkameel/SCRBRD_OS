@@ -1572,8 +1572,9 @@ try {
     for (const [who, metric, score] of [[PILLAY, "footwork", 13], [PILLAY, "timing", 11], [PILLAY, "shotSelection", 9], [WHITFIELD, "footwork", 19]])
       await q(`insert into player_skill (player_id, assessed_on, category, metric, score, assessed_by, note) values ($1, sa_today(), 'technical', $2, $3, $4, 'par207 walk')`, [who, metric, score, by]);
     const notes = [];
-    for (const b of Object.values(COACHES)) notes.push((await q(`insert into development_note (player_id, school_id, author_id, body) values ($1, $2, $3, $4) returning id`, [PILLAY, HIL, by, b]))[0].id);
-    await q(`update development_note set evidence_read = 'skills_history', evidence_as_of = now() where id = $1`, [notes[1]]);
+    // The second stands on evidence, which makes it a coaching point.
+    for (const [k, b] of Object.entries(COACHES)) notes.push((await q(`insert into development_note (player_id, school_id, author_id, body, evidence_read, evidence_as_of)
+      values ($1, $2, $3, $4, case when $5 then 'skills_history' end, case when $5 then now() end) returning id`, [PILLAY, HIL, by, b, k === "point"]))[0].id);
     const target = (await q(`insert into development_target (player_id, school_id, category, metric, target_score, note_id, set_by, due_on) values ($1, $2, 'technical', 'footwork', 16, $3, $4, sa_today() + 30) returning id`, [PILLAY, HIL, notes[2], by]))[0].id;
     const matters = [];
     for (const [who, body] of [[PILLAY, "Verify matter: late for the bus twice"], [WHITFIELD, "Verify matter: the other son's"]])
