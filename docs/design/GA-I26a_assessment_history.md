@@ -173,6 +173,8 @@ Build `coaching_point` exactly as I27 §6 draws it, with one change to its read 
 
 ## 3 · Who reads each part (AH-D3)
 
+**Added 24 Dec 2026 (Kameel, db/208).** "The coach's notes remain the coach's notes ... unless the coach marks that this is a note that should be seen by the parent and the kid." The author of a plain note may share its words with the boy and his parents; a coaching point is never shared. And: "coaches notes should be able to be read by any one with a higher authority than the coach at the school", which is the director and the principal, who already hold the read; the principal reads them on the boy's page. See `SHARED_NOTE_AND_TERMS.md`.
+
 ### 3.1 The rule, as the argument
 
 Every row in this design is either **about one boy** (class C2: `player_skill`, `development_target`, `development_note`; class C1: `training_attendance`) or **about the side** (`training_session`, `training_session_drill`). REACH §3.3 and §3.1 give each its one spelling of `app_can()`'s person argument, and this design adds no spelling:

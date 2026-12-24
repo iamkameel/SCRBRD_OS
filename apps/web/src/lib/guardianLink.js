@@ -42,15 +42,15 @@ export const GUARDIAN_TERMS = Object.freeze({
       ] },
     { heading: "What we keep about him",
       paragraphs: [
-        "His name, date of birth, team, playing role and age group. His ID number, address, phone, email, boarding house, height and weight, where the school records them. Every ball he faces or bowls. His availability answers and the reason given. Team sheets, honours, injuries and treatment, bowling load, coaches' skill ratings and notes, conduct records, the people to ring if he is hurt, lifts, notices about him, and who has looked at his record. A photo of a paper scorebook page naming him is kept 30 days to check the import.",
+        "His name, date of birth, team, playing role and age group. His ID number, address, phone, email, boarding house, height and weight, where the school records them. Every ball he faces or bowls. His availability answers and the reason given. Team sheets, honours, injuries and treatment, bowling load, coaches' skill ratings, targets and notes, training attendance, conduct records, the people to ring if he is hurt, lifts, notices about him, and who has looked at his record. A photo of a paper scorebook page naming him is kept 30 days to check the import.",
       ] },
     { heading: "Why",
       paragraphs: [
-        "To run the school's cricket: pick sides, score matches, keep him safe and well, and keep in touch with you. If he has his own sign-in, the same agreement covers his account.",
+        "To run the school's cricket: pick sides, score matches, keep him safe and well, and keep in touch with you. His own sign-in needs your separate yes.",
       ] },
     { heading: "Who can see it, and who never can",
       paragraphs: [
-        "You, his other parent and the boy himself. His coaches and team staff: his side's details, whether he is fit and what is wrong, his bowling load. The office, director of sport and principal: his file. The physio: his health in full. The coach, team manager, physio and, on the day, a lift driver: the numbers to ring. Team-mates and their parents: his name on the sheet and scorecard, nothing more. The other school's coaches: his named squad and figures for five days before a fixture, logged. Scouts: only with your yes. Neither you nor he sees his coaches' notes; he sees his ratings and you do not; conduct matters reach you the school's own way, not in the app. SCRBRD's support staff read him only to help the school, as a school role, an hour at a time, logged.",
+        "You, his other parent and the boy himself. His coaches: his side's details, his ratings, targets and their notes, whether he is fit and what is wrong, his bowling load. The office, director of sport and principal: his file. The physio: his health in full. The coach, team manager, physio and, on the day, a lift driver: the numbers to ring. Team-mates and their parents: his name on the sheet and scorecard, nothing more; his team-mates also see who was at training. The other school's coaches: his named squad and figures for five days before a fixture, logged. Scouts: only with your yes. Neither you nor he sees his coaches' notes, unless a coach shares one with you both. Otherwise you see what he sees: his skill scores and targets, his bowling load and his conduct record. SCRBRD's support staff read him only to help the school, as a school role, an hour at a time, logged.",
       ] },
     { heading: "What is public, and what never is",
       paragraphs: [
@@ -78,7 +78,7 @@ export const GUARDIAN_TERMS = Object.freeze({
       ] },
     { heading: "Your rights",
       paragraphs: [
-        "*See it:* Family shows his file; ask the office in writing for everything, answered within 30 days (aim: ten working days), free. *Correct it:* contacts yourself; the record through the office, with evidence; a wrong score by amendment, both versions kept. *Ask who looked:* the office can tell you. *Withdraw this agreement* by telling the office: you keep sight of his record, but he cannot be selected, and lifts and health monitoring stop, until it is agreed again. *Complain* to the Information Regulator of South Africa.",
+        "*See it:* Family shows his file; ask the office in writing for a copy of his record, answered within 30 days (aim: ten working days), free. *Correct it:* contacts yourself; the record through the office, with evidence; a wrong score by amendment, both versions kept. *Ask who looked:* the office can tell you. *Withdraw this agreement* by telling the office: you keep sight of his record, but he cannot be selected, and lifts and health monitoring stop, until it is agreed again. *Complain* to the Information Regulator of South Africa.",
         "The Information Regulator of South Africa (inforegulator.org.za).",
       ] },
     { heading: "If something goes wrong",
