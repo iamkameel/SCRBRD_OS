@@ -21,8 +21,9 @@
 #   browser  — the client rendering real rows in real Chromium. Cut into four
 #              shards that run side by side (see "Browser walks" below).
 #
-# Beside them, "RLS verifier" runs db/99 once against a database built from
-# nothing. Both "API walks" and "Browser walks" wait for it and fail when it
+# Beside them, "RLS verifier" runs db/99 against databases built from
+# nothing: on a pull request in six parts side by side, on main's nightly run
+# in one piece. Both "API walks" and "Browser walks" wait for it and fail when it
 # fails, as they did when each walk job ran the verifier itself. On a pull
 # request it runs only when the PR touches what it proves ("What changed",
 # below); on the nightly run of main it always runs.
@@ -239,8 +240,9 @@ jobs:
   #   packages/policy/**       what the RLS generator reads
   #   services/api/**          the generator, and the migration names the
   #                            migrator imports
-  #   tools/migrate.mjs, tools/db-url.mjs, tools/reset-objects.mjs
-  #                            the migrator and the two tools it imports
+  #   tools/migrate.mjs, tools/db-url.mjs, tools/reset-objects.mjs,
+  #   tools/verify-parts.mjs, tools/verify-until.mjs
+  #                            the migrator and the tools it imports
   #   package.json, pnpm-lock.yaml, pnpm-workspace.yaml
   #                            what gets installed, and how @scrbrd/policy
   #                            resolves for the generator
@@ -281,7 +283,8 @@ jobs:
           while IFS= read -r f; do
             case "$f" in
               db/*|packages/policy/*|services/api/rls/*|.github/workflows/ci.yml|\
-              tools/migrate.mjs|tools/db-url.mjs|tools/reset-objects.mjs)
+              tools/migrate.mjs|tools/db-url.mjs|tools/reset-objects.mjs|\
+              tools/verify-parts.mjs|tools/verify-until.mjs)
                 need "the PR changes $f" ;;
             esac
           done <<< "$files"
@@ -312,22 +315,32 @@ jobs:
 
   # The live policy assertions, db/99, against a database built by the migrator
   # from nothing — the same file the Supabase verify bundle is cut from. Its own
-  # job so it runs beside the walks instead of after them; it is the longest
-  # single thing CI does (about 90 min on a runner, 29 Oct 2026).
+  # jobs so they run beside the walks instead of after them.
   #
   # It took two to three and a half hours a run by Nov 2026 and held up every
   # merge. So on a pull request it runs only when the PR can change what it
-  # proves (Kameel, 25 Nov 2026), which "What changed" below decides; the
-  # nightly run of main runs it in full, whatever changed. Skipped, it is reported
-  # as skipped, and "API walks" and "Browser walks" read that skip as a pass
-  # only when "What changed" succeeded and said the verifier was not needed.
-  verifier:
-    name: RLS verifier
+  # proves (Kameel, 25 Nov 2026), which "What changed" above decides; the
+  # nightly run of main runs it in full, whatever changed.
+  #
+  # And in parts (24 Dec 2026, when one run took 3 h 05 min): on a pull request
+  # tools/verify-parts.mjs cuts db/99 into six, each on its own runner and its
+  # own database. Every section is in one of them, a new one included
+  # (tools/verify-parts.test.mjs, which also holds this list to the tool's).
+  # Main's nightly run, and one started by hand, run the whole file in one
+  # piece and in order: only that proves the sections together.
+  verifier-part:
+    name: RLS verifier (${{ matrix.part }})
     needs: [changes]
     if: ${{ needs.changes.outputs.verifier == 'true' }}
     runs-on: ubuntu-latest
-    # The verifier takes about 3h15; a hang fails here, not after GitHub's six hours.
-    timeout-minutes: 300
+    strategy:
+      # One red part must not hide another.
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '["1/6","2/6","3/6","4/6","5/6","6/6"]' || '["whole"]') }}
+    # The whole file takes about 3h15 and a part under 50 minutes; a hang fails
+    # here, not after GitHub's six hours.
+    timeout-minutes: ${{ matrix.part == 'whole' && 300 || 100 }}
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine
@@ -392,19 +405,46 @@ jobs:
           docker exec "$PG" psql -U scrbrd -d scrbrd -Atc "SELECT string_agg(name || '=' || setting || coalesce(unit, ''), ' ' ORDER BY name) FROM pg_settings WHERE name IN ('fsync','synchronous_commit','full_page_writes','shared_buffers','work_mem','maintenance_work_mem','max_wal_size','checkpoint_timeout')"
 
       - name: Verifier
-        run: node tools/migrate.mjs --reset --seed && node tools/migrate.mjs --verify
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          node tools/migrate.mjs --reset --seed
+          if [ "$PART" = whole ]; then node tools/migrate.mjs --verify; else node tools/migrate.mjs --verify --part "$PART"; fi
 
       # Policy is generated from packages/policy/. A hand-edit to the generated
       # file survives until someone regenerates and then silently disappears,
       # which is exactly how match_toss lost row-level security. If regenerating
       # changes anything, the committed output is stale. Reported even when
-      # the verifier failed, so one red step does not hide the other.
+      # the verifier failed, so one red step does not hide the other. It asks
+      # nothing of the database, so the first job of the matrix answers for all.
       - name: RLS output is current
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && strategy.job-index == 0 }}
         run: |
           pnpm rls:generate
           git diff --exit-code db/01_authz.sql db/09_rls_policies.sql db/23_authz_time_box.sql db/35_authz_suspension.sql db/39_match_anchor_helpers.sql \
             || { echo "::error::db/01_authz.sql, db/09_rls_policies.sql, db/23_authz_time_box.sql, db/35_authz_suspension.sql or db/39_match_anchor_helpers.sql is stale — run 'pnpm rls:generate' and commit the result"; exit 1; }
+
+  # The one check that stands for every part of the verifier, under the name the
+  # single job had: branch tooling, "API walks" and "Browser walks" read it.
+  # It is skipped exactly when that job was: "What changed" said the verifier
+  # was not needed, or could not say. Wanted, it always reports, so a part that
+  # failed, was cancelled or never started turns it red: a matrix is 'success'
+  # only when every job in it ran and passed.
+  verifier:
+    name: RLS verifier
+    needs: [changes, verifier-part]
+    if: ${{ always() && needs.changes.outputs.verifier == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part ran and passed
+        env:
+          PARTS: ${{ needs.verifier-part.result }}
+        run: |
+          if [ "$PARTS" != "success" ]; then
+            echo "::error::RLS verifier: the parts finished as '$PARTS', not 'success'"
+            exit 1
+          fi
+          echo "Every part of the RLS verifier passed."
 
   # The one check that stands for the four API shards and the verifier. Branch
   # protection and our tooling know a check called exactly "API walks", which

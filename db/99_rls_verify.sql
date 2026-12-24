@@ -62957,7 +62957,8 @@ $m130$;
   -- └── db/167 (section 144) ─────────────────────────────────────────
   -- db/169: fixture setup for the older sections ends here. The two
   -- sections about a pupil's own state run without the fixture triggers.
-  PERFORM _v169_legacy_drop();
+  -- The mark: a part of this file that starts later runs it first (tools/verify-parts.mjs).
+  PERFORM _v169_legacy_drop();  -- @every-later-part
   RAISE NOTICE '%', pg_temp._v_section('§141 "I am a pupil here": the pupil''s claim, recognised and waiting, and the basic view''s');
   -- ┌── db/168 (section 141) ─────────────────────────────────────────
   -- ── 141. "I am a pupil here": the pupil's claim, recognised and waiting, and the basic view's own reads (db/168; SCRBRD-140 honesty model, Migration A) ──
