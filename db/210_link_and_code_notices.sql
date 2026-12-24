@@ -39,8 +39,9 @@
 --        + access_log_dso_filed                 BEFORE INSERT
 --
 -- NOTHING OF THE NOTICES REACHES A LOCK SCREEN: db/202's worker holds no title
--- and no body. The two titles name nobody. A notice about a child is a
--- guardian's under his link (subject_person_id), so it goes when the link does.
+-- and no body. The titles name nobody. Every notice that names a child is written
+-- about him (subject_person_id), so it is read by whoever may read of him that day,
+-- and a guardian's goes when her link does. No pupil's account is told of a link.
 --
 -- NOBODY SIGNED IN, NOBODY TOLD: a row the schema owner writes by hand, or a
 -- seed's, raises no notice. Links and codes that exist when this is pasted raise
@@ -125,11 +126,11 @@ BEGIN
   v_heads := school_head_told(v_school, 'principal', ARRAY[v_who, v_by]);
   FOREACH r IN ARRAY v_heads LOOP
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
-                              required_capability, is_public, subject_kind, subject_id, recipient_id)
+                              required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
     VALUES (v_school, NULL, 'school', 'system', 'medium', 'A parent or guardian was linked',
-            v_said || 'If that is wrong, ring the school office.', 'news.read', false, 'system', NEW.id, r);
+            v_said || 'If that is wrong, ring the school office.', 'news.read', false, 'system', NEW.id, r, NEW.player_id);
   END LOOP;
-  FOR r IN SELECT g FROM unnest(player_leave_guardians(NEW.player_id)) g WHERE g <> v_who AND g <> ALL (v_heads) ORDER BY g LOOP
+  FOR r IN SELECT g FROM unnest(player_leave_guardians(NEW.player_id)) g WHERE g <> v_who AND g <> ALL (v_heads) AND NOT person_is_pupil(g) ORDER BY g LOOP
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
     VALUES (v_school, NULL, 'school', 'system', 'medium', 'A parent or guardian was linked',
@@ -144,13 +145,15 @@ CREATE OR REPLACE TRIGGER assignment_subject_link_told AFTER INSERT OR UPDATE OF
 
 -- ── 3 · A sign-in code ─────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION login_code_told() RETURNS trigger AS $$
-DECLARE v_name text; v_school uuid; v_said text; r uuid;
+DECLARE v_name text; v_boy uuid; v_school uuid; v_said text; r uuid;
 BEGIN
   IF app_user_id() IS NULL THEN RETURN NULL; END IF;
-  SELECT u.name, coalesce(u.school_id, (SELECT a.school_id FROM role_assignment a
+  -- A pupil's account is about him, so the notice is; one not yet tied to his
+  -- record is told without his name.
+  SELECT CASE WHEN u.player_id IS NULL AND person_is_pupil(u.id) THEN 'a pupil''s account' ELSE u.name END, u.player_id, coalesce(u.school_id, (SELECT a.school_id FROM role_assignment a
                                          WHERE a.person_id = u.id AND a.active AND a.school_id IS NOT NULL
                                          ORDER BY a.created_at, a.id LIMIT 1))
-    INTO v_name, v_school FROM app_user u WHERE u.id = NEW.user_id;
+    INTO v_name, v_boy, v_school FROM app_user u WHERE u.id = NEW.user_id;
   IF v_school IS NULL THEN RETURN NULL; END IF;   -- no school to file it at
   v_said := ' was issued on ' || to_char(NEW.issued_at AT TIME ZONE 'Africa/Johannesburg', 'FMDD FMMonth YYYY "at" HH24:MI')
             || ' by ' || actor_words(NEW.issued_by) || '. ';
@@ -161,10 +164,10 @@ BEGIN
           'news.read', false, 'system', NEW.id, NEW.user_id);
   FOREACH r IN ARRAY school_head_told(v_school, 'directorofsport', ARRAY[NEW.user_id, NEW.issued_by]) LOOP
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
-                              required_capability, is_public, subject_kind, subject_id, recipient_id)
+                              required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
     VALUES (v_school, NULL, 'school', 'system', 'medium', 'A sign-in code was issued',
             'A sign-in code for ' || coalesce(v_name, 'an account') || v_said || 'If the school did not expect this, ring the school office.',
-            'news.read', false, 'system', NEW.id, r);
+            'news.read', false, 'system', NEW.id, r, v_boy);
   END LOOP;
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
