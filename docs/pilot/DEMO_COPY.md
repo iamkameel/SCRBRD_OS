@@ -124,7 +124,7 @@ in without a code (section 4).
 1. Open `https://<demo service>.onrender.com/api/health`. The first answer can
    take up to a minute. You should see `"ok":true`, `"db":"ok"`,
    `"auth":"dev_login_enabled"` and `"public":"on"`.
-2. Open `https://scrbrd.onrender.com/api/health` (production). It must still
+2. Open `https://app.scrbrd.co.za/api/health` (production). It must still
    say `"auth":"token_only"`. If production ever says `dev_login_enabled`,
    remove `ALLOW_DEV_LOGIN` from production at once and tell me.
 3. Open `https://<demo service>.onrender.com/app`. Under the sign-in form, the
