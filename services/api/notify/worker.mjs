@@ -194,6 +194,12 @@ export function startPushWorker({ pool, transport, on, listenUrl = null, pollMs 
   };
   const transport_ = () => /** @type {PushTransport} */ (transport);   // no lane runs without one
 
+  /** A live notice's kind, urgency and expiry; nothing it says. @param {Job} j */
+  const plain = async (j) => {
+    const [p] = await q(`select kind, urgency, expires_at from push_notice_plain($1)`, [j.notification_id]);
+    return p ? { id: j.notification_id, ...p } : null;
+  };
+
   /**
    * One person's phones. Returns when to come back for them, if ever.
    * @param {Job} j @param {string} personId @param {Phone[]} phones
@@ -209,11 +215,17 @@ export function startPushWorker({ pool, transport, on, listenUrl = null, pollMs 
             where n.id = $1 and n.retracted_at is null and (n.expires_at is null or n.expires_at > now())
               and not exists (select 1 from notification_read r where r.notification_id = n.id and r.person_id = app_user_id())`,
           [j.notification_id]);
-        if (!n) return null;
+        // A notice that only the second sign-in step hides still reaches the phone:
+        // the pointer says nothing, and the app asks for the step (db/211).
+        const { rows: [may] } = n ? { rows: [{ ok: true }] } : await c.query(
+          `select notice_may_reach(app_user_id(), $1)
+              and not exists (select 1 from notification_read r where r.notification_id = $1 and r.person_id = app_user_id()) as ok`,
+          [j.notification_id]);
+        if (!may.ok) return null;
         const { rows: tried } = await c.query(
           `select token_id, attempts, attempted_at from notification_delivery
             where notification_id = $1 and person_id = app_user_id() and state = 'failed'`, [j.notification_id]);
-        return { n, tried, recipient: await recipientAs(c) };
+        return { n: n ?? null, tried, recipient: await recipientAs(c) };
       });
     } catch (e) {
       // A disabled account is nobody (db/85's app_session_begin() refuses it):
@@ -222,13 +234,17 @@ export function startPushWorker({ pool, transport, on, listenUrl = null, pollMs 
       throw e;
     }
     if (!asked) return null;
-    const decision = pushDecision(asked.n, asked.recipient, now());
+    // Hidden from its reader, so its urgency is the server's to read. Nobody it
+    // is about: a kind that needs the step is never one a preference mutes.
+    const n = asked.n ?? await plain(j);
+    if (!n) return null;
+    const decision = pushDecision(n, asked.recipient, now());
     if (decision.action === "skip") return null;
     if (decision.action === "hold") return decision.until;
 
     /** @type {Date | null} */
     let next = null;
-    const payload = buildPayload(asked.n).message;
+    const payload = buildPayload(n).message;
     for (const d of phones) {
       const before = asked.tried.find((/** @type {any} */ t) => t.token_id === d.token_id);
       const attempts = Number(before?.attempts ?? 0);

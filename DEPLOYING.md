@@ -5044,7 +5044,7 @@ set up a passkey yet, and **no answer changes on the paste**.
 - **The step is asked last** in `app_can()`, `app_can_but_scorer()`,
   `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
   `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
-  without them; no gate calls it yet.
+  without them; only the callers db/211 names may ask it.
 - **What it costs while off**: about 10 ms on a school's whole player read (409 boys,
   roughly 200 ms before), and nothing that can be measured on a live score.
 
@@ -5110,6 +5110,47 @@ To take it back while the switch is empty: nothing is needed, it changes no answ
 To take it back: drop the triggers `assignment_subject_link_told`,
 `login_code_told` and `access_log_dso_filed`.
 <!-- ── end db/210 ── -->
+
+<!-- ── db/211: the second sign-in step, the other gates ── -->
+#### The second sign-in step: the gates that need their own word (db/211)
+
+`db/211_second_step_gates.sql` (branch claude/wip-second-step-2-1224). Not pasted yet.
+
+db/209 taught the shared gates to ask for the second sign-in step. This settles the
+places where the shared answer alone is not the right one. The step is still off
+everywhere, and **no answer changes on the paste**. Once it is on:
+
+- **Never asked:** recording a new injury, raising a concern, and reading the staff
+  list and its roles. Reviewing or clearing an injury is asked, and answers
+  `second_step_needed`.
+- **Now asked:** opening what a safeguarding officer shared.
+- **The ground screen** names a side as it did.
+- **Notices.** One the step hides is counted for its reader by kind (safeguarding,
+  injury or other), with no title, name or id: `second_step_notices_waiting()`. Her
+  phone is still told, with the same fixed words as before: the push worker asks
+  `notice_may_reach()`, and `push_notice_plain()` for the notice's kind and urgency.
+- **The requests waiting to be decided** open with the step, as db/209 left them.
+
+No route and no screen changes but the push worker's question and the status of that
+one answer. Its proof is db/99 §191, which also holds the list of every function and
+policy that reads a guarded record without asking for the step, each with its reason:
+a new one, or a changed one, fails the run until somebody has read it.
+
+To paste:
+
+- **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks nine tables for a moment, and stops,
+  changing nothing, if a function or policy it edits is not the one it expects. It can
+  be pasted again, and the second run changes nothing. db/209 can be pasted again after
+  it.
+- **An earlier file that writes one of the same functions or policies**, pasted again
+  after this, puts back its own: paste db/211 again after it, and it stops if what it
+  finds is not what it expects.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 211: its push worker asks the new question. An older API runs on it unchanged.
+
+To take it back while the switch is empty: nothing is needed, it changes no answer.
+<!-- ── end db/211 ── -->
 
 ### 5 · Cloud Run, the first time
 

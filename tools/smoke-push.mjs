@@ -843,6 +843,41 @@ try {
        && (await q(`select retired_reason from device_push_token where token = $1`, [tk("flaky")]))[0].retired_reason === "stale");
   }
 
+  group("A notice the second sign-in step hides still reaches the phone, and says nothing (db/211)");
+  {
+    const phones = { nurse: tk("nurse"), umpire: tk("umpire") };
+    await register(phones.nurse, medic);
+    await register(phones.umpire, await login("umpire@example.invalid"));
+    // About a child, and only the medical office's to read.
+    const written = async (urgency = "high") => (await q(
+      `insert into notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, subject_person_id)
+       select school_id, team_code, 'team', 'injury', $2, 'Injury recorded', full_name || ' has been recorded as injured.', 'medical.details.read', id
+         from player where school_id = $1 and team_code = '1XI' order by id limit 1 returning id, kind, urgency, expires_at`, [HIL, urgency]))[0];
+    const sees = async (id) => ((await api("/api/read/notifications", { token: medic })).body?.rows ?? []).some((n) => n.id === id);
+    const before = await written();
+    const sentBefore = await deliver(before.id);
+    ok("(with the step off she reads it, and is told)", (await sees(before.id)) && sentBefore.some((s) => s.token === phones.nurse));
+    await q(`insert into second_step_switch (school_id) values ($1)`, [HIL]);
+    try {
+      const on = await written();
+      const sent = await deliver(on.id);
+      ok("(with it on she can't read it before she has passed)", !(await sees(on.id)));
+      const hers = sent.filter((s) => s.token === phones.nurse);
+      ok("with it on her phone is told, once", hers.length === 1, hers.length);
+      ok("...the same bare pointer", hers.length === 1 && isPointer(hers[0].payload, on));
+      ok("...the same phones as before, and nobody else's",
+         JSON.stringify(sent.map((s) => s.token).sort()) === JSON.stringify(sentBefore.map((s) => s.token).sort())
+         && !sent.some((s) => s.token === phones.umpire), sent.length);
+      ok("...and the send is written down, so it is not sent again",
+         (await deliveries(on.id)).some((d) => d.email === "medical@example.invalid" && d.state === "sent")
+         && (await job(on.id))?.state === "done" && (await deliver(on.id)).length === 0);
+      const low = await written("low");
+      ok("one too low to push is not pushed for being hidden", (await deliver(low.id)).length === 0);
+    } finally {
+      await q(`delete from second_step_switch where school_id = $1`, [HIL]);
+    }
+  }
+
   group("Switched off, and on again");
   {
     const queued = await schoolNotice("Queued as it is switched off");
