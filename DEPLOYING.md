@@ -4896,8 +4896,8 @@ To paste:
 <!-- ── db/205: a check book with no ball ── -->
 #### A check book with no ball does not hold up a result (db/205)
 
-`db/205_empty_check_book.sql` (branch claude/wip-empty-book-1224).
-Not pasted yet.
+`db/205_empty_check_book.sql` (#562).
+Pasted on the demo, then production, 24 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 Functions only: no table, policy, role or capability changes, and no row is
 written, decided or deleted.
