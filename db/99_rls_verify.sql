@@ -30147,6 +30147,10 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'role_assignment_ends_plainly:886ef541fa55e44abad0a692e94eb1a3'),
     ('named', 'It only narrows what a parent reads of a notice; notification_read asks app_can() for whatever the notice needs.',
      'notification.notification_as_he_reads_it:2b015831289172bcfa5278d9a3005041'),
+    ('named', 'note_share_may_take_back() asks app_can(): whether the caller coaches the boy, before a shared note is taken back (db/208).',
+     'note_share_take_back:688550128d471d2cc55f25222dac4689'),
+    ('itself', 'What a coach shared with a boy and his parents, to them alone (db/208): a family is never asked for the step.',
+     'shared_notes:0022f7749636767dbabaf28f369d52d6 note_share_notice_reach:4f51e86868726d7796db4596a0cb2d93'),
     ('itself', 'Whether the signed-in person is family, enrolled, or who a record names: a yes or no about herself, or a list of her own.',
      'app_enrolled:0ae1f0a59e0934c919314ff98e863b52 app_enrolled_at:3f050868d739da4c85785bcaa83fd016 is_family_of:96bf9ee511a08fedbcea73f009ba50bd
       injury_writer_is_family:3f7712a26c6436606ecc1fd3c733c1ee my_own_boy:ab296cac17d26e57bd43d2eb672177f1 my_own_signin:b15c508e0881d192a9924c0790e84a61
@@ -30161,6 +30165,10 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       born_corrected_on:3ae3c6053c0ff719b2da7e289f1681aa'),
     ('trigger', 'Writes a notice, or counts serious injuries for one: the capability it names says who may read it.',
      'notify_injury:6d12e83b4f3753609750bebc69a4eacb injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
+    ('trigger', 'Tells a parent and the principal of a new link, or files an officer''s read of a log under its safeguarding name (db/210).',
+     'guardian_link_told:a2e83cedc58c27b10dd680d0f8c823dd access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
+    ('trigger', 'A withdrawn note takes its shared copy back with it (db/208).',
+     'note_share_follows_note:00216f962070878ae43a9821efd0c8cc'),
     ('trigger', 'Applies a review injury_review_record() has already asked for.',
      'injury_apply_review:22b83b13d76d9e1349aaf132691ffe4f'),
     ('trigger', 'Keeps links, seats, consents and answers in step with a write that asked for itself.',
@@ -30174,15 +30182,17 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       role_request_grant_as:a901b206b6ec824d859f17878b39952d team_invite_coach_of:5e329b5cf33a73b16ccf3224dfb77d49
       team_invite_may_for:c899cd02e54d467620be5f7170d83b40 team_invite_office_for:f74a857aa6720c5fd0d0a3809ba97350
       scorebook_school_grant:499eccf2698ba3230efbf965887d0f4f'),
+    ('internal', 'Whether a note''s author still coaches there, and whether a parent can read what he shares: yes or no (db/208).',
+     'note_writer_holds:3be77a53febb80bb169ac26e470de8f6 note_share_parent_reads:56aef00f103fc533607dfe90f89fa7ca'),
     ('internal', 'Finds who a notice is for, or how long it stands.',
      'availability_guardians:6e8429d155bea20f0871f07d8f54b6ca declined_claim_notice:69327ccc7fb205c333c0779fefa9492e
       family_register_notice:6db37c2cd40a116bc5e15357323ec0b6 guardian_claim_notice:3a96044b3ef5abe6df6a2a9f4037e85c
-      health_yes_told:16563f3c15d4f249d287ab0d6cbe78fa match_decided_notice:39ac33fa72a18bc4188b69376962d2f7
+      health_yes_told:3c4255c7c8be4f217b58c71be4a6c54b match_decided_notice:39ac33fa72a18bc4188b69376962d2f7
       lift_guardians_of:0bd25408af702d985100061e8b7b0181 match_award_guardian_of:9212183e5005ad2aa45aa2b8244742f6
       notification_life:8ffb661610bde52fd90300a4d01b1da9'),
     ('internal', 'Follows a corrected date of birth, or a boy''s leaving, through his links and consents.',
      'born_after_change:1294cee655fcdec6515d56c7f99663ec born_change_followthrough:5b0536c6f35189dde2cc0c71d5d6259a
-      born_item_superseded:88aea1e9c6ff862f84161c9b308f9601 born_own_child_ever:f6a8abef865f083afd356de5625ac48c born_reread:86390416714c9eaaa3291330dd4b0db4
+      born_item_superseded:88aea1e9c6ff862f84161c9b308f9601 born_own_child_ever:f6a8abef865f083afd356de5625ac48c born_reread:54f3d07e2209cbee7bf95a8ada482e52
       born_yeses:6287c1ded7f8183f87411701b887e575 family_register_due_on:1d176256494f69a66373e305eb23585e
       guardian_links_close_on_leaving:d69c69b51f69b74fb0ed37d72537fcb2 guardian_links_reopen_at_school:e45c9586e53b4f1ba735a0c0be50c205
       player_leave_guardians:313f81839687f3dc83a666ac860df9d4 player_leave_other_child:80f2f11090660dae4cf9ca771ed65462'),
@@ -69629,7 +69639,7 @@ $m130$;
     PERFORM _assert(got = 'bowler_day bowling_breach.bowling_breach_read bowling_breach_watch bowling_ceiling_open.bowling_ceiling_open_read '
                        || 'development_target.development_target_read disciplinary_record.disciplinary_record_read load_entry.load_entry_read '
                        || 'load_summary load_weeks note_share note_share_family_reads notification.notification_as_he_reads_it player_scouting_consent.player_scouting_consent_read '
-                       || 'player_skill.player_skill_read register_role_over_ceiling scouting_consent_in_force training_register_taken workload',
+                       || 'player_skill.player_skill_read register_role_over_ceiling scouting_consent_in_force second_step_hides_notice training_register_taken workload',
       format('§185 (askers): the three are asked for by %s', got));
   END;
   PERFORM set_config('app.scope', '', true);
@@ -70625,7 +70635,7 @@ $m130$;
     END LOOP;
     SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO got FROM pg_proc p
      WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'second\_step\_%' AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')
-       AND p.proname <> 'second_step_notices_waiting';   -- db/211's
+       AND p.proname NOT IN ('second_step_notices_waiting', 'second_step_hides_notice');   -- db/211's
     PERFORM _assert(got = (SELECT string_agg(x, ' ' ORDER BY x) FROM unnest(APP) x), format('§190 (closed): the application may call: %s', got));
     PERFORM _assert(_v212_sql('SELECT count(*) FROM second_step_switch') = '0', '§190 (closed): the switch does not ship empty');
     FOR r IN SELECT * FROM (VALUES

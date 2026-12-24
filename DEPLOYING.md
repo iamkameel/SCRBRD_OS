@@ -5044,11 +5044,29 @@ set up a passkey yet, and **no answer changes on the paste**.
 - **The step is asked last** in `app_can()`, `app_can_but_scorer()`,
   `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
   `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
-  without them; only the callers db/211 names may ask it.
+  without them; no gate calls it yet.
 - **What it costs while off**: about 10 ms on a school's whole player read (409 boys,
   roughly 200 ms before), and nothing that can be measured on a live score.
 
 No route and no screen changes. Its proof is db/99 §187.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks `role_capability` and `auth_session` for a
+  moment, and stops, changing nothing, if one of the bodies it edits is not the one it
+  expects. It can be pasted again, and the second run changes nothing.
+- **Earlier files after it.** db/129 and db/187 refuse to be pasted again: they pin
+  `app_can()`. db/206 and db/207 can still be pasted again. **db/85 and db/203 go in
+  without a word and put back a body without the step** (`app_session_begin()`,
+  `account_principal_at()`): after either, paste db/209 again. db/23, db/35, db/77 and
+  db/171 also put back an old body of one of the seven, and undo later files besides;
+  they are not to be pasted again, as before.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 209. That API calls nothing new, and an older one runs on it unchanged.
+
+To take it back while the switch is empty: nothing is needed, it changes no answer.
+<!-- ── end db/209 ── -->
 
 <!-- ── db/210: notices of a new parent link and a sign-in code; a DSO's reads of the log ── -->
 #### Who is told of a new parent link and a sign-in code (db/210)
@@ -5084,21 +5102,6 @@ Its proof is db/99 §188.
 To paste:
 
 - **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It locks `role_capability` and `auth_session` for a
-  moment, and stops, changing nothing, if one of the bodies it edits is not the one it
-  expects. It can be pasted again, and the second run changes nothing.
-- **Earlier files after it.** db/129 and db/187 refuse to be pasted again: they pin
-  `app_can()`. db/206 and db/207 can still be pasted again. **db/85 and db/203 go in
-  without a word and put back a body without the step** (`app_session_begin()`,
-  `account_principal_at()`): after either, paste db/209 again. db/23, db/35, db/77 and
-  db/171 also put back an old body of one of the seven, and undo later files besides;
-  they are not to be pasted again, as before.
-- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
-  lists 209. That API calls nothing new, and an older one runs on it unchanged.
-
-To take it back while the switch is empty: nothing is needed, it changes no answer.
-<!-- ── end db/209 ── -->
-
   or the SQL Editor's single run). It needs neither db/205, db/206 nor db/209. It
   locks `assignment_subject`, `login_code` and `access_log` for a moment. It can be
   pasted again, and the second run changes nothing.
@@ -5136,6 +5139,22 @@ one answer. Its proof is db/99 §191, which also holds the list of every functio
 policy that reads a guarded record without asking for the step, each with its reason:
 a new one, or a changed one, fails the run until somebody has read it.
 
+To paste:
+
+- **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks nine tables for a moment, and stops,
+  changing nothing, if a function or policy it edits is not the one it expects. It can
+  be pasted again, and the second run changes nothing. db/209 can be pasted again after
+  it.
+- **An earlier file that writes one of the same functions or policies**, pasted again
+  after this, puts back its own: paste db/211 again after it, and it stops if what it
+  finds is not what it expects.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 211: its push worker asks the new question. An older API runs on it unchanged.
+
+To take it back while the switch is empty: nothing is needed, it changes no answer.
+<!-- ── end db/211 ── -->
+
 <!-- ── db/212: the second sign-in step, keys and people ── -->
 #### The second sign-in step: keys, and who confirms them (db/212)
 
@@ -5164,19 +5183,6 @@ calls any of it yet, and no screen shows it.
 To paste:
 
 - **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It locks nine tables for a moment, and stops,
-  changing nothing, if a function or policy it edits is not the one it expects. It can
-  be pasted again, and the second run changes nothing. db/209 can be pasted again after
-  it.
-- **An earlier file that writes one of the same functions or policies**, pasted again
-  after this, puts back its own: paste db/211 again after it, and it stops if what it
-  finds is not what it expects.
-- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
-  lists 211: its push worker asks the new question. An older API runs on it unchanged.
-
-To take it back while the switch is empty: nothing is needed, it changes no answer.
-<!-- ── end db/211 ── -->
-
   or the SQL Editor's single run). It stops, changing nothing, if one of the two checks
   is not the one it expects. It can be pasted again, and so can db/209 after it. db/85
   after it needs db/209 again, as before.
