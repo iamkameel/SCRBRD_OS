@@ -23,7 +23,8 @@
  *      (Kameel's follow-up, 2026-10-01).
  *   6b2. A seat he took himself, once his date is corrected to sixteen (db/206;
  *      REDATING §6.1): his mother's to-do row opens the fixture, where the
- *      seat reads that it needs her yes and until when, with one button. The
+ *      seat reads that it needs her yes and until when, with her yes and her
+ *      no, which ends it and tells the driver at once. The
  *      driver reads it as waiting. She taps and it is confirmed; where the
  *      school allows no lone child, her yes is refused in words and the seat is
  *      gone; where another boy waits for the driver, her yes is kept and
@@ -436,8 +437,8 @@ try {
   ok("...and opens the fixture, where the seat says what it needs, and until when", needs
      === `He took this seat himself. Now that his date of birth has been corrected, he needs your yes. Say yes by ${back.by}, or the seat ends.`, `${needs} | ${back.by}`);
   const mumOffer = tid(mum.page, `lift-offer-${back.id}`);
-  ok("...with one button, Say yes to the seat, and no other child's name",
-     (await mumOffer.locator("button").allInnerTexts()).join("|") === "Say yes to the seat" && !/Bekker|Cele/.test(await mumOffer.innerText()),
+  ok("...with two buttons, her yes and her no, and no other child's name",
+     (await mumOffer.locator("button").allInnerTexts()).join("|") === "Say yes to the seat|Say no" && !/Bekker|Cele/.test(await mumOffer.innerText()),
      (await mumOffer.locator("button").allInnerTexts()).join("|"));
   for (const width of [390, 1366]) {
     await mum.page.setViewportSize({ width, height: 900 });
@@ -465,9 +466,16 @@ try {
      && await tid(mum.page, `lift-needs-yes-${back.id}-${PILLAY}`).count() === 0
      && (await seatNow(own1))?.state === "confirmed" && (await seatNow(own1))?.consent_by === "guardian", await mumOffer.innerText().catch(() => ""));
 
-  // Where the school allows no lone child: refused, and the seat is gone.
+  // Her no: the seat ends there and then, and the driver is told.
   await tid(mum.page, `lift-withdraw-${back.id}-${PILLAY}`).click();
   await afterReads(mum.page, 1200);
+  const own0 = await ownSeat();
+  await again();
+  await tid(mum.page, `lift-withdraw-${back.id}-${PILLAY}`).click({ timeout: 6000 }).catch(() => {});
+  await afterReads(mum.page, 1200);
+  ok("she may say no: the seat ends at once", (await seatNow(own0))?.state === "withdrawn" && await tid(mum.page, `lift-needs-yes-${back.id}-${PILLAY}`).count() === 0, (await seatNow(own0))?.state);
+
+  // Where the school allows no lone child: refused, and the seat is gone.
   const own2 = await ownSeat();
   await q(`update lift_policy set allow_one_to_one = false where school_id = $1 and withdrawn_at is null`, [HIL]);
   await again();

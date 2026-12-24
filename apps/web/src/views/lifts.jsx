@@ -454,10 +454,11 @@ function OfferRow({ o, act, said }) {
                   Confirm again
                 </Btn>
               )}
-              {live && !seat.needsYes && (
+              {/* Her no to a waiting seat is the same act: the driver hears now, not at the meeting time. */}
+              {live && (
                 <Btn variant="ghost" data-testid={`lift-withdraw-${o.id}-${c.playerId}`}
                   onClick={() => act(`${o.id}:${c.playerId}`, `/api/lift-seats/${seat.seatId}/withdraw`)}>
-                  Withdraw
+                  {seat.needsYes ? "Say no" : "Withdraw"}
                 </Btn>
               )}
             </div>
