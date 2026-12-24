@@ -40,6 +40,7 @@ import {
 } from "@scrbrd/scoring";
 import { shortRunEvents } from "../src/scorer/penalty.js";
 import { deliveryEvents, noBallEvent, extraWicketEvent } from "../src/scorer/delivery.js";
+import { TAP_GAP_MS, isSecondTap } from "../src/scorer/tapGuard.js";
 import { EXTRAS, extraCall, NB_TYPES, NB_FROM } from "../src/scorer/extras.js";
 import { bowlerChoices, batterChoices, undoWords, unavailableWords, noClause } from "../src/scorer/prompts.js";
 import { hapticTick, setHapticOn, HAPTIC_KEY } from "../src/scorer/haptic.js";
@@ -465,5 +466,16 @@ group("Runs first (redesign slice 3, question 1): how the pad asks, never what i
 }
 
 Date.now = realNow;
+{
+  console.log("\nA double tap is one ball, and a real second ball is never lost");
+  const finger = { pointerType: "touch", detail: 1 }, mouse = (/** @type {number} */ detail) => ({ pointerType: "mouse", detail });
+  ok("the first ball of all is never a second tap", isSecondTap(null, 5, finger) === false);
+  ok("a finger that lands again 120 ms after a ball is held", isSecondTap(1000, 1120, finger) === true);
+  ok("...and one that lands 400 ms after is a ball", TAP_GAP_MS === 400 && isSecondTap(1000, 1400, finger) === false);
+  ok("a browser that does not say what pressed is timed as a finger", isSecondTap(1000, 1120, { detail: 0 }) === true && isSecondTap(1000, 1120) === true);
+  ok("a mouse's double click is held; two single clicks are two balls", isSecondTap(1000, 1120, mouse(2)) === true && isSecondTap(1000, 1120, mouse(1)) === false);
+  ok("a clock put back holds nothing", isSecondTap(1000, 900, finger) === false);
+}
+
 console.log(`\nPAD FEEL: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
