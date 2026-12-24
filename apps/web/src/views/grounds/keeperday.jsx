@@ -194,14 +194,14 @@ function GroundTaps({ ground, held, entry, unread, today, onSave, onClose }) {
 function WeekStrip({ days, day, load, onPick }) {
   return (
     <div role="group" aria-label="The next seven days" data-testid="gk-week" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollSnapType: "x proximity",
-      scrollPaddingLeft: "12px", margin: "0 -12px 18px", padding: "2px 12px 8px", WebkitOverflowScrolling: "touch" }}>
+      margin: "0 0 18px", padding: "2px 0 8px", WebkitOverflowScrolling: "touch" }}>
       {days.map((d, i) => {
         const { fixtures, closed } = load(d);
         const on = d === day;
         return (
           <button key={d} type="button" className="pressBtn" aria-pressed={on} onClick={() => onPick(d)} data-testid={`gk-day-${d}`}
             aria-label={`${i === 0 ? "Today, " : ""}${dayWords(d)}: ${fixtures === 0 ? "no fixtures" : fixtures === 1 ? "1 fixture" : `${fixtures} fixtures`}${closed ? ", a ground is closed" : ""}`}
-            style={{ flex: "0 0 auto", scrollSnapAlign: "start", minWidth: `${BIG + 4}px`, minHeight: "84px", padding: "6px", borderRadius: D.md, cursor: "pointer",
+            style={{ flex: "0 0 auto", scrollSnapAlign: "start", minWidth: `${BIG + 8}px`, minHeight: "84px", padding: "6px", borderRadius: D.md, cursor: "pointer",
               background: on ? D.textPrimary : D.surf2, color: on ? T.surface.canvas : D.textPrimary, border: `2px solid ${on ? D.textPrimary : T.line.strong}`,
               display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "2px", fontFamily: D.body, fontSize: "14px" }}>
             <span>{i === 0 ? "Today" : dayWords(d).slice(0, 3)}</span>

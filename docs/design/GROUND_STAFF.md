@@ -4,7 +4,7 @@ Fable, 24 Dec 2026, for Kameel to decide from. Slice 0 is built (25 Dec 2026); t
 
 ## Kameel's five calls (25 Dec 2026)
 
-These win wherever the text below was first written otherwise; §0's Q3 and Q4, §3, §4 and §6 have been changed to follow them.
+These win wherever the text below was first written otherwise; §0's Q3 and Q4, §3 and §6 have been changed to follow them.
 
 1. **Who says a match is off:** the school decides, and the umpires once they take the ground. (Q1, as recommended.)
 2. **"In doubt":** his word alone may say it to families. (Q2, as recommended.)
@@ -149,7 +149,7 @@ A line not ok that is not about the surface (no water in the changing rooms) doe
 
 ## 3 · Who sees what
 
-****He is told who reads him.** Every screen he records on says "The school sees what you record here, with your name." (call 5). It is on slice 0's screen already, though no screen shows the director his name until the log (slice 2).
+**He is told who reads him.** Every screen he records on says "The school sees what you record here, with your name." (call 5). It is on slice 0's screen already, though no screen shows the director his name until the log (slice 2).
 
 **He needs no child's record, and gets none.** `facilities` holds no `team.read`, no `player.*`, no `availability.*`, and this design adds none. A new read written for him returns team codes and opponents' school names only. If words written by someone else are ever shown to him (a coach's "please prepare strip 2"), they pass the same no-names check the notifications design sets for person-written words (D11).
 

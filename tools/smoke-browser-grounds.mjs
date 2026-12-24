@@ -8,6 +8,11 @@
  *   2. A coach opens the ground's page by address: schedule, last pitch report and closures, at 1366 and at 390, with
  *      none of the controls that change anything, and the API refuses his write to a closure.
  *   3. A groundkeeper does have those controls (the report button, the slots tab).
+ *   4. His week, on his phone at 390 from signing in (docs/design/GROUND_STAFF.md, slice 0): he swipes to a later day and
+ *      sees its fixture; saves the ground in under eight taps and files a pitch report in under seven, and neither blanks
+ *      what was already recorded; closes the ground and it reads Closed to him, on the ground's page and in the planner's
+ *      inputs; opens it again. With no signal it is all kept on the phone, and sent when there is some. The desk form
+ *      keeps his report in the same way. Every target is 64px, in both themes, and no payload holds a person's name.
  *
  * No seeded account holds `facilities`, so this walk mints one (as smoke-browser-dayof.mjs does): test-only, never seeded.
  *
@@ -25,6 +30,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { narrowAudit, smallFieldType } from "./a11y-narrow.mjs";
 
 const WEB_PORT = port(5320);
 const API_PORT = port(8820);
@@ -61,8 +67,8 @@ const dbq = async (text, params) => (await pool.query(text, params)).rows;
 const browser = await chromium.launch({ ...launchOptions() });
 let FROZEN_MS;
 
-async function open(width, path = "/") {
-  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
+async function open(width, path = "/", extra = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, ...extra });
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -165,6 +171,8 @@ try {
   ok("...and the next fixture here, after today", /Next here:.*10:00/.test(await tid(gk.page, "gk-next").innerText()) && /2XI|Grounds Walk Next XI/.test(await tid(gk.page, "gk-next").innerText()),
      await tid(gk.page, "gk-next").innerText());
   const kids = (await dbq(`select full_name from player where school_id = $1`, [HIL])).map((r) => r.full_name);
+  ok("he is told, on the screen, that it tells nobody yet and to phone the office", /This tells nobody yet\. Still phone the office\./.test(day));
+  ok("...and who sees what he records", /The school sees what you record here, with your name\./.test(day));
   ok("no child is named on it", !kids.some((n) => day.includes(n)));
   await floors(gk.page, "Today's grounds @390");
   await gk.page.screenshot({ path: join(SHOTS, "grounds-day-390.png"), fullPage: true });
@@ -219,6 +227,191 @@ try {
   ok("every ground in the list says Closed, In use today or Free", words.length >= 1 && words.every((w) => /^(closed|in use today|free)$/i.test(w.trim())), words.join(","));
   await l.page.screenshot({ path: join(SHOTS, "grounds-list-1366.png"), fullPage: true });
   await l.ctx.close();
+  // ── 4. His week, in taps, on his phone ─────────────────────────────
+  group("4. The ground staff's week on a phone at 390, from signing in");
+  await dbq(`delete from ground_closure where ground_id = $1`, [GROUND_ID]);
+  await dbq(`insert into ground (school_id, name) values ($1, 'Grounds Walk Nets')`, [HIL]);
+  const LATER = at(5, 7).slice(0, 10), TODAY = at(0, 10).slice(0, 10);
+  const laterId = (await dbq(
+    `insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
+     values ($1, 'U15A', 'Grounds Walk Later XI', $2, $3, 'T20', 20, 'scheduled') returning id`, [HIL, GROUND_ID, at(5, 7)]))[0].id;
+  // What a fuller desk report and an earlier record already hold: none of it may be blanked from a phone.
+  await dbq(`insert into match_pitch_report (match_id, school_id, surface, grass, bounce, outfield, bounce_rating, pace_rating, notes, reported_at)
+             values ($1, $2, 'hard', 'light', 'even', 'fast', 7, 6, 'Desk: strip three.', $3)`, [todayId, HIL, at(-1, 6)]);
+  await dbq(`insert into ground_condition (ground_id, school_id, moisture_pct, grass_mm, roller, drainage_min, last_mown, notes, reported_at)
+             values ($1, $2, 22, 12, 'light', 45, $3, 'Tap by the nets leaks.', $4)
+             on conflict (ground_id) do update set moisture_pct = 22, grass_mm = 12, roller = 'light', outfield = null, drainage_min = 45, last_rolled = null,
+               last_mown = excluded.last_mown, notes = excluded.notes, reported_at = excluded.reported_at`, [GROUND_ID, HIL, at(-3, 6).slice(0, 10), at(-3, 6)]);
+  const report = async (id) => (await dbq(`select surface, grass, bounce, pace, favours, covers_on, outfield, bounce_rating, pace_rating, notes from match_pitch_report where match_id = $1`, [id]))[0];
+  const record = async () => (await dbq(`select moisture_pct, grass_mm, roller, outfield, drainage_min, last_rolled::text, last_mown::text, notes, reported_by from ground_condition where ground_id = $1`, [GROUND_ID]))[0];
+  const shuts = async () => dbq(`select id, closed_from, closed_to, reason from ground_closure where ground_id = $1`, [GROUND_ID]);
+
+  const k = await open(390, "/", { colorScheme: "light", isMobile: true, hasTouch: true });
+  const HIS = ["/api/read/matches", "/api/read/grounds", "/api/read/ground_conditions", "/api/read/pitch_report", "/api/grounds/:id/closures"];
+  /** @type {{ path: string, text: string }[]} */ const payloads = [];
+  /** @type {string[]} */ const reads = [];
+  k.page.on("response", async (r) => {
+    const u = new URL(r.url());
+    if (r.request().method() !== "GET" || !u.pathname.startsWith("/api/")) return;
+    const name = u.pathname.replace(/[0-9a-f-]{36}/g, ":id");
+    reads.push(name);
+    if (HIS.includes(name)) payloads.push({ path: name, text: await r.text().catch(() => "") });
+  });
+  let taps = 0;
+  const g = k.page.locator(`[data-testid="gk-ground"][data-ground-id="${GROUND_ID}"]`);
+  const tap = async (id) => { taps++; await tid(k.page, id).first().tap({ timeout: 6000 }); };
+  const settle = () => afterReads(k.page, 500);
+  /** The screen as it stands, in both themes: photographed, every target 64px, and nothing cut off, faint or over anything else, at 390 and at 320. */
+  const look = async (what) => {
+    for (const scheme of ["dark", "light"]) {
+      await k.page.emulateMedia({ colorScheme: scheme });
+      await k.page.waitForTimeout(250);
+      await k.page.screenshot({ path: join(SHOTS, `keeper-${what}-${scheme}.png`), fullPage: true });
+      for (const width of [320, 390]) {
+        await k.page.setViewportSize({ width, height: 844 });
+        const a = await narrowAudit(k.page, { root: '[data-testid="dayof-groundskeeper"]', tap: 64, floor: 14 });
+        // A badge (the format, the status word) is the design system's own 12px; everything this screen writes is 14 or more.
+        const small = a.small.filter((x) => !/T20|closed|in use today|free/i.test(x));
+        const bad = [...a.sideways, ...a.offscreen, ...a.clipped, ...a.overlap, ...a.tiny, ...a.weak, ...small, ...await smallFieldType(k.page, { root: '[data-testid="dayof-groundskeeper"]' })];
+        ok(`${what}, ${scheme}, @${width}: 64px targets, 14px words, contrast, nothing cut off or overlapping`, a.found && bad.length === 0, bad.slice(0, 5).join(" · "));
+      }
+    }
+  };
+  ok("he signs in", await signIn(k.page, gkEmail));
+  await g.waitFor({ timeout: 12000 });
+  await look("today");
+
+  const strip = tid(k.page, "gk-week");
+  ok("a strip of seven days, today first", await strip.locator("button").count() === 7 && /today/i.test(await strip.locator("button").first().innerText()));
+  const later = tid(k.page, `gk-day-${LATER}`);
+  const offRight = (await later.boundingBox()).x;
+  await strip.evaluate((el) => el.scrollBy({ left: el.scrollWidth }));
+  await k.page.waitForTimeout(400);
+  const inView = await later.boundingBox();
+  ok("...the last of them reached by a swipe", offRight + 40 > 390 && inView.x + inView.width <= 391, `${offRight} → ${inView.x}`);
+  ok("...saying what is on", /1 on/.test(await later.innerText()), await later.innerText());
+  await later.tap(); await settle();
+  ok("he sees that day's fixture, and not today's", await k.page.locator(`[data-testid="gk-fixture"][data-match-id="${laterId}"]`).count() === 1
+     && await k.page.locator(`[data-testid="gk-fixture"][data-match-id="${todayId}"]`).count() === 0);
+  ok("...with no button to close it today from another day", await tid(k.page, "gk-cant-play").count() === 0);
+  await look("later-day");
+  await strip.evaluate((el) => el.scrollTo({ left: 0 }));
+  await tid(k.page, `gk-day-${TODAY}`).tap(); await settle();
+
+  // From here the screen asks for nothing but its own.
+  reads.length = 0;
+  taps = 0;
+  await g.locator('[data-testid="gk-open-now"]').tap(); taps++;
+  await tid(k.page, "gk-now-form").waitFor();
+  ok("the ground now: his last grass height and roller are there to start from",
+     (await tid(k.page, "gk-now-grass").innerText()).trim() === "12 mm" && await tid(k.page, "gk-now-roller-light").getAttribute("aria-pressed") === "true");
+  await tap("gk-now-rolled"); await tap("gk-now-roller-heavy"); await tap("gk-now-grass-less"); await tap("gk-now-outfield-fast");
+  await look("ground-now");
+  await tap("gk-now-submit"); await settle();
+  ok(`the ground is saved in under eight taps (${taps})`, taps < 8 && await tid(k.page, "gk-now-saved").count() === 1);
+  const rec = await record();
+  ok("...what he tapped is recorded, by him", rec.roller === "heavy" && rec.grass_mm === 11 && rec.outfield === "fast" && rec.last_rolled === TODAY && rec.reported_by === gkId, JSON.stringify(rec));
+  ok("...and what he did not is as it was", rec.moisture_pct === 22 && rec.drainage_min === 45 && rec.last_mown === at(-3, 6).slice(0, 10) && rec.notes === "Tap by the nets leaks.", JSON.stringify(rec));
+
+  taps = 0;
+  const card = k.page.locator(`[data-testid="gk-fixture"][data-match-id="${todayId}"]`);
+  await card.locator('[data-testid="gk-open-pitch-form"]').tap(); taps++;
+  await settle();
+  ok("the pitch report opens on what the desk filed", await tid(k.page, "gk-pitch-surface-hard").getAttribute("aria-pressed") === "true");
+  await tap("gk-pitch-surface-firm"); await tap("gk-pitch-pace-slow"); await tap("gk-pitch-favours-spin"); await tap("gk-pitch-coversOn-false");
+  await look("pitch-report");
+  await tap("gk-pitch-submit"); await settle();
+  ok(`the pitch report is filed in under seven taps (${taps})`, taps < 7 && await tid(k.page, "gk-pitch-saved").count() === 1);
+  const rep = await report(todayId);
+  ok("...his four are recorded", rep.surface === "firm" && rep.pace === "slow" && rep.favours === "spin" && rep.covers_on === false, JSON.stringify(rep));
+  ok("...and the desk's bounce, grass, outfield, ratings and note are kept",
+     rep.bounce === "even" && rep.grass === "light" && rep.outfield === "fast" && rep.bounce_rating === 7 && rep.pace_rating === 6 && rep.notes === "Desk: strip three.", JSON.stringify(rep));
+
+  group("...he closes the ground, everyone reads it closed, and he opens it again");
+  const COMP = (await dbq(`insert into competition (school_id, name, comp_type, format, age_group, gender, level)
+     values (null, 'Grounds Walk League', 'league', 'T20', 'open', 'boys', 'school') returning id`))[0].id;
+  for (const team of ["1XI", "2XI"]) await dbq(`insert into competition_entrant (competition_id, school_id, team_code, display_name) values ($1, $2, $3, $4)`, [COMP, HIL, team, `Walk ${team}`]);
+  const token = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, deviceId: "browser-grounds" }) })).json()).token;
+  const head = await token("sarah@example.invalid"), league = await token("league@example.invalid");
+  const offered = await fetch(`${API}/api/grounds/${GROUND_ID}/windows`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${head}` },
+    body: JSON.stringify({ startsAt: at(2, 7), endsAt: at(2, 11) }) });
+  ok("(the ground is one the planner may use)", offered.ok, String(offered.status));
+  const plannerSees = async () => {
+    const r = await (await fetch(`${API}/api/competitions/${COMP}/planner/inputs?from=${TODAY}&to=${at(6, 10).slice(0, 10)}`, { headers: { authorization: `Bearer ${league}` } })).json();
+    return r.grounds?.find((x) => x.id === GROUND_ID)?.closed ?? null;
+  };
+  ok("the planner has it open", (await plannerSees())?.length === 0, JSON.stringify(await plannerSees()));
+
+  await g.locator('[data-testid="gk-cant-play"]').tap();
+  await tid(k.page, "gk-why").waitFor();
+  await look("why");
+  await tap("gk-why-waves"); await settle();
+  const made = await shuts();
+  ok("one closure: standing water, from now to the end of today in South Africa", made.length === 1 && made[0].reason === "Standing water"
+     && made[0].closed_from.getTime() === FROZEN_MS && made[0].closed_to.toISOString() === at(0, 22), JSON.stringify(made));
+  ok("his screen says Closed, and what it lands on", /closed/i.test(await tid(k.page, `ground-status-${GROUND_ID}`).innerText()) && /Standing water/.test(await tid(k.page, "gk-closure").innerText())
+     && /closed/i.test(await tid(k.page, `gk-day-${TODAY}`).innerText()));
+  ok("...with the closing button gone while it is shut", await g.locator('[data-testid="gk-cant-play"]').count() === 0);
+  await look("closed");
+  const f = await open(1366, `/app/grounds/${GROUND_ID}`);
+  await signIn(f.page, "sarah@example.invalid");
+  await tid(f.page, "ground-page").first().waitFor({ timeout: 12000 }).catch(() => {}); await afterReads(f.page, 1000);
+  ok("the ground's page says Closed to the director, and why", /closed/i.test(await tid(f.page, `ground-status-${GROUND_ID}`).first().innerText())
+     && /Standing water/.test(await tid(f.page, "ground-closures").innerText()));
+  ok("the planner's inputs hold the closure", (await plannerSees())?.length === 1);
+  await tap("gk-open-again"); await settle();
+  ok("he opens it again, in one tap", (await shuts()).length === 0 && !/closed/i.test(await tid(k.page, `ground-status-${GROUND_ID}`).innerText()));
+  ok("...and the planner has it open", (await plannerSees())?.length === 0);
+
+  group("...with no signal it is kept on the phone, and sent when there is some");
+  await k.ctx.setOffline(true);
+  await g.locator('[data-testid="gk-open-now"]').tap();
+  await tap("gk-now-mown"); await tap("gk-now-submit");
+  await tid(k.page, "gk-now-kept").waitFor({ timeout: 6000 });
+  await card.locator('[data-testid="gk-open-pitch-form"]').tap();
+  await tid(k.page, "gk-pitch-form").waitFor();
+  await tap("gk-pitch-surface-damp"); await tap("gk-pitch-submit");
+  await tid(k.page, "gk-pitch-kept").waitFor({ timeout: 6000 });
+  await g.locator('[data-testid="gk-cant-play"]').tap(); await tap("gk-why-soft");
+  await tid(k.page, "gk-closure-kept").waitFor({ timeout: 6000 });
+  ok("three things kept on this phone, and he is told they are not sent", /Kept on this phone at 14:00\. Not sent yet\./.test(await tid(k.page, "gk-pitch-kept").innerText()), await tid(k.page, "gk-pitch-kept").innerText());
+  ok("...his own screen already says Closed", /closed/i.test(await tid(k.page, `ground-status-${GROUND_ID}`).innerText()));
+  ok("...and nothing has reached the server", (await shuts()).length === 0 && (await report(todayId)).surface === "firm" && (await record()).last_mown !== TODAY);
+  await look("kept");
+  // Meanwhile, at a desk: the director opens the report form, changes one thing, and saves.
+  await tid(f.page, "open-pitch-report").click();
+  await tid(f.page, "pitch-report-fixture").selectOption(todayId); await afterReads(f.page, 600);
+  await tid(f.page, "pitch-report-paceRating").selectOption("3");
+  await k.ctx.setOffline(false);
+  await tid(k.page, "gk-pitch-saved").waitFor({ timeout: 20000 }).catch(() => {}); await settle();
+  const sentRep = await report(todayId), sentRec = await record();
+  ok("the signal comes back and all three are sent, once each", (await shuts()).length === 1 && sentRep.surface === "damp" && sentRec.last_mown === TODAY
+     && await k.page.locator('[data-testid$="-kept"]').count() === 0, JSON.stringify([await shuts(), sentRep, sentRec]));
+  ok("...the rest of both rows as it was", sentRep.pace === "slow" && sentRep.bounce_rating === 7 && sentRep.notes === "Desk: strip three." && sentRec.grass_mm === 11 && sentRec.moisture_pct === 22);
+  // The desk form was opened before his report landed; it must not put the old surface back.
+  await tid(f.page, "pitch-report-submit").click(); await afterReads(f.page, 800);
+  const both = await report(todayId);
+  ok("the desk's one change is saved over his report, and blanks nothing of his", both.pace_rating === 3 && both.surface === "damp" && both.pace === "slow" && both.favours === "spin"
+     && both.covers_on === false && both.bounce === "even", JSON.stringify(both));
+  ok("no console errors at the desk", f.errors.length === 0, f.errors.join(" | "));
+  await f.ctx.close();
+  await tap("gk-open-again"); await settle();
+  ok("he opens the ground again", (await shuts()).length === 0);
+
+  ok("in all of that the screen made its five reads and no other", reads.length > 0 && reads.every((x) => HIS.includes(x)), [...new Set(reads)].join(", "));
+  const people = (await dbq(`select full_name as n from player union select name from app_user`)).map((x) => x.n).filter((n) => n && n.length > 4);
+  const named = payloads.flatMap((x) => people.filter((n) => x.text.includes(n)).map((n) => `${x.path}: ${n}`));
+  ok("all five were read, and no payload holds a person's name", new Set(payloads.map((x) => x.path)).size === 5 && named.length === 0, `${[...new Set(payloads.map((x) => x.path))]} ${named.slice(0, 3).join("; ")}`);
+  ok("no console errors on his phone", k.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch/.test(e)).length === 0, k.errors.join(" | "));
+
+  // A ground with nothing on it is one line, and opens out to the same buttons.
+  const quiet = k.page.locator('[data-testid="gk-quiet"]', { hasText: "Grounds Walk Nets" });
+  ok("a ground with nothing on is one line", await quiet.count() === 1 && /nothing booked/.test(await quiet.innerText()));
+  await quiet.tap(); await k.page.waitForTimeout(300);
+  ok("...which opens out to the same buttons", await tid(k.page, "gk-open-now").count() === 2 && await tid(k.page, "gk-cant-play").count() === 2);
+  await look("quiet-open");
+  await k.ctx.close();
 } catch (e) {
   fail++; console.log("\n  ✗ threw:", e.message);
   if (apiErr.length) console.log(apiErr.join("").slice(-1500));

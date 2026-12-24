@@ -216,11 +216,10 @@ tools and a cross-competition rankings board don't exist; the closest OS gets is
 fixture-scoped Head-to-Head inside the Opposition Dossier. Needed by: analyst, scout,
 league admin.
 
-**Two roles have no screen shaped for how they actually work.** The driver and the
-groundskeeper both hold real capabilities (`transport.drive`, `facility.manage`) but
-share the coordinator's desktop screen rather than getting a simplified, mobile,
-day-of view. Needed by: driver, groundskeeper — likely a genuine UX gap, not a
-missing capability.
+**Two roles had no screen shaped for how they actually work; both have one now.** The
+driver lands on `DriverDayView` and the ground staff on `GroundskeeperDayView`, one narrow
+column each, today first. What the ground staff's still lacks (the log, the strips, the word
+"ready", and telling anybody) is `docs/design/GROUND_STAFF.md`, slices 1 to 7.
 
 **Non-cricket sports have no screens at all.** Athletics and swimming hubs exist in
 AG; OS's `useSports()` plumbing can flag a sport as enabled but nothing is drawn for

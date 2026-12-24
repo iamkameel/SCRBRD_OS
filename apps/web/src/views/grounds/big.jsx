@@ -62,7 +62,7 @@ export function PictureRow({ label, options, value, onChange, testid }) {
   return (
     <div role="group" aria-label={label} style={{ marginBottom: "16px" }}>
       <div aria-hidden="true" style={say({ fontWeight: 700, marginBottom: "6px" })}>{label}</div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, gap: "8px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${BIG}px, 1fr))`, gap: "8px" }}>
         {options.map((o) => (
           <PictureButton key={String(o.value)} picture={o.picture} word={o.word} on={value === o.value} testid={`${testid}-${o.value}`}
             onClick={() => onChange(value === o.value ? null : o.value)}/>
