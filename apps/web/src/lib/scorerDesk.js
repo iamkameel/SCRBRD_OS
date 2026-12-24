@@ -133,12 +133,15 @@ export function sentWords({ pending, held = 0, onPhone, online = true, elsewhere
  * The provisional result's words (XP-1, redesign slice 4; DESIGN_DIRECTION Q2). The scorer whose part is done is
  * told so, as the pad and his home tell him; the person who confirms it (the home side's coach or director,
  * lib/session.js couldConfirmResult) is told it waits on him; everyone else reads that it is provisional until
- * the coach confirms.
- * @param {{ scores: boolean, confirms?: boolean }} o
+ * the coach confirms. The umpire, who has nothing here to tap, is told whose two steps it waits on
+ * (OFFICIAL_RESULT: the coach, then the director).
+ * @param {{ scores: boolean, confirms?: boolean, officiates?: boolean }} o
  * @returns {{ lead: string, note: string }}
  */
-export function provisionalWords({ scores, confirms = false }) {
+export function provisionalWords({ scores, confirms = false, officiates = false }) {
   if (confirms) return { lead: "Provisional until you confirm the result.", note: "Open the match to confirm it." };
+  if (officiates && !scores) return { lead: "Provisional until the coach confirms.",
+    note: "There is nothing for you to confirm: the home side's coach confirms the result, and then the director of sport." };
   return scores
     ? { lead: "Your part is done. The coach confirms the result.", note: "The score reads provisional until then." }
     : { lead: "Provisional until the coach confirms.", note: "The score may still be corrected before then." };

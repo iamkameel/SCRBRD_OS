@@ -2,6 +2,7 @@ import { T, D } from "../../../design/tokens.js";
 import { useLive } from "../../../lib/live.js";
 import { readState } from "../../../lib/readState.js";
 import { readinessChips } from "../../../lib/matchInspector.js";
+import { holdsAsHeld } from "../../../lib/held.js";
 import { ReadState } from "../../../ui/primitives.jsx";
 import { Block } from "./frame.jsx";
 
@@ -14,8 +15,9 @@ import { Block } from "./frame.jsx";
 export function ReadinessBlock({ match, role, nonce = 0, logisticsOff = false }) {
   const read = useLive("match_duties", role, nonce, { matchId: match.id });
   const said = readState(read, { what: "the duties" });
+  const holds = (/** @type {string} */ cap) => holdsAsHeld(role, cap);
   // This fixture's rows: a demonstration row names its fixture (the live read is already narrowed by matchId).
-  const chips = readinessChips((read.rows ?? []).filter((r) => r.matchId == null || r.matchId === match.id), { logisticsOff });
+  const chips = readinessChips((read.rows ?? []).filter((r) => r.matchId == null || r.matchId === match.id), { logisticsOff, holds });
   return (
     <Block label="Ready for the day" testid="mi-readiness">
       {["loading", "failed", "forbidden", "disabled"].includes(said.state)

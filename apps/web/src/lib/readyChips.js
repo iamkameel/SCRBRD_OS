@@ -17,6 +17,22 @@ export const READY_SLOTS = [
 ];
 
 /**
+ * The duties a reader is sent only with a capability: the sheet is match_squad's (player.profile.read), the bus the
+ * trips'. Without it no row comes back whatever is on record, so "nothing on record" would be said of a sheet the
+ * coach has saved. @type {Record<string, string>}
+ */
+const READ_WITH = { squad: "player.profile.read", transport: "transport.read" };
+
+/** What an empty slot says to this reader. @param {string} key @param {(cap: string) => boolean} holds */
+export const emptyWords = (key, holds) => (READ_WITH[key] && !holds(READ_WITH[key]) ? "not shown to you" : "nothing on record");
+
+/**
+ * One chip's words. @param {typeof READY_SLOTS[number]} s @param {(key: string) => boolean} has
+ * @param {(cap: string) => boolean} holds
+ */
+export const slotWords = (s, has, holds) => `${s.label} · ${s.on(has) ? "on record" : s.missing ? s.missing(has) : emptyWords(s.key, holds)}`;
+
+/**
  * The chips, the ones not done first (EXPERIENCE_PASS §1.9: "Needs you", the chips that are not done), each kind
  * keeping its place among its own. Pure. @param {typeof READY_SLOTS} slots @param {(key: string) => boolean} has
  */

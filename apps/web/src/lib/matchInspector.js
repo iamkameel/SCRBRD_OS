@@ -55,7 +55,7 @@
  * 24a's agenda) and first aid on the roster (no first-aider is held).
  */
 
-import { READY_SLOTS, chipOrder } from "./readyChips.js";
+import { READY_SLOTS, chipOrder, slotWords } from "./readyChips.js";
 import { isDeskReader } from "./scorerDesk.js";
 import { saClock, saDate } from "./saTime.js";
 import { isWithin, startMs } from "./cockpit.js";
@@ -168,16 +168,15 @@ export function inspectorAction({ match, holds, scores = false, decided = false 
  * (lib/readyChips.js), the ones not done first, Transport left out when
  * Logistics is switched off. Each is a word and a state, never a figure.
  * @param {any[]} rows  match_duties, adapted (lib/live.js asDuty)
- * @param {{ logisticsOff?: boolean }} [o]
+ * @param {{ logisticsOff?: boolean, holds?: (cap: string) => boolean }} [o]  `holds`: a sheet he is not sent is said as not shown, never as missing
  * @returns {{ key: string, on: boolean, words: string }[]}
  */
-export function readinessChips(rows, { logisticsOff = false } = {}) {
+export function readinessChips(rows, { logisticsOff = false, holds = () => true } = {}) {
   const held = new Set((rows ?? []).map((r) => r.duty));
   const has = (/** @type {string} */ k) => held.has(k);
   const slots = logisticsOff ? READY_SLOTS.filter((s) => s.key !== "transport") : READY_SLOTS;
   return chipOrder(slots, has).map((s) => {
-    const on = s.on(has);
-    return { key: s.key, on, words: `${s.label} · ${on ? "on record" : s.missing ? s.missing(has) : "nothing on record"}` };
+    return { key: s.key, on: s.on(has), words: slotWords(s, has, holds) };
   });
 }
 

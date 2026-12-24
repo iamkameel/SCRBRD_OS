@@ -27,7 +27,7 @@ import { inningsSides } from "../lib/matchCentre.js";
 import { decidedOn, openWords, paceWords, resultSaidOf } from "../lib/matchCard.js";
 import { liveRefreshMs } from "./matchcentre/live.js";
 import { cockpitGate, isMatchDay } from "../lib/cockpit.js";
-import { READY_SLOTS, chipOrder } from "../lib/readyChips.js";
+import { READY_SLOTS, chipOrder, slotWords } from "../lib/readyChips.js";
 import { requestCoach, requestDuties, requestResult } from "../lib/cockpitNav.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { couldConfirmResult, profile } from "../lib/session.js";
@@ -343,7 +343,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                       border: `1px solid ${on ? D.emerald + "38" : T.line.normal}`,
                       color: on ? D.emerald : T.content.primary,
                     };
-                    const words = `${s.label} · ${on ? "on record" : s.missing ? s.missing(hasDuty) : "nothing on record"}`;
+                    const words = slotWords(s, hasDuty, holds);
                     // Each chip opens the screen that deals with it, for this fixture (§1.4): the sheet, the trip,
                     // the duties, the ground. A chip whose screen this reader has none of stays a word and a state.
                     const go = chipDoor ? chipDoor(s.key, next) : null;
