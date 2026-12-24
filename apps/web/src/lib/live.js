@@ -25,6 +25,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { readShared, signedIn } from "./api.js";
+import { onStanding, signalNow } from "./standing.js";
 import { isCovered, stepOf } from "./secondStep.js";
 import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
@@ -1774,6 +1775,8 @@ export function useLive(resource, role, nonce = 0, params = null) {
   // is serialised into the effect's dependencies so a new object with the
   // same keys does not refetch, and a changed value does.
   const query = readQuery(params);
+  // A read that got no answer is asked again when the signal is back (standing.js); one that was answered is left.
+  const [back, setBack] = useState(0);
   const [state, setState] = useState(() =>
     !resource ? { rows: [], live: false, loading: false, error: null, status: null }
     : demo
@@ -1796,7 +1799,9 @@ export function useLive(resource, role, nonce = 0, params = null) {
     // A bumped nonce (a write, a Retry) asks the server again rather than take a shared answer.
     readOnce(resource, query, { fresh: nonce > 0 }).then((next) => { if (!cancelled) setState(next); });
     return () => { cancelled = true; };
-  }, [resource, role, nonce, query]);
+  }, [resource, role, nonce, query, back]);
+  const unanswered = !!state.error && state.status == null && state.error !== "no_adapter";
+  useEffect(() => (unanswered ? onStanding((news) => { if (news === "signal" && !signalNow().lost) setBack((n) => n + 1); }) : undefined), [unanswered]);
 
   return state;
 }

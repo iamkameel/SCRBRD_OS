@@ -2861,7 +2861,7 @@ try {
     // The other way into the shell without a token: a saved appState from a
     // previous visit. The token is module-scope and does not survive a reload,
     // so this is what a reload of a signed-in tab looks like too.
-    await c.page.evaluate(() => new Promise((resolve, reject) => {
+    const restored = () => c.page.evaluate(() => new Promise((resolve, reject) => {
       const r = indexedDB.open("scrbrd");
       r.onerror = () => reject(r.error);
       r.onsuccess = () => {
@@ -2872,8 +2872,14 @@ try {
         put.onsuccess = () => resolve("ok"); put.onerror = () => reject(put.error);
       };
     }));
+    await restored();
     await c.page.reload({ waitUntil: "networkidle" }); await afterReads(c.page, 1500);
-    ok("a restored session with no token opens the shell", (await c.page.locator('[data-testid="os-main"]').count()) === 1);
+    ok("a restored session with no token is the sign-in page, and no demonstration (lib/standing.js)",
+       (await c.page.locator("#login-email").count()) === 1 && (await c.page.locator('[data-testid="os-main"]').count()) === 0
+       && (await c.page.locator('[data-testid="demo-banner"]').count()) === 0);
+    await restored(); await c.page.evaluate(() => localStorage.setItem("scrbrd:used", "demo"));
+    await c.page.reload({ waitUntil: "networkidle" }); await afterReads(c.page, 1500);
+    ok("where Demo was pressed on this device, it opens the shell", (await c.page.locator('[data-testid="os-main"]').count()) === 1);
     ok("...and the shell says it is a demonstration", (await c.page.locator('[data-testid="demo-banner"]').count()) === 1
        && /nothing is saved/i.test(await text(c.page)));
     await c.page.locator('[data-testid="nav-squad"]').first().click({ timeout: 6000 }).catch(() => {});
@@ -3566,9 +3572,10 @@ try {
       ok("...the next fixture's own card still names his answer (the one record, said once)",
          await A.page.locator(`[data-testid="next-fixture"] [data-testid="availability-state-${PILLAY}"]`).first().getAttribute("data-status").catch(() => "") === "available");
       await B.page.reload({ waitUntil: "networkidle" });
-      // The token is held in memory only, so a reload is a demonstration until she signs in again.
-      ok("a reload drops the token: the demonstration, with nothing of the family's", /Sign in to see your family/.test(await text(B.page)) && await B.page.locator('[data-testid="todo-card"]').count() === 0);
-      await click(B.page, /^Sign in$/i, 4000);
+      // The token is held in memory only, so a reload is the sign-in page, never made-up people (lib/standing.js).
+      await B.page.locator("#login-email").waitFor({ timeout: 8000 }).catch(() => {});
+      ok("a reload drops the token: the sign-in page, with nothing of the family's and no demonstration", await B.page.locator("#login-email").count() === 1
+         && await B.page.locator('[data-testid="todo-card"], [data-testid="demo-banner"], [data-testid="os-main"]').count() === 0 && !/Pillay/.test(await text(B.page)));
       ok("the second tab signs in again after a reload", await signIn(B.page, /parent@example\.invalid/));
       const second = await settled(B.page);
       ok("...and its list has dropped the row too: 'Nothing to do for R Pillay'", second === "Nothing to do for R Pillay" && await B.page.locator(`[data-testid="todo-row-${T}"]`).count() === 0, second);
@@ -3769,7 +3776,6 @@ try {
       const v = (await call(driverTok, `/api/matches/${L.id}/lifts`)).body?.rows?.find((o) => o.id === OUT)?.version;
       ok("the fixture moves; the driver still offers the lift", (await call(driverTok, `/api/lifts/${OUT}/reaffirm`, { version: v })).status === 200);
       await P.page.reload({ waitUntil: "networkidle" });
-      await click(P.page, /^Sign in$/i, 4000);
       ok("R Pillay's parent signs in again", await signIn(P.page, /parent@example\.invalid/));
       const r3 = await settled(P.page);
       const r3Row = await at(`todo-row-R3-${asked.body?.seatId}`).innerText({ timeout: 6000 }).catch(() => "");

@@ -822,6 +822,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // confirmed on a call, touched, locked, lost; printed codes; the owner's secret
   // and turning it on. Leaves the step off and no key behind.
   "browser-second-step-phone",
+  // A sign-in that ends (lib/standing.js): a refresh is the sign-in page and never the demo; the time runs out over a
+  // half-typed form, the same person carries on and anybody else never sees it; ended from another phone, the page
+  // goes; no signal ends nothing; the pad scores through all of it; and Demo is Demo only when pressed.
+  "browser-signed-out",
   // GA-I27 slice 2 (C4): coaching points from a browser — "Make a coaching
   // point of this" from S5 in the drawer and from a dot on the strip, the
   // field refusing a never-word and another boy's name, S13 in the drawer,
