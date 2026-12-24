@@ -53,7 +53,7 @@ import { createHmac } from "node:crypto";
 import { publicName, POSITION_LABELS } from "@scrbrd/policy/public";
 import {
   BALL_TYPE, DISMISSALS, INNINGS_END_REASON, NB_RUNS_VALUES, NB_TYPES, RUN_OUT_ENDS,
-  FACES_NEXT_VALUES, NOT_IN_OVER, PENALTY_REASONS, RETIRE_REASON, CARD_END_REASON, CARD_HOW_OUT,
+  FACES_NEXT_VALUES, NOT_IN_OVER, UMPIRES_COUNT, OVER_CALL, PENALTY_REASONS, RETIRE_REASON, CARD_END_REASON, CARD_HOW_OUT,
   superOverNumber,
   STOP_REASONS,
   ballAreas, AREA_WORDS, SHOT_WORDS,
@@ -80,7 +80,9 @@ import {
 export const PUBLIC_EVENT_FIELDS = Object.freeze({
   // superOver: the nth super over (SCRBRD-114 phase 3b, db/71) — a number.
   innings_start: Object.freeze(["battingTeam", "bowlingTeam", "teamKey", "bowlingTeamKey", "squad", "bowlingSquad", "overs", "target",
-                                "superOver"]),
+                                "superOver",
+                                // Law 13.4 (db/218): whether the squad is the side its coach named
+                                "side"]),
   batters:       Object.freeze(["striker", "nonStriker", "captainConsent"]),
   bowler:        Object.freeze(["bowler"]),
   ball:          Object.freeze(["type", "value", "striker", "nonStriker", "bowler", "dismissal", "fielder", "dismissed",
@@ -105,6 +107,10 @@ export const PUBLIC_EVENT_FIELDS = Object.freeze({
   // and when; never the scorer's note, which db/73 does not select.
   play_stopped:  Object.freeze(["reason", "at"]),
   play_resumed:  Object.freeze(["at"]),
+  // The umpire's count of an over (Law 17.5), and how many bat (Law 13.4), db/218.
+  // Who was absent is not here: db/218 does not select it.
+  over_call:     Object.freeze(["call", "bowler"]),
+  batting_side:  Object.freeze(["size", "last"]),
 });
 
 /** The fields every public event carries. */
@@ -392,7 +398,7 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
     case "bowlingSquad":   return squadOf(v, POSITION_LABELS.bowler);
     case "battingTeam": case "bowlingTeam": case "teamKey": case "bowlingTeamKey":
       return team(v) ?? undefined;
-    case "overs": case "runs": case "value":
+    case "overs": case "runs": case "value": case "size":
       return int(v) ?? undefined;
     case "superOver":      return superOverNumber(v) ?? undefined;
     // SCRBRD-130 R1: the umpires' par; a stop's or resumption's time (epoch ms).
@@ -403,7 +409,7 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
     // Only ever false: runs that did not reach the rope (boundaryHit()).
     case "boundary":
       return v === false ? false : undefined;
-    case "captainConsent":
+    case "captainConsent": case "last":
       return v === true ? true : undefined;
     case "type":
       if (kind === "retire") return v === BALL_TYPE.WICKET ? v : undefined;
@@ -413,7 +419,9 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
     case "nbType":         return oneOf(v, NB_TYPES) ?? undefined;
     case "outAt":          return oneOf(v, RUN_OUT_ENDS) ?? undefined;
     case "facesNext":      return oneOf(v, FACES_NEXT_VALUES) ?? undefined;
-    case "notInOver":      return oneOf(v, NOT_IN_OVER) ?? undefined;
+    case "notInOver":      return v === UMPIRES_COUNT ? v : oneOf(v, NOT_IN_OVER) ?? undefined;
+    case "call":           return v === OVER_CALL.OVER || v === OVER_CALL.ONE_MORE ? v : undefined;
+    case "side":           return v === "named" || v === "listed" ? v : undefined;
     case "confirmed": {
       if (v == null || typeof v !== "object") return undefined;
       return { runs: int(v.runs), wickets: int(v.wickets), balls: int(v.balls) };

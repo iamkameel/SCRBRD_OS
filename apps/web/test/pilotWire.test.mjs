@@ -72,7 +72,7 @@ const aPlayer = () => {
 const aTeam = () => pick(["home", "away", "Walk Home U13B", "walk away u13b", "Walk  Home  U13B", "Some Other XI"]);
 const freeText = () => pick(["hit on the helmet", "Rain", "Qa Canarytest was hurt", "bad light, umpires off", CANARY, "ok"]);
 const KINDS = ["innings_start", "batters", "bowler", "ball", "penalty", "retire", "innings_end", "revision", "void", "keeper",
-               "bowler_suspended", "play_stopped", "play_resumed"];
+               "bowler_suspended", "play_stopped", "play_resumed", "over_call", "batting_side"];
 const anEvent = (/** @type {number} */ n) => {
   /** @type {Record<string, any>} */
   const ev = { kind: pick(KINDS), innings: Math.floor(rnd() * 2), clientTs: 1794400000000 + n, id: `dev-1:pilot-x:${n.toString(36)}:1` };

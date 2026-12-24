@@ -173,7 +173,7 @@ const ROWS = LOG.filter((e) => KINDS_SQL.includes(e.kind)).map((e, i) => asLogRo
 // ═════════════════════════════════════════════════════════════════
 console.log("\n── The allowlist, pinned ──");
 ok("PUBLIC_EVENT_FIELDS is exactly the reviewed list", JSON.stringify(PUBLIC_EVENT_FIELDS) === JSON.stringify({
-  innings_start: ["battingTeam", "bowlingTeam", "teamKey", "bowlingTeamKey", "squad", "bowlingSquad", "overs", "target", "superOver"],
+  innings_start: ["battingTeam", "bowlingTeam", "teamKey", "bowlingTeamKey", "squad", "bowlingSquad", "overs", "target", "superOver", "side"],
   batters: ["striker", "nonStriker", "captainConsent"],
   bowler: ["bowler"],
   ball: ["type", "value", "striker", "nonStriker", "bowler", "dismissal", "fielder", "dismissed", "freeHit", "nbRuns", "nbType", "outAt", "facesNext", "notInOver",
@@ -190,6 +190,9 @@ ok("PUBLIC_EVENT_FIELDS is exactly the reviewed list", JSON.stringify(PUBLIC_EVE
   // SCRBRD-130 R1 (db/73): rain — the reason code and the time, never the note.
   play_stopped: ["reason", "at"],
   play_resumed: ["at"],
+  // db/218: the umpire's count of an over, and how many bat; never who was absent.
+  over_call: ["call", "bowler"],
+  batting_side: ["size", "last"],
 }), PUBLIC_EVENT_FIELDS);
 ok("db/59 returns exactly the kinds the allowlist lists", JSON.stringify([...KINDS_SQL].sort()) === JSON.stringify(Object.keys(PUBLIC_EVENT_FIELDS).sort()), KINDS_SQL);
 const COLUMN_FIELDS = new Set(["type", "value", "dismissal", "striker", "nonStriker", "bowler", "dismissed"]);

@@ -465,7 +465,7 @@ try {
   await page.waitForTimeout(500);
   const cause = (await tid("scoring-blocked-cause").innerText().catch(() => "")).trim();
   ok(`the scorer who tried a seventh ball, thinking the over not done, is told what probably happened ("${cause}")`,
-     cause === `${delivered + 1} balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball, or a ball keyed twice?`);
+     cause === `${delivered + 1} balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball, or a ball keyed twice? If the umpire is allowing another, tap One more ball in this over.`);
   ok("...under the reason, with no clause number", /Can't score yet/.test(await tid("scoring-blocked").innerText()) && !/\bLaw\b|\d+\.\d+\.\d/.test(cause));
   await tap("scoring-blocked-fix");
   await page.waitForTimeout(400);

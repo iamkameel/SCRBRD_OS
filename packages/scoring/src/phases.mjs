@@ -61,7 +61,8 @@
  * worth more than one that says "par: 48" and cannot say why.
  */
 import { isLegal, BALL_TYPE, boundaryHit } from "./events.mjs";
-import { countsInOver, isWicketBall } from "./events.mjs";
+import { isFairBall, isWicketBall } from "./events.mjs";
+import { placesOf } from "./replay.mjs";
 
 /** @import { Innings } from "./replay.mjs" */
 
@@ -233,8 +234,9 @@ export function derivePhases(inn, { opposing = null } = {}) {
     acc.runs += value + (legal ? 0 : 1);
     // The balls of the over: a delivery that does not count (Law 17.3.2.5,
     // SCRBRD-113) is not one of them, as the fold's over count has it.
-    if (countsInOver(b)) {
-      acc.balls += 1;
+    // (placesOf(): an over the umpire ended is six here, as it is in the fold.)
+    acc.balls += placesOf(b);
+    if (isFairBall(b)) {
       if (value === 0) acc.dots += 1;
       if (value === 1 || value === 3) acc.singles += 1;
     }

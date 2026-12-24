@@ -14,7 +14,7 @@
  * asserted against directly (test/postMatchReport.test.mjs) without a
  * database, a browser, or a mock fixture standing in for a real one.
  */
-import { BALL_TYPE, DISMISSAL_LABEL, fmtOvers, fowOvers, isLegal, runsOffBat } from "@scrbrd/scoring";
+import { BALL_TYPE, DISMISSAL_LABEL, fmtOvers, fowOvers, isFairBall, placesOf, runsOffBat } from "@scrbrd/scoring";
 
 /**
  * The best batting line across a whole match — every innings' batsmen pooled,
@@ -65,15 +65,14 @@ export function milestoneOver(inn, batterId, threshold) {
   let runs = 0;
   let legalBalls = 0;
   for (const b of inn?.ballLog ?? []) {
-    const legal = isLegal(b.type ?? BALL_TYPE.RUN);
     const off = b.strikerId === batterId ? runsOffBat(b) : 0;
     if (off > 0) {
       runs += off;
       // The ball it came on, as the fall of wickets writes it (F13): the
       // sixth of the fifth over is 4.6, not 5.0.
-      if (runs >= threshold) return fowOvers(legal ? legalBalls + 1 : legalBalls);
+      if (runs >= threshold) return fowOvers(isFairBall(b) ? legalBalls + 1 : legalBalls);
     }
-    if (legal) legalBalls += 1;
+    legalBalls += placesOf(b);
   }
   return null;
 }

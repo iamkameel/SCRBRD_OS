@@ -103,6 +103,9 @@ const SUITES = [
   ["rain",     "packages/scoring/test/rain.test.mjs"],
   // SECOND_SCORER: the drinks break — a marker the fold ignores, its Laws, undo.
   ["drinks",   "packages/scoring/test/drinks.test.mjs"],
+  // 24 Dec 2026: the umpire's over (Law 17.5) and a side that isn't eleven (Law 13.4).
+  ["umpires-over", "packages/scoring/test/umpires-over.test.mjs"],
+  ["batting-side", "packages/scoring/test/batting-side.test.mjs"],
   // ── end SCRBRD-130 R1 ──
   // ── SCRBRD-130 R3 (db/74): venue par — the floor pinned with SQL, par at a point ──
   ["venue",    "packages/scoring/test/venue.test.mjs"],

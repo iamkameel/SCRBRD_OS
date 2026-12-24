@@ -1,4 +1,4 @@
-import { projectedTotal, rateText } from "@scrbrd/scoring";
+import { overOf, placesOf, projectedTotal, rateText } from "@scrbrd/scoring";
 import { RR, fmtOv, isOut } from "./format.js";
 import { superOverBlock } from "../lib/superOver.js";
 import { parWords } from "../lib/par.js";
@@ -101,9 +101,6 @@ export function rainLine(inn, target = null) {
 // ── end SCRBRD-130 R1 ──
 
 // ── CRI-1.1: the last wicket, as a fixed row on the board ──
-/** A delivery that counts as a ball of the over. @param {any} b */
-const legalBall = (b) => b.type !== "Wd" && b.type !== "Nb" && b.notInOver !== true;
-
 /**
  * The last wicket of an innings, as the board's fixed row writes it — "R
  * Naidoo c Smith b Jones 34 (25)": the batter, the scorecard's own dismissal
@@ -132,7 +129,7 @@ export function lastWicketOf(inn) {
   let k = log.length - 1;
   while (k >= 0 && !isOut(log[k])) k -= 1;
   const onBall = k >= 0 ? byId(log[k].dismissed ?? log[k].strikerId) : undefined;
-  const ballsThen = k >= 0 ? log.slice(0, k + 1).filter(legalBall).length : null;
+  const ballsThen = k >= 0 ? log.slice(0, k + 1).reduce((/** @type {number} */ n, /** @type {any} */ b) => n + placesOf(b), 0) : null;
   const nbw = inn.nonBallWickets ?? [];
   const offBall = nbw.length ? byId(nbw[nbw.length - 1].batter) : undefined;
   const ballFits = onBall?.name === last.batsman && (last.overs == null || ballsThen == null || fmtOv(ballsThen) === last.overs);
@@ -160,7 +157,7 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
   const st = inn.batsmen?.find((b) => b.id === inn.striker);
   const ns = inn.batsmen?.find((b) => b.id === inn.nonStriker);
   const bw = inn.bowlers?.find((b) => b.id === inn.bowler);
-  const thisOver = inn.overLog?.find((o) => o.over === Math.floor(inn.balls / 6))?.balls ?? [];
+  const thisOver = inn.overLog?.find((o) => o.over === overOf(inn))?.balls ?? [];
   const crr = RR(inn.runs, inn.balls);
   const chase = chaseLine(inn, target, overs);
   // A super over (SCRBRD-114 phase 3b, §4): its own block in place of the

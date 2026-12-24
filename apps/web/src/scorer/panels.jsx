@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { batHandOf, placementFromTap, screenAngle, suspensionWords } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
-import { rulesOf } from "@scrbrd/scoring";
+import { overEnded, rulesOf } from "@scrbrd/scoring";
 import { nameBook } from "../lib/matchCentre.js";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
 import { can } from "../rbac/index.js";
@@ -250,7 +250,7 @@ function IntelPanel({inn,overs,target,isChase}){
   const timer=useRef(null);
   useEffect(()=>{
     if(!inn)return;
-    const comp=inn.overLog.filter(o=>o.balls.length===6);
+    const comp=inn.overLog.filter(overEnded);
     if(comp.length>0){const lat=comp[comp.length-1];if(lat!==lastOver)setLastOver(lat);}
   },[inn?.overLog]);
   const sig=buildSignals(inn,overs,target,isChase);

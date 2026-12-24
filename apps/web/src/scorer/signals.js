@@ -80,7 +80,7 @@ const buildNarratives=(sig,lastOver)=>{
   if(!sig)return[];const n=[];
   // `icon` is a name from ui/icons.jsx.
   const push=(type,pri,hl,chips,accent=D.emerald,icon="")=>n.push({type,pri,hl,chips,accent,icon});
-  if(lastOver?.balls.length===6){
+  if(lastOver){
     const ovR=lastOver.balls.reduce((s,b)=>s+(b.value||0),0);
     const ovW=lastOver.balls.filter(isOut).length;
     const ovB=lastOver.balls.filter(isBoundary).length;

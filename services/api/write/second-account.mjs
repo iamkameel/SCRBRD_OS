@@ -78,6 +78,7 @@ const isDelivery = (ev) => (ev?.kind ?? "ball") === "ball";
 export function deliveryWords(ev) {
   if (!ev) return "—";
   if (!isDelivery(ev)) return ev.kind === "bowler" ? "Bowler named" : ev.kind === "batters" ? "Batters named"
+    : ev.kind === "over_call" ? (ev.call === "one_more" ? "One more ball in the over" : "The umpire called over")
     : ev.kind === "drinks" ? "Drinks" : String(ev.kind ?? "event").replace(/_/g, " ");
   const n = ev.value ?? 0, runs = `${n} run${n === 1 ? "" : "s"}`;
   switch (ev.type) {
@@ -107,7 +108,7 @@ export function slotted(events, ctx) {
     if (!byInnings.has(i)) byInnings.set(i, []);
     /** @type {any[]} */ (byInnings.get(i)).push(ev);
   }
-  /** @type {Map<number, {slots: Map<number, {all: any[], live: any[]}>, totals: {runs: number, wickets: number, balls: number}, complete: boolean}>} */
+  /** @type {Map<number, {slots: Map<number, {all: any[], live: any[]}>, where: Map<any, {over: number, ball: string}>, open: boolean, totals: {runs: number, wickets: number, balls: number}, complete: boolean}>} */
   const out = new Map();
   for (const [inningsNo, evs] of [...byInnings.entries()].sort((a, b) => a[0] - b[0])) {
     /** @type {Map<number, {all: any[], live: any[]}>} */
@@ -118,12 +119,18 @@ export function slotted(events, ctx) {
     };
     /** @type {Map<any, number>} where each event the fold applied landed */
     const at = new Map();
+    /** @type {Map<any, {over: number, ball: string}>} the over each delivery was in, as the fold files it (Law 17.5) */
+    const where = new Map();
     let balls = 0;
     const steps = foldSteps(evs, { ctx });
     let r = steps.next();
     while (!r.done) {
       const { ev, inn } = r.value;
-      if (isDelivery(ev) && inn.balls > balls) balls = inn.balls;
+      if (isDelivery(ev)) {
+        if (inn.balls > balls) balls = inn.balls;
+        const d = inn.ballLog[inn.ballLog.length - 1];
+        where.set(ev, { over: d.over, ball: `${d.over}.${d.ballInOver + 1}` });
+      }
       at.set(ev, balls);
       r = steps.next();
     }
@@ -139,7 +146,7 @@ export function slotted(events, ctx) {
       s.all.push(ev);
       if (applied && isDelivery(ev)) s.live.push(ev);
     }
-    out.set(inningsNo, { slots, totals: { runs: settled?.runs ?? 0, wickets: settled?.wickets ?? 0, balls: settled?.balls ?? 0 },
+    out.set(inningsNo, { slots, where, open: settled?.overReopened === true, totals: { runs: settled?.runs ?? 0, wickets: settled?.wickets ?? 0, balls: settled?.balls ?? 0 },
       complete: settled?.complete === true });
   }
   return out;

@@ -27,7 +27,7 @@
 import { runAsPrincipal, who } from "../auth/auth-db.mjs";
 import { CLAIM_WAIT } from "./replay.mjs";
 import { toRow, fromRow, normaliseDismissal, MatchFold, lawsRefusal, REFUSAL, REFUSAL_TEXT,
-         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf, countsInOver } from "@scrbrd/scoring";
+         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf, isFairBall } from "@scrbrd/scoring";
 import { safeErr } from "../log-safe.mjs";
 import { rejudgeAfterAmendment } from "./rejudge.mjs";
 // A circle, by design: second-account.mjs reads this module's columns and
@@ -913,7 +913,8 @@ function amendmentRefusal(match, voidEv) {
  * the innings would no longer be the one that was confirmed. So it is not
  * approved until the ball as it should have been can go in its place
  * (GA-I36 A3): it is written down instead. A wide, a no-ball, a ball the
- * umpire did not count in the over, an event that is no ball, and the last
+ * umpire did not count in the over, an event that is no ball (but his word on
+ * the over's count, which moves them: Law 17.5), and the last
  * ball of the innings move no over, and go on as before.
  *
  * @param {import("@scrbrd/scoring").MatchView} match  the fold of the log before the void
@@ -923,7 +924,7 @@ export function movesTheOvers(match, voidEv) {
   const log = /** @type {any[]} */ (match.events?.[voidEv.innings ?? 0] ?? []);
   const undone = new Set(log.filter((e) => e.kind === KIND.VOID).map((e) => e.target));
   const at = log.findIndex((e) => e.id === voidEv.target);
-  if (at < 0 || log[at].kind !== KIND.BALL || !countsInOver(log[at])) return false;
+  if (at < 0 || !(log[at].kind === KIND.OVER_CALL || (log[at].kind === KIND.BALL && isFairBall(log[at])))) return false;
   return log.slice(at + 1).some((e) => e.kind === KIND.BALL && !undone.has(e.id));
 }
 const MOVES_THE_OVERS = "Other balls were bowled after this one, so taking it out would move every later over, "

@@ -61,7 +61,7 @@
 import { KIND, BALL_TYPE, ILLEGAL, NB_RUNS, RUN_OUT_END, DISMISSAL, INNINGS_END_REASON, PENALTY_REASON,
   penaltyReasonWords, BOWLER_CHANGE_REASON, normaliseDismissal, normalisePenaltyReason, runsOffBat } from "./events.mjs";
 import { deriveMatch, foldSteps, penaltyCredits, retirementDismissal, isMaiden, fmtOvers, isKeeperRef, keeperOf } from "./replay.mjs";
-import { countsInOver, isWicketBall, boundaryHit } from "./events.mjs";
+import { countsInOver, isFairBall, isUmpiresBall, OVER_CALL, isWicketBall, boundaryHit } from "./events.mjs";
 import { deriveFacts, MOMENT_KIND } from "./facts.mjs";   // Recognition R1: the milestones are the facts'
 import { positionName, sectorOf, batHandOf, SECTORS } from "./placement.mjs";
 import { SHOT_WORDS, NO_STROKE, SECTOR_WORDS } from "./words.mjs";
@@ -527,6 +527,9 @@ export function deriveCommentary(events = [], options = {}) {
     /** @type {BallLogEntry | null} */ let lastBall = null;
     /** @type {{over: number, wicketsAtStart: number} | null} */ let overDue = null;
     let wicketsAtOverStart = 0;
+    /** The last over told as ended, in case the umpire has one more ball in it.
+     *  @type {{over: number, item: CommentaryItem, maidenOf: string | null, wicketsAtStart: number} | null} */
+    let toldOver = null;
     /** @type {Map<string, number>} */ const maidens = new Map();
     /** @type {Map<number, string>} */ const overBowler = new Map();
     /** @type {{at: number, balls: number} | null} */ let lastAnnounce = null;
@@ -557,16 +560,27 @@ export function deriveCommentary(events = [], options = {}) {
     const flushOver = (s, inn) => {
       if (!overDue) return;
       const { over } = overDue;
-      const balls = inn.overLog.find((o) => o.over === over)?.balls ?? [];
+      const logged = inn.overLog.find((o) => o.over === over);
+      const balls = logged?.balls ?? [];
+      // The over the umpire had one more ball to come in was told as ended:
+      // it is told once, as it ended.
+      const told = toldOver?.over === over ? toldOver : null;
+      if (told) {
+        const at = out.indexOf(told.item);
+        if (at >= 0) out.splice(at, 1);
+        if (told.maidenOf != null) maidens.set(told.maidenOf, (maidens.get(told.maidenOf) ?? 1) - 1);
+      }
       const runs = balls.reduce((t, b) => t + (ILLEGAL.has(b.type ?? BALL_TYPE.RUN) ? 1 : 0) + (b.value ?? 0), 0);
       const wkts = s.wickets - overDue.wicketsAtStart;
-      const maiden = isMaiden(balls);
+      const maiden = isMaiden(balls, logged?.called === true);
+      const fair = balls.filter((b) => isFairBall(b)).length;
+      const counted = logged?.called && fair !== 6 ? ` (${words(fair)} ${plural(fair, "ball")}, as the umpire counted it)` : "";
       const bowlerId = overBowler.get(over) ?? null;
       if (maiden && bowlerId != null) maidens.set(bowlerId, (maidens.get(bowlerId) ?? 0) + 1);
       const key = `i${n}:o${over}`;
       const what = maiden && wkts === 0 ? "a maiden"
         : `${runs} ${plural(runs, "run")}${wkts ? `, ${words(wkts)} ${plural(wkts, "wicket")}` : ""}${maiden ? " (a wicket maiden)" : ""}`;
-      const parts = [`End of over ${over + 1}: ${what}.`, score(s)];
+      const parts = [`End of over ${over + 1}${counted}: ${what}.`, score(s)];
       const atCrease = [s.striker, s.nonStriker].filter((id) => id != null)
         .map((id) => { const b = s.bat.get(/** @type {string} */ (id)); return `${who(id, "batter")} ${b?.runs ?? 0} (${b?.balls ?? 0})`; });
       if (atCrease.length) parts.push(cap(`${atCrease.join(", ")}.`));
@@ -578,7 +592,8 @@ export function deriveCommentary(events = [], options = {}) {
         const need = s.target - s.runs, left = s.overs * 6 - s.balls;
         if (need > 0 && left > 0) parts.push(`Need ${need} off ${left}.`);
       }
-      push(key, over, 6, COMMENTARY_KIND.OVER_END, parts.join(" "));
+      push(told ? told.item.key : key, over, Math.max(6, fair), COMMENTARY_KIND.OVER_END, parts.join(" "));
+      toldOver = { over, item: out[out.length - 1], maidenOf: maiden ? bowlerId : null, wicketsAtStart: overDue.wicketsAtStart };
       overDue = null;
       wicketsAtOverStart = s.wickets;
     };
@@ -596,7 +611,11 @@ export function deriveCommentary(events = [], options = {}) {
       // An over's summary waits for the next thing that happens, so a penalty
       // awarded straight after its last ball is told inside it (drinks between
       // them too). It gives the figures as they stood before that next thing.
-      if (ev.kind !== KIND.PENALTY && ev.kind !== KIND.DRINKS) flushOver(prev, inn);
+      // One more ball in the over (Law 17.5): it has not ended after all.
+      if (ev.kind === KIND.OVER_CALL && ev.call === OVER_CALL.ONE_MORE && inn.overReopened) {
+        wicketsAtOverStart = overDue?.wicketsAtStart ?? toldOver?.wicketsAtStart ?? wicketsAtOverStart;
+        overDue = null;
+      } else if (ev.kind !== KIND.PENALTY && ev.kind !== KIND.DRINKS && ev.kind !== KIND.OVER_CALL && ev.kind !== KIND.BATTING_SIDE) flushOver(prev, inn);
 
       switch (ev.kind) {
         case KIND.INNINGS_START: {
@@ -768,7 +787,7 @@ export function deriveCommentary(events = [], options = {}) {
             }
           }
           // The over is done: its summary goes out with whatever happens next.
-          if (countsInOver(ev) && cur.balls % 6 === 0) {
+          if ((countsInOver(ev) && cur.balls % 6 === 0) || isUmpiresBall(ev)) {
             overDue = { over: entry.over, wicketsAtStart: wicketsAtOverStart };
           }
           break;
@@ -838,6 +857,15 @@ export function deriveCommentary(events = [], options = {}) {
           const all = [said, par].filter(Boolean).join("; ");
           if (all) push(key, pos.over, pos.ball, COMMENTARY_KIND.REVISION, `Revision${r ? ` ${r}` : ""}: ${all}.`,
             { kind: "revision", overs: ev.overs ?? null, target: ev.target ?? null });
+          break;
+        }
+
+        // The umpire called over before the sixth ball: its summary goes out
+        // with whatever happens next, as any over's does.
+        case KIND.OVER_CALL: {
+          const said = inn.overCalls[inn.overCalls.length - 1];
+          if (ev.call !== OVER_CALL.OVER || said?.call !== OVER_CALL.OVER || said.over !== lastBall?.over) break;
+          if (overDue == null && toldOver?.over !== said.over) overDue = { over: said.over, wicketsAtStart: wicketsAtOverStart };
           break;
         }
 
