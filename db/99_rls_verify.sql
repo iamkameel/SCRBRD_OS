@@ -30617,6 +30617,34 @@ EXCEPTION WHEN check_violation THEN RETURN 'refused';
 END $$ LANGUAGE plpgsql;
 -- └── db/213 (section 192) helpers ──────────────────────────────────────
 
+-- ┌── db/219 (section 199) helpers ──────────────────────────────────────
+-- Two sides of a school and a visiting school's, and a boy with a parent on each.
+-- The cast is db/212's kind: a tag for an address, invented names, the owner's.
+CREATE OR REPLACE FUNCTION _v219_boy(p_tag text, p_school uuid, p_team text) RETURNS uuid AS $$
+DECLARE v_p uuid; v_a uuid;
+BEGIN
+  INSERT INTO player (school_id, full_name, team_code, date_of_birth) VALUES (p_school, 'V219 ' || initcap(p_tag), p_team, sa_today() - 13 * 365) RETURNING id INTO v_p;
+  v_a := _v212_role('p' || p_tag, 'guardian', p_school);
+  INSERT INTO assignment_subject (assignment_id, player_id, relation, verification_state, valid_from) VALUES (v_a, v_p, 'parent', 'verified', sa_today() - 30);
+  RETURN v_p;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The notices about a match a person can read, as he reads them.
+CREATE OR REPLACE FUNCTION _v219_reads(p_tag text, p_match uuid) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag);
+BEGIN RETURN coalesce((SELECT string_agg(n.title, ' | ' ORDER BY n.title) FROM notification n WHERE n.subject_id = p_match), 'nothing'); END $$ LANGUAGE plpgsql;
+-- A change to the match as a person makes it: how many rows, or the rule that refused.
+CREATE OR REPLACE FUNCTION _v219_put(p_tag text, p_match uuid, p_set text) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag); n int; c text;
+BEGIN
+  EXECUTE format('UPDATE match SET %s WHERE id = %L', p_set, p_match);
+  GET DIAGNOSTICS n = ROW_COUNT; RETURN n::text;
+EXCEPTION WHEN check_violation THEN GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME; RETURN c;
+END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v219_wipe(p_match uuid) RETURNS void AS $$
+  DELETE FROM notification WHERE subject_id = p_match
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/219 (section 199) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -38416,17 +38444,17 @@ BEGIN
     -- agreed the terms (db/175): hers is written, and held from her until she
     -- agrees (Q4), so she reads none of them yet.
     PERFORM _as(U_CELE);
-    SELECT count(*) INTO n FROM notification WHERE subject_id = M;
+    SELECT count(*) INTO n FROM notification WHERE subject_id = M AND subject_person_id IS NOT NULL;
     PERFORM _assert(n = 0, format('db/65 (reach): N Cele, not agreed, reads %s of the fixture''s notices', n));
     FOR r IN SELECT * FROM (VALUES (U_WHIT, P1), (U_BEKK, P2), (U_SARAH, P4), (U_SELF, P_INJURED)) v(who, boy) LOOP
       PERFORM _as(r.who);
       SELECT string_agg(n.subject_person_id || ':' || (n.body LIKE '%is now%' AND n.body LIKE '%was for%'), ',') INTO got
-        FROM notification n WHERE n.subject_id = M;
+        FROM notification n WHERE n.subject_id = M AND n.subject_person_id IS NOT NULL;
       PERFORM _assert(got = r.boy || ':true', format('db/65 (reach): %s reads %s of the fixture''s notices', r.who, got));
     END LOOP;
     FOREACH who IN ARRAY ARRAY[U_WATCHER, U_COACH2, U_NAIDOO] LOOP
       PERFORM _as(who);
-      SELECT count(*) INTO n FROM notification WHERE subject_id = M;
+      SELECT count(*) INTO n FROM notification WHERE subject_id = M AND subject_person_id IS NOT NULL;
       PERFORM _assert(n = 0, format('db/65 (reach): %s reads %s of the fixture''s notices', who, n));
     END LOOP;
 
@@ -71506,6 +71534,80 @@ $m130$;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   PERFORM set_config('app.scope', '', true);
   -- └── db/213 (section 192) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§199 A fixture put right, and everybody who would come told (db/219)');
+  -- ┌── db/219 (section 199) ─────────────────────────────────────────
+  -- 199. A FIXTURE PUT RIGHT BEFORE PLAY (db/219).
+  --
+  --   (moved)    a new time: a parent who never answered, the visiting school's, a boy of
+  --              another side on the sheet's parent, and the umpire each read it; another
+  --              side's parent does not
+  --   (side)     the wrong side: it is told it isn't theirs, the right one that it is; the
+  --              boys picked come off the sheet, an answer leaves the fixture and is kept
+  --   (length)   format and overs, and the opponent, said as they are and as they were
+  --   (closed)   a coach moves nothing; once the pad has begun nobody changes the overs
+  --   (official) put on, and taken off, told by name and to nobody else; the application
+  --              can't write that notice itself
+  DECLARE
+    HOME uuid := gen_random_uuid(); AWAY uuid := gen_random_uuid(); m uuid := gen_random_uuid();
+    a uuid; guest uuid; got text; k text;
+  BEGIN
+    PERFORM _v212_do(format('INSERT INTO school (id, code, name) VALUES (%L, ''v219-h'', ''V219 Home''), (%L, ''v219-a'', ''V219 Away'')', HOME, AWAY));
+    PERFORM _v212_role('fdos', 'directorofsport', HOME), _v212_role('fcoach', 'coach', HOME), _v212_role('fump', 'official', AWAY);
+    a := _v219_boy('one', HOME, 'U14A'); guest := _v219_boy('guest', HOME, 'U13A');
+    PERFORM _v219_boy('right', HOME, 'U15A'), _v219_boy('none', HOME, 'U12A'), _v219_boy('visit', AWAY, 'U14A');
+    PERFORM _v212_do(format('INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs) VALUES (%L, %L, ''U14A'', %L, ''U14A'', ''x'', now() + interval ''9 days'', ''T20'', 20)', m, HOME, AWAY));
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home''), (%L, %L, ''home'')', m, a, m, guest));
+    PERFORM _v212_do(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (%L, %L, ''umpire'', ''V219 Umpire'', %L)', m, HOME, _v212_id('fump')));
+    got := _v219_reads('fump', m);
+    PERFORM _assert(got = 'You are the umpire · V219 Home U14A v V219 Away U14A', format('§199 (official): put on, he reads %s', got));
+    PERFORM _assert(_v219_reads('fcoach', m) = 'nothing', '§199 (official): somebody else reads the umpire''s notice');
+    PERFORM _v219_wipe(m);
+
+    PERFORM _assert(_v219_put('fcoach', m, 'starts_at = starts_at + interval ''1 hour''') = '0', '§199 (closed): a coach moved a fixture');
+    PERFORM _assert(_v219_put('fdos', m, 'starts_at = starts_at + interval ''1 hour''') = '1', '§199 (moved): the director of sport did not move it');
+    FOREACH k IN ARRAY ARRAY['pone', 'pguest'] LOOP
+      got := _v219_reads(k, m);
+      PERFORM _assert(got = 'Changed · U14A v V219 Away U14A', format('§199 (moved): %s, who never answered, reads %s', k, got));
+    END LOOP;
+    got := _v219_reads('pvisit', m);
+    PERFORM _assert(got = 'Changed · U14A v V219 Home U14A', format('§199 (moved): the visiting school''s parent reads %s', got));
+    got := _v219_reads('fump', m);
+    PERFORM _assert(got = 'Changed · V219 Home U14A v V219 Away U14A', format('§199 (moved): the umpire reads %s', got));
+    PERFORM _assert(_v219_reads('pnone', m) = 'nothing', '§199 (moved): another side''s parent is told');
+
+    PERFORM _v212_do(format('INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by) VALUES (%L, %L, %L, ''available'', %L)', m, a, HOME, _v212_id('pone')));
+    PERFORM _v219_wipe(m);
+    PERFORM _assert(_v219_put('fdos', m, 'team_code = ''U15A''') = '1', '§199 (side): the side was not put right');
+    got := _v219_reads('pone', m);
+    PERFORM _assert(got = 'Not your match · U14A v V219 Away U14A', format('§199 (side): the wrong side''s parent reads %s', got));
+    got := _v219_reads('pright', m);
+    PERFORM _assert(got = 'Your match · U15A v V219 Away U14A', format('§199 (side): the right side''s parent reads %s', got));
+    got := _v219_reads('pvisit', m);
+    PERFORM _assert(got = 'Changed · U14A v V219 Home U15A', format('§199 (side): the visiting parent reads %s', got));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM match_squad WHERE match_id = %L AND NOT withdrawn', m)) = '0', '§199 (side): the wrong side is still on the sheet');
+    PERFORM _assert(_v212_sql(format('SELECT (SELECT count(*) FROM match_availability WHERE match_id = %1$L) || ''/'' || (SELECT count(*) FROM match_availability_history WHERE match_id = %1$L AND status = ''available'')', m)) = '0/1', '§199 (side): the answer is still on the fixture, or was not kept');
+    PERFORM _v219_wipe(m);
+
+    PERFORM _assert(_v219_put('fdos', m, 'format = ''One-Day'', overs = 30, away_school_id = NULL, away_team_code = NULL, opponent = ''V219 Elsewhere''') = '1', '§199 (length): not put right');
+    got := _v212_sql(format('SELECT body FROM notification WHERE subject_id = %L AND team_code = ''U15A''', m));
+    PERFORM _assert(got LIKE '%against V219 Elsewhere (it was V219 Away U14A); it is now One-Day, 30 overs (it was T20, 20 overs).', format('§199 (length): the side is told %s', got));
+    got := _v219_reads('pvisit', m);
+    PERFORM _assert(got = 'Not your match · U14A v V219 Home U15A', format('§199 (length): the school no longer in it reads %s', got));
+    PERFORM _v219_wipe(m);
+
+    PERFORM _v212_do(format('UPDATE match_official SET withdrawn = true WHERE match_id = %L', m));
+    got := _v219_reads('fump', m);
+    PERFORM _assert(got = 'You are not needed as umpire · V219 Home U15A v V219 Elsewhere', format('§199 (official): taken off, he reads %s', got));
+    PERFORM _v212_do(format('INSERT INTO match_conditions (match_id, doc, sources, doc_hash) VALUES (%L, ''{}'', ''{}'', ''v219'')', m));
+    PERFORM _assert(_v219_put('fdos', m, 'overs = 20') = 'match_put_right_before_play', '§199 (closed): the overs changed under a pad that has begun');
+    PERFORM _assert(_v219_put('fdos', m, 'starts_at = starts_at + interval ''1 hour''') = '1', '§199 (closed): and its time can''t move');
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'match_official_tell(uuid,uuid,text,text)', 'EXECUTE'), '§199 (official): the application writes an official''s notice itself');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/219 (section 199) ─────────────────────────────────────────
+
 
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
