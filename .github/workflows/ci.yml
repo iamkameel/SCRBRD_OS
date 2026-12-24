@@ -22,7 +22,7 @@
 #              shards that run side by side (see "Browser walks" below).
 #
 # Beside them, "RLS verifier" runs db/99 against databases built from
-# nothing: on a pull request in six parts side by side, on main's nightly run
+# nothing: on a pull request in four parts side by side, on main's nightly run
 # in one piece. Both "API walks" and "Browser walks" wait for it and fail when it
 # fails, as they did when each walk job ran the verifier itself. On a pull
 # request it runs only when the PR touches what it proves ("What changed",
@@ -323,7 +323,7 @@ jobs:
   # nightly run of main runs it in full, whatever changed.
   #
   # And in parts (24 Dec 2026, when one run took 3 h 05 min): on a pull request
-  # tools/verify-parts.mjs cuts db/99 into six, each on its own runner and its
+  # tools/verify-parts.mjs cuts db/99 into four, each on its own runner and its
   # own database. Every section is in one of them, a new one included
   # (tools/verify-parts.test.mjs, which also holds this list to the tool's).
   # Main's nightly run, and one started by hand, run the whole file in one
@@ -337,7 +337,7 @@ jobs:
       # One red part must not hide another.
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(github.event_name == 'pull_request' && '["1/6","2/6","3/6","4/6","5/6","6/6"]' || '["whole"]') }}
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '["1/4","2/4","3/4","4/4"]' || '["whole"]') }}
     # The whole file takes about 3h15 and a part under 50 minutes; a hang fails
     # here, not after GitHub's six hours.
     timeout-minutes: ${{ matrix.part == 'whole' && 300 || 100 }}

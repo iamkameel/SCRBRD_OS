@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { sections } from "./verify-until.mjs";
-import { PARTS, partsOf, cutPart, partNumber } from "./verify-parts.mjs";
+import { PARTS, SLOW, partsOf, cutPart, partNumber } from "./verify-parts.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (/** @type {string} */ f) => readFileSync(join(ROOT, f), "utf8");
@@ -48,19 +48,19 @@ parts.forEach((p, i) => {
     .filter((p) => p.own.some((s) => s.n === "9999")).length !== 1);
   ok("a new section, wherever it goes in, is one part's own with nothing here edited", homeless.length === 0, `not at lines ${homeless.join(", ")}`);
 }
-ok("a part that starts at a section db/99 no longer has is refused", throws(() => partsOf(real, [{ from: "1" }, { from: "9999" }])));
+ok("a part that starts at, or a slow section that is, one db/99 no longer has is refused", throws(() => partsOf(real, ["1", "9999"])) && throws(() => partsOf(real, PARTS, ["9999"])));
 ok("parts out of file order, or not from the first section, are refused",
-  throws(() => partsOf(real, [{ from: "1" }, { from: "126" }, { from: "89" }])) && throws(() => partsOf(real, [{ from: "2" }])));
+  throws(() => partsOf(real, ["1", "126", "89"])) && throws(() => partsOf(real, ["2"])));
 ok("--part k/n is refused unless n is the number of parts and k one of them",
   partNumber(`2/${PARTS.length}`) === 2 && [undefined, "2", `0/${PARTS.length}`, `${PARTS.length + 1}/${PARTS.length}`, `1/${PARTS.length + 1}`].every((s) => throws(() => partNumber(s))));
 
 // ── the ground a part starts from ──
-{
-  const carried = lines.flatMap((l, i) => (/@every-later-part\s*$/.test(l) ? [i] : []));
-  ok("db/99 marks where the older sections' fixture triggers go", carried.length === 1 && lines[carried[0]].includes("_v169_legacy_drop()"));
-  ok("a marked statement runs in its own part and every later one, and in none before",
-    carried.every((at) => cuts.every((c, i) => (c.split("\n")[at] === lines[at]) === (parts[i].own.slice(-1)[0].end > at))));
-}
+ok("a part runs every earlier section before its own, all but the slow ones", parts.every((p, i) => {
+  const at = all.findIndex((s) => s.line === p.own[0].line), cut = cuts[i].split("\n");
+  return p.first.map((s) => s.line).join() === all.slice(0, at).filter((s) => !SLOW.includes(s.n)).map((s) => s.line).join()
+    && p.first.every((s) => cut.slice(s.line, s.end).join("\n") === lines.slice(s.line, s.end).join("\n"))
+    && all.every((s) => (cut[s.line] === lines[s.line]) === [...p.first, ...p.own].some((o) => o.line === s.line));
+}));
 {
   // What a section reads must be there in its part, or it can pass by finding
   // nothing. Three ways one section hands another something: a variable of the
@@ -93,7 +93,7 @@ ok("--part k/n is refused unless n is the number of parts and k one of them",
     for (const x of [...names(b), ...sets(b, "current_setting")]) if (missing(born.get(x))) lost.push(`§${s.n} reads ${x}, which §${all[/** @type {number} */ (born.get(x))].n} writes`);
     for (const x of [...names(b), ...sets(b, "set_config")]) if (!born.has(x)) born.set(x, i);
   }
-  ok("no section reads what only a section outside its part leaves (seed it in the section itself)", lost.length === 0, lost.join("\n    "));
+  ok("no section reads what only a section outside its part leaves (seed it in the section itself, or take the other out of SLOW)", lost.length === 0, lost.join("\n    "));
 }
 
 // ── CI ──
@@ -109,7 +109,7 @@ ok("--part k/n is refused unless n is the number of parts and k one of them",
   const says = (/** @type {string} */ r) => spawnSync("bash", ["-ec", script], { env: { ...process.env, PARTS: r }, encoding: "utf8" }).status;
   ok('one job is called exactly "RLS verifier", waits for the parts, and reports whatever they did',
     (ci.match(/^ {4}name: RLS verifier$/gm) || []).length === 1 && /^ {4}name: RLS verifier$/m.test(job) && job.includes("needs: [changes, verifier-part]")
-    && job.includes("if: ${{ always() && needs.changes.outputs.verifier == 'true' }}") && job.includes("PARTS: ${{ needs.verifier-part.result }}"));
+    && job.includes(`if: \${{ always() && needs.changes.outputs.verifier == 'true' }}`) && job.includes(`PARTS: \${{ needs.verifier-part.result }}`));
   ok("it is green when every part passed, and red when one failed, was cancelled, or never ran",
     says("success") === 0 && ["failure", "cancelled", "skipped", ""].every((r) => says(r) === 1), ["success", "failure", "cancelled", "skipped", ""].map((r) => `${r}: ${says(r)}`).join(", "));
   ok("a pull request that changes what cuts db/99 runs the verifier", ["tools/migrate.mjs", "tools/verify-parts.mjs", "tools/verify-until.mjs"].every((f) => new RegExp(`^ +(?:tools/[\\w./|-]*\\|)?${f.replace(/\./g, "\\.")}[|)]`, "m").test(ci)));
