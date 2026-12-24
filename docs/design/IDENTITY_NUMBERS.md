@@ -1,6 +1,8 @@
 # Identity numbers: collecting, sealing, matching and never showing them
 
-Design for Kameel's review (Fable, 17 Dec 2026). Status: draft, nothing built. Opus builds from it after Kameel decides; Sonnet records the decisions.
+Design for Kameel's review (Fable, 17 Dec 2026). Status: **approved by Kameel on 24 Dec 2026: Q1 to Q12 as recommended, built before match 2.** Nothing is built yet. The parent's own door (Q3) waits for counsel (Q12); matching between schools stays off (Q11).
+
+**Kameel, 24 Dec 2026:** "Two boys with the same name should never have one joint record. They should each have their own individual record, and that would be governed by the identity number. That would make us, or allow us to identify each individual separately, even if their names are the same." So one number is one boy, whatever the names say; joining records is only ever for one boy entered twice, proved by the same number, and never for two boys.
 
 On Kameel's decisions of 16 and 17 Dec: every child has a number; only the first six digits are ever shown; children's data is encrypted.
 
