@@ -58,6 +58,7 @@ Before any list is loaded:
 Before match 1:
 
 - [ ] Staff, boys and parents loaded (`PILOT_LOAD.md`), read back by the office and the DSO
+- [ ] Every listed parent who has signed in with Google is let in by somebody who did not list her: the principal, the director of sport or a colleague at the office, on People, after phoning her
 - [ ] Every boy playing has a parent's agreement
 - [ ] Two scorers have each scored a practice match and done one handover
 - [ ] Two people who can confirm a result, named

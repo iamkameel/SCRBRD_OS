@@ -595,7 +595,10 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
 - **Letting a listed parent in · Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too."** (db/215). The
   principal and the director of sport read, for a listed parent whose first Google sign-in waits, her name, the address the
   school holds and the address Google gives: to judge whether it is she. Only where every link of hers is to a boy at their
-  school and she holds no other role, and only until it is answered. Not where they are family of the same boy.
+  school and she holds no other role, and only until it is answered. Not where they are family of the same boy, and nor does the
+  office then. Beside it, for the same readers and the office: the boys she is linked to, by name and side, as each reader
+  already reads them, who listed her and on what day. A boy's other guardians and the school read part of the address
+  (n...@gmail.com) in the notice.
 
 ---
 
