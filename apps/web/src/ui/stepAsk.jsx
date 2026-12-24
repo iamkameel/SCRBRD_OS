@@ -24,8 +24,8 @@ export function StepSaid({ children, testId }) {
   return children ? <p role="alert" data-testid={testId} style={{ margin: 0, flexBasis: "100%", fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: textOn(D.rose) }}>{children}</p> : null;
 }
 
-/** One printed code, typed. `use` sends it; what was typed is dropped whatever the answer. */
-export function CodeForm({ use, go, danger = false, testId = "step-code" }) {
+/** One printed code, typed. `onCode` sends it; what was typed is dropped whatever the answer. */
+export function CodeForm({ onCode, go, danger = false, testId = "step-code" }) {
   const id = useId();
   const [code, setCode] = useState(""), [busy, setBusy] = useState(false), [said, setSaid] = useState("");
   const box = useRef(/** @type {HTMLInputElement | null} */ (null));
@@ -35,7 +35,7 @@ export function CodeForm({ use, go, danger = false, testId = "step-code" }) {
     if (busy) return;
     if (!code.trim()) { setSaid("Type one of your printed codes."); return; }
     setBusy(true); setSaid("");
-    try { await use(code); } catch (x) { setSaid(saidOf(x)); box.current?.focus(); }
+    try { await onCode(code); } catch (x) { setSaid(saidOf(x)); box.current?.focus(); }
     setCode(""); setBusy(false);
   };
   return (
@@ -66,7 +66,7 @@ export default function StepAsk({ onPassed, testId = "step", word = "Touch your 
       <StepButton onClick={touch} busy={busy} first testId={`${testId}-ask`}>{word}</StepButton>
       <StepButton onClick={() => { setSaid(""); setTyping(!typing); }} testId={`${testId}-use-code`} aria-expanded={typing}>Use a printed code</StepButton>
       <StepSaid testId={`${testId}-said`}>{said}</StepSaid>
-      {typing && <CodeForm go="Open" use={async (c) => { await passWithCode(c); onPassed?.(); }} testId={`${testId}-code`}/>}
+      {typing && <CodeForm go="Open" onCode={async (c) => { await passWithCode(c); onPassed?.(); }} testId={`${testId}-code`}/>}
     </span>
   );
 }

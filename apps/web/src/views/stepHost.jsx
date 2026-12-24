@@ -76,7 +76,7 @@ export function StepNotice({ onOpen }) {
   }, []);
   if (!show) return null;
   return (
-    <section aria-label="Your phone" data-testid="step-notice" style={{ margin: "16px 16px 0", padding: "12px 16px", background: D.surf1, border: `1px solid ${T.line.strong}`,
+    <section aria-label="Your phone" data-testid="step-notice" style={{ margin: "16px 16px 12px", padding: "12px 16px", background: D.surf1, border: `1px solid ${T.line.strong}`,
       borderRadius: D.lg, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
       <p style={{ margin: 0, flex: "1 1 240px", fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textPrimary }}>
         Children's private records are locked until you set up your phone. It takes a few minutes and one call.</p>

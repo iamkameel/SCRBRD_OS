@@ -112,7 +112,7 @@ export function stepPassed(iso) {
 /** No longer passed. @param {"locked" | "away" | "ended"} why */
 export function stepShut(why) { clearTimeout(timer); until = 0; tell(why); }
 /** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. */
-export const stepRefusedAct = () => tell("refused");
+export function stepRefusedAct() { if (until) stepShut("ended"); tell("refused"); }
 
 /** "about 12 minutes left", never a clock. @param {number} at @param {number} [now] */
 export function leftWords(at, now = Date.now()) {

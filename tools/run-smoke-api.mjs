@@ -817,6 +817,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // there is nothing; passed, each opens; a coach, a parent and a pupil see
   // none of it. Turns the step off at the end.
   "browser-second-step",
+  // ...and passed: each person's phone (Chromium's virtual authenticator) set up,
+  // confirmed on a call, touched, locked, lost; printed codes; the owner's secret
+  // and turning it on. Leaves the step off and no key behind.
+  "browser-second-step-phone",
   // GA-I27 slice 2 (C4): coaching points from a browser — "Make a coaching
   // point of this" from S5 in the drawer and from a dot on the strip, the
   // field refusing a never-word and another boy's name, S13 in the drawer,

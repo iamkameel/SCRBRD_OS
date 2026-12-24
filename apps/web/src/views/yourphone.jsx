@@ -142,12 +142,12 @@ function Without({ confirmer, onGone }) {
       {at === "home" && <>
         <p style={P()}>Use a printed code. It opens records for 15 minutes, and your phone stays set up. It cannot give anybody a role or print more codes.</p>
         {open ? <p role="status" data-testid="phone-code-open" style={P()}>Open for 15 minutes. That code is used up: cross it out.</p>
-          : <CodeForm go="Open" testId="phone-home-code" use={async (c) => { await passWithCode(c); setOpen(true); }}/>}
+          : <CodeForm go="Open" testId="phone-home-code" onCode={async (c) => { await passWithCode(c); setOpen(true); }}/>}
       </>}
       {at === "lost" && <>
         <p style={P()}>A printed code switches the lost phone off at once. It signs you out everywhere, the scoring pad too, so do not do it during play. You then set up a new phone, and {confirmer} confirms it on a call.</p>
         <p style={P()}>No codes? Ring {confirmer} on a number you already have. They can switch it off for you.</p>
-        <CodeForm go="Switch it off" danger testId="phone-lost-code" use={async (c) => { await step("lost", { code: c }); onGone(); }}/>
+        <CodeForm go="Switch it off" danger testId="phone-lost-code" onCode={async (c) => { await step("lost", { code: c }); onGone(); }}/>
       </>}
     </Part>
   );

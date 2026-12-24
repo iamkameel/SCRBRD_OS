@@ -9,6 +9,25 @@ const StepAsk = lazy(() => import("./stepAsk.jsx"));
 const UnionNumberHere = lazy(() => import("./unionNumber.jsx"));
 
 /**
+ * Focus stays where this stood while the screen reads again and draws the
+ * record in its place: on the nearest part of the page still there.
+ * @param {HTMLElement} el
+ */
+function keepPlace(el) {
+  /** @type {HTMLElement[]} */
+  const around = [];
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) around.push(p);
+  const put = () => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const at = around.find((p) => p.isConnected);
+    if (!at) return;
+    if (!at.hasAttribute("tabindex")) { at.tabIndex = -1; at.style.outline = "none"; }
+    at.focus({ preventScroll: true });
+  };
+  for (const ms of [0, 100, 400, 1200, 3000]) setTimeout(put, ms);
+}
+
+/**
  * KEPT SHUT, UNTIL THE SECOND SIGN-IN STEP IS PASSED.
  *
  * Drawn where a record would be, in a read's own place and look (ReadState).
@@ -43,8 +62,7 @@ export function Covered({ step, onRetry, compact = false, onBoard = false, testI
   retry.current = onRetry;
   useEffect(() => onStep((news) => {
     if (news === "passed") {
-      const at = box.current?.contains(document.activeElement) ? box.current.parentElement : null;
-      if (at) { if (!at.hasAttribute("tabindex")) at.tabIndex = -1; at.style.outline = "none"; at.focus({ preventScroll: true }); }
+      if (box.current?.contains(document.activeElement)) keepPlace(box.current);
       retry.current?.();
     }
     if (news !== "refused") drawAgain((n) => n + 1);
