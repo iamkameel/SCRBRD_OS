@@ -417,7 +417,7 @@ export function resultsRoutes({ pool, secret, onChange }) {
     // GET /api/matches/:id/official
     //   → { matchId, state, staff, confirmationId, confirmedAt, confirmedAs, headSeq, windowClosesAt,
     //       disputedAt, disputedAs, disputeNote, disputeClearedAt, wasOfficialAt, lapsedAt, lapsedReason,
-    //       withdrawnAt, withdrawnNote, blockedBy, confirmer, confirmRefusal,
+    //       withdrawnAt, withdrawnNote, blockedBy, confirmer, confirmedBy, confirmRefusal,
     //       may: { confirm, dispute, clear, withdraw }, home, away }
     //   state: not_finished · provisional · under_review (staff only) · official.
     //   403 not_permitted for a reader of neither side nor the competition.
@@ -433,7 +433,11 @@ export function resultsRoutes({ pool, secret, onChange }) {
         // SCORER_MISSING §1.1, §1.4 (db/195): "Scorers' books: one book" or two, on the umpire's confirm
         // screen and the director's acknowledgement. Staff of the fixture and its umpire only; null otherwise.
         const { rows: sc } = await client.query(`select books from match_scorers($1)`, [id]);
-        return { ...officialOut(rows[0], id), home: m[0]?.home ?? null, away: m[0]?.away ?? null, books: sc[0]?.books ?? null };
+        // OFFICIAL_RESULT D4: whom the competition's rules say confirms, as fixed for this fixture (the document
+        // result_confirmer_of() decides by, passed on as it stands: null where it says nothing). Staff only (D11).
+        const { rows: by } = rows[0].staff !== true ? { rows: [] } : await client.query(
+          `select c.doc->'table'->>'results.confirmed_by' as confirmed_by from match_conditions c where c.match_id = $1`, [id]);
+        return { ...officialOut(rows[0], id), confirmedBy: by[0]?.confirmed_by ?? null, home: m[0]?.home ?? null, away: m[0]?.away ?? null, books: sc[0]?.books ?? null };
       });
     }),
 

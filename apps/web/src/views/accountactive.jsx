@@ -11,6 +11,9 @@ import { api } from "../lib/api.js";
  * auth_office_refusal(): user.invite at the account's school, every role the
  * account holds one the caller could grant there, a platform-wide account only
  * by a superadmin, never your own; then a reason of ten characters or more.
+ * To disable, and never to enable, the principal may too, for his school's
+ * office and director of sport (db/204): `oneWay`, and the sheet says who
+ * switches it back on.
  * Each refusal comes back with the sentence SIGN_IN_REFUSALS gives it in
  * `detail`, and this shows it as it comes. WHAT THIS DECIDES: nothing.
  * lib/people.js accountAction() decides only whether to draw the button, and
@@ -23,7 +26,8 @@ import { api } from "../lib/api.js";
  * preview`, db/90 account_offboard_preview()): its devices, the phones that
  * can score without signing in, the scoring tokens it holds by fixture, its
  * duties and lifts this fortnight, the children it is linked to, as a count.
- * Never a child's name. Enabling signs nobody back in; the person signs in
+ * A child is named only where nobody else could answer for him while the
+ * account is off (db/204). Enabling signs nobody back in; the person signs in
  * again on each device, and is told the account was re-enabled, never why
  * (D20). The reason is the school's record, read by the office and its
  * auditors, never by the person (D4).
@@ -91,10 +95,19 @@ export async function loadPreview(userId, get = api) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** The preview, as the lines the sheet says (§2.3). Never a child's name: the server sends none. */
-export function previewLines(p) {
+/**
+ * The preview, as the lines the sheet says (§2.3). First, each boy nobody else
+ * could answer for while the account is off, by name where the reader may read
+ * him (db/204); the children it is linked to otherwise are a count. `name` is
+ * the account's. It warns and stops nothing.
+ */
+export function previewLines(p, name) {
   if (!p) return [];
-  const lines = [];
+  const lines = (p.onlyParentFor ?? []).map((x) => {
+    const boy = x.name ?? "a pupil here";
+    return x.otherOff ? `Every other parent linked to ${boy} is already switched off. While this account is off too, nobody can answer for him.`
+                      : `${name || "This person"} is the only parent linked to ${boy}. While this account is off, nobody can answer for him.`;
+  });
   for (const f of p.scoringTokens ?? []) {
     lines.push(`Holds the scoring token for ${f}, live now. Disabling ends the pad's credential and the lease lapses; another scorer takes over or the office releases it.`);
   }
@@ -117,9 +130,10 @@ export function previewLines(p) {
   return lines;
 }
 
-/** What the confirmation says before a disable. */
-export const disableWarning = (name) =>
-  `This signs ${name || "this person"} out of every device now and stops them signing in. Their roles stay. To remove them from the school, end their roles first.`;
+const ONE_WAY = " Only SCRBRD can switch this account back on.";
+/** What the confirmation says before a disable. `oneWay`: the reader could not enable it again (the principal). */
+export const disableWarning = (name, oneWay = false) =>
+  `This signs ${name || "this person"} out of every device now and stops them signing in. Their roles stay. To remove them from the school, end their roles first.${oneWay ? ONE_WAY : ""}`;
 
 /** What the confirmation says before an enable. */
 export const enableWarning = (name) =>
@@ -164,7 +178,7 @@ function ReasonField({ value, onChange, disabled, placeholder }) {
  * (`preview`: { loading } | { lines } | { words, refused }); a refused
  * preview means the act would be refused too, so the act is not offered.
  */
-export function AccountSheet({ mode = "disable", name, preview, reason, onReason, busy, refusal, onConfirm, onCancel }) {
+export function AccountSheet({ mode = "disable", name, oneWay = false, preview, reason, onReason, busy, refusal, onConfirm, onCancel }) {
   const off = mode === "disable";
   const blocked = off && !!preview?.refused;
   const t = off ? "disable" : "enable";
@@ -173,7 +187,7 @@ export function AccountSheet({ mode = "disable", name, preview, reason, onReason
          style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: D.md, boxSizing: "border-box",
                   border: `1px solid ${D.border}`, background: D.surf2, maxWidth: "560px", width: "100%" }}>
       <div style={{ ...SUB(), color: D.textPrimary, fontWeight: 600 }}>{off ? "Disable" : "Enable"} {name}'s account?</div>
-      <div data-testid={`account-${t}-warning`} style={SUB()}>{off ? disableWarning(name) : enableWarning(name)}</div>
+      <div data-testid={`account-${t}-warning`} style={SUB()}>{off ? disableWarning(name, oneWay) : enableWarning(name)}</div>
       {off && preview?.loading && <div data-testid="account-preview-loading" role="status" style={SUB()}>Reading what this account has open…</div>}
       {off && preview?.lines?.length > 0 && (
         <ul data-testid="account-preview" aria-label="What disabling cuts"
@@ -211,15 +225,16 @@ export const DisableConfirm = (p) => <AccountSheet mode="disable" {...p}/>;
  * which opens its confirmation. `action` is accountAction()'s answer; null
  * draws nothing. `post` and `get` are api() unless a test hands in others.
  * @param {{ person: { id: string, name: string }, action: "disable" | "enable" | null,
- *           onChanged?: (active: boolean) => void, post?: typeof api, get?: typeof api }} p
+ *           oneWay?: boolean, onChanged?: (active: boolean) => void, post?: typeof api, get?: typeof api }} p
  */
-export function AccountButton({ person, action, onChanged, post = api, get = api }) {
+export function AccountButton({ person, action, oneWay = false, onChanged, post = api, get = api }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [refusal, setRefusal] = useState("");
   const [preview, setPreview] = useState(null);
   const id = person?.id;
+  const name = person?.name;
 
   useEffect(() => {
     if (!open || action !== "disable" || !id) return undefined;
@@ -227,10 +242,10 @@ export function AccountButton({ person, action, onChanged, post = api, get = api
     setPreview({ loading: true });
     loadPreview(id, get).then((r) => {
       if (!live) return;
-      setPreview(r.ok ? { lines: previewLines(r.preview) } : { words: r.words, refused: r.refused });
+      setPreview(r.ok ? { lines: previewLines(r.preview, name) } : { words: r.words, refused: r.refused });
     });
     return () => { live = false; };
-  }, [open, action, id, get]);
+  }, [open, action, id, name, get]);
 
   if (!person || !action) return null;
 
@@ -252,7 +267,7 @@ export function AccountButton({ person, action, onChanged, post = api, get = api
     );
   }
   return (
-    <AccountSheet mode={action} name={person.name} preview={preview} reason={reason} onReason={setReason}
+    <AccountSheet mode={action} name={person.name} oneWay={oneWay} preview={preview} reason={reason} onReason={setReason}
                   busy={busy} refusal={refusal} onConfirm={act} onCancel={close}/>
   );
 }

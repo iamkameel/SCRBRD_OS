@@ -134,17 +134,10 @@ export function PadMenu({ children }) {
  * menu itself fits a phone. Each choice is kept on this device; none is
  * recorded in the match. Leaving is the ✕ in the title, Escape or the scrim;
  * there is nothing to confirm, so there is no button at the foot.
- *
- * `onClose` is held in a ref: the Sheet re-runs its focus effect whenever its
- * onClose changes, and a theme switch re-renders the pad, which would pull
- * focus off the radio the scorer is driving with the arrow keys.
  */
 export function DisplaySheet({ onClose }) {
-  const latest = useRef(onClose);
-  latest.current = onClose;
-  const [close] = useState(() => () => latest.current?.());
   return (
-    <Sheet title="Display and feel" onClose={close}>
+    <Sheet title="Display and feel" onClose={onClose}>
       <div data-testid="pad-display-sheet" style={{ display: "grid", gap: T.space.lg, paddingTop: T.space.sm }}>
         <section aria-label="Appearance">
           <h3 style={menuHeading()}>Appearance</h3>

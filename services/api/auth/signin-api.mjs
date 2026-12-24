@@ -237,6 +237,13 @@ export const RENAME_REFUSALS = {
 };
 
 /**
+ * Who disables whose account (db/90; db/204, Kameel, 23 Dec 2026), said with
+ * every refusal of a disable or its preview that is about authority. The same
+ * sentence whoever it is about, so it never says what role anybody holds.
+ */
+export const DISABLE_REFUSED = "You cannot disable this account. The school office disables most people's, the principal disables the office's and the director of sport's, and SCRBRD disables a principal's and the rest.";
+
+/**
  * The honesty model (SCRBRD-140 §3.6): the same refusal, said to the boy
  * himself when he adds Google to his own account from Me. The office's
  * words above are for the office confirming somebody else's claim; his are
@@ -281,7 +288,8 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
   const setActive = async (client, id, active, reason) => {
     const { rows: [r] } = await client.query(`select * from account_set_active($1, $2, $3)`,
                                              [id, active, typeof reason === "string" ? reason : null]);
-    return r?.ok ? { ok: true, active: r.active } : { ok: false, reason: r?.reason };
+    return r?.ok ? { ok: true, active: r.active }
+                 : { ok: false, reason: r?.reason, ...(!active && r?.reason === "not_permitted" ? { detail: DISABLE_REFUSED } : {}) };
   };
   const idOf = (/** @type {ApiRequest} */ req) => {
     const id = String(req.params?.id ?? "");
@@ -375,8 +383,10 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     }),
 
     // POST /api/auth/users/:id/disable · /enable { reason } — the office or
-    // the owner, under db/81's rule for acting on somebody else's account,
-    // saying why (ten characters or more: reason_required). Disabling ends
+    // the owner, under db/81's rule for acting on somebody else's account; to
+    // disable, also the principal, for his office and his director of sport
+    // (db/204 account_disable_refusal()). Saying why (ten characters or more:
+    // reason_required). Disabling ends
     // every session and pad credential the account holds; enabling brings
     // none back, and tells the person, never why (db/85, db/90). The reason
     // goes to the database as it came; the database trims and checks it.
@@ -385,13 +395,17 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
 
     // GET /api/auth/users/:id/preview — what disabling the account would cut
     // (db/90 account_offboard_preview()): counts, and the fixtures of the
-    // scoring tokens it holds; never a child's name. Refused by the same rule
-    // as the act, first, so a stranger learns nothing.
+    // scoring tokens it holds; and, by name, the minors nobody else could
+    // answer for while it is off (db/204 account_only_parent_for()), each only
+    // where this reader may read him. Refused by the same rule as the act,
+    // first, so a stranger learns nothing.
     preview: signedIn(async (req, client) => {
       const { rows: [r] } = await client.query(`select * from account_offboard_preview($1)`, [idOf(req)]);
-      if (!r?.ok) return { ok: false, reason: r?.reason };
+      if (!r?.ok) return { ok: false, reason: r?.reason, ...(r?.reason === "not_permitted" ? { detail: DISABLE_REFUSED } : {}) };
+      const { rows: only } = await client.query(`select * from account_only_parent_for($1)`, [idOf(req)]);
       return { ok: true, active: r.active, sessions: r.sessions, padCredentials: r.pad_credentials,
-               scoringTokens: r.scoring_tokens ?? [], duties: r.duties, lifts: r.lifts, children: r.children };
+               scoringTokens: r.scoring_tokens ?? [], duties: r.duties, lifts: r.lifts, children: r.children,
+               onlyParentFor: only.map((x) => ({ name: x.player_name, otherOff: x.other_off })) };
     }),
 
     // GET /api/auth/users/:id/name — the name on record, and how many match

@@ -179,20 +179,24 @@ const Modal = ({ title, children, onClose, width="520px" }) => {
   // Held in a ref, not read at close time: by then the opener may be gone
   // (it is often a row that the dialog's own save has just re-rendered).
   const opener = useRef(null);
+  // The latest onClose, read when it is needed: most callers pass a new function on every render, and an effect that
+  // followed it took the focus back to the card at every letter typed into a dialog's field.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
 
   useEffect(() => {
     opener.current = document.activeElement;
     // Focus the card, not the first field: dropping a screen reader straight
     // into an input skips the heading that says what this dialog is.
     card.current?.focus();
-    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose?.(); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close.current?.(); } };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       const back = opener.current;
       if (back && typeof back.focus === "function" && document.contains(back)) back.focus();
     };
-  }, [onClose]);
+  }, []);
 
   return (
   <div className="os-modal" data-testid="modal-backdrop"

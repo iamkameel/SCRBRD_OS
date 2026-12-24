@@ -296,6 +296,10 @@ const Sheet = ({ children, title, accent, onClose, foot = null, back = null, cle
   });
   const titleId = useId();
   const returnTo = useRef(null);
+  // The latest onClose, read when it is needed: the pad passes a new one each time it draws (a sync answering is
+  // enough), and an effect that followed it took the keyboard off a name half typed.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
 
   useEffect(() => {
     returnTo.current = document.activeElement;
@@ -305,7 +309,7 @@ const Sheet = ({ children, title, accent, onClose, foot = null, back = null, cle
     panel.current?.focus();
 
     const onKey = (e) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose?.(); return; }
+      if (e.key === "Escape") { e.stopPropagation(); close.current?.(); return; }
       if (e.key !== "Tab") return;
       const focusables = panel.current?.querySelectorAll(
         'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
@@ -325,7 +329,7 @@ const Sheet = ({ children, title, accent, onClose, foot = null, back = null, cle
         returnTo.current?.focus?.();
       }
     };
-  }, [onClose]);
+  }, []);
 
   return (
   <div style={{position:"fixed",inset:0,zIndex:200,display:"flex",flexDirection:"column",justifyContent:"flex-end"}}>

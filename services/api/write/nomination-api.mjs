@@ -8,7 +8,10 @@
  *              closesAt, headSeq, suggestions, sheet, mine }
  *          staff: the sides whose nomination the caller reads as the side's staff (D8, D18):
  *            { side, nominationId, nomineeId, nomineeName, nominatedAs, status, nominatedAt,
- *              closesAt, decidedAt, decidedBy, honourId, mayDecide, refusal, refusalWords }
+ *              closesAt, decidedAt, decidedBy, honourId, mayDecide, refusal, refusalWords, captainMark }
+ *          captainMark (db/204): only where mayDecide, and only where the scorer marked the
+ *            nominator captain on the pad: { innings, over }, the over being bowled at that
+ *            moment, null before the innings' first ball
  *   POST /api/matches/:id/player-of-match/nomination          { playerId, headSeq } → { ok, nominationId }
  *   POST /api/matches/:id/player-of-match/nomination/decide   { nominationId, action, playerId?, headSeq } → { ok, honourId }
  *   GET  /api/player-of-match/to-decide                       → { rows } (the To-resolve list)
@@ -36,7 +39,7 @@
  *
  * WHAT HE WRITES. Ids and figures. There is no text field to send.
  */
-import { deriveFacts, fromRow, potmCard, matchFigures, figuresWords, workingWords, potmPoints, basisWords, ruleWords, unnamedWords,
+import { deriveFacts, deriveMatch, fromRow, potmCard, matchFigures, figuresWords, workingWords, potmPoints, basisWords, ruleWords, unnamedWords,
          potmBasis, POTM_BASIS, FACTS_VERSION } from "@scrbrd/scoring";
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { EVENT_COLUMNS_SEEN, matchFoldContext } from "./events-api.mjs";
@@ -79,6 +82,21 @@ export const NOMINATION_WORDS = Object.freeze({
   player_required: "Choose the player first.",
   nomination_open: "The captain's nomination is open: decide it from the nomination.",
 });
+
+/**
+ * The over being bowled when the log had reached `upTo` (an event's seq): the
+ * innings (from 0), and the over (from 1), null before its first ball. A wide
+ * bowled first is the first over; the sixth legal ball is still that over's.
+ * @param {any[]} events  the match's log, ball_event rows in order
+ * @param {any} ctx  matchFoldContext()'s answer
+ * @param {number} upTo
+ */
+export function overAt(events, ctx, upTo) {
+  const { innings } = deriveMatch(events.filter((e) => Number(e.seq) <= upTo).map(fromRow), ctx);
+  const at = Math.max(0, innings.length - 1);
+  const inn = innings[at];
+  return { innings: at, over: inn && inn.ballLog.length > 0 ? Math.max(1, Math.ceil(inn.balls / 6)) : null };
+}
 
 /** @param {string} reason */
 export const captainWords = (reason) => CAPTAIN_WORDS[/** @type {keyof typeof CAPTAIN_WORDS} */ (reason)] ?? "Could not send it; nothing was changed.";
@@ -189,6 +207,16 @@ export function nominationRoutes({ pool, secret }) {
       return runAsPrincipal(pool, secret, as(req), async (client) => {
         const captain = await captainSides(client, id);
         const { rows } = await client.query(`select * from match_nomination_state($1)`, [id]);
+        // When the scorer marked the captain who nominated, for whoever decides (db/204).
+        const marks = new Map();
+        if (rows.some((r) => r.may_decide)) {
+          const { rows: ms } = await client.query(`select * from match_nomination_captain_mark($1)`, [id]);
+          if (ms.length) {
+            const { rows: evs } = await client.query(`select ${EVENT_COLUMNS_SEEN} from ball_event where match_id = $1 order by seq`, [id]);
+            const ctx = await matchFoldContext(client, id);
+            for (const m of ms) marks.set(m.side, overAt(evs, ctx, m.up_to_seq));
+          }
+        }
         // D17's line for the captain as for the coach: dropped once fielding
         // is counted (RECOGNITION R12). The match's, from its log, for every
         // reader — a coach, a captain whose window closed — not only a
@@ -204,6 +232,7 @@ export function nominationRoutes({ pool, secret }) {
             decidedAt: r.decided_at, decidedBy: r.decided_by_name ?? null, honourId: r.honour_id ?? null,
             mayDecide: r.may_decide === true, refusal: r.refusal ?? null,
             refusalWords: r.refusal && r.refusal !== "decided" ? nominationWords(r.refusal, r.instead ?? null) : null,
+            captainMark: marks.get(r.side) ?? null,
           })),
         };
       });

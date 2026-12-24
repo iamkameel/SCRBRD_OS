@@ -60,15 +60,30 @@ export const ROLE_WORDS = Object.freeze({
   umpire: "the umpire",
 });
 
-/** Who acknowledges, by fixture class (db/182): the organiser for a competition, else the director of sport. */
+/**
+ * Whom a result waits on. A friendly: the home school's director of sport. A competition fixture: whom the
+ * competition's own rules name, as the server reads them off the fixture's fixed conditions (`confirmedBy`, staff
+ * only, results.confirmed_by, D4), else the organiser.
+ * @param {{confirmedBy?: string | null} | null | undefined} o  GET /api/matches/:id/official
+ * @param {boolean} competition  a competition fixture
+ * @returns {"organiser" | "home" | "either" | "director"}
+ */
+export const waitsOn = (o, competition) => (!competition ? "director"
+  : o?.confirmedBy === "home_school" ? "home" : o?.confirmedBy === "either_school" ? "either" : "organiser");
+
+/** Who acknowledges (db/182), by waitsOn(). */
 export const ACK_WORDS = Object.freeze({
   organiser: "awaiting the organiser",
+  home: "awaiting the home school's director of sport",
+  either: "awaiting either school's director of sport",
   director: "awaiting the director of sport",
 });
 
 /** The staff's word once 48 hours have passed unacknowledged (Kameel, 2 Dec 2026). */
 export const PENDING_WORDS = Object.freeze({
   organiser: "awaiting the organiser's confirmation",
+  home: "awaiting confirmation by the home school's director of sport",
+  either: "awaiting confirmation by either school's director of sport",
   director: "awaiting the director's confirmation",
 });
 
@@ -82,11 +97,13 @@ export const BLOCK_WORDS = Object.freeze({
 /**
  * Who a finished result waits on, for staff (Kameel, 25 Nov: "Reword the line; keep the separation"). The
  * coach's confirm finishes the match; the official result stays with the competition's organiser, or for a
- * friendly the home school's director of sport (OFFICIAL_RESULT D2, D3). Named from the fixture: a competition
- * fixture is the organiser's, any other the director of sport's.
+ * friendly the home school's director of sport (OFFICIAL_RESULT D2, D3); a competition whose rules let a school
+ * confirm says so (D4). By waitsOn().
  */
 export const WAITING_WORDS = Object.freeze({
   organiser: "Official result: waiting for the organiser",
+  home: "Official result: waiting for the home school's director of sport",
+  either: "Official result: waiting for either school's director of sport",
   director: "Official result: waiting for the director of sport",
   // Kameel, 25 Nov: to whoever may confirm it himself, by the same answer the Confirm button stands on (may.confirm).
   yours: "Official result: yours to confirm",
@@ -128,7 +145,7 @@ export function publicOfficial(result, status, now = Date.now()) {
 export function officialWords(o, names = {}, now = Date.now(), fixture = {}) {
   if (!o || !o.state || o.state === "not_finished") return null;
   const t = (/** @type {any} */ x) => whenWords(x, now);
-  const acker = fixture.competition ? "organiser" : "director";
+  const acker = waitsOn(o, fixture.competition === true);
   const umpire = o.umpireAlso ? `the umpire (${o.umpireAlso})` : "the umpire";
   if (o.state === "official") {
     if (!o.staff) return { kind: "official", why: o.confirmedAt ? `confirmed ${t(o.confirmedAt)}` : null };
@@ -171,7 +188,7 @@ export function officialWords(o, names = {}, now = Date.now(), fixture = {}) {
   }
   // Finished, nothing in the way, and confirmed by nobody yet: say who it waits on, not "Provisional".
   if (!waits && fixture.finished) {
-    return { kind: "provisional", why: null, words: WAITING_WORDS[o.may?.confirm === true ? "yours" : fixture.competition ? "organiser" : "director"] };
+    return { kind: "provisional", why: null, words: WAITING_WORDS[o.may?.confirm === true ? "yours" : acker] };
   }
   return { kind: "provisional", why: waits ? waits : "awaiting confirmation" };
 }

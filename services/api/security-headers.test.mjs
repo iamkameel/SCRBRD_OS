@@ -75,6 +75,7 @@ const pages = {
   "apps/web/index.html": read("apps/web/index.html"),
   "apps/web/home.html": read("apps/web/home.html"),
   "apps/web/public/recover.html": read("apps/web/public/recover.html"),
+  "apps/web/public/try-your-lock.html": read("apps/web/public/try-your-lock.html"),
   "the live shell": shellHtml({ view: "live", matchId: "m", header }),
   "the scorecard shell": shellHtml({ view: "scorecard", matchId: "m", header }),
   "the ground display's shell": shellHtml({ view: "display", matchId: "m", header }),

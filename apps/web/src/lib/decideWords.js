@@ -15,6 +15,7 @@ export const DECIDE_WORDS = {
   // db/197: nobody grants himself a role at a school.
   own_request: "This is your own request. Somebody else at the school answers it.",
   team_required: "A coach belongs to a side. Choose which side, then grant it.",
+  one_side_only: "Only a coach, an assistant or a team manager can be given several sides at once. Choose one.",
   player_required: "Choose which player this is for, then grant it.",
   player_not_at_that_school: "That player is not at this school. Choose the player again.",
   player_date_of_birth_required: "That player has no date of birth on the roster, so a guardian cannot be linked yet. Add it to the roster, then grant it.",
@@ -51,9 +52,10 @@ export function decideWords(e) {
 
 /**
  * The line said after the server's reply.
- * @param {boolean} grant  @param {string} roleLabel  @param {string | null | undefined} team
+ * @param {boolean} grant  @param {string} roleLabel  @param {string | string[] | null | undefined} teams  the side, or the sides
  */
-export function decidedWords(grant, roleLabel, team) {
+export function decidedWords(grant, roleLabel, teams) {
   if (!grant) return "Declined.";
-  return `Granted: ${roleLabel}${team ? ` at ${team}` : ""}.`;
+  const at = [teams ?? []].flat().join(", ");
+  return `Granted: ${roleLabel}${at ? ` at ${at}` : ""}.`;
 }

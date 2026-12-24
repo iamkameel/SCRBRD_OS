@@ -8,7 +8,7 @@
  * account_set_active() as it came, the preview passes the counts and nothing
  * else, and every refusal goes out with its sentence.
  */
-import { EXCHANGE_RATE, UID_RATE, verifierFromEnv, TEST_PROJECT, signInRoutes, redeemLimit, redeemRoute, SIGN_IN_REFUSALS } from "./signin-api.mjs";
+import { EXCHANGE_RATE, UID_RATE, verifierFromEnv, TEST_PROJECT, signInRoutes, redeemLimit, redeemRoute, SIGN_IN_REFUSALS, DISABLE_REFUSED } from "./signin-api.mjs";
 import { RateLimit } from "../public/public-api.mjs";
 import { signToken, magicHash, AuthError } from "./auth.mjs";
 
@@ -120,11 +120,16 @@ group("Disable, enable and the preview (account lifecycle slice 2, db/90)");
   f = fake(() => []);
   r = await call(f.pool, "enable", {});
   ok("no body at all: the reason goes as null, and the database decides", setCall(f.log)?.params?.[2] === null && r.status === 409);
+  // Who may disable whom is a sentence of its own (db/204); to enable, the office's.
+  const said = (/** @type {string} */ code) => code === "not_permitted" ? DISABLE_REFUSED : SIGN_IN_REFUSALS[code][1];
+  f = fake((q) => q.includes("account_set_active") ? [{ ok: false, reason: "not_permitted", active: null }] : []);
+  r = await call(f.pool, "enable", { body: { reason: "Phone lost at the ground" } });
+  ok("enabling, not_permitted is the office's own sentence", r.status === 403 && r.body?.detail === SIGN_IN_REFUSALS.not_permitted[1]);
   for (const [code, status] of /** @type {[string, number][]} */ ([["reason_too_long", 422], ["not_permitted", 403],
                                                                    ["superadmin_only", 403], ["cannot_disable_yourself", 403]])) {
     f = fake((q) => q.includes("account_set_active") ? [{ ok: false, reason: code, active: null }] : []);
     r = await call(f.pool, "disable", { body: { reason: "Phone lost at the ground" } });
-    ok(`${code}: ${status}, with its sentence`, r.status === status && r.body?.error === code && r.body?.detail === SIGN_IN_REFUSALS[code][1]);
+    ok(`${code}: ${status}, with its sentence`, r.status === status && r.body?.error === code && r.body?.detail === said(code));
   }
   f = fake(() => []);
   r = await call(f.pool, "disable", { params: { id: "not-a-uuid" }, body: { reason: "Phone lost at the ground" } });
@@ -132,19 +137,21 @@ group("Disable, enable and the preview (account lifecycle slice 2, db/90)");
 
   f = fake((q) => q.includes("account_offboard_preview")
     ? [{ ok: true, reason: null, active: true, sessions: 2, pad_credentials: 1, scoring_tokens: ["Hilton College 1XI v Kearsney 1XI · 10 Oct 2026"],
-         duties: 3, lifts: 1, children: 2 }] : []);
+         duties: 3, lifts: 1, children: 2 }]
+    : q.includes("account_only_parent_for") ? [{ player_name: "K Verify", other_off: false }] : []);
   r = await call(f.pool, "preview", {});
   ok("the preview asks account_offboard_preview(id)",
      f.log.some((l) => l.text.includes("account_offboard_preview($1)") && JSON.stringify(l.params) === JSON.stringify([ID])));
-  ok("...and answers the counts and the fixtures, and nothing more",
+  ok("...and answers the counts, the fixtures and whose only parent it is, and nothing more",
      r.status === 200 && JSON.stringify(r.body) === JSON.stringify({ active: true, sessions: 2, padCredentials: 1,
-       scoringTokens: ["Hilton College 1XI v Kearsney 1XI · 10 Oct 2026"], duties: 3, lifts: 1, children: 2 }));
+       scoringTokens: ["Hilton College 1XI v Kearsney 1XI · 10 Oct 2026"], duties: 3, lifts: 1, children: 2,
+       onlyParentFor: [{ name: "K Verify", otherOff: false }] }));
   for (const [code, status] of /** @type {[string, number][]} */ ([["not_permitted", 403], ["other_school", 403], ["cannot_disable_yourself", 403]])) {
     f = fake((q) => q.includes("account_offboard_preview")
       ? [{ ok: false, reason: code, active: null, sessions: null, pad_credentials: null, scoring_tokens: null, duties: null, lifts: null, children: null }] : []);
     r = await call(f.pool, "preview", {});
     ok(`a refused preview (${code}): ${status}, its sentence, no counts`,
-       r.status === status && r.body?.error === code && r.body?.detail === SIGN_IN_REFUSALS[code][1]
+       r.status === status && r.body?.error === code && r.body?.detail === said(code) && !f.log.some((l) => l.text.includes("account_only_parent_for"))
        && JSON.stringify(Object.keys(r.body ?? {}).sort()) === JSON.stringify(["detail", "error"]));
   }
 

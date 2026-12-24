@@ -397,11 +397,17 @@ try {
   ok("no console errors (the To-resolve list)", cq.errors.length === 0, cq.errors.join(" | "));
   await cq.ctx.close();
 
+  // The scorer marked him before a ball was bowled (db/194's audit row, at that moment).
+  await q(`insert into scoring_audit (match_id, school_id, event, actor_id, detail, at)
+           select e.match_id, e.school_id, 'sheet_captain_set', e.scorer_user_id, jsonb_build_object('side', 'home', 'from', null, 'to', $2::text, 'as', 'scorer'),
+                  least(e.client_ts, e.server_ts) - interval '1 minute' from ball_event e where e.match_id = $1 order by e.seq limit 1`, [M2, PILLAY]);
   const c2 = await open();
   ok("the coach arrives on the fixture", await arrive(c2.page, M2, /coach@example\.invalid|Head Coach/));
   ok("the sheet says the captain nominated T Bekker, and by when",
      await until(c2.page, () => /^The captain nominated T Bekker · decide by \w{3} \d\d:\d\d$/.test((document.querySelector('[data-testid="mc-potm-nomination-line"]')?.textContent ?? "").trim()), 12000),
      await tid(c2.page, "mc-potm-nomination-line").innerText().catch(() => "∅"));
+  ok("...and when the scorer marked him captain (db/204)", (await tid(c2.page, "mc-potm-captain-mark").innerText().catch(() => "")).trim() === "Captain marked by the scorer before the first ball",
+     await tid(c2.page, "mc-potm-captain-mark").innerText().catch(() => "∅"));
   ok("...Confirm is the one tap, 56px; Choose another and No award beside it",
      ((await tid(c2.page, "mc-potm-nomination-confirm").boundingBox())?.height ?? 0) >= 56
      && await tid(c2.page, "mc-potm-nomination-another").count() === 1 && await tid(c2.page, "mc-potm-nomination-none").count() === 1);

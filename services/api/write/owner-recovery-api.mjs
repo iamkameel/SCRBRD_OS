@@ -18,9 +18,17 @@
  * privilege": owner_recovery_issue() (db/18) will only ever refresh a code
  * for an account that ALREADY holds a platform-wide superadmin assignment.
  * It cannot create that assignment or touch any other account.
+ *
+ * Only this route may call that function (db/204): it runs with nobody signed
+ * in, in a transaction this route has marked (app.owner_recovery, for that
+ * transaction alone). And wrong keys are limited per address (RECOVER_RATE).
+ * The right key is always answered, as a right code always signs in
+ * (signin-api.mjs): nobody else's tries keep the owner out on the day he needs
+ * it. An address that can't be trusted (limitAddress()) has no bucket.
  */
 import { timingSafeEqual, createHash } from "node:crypto";
-import { newMagicCode } from "../auth/auth.mjs";
+import { newMagicCode, withPrincipal } from "../auth/auth.mjs";
+import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 /** @import { RouteDeps, ExactHandler } from "../api-types.mjs" */
 
 // Comparing two strings of different lengths throws from timingSafeEqual
@@ -33,9 +41,16 @@ const secretsMatch = (/** @type {unknown} */ given, /** @type {string | undefine
 
 const err = (/** @type {string} */ code, /** @type {number} */ status) => Object.assign(new Error(code), { status, code });
 
+/** Wrong keys, one person typing a long secret on a phone: ten at once, then one every twelve seconds. */
+export const RECOVER_RATE = Object.freeze({ perMinute: 5, burst: 10 });
+
 /** POST /api/auth/owner/recover { email }, header x-owner-recovery-secret. */
-/** @param {RouteDeps} deps @returns {{ recover: ExactHandler }} */
-export function ownerRecoveryRoutes({ pool, secret }) {
+/**
+ * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean }} deps
+ * @returns {{ recover: ExactHandler }}
+ */
+export function ownerRecoveryRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" }) {
+  const byAddress = new RateLimit(now, RECOVER_RATE);
   return {
     recover: async (body, req) => {
       const configured = process.env.OWNER_RECOVERY_SECRET;
@@ -45,6 +60,8 @@ export function ownerRecoveryRoutes({ pool, secret }) {
 
       if (!configured) throw err("recovery_not_configured", 501);
       if (!secretsMatch(given, configured)) {
+        const address = limitAddress(req, trustProxyHops, production);
+        if (address !== null && byAddress.take(address)) throw rateLimited();
         // These lines are the only record an attempt happened, for the
         // operator's own server logs: the time and the outcome. Neither the
         // secret nor the email is logged (INCIDENTS_AND_BREACHES §9.1, D24);
@@ -55,8 +72,17 @@ export function ownerRecoveryRoutes({ pool, secret }) {
       if (!email) throw err("email_required", 400);
 
       const { raw, hash, expiresInSec } = newMagicCode(secret, 24 * 60 * 60);
-      const { rows } = await pool.query(`select * from owner_recovery_issue($1, $2, $3)`, [email, hash, expiresInSec]);
-      const r = rows[0];
+      const client = await pool.connect();
+      let r;
+      try {
+        // Nobody signed in, and the mark: what owner_recovery_issue() asks for (db/204).
+        r = await withPrincipal(client, null, async (c) => {
+          await c.query(`select set_config('app.owner_recovery', 'on', true)`);
+          return (await c.query(`select * from owner_recovery_issue($1, $2, $3)`, [email, hash, expiresInSec])).rows[0];
+        });
+      } finally {
+        client.release();
+      }
       if (!r?.ok) {
         console.error(`owner/recover ${at} refused: ${r?.reason || "no_result"} (email matched the owner: false)`);
         throw err(r?.reason || "not_owner", 404);

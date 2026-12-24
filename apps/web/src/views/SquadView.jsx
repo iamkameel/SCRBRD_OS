@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
 import { humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
@@ -19,6 +19,7 @@ import { sideSchool } from "../lib/sideSeason.js";
 import { holdsCapability } from "../rbac/index.js";
 import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
+import { requestFamilyRow } from "../lib/familyNav.js";
 import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
 import { heldTeams, holdsAsHeld } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
@@ -209,6 +210,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const [np, setNp] = useState({ fullName:"", teamCode:"", playingRole:"batter",
     battingStyle:"R", bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
   const [npSaid, setNpSaid] = useState("");
+  // The boy just added, while "Add his parent now?" is asked (Kameel, 17 Dec): only of someone who may write the
+  // family list at his school, and the list is his school's own page (People).
+  const [added, setAdded] = useState(/** @type {import("../lib/familyNav.js").ListedChild | null} */ (null));
+  const listsFamiliesAt = (school) => !!onNav && signedIn() && holdsCapability(role, "guardian.link.manage") && schoolsWhere("guardian.link.manage").some((s) => s.id === school);
   const addSchools = schoolsWhere("player.profile.manage");
   const players = PLAYERS.filter(p=>p.team===team);
   // Slice 19: each pace bowler's week as one load chip, for a reader whose
@@ -417,6 +422,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
     <button type="button" data-testid={testid} className="pressBtn os-state" onClick={onClick} style={{minHeight:"44px",padding:"0 18px",borderRadius:D.pill,
       border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",...T.role.control,fontWeight:600,color:D.textPrimary}}>Try again</button>
   );
+  const notNow = useCallback(() => setAdded(null), []);
   const openAdd = () => { setNp(n=>({...n,teamCode:""})); setAddModal(true); };
   // Quiet at the head of the list; the filled button only when the side is empty.
   const addButton = canEdit ? (
@@ -674,7 +680,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             <Btn onClick={async ()=>{
               setNpSaid("");
               try {
-                await api("/api/players", { method:"POST", body:{
+                const his = await api("/api/players", { method:"POST", body:{
                   schoolId: np.schoolId || addSchools[0]?.id,
                   fullName: np.fullName, teamCode: npTeam, squadNo: np.squadNo || null,
                   playingRole: np.playingRole, battingStyle: np.battingStyle,
@@ -684,11 +690,26 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                   idNumber: np.idNumber || null,
                 }});
                 setAddModal(false);
+                if (his?.id && listsFamiliesAt(his.schoolId)) setAdded({ id: his.id, name: his.fullName, team: his.teamCode ?? null, school: his.schoolId });
                 setNp({ fullName:"", teamCode:"", playingRole:"batter", battingStyle:"R",
                   bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
                 setRosterNonce(x=>x+1);
               } catch (e) { setNpSaid(e.message || "Refused."); }
             }} disabled={np.fullName.trim().length<2 || !npDob?.ok}>Add a player</Btn>
+          </div>
+        </Modal>
+      )}
+      {added&&(
+        <Modal title="Add his parent now?" onClose={notNow}>
+          <p data-testid="add-parent-ask" style={{...T.role.body,color:D.textPrimary,margin:"0 0 8px",overflowWrap:"anywhere"}}>
+            {added.name} is on your list{added.team?`, in ${teamLabel(added.team)}`:""}.
+          </p>
+          <p style={{...T.role.body,fontSize:"14px",color:D.textSecondary,margin:"0 0 16px"}}>
+            You can put a parent's email address on the family list. Listing does not link anybody: the parent still signs in with that address, and is matched to him then.
+          </p>
+          <div style={{display:"flex",gap:"8px",justifyContent:"flex-end",flexWrap:"wrap"}}>
+            <Btn variant="ghost" data-testid="add-parent-later" onClick={notNow}>Not now</Btn>
+            <Btn data-testid="add-parent-now" onClick={()=>{ requestFamilyRow(added); setAdded(null); onNav("staff"); }}>Add his parent</Btn>
           </div>
         </Modal>
       )}

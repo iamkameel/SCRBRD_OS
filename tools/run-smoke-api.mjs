@@ -828,6 +828,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // phone reloads mid-innings, finishes through "Sign in to finish this
   // match", and Today says Complete.
   "browser-live-from-pad",
+  // /try-your-lock.html: the phone's own lock (WebAuthn) against Chromium's virtual authenticator. No API, no database.
+  "browser-try-your-lock",
   // The Plan, t09: the whole match day, end to end, on one fixture the
   // match-day kit makes (docs/pilot/MATCH_DAY_REHEARSAL.md §4, rows 0 to 36
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
@@ -901,6 +903,8 @@ const WEIGHTS = {
   "browser-family-chips": 60,
   // Not yet measured on CI: four sign-ins and a signed-out visit; re-measure from its first log.
   "browser-news": 90,
+  // Not yet measured on CI: under 30 s locally, no sign-in.
+  "browser-try-your-lock": 20,
 };
 // The same for the API set (WALKS), which CI also runs in shards. Measured
 // from CI run 40890874044 (29 Oct 2026, API walks, one job): almost every

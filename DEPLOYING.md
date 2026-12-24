@@ -332,7 +332,7 @@ In Secret Manager, on the project:
 | `SUPABASE_SERVICE_ROLE_KEY` | the same project's **service-role** key (Project Settings → API). A secret: it reads and writes every bucket, and never leaves the API — no photo is ever signed for a browser. Unset with `NODE_ENV=production`, photo uploads answer 503 `store_unconfigured` and nothing is written to the server's disk |
 | `SCOREBOOK_BUCKET` | optional, default `scorebook-pages`: the private bucket's name |
 | `GOOGLE_WEATHER_API_KEY` | optional. The Practice Match weather hint (`GET /api/weather/hint`) asks Google's Weather API with it; unset, the hint answers 503 `weather_unavailable` and the scorer picks the weather from the buttons as before. A secret: it stays in the API's environment, goes only in the request header to Google, and is never logged or sent to a browser. Restrict it as below ("The weather hint") |
-| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone or Render; `2` behind Firebase Hosting in front of Cloud Run. `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public |
+| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
 
 #### The database connection
 
@@ -2203,9 +2203,9 @@ that answer for the caller alone (`my_alert_choices()`, `my_push_quiet_hours()`)
 No other table, column, row, policy or grant changes. It refuses to run
 before db/116 and db/119 (whose `is_family_of()` asks that a parent's link
 be live today), and a second paste changes nothing. **Nothing changes on a
-phone at the paste:** the push worker that reads these settings is slice S3,
-not yet built; until then the settings are kept and shown, and apply from the
-day it ships.
+phone at the paste:** the push worker that reads these settings is slice S3
+(built 23 Dec 2026, db/202, and switched off); the settings are kept and shown,
+and apply once `PUSH_DELIVERY` is on.
 
 Paste `node tools/bundle-sql.mjs --apply 120` after 119 (the bundle names
 the one it needs first), then the verify bundle (§97 is its
@@ -4844,6 +4844,54 @@ To paste:
 
 `sha256 b9345a577436d8334e4b2e67a3e99187105c45a471b9841953b13212906ecc75`.
 <!-- ── end db/203 ── -->
+
+<!-- ── db/204: held limits, the recovery route, disabling an account ── -->
+#### Held bowling limits, the recovery route, and disabling an account (db/204)
+
+`db/204_office_followups.sql` (branch claude/wip-followups-204-1223).
+Pasted on the demo, then production, 24 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Functions only: no table, policy, role or capability changes, and no row is written.
+
+- **A held bowling limit, on the match's day.** While a corrected date of birth's
+  looser limits wait for the office (db/190), the limit held is read as of the
+  match's day, as db/202 reads the ordinary one. Where the two dates of birth
+  give different limits that day, the lower overs a spell and the lower overs a
+  day hold: it is a child's limit, so the stricter answer when in doubt.
+- **The owner's way back in** (§3b). Only the recovery route may call
+  `owner_recovery_issue()`: with nobody signed in, in a transaction the route has
+  marked. Wrong keys are limited to ten at once from one address, then one every
+  twelve seconds; the right key is always answered. Behind a proxy that needs
+  `PUBLIC_TRUST_PROXY_HOPS`, as the other address limits do.
+- **Who disables an account** (Kameel, 23 Dec 2026: "The school's principal, as
+  well as you"). A principal may disable the account of his own school's office
+  or director of sport, with a reason, on the same record as every other; it is
+  signed out everywhere. Switching it back on stays the owner's.
+  **A principal's account is the owner's to disable**, and so are the DSO's, an
+  account with a role at a second school, and one holding a role the principal
+  could not end. `auth_office_refusal()` is not touched, so a sign-in code, an
+  account's sign-ins and claims, a rename and an enable answer as before.
+- **A boy's only parent.** Before a parent's account is disabled, the office reads
+  by name each minor nobody else could answer for while it is off. It warns and
+  stops nothing.
+- **Player of the Match.** Whoever decides the captain's nomination reads when the
+  scorer marked that boy captain. The audit already had it.
+
+Its proof is db/99 §183.
+
+To paste:
+
+- **After db/203, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks no table. It can be pasted again, and
+  the second run changes nothing. Pasting db/18, db/90, db/190 or db/202 again
+  afterwards would undo its part: paste db/204 after them.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 204. Until that API is up, the recovery page can't issue a code, and
+  nothing else changes. If the owner is locked out in between, finish the deploy;
+  §3a's SQL works throughout.
+
+`sha256 66670e1839b1a7fd7f82a6edc7df48ffde4296ea9412ce35e499f0c3dc3461b9`.
+<!-- ── end db/204 ── -->
 
 ### 5 · Cloud Run, the first time
 
