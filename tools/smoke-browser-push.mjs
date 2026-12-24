@@ -26,7 +26,9 @@
  *   7. A PHONE SIGNED OUT FROM ANOTHER ONE stays out on the next open.
  *   8. EACH REASON: blocked, not switched on by SCRBRD, an iPhone in Safari,
  *      an iPhone's Home Screen app, the demonstration.
- *   9. The floors (12px, 44px), no sideways scroll, both widths and themes.
+ *   9. EMAIL, beside them (db/214): a parent whose address the office typed is
+ *      asked once on Home to confirm it, and in Settings; the link proves it.
+ *  10. The floors (12px, 44px), no sideways scroll, both widths and themes.
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-browser-push.mjs
@@ -46,7 +48,7 @@ import { afterReads, watchReads } from "./walk-wait.mjs";
 import { openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 import { buildPayload, buildRecall } from "../services/api/notify/push-api.mjs";
 
-const WEB_PORT = port(4406), API_PORT = port(9206), OFF_PORT = port(9207);
+const WEB_PORT = port(4406), API_PORT = port(9206), OFF_PORT = port(9207), POST_PORT = port(9208);
 const WEB = `http://localhost:${WEB_PORT}`, API = `http://127.0.0.1:${API_PORT}`, API_OFF = `http://127.0.0.1:${OFF_PORT}`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png", ".map": "application/json", ".webmanifest": "application/manifest+json" };
 const PHONE = { width: 390, height: 844 }, DESK = { width: 1366, height: 900 };
@@ -60,7 +62,6 @@ let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = undefined) => {
   if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 400)}`); }
 };
-const MAIL_UID = "walk-email-parent";
 const group = (/** @type {string} */ t) => console.log("\n" + t);
 
 /** @type {string[]} */ const apiErr = [];
@@ -68,8 +69,8 @@ const serve = (/** @type {number} */ p, /** @type {string} */ delivery) => {
   const proc = spawn(process.execPath, ["services/api/server.mjs"], {
     env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(p), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "browser-push-secret",
            WEB_ORIGIN: WEB, PUBLIC_TRUST_PROXY_HOPS: "0", PUSH_TRANSPORT: "echo", PUSH_DELIVERY: delivery,
-           // Email on where alerts are (db/214), to a stand-in nobody has started: nothing leaves this machine.
-           POSTMARK_SERVER_TOKEN: delivery ? "walk-not-a-key" : "", EMAIL_FROM: "notices@example.invalid", POSTMARK_WEBHOOK_SECRET: "walk-not-a-key-at-all", POSTMARK_URL: "http://127.0.0.1:9/email" },
+           // Email on where alerts are (db/214), to a stand-in this walk starts when it wants one: nothing leaves this machine.
+           POSTMARK_SERVER_TOKEN: delivery ? "walk-not-a-key" : "", EMAIL_FROM: "notices@example.invalid", POSTMARK_WEBHOOK_SECRET: "walk-not-a-key-at-all", POSTMARK_URL: `http://127.0.0.1:${POST_PORT}/email` },
     stdio: ["ignore", "pipe", "pipe"] });
   proc.stderr.on("data", (d) => apiErr.push(d.toString()));
   return proc;
@@ -94,6 +95,12 @@ const web = createServer(async (req, res) => {
   res.end(body);
 });
 await new Promise((r) => web.listen(WEB_PORT, () => r(null)));
+/** What the stand-in for Postmark was handed. @type {any[]} */
+const mail = [];
+const post = createServer(async (req, res) => {
+  let raw = ""; for await (const c of req) raw += c;
+  mail.push(JSON.parse(raw)); res.writeHead(200, { "content-type": "application/json" }); res.end("{}");
+});
 
 /**
  * The full Chromium, not the headless shell the other walks use: the shell
@@ -356,14 +363,38 @@ try {
   await p.open(); await p.signIn(PARENT); await p.alerts();
   await p.tid("alerts-here-switch").click(); await p.page.waitForTimeout(2500); await p.settled();
   ok("On, inside the floors", await p.tid("alerts-here").getAttribute("data-state") === "on" && (await floors(p.page, '[data-testid="alerts-here"]')).length === 0, await floors(p.page, '[data-testid="alerts-here"]'));
-  // Email, beside them (db/214): no address of hers is proven, then one is.
+  // Email, beside them (db/214): her address is the one the office typed.
   const words = () => p.tid("email-here-words").innerText();
-  ok("Email: she has no proven address, and there is nothing to tap", /add Google under Ways to sign in/.test(await words()) && await p.tid("email-here-switch").count() === 0);
-  await q(`insert into auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) select id, 'google.com', $2, email, 'self_added' from app_user where email = $1`, [PARENT, MAIL_UID]);
-  await p.page.setViewportSize({ width: 390, height: 844 }); await p.open();
-  if (!(await p.page.locator("#login-email").count())) await p.tid("demo-banner-signin").click();   // the token lived in memory
-  await p.signIn(PARENT); await p.alerts();
-  ok("...signed in with Google, it is on, at her address", await p.tid("email-here").getAttribute("data-state") === "on" && (await words()).includes(PARENT), await words());
+  ok("Email: her address is shown, to confirm, and there is no switch", (await words()).includes(PARENT) && await p.tid("email-here-send").count() === 1 && await p.tid("email-here-switch").count() === 0, await words());
+  ok("...inside the floors, at 1366 in dark", (await floors(p.page, '[data-testid="email-here"]')).length === 0);
+  const back = async (/** @type {any} */ x) => { await x.open(); if (!(await x.page.locator("#login-email").count())) await x.tid("demo-banner-signin").click(); await x.signIn(PARENT); };   // the token lived in memory
+  await back(p); await p.tid("email-ask").waitFor({ timeout: 8000 });
+  ok("Home asks too, inside the floors", (await p.tid("email-ask-words").innerText()).includes(PARENT) && (await floors(p.page, '[data-testid="email-ask"]')).length === 0, await floors(p.page, '[data-testid="email-ask"]'));
+  await p.tid("email-ask-later").click();
+  ok("Not now: gone", await p.tid("email-ask").count() === 0);
+  await back(p); await p.page.waitForTimeout(800);
+  ok("...and not asked again on this one", await p.tid("family-home").count() === 1 && await p.tid("email-ask").count() === 0);
+  const e = await phone({ scheme: "light" });
+  await e.open(); await e.signIn(PARENT); await e.tid("email-ask").waitFor({ timeout: 8000 });
+  ok("her phone asks for itself, inside the floors at 390", (await floors(e.page, '[data-testid="email-ask"]')).length === 0, await floors(e.page, '[data-testid="email-ask"]'));
+  await e.tid("email-ask-send").click(); await e.tid("email-ask-said").waitFor({ timeout: 8000 });
+  ok("nobody took the email: said, and she can try again", /didn't go/.test(await e.tid("email-ask-said").innerText()) && await e.tid("email-ask-send").isEnabled());
+  await new Promise((r) => post.listen(POST_PORT, "127.0.0.1", () => r(null)));
+  await e.tid("email-ask-send").click(); await e.tid("email-ask-send").waitFor({ state: "detached", timeout: 8000 });
+  ok("sent: said, to that address, with nothing left to press", /We've sent a link to/.test(await e.tid("email-ask-words").innerText()) && mail.length === 1 && mail[0].To === PARENT, mail.map((m) => m.Subject));
+  await e.alerts();
+  ok("Settings says so too, inside the floors at 390 in light", /We've sent a link to/.test(await e.tid("email-here-words").innerText()) && (await floors(e.page, '[data-testid="email-here"]')).length === 0);
+  const link = /Confirm this address:\n(\S+)/.exec(mail[0].TextBody)?.[1].replace(WEB, API) ?? "";
+  const l = await e.ctx.newPage(); await l.goto(link);
+  ok("the link opens a page with one button, inside the floors", await l.locator("button").count() === 1 && (await floors(l, "main")).length === 0, await floors(l, "main"));
+  await l.locator("button").click(); await l.getByText("Address confirmed").waitFor({ timeout: 8000 }); await l.close();
+  await e.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await e.page.waitForFunction(() => document.querySelector('[data-testid="email-here"]')?.getAttribute("data-state") === "on", null, { timeout: 8000 });
+  ok("back in the app it is on, at her address", (await e.tid("email-here-words").innerText()).includes(PARENT) && await e.tid("email-here-send").count() === 0);
+  await back(e); await e.page.waitForTimeout(800);
+  ok("...and Home asks nothing", await e.tid("family-home").count() === 1 && await e.tid("email-ask").count() === 0);
+  ok("no page error on her phone", e.errors.length === 0, e.errors); await e.ctx.close();
+  await p.page.setViewportSize(PHONE); await back(p); await p.alerts();
   ok("...inside the floors, at 390 in dark", (await floors(p.page, '[data-testid="email-here"]')).length === 0, await floors(p.page, '[data-testid="email-here"]'));
   await p.tid("email-here-switch").click(); await p.page.waitForFunction(() => document.querySelector('[data-testid="email-here"]')?.getAttribute("data-state") === "off");
   ok("...off by one tap, and kept", /You have stopped emails/.test(await words()) && (await q(`select stopped_at from email_person where person_id = (select id from app_user where email = $1)`, [PARENT]))[0]?.stopped_at !== null, await words());
@@ -417,8 +448,8 @@ try {
 } catch (/** @type {any} */ e) { fail++; console.log("  ✗ the walk stopped:", e?.stack?.slice(0, 700)); }
 finally {
   await q(`update device_push_token set retired_at = now(), retired_reason = 'signed_out' where token like $1 and retired_at is null`, [`walk-token-${WEB_PORT}-%`]).catch(() => {});
-  await q(`delete from auth_identity where provider_uid = $1`, [MAIL_UID]).catch(() => {});
-  await q(`delete from email_person`).catch(() => {});
+  for (const t of ["email_link", "email_confirmed", "email_person"]) await q(`delete from ${t}`).catch(() => {});
+  post.close();
   await browser.close(); web.close(); await pool.end();
   for (const x of apis) x.kill();
 }

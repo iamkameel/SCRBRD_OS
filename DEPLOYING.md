@@ -5315,10 +5315,14 @@ API running. The columns can stay.
 - **Off when pasted, and off until you switch it on** (below). Off, no notice is queued.
 - **What it does once on.** A person with a notice waiting gets one email that says so,
   with her school's name and a link. It never says what the notice is about or names a
-  child. At most one every 12 hours, except for an urgent notice. Never to a pupil under
-  18, and never about a safeguarding concern.
-- **Who.** Only people who have signed in with Google, at that address. Somebody who
-  uses only the office's code gets none.
+  child. At most one every 12 hours, except for an urgent notice, which goes at once, and
+  one about a match in the next 36 hours, which goes within minutes (Kameel, 24 Dec: "all
+  as recommended"). Never to a pupil under 18, and never about a safeguarding concern.
+- **Who.** Only people whose address is proven: they signed in with Google at it, or
+  confirmed it. Somebody who uses the office's code is shown the address on her account,
+  once on Home and in Settings, and can have a link sent to it. Confirming turns emails on.
+- **The office cannot change an address in the app.** A parent whose address was typed
+  wrongly can't confirm it; she can add Google under Ways to sign in.
 - Its proof is db/99 §193, and `tools/smoke-email.mjs`.
 
 To paste:

@@ -164,7 +164,7 @@ try {
   await passed(60);
   ok("a result reopened, an hour after an email: it waits", box.length === n && (await q(`select 1 from email_outbox where person_id = $1 and sent_at is null`, [mum])).length === 1);
   const tomorrow = await match(20);
-  await q(`update match set status = 'postponed' where id = $1`, [tomorrow]); await q(`update match set status = 'scheduled' where id = $1`, [tomorrow]); await q(`update match set status = 'abandoned' where id = $1`, [tomorrow]);
+  await q(`update match set status = 'postponed' where id = $1`, [tomorrow]); await q(`update match set status = 'scheduled', starts_at = starts_at + interval '1 hour' where id = $1`, [tomorrow]); await q(`update match set status = 'abandoned' where id = $1`, [tomorrow]);
   await passed(4);
   ok("tomorrow's match postponed, back on and called off: gathered for five minutes", box.length === n);
   await passed(1);

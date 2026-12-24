@@ -339,18 +339,34 @@ is writing the row, and the row's own policy is the gate, asked once per person.
 ### 5.3 · Email, as built (db/214, 24 Dec 2026). Off until Postmark has a key
 
 Not in the design as Kameel read it. It follows push's rules wherever push has one.
+Three of its rules are Kameel's (24 Dec, "all as recommended"): grouped but never
+late for a match, confirming an address, and on from the start with a stop link.
 
 - **Who.** The same question, asked as each person just before her email is
   written, and the same decision (`push-decision.mjs`): a kind she has switched
   off is not emailed either. Never a pupil, unless he is known to be eighteen
   (then D21's hours hold it). Never about a `safeguarding` notice.
-- **Which address.** Only the one Google vouched for when she signed in with it.
-  An address the office typed is not proven and is not used.
-- **What it says.** That there is a notice, or how many, and at which school.
-  D14's rule stands: no kind, title or child.
+- **Which address.** Only a proven one: the one Google vouched for when she signed
+  in with it, or her account's own once she has confirmed it. An address the office
+  typed is not proven and is not used.
+- **Confirming.** With none proven, Settings shows her account's address and "Send
+  me a link to confirm it"; a parent's Home asks once. The email has one button,
+  and the page it opens has one. The link works once, for an hour, for that account
+  at that address; only its hash is kept. Three a day, to one account or one
+  address. It signs nobody in. Never a pupil under 18, and never an address that
+  bounced or complained.
+- **On from the start** for anybody with a proven address. The confirm email says
+  that confirming turns emails on, and how to stop them.
+- **What it says.** That there is a notice, or how many, at which school, and
+  whether one is about a match soon. D14's rule stands: no kind, title or child,
+  and never which match.
 - **How many.** Everything a person has waiting goes in one email. An ordinary
   notice waits 15 minutes, then until 12 hours after her last email. A `high`
   one goes at once and takes the rest with it. After three days, never.
+- **A match soon.** A notice about a match that starts in the next 36 hours and has
+  not begun waits five minutes, so three changes are one email, and not the 12
+  hours. The match is asked, not the urgency. One moved away from such a start
+  counts for those told of it. A result, or a match under way, is ordinary.
 - **Once.** Marked sent before it leaves. An answer that never came is not tried
   again, so a crash can lose an email and cannot send two.
 - **Taken back** before it is sent, it is not sent. An email that has gone is not

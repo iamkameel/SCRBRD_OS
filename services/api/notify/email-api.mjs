@@ -127,7 +127,7 @@ export function emailRoutes({ pool, secret, email, readRaw, trustProxyHops = 0, 
   /** @param {IncomingMessage} req @param {ServerResponse} res @param {string} token */
   async function confirmPage(req, res, token) {
     if (req.method === "GET" || req.method === "HEAD")
-      return html(res, 200, page("Confirm this address?", "SCRBRD will email you here when you have a notice. Every one of those emails has a link that stops them, and so does Settings.",
+      return html(res, 200, page("Confirm this address?", "SCRBRD will email you here when you have a notice. Every one of those emails has a link that stops them, and you can stop them in Settings.",
         `<form method="post"><button type="submit">Confirm this address</button></form>`));
     if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
     await readRaw(req, STOP_MAX);
