@@ -1,3 +1,5 @@
+import { actWords, stepNeeded } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -73,7 +75,7 @@ export async function setAccountActive(userId, active, reason, post = api) {
                            { method: "POST", body: { reason: String(reason).trim() } });
     return { ok: true, active: out?.active ?? active };
   } catch (e) {
-    return { ok: false, code: e?.code || "unreachable", words: accountRefusalWords(e) };
+    return { ok: false, code: e?.code || "unreachable", words: actWords(e, accountRefusalWords(e)) };
   }
 }
 
@@ -87,6 +89,7 @@ export async function loadPreview(userId, get = api) {
   try {
     return { ok: true, preview: await get(`/api/auth/users/${encodeURIComponent(userId)}/preview`) };
   } catch (e) {
+    if (stepNeeded(e)) return { ok: false, refused: false, code: e.code, words: "", step: stepNeeded(e) };
     const refused = !!e?.status && e.status !== 401 && e.status < 500;
     return { ok: false, refused, code: e?.code || "unreachable",
              words: refused || e?.status === 401 ? accountRefusalWords(e) : ACCOUNT_WORDS.preview_unreachable };
@@ -195,6 +198,7 @@ export function AccountSheet({ mode = "disable", name, oneWay = false, preview, 
           {preview.lines.map((l) => <li key={l}>{l}</li>)}
         </ul>
       )}
+      {off && preview?.step && <Covered step={preview.step} compact testId="account-preview-covered"/>}
       {off && preview?.words && !preview.refused && <div data-testid="account-preview-unread" style={SUB()}>{preview.words}</div>}
       {!blocked && (
         <ReasonField value={reason} onChange={onReason} disabled={busy}
@@ -242,7 +246,7 @@ export function AccountButton({ person, action, oneWay = false, onChanged, post 
     setPreview({ loading: true });
     loadPreview(id, get).then((r) => {
       if (!live) return;
-      setPreview(r.ok ? { lines: previewLines(r.preview, name) } : { words: r.words, refused: r.refused });
+      setPreview(r.ok ? { lines: previewLines(r.preview, name) } : { words: r.words, refused: r.refused, step: r.step ?? null });
     });
     return () => { live = false; };
   }, [open, action, id, name, get]);

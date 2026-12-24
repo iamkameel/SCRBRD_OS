@@ -18,6 +18,8 @@
  *
  * PURE but for the note beside each answer and the one slot below. No React.
  */
+import { coveredSentence } from "./readState.js";
+
 /** @typedef {{ state: string, covered: string[] }} SecondStep */
 
 /** What a refusal of an act says, beside the act. */
@@ -56,6 +58,9 @@ export function isCovered(from, ...capabilities) {
 /** The step an error carries when the step is what refused; null for any other error. @param {any} e @returns {SecondStep | null} */
 export const stepNeeded = (e) => (e?.code === NEEDED ? stepOf(e) ?? { state: "stale", covered: [] } : null);
 
+/** A kept-shut answer as an error string, for a list that holds one reason per read (readState.js keptWords). @param {any} from */
+export const keptError = (from) => `${NEEDED}:${stepIn(from)?.state ?? "stale"}`;
+
 /** What to say beside an act: the locked words where the step refused it, else the screen's own. @param {any} e @param {string} said */
 export const actWords = (e, said) => (e?.code === NEEDED ? LOCKED_ACT : said);
 
@@ -74,11 +79,8 @@ export function confirmerWords(covered, assignments) {
 }
 
 /** The words for a thing kept shut, by state. @param {SecondStep} step @param {{ role: string }[]} [assignments] */
-export function coveredWords(step, assignments = []) {
-  if (step.state === "not_set_up") return "Set up your phone to open this.";
-  if (step.state === "waiting") return assignments.length ? `Waiting for ${confirmerWords(step.covered, assignments)} to confirm your phone.` : "Waiting for your phone to be confirmed.";
-  return "Locked. Touch your phone to open this.";
-}
+export const coveredWords = (step, assignments = []) =>
+  coveredSentence(step.state, assignments.length ? confirmerWords(step.covered, assignments) : undefined);
 
 /** "2 safeguarding notices are waiting", or null for none. @param {number} n */
 export const noticesWords = (n) => (n > 0 ? `${n} safeguarding notice${n === 1 ? " is" : "s are"} waiting.` : null);

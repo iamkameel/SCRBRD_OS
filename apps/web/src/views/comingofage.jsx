@@ -1,3 +1,5 @@
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -24,13 +26,14 @@ function SchoolComingOfAge({ school }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
   const [busy, setBusy] = useState(/** @type {string | null} */ (null));
   const [note, setNote] = useState(/** @type {{ bad: boolean, text: string } | null} */ (null));
-  const read = () => api(`/api/schools/${encodeURIComponent(school.id)}/coming-of-age`).then((r) => r?.rows ?? []);
+  const [kept, setKept] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
+  const read = () => api(`/api/schools/${encodeURIComponent(school.id)}/coming-of-age`).then((r) => { setKept(isCovered(r) ? stepOf(r) : null); return r?.rows ?? []; });
   useEffect(() => {
     let off = false;
     read()
       .then((rs) => { if (!off) setRows(rs); })
       // Refused (not this school's office): nothing is drawn for it.
-      .catch(() => { if (!off) setRows(/** @type {any} */ ("refused")); });
+      .catch((e) => { if (!off) { setKept(stepNeeded(e)); setRows(/** @type {any} */ (stepNeeded(e) ? [] : "refused")); } });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [school.id]);
@@ -56,7 +59,8 @@ function SchoolComingOfAge({ school }) {
   return (
     <div data-testid="coming-of-age-school" data-school={school.id} style={{ marginTop: "8px" }}>
       {rows === null && <div style={sub()}>Reading the list…</div>}
-      {rows !== null && list.length === 0 && <div data-testid="coming-of-age-none" style={sub()}>No date of birth waits to be confirmed.</div>}
+      {kept && <Covered step={kept} compact onRetry={() => { read().then(setRows, () => {}); }} testId="coming-of-age-covered"/>}
+      {rows !== null && !kept && list.length === 0 && <div data-testid="coming-of-age-none" style={sub()}>No date of birth waits to be confirmed.</div>}
       {list.length > 0 && (
         <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: "8px" }}>
           {list.map((r) => (

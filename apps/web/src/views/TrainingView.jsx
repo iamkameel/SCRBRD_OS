@@ -1,3 +1,4 @@
+import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { Fragment, useState } from "react";
 import { holdsCapability } from "../rbac/index.js";
 import { holdsAsHeld, onlyAsParentOf } from "../lib/held.js";
@@ -275,7 +276,10 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 function LoadPanel({ rows, role }) {
   const [nonce, setNonce] = useState(0);
   const mayKnow = (r) => mayReadStatus(profile()?.assignments, r);
-  const statusRead = useLive(rows.some(mayKnow) ? "injury_status" : null, role, nonce);
+  const answered = useLive(rows.some(mayKnow) ? "injury_status" : null, role, nonce);
+  // Kept shut by the second sign-in step, the list of who is hurt comes back
+  // short, so it answers for nobody: no load is drawn from it.
+  const statusRead = isCovered(answered) ? { ...answered, rows: [], error: NEEDED } : answered;
   const known = loadMarks(rows, statusRead, mayKnow);
   const said = readState(statusRead, { what: "the injury status" });
   const { shown, marks } = trainingLoadOrder(rows, known);
@@ -291,7 +295,7 @@ function LoadPanel({ rows, role }) {
         {shown.length>0&&<Badge color={flagged?D.amber:D.emerald}>{flagged?`${flagged} to look at`:"Nothing to look at"}</Badge>}
       </div>
       {shown.some(({ mark })=>mark.chip)&&<div style={{marginBottom:"10px"}}><LoadSentence testid="load-sentence"/></div>}
-      {["failed","disabled","forbidden"].includes(said.state)&&<ReadState compact read={said} testId="load-status-read-state" onRetry={()=>setNonce(n=>n+1)}/>}
+      {["failed","disabled","forbidden","covered"].includes(said.state)&&<ReadState compact read={said} testId="load-status-read-state" onRetry={()=>setNonce(n=>n+1)}/>}
       {unknown&&<p data-testid="load-needs-status" style={{fontFamily:D.body,fontSize:"14px",color:D.textSecondary,margin:"0 0 10px"}}>{LOAD_NEEDS_STATUS}</p>}
       <ul style={{listStyle:"none",margin:0,padding:0}}>
         {marks.map(({ r, mark })=>(

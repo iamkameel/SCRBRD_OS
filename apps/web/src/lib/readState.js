@@ -49,8 +49,6 @@
  * apps/web/test/readstate.test.mjs holds it.
  */
 
-import { coveredWords, isCovered, stepNeeded } from "./secondStep.js";
-
 /** @typedef {"loading"|"empty"|"unassessed"|"forbidden"|"covered"|"disabled"|"failed"|"stale"|"partial"|"ok"} ReadStateName */
 
 /**
@@ -129,6 +127,28 @@ export const couldNotRead = (what) => `Couldn't load ${lower(what) || "this"}`;
 /** @param {number} n */
 export const readsFailed = (n) => `${n} read${n === 1 ? "" : "s"} failed`;
 
+/**
+ * What stands where a record is kept shut by the second sign-in step, by the
+ * step's state. `by` is who confirms a phone, where the screen knows.
+ * @param {string} [step] @param {string} [by]
+ */
+export function coveredSentence(step, by) {
+  if (step === "not_set_up") return "Set up your phone to open this.";
+  if (step === "waiting") return by ? `Waiting for ${by} to confirm your phone.` : "Waiting for your phone to be confirmed.";
+  return "Locked. Touch your phone to open this.";
+}
+
+/**
+ * The same, for a figure or a row that names itself, or null for any other
+ * reason it was not read. `error` is the step's refusal with its state after
+ * a colon, as keptError() (lib/secondStep.js) writes it.
+ * @param {string} what @param {unknown} error
+ */
+export function keptWords(what, error) {
+  const [code, step] = String(error ?? "").split(":");
+  return code === "second_step_needed" ? `${cap(lower(what))}: ${coveredSentence(step).replace(/^./, (c) => c.toLowerCase())}` : null;
+}
+
 /** The sentence for one state. `what` is the reader's own noun phrase. */
 export function sentenceFor(state, what, extra = {}) {
   const named = lower(what);
@@ -139,6 +159,7 @@ export function sentenceFor(state, what, extra = {}) {
     case "unassessed": return "Not assessed yet.";
     case "forbidden":  return `Your role may not read ${w}.`;
     case "disabled":   return named ? `Your school has switched off ${w}.` : "Your school has switched this off.";
+    case "covered":    return coveredSentence(extra.step?.state);
     case "failed":     return extra.signedOut
       ? `${couldNotRead(w)}: sign in again.`
       : `${couldNotRead(w)}.`;
@@ -179,8 +200,12 @@ export function readState(read, o = {}) {
   // The second sign-in step stands between the reader and this: refused by it,
   // or answered with nothing while something was kept shut. Not a refusal of
   // the reader, not a fault and not "none".
-  const step = stepNeeded({ code: r.error }) ? r.step ?? { state: "stale", covered: [] } : rows.length === 0 && !r.error && isCovered(r) ? r.step : null;
-  if (step) return { state: "covered", sentence: coveredWords(step), retry: false, step };
+  const shut = r.error === "second_step_needed"
+    || (!r.error && rows.length === 0 && !!r.step && r.step.state !== "fresh" && r.step.covered.length > 0);
+  if (shut) {
+    const step = r.step ?? { state: "stale", covered: [] };
+    return { ...out("covered", { step }), step };
+  }
 
   if (r.error) {
     if (isForbidden(r)) return out("forbidden");

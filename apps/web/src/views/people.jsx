@@ -1,3 +1,5 @@
+import { isCovered } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useMemo, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { D, T, textOn } from "../design/tokens.js";
@@ -256,12 +258,14 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
       <ul data-testid="people-list" aria-label="People and their roles" style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column",
         borderRadius: D.lg, border: `1px solid ${D.border}`, background: D.surf1, overflow: "hidden" }}>
         {loading && <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>Loading…</li>}
+        {/* His parents' names and who waits are kept shut in rows that otherwise read. */}
+        {!loading && isCovered(accounts) && <li style={{ listStyle: "none" }}><Covered step={accounts.step} compact onRetry={() => setNonce((n) => n + 1)} testId="people-covered"/></li>}
         {!loading && accounts.error && (
           <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.roseText }}>
             Couldn't load the list. That doesn't mean there is nobody. Reload the page to try again.
           </li>
         )}
-        {!loading && !accounts.error && shown.length === 0 && (
+        {!loading && !accounts.error && !(isCovered(accounts) && !people.length) && shown.length === 0 && (
           <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>
             {people.length ? "No one matches the current filter." : "No one is on the list yet."}
           </li>

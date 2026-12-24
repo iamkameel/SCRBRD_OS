@@ -25,7 +25,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { readShared, signedIn } from "./api.js";
-import { stepOf } from "./secondStep.js";
+import { isCovered, stepOf } from "./secondStep.js";
 import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
@@ -1816,7 +1816,12 @@ export async function readLive(resource, params = null, { fresh = false } = {}) 
   if (!signedIn() || !ADAPT[resource]) return null;
   const query = readQuery(params);
   try {
-    const { rows } = await readShared(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource), fresh });
+    const answer = await readShared(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource), fresh });
+    const { rows } = answer;
+    // Kept shut by the second sign-in step: not an answer of none. Who is hurt
+    // comes back short as well as blank (a boy in rehab is left out), so it is
+    // not an answer at all until the step is passed.
+    if (isCovered(answer) && (!rows?.length || resource === "injury_status")) return null;
     return (rows ?? []).map(ADAPT[resource]);
   } catch { return null; }
 }

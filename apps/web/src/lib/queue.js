@@ -46,7 +46,7 @@
 import { SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { busOf, cockpitGate, endCovered, entersAs, isMatchDay, isSoon, isWithin, liftCounts, onSheetAs, panelsOf, saDay, shortDate, startMs, unanswered } from "./cockpit.js";
 import { sidesOf } from "./matchCentre.js";
-import { couldNotRead, readsFailed } from "./readState.js";
+import { keptWords, couldNotRead, readsFailed } from "./readState.js";
 import { RULES, SIDE, ruleS1, ruleS4b, ruleS8, ruleS9, ruleS10 } from "./signals.js";
 
 /** The window the card looks across, in days (design D5). */
@@ -446,7 +446,7 @@ const mk = (o) => ({ state: "open", count: 1, source: null, owner: null, deadlin
 /** A failed read, as a row: its name and, where the read said one, its error. @param {string} id @param {string} key @param {string} label @param {string | null} [error] @param {string} [school] */
 function unreadRow(id, key, label, error = null, school) {
   return /** @type {Row} */ ({ id, rule: "read", state: "could_not_read", read: key, error, count: 1,
-    fact: `${couldNotRead(label)}${error ? ` (${error})` : ""}`, source: null, owner: null, deadline: null, age: null,
+    fact: keptWords(label, error) ?? `${couldNotRead(label)}${error ? ` (${error})` : ""}`, source: null, owner: null, deadline: null, age: null,
     action: { kind: "retry", label: "Try again", ...(school ? { school } : {}) } });
 }
 

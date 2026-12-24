@@ -1,3 +1,5 @@
+import { NEEDED, isCovered } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { requestFix } from "../lib/fixNote.js";
@@ -60,13 +62,14 @@ function SchoolMissing({ role, school, named, onOpenPlayer, onList }) {
         {open ? "Hide the list" : "Show who is missing"}{named ? ` · ${school.name}` : ""}
       </Act>
       {open && read.loading && <p role="status" style={{ ...sub(), marginTop: T.space.sm }}>Reading the list…</p>}
-      {open && !read.loading && read.error && (
+      {open && !read.loading && (read.error === NEEDED || isCovered(read)) && <Covered step={read.step} compact onRetry={() => setNonce((n) => n + 1)} testId="terms-missing-covered"/>}
+      {open && !read.loading && read.error && read.error !== NEEDED && (
         <div data-testid="terms-missing-unread" style={{ marginTop: T.space.sm, display: "grid", gap: T.space.sm }}>
           <p role="alert" style={{ ...sub(), color: T.content.primary }}>{couldNotRead("the list")}.</p>
           <div><Act data-testid="terms-missing-retry" onClick={() => setNonce((n) => n + 1)}>Try again</Act></div>
         </div>
       )}
-      {open && !read.loading && !read.error && groups.length === 0 && (
+      {open && !read.loading && !read.error && !isCovered(read) && groups.length === 0 && (
         <p role="status" data-testid="terms-missing-none" style={{ ...sub(), marginTop: T.space.sm }}>Nobody is missing: no boy under 18 at the school is without a guardian who has agreed to the terms.</p>
       )}
       {open && !read.loading && !read.error && groups.map((g) => <Group key={g.id} g={g} onDoor={doorOf(g.id)}/>)}

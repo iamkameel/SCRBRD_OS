@@ -1,4 +1,6 @@
 
+import { isCovered } from "../lib/secondStep.js";
+import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/held.js";
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
@@ -371,7 +373,7 @@ function SkillsView({ role, child = null, onNav = null }) {
               Both halves are always shown. A single adjusted number cannot
               answer the question a coach asks first, in front of a parent,
               which is what moved it. */}
-          {readState(ratingsRead,{what:"the rating"}).state==="failed"&&(
+          {["failed","covered"].includes(readState(ratingsRead,{what:"the rating"}).state)&&(
             <Card sx={{marginBottom:"14px"}}><ReadState compact testId="rating-read-state" read={readState(ratingsRead,{what:"the rating"})} onRetry={retry}/></Card>
           )}
           {rating&&(BATTING_OR_BOWLING.some(d=>rating[d]?.value!=null))&&(
@@ -433,7 +435,8 @@ function SkillsView({ role, child = null, onNav = null }) {
               Narrower than everything above it: the pupil reads his own
               attribute scores and never this. Shown only to a reader whose
               capability returned rows at all. */}
-          {readState(notesRead,{what:"the development notes"}).state==="failed"&&(
+          {(notes.length>0||!isCovered(notesRead))&&<CoveredWhere from={notesRead.rows.length||isCovered(notesRead)?notesRead:ratingsRead.rows.length?ratingsRead:null} only={["player.note.read"]} compact onRetry={retry} testId="skills-covered"/>}
+          {["failed","covered"].includes(readState(notesRead,{what:"the development notes"}).state)&&(
             <Card sx={{marginBottom:"14px"}}><ReadState compact testId="notes-read-state" read={readState(notesRead,{what:"the development notes"})} onRetry={retry}/></Card>
           )}
           {(notes.length>0||canEdit)&&(
