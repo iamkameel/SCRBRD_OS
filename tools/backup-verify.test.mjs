@@ -231,6 +231,12 @@ const run = (/** @type {string[]} */ args, /** @type {Record<string,string>} */ 
   ok("...the app's way in and the public's may not", compareSchemas(acl(G), acl(G.replace("GRANT USAGE ON SCHEMA public TO scrbrd_app;\n", ""))).length === 1
      && compareSchemas(acl(G), acl(G + "\nGRANT CREATE ON SCHEMA public TO PUBLIC;")).length === 1 && compareSchemas(acl(G), new Map()).length === 1);
   ok("...in a policy they are", compareSchemas(one("t p; Type: POLICY", "USING (((a) OR (b)) AND (c))"), one("t p; Type: POLICY", "USING ((a) OR ((b) AND (c)))")).length === 1);
+  // The drill of 24 Dec 2026: the same default privileges, their roles listed in another order.
+  const dp = (/** @type {string[]} */ ...to) => one("DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL", to.map((r) => `ALTER DEFAULT PRIVILEGES FOR ROLE o IN SCHEMA public GRANT ALL ON TABLES TO ${r};`).join("\n\n"));
+  ok("default privileges in another order are the same", compareSchemas(dp("postgres", "anon", "app"), dp("anon", "app", "postgres")).length === 0);
+  ok("...one missing, added or widened is a difference", compareSchemas(dp("postgres", "app"), dp("postgres")).length === 1
+     && compareSchemas(dp("app"), dp("app", "anon")).length === 1
+     && compareSchemas(dp("app"), new Map([...dp("app")].map(([k, v]) => [k, v.replace("GRANT ALL", "GRANT SELECT")]))).length === 1);
   const lost = new Map(b); lost.delete("t p; Type: POLICY");
   ok("a policy missing from the copy is a difference", /not in the restored copy/.test(compareSchemas(a, lost).join()));
 }
