@@ -163,7 +163,7 @@ This is a summary for running the drill, not legal advice.
 
 **Where it may live**
 
-- On your own machine, in `~/scrbrd-backups`, **only with full-disk
+- On the Mac SCRBRD owns, in `~/scrbrd-backups`, **only with full-disk
   encryption on** (FileVault on macOS, BitLocker on Windows, LUKS on Linux),
   the folder at mode 700, and the screen locked whenever you are away.
 - A second copy off the machine is wise, because a stolen laptop takes the
@@ -187,8 +187,8 @@ This is a summary for running the drill, not legal advice.
 
 **How long, and who** (Kameel, 24 December 2026)
 
-Kameel takes them, on his own Mac, encrypted, with the passphrase in his password
-manager: the evening before each pilot match, and straight after it.
+Kameel takes them, on the Mac SCRBRD owns and manages and on no other machine,
+encrypted, with the passphrase in his password manager: the evening before each pilot match, and straight after it.
 
 | Dump | Kept until |
 |---|---|

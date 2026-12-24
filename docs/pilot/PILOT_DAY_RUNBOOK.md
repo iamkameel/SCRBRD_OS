@@ -37,7 +37,7 @@ These are roles, not names. The numbers for each role are on the printed card ea
 
 ### Take the backup
 
-The evening before, Kameel takes a backup on his Mac: [MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md). If it fails, the match goes on and the paper scorebook is the record.
+The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md). If it fails, the match goes on and the paper scorebook is the record.
 
 ### Who switches what
 
