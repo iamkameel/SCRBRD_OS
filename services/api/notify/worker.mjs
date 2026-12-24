@@ -52,6 +52,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { withPrincipal, AuthError } from "../auth/auth.mjs";
+import { dbConfig } from "../db-tls.mjs";
 import { buildPayload, buildRecall } from "./push-api.mjs";
 import { pushDecision, recipientAs } from "./push-decision.mjs";
 /** @import { Pool, Db } from "../api-types.mjs" */
@@ -346,7 +347,7 @@ function listen(url, wake) {
   };
   const connect = async () => {
     if (closed) return;
-    const c = new pg.Client({ connectionString: url, keepAlive: true });
+    const c = new pg.Client({ ...dbConfig(url), keepAlive: true });
     client = c;
     c.on("error", () => { c.end().catch(() => {}); retry(); });
     c.on("end", retry);

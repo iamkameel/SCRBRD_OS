@@ -165,6 +165,7 @@ import { revisionFromEnv } from "./revision.mjs";
 import { appUrl, port } from "../../tools/db-url.mjs";
 import { safeErr } from "./log-safe.mjs";
 import { devLoginRefusal } from "./dev-login-guard.mjs";
+import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
@@ -194,7 +195,12 @@ const DEV = process.env.NODE_ENV !== "production";
 // (DEPLOYING.md, Cloud Run). appUrl() is only the local default — this
 // worktree's database when SCRBRD_DB is set, the plain local one otherwise.
 const DATABASE_URL = process.env.DATABASE_URL || appUrl();
-const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
+// A remote database is always reached encrypted, its certificate checked,
+// whatever the string says of it (db-tls.mjs). Every Pool and Client here
+// takes its settings from dbConfig().
+const pool = new pg.Pool({ ...dbConfig(DATABASE_URL), max: 10 });
+/** What the newest connection is, read from its socket: the start-up log's and /api/health's. */
+let dbLine = "not connected";
 // An idle connection the database or the network drops raises 'error' on the
 // pool. With no listener, Node treats it as unhandled and the whole API exits,
 // on a match day as on any other. The pool has already discarded that client
@@ -210,8 +216,31 @@ pool.on("error", (/** @type {any} */ e) => {
 // query still rejects and is answered as a failed read, and the pool discards
 // the broken client when it is released.
 pool.on("connect", (/** @type {any} */ c) => {
+  dbLine = lineState(c);
   c.on("error", (/** @type {any} */ e) => console.error("database pool: a connection in use failed:", safeErr(e)));
 });
+
+/**
+ * Refuse to start on a remote database whose certificate does not check, or
+ * that offers no encryption: one line with the host and the reason, never the
+ * string, the user or the password. Any other failure is left to be reported
+ * as it is. The first connection of the process, so nothing is asked of the
+ * database before it.
+ */
+async function assertDatabaseIsWhoItSays() {
+  if (checkIsOff(process.env)) {
+    console.warn("WARNING: DB_CERTIFICATE_CHECK=off. The database connection is encrypted, but the server's certificate is NOT checked. " +
+                 "Remove the variable and restart as soon as the certificate is right (DEPLOYING.md, \"The database connection\").");
+  }
+  try { (await pool.connect()).release(); }
+  catch (e) {
+    const why = tlsRefusal(e);
+    if (!why) throw e;
+    console.error(`Refusing to start: the database at ${dbPlace(DATABASE_URL).host} was not accepted, because ${why}. ` +
+                  "See DEPLOYING.md, \"The database connection\".");
+    process.exit(1);
+  }
+}
 
 /**
  * Refuse to serve on a connection that row-level security cannot restrain.
@@ -351,7 +380,7 @@ if (!DEV && process.env.PUBLIC_NAME_INITIALS === "on") {
 // closing idle sessions) is an 'error' on the pool: logged, never a crash.
 // A read that cannot connect or answer in two seconds gives the connection
 // back, so later reads do not queue behind it.
-const switchPool = PUBLIC_ON ? new pg.Pool({ connectionString: DATABASE_URL, max: 1, allowExitOnIdle: true,
+const switchPool = PUBLIC_ON ? new pg.Pool({ ...dbConfig(DATABASE_URL), max: 1, allowExitOnIdle: true,
                                              connectionTimeoutMillis: 2000, statement_timeout: 2000 }) : null;
 switchPool?.on("error", (e) => console.error("public switch pool:", safeErr(e)));
 switchPool?.on("connect", (/** @type {any} */ c) => c.on("error", (/** @type {any} */ e) => console.error("public switch pool, in use:", safeErr(e))));
@@ -1902,6 +1931,10 @@ const server = createServer(async (req, res) => {
     return json(res, 200, {
       ok: db === "ok",
       db,
+      // The newest connection to the database, read from its own socket:
+      // "encrypted, certificate checked"; "encrypted, certificate NOT checked"
+      // while DB_CERTIFICATE_CHECK=off; "not encrypted" on this machine only.
+      db_connection: dbLine,
       ball_log_pinned: ballLogPinned,
       ai: aiConfigured() ? "configured" : "no_credentials",
       auth: DEV && process.env.ALLOW_DEV_LOGIN === "1" ? "dev_login_enabled" : "token_only",
@@ -2130,6 +2163,7 @@ const server = createServer(async (req, res) => {
 server.on("request", (req) => { if (req.url !== "/api/health") checkProxy(req); });
 
 assertDevLoginNotProduction();
+await assertDatabaseIsWhoItSays();
 await assertRlsApplies();
 await assertSchemaCurrent();
 
@@ -2159,7 +2193,8 @@ server.on("close", () => pushWorker.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);
-  console.log(`  db:   ${DATABASE_URL.replace(/:[^:@]*@/, ":***@")} (row-level security applies)`);
+  const { host, database } = dbPlace(DATABASE_URL);
+  console.log(`  db:   ${host}/${database}, ${dbLine} (row-level security applies)`);
   console.log(`  ai:   ${aiConfigured() ? "configured" : "NO CREDENTIALS — Stats-Magic and commentary return null"}`);
   console.log(`  scorebook reader: ${readerConfig().mode}${readerConfig().mode === "replay" ? " (a recorded answer, never a real read)" : ""}`);
   console.log(`  weather hint: ${weather.configured() ? "configured" : "unconfigured (GOOGLE_WEATHER_API_KEY unset: 503, the scorer picks)"}`);

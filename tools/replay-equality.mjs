@@ -26,6 +26,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import pg from "pg";
 import { ownerUrl, dbName } from "./db-url.mjs";
+import { dbConfig } from "../services/api/db-tls.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -109,7 +110,7 @@ for (const f of ["result-logs.mjs", "rain-logs.mjs"]) {
 // ── Every match in each database ──────────────────────────────────────
 for (const db of dbs) {
   const url = ownerUrl().replace(/\/[^/]+$/, `/${db}`);
-  const client = new pg.Client({ connectionString: url });
+  const client = new pg.Client(dbConfig(url, {}));
   await client.connect();
   const { rows: matches } = await client.query(
     `select distinct b.match_id, m.starts_at, m.format from ball_event b left join match m on m.id = b.match_id order by 1`);

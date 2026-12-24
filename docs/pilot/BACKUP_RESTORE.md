@@ -396,6 +396,14 @@ good file.
 
 ---
 
+### The drills run here
+
+| Date | Result |
+|---|---|
+| 24 Dec 2026, first run | Stopped at the dump: the database password saved in GitHub was refused. A fresh one was set |
+| 24 Dec 2026, second run | Dumped over an encrypted, checked connection, and restored. Ledger and row counts matched. It then failed on the default privileges: the same grants in another order (fixed in #564) |
+| 24 Dec 2026, third run (51541932633) | **BACKUP VERIFIED.** 171 tables, 3,466 rows, 195 migrations, and all 5,202 objects of the schema matched. Nothing was handed back or kept, as the repository is public |
+
 ## What you must decide
 
 1. **The plan.** Tick it in section 1, and decide whether the pilot pays for
