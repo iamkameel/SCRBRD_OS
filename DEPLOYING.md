@@ -5013,9 +5013,13 @@ set up a passkey yet, and **no answer changes on the paste**.
   on), `second_step_key` and `second_step_confirmation`. `auth_session` gains
   `step_at` and `step_by`.
 - **`app_session_begin()`** works out once per request whether the person has passed.
-- **One line more** in `app_can()`, `app_can_but_scorer()`, `app_can_but_player()`,
-  `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and `account_principal_at()`.
-  `app_can_held()` is `app_can()` without it; nothing calls it yet.
+- **The step is asked last** in `app_can()`, `app_can_but_scorer()`,
+  `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
+  `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
+  without them; no gate calls it yet.
+- **What it costs while off**, measured on 409 boys, 5 runs at a time: the school's
+  whole player read 156 ms against 147 for a coach, 225 against 214 for a principal; a
+  live score, no difference.
 
 No route and no screen changes. Its proof is db/99 §187.
 

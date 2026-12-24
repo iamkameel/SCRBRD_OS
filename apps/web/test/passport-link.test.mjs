@@ -123,6 +123,12 @@ group("2 · No wider than the read: db/124's arms, and db/124 the last word");
      last(/FUNCTION app_can\(/) === "187_departed_family.sql", last(/FUNCTION app_can\(/));
   ok("...and db/187's change is the zeros question in the named branch, nothing else",
      /AND \(p_person IS DISTINCT FROM '00000000-0000-0000-0000-000000000000'::uuid\s+OR \(NOT EXISTS \(SELECT 1 FROM player_departure d[\s\S]{0,500}?pl\.school_id = p_school\)\)\)\)/.test(src("../../../db/187_departed_family.sql")));
+  // Reviewed for db/209 (24 Dec 2026): it adds the second sign-in step to the
+  // body in place, by its marked lines alone, and no scoping: app_can_held() is
+  // db/187's body, pinned there and by db/99 §187. Off until the owner turns it
+  // on; the link and the step meet in the covered state (the screens' slice).
+  ok("db/209 adds the second step to db/187's body, pinned, and changes nothing else of it",
+     /\('app_can\(text,uuid,text,uuid,uuid\)',\s+'0816f4969edfc643c1af5046d6e5f857'/.test(src("../../../db/209_second_step_state.sql")));
   // Who holds the gate's capabilities is roles.mjs's here and role_capability's
   // there: db/01 writes the table whole; no later migration may add or take a
   // row for one of the three without this link being looked at again.
@@ -132,6 +138,8 @@ group("2 · No wider than the read: db/124's arms, and db/124 the last word");
     const text = src(`../../../db/${f}`).replace(/--[^\n]*/g, "");
     for (const stmt of text.split(";")) {
       if (!/\b(INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+role_capability\b/i.test(stmt)) continue;
+      // db/209's flag on a row already held (is the second step asked for?): it adds and takes none.
+      if (/^\s*UPDATE\s+role_capability\s+SET\s+second_step\s*=\s*(true|false)\s+WHERE\b/i.test(stmt)) continue;
       const pats = [...stmt.matchAll(/capability\s+(?:NOT\s+)?I?LIKE\s+'([^']+)'/gi)].map((m) => new RegExp(`^${m[1].replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`));
       const broad = /^\s*(DELETE\s+FROM|UPDATE)/i.test(stmt.trim()) && !/capability\s*(=|IN\b|I?LIKE)/i.test(stmt);
       if (GATE.some((c) => stmt.includes(`'${c}'`) || pats.some((p) => p.test(c))) || broad) touches.push(f);

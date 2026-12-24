@@ -68852,7 +68852,7 @@ $m130$;
   --   app.step_open taken for a yes, whoever is asked about        → (matrix), (other)
   --   a printed code opening the acts                              → (matrix)
   --   on at one school read as on at every school                  → (school)
-  --   second_step_shut() told of a suspended assignment            → (covered)
+  --   a question refused for another reason noted as kept shut     → (covered)
   --   app_session_begin() not clearing app.step_covered            → (covered)
   --   a capability granted with no word about the step             → (flags)
   --   a table readable by the application                          → (closed)

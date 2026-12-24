@@ -383,6 +383,14 @@ END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, 
 -- The whole of each, as the database holds it, with the marked lines added;
 -- and first app_can_held(), which is app_can() without them. The owner and the
 -- grants of the six stay as they are.
+--
+-- app_can_held() by name, for the readers of db/ (tools/reset-objects.mjs): it
+-- answers no until the block below, in the same paste, gives it app_can()'s body.
+CREATE OR REPLACE FUNCTION app_can_held(p_capability text, p_school uuid DEFAULT NULL, p_team text DEFAULT NULL,
+                                        p_person uuid DEFAULT NULL, p_fixture uuid DEFAULT NULL) RETURNS boolean AS $$
+  SELECT false
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 DO $gates$
 DECLARE
   r record; d text;
@@ -390,7 +398,8 @@ DECLARE
   open_ constant text := E'\n       -- db/209 {\n       -- The second step, of what is left.\n       ';
   shut_ constant text := E'\n  -- db/209 {\n  -- What the step alone kept shut is noted, and stays shut.\n  ';
 BEGIN
-  FOR r IN SELECT * FROM pg_temp._v209_bodies WHERE line IS NOT NULL ORDER BY fn LOOP
+  -- app_can() first, in every collation: it leaves app_can_held(), which its copies name.
+  FOR r IN SELECT * FROM pg_temp._v209_bodies WHERE line IS NOT NULL ORDER BY (fn LIKE 'app_can(%') DESC, fn LOOP
     d := regexp_replace(pg_get_functiondef(r.fn::regprocedure), E'\n[ ]*-- db/209 [{][^}]*-- db/209 [}]', '', 'g');
     IF (length(d) - length(replace(d, tail, ''))) <> length(tail) THEN
       RAISE EXCEPTION 'db/209: % does not end as expected', r.fn;
