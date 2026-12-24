@@ -14,8 +14,8 @@ let asked = [];
 /** @type {(path: string, auth: string | null) => [number, any] | null} */
 let server = () => [200, {}];
 globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ url, /** @type {any} */ o) => {
-  const path = new URL(url).pathname, auth = o.headers.authorization ?? null;
-  asked.push({ path, auth });
+  const path = new URL(url).pathname, auth = o.headers?.authorization ?? null;
+  if (path !== "/api/health") asked.push({ path, auth });
   const a = server(path, auth);
   if (!a) throw new TypeError("Failed to fetch");
   return { ok: a[0] < 400, status: a[0], headers: { get: () => null }, json: async () => a[1] };
@@ -38,13 +38,18 @@ ok("the two named endings", endingOf(401, "token_expired") === "ranOut" && endin
 
 // No answer.
 server = () => null;
-await refusal(api("/api/read/matches"));
+await refusal(api("/api/read/matches")); await tick();
 ok("no answer is the signal, not the sign-in", signedIn() && !ranOut() && signalNow().lost && !signalNow().unsaved && news.join() === "signal");
-await refusal(api("/api/x", { method: "POST", body: {} }));
+await refusal(api("/api/x", { method: "POST", body: {} })); await tick();
 ok("a save with none is said as a save", signalNow().unsaved);
 server = () => [500, { error: "internal" }];
 await refusal(api("/api/read/matches"));
 ok("any answer is a signal", !signalNow().lost && signedIn() && !ranOut());
+
+news.length = 0;
+server = (p) => (p === "/api/health" ? [200, { ok: true }] : null);
+await refusal(api("/api/read/availability")); await tick();
+ok("one read that fails while the server answers is not no signal", !signalNow().lost && !news.length);
 
 // The time runs out.
 news.length = 0; asked = []; keepPage(true);

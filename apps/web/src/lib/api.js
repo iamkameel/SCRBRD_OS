@@ -24,7 +24,7 @@
  */
 
 import { NEEDED, noteStep, stepForget, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
-import { carriedOn, endingOf, heard, signInEnded, standAgain, unheard } from "./standing.js";
+import { carriedOn, endingOf, heard, signInEnded, signalNow, standAgain, unheard } from "./standing.js";
 
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
 // an arbitrary port without rebuilding it. It is read once, at module load,
@@ -173,6 +173,24 @@ export function whenReadsSettle(fn) {
   return () => { off = true; _waiting.delete(look); };
 }
 
+/** Does the server answer at all? One question at a time, outside api(): it is about the signal, and nobody's screen. */
+let _hearing = /** @type {Promise<boolean> | null} */ (null);
+const answers = () => (_hearing ??= fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(5000) }).then(() => true, () => false).finally(() => { _hearing = null; }));
+/**
+ * A request got no answer. One read that failed among many that did not is that screen's to say; it is no signal
+ * when the phone says so or the server's health gets no answer either. Then it is asked again until it does.
+ * @param {boolean} save
+ */
+async function noAnswer(save) {
+  if (navigator.onLine !== false && await answers()) return;
+  const known = signalNow().lost;
+  unheard(save);
+  if (known) return;
+  const again = async () => { if (!signalNow().lost) return; if (await answers()) heard(); else listen(); };
+  const listen = () => { /** @type {any} */ (setTimeout(again, 10_000))?.unref?.(); };
+  listen();
+}
+
 /** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] */
 async function request(path, method, body, timeoutMs, authorize, keepalive = false) {
   const ctl = new AbortController();
@@ -191,7 +209,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       body: text,
       signal: ctl.signal,
       ...(keepalive ? { keepalive: true } : {}),
-    }).catch((e) => { if (sent) unheard(method !== "GET"); throw e; });
+    }).catch((e) => { if (sent) noAnswer(method !== "GET"); throw e; });
     if (sent) heard();
     const data = await res.json().catch(() => null);
     // What the second sign-in step kept shut, kept beside the answer (secondStep.js).
