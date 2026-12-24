@@ -741,7 +741,10 @@ try {
     await waitTiles(d.page);
     await d.page.locator('[data-testid="office-tile"][data-key="results"]').first().waitFor({ timeout: 10000 }).catch(() => {});
     const dt = await tiles(d.page);
-    ok("the director: parents, requests, sign-ins and results (no pupils: not his to open)", dt.map((t) => t.key).join() === "parents,requests,signins,results", dt.map((t) => t.key).join());
+    // He is sent only the sign-ins he may confirm, so with none of them the tile is not his to say zero on (finding 24).
+    const dclaims = ((await readAs(dtok, "/api/read/sign_in_claims")) ?? []).filter((c) => c.school_id == null || c.school_id === HIL);
+    const dkeys = dclaims.length ? "parents,requests,signins,results" : "parents,requests,results";
+    ok("the director: parents, requests, the sign-ins only where one is his to confirm, and results (no pupils: not his to open)", dt.map((t) => t.key).join() === dkeys, `${dt.map((t) => t.key).join()} for ${dclaims.length} claims`);
     // His own read is the database for him: the requests he may decide (role_requests' `decidable`, app_may_grant_at).
     const dreqs = ((await readAs(dtok, "/api/read/role_requests")) ?? []).filter((r) => r.state === "pending" && r.decidable === true && (r.school_id == null || r.school_id === HIL));
     // The database's own answer for him: the pending requests at Hilton he may grant, asked as him (app.user_id).
