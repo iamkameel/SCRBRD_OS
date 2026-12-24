@@ -350,13 +350,18 @@ try {
     ok("...the union his mother named, by the same row, and who at it looked: the list and the open",
        await tid(b.page, `passport-consent-${granted.body?.id}`).count() === 1 && mine.includes(KZN_NAME)
        && (await b.page.locator(`[data-testid="passport-union-read-${PILLAY}"]`).allInnerTexts()).some((l) => /Screen Selector \(Union Selector\)/.test(l)), mine.slice(0, 300));
-    await b.page.selectOption('[data-testid="me-passport"] select[aria-label="Which player"]', PILLAY).catch(() => {});
-    ok("...and, his own record chosen, the words that say his guardian decides until he is eighteen",
+    ok("...it is about him alone: nobody to choose from, and no team-mate named", await b.page.locator('[data-testid="me-passport"] select[aria-label="Which player"]').count() === 0
+       && await b.page.locator('[data-testid^="scouting-consent-"]:not([data-testid="scouting-consent-section"])').count() === 1 && await tid(b.page, `scouting-consent-${PILLAY}`).count() === 1);
+    ok("...under eighteen he is offered no Allow for scouts and no school to name, only whose decision it is", await b.page.locator('[data-testid^="scouting-toggle-"]').count() === 0
+       && await b.page.locator('[data-testid="me-passport"] button', { hasText: /^Name / }).count() === 0
+       && /from your eighteenth birthday\. Until then it is your parent's or guardian's decision/.test(await inner(b.page, "scouting-not-yet")));
+    ok("...and the words that say his guardian decides until he is eighteen",
        /Until you are eighteen, your parent or guardian decides/.test(await inner(b.page, "passport-own-record")));
     for (const theme of ["light", "dark"]) {
       await b.page.emulateMedia({ colorScheme: theme });
       await b.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
       await b.page.waitForTimeout(200);
+      if (process.env.SHOTS && phone) await tid(b.page, "me-passport").screenshot({ path: `${process.env.SHOTS}/me-passport-390-${theme}.png` });
       const fp = await floors(b.page, '[data-testid="me-passport"]');
       const sideways = await b.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       ok(`...his Passport at ${wide} wide, ${theme}: 12px (${fp.small.length}), 44px (${fp.tiny.length}), no sideways scroll (${sideways})`,
