@@ -6,7 +6,7 @@ Nothing here uses any other Firebase project. Three pieces:
 | Piece | Where | How it gets there |
 |---|---|---|
 | Client (`apps/web`) | Render, the same service as the API (`SERVE_CLIENT`) | built and served by the API's own process on every deploy of `main` |
-| API (`services/api`) | Render, `scrbrd.onrender.com`, from `render.yaml` | Render deploys `main` by itself, from `render.yaml`; the first deploy is New → Blueprint, as in "The whole thing in one service" above |
+| API (`services/api`) | Render, `app.scrbrd.co.za` (and `scrbrd.onrender.com`, the same service), from `render.yaml` | Render deploys `main` by itself, from `render.yaml`; the first deploy is New → Blueprint, as in "The whole thing in one service" above |
 | Database | Supabase Postgres, Free | by hand, once, then by hand for every schema change |
 
 The API serves the client from its own process, so the browser talks to one
@@ -727,8 +727,8 @@ verifies only the project `scrbrd-os-test`. **Never set it on a deployment.**
 Before anybody signs in with Google (design §11): Kameel enables Authentication
 and the Google provider in the `scrbrd-os` Firebase console, with the
 address the app is served from as an authorised domain (A1): for the pilot
-that is the Render service, `scrbrd.onrender.com`, plus a custom domain if one
-is added (Authentication → Settings → Authorized domains). A domain missing
+that is `app.scrbrd.co.za` and the Render service's own `scrbrd.onrender.com`; both
+are on the list since 24 Dec 2026 (Authentication → Settings → Authorized domains). A domain missing
 from that list fails Google sign-in with `auth/unauthorized-domain`. Kameel signs
 the privacy notice's paragraph on the transfer outside the Republic (§7.5, A5).
 Until the sign-in screen ships, the route is simply unused.
@@ -4932,7 +4932,9 @@ To paste:
 
 #### A boy's consents, read again when his date of birth is corrected (db/206)
 
-**Not pasted yet.** Paste `db/206_redating_consents.sql` after db/204 (it does not depend on db/205), as one run, before the API built with it. Safe to paste twice.
+`db/206_redating_consents.sql` (#568). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row; the after-step ran for no boy on either.
+
+It goes after db/204 (it does not depend on db/205), as one run, before the API built with it. Safe to paste twice.
 
 - Every consent door reads 18 through `adult_on()`. At a school that asks for no confirmed date, nothing answers differently. Where it does ask, an unconfirmed date makes nobody 18 and ends no parent's link.
 - After a correction: his own link's stamp waits, the lift seat he took himself waits for a parent's yes until the meeting time, and each yes that no longer counts is one line on the office's "After a correction" list. No consent on record is rewritten or deleted.
