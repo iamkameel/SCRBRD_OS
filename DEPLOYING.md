@@ -4836,6 +4836,15 @@ To paste:
 `sha256 66670e1839b1a7fd7f82a6edc7df48ffde4296ea9412ce35e499f0c3dc3461b9`.
 <!-- ── end db/204 ── -->
 
+#### A boy's consents, read again when his date of birth is corrected (db/206)
+
+**Not pasted yet.** Paste `db/206_redating_consents.sql` after db/204 (it does not depend on db/205), as one run, before the API built with it. Safe to paste twice.
+
+- Every consent door reads 18 through `adult_on()`. At a school that asks for no confirmed date, nothing answers differently. Where it does ask, an unconfirmed date makes nobody 18 and ends no parent's link.
+- After a correction: his own link's stamp waits, the lift seat he took himself waits for a parent's yes until the meeting time, and each yes that no longer counts is one line on the office's "After a correction" list. No consent on record is rewritten or deleted.
+- A parent's yes to health monitoring given after the correction counts, and he is told.
+- The paste changes no row. It adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
+
 ### 5 · Cloud Run, the first time
 
 ```sh
