@@ -1,3 +1,5 @@
+import { actWords, stepNeeded } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
 import { PERSON_NAME_MAX, cleanPersonName, tidyPersonName } from "@scrbrd/policy/person-name";
 import { D, T, textOn } from "../design/tokens.js";
@@ -75,6 +77,7 @@ export function RenameSheet({ person, record, typed, onTyped, reason, onReason, 
           style={{ display: "grid", gap: "8px", padding: "12px", borderRadius: D.md, boxSizing: "border-box",
                    border: `1px solid ${D.border}`, background: D.surf2, maxWidth: "560px", width: "100%" }}>
       {record?.loading && <div role="status" style={SUB()}>Reading the name on record…</div>}
+      {record?.step && <Covered step={record.step} compact testId="account-name-covered"/>}
       {record?.words && <div role="alert" data-testid="account-name-refused" style={{ ...SUB(), color: textOn(D.rose) }}>{record.words}</div>}
       {record?.name && (
         <>
@@ -106,7 +109,7 @@ export function RenameSheet({ person, record, typed, onTyped, reason, onReason, 
       {refusal && <div role="alert" data-testid="account-name-refused" style={{ ...SUB(), color: textOn(D.rose) }}>{refusal}</div>}
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
         {record?.name && <FormBtn type="submit" data-testid="account-name-save" disabled={busy || !ready}>{busy ? "Saving…" : "Save name"}</FormBtn>}
-        <FormBtn type="button" variant="ghost" data-testid="account-name-cancel" disabled={busy} onClick={onCancel}>{record?.words ? "Close" : "Cancel"}</FormBtn>
+        <FormBtn type="button" variant="ghost" data-testid="account-name-cancel" disabled={busy} onClick={onCancel}>{record?.words || record?.step ? "Close" : "Cancel"}</FormBtn>
       </div>
     </form>
   );
@@ -128,7 +131,7 @@ export function RenameButton({ person, onRenamed }) {
     let live = true;
     setRecord({ loading: true });
     api(url).then((r) => { if (live) { setRecord(r); setTyped(r.name); } },
-                  (e) => { if (live) setRecord({ words: renameRefusalWords(e, WORDS.unread) }); });
+                  (e) => { if (live) setRecord(stepNeeded(e) ? { step: stepNeeded(e), words: null } : { words: renameRefusalWords(e, WORDS.unread) }); });
     return () => { live = false; };
   }, [open, url]);
 
@@ -144,7 +147,7 @@ export function RenameButton({ person, onRenamed }) {
       setOpen(false);
       onRenamed?.(out);
     } catch (e) {
-      setRefusal(renameRefusalWords(e));
+      setRefusal(actWords(e, renameRefusalWords(e)));
       if (e?.code === "name_in_use") setTaken(name);
       // The name on record is not the one shown: read it again, and keep what was typed.
       if (e?.code === "name_changed") setRecord(await api(url).catch((x) => ({ words: renameRefusalWords(x, WORDS.unread) })));

@@ -30,6 +30,7 @@
  * scoped through the client-side copy of authorize(), read state kept in
  * memory, nothing sent anywhere.
  */
+import { stepOf } from "./secondStep.js";
 import { useEffect, useSyncExternalStore } from "react";
 import { api, forgetReads, getToken, readShared, signedIn } from "./api.js";
 import { scoped } from "../rbac/index.js";
@@ -209,8 +210,8 @@ export async function refresh(role, { force = false, again = force } = {}) {
     // Shared with the screen's other readers of the same (api.js readShared): a Retry takes no kept answer,
     // but joins one already on its way, so a badge and the day sheet mounting together ask once.
     readShared("/api/read/notifications", { fresh: again }).then(
-      (b) => ({ rows: (b?.rows ?? []).map(asNotification), live: true, loading: false, error: null, status: null }),
-      (/** @type {any} */ e) => ({ rows: [], live: false, loading: false, error: e?.code || "unreachable", status: e?.status ?? null })),
+      (b) => ({ rows: (b?.rows ?? []).map(asNotification), live: true, loading: false, error: null, status: null, step: stepOf(b) }),
+      (/** @type {any} */ e) => ({ rows: [], live: false, loading: false, error: e?.code || "unreachable", status: e?.status ?? null, step: stepOf(e) })),
     // The count is the server's, over the same view: never this list's length.
     readShared("/api/read/summary", { fresh: again }).then((b) => b?.rows?.[0]?.unread_alerts ?? null, () => null),
   ]);

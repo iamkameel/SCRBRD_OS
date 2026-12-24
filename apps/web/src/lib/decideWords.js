@@ -7,10 +7,12 @@
  * code that can come back has a plain sentence here. None names a child.
  * A success is said only after the server's reply.
  */
+import { LOCKED_ACT } from "./secondStep.js";
 
 export const DECIDE_WORDS = {
   no_such_request: "That request could not be found. It may have been withdrawn. The list has been read again.",
   already_decided: "Somebody has already answered this request. The list has been read again.",
+  second_step_needed: LOCKED_ACT,
   not_permitted: "You cannot answer this request.",
   // db/197: nobody grants himself a role at a school.
   own_request: "This is your own request. Somebody else at the school answers it.",

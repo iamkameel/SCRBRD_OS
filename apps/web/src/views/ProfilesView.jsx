@@ -8,6 +8,8 @@ import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader, Select } fro
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { ShotHeatMap, ShotSpider, ShotWheel } from "../scorer/charts.jsx";
 import { WagonAnalysisPanel } from "../scorer/wagonAnalysisPanel.jsx";
+import { isCovered } from "../lib/secondStep.js";
+import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
 import { holdsForPlayer } from "../lib/held.js";
@@ -50,7 +52,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
   const COACHES = useRows("coaches", role);
-  const INJURIES = useRows("injuries", role);
+  const injuriesRead = useLive("injuries", role);
+  const INJURIES = injuriesRead.rows;
   // A player's fitness is his health (K3, db/55; CSA p52): drawn only for a
   // role that reads the injury status tier, never for a pupil looking at a
   // team-mate. His own injury reaches him through selfaccess, on Injuries.
@@ -236,6 +239,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                     ...(p.born?[["Born", humanDob(p.born)]]:[]),
                     ...(p.height?[["Height", p.height]]:[]),
                     ...(p.weight?[["Weight", p.weight]]:[]),
+                    // Kept shut by the second sign-in step: said once, for the two together.
+                    ...(!p.height&&!p.weight&&isCovered(CAREER.players,"player.biometric.read")?[["Height and weight", <CoveredField key="hw" from={CAREER.players}/>]]:[]),
                     ["Hometown",    p.hometown||"—"],
                     ["School House",p.houseAtSchool||"—"],
                     ["Batting Pos", p.battingPos?`No. ${p.battingPos}`:"—"],
@@ -249,7 +254,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                   {inj&&(
                     <div style={{marginTop:"10px",padding:"8px 10px",background:D.rose+"0a",borderRadius:D.sm,border:`1px solid ${D.rose}22`}}>
                       <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.roseText,letterSpacing:"0.08em",marginBottom:"3px"}}>CURRENT INJURY</div>
-                      <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{inj.type} · {inj.phase}</div>
+                      <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{isCovered(injuriesRead, "medical.nature.read") ? <CoveredField from={injuriesRead}/> : <>{inj.type} · {inj.phase}</>}</div>
                       <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>RTW: {inj.rtw}</div>
                     </div>
                   )}
@@ -798,12 +803,15 @@ function RecognitionCard({ playerId, role }) {
 // which is the family's, his own school's, and a school the family named.
 const CONFIDENCE_TONE = themed(() => ({ derived: D.emerald, verified: D.emerald, asserted: D.amber, seeded: D.textMuted }));
 function PassportCard({ playerId, role }) {
-  const rows = useLive("passport", role, 0, { playerId }).rows;
-  if (!rows.length) return null;
+  const [nonce, setNonce] = useState(0);
+  const read = useLive("passport", role, nonce, { playerId });
+  const rows = read.rows;
+  if (!rows.length && !isCovered(read)) return null;
   return (
     <div style={{padding:"0 24px"}}>
       <Card sx={{padding:"14px",marginTop:"16px"}} data-testid="passport-card">
         <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"8px"}}>Passport</div>
+        <CoveredWhere from={read} compact onRetry={()=>setNonce((n)=>n+1)} testId="passport-covered"/>
         {rows.map((r,i)=>(
           <div key={`${r.family}-${r.label}-${i}`} data-testid={`passport-${r.family}`}
             style={{display:"flex",alignItems:"baseline",gap:"10px",padding:"6px 0",borderTop:i?`1px solid ${D.border}`:"none",flexWrap:"wrap"}}>

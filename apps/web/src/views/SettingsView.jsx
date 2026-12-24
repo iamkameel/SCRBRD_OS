@@ -1,3 +1,5 @@
+import { CoveredWhere } from "../ui/covered.jsx";
+import { isCovered } from "../lib/secondStep.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import pkg from "../../package.json";
 import { ROLES, ROLE_FAMILIES, ROLE_IDENTITY } from "../design/roles.js";
@@ -237,7 +239,7 @@ function MovedRow({ testid, title, words, open, onOpen }) {
 
 /** Settings' Roles, as Access's reference (School, Access). */
 function RolesPart({ role, users: usersFromApp }) {
-  const read = useRows("users", role);
+  const { rows: read } = useLive("users", role);
   const users = usersFromApp || read;
   return (
     <div data-testid="part-roles">
@@ -249,9 +251,9 @@ function RolesPart({ role, users: usersFromApp }) {
 /** Settings' School, as the School home's Record. */
 function RecordPart({ role, users: usersFromApp }) {
   const COACHES = useRows("coaches", role);
-  const PLAYERS = useRows("players", role);
+  const { rows: PLAYERS } = useLive("players", role);
   const STAFF = useRows("staff", role);
-  const read = useRows("users", role);
+  const { rows: read } = useLive("users", role);
   const users = usersFromApp || read;
   return (
     <PartPage title="Record" sub="What is on record for each school you belong to, what is public, and who read what." testid="part-record">
@@ -272,8 +274,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   // roster as it was before the enrolment. Declared ahead of the reads that
   // take it: a const used above its own declaration is a dead-zone crash.
   const [nonce, setNonce] = useState(0);
-  const PLAYERS = useRows("players", role);
-  const USERS_INITIAL = useRows("users", role, nonce);
+  const { rows: PLAYERS } = useLive("players", role);
+  const { rows: USERS_INITIAL } = useLive("users", role, nonce);
   // `useState(USERS_INITIAL)` captured the directory on the first render,
   // which is now the empty array before the read resolves — the same stale
   // copy that blanked the notifications feed. Local edits are held separately
@@ -310,7 +312,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
 
   // THE GAPS db/10 AND db/11 COULD ONLY WARN ABOUT — dob_gaps() reads the
   // same two facts back so this screen can name them where the office looks.
-  const dobGaps = useRows("dob_gaps", role, nonce);
+  const dobGapsRead = useLive("dob_gaps", role, nonce);
+  const dobGaps = dobGapsRead.rows;
   const noDob = dobGaps.filter((g) => g.kind === "no_dob");
   const linkEnded = dobGaps.filter((g) => g.kind === "guardian_link_ended");
 
@@ -408,7 +411,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         {/* db/188: "After a correction", the office's: what followed a corrected date of birth, and its tap. */}
         {signedIn() && mayCorrectBirthday(role) && <AfterCorrectionPanel/>}
         <PeopleTab role={role} users={users} players={PLAYERS}
-                   noAccount={noAccount} noDob={noDob} linkEnded={linkEnded}
+                   noAccount={noAccount} gapsRead={dobGapsRead} noDob={noDob} linkEnded={linkEnded}
                    canEdit={canEdit} pupilsHere={pupilsHere} refresh={nonce}
                    onEnrol={() => setEnrolWith({ role: pupilsHere ? "player" : "" })}
                    onEnrolFor={(p) => setEnrolWith({ name: p.name, role: "player", player: p.id })}
@@ -479,7 +482,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
 // ══════════════════════════════════════════════════════
 //  PEOPLE — who can sign in, and who cannot yet
 // ══════════════════════════════════════════════════════
-function PeopleTab({ role, users, players, noAccount, noDob, linkEnded, canEdit, pupilsHere, refresh,
+function PeopleTab({ role, users, players, noAccount, gapsRead, noDob, linkEnded, canEdit, pupilsHere, refresh,
                      onEnrol, onEnrolFor, onCapture, onDirectoryChanged }) {
   const active = users.filter((u) => u.status === "active").length;
 
@@ -489,7 +492,7 @@ function PeopleTab({ role, users, players, noAccount, noDob, linkEnded, canEdit,
         <Metric label="Accounts" value={users.length} sub={`${active} active`}/>
         <Metric label="On the roster" value={players.length} sub="people with a record"/>
         <Metric label="Without an account" value={noAccount.length} tone={noAccount.length ? D.amber : undefined} sub={`of ${players.length} cannot sign in yet`}/>
-        <Metric label="No date of birth" value={noDob.length} tone={noDob.length ? D.rose : undefined} sub={linkEnded.length ? `${linkEnded.length} guardian link${linkEnded.length === 1 ? "" : "s"} ended` : "family access depends on it"}/>
+        <Metric label="No date of birth" value={isCovered(gapsRead) && !noDob.length ? "—" : noDob.length} tone={noDob.length ? D.rose : undefined} sub={linkEnded.length ? `${linkEnded.length} guardian link${linkEnded.length === 1 ? "" : "s"} ended` : "family access depends on it"}/>
       </MetricGroup>
 
       {/* THE PEOPLE WITH NO ACCOUNT. A boy on the roster who cannot sign in is
@@ -530,6 +533,7 @@ function PeopleTab({ role, users, players, noAccount, noDob, linkEnded, canEdit,
           read under one heading, because the second is a consequence of the
           first: a guardian link cannot be re-established until the birthday
           above it is captured. */}
+      <CoveredWhere from={gapsRead} compact testId="dob-gaps-covered"/>
       {(noDob.length > 0 || linkEnded.length > 0) && (
         <Panel sx={{ padding: "14px", marginBottom: "14px", borderLeft: `3px solid ${D.rose}` }} data-testid="dob-gaps">
           <div style={{ ...H(), fontSize: "12px", marginBottom: "4px" }}>
@@ -1136,7 +1140,7 @@ function PassportTab({ role, only = null }) {
   const [playerId, setPlayerId] = useState("");
   const [schoolId, setSchoolId] = useState("");
   const [said, setSaid] = useState("");
-  const allPlayers = useRows("players", role);
+  const { rows: allPlayers } = useLive("players", role);
   const onlyIds = only ? new Set(only.map((c) => c.id)) : null;
   const players = onlyIds ? allPlayers.filter((p) => onlyIds.has(p.id)) : allPlayers;
   const rows = useLive("passport_consents", role, nudge).rows.filter((r) => !onlyIds || onlyIds.has(r.playerId));
@@ -1419,11 +1423,13 @@ function AuditSection({ role, users = [], players = [] }) {
         <ChildPicker players={players} child={child} onPick={setChild}/>
         <p data-testid="who-read-count" aria-live="polite" style={{ fontFamily: D.body, fontSize: "13px", color: D.textSecondary, margin: "0 0 10px" }}>
           {log.loading ? "Reading the record…"
+            : recent.length === 0 && isCovered(log) ? ""
             : log.error ? "The record could not be read just now. Choose the child again, or reload the page."
             : child ? `${reads.length} ${reads.length === 1 ? "read" : "reads"} about ${child.name}, newest first. Safeguarding reads are never listed here, and this question is itself on the record.`
             : `The ${recent.length} newest reads across the school. Find a child above for his reads alone.`}
         </p>
-        {log.loading || log.error ? null : recent.length === 0
+        {!log.loading && <CoveredWhere from={log} compact testId="who-read-covered"/>}
+        {log.loading || log.error || (recent.length === 0 && isCovered(log)) ? null : recent.length === 0
           ? <EmptyState icon="book-open" message={child ? `Nothing restricted about ${child.name} has been read.` : "Nothing restricted has been read yet."}/>
           : (
             <div style={{ overflowX: "auto" }}>

@@ -5,7 +5,7 @@ import { api, signedIn } from "../lib/api.js";
 import { SCHOOLS_REGISTRY } from "../data/institution.js";
 import { ROLES } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
-import { useRows } from "../lib/live.js";
+import { useRows, useLive } from "../lib/live.js";
 import { navOff, useFeatures, useNav } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
@@ -72,7 +72,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
   // app: it matched every player, coach and staff member at every institution
   // regardless of who was searching. Scoped here, so a team coach finds their
   // own squad and a spectator finds nobody.
-  const ALL_PLAYERS   = useRows("players", role);
+  const { rows: ALL_PLAYERS }   = useLive("players", role);
   const ALL_MATCHES   = useRows("matches", role);
   const ALL_COMPS     = useRows("competitions", role);
   const COACH_ROWS    = useRows("coaches", role);

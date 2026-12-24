@@ -23,6 +23,7 @@
  *   - The register holds adults who work at the school. No pupil's name is
  *     written anywhere in this file, not even as an example.
  */
+import { LOCKED_ACT } from "./secondStep.js";
 import { TEAM_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { ALL_CAPABILITIES } from "@scrbrd/policy/capabilities";
 import { ROLES } from "../design/roles.js";
@@ -241,6 +242,7 @@ export function registerErrorWords(e) {
     rows_required: "Choose a file, or fill in the form, first.",
     state_invalid: "That list is not one the register has.",
     school_required: "Choose the school first.",
+    second_step_needed: LOCKED_ACT,
     not_permitted: "Only somebody who may appoint staff at this school can use its register.",
     missing_token: "You were signed out. Sign in again.",
     token_expired: "You were signed out. Sign in again.",

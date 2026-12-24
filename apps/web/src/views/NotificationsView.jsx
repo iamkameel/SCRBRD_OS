@@ -1,3 +1,5 @@
+import { isCovered } from "../lib/secondStep.js";
+import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { Badge, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
@@ -78,7 +80,7 @@ function NotificationsView({ role, onNav = null }) {
   // "0 unread" over a read that failed, or one that is still coming, is
   // a figure nobody counted. The count is said only of an answer (GA-I08).
   const said = readState(list, { what: "the notices" });
-  const counted = (said.state === "ok" || said.state === "empty") && unread != null;
+  const counted = (said.state === "ok" || said.state === "empty") && unread != null && !isCovered(list);
   const [openId, setOpenId] = useState(/** @type {string | null} */ (null));
   const [busy, setBusy] = useState(/** @type {string | null} */ (null));
   const [result, setResult] = useState(/** @type {Record<string, any>} */ ({}));
@@ -125,7 +127,7 @@ function NotificationsView({ role, onNav = null }) {
   const days = byDay(rows);
   return (
     <div className="os-page">
-      <SectionHeader title="Notices" sub={counted ? (unread > 0 ? `${unread} unread` : "Nothing unread") : "Unread notices not counted"} color={D.rose}
+      <SectionHeader title="Notices" sub={counted ? (unread > 0 ? `${unread} unread` : "Nothing unread") : isCovered(list) ? "Some notices are locked" : "Unread notices not counted"} color={D.rose}
         actions={counted && unread>0 && (
           <button type="button" className="pressBtn" onClick={() => { void markAll(); }} data-testid="notifications-mark-all"
             style={{minHeight:"44px",padding:"0 16px",borderRadius:D.pill,border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,cursor:"pointer",fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.04em"}}>
@@ -133,6 +135,7 @@ function NotificationsView({ role, onNav = null }) {
           </button>
         )}/>
       {pushedSays && <p role="status" data-testid="notice-pushed-gone" style={{fontFamily:D.body,fontSize:"13px",color:D.textSecondary,margin:"0 0 12px"}}>{pushedSays}</p>}
+      {said.state==="ok"&&isCovered(list)&&<Card><CoveredWhere from={list} compact onRetry={()=>setNonce(n=>n+1)} testId="notifications-covered"/></Card>}
       {said.state!=="ok"&&<Card><ReadState read={said} onRetry={()=>setNonce(n=>n+1)} icon="bell" testId="notifications-read-state"/></Card>}
       {/* Day groups (Flow C): Today, Yesterday, then the weekday and the date, by Johannesburg's day. */}
       {days.map((g) => (

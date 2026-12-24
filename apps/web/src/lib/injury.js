@@ -11,6 +11,7 @@
  * NULL for a status-only reader; `restricted` is the status tier. A count of
  * phases is drawn only where the phase was read: "Out" is the status fact.
  */
+import { actWords } from "./secondStep.js";
 
 /** Database phase → the word the screen shows. */
 const PHASE_WORDS = { active: "Injured", rehab: "Rehabilitating", cleared: "Cleared" };
@@ -156,7 +157,7 @@ const REFUSAL = Object.freeze({
 });
 
 /** @param {{code?: string, status?: number} | null | undefined} e */
-const injurySay = (e) => (e?.code && Object.hasOwn(REFUSAL, e.code) ? REFUSAL[/** @type {keyof typeof REFUSAL} */ (e.code)]
+const injurySay = (e) => actWords(e, e?.code && Object.hasOwn(REFUSAL, e.code) ? REFUSAL[/** @type {keyof typeof REFUSAL} */ (e.code)]
   : e?.status ? `Not saved. The server said ${e.code || `HTTP ${e.status}`}.`
   : "Could not reach the server. Nothing was saved.");
 

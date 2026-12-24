@@ -4,6 +4,8 @@ import { humanDay, pctDays, severityColor, today } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { holds } from "../lib/family.js";
 import { Avatar, Badge, Card, KPICard, ProgressBar, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { isCovered } from "../lib/secondStep.js";
+import { Covered, CoveredField } from "../ui/covered.jsx";
 import { useLive } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { AVAILABILITY_ONLY, hasLeftSchool, injuryCounts, injuryMasked, injuryReach, injuryShown, isOpenInjury, phaseWord, reachLine, severityWord } from "../lib/injury.js";
@@ -54,7 +56,11 @@ function InjuryView({ role }) {
   // who is out (restricted) and there is no phase tile (GA-I19 D7).
   const reach = injAnswered ? injuryReach(injV) : "none";
   const seesNature = reach === "nature";
-  const saysReach = reachLine(reach);
+  // The second sign-in step keeps what the injury is shut: said once at the
+  // top in place of the line about what this role may see, which is not why.
+  const shut = isCovered(injuriesRead, "medical.nature.read", "medical.details.read");
+  const saysReach = shut ? null : reachLine(reach);
+  const reread = () => setNonce((x) => x + 1);
   const counts = injuryCounts(injV, { natureTier: seesNature, now: today });
   // The physio's three pieces. A courtesy to everybody else's screen, not a
   // gate: the functions behind the two forms refuse the same write from anyone.
@@ -118,6 +124,12 @@ function InjuryView({ role }) {
         </p>
       )}
 
+      {shut && injSaid.state === "ok" && (
+        <div style={{margin:"0 0 16px",borderRadius:D.md,border:`1px solid ${D.border}`,background:D.surf2}}>
+          <Covered step={injuriesRead.step} compact onRetry={reread} testId="injuries-covered"/>
+        </div>
+      )}
+
       {saved && <p role="status" data-testid="injury-saved" style={{...text,fontSize:"14px",color:D.textPrimary,margin:"0 0 16px"}}>{saved}</p>}
 
       {physio && recording && (
@@ -131,7 +143,7 @@ function InjuryView({ role }) {
       {/* The physio's worklist: her list alone, with no count anywhere else (D5, D8). */}
       {physio && (
         <div style={{marginBottom:"24px"}}>
-          <ReviewsDue role={role} nonce={nonce} names={nameOf} onOpen={(id) => open(id)}/>
+          <ReviewsDue role={role} nonce={nonce} names={nameOf} onOpen={(id) => open(id)} onRetry={reread}/>
         </div>
       )}
 
@@ -176,7 +188,7 @@ function InjuryView({ role }) {
                         ? <span style={{display:"block",...text,fontWeight:500,color:sc,marginBottom:"4px",overflowWrap:"anywhere"}}>{inj.type}</span>
                         // Said on the row only where the list is mixed; where every row is
                         // availability only, the line at the top has said it once.
-                        : reach==="mixed"&&injuryMasked(inj)&&<span data-testid={`injury-availability-only-${inj.id}`} style={{display:"block",...text,color:D.textSecondary,marginBottom:"4px"}}>{AVAILABILITY_ONLY}</span>}
+                        : reach==="mixed"&&!shut&&injuryMasked(inj)&&<span data-testid={`injury-availability-only-${inj.id}`} style={{display:"block",...text,color:D.textSecondary,marginBottom:"4px"}}>{AVAILABILITY_ONLY}</span>}
                       {(phaseWord(inj.phase)||inj.physio)&&(
                         <span style={{display:"block",...text,color:D.textMuted,marginBottom:"8px"}}>
                           {phaseWord(inj.phase)&&<>Phase: <span style={{color:D.textSecondary,fontWeight:500}}>{phaseWord(inj.phase)}</span></>}{phaseWord(inj.phase)&&inj.physio?" · ":""}{inj.physio ? `Physio: ${inj.physio}` : ""}
@@ -233,7 +245,7 @@ function InjuryView({ role }) {
                 <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary,marginTop:"10px"}}>{player?.name}</div>
                 {!injuryMasked(sel)
                   ? injuryShown(sel)&&<div style={{...text,fontSize:"13px",color:sc,marginTop:"3px",fontWeight:500}}>{sel.type}</div>
-                  : <div data-testid="injury-detail-availability-only" style={{...text,fontSize:"13px",color:D.textSecondary,marginTop:"3px"}}>{AVAILABILITY_ONLY}</div>}
+                  : <div data-testid="injury-detail-availability-only" style={{...text,fontSize:"13px",color:D.textSecondary,marginTop:"3px"}}>{shut ? <CoveredField from={injuriesRead}/> : AVAILABILITY_ONLY}</div>}
                 <div style={{display:"flex",justifyContent:"center",gap:"6px",flexWrap:"wrap",marginTop:"6px"}}>
                   {severityWord(sel.severity)&&<Badge color={sc}>{severityWord(sel.severity)}</Badge>}
                   {hasLeftSchool(sel)&&<Badge color={D.textMuted} data-testid="left-school-detail">Left the school</Badge>}
@@ -268,6 +280,13 @@ function InjuryView({ role }) {
                 </div>
               )}
 
+              {shut&&!sel.notes&&(
+                <div style={{background:D.surf2,borderRadius:D.md,padding:"10px 12px",margin:"12px 0"}} data-testid="injury-clinical-covered">
+                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"6px"}}>CLINICAL NOTES</div>
+                  <CoveredField from={injuriesRead}/>
+                </div>
+              )}
+
               {physio&&(
                 <div style={{display:"grid",gap:"12px",margin:"12px 0"}}>
                   {open_ ? (
@@ -288,7 +307,7 @@ function InjuryView({ role }) {
               )}
 
               <div style={{marginTop:"12px"}}>
-                <InjuryHistory injuryId={sel.id} role={role} nonce={nonce} physio={physio} recordingNote={sel.notes}/>
+                <InjuryHistory injuryId={sel.id} role={role} nonce={nonce} physio={physio} recordingNote={sel.notes} onRetry={reread}/>
               </div>
             </Card>
           );

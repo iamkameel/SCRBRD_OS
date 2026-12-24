@@ -21,6 +21,8 @@
  * to nobody else). Floors: nothing read under 12px, nothing pressed under
  * 44px.
  */
+import { stepNeeded } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -61,7 +63,7 @@ export function RecordLeaving({ role, player, onLeft }) {
     if (!open) return undefined;
     let live = true;
     setPre(null);
-    api(`/api/players/${player.id}/leave-preview`).then((r) => { if (live) setPre(r ?? null); }).catch(() => { if (live) setPre({ failed: true }); });
+    api(`/api/players/${player.id}/leave-preview`).then((r) => { if (live) setPre(r ?? null); }).catch((e) => { if (live) setPre({ failed: true, step: stepNeeded(e) }); });
     return () => { live = false; };
   }, [open, player.id]);
   useEffect(() => {
@@ -131,7 +133,8 @@ export function RecordLeaving({ role, player, onLeft }) {
             {leavingSays(player.name, { tellParents: !v.officeTells, signinYesEnds: pre?.signinYesEnds === true }).map((s) => <li key={s} style={note(false)}>{s}</li>)}
           </ul>
           {!pre && <p style={note(false)} data-testid="edit-leave-roles">Checking his roles at the school…</p>}
-          {pre?.failed && <p role="alert" style={note(true)} data-testid="edit-leave-roles">His roles could not be checked, so nothing can be recorded yet. Try again.</p>}
+          {pre?.step && <Covered step={pre.step} compact testId="edit-leave-covered"/>}
+          {pre?.failed && !pre.step && <p role="alert" style={note(true)} data-testid="edit-leave-roles">His roles could not be checked, so nothing can be recorded yet. Try again.</p>}
           {pre && !pre.failed && (
             <p style={note(false)} data-testid="edit-leave-roles">
               {pre.roles?.length
