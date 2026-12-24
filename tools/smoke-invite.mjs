@@ -200,6 +200,7 @@ try {
   const hers = await api(`/api/parent-links/${HIL}`, { token: head });
   ok("the principal may sign, and does", hers.body?.maySign === true && (await api(`/api/parent-links/${HIL}/read`, { method: "POST", token: head, body: all(hers.body) })).status === 200, hers.body);
   ok("...and each link says who read it", (await api(`/api/parent-links/${HIL}`, { token: office })).body?.rows?.filter((/** @type {any} */ x) => x.door === "coach").every((/** @type {any} */ x) => !!x.readBy));
+  ok("the office answers her itself", (await api(`/api/requests/${aunt.body?.id}/decide`, { method: "POST", token: office, body: { grant: false } })).status === 200);
   await mark(office, false);
   ok("the office ends the mark", (await note(office)).body?.officeOnly === false);
 

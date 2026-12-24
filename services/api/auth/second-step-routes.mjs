@@ -28,6 +28,7 @@ export const GUARDED = {
   "/api/players/:id/leave-preview": { covers: ["guardian.link.manage"] },
   "/api/players/:id/own-signin": { covers: ["guardian.link.manage"] },
   "/api/players/:id/public-name": { covers: ["guardian.link.manage", "player.public.withhold"] },
+  "/api/players/:id/parent-links-note": { covers: ["guardian.link.manage", "safeguarding.concern.read"] },
   "/api/pupil-claims": { covers: ["guardian.link.manage"] },
   "/api/read/access_log": { covers: ["safeguarding.concern.read"] },
   "/api/read/accounts": { covers: ["guardian.link.manage"] },

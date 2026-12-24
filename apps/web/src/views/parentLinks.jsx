@@ -25,11 +25,14 @@ const strong = () => ({ ...dNote(), color: D.textPrimary });
 /** @param {{ player: { id: string, name: string } }} p */
 export function LinkedByOffice({ player }) {
   const [note, setNote] = useState(/** @type {any} */ (null));
+  const [kept, setKept] = useState(/** @type {any} */ (null));
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(/** @type {null | { ok: boolean, text: string }} */ (null));
-  const load = useCallback(() => api(`/api/players/${player.id}/parent-links-note`).then(setNote, () => setNote(null)), [player.id]);
+  const load = useCallback(() => api(`/api/players/${player.id}/parent-links-note`)
+    .then((n) => { setNote(n); setKept(null); }, (e) => { setNote(null); setKept(stepNeeded(e)); }), [player.id]);
   useEffect(() => { setAsk(false); setSaid(null); load(); }, [load]);
+  if (kept) return <Covered step={kept} compact onRetry={load} testId="office-only-covered"/>;
   if (!note) return null;
   const on = note.officeOnly;
   const send = async () => {
