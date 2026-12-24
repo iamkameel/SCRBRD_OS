@@ -103,6 +103,9 @@ import { disciplineRoutes } from "./write/discipline-api.mjs";
 import { sessionRoutes } from "./realtime/session-routes.mjs";
 import { deviceRoutes, notificationRoutes, transportFor } from "./notify/push-api.mjs";
 import { startPushWorker, deliveryOn, pushState } from "./notify/worker.mjs";
+import { emailFromEnv } from "./notify/email.mjs";
+import { emailRoutes } from "./notify/email-api.mjs";
+import { startEmailWorker } from "./notify/email-worker.mjs";
 import { receiptRoutes } from "./notify/receipts-api.mjs";
 import { prefRoutes } from "./notify/prefs-api.mjs";
 import { rewardWeightRoutes } from "./rewards/weights-api.mjs";
@@ -550,6 +553,11 @@ const PUSH_ON = deliveryOn(process.env);
 const pushOut = transportFor();
 const PUSH    = pushState(PUSH_ON, pushOut);
 const read    = readRoute({ pool, secret: SECRET, push: PUSH });
+// Notices by email (§5.3, db/214): off until POSTMARK_SERVER_TOKEN and the
+// settings beside it are there (notify/email.mjs).
+const emailOut = emailFromEnv(process.env, { origin: ORIGIN, production: !DEV });
+const email    = emailRoutes({ pool, secret: SECRET, email: emailOut, readRaw,
+                               trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const assess  = assessmentRoutes({ pool, secret: SECRET });
 const access  = accessRequestRoutes({ pool, secret: SECRET });
 const notes   = developmentNoteRoutes({ pool, secret: SECRET });
@@ -1645,6 +1653,9 @@ const SCOUT_ROUTES = [
   // row only, a child only his family's (db/120). Push only — Notices and the
   // badge show the same either way. NOT module-gated, like the devices.
   [/^\/api\/notifications\/prefs$/,                        "POST", prefs.set],
+  // Email about notices, on or off: his own (db/214).
+  [/^\/api\/notifications\/email$/,                        "GET",  email.read],
+  [/^\/api\/notifications\/email$/,                        "POST", email.set],
   // The fixture itself. NOT module-gated: arranging a match is the product,
   // not a module somebody may switch off — and the sport it is in is gated in
   // the database, which catches a seed and an import too.
@@ -1933,6 +1944,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   invites.list, invites.requests, invites.open, invites.join,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
+  // The caller's own email switch and address (db/214); no child.
+  email.read,
 ]);
 // Decided, not forgotten: a GET route in neither stops the server at boot,
 // so the first walk that starts it says which. Neither set may hold
@@ -1958,6 +1971,10 @@ async function answer(req, res) {
   // The signed-out pages, before anything reads a credential: they run as
   // nobody whatever the request carries (public/public-api.mjs).
   if (await publicSite.handle(req, res)) return;
+
+  // An email's stop link, and Postmark's word on an address: signed out, both
+  // (notify/email-api.mjs).
+  if (await email.handle(req, res, /** @type {string} */ (req.url).split("?")[0])) return;
 
   // A resume credential goes no further than servePad(): see there.
   if (isPadAuthorization(req.headers.authorization)) return servePad(req, res);
@@ -1999,6 +2016,8 @@ async function answer(req, res) {
       public_switch: await publicSite.switchState(),
       // Pushes to phones (db/202): off | on | on_without_key. Never the key.
       push: PUSH,
+      // Notices by email (db/214): off | on | incomplete (a key without its other settings: nothing is sent). Never the key.
+      email: emailOut.state,
       // Where scorebook photos go (SCRBRD-120): supabase | local | unconfigured.
       pages: pageStore.kind,
       // The scorebook reader's provider (SCRBRD-120 phase 4): anthropic, a
@@ -2246,6 +2265,9 @@ if (remindersOn(process.env)) {
 // database so and stops: no notice is queued to be sent later.
 const pushWorker = startPushWorker({ pool, transport: pushOut, on: PUSH_ON, listenUrl: DATABASE_URL });
 server.on("close", () => pushWorker.stop());
+// db/214: the same notices by email, one email a person. Off, it says so once and stops.
+const emailWorker = startEmailWorker({ pool, email: emailOut });
+server.on("close", () => emailWorker.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);
@@ -2255,6 +2277,7 @@ server.listen(PORT, () => {
   console.log(`  scorebook reader: ${readerConfig().mode}${readerConfig().mode === "replay" ? " (a recorded answer, never a real read)" : ""}`);
   console.log(`  weather hint: ${weather.configured() ? "configured" : "unconfigured (GOOGLE_WEATHER_API_KEY unset: 503, the scorer picks)"}`);
   console.log(`  push: ${{ off: "off (set PUSH_DELIVERY=on)", on: "ON (PUSH_DELIVERY=on)", on_without_key: "ON WITHOUT A KEY (FCM_SERVICE_ACCOUNT missing or unreadable): notices wait" }[PUSH]}`);
+  console.log(`  email: ${{ off: "off (set POSTMARK_SERVER_TOKEN)", on: "ON", incomplete: "INCOMPLETE (EMAIL_FROM, POSTMARK_WEBHOOK_SECRET or an https WEB_ORIGIN missing): nothing is sent" }[emailOut.state]}`);
   console.log(`  second step: ${stepKeys.configured()}; owner's key secret: ${stepKeys.ownerSecret()}`);
   if (CLIENT_DIR) console.log(`  web:  serving the client from ${CLIENT_DIR}`);
   if (!process.env.SESSION_SECRET) console.log("  auth: EPHEMERAL dev secret — tokens die on restart");
