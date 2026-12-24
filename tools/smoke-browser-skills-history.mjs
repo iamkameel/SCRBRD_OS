@@ -543,7 +543,8 @@ try {
   const h = await open();
   await signIn(h.page, "principal@example.invalid");
   ok("he has no Skills screen", await tid(h.page, "nav-skills").count() === 0);
-  await h.page.goto(`http://localhost:${WEB_PORT}/players/${P_SELF}`, { waitUntil: "networkidle" });
+  await nav(h.page, "profiles");
+  await h.page.locator('[data-testid="os-main"] button', { hasText: /Pillay/ }).first().click({ timeout: 12000 });
   await tid(h.page, "profile-tab-coaches-notes").click({ timeout: 12000 });
   await tid(h.page, `coach-note-${shareable.id}`).waitFor({ timeout: 12000 }).catch(() => {});
   const ht = await tid(h.page, "profile-coach-notes").innerText().catch(() => "");
