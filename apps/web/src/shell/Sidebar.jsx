@@ -5,6 +5,7 @@ import { useMenuItems } from "../lib/homeNav.js";
 import { D, T, inkOn, px } from "../design/tokens.js";
 import { invitationsWords } from "../lib/invitationCount.js";
 import { SportSwitcher } from "./MobileNav.jsx";
+import { LockNow } from "../ui/lockNow.jsx";
 import { Icon } from "../ui/icons.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -156,6 +157,11 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
           )}
           {!collapsed&&<span aria-hidden="true" style={{display:"flex",fontSize:"14px",color:T.content.tertiary,flexShrink:0}}><Icon name="settings"/></span>}
         </button>
+        {/* While the second sign-in step is passed, and only then. */}
+        <LockNow short={collapsed} style={{
+          width:collapsed?"100%":"calc(100% - 4px)", margin:collapsed?"0 0 6px":"0 2px 6px", minHeight:px(T.floor.target), padding:collapsed?"12px 0":"8px 10px",
+          display:"flex", alignItems:"center", justifyContent:collapsed?"center":"flex-start", gap:"10px", background:"transparent", border:`1px solid ${D.border}`,
+          borderRadius:T.radius.md, cursor:"pointer", textAlign:"left", fontFamily:T.type.body, fontSize:"12px", color:T.content.secondary }}/>
         {/* sidebar-signout, NOT nav-signout. `nav-<key>` means a navigation
             DESTINATION: the screen sweep in tools/smoke-browser-read.mjs
             enumerates them by that prefix and visits each one. Named nav-*,

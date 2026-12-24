@@ -8,7 +8,7 @@ import { useLive } from "../lib/live.js";
 import { Icon } from "../ui/icons.jsx";
 import { pageName } from "../lib/backStack.js";
 import { roleGrants } from "@scrbrd/policy/roles";
-import { telHref } from "../lib/contactParent.js";
+import { UnionNumber } from "../ui/unionNumber.jsx";
 
 /**
  * Safeguarding, phase 1 (db/57; docs/design/SAFEGUARDING_DSO.md §8).
@@ -363,18 +363,6 @@ function GuardianLink({ url }) {
     <a href={url} target="_blank" rel="noopener noreferrer" style={s.secondary} data-testid="sg-guardian">
       Report anonymously <Icon name="arrow-up-right"/>
     </a>
-  );
-}
-
-/** The number the school's union publishes for safeguarding (db/213): 44px to tap, and drawn only when there is one. */
-function UnionNumber({ name, phone }) {
-  const s = useStyles();
-  return (
-    <p style={s.small} data-testid="sg-union-phone">
-      If this can't wait, ring {name} on{" "}
-      <a href={telHref(phone) ?? undefined} style={{ display: "inline-flex", alignItems: "center", minHeight: "44px", whiteSpace: "nowrap",
-                                                     color: T.content.primary, fontWeight: 600 }}>{phone}</a>
-    </p>
   );
 }
 

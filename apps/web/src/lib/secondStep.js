@@ -86,22 +86,64 @@ export const coveredWords = (step, assignments = []) =>
 export const noticesWords = (n) => (n > 0 ? `${n} safeguarding notice${n === 1 ? " is" : "s are"} waiting.` : null);
 
 /**
- * THE ONE PLACE the ask comes from. The screens that ask for the phone fill it
- * (setAsk) with a function that resolves true once the step is passed. Until
- * one does, the words show and no button.
+ * What happened to the step, for whoever draws it: `ready` (the phone can be
+ * asked), `passed`, `locked` (by the person), `away` (the page was hidden two
+ * minutes), `ended` (the fifteen minutes ran out), `refused` (an act was).
+ * @typedef {"ready" | "passed" | "locked" | "away" | "ended" | "refused"} StepNews
+ */
+/** @type {Set<(news: StepNews) => void>} */
+const hearing = new Set();
+/** @param {(news: StepNews) => void} fn @returns {() => void} */
+export function onStep(fn) { hearing.add(fn); return () => { hearing.delete(fn); }; }
+const tell = (/** @type {StepNews} */ news) => { for (const fn of [...hearing]) fn(news); };
+
+/** When this session's step runs out, in ms; 0 while it is not passed. In this page's memory alone. */
+let until = 0;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let timer;
+export const passedUntil = () => until;
+/** Passed, and until when (the server's own time). @param {string} iso */
+export function stepPassed(iso) {
+  clearTimeout(timer);
+  until = Date.parse(iso) || 0;
+  timer = setTimeout(() => stepShut("ended"), Math.max(0, until - Date.now()));
+  tell("passed");
+}
+/** No longer passed. @param {"locked" | "away" | "ended"} why */
+export function stepShut(why) { clearTimeout(timer); until = 0; tell(why); }
+/** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. */
+export const stepRefusedAct = () => tell("refused");
+
+/** "about 12 minutes left", never a clock. @param {number} at @param {number} [now] */
+export function leftWords(at, now = Date.now()) {
+  const m = Math.round((at - now) / 60000);
+  return m < 1 ? "less than a minute left" : `about ${m} minute${m === 1 ? "" : "s"} left`;
+}
+
+/**
+ * THE ONE PLACE the ask comes from. views/stepHost.jsx fills it with a function
+ * that resolves true once the step is passed, and rejects with words a person
+ * can read. Until it does (no address on the server), the words show and no button.
  * @type {null | (() => Promise<boolean>)}
  */
 let ask = null;
 /** @param {null | (() => Promise<boolean>)} fn */
-export function setAsk(fn) { ask = fn; }
+export function setAsk(fn) { ask = fn; if (fn) tell("ready"); }
 export const getAsk = () => ask;
+
+/** Settings opens on "Your phone" the next time it is opened: what the notice on Home asks for. */
+let phoneNext = false;
+export const openPhoneNext = () => { phoneNext = true; };
+export const phoneIsNext = () => phoneNext;
+export const phoneOpened = () => { phoneNext = false; };
 
 /**
  * Whose session this is, for the words: lib/session.js fills it, so this
- * module (which the public pages load) needs nothing of it.
- * @type {() => { assignments: { role: string }[], officer: boolean }}
+ * module (which the public pages load) needs nothing of it. `asked`: she holds
+ * a role the step is for.
+ * @type {() => { assignments: { role: string }[], officer: boolean, asked?: boolean }}
  */
-let who = () => ({ assignments: [], officer: false });
+let who = () => ({ assignments: [], officer: false, asked: false });
 /** @param {typeof who} fn */
 export function setWho(fn) { who = fn; }
 export const whoIsAsked = () => who();

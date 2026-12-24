@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
-import { D, T, px } from "../design/tokens.js";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { D, T } from "../design/tokens.js";
 import { Icon } from "./iconCore.jsx";
 import { readShared } from "../lib/api.js";
-import { coveredWords, getAsk, isCovered, noticesWords, stepIn, whoIsAsked } from "../lib/secondStep.js";
+import { coveredWords, getAsk, isCovered, noticesWords, onStep, passedUntil, stepIn, whoIsAsked } from "../lib/secondStep.js";
+
+// Only somebody the step asks ever draws these two, so neither is in the first download.
+const StepAsk = lazy(() => import("./stepAsk.jsx"));
+const UnionNumberHere = lazy(() => import("./unionNumber.jsx"));
 
 /**
  * KEPT SHUT, UNTIL THE SECOND SIGN-IN STEP IS PASSED.
@@ -16,7 +20,9 @@ import { coveredWords, getAsk, isCovered, noticesWords, stepIn, whoIsAsked } fro
  * It is asked for only here, only for an officer.
  *
  * The button comes from lib/secondStep.js (setAsk) and is not drawn until
- * something fills it. `onRetry` is the screen's own re-read, run once passed.
+ * something fills it. `onRetry` is the screen's own re-read, run once passed,
+ * whichever of a page's covered faces was pressed; focus then goes to where
+ * this one stood. An officer is also given her union's number.
  *
  * @param {{ step: import("../lib/secondStep.js").SecondStep | null | undefined, onRetry?: () => void, compact?: boolean, onBoard?: boolean, testId?: string }} p
  */
@@ -31,24 +37,35 @@ export function Covered({ step, onRetry, compact = false, onBoard = false, testI
       (r) => { if (!off) setWaiting(Number(r?.waiting?.safeguarding) || 0); }, () => { /* the words stand without it */ });
     return () => { off = true; };
   }, [officer]);
+  const [, drawAgain] = useState(0);
+  const box = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const retry = useRef(onRetry);
+  retry.current = onRetry;
+  useEffect(() => onStep((news) => {
+    if (news === "passed") {
+      const at = box.current?.contains(document.activeElement) ? box.current.parentElement : null;
+      if (at) { if (!at.hasAttribute("tabindex")) at.tabIndex = -1; at.style.outline = "none"; at.focus({ preventScroll: true }); }
+      retry.current?.();
+    }
+    if (news !== "refused") drawAgain((n) => n + 1);
+  }), []);
   if (!step) return null;
-  const ask = step.state === "stale" ? getAsk() : null;
+  // Passed, on a screen with no re-read of its own: say how to see it.
+  const opened = step.state === "stale" && passedUntil() > 0 && !onRetry;
+  const ask = step.state === "stale" && !opened ? getAsk() : null;
   const ink = onBoard ? T.board.figure : D.textPrimary;
   const more = noticesWords(waiting);
   return (
-    <div data-testid={testId} data-state="covered" data-step={step.state} role="status" style={{
+    <div ref={box} data-testid={testId} data-state="covered" data-step={step.state} role="status" style={{
       padding: compact ? "10px 14px" : "16px", textAlign: "left", fontFamily: D.body, fontSize: "13px", lineHeight: 1.5,
       color: ink, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
       <span aria-hidden="true" style={{ fontSize: "18px", display: "inline-flex", color: onBoard ? ink : D.textMuted }}><Icon name="lock"/></span>
       <span style={{ display: "grid", gap: "2px", minWidth: 0 }}>
-        <span data-testid={`${testId}-sentence`}>{coveredWords(step, who.assignments)}</span>
+        <span data-testid={`${testId}-sentence`}>{opened ? "Unlocked. Close this and open it again." : coveredWords(step, who.assignments)}</span>
         {more && <span data-testid="covered-notices">{more}</span>}
       </span>
-      {ask && (
-        <button type="button" className="pressBtn" data-testid={`${testId}-ask`} onClick={() => { ask().then((passed) => { if (passed) onRetry?.(); }, () => {}); }} style={{
-          minHeight: px(T.floor.target), padding: "0 20px", borderRadius: D.pill, cursor: "pointer",
-          border: `1px solid ${D.border}`, background: D.surf3, color: D.textPrimary, fontFamily: D.head, fontSize: "13px", fontWeight: 700 }}>Open</button>
-      )}
+      {ask && <Suspense fallback={null}><StepAsk testId={testId}/></Suspense>}
+      {officer && <Suspense fallback={null}><UnionNumberHere/></Suspense>}
     </div>
   );
 }

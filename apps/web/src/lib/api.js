@@ -23,7 +23,7 @@
  * network down; sync is what needs it.
  */
 
-import { noteStep, stepFrom, stepOf } from "./secondStep.js";
+import { NEEDED, noteStep, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
 
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
 // an arbitrary port without rebuilding it. It is read once, at module load,
@@ -179,6 +179,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       // A resume credential's stale proof is answered with the server's
       // clock, which the pad signs by from then on (padKey.js).
       if (typeof data?.serverTime === "number") err.serverTime = data.serverTime;
+      if (err.code === NEEDED && method !== "GET") stepRefusedAct();
       throw noteStep(err, step);
     }
     return noteStep(data, step);
