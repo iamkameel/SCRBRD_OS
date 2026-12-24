@@ -533,6 +533,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // bowler and the next batter first, a refusal's likely cause, the haptic
   // tick — held to the API's live score at 390 × 844.
   "browser-padfeel",
+  // SCRBRD-043: the talking pad — nothing said until the switch is on; an
+  // over with an undo and a wicket, word for word, from the book; a broken or
+  // a network voice records the ball in silence; a reload, no signal, a
+  // corrected ball and a handover, none of which make it say what is not so.
+  "browser-talking-pad",
   // SCRBRD-101: the wagon wheel — a point from the pad's Area step, OFF and
   // LEG by the batter's hand, the hub's event for the same tap, the Match
   // Centre's mixed-hand wheel and a left-hander's sector-era ball re-worded.
@@ -902,7 +907,7 @@ const WEIGHTS = {
   "browser-held": 100, "browser-consent": 100, "browser-pad-laws": 100,
   "browser-penalty": 100, "browser-padfeel": 100, "browser-discipline": 100,
   "browser-pad-moments": 80,
-  "browser-cockpit": 100, "browser-management": 90, "browser-rain": 80, "browser-pad-closed": 40,
+  "browser-cockpit": 100, "browser-management": 90, "browser-rain": 80, "browser-pad-closed": 40, "browser-talking-pad": 90,
   "browser-offline-day": 80, "browser-playing-conditions-screen": 70,
   "browser-public": 70, "browser-cleanup": 70, "browser-search": 60, "browser-suspension": 70,
   "browser-laws4": 70, "browser-handover": 60, "browser-handover-offline": 70, "browser-support": 60,

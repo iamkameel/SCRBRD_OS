@@ -164,7 +164,7 @@ try {
   await a.key(/^6/);
   ok("...and the next ball counts from it", (await a.board()) === "44 for 2, 6.3 overs", await a.board());
   await a.tid("pad-menu").click();
-  ok("the menu offers nothing that is kept on the phone", (await a.tid("pad-display").count()) === 0 && (await a.tid("pad-pro-mode").count()) === 1);
+  ok("the menu offers nothing that is kept on the phone", (await a.tid("pad-display").count()) === 0 && (await a.tid("pad-say").count()) === 0 && (await a.tid("pad-pro-mode").count()) === 1);
   await a.open("/app/demo");
   ok("reopened, it is fresh", (await a.board()) === START, await a.board());
   const putAway = (ms) => a.page.evaluate((ms) => {
