@@ -3651,9 +3651,10 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- How many reads of the audit log are on the record for this person at this
 -- school, as the owner counts them (access_log is not the caller's to count).
+-- A DSO's is filed as safeguarding's (db/210; §188 says who sees it).
 CREATE OR REPLACE FUNCTION _v79_reads(p_person uuid, p_school uuid) RETURNS integer AS $$
   SELECT count(*)::int FROM access_log
-   WHERE resource = 'audit_log' AND person_id = p_person AND school_id IS NOT DISTINCT FROM p_school
+   WHERE resource IN ('audit_log', 'safeguarding.audit_log') AND person_id = p_person AND school_id IS NOT DISTINCT FROM p_school
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- ...and how many of those name this child among the records they disclosed.
 CREATE OR REPLACE FUNCTION _v79_reads_naming(p_person uuid, p_child uuid) RETURNS integer AS $$
@@ -50216,7 +50217,8 @@ $v49$;
     SELECT count(*) INTO n FROM audit_log(HIL, ARRAY['role']) l
      WHERE l.key = 'role:' || (y->>'ended') AND (l.detail::text LIKE '%hearing%' OR l.action LIKE '%hearing%');
     PERFORM _assert(n = 0, '§93 (Q2 reasons): the log carries the ending''s reason');
-    SELECT count(*) INTO n FROM access_log WHERE school_id = HIL AND resource = 'audit_log';
+    -- Changed 24 Dec 2026 (db/210): his own read just above is filed as safeguarding's, and is his to see.
+    SELECT count(*) INTO n FROM access_log WHERE school_id = HIL AND resource IN ('audit_log', 'safeguarding.audit_log');
     PERFORM _assert(n >= 1, '§93 (Q2 reasons): the DSO cannot read the access log (audit.read opens it)');
     PERFORM _as((y->>'office')::uuid);
     SELECT count(*) INTO n FROM account_status_change WHERE id = (y->>'status')::uuid;
