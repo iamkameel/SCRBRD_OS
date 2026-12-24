@@ -305,6 +305,8 @@ export default function SCRBRD_OS() {
   // real sign-in only — never the demo — and returns to the pad.
   // The state to go back to ("app", or "pending" for the no-school pad), or false.
   const [loginForPad, setLoginForPad] = useState(/** @type {false | "app" | "pending"} */ (false));
+  // ...or he left the pad with nobody signed in under it: the way back to scoring is on it, and signing in goes home.
+  const [padLeft, setPadLeft] = useState(false);
   const restoredRef = useRef(false);
   // The sign-in (lib/standing.js). `covered`: its time ran out, and the page is kept behind the sign-in for `coverFor`,
   // the person it is of. `ended`: it was ended on purpose, and the sign-in page says so. `sitting` is the key the
@@ -357,6 +359,7 @@ export default function SCRBRD_OS() {
       if (!loginForPad && (appState === "pending" ? !held.length : held.includes(role))) { setUserName(n || userName); return; }
     } else if (kept) { setCovered(false); throwPageAway(); resetFeatures(); resetSports(); resetNotifications(); }
     if (!signedIn()) choseDemo();
+    if (padLeft) { setPadLeft(false); setPadDirect(false); setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null); }
     if (followAsk && signedIn()) askFollow(followAsk);
     setFollowAsk(null); dropFollowAsk();
     // Signed in with nothing: an account whose requests are still with the
@@ -428,7 +431,7 @@ export default function SCRBRD_OS() {
   /** The shell as it is before anybody signs in: the saved session, and everything App holds of a person. */
   const leaveShell = () => {
     clearSession();
-    coverFor.current = null; setCovered(false);
+    coverFor.current = null; setCovered(false); setPadLeft(false); setLoginForPad(false);
     // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
     throwPageAway();
     setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null);
@@ -525,7 +528,7 @@ export default function SCRBRD_OS() {
   const closePad = () => {
     // Nobody signed in under it (a refresh, or the time ran out): the sign-in page, with the way back to scoring on
     // it, so that a pad with no signal is never closed for good.
-    if (!inDemo() && (!signedIn() || ranOut())) { setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
+    if (!inDemo() && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
     // A pad reopened by the restore goes to the page its Back named: Home.
     if (padDirect && appState === "app") replacePage(homeFor(role));
     setPadDirect(false);
@@ -537,7 +540,7 @@ export default function SCRBRD_OS() {
   // ── The sign-in ending while the page is open (lib/standing.js) ──
   // The pad waits for none of it: it scores into the phone, sends by its own key, and asks for a sign-in in its own
   // banner. Its key and its log are not touched here, and it is never covered; the shell under it is, once it closes.
-  const padUp = scorerOpen && (scorerEntry?.homeOnly ? appState === "pending" : appState === "app" && canScore(role));
+  const padUp = scorerOpen && (!!loginForPad || (scorerEntry?.homeOnly ? appState === "pending" : appState === "app" && canScore(role)));
   const onEnding = useRef(/** @type {(news: "ranOut" | "ended") => void} */ (() => {}));
   onEnding.current = (news) => {
     if (news === "ranOut") { coverFor.current = profile()?.user?.id ?? null; stepSignedOut(); setCovered(true); return; }
@@ -633,10 +636,11 @@ export default function SCRBRD_OS() {
     // A live fixture's sides go with its id (SCRBRD-078) — a handful of
     // strings, not the resume payload — so the pad can reopen with no server
     // to look the fixture up on.
-    const c = scorerOpen && scorerResume?.cfg?.live ? scorerResume.cfg : null;
+    const onPad = scorerOpen && !padLeft;
+    const c = onPad && scorerResume?.cfg?.live ? scorerResume.cfg : null;
     // Signing in from the pad is a detour: a reload on the way comes back to
     // the pad, which asks again.
-    saveSession({ appState: loginForPad || appState, role, userName, page, scorerMatchId: scorerOpen ? scorerMatchId : null, scorerPractice: scorerOpen && scorerPractice,
+    saveSession({ appState: onPad && loginForPad ? loginForPad : appState, role, userName, page, scorerMatchId: onPad ? scorerMatchId : null, scorerPractice: onPad && scorerPractice,
       scorerCfg: c ? { matchId: c.matchId, team1: c.team1, team2: c.team2, teamCode: c.teamCode, overs: c.overs, live: true,
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
                        ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
@@ -644,7 +648,7 @@ export default function SCRBRD_OS() {
                        ...(c.homeCode ? { homeCode: c.homeCode } : {}), ...(c.awayCode ? { awayCode: c.awayCode } : {}),
                        ...(c.awayTeamCode ? { awayTeamCode: c.awayTeamCode } : {}),
                        ...(c.checkBook ? { checkBook: true } : {}) } : null });
-  }, [appState, role, userName, page, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad]);
+  }, [appState, role, userName, page, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad, padLeft]);
 
   // CRI-1.3: the Match Centre's address (/app/matches, and a fixture's
   // /app/matches/:id/:tab, lib/matchTabs.js). Arriving on one, once the person
@@ -828,8 +832,8 @@ export default function SCRBRD_OS() {
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
-      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null}
-        onBack={loginForPad ? () => { const back = loginForPad; setLoginForPad(false); setAppState(back); } : undefined}/>
+      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null}
+        onBack={loginForPad ? () => { const back = loginForPad; setPadLeft(false); setLoginForPad(false); setAppState(back); } : undefined}/>
     </>
   );
   // The pad, full-screen, wherever it was opened from.

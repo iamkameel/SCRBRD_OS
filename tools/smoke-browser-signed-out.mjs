@@ -310,6 +310,9 @@ try {
   await tap("exit-scorer"); await page.waitForTimeout(600);
   if (!(await tid("login-title").count())) { await click(/Sign in/); await page.waitForTimeout(600); }
   ok("closed, it is the sign-in page with the way back to scoring", await see("login-back-to-pad") && !(await tid("demo-banner").count()), (await text()).slice(0, 300));
+  await tap("login-back-to-pad");
+  ok("which is the pad, as he left it", await until(async () => (await board()) === line, 8000), await board());
+  await click(/Sign in/); ok("its own Sign in", await see("login-title"));
   await signIn(SCORER); await until(async () => (await events()) >= balls, 20000);
   ok("signed in again, the server has every ball", (await events()) === balls || (await serverBalls()) >= balls, `${await events()} / ${await serverBalls()} of ${balls}`);
 
