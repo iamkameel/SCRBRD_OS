@@ -217,7 +217,9 @@ group("The set-up list (§2.7): each line opens its fix, and goes when it is tru
     ok("blocked storage: the list still works from memory", eq([...third.setupLearned()], [setupKey("me", "A", "public")]));
     delete globalThis.localStorage;
   }
-  ok("signing out forgets it", /const handleSignOut = [\s\S]{0,300}forgetSetup\(\);/.test(src("../src/App.jsx")));
+  const app = src("../src/App.jsx");
+  ok("signing out forgets it", /const handleSignOut = [^}]*\} = \{\}\) => \{\s*signOut\(\);\s*leaveShell\(\);/.test(app)
+    && /const leaveShell = [\s\S]{0,400}throwPageAway\(\);/.test(app) && /const throwPageAway = \(\) => \{\s*drop\(\); forgetSetup\(\);/.test(app));
   const lib = src("../src/lib/setupList.js");
   ok("the set-up list makes no read of its own", !/^\s*import\s|api\(|useLive|useRows|fetch\(/m.test(lib.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
   ok("the register and the listing say so when they draw it", /learnSetup\("staff", school, profile\(\)\?\.user\?\.id\)/.test(src("../src/views/staffRegister.jsx")) && /learnSetup\("public", schoolId, profile\(\)\?\.user\?\.id\)/.test(src("../src/views/listing.jsx")));

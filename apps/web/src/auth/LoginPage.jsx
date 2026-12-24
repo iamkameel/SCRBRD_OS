@@ -73,12 +73,12 @@ const PILOT_ACCOUNTS = [
 // (SCRBRD-078). There is a server behind that pad whatever the check below
 // says — the phone may have had no signal when it asked — so the demo is never
 // offered and a failed sign-in is a failed sign-in. `onBack` returns to the pad.
-// `carryOn`: over a page whose time ran out (shell/SignInCover.jsx).
+// `pageKept`: over a page whose time ran out (shell/SignInCover.jsx).
 // `ended`: the last sign-in here was ended on purpose; the words are the same
 // whatever the reason. Where a real person has used this device and there is
 // no answer from a server, that is no signal, not a demonstration: `waiting`.
-function LoginPage({ onLogin, liveOnly: forPad = false, carryOn = false, ended = false, toRead = null, onBack }) {
-  const liveOnly = forPad || carryOn;
+function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended = false, toRead = null, onBack }) {
+  const liveOnly = forPad || pageKept;
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");
   // Whether THIS SERVER accepts the development sign-in. Asked, not assumed.
@@ -87,7 +87,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, carryOn = false, ended =
   const [loading,  setLoading]  = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [liveState, setLive]    = useState(null);   // null = still asking
-  const waiting = !forPad && liveState === false && (carryOn || usedForReal());
+  const waiting = !forPad && liveState === false && (pageKept || usedForReal());
   const live = liveOnly || waiting ? true : liveState;
   const askAgain = () => {
     setLive(null);
@@ -246,9 +246,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, carryOn = false, ended =
           <img src={SCRBRD_LOGO} alt="SCRBRD" style={{height:"30px",objectFit:"contain",filter:"brightness(1.15)",marginBottom:"16px"}}/>
           {/* A title that is true on a first visit as on the hundredth (glossary review item 7): nobody is
               welcomed "back" who has never been. The line for someone new leads, under it (below). */}
-          <h1 data-testid="login-title" style={{fontFamily:"'Syne',sans-serif",fontSize:"22px",fontWeight:800,color:T.content.primary,margin:"0 0 6px"}}>{carryOn ? "Sign in to carry on" : "Sign in to SCRBRD"}</h1>
-          {carryOn && <div id="login-subtitle" data-testid="login-carry-on" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.secondary}}>What you typed is still here.</div>}
-          {ended && !carryOn && <div role="status" data-testid="login-ended" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.primary}}>You were signed out. Sign in again.</div>}
+          <h1 data-testid="login-title" style={{fontFamily:"'Syne',sans-serif",fontSize:"22px",fontWeight:800,color:T.content.primary,margin:"0 0 6px"}}>{pageKept ? "Sign in to carry on" : "Sign in to SCRBRD"}</h1>
+          {pageKept && <div id="login-subtitle" data-testid="login-carry-on" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.secondary}}>What you typed is still here.</div>}
+          {ended && !pageKept && <div role="status" data-testid="login-ended" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.primary}}>You were signed out. Sign in again.</div>}
           {forPad && (
             <div data-testid="login-subtitle" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",color:T.content.tertiary}}>
               Sign in to send the scores saved on this phone. Nothing is lost.

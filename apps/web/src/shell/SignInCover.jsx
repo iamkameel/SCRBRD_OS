@@ -42,7 +42,7 @@ export function SignInCover({ onLogin }) {
   return createPortal(
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="login-title" aria-describedby="login-subtitle" data-testid="signin-cover"
       style={{ position: "fixed", inset: 0, zIndex: 2147483000, background: D.bg, overflowY: "auto", outline: "none" }}>
-      <LoginPage onLogin={onLogin} carryOn/>
+      <LoginPage onLogin={onLogin} pageKept/>
     </div>, document.body);
 }
 
