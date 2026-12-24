@@ -42,6 +42,17 @@ export const ownerUrl = () => process.env.DATABASE_URL || urlFor("scrbrd");
 /** The unprivileged role every walk starts the API server as (db/06_app_role.sql). */
 export const appUrl = () => process.env.APP_DATABASE_URL || urlFor("scrbrd_app");
 
+/**
+ * Where a throwaway database may be made on this machine, whatever
+ * DATABASE_URL says: the Mac user's own role (Homebrew, Postgres.app), then
+ * the RUNNING.md one. For tools/pilot/matchday-backup.mjs.
+ * @param {string} user
+ */
+export const localAdminUrls = (user) => [
+  `postgresql://${encodeURIComponent(user)}@localhost:${DB_PORT}/postgres`,
+  `postgres://scrbrd:scrbrd@127.0.0.1:${DB_PORT}/postgres`,
+];
+
 /** The database name alone (SCRBRD_DB, default "scrbrd"). */
 export const dbName = () => DB;
 

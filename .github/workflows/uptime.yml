@@ -11,7 +11,7 @@ name: Uptime alert
 # that email is the alert.
 #
 # Addresses (Settings -> Secrets and variables -> Actions -> Variables):
-#   PROD_URL  production. Unset, it falls back to https://scrbrd.onrender.com,
+#   PROD_URL  production. Unset, it falls back to https://app.scrbrd.co.za,
 #             the address written in docs/pilot/PRODUCTION_SHEET.md.
 #   DEMO_URL  the demo copy. Unset, it falls back to
 #             https://scrbrd-demo.onrender.com (the scrbrd-demo Render service).
@@ -40,7 +40,7 @@ jobs:
       matrix:
         include:
           - env: prod
-            url: ${{ vars.PROD_URL || 'https://scrbrd.onrender.com' }}
+            url: ${{ vars.PROD_URL || 'https://app.scrbrd.co.za' }}
           - env: demo
             url: ${{ vars.DEMO_URL || 'https://scrbrd-demo.onrender.com' }}
     concurrency:
