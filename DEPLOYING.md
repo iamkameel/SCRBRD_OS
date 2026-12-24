@@ -6,7 +6,7 @@ Nothing here uses any other Firebase project. Three pieces:
 | Piece | Where | How it gets there |
 |---|---|---|
 | Client (`apps/web`) | Render, the same service as the API (`SERVE_CLIENT`) | built and served by the API's own process on every deploy of `main` |
-| API (`services/api`) | Render, `scrbrd.onrender.com`, from `render.yaml` | Render deploys `main` by itself, from `render.yaml`; the first deploy is New → Blueprint, as in "The whole thing in one service" above |
+| API (`services/api`) | Render, `app.scrbrd.co.za` (and `scrbrd.onrender.com`, the same service), from `render.yaml` | Render deploys `main` by itself, from `render.yaml`; the first deploy is New → Blueprint, as in "The whole thing in one service" above |
 | Database | Supabase Postgres, Free | by hand, once, then by hand for every schema change |
 
 The API serves the client from its own process, so the browser talks to one
@@ -777,8 +777,8 @@ verifies only the project `scrbrd-os-test`. **Never set it on a deployment.**
 Before anybody signs in with Google (design §11): Kameel enables Authentication
 and the Google provider in the `scrbrd-os` Firebase console, with the
 address the app is served from as an authorised domain (A1): for the pilot
-that is the Render service, `scrbrd.onrender.com`, plus a custom domain if one
-is added (Authentication → Settings → Authorized domains). A domain missing
+that is `app.scrbrd.co.za` and the Render service's own `scrbrd.onrender.com`; both
+are on the list since 24 Dec 2026 (Authentication → Settings → Authorized domains). A domain missing
 from that list fails Google sign-in with `auth/unauthorized-domain`. Kameel signs
 the privacy notice's paragraph on the transfer outside the Republic (§7.5, A5).
 Until the sign-in screen ships, the route is simply unused.

@@ -674,6 +674,9 @@ const SUITES = [
   // this machine, the ledger and row-count comparisons, the roles a dump's
   // grants name, and a restore aimed anywhere else refused with exit 2.
   ["backup-verify", "tools/backup-verify.test.mjs"],
+  // The match-day backup on a Mac (tools/pilot/matchday-backup.mjs): what it
+  // refuses, which old dumps it deletes, and that a stopped run takes nothing.
+  ["matchday-backup", "tools/pilot/matchday-backup.test.mjs"],
   // The uptime alert (pilot item 7): what counts as down, the retries, the issue action.
   ["uptime-check", "tools/uptime-check.test.mjs"],
   ["schema-guard", "services/api/schema-guard.test.mjs"],

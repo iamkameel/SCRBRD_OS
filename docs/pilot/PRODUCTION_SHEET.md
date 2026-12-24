@@ -14,7 +14,7 @@ Secret names and where they live are in `docs/pilot/SECRETS_ROTATION.md`.
 
 ## API: Render
 
-- **Provider and address:** Render, `scrbrd.onrender.com`
+- **Provider and address:** Render; people use `app.scrbrd.co.za` (24 Dec 2026). `scrbrd.onrender.com` is the same service and still answers
 - **Region:** [region, if known]
 - **Account (email):** [account email: held by the lead]
 - **Who holds the login:** [by role: the owner; the deputy once added]

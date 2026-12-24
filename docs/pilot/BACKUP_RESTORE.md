@@ -65,6 +65,12 @@ on a paid plan is a second line, not a replacement.
 
 ## 2 · The backup you take yourself
 
+**On a match day, on a Mac, it is one command:** see
+[MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md). It keeps each backup only until the
+next is checked, and 30 days at the most (decided 24 December 2026), which
+replaces the proposed retention in section 3 for match days. What follows is
+the same method by hand.
+
 What you need:
 
 - `pg_dump` and `pg_restore` of the same major version as production, or newer.
@@ -157,7 +163,7 @@ This is a summary for running the drill, not legal advice.
 
 **Where it may live**
 
-- On your own machine, in `~/scrbrd-backups`, **only with full-disk
+- On the Mac SCRBRD owns, in `~/scrbrd-backups`, **only with full-disk
   encryption on** (FileVault on macOS, BitLocker on Windows, LUKS on Linux),
   the folder at mode 700, and the screen locked whenever you are away.
 - A second copy off the machine is wise, because a stolen laptop takes the
@@ -179,12 +185,14 @@ This is a summary for running the drill, not legal advice.
   writing one inside the repository.
 - Any database other than a throwaway local copy (section 4).
 
-**How long** (a proposal until you decide; see "What you must decide" below)
+**How long, and who** (Kameel, 24 December 2026)
+
+Kameel takes them, on the Mac SCRBRD owns and manages and on no other machine,
+encrypted, with the passphrase in his password manager: the evening before each pilot match, and straight after it.
 
 | Dump | Kept until |
 |---|---|
-| A match day's dump | 14 days after that day, as long as a later dump has passed the drill |
-| The pre-pilot dump (14 October) | The end of the pilot |
+| A match's dumps | The next match's backup is taken, and 30 days at the most |
 | Everything | Deleted at the end of the pilot, unless the schools' agreements say otherwise |
 | A restored copy (section 4) | **Dropped the same day.** It exists only to prove the dump. |
 
@@ -356,7 +364,7 @@ own. This is a summary for running the drill, not legal advice.
    yourself. Every run then waits for you to press Approve.
 3. Under **Environment secrets**, add:
    - `SCRBRD_PROD_DB_PASSWORD`: production's **database** password, alone
-     (Supabase → Project Settings → Database). Not a connection string, and not
+     (Supabase → Connect → Reset database password makes a new one). Not a connection string, and not
      the `scrbrd_app` one. If you don't have it, press **Reset database
      password** there: the app signs in as `scrbrd_app`, so a reset does not
      touch it. Keep the new one in your password manager.

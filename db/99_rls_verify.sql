@@ -29768,6 +29768,7 @@ CREATE OR REPLACE FUNCTION _v207_sees(z jsonb, p_boy uuid DEFAULT NULL) RETURNS 
                    WHERE (p_boy IS NULL OR (z->>k)::uuid = p_boy) AND training_register_taken((z->>('ts' || i))::uuid, (z->>k)::uuid)),
     'notices',   (SELECT coalesce(jsonb_agg(to_jsonb(n) - 'read' - 'read_at' ORDER BY n.id), '[]') FROM my_notifications n JOIN notification c ON c.id = n.id
                    WHERE c.required_capability IN ('player.development.read', 'player.workload.read', 'discipline.read')   -- other notices are not these reads'
+                     AND n.subject_person_id IS NOT NULL   -- one about nobody is not a child's; every writer of these three names him (§68 leaves one that does not)
                      AND (p_boy IS NULL OR n.subject_person_id = p_boy)))
 $$ LANGUAGE sql SET search_path = pg_catalog, public, pg_temp;
 -- How many rows of each, "breaches:1 conduct:1 ..."; nothing for none.
