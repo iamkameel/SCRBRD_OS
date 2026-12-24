@@ -130,7 +130,7 @@ export function unrefuse(who, kind, id) {
 }
 
 /** Anything still to be sent that nobody has refused? @param {Kept} k */
-export const waiting = (k) => [k.pitch, k.ground, k.closure].some((part) => Object.values(part).some((e) => !e.refused));
+export const stillToSend = (k) => [k.pitch, k.ground, k.closure].some((part) => Object.values(part).some((e) => !e.refused));
 
 // ── Sending ───────────────────────────────────────────────────────
 

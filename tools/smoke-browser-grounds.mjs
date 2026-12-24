@@ -271,7 +271,7 @@ try {
         await k.page.setViewportSize({ width, height: 844 });
         const a = await narrowAudit(k.page, { root: '[data-testid="dayof-groundskeeper"]', tap: 63.9, floor: 14 });
         // A badge (the format, the status word) is the design system's own 12px; everything this screen writes is 14 or more.
-        const small = a.small.filter((x) => !/T20|closed|in use today|free/i.test(x));
+        const small = a.small.filter((x) => !/<span ground-status-|"T20"/.test(x));
         const bad = [...a.sideways, ...a.offscreen, ...a.clipped, ...a.overlap, ...a.tiny, ...a.weak, ...small, ...await smallFieldType(k.page, { root: '[data-testid="dayof-groundskeeper"]' })];
         ok(`${what}, ${scheme}, @${width}: 64px targets, 14px words, contrast, nothing cut off or overlapping`, a.found && bad.length === 0, bad.slice(0, 5).join(" · "));
       }

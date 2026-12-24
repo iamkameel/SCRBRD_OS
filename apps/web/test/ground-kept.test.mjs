@@ -11,7 +11,7 @@ const shelf = new Map();
 globalThis.localStorage = /** @type {any} */ ({
   getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => { shelf.set(k, String(v)); }, removeItem: (k) => { shelf.delete(k); },
 });
-const { GROUND_KEYS, PITCH_KEYS, dropKept, forgetInHand, keepChanges, keepClosure, keptFor, laidOver, sendKept, tapped, unrefuse, waiting, wholeRow } =
+const { GROUND_KEYS, PITCH_KEYS, dropKept, forgetInHand, keepChanges, keepClosure, keptFor, laidOver, sendKept, tapped, unrefuse, stillToSend, wholeRow } =
   await import("../src/lib/groundKept.js");
 
 const T0 = Date.parse("2026-12-19T06:00:00Z");
@@ -81,7 +81,7 @@ test("a phone report sent over a desk report filed since keeps every field he di
   const [sent] = await sendKept("p1", s.wire);
   assert.deepEqual(s.posts[0].body, wholeRow(PITCH_KEYS, DESK, { surface: "soft", coversOn: false }));
   assert.deepEqual(sent.stood, []);
-  assert.equal(waiting(keptFor("p1")), false);
+  assert.equal(stillToSend(keptFor("p1")), false);
 });
 
 test("where somebody changed the same field after he said it, theirs stands and is named; his other taps go", () => {
@@ -108,12 +108,12 @@ test("what is kept outlives a closed page, and is one person's alone", async () 
   keepChanges("p1", "ground", "g1", { outfield: "slow" }, GROUND, T0);
   forgetInHand();
   assert.deepEqual(keptFor("p1").ground.g1.changes, { outfield: "slow" });
-  assert.equal(waiting(keptFor("p2")), false);
+  assert.equal(stillToSend(keptFor("p2")), false);
   const s = server({ ground: GROUND });
   await sendKept("p1", s.wire);
   assert.deepEqual(s.posts[0].body, wholeRow(GROUND_KEYS, GROUND, { outfield: "slow" }));
   forgetInHand();
-  assert.equal(waiting(keptFor("p1")), false);
+  assert.equal(stillToSend(keptFor("p1")), false);
   assert.equal(shelf.size, 0);
 });
 
@@ -143,7 +143,7 @@ test("the server's no is kept and said, not sent for ever; tried again on his wo
   await sendKept("p1", s.wire);
   assert.equal(keptFor("p1").pitch.m1.refused, undefined, "a lapsed sign-in is not a no");
   dropKept("p1", "pitch", "m1");
-  assert.equal(waiting(keptFor("p1")), false);
+  assert.equal(stillToSend(keptFor("p1")), false);
 });
 
 const SHUT = { from: "2026-12-19T06:00:00.000Z", to: "2026-12-19T22:00:00.000Z", reason: "Standing water" };
@@ -153,7 +153,7 @@ test("a closure that landed with its answer lost is not made twice", async () =>
   s.loseAnswer = true;
   keepClosure("p1", "g1", SHUT, T0);
   await sendKept("p1", s.wire);
-  assert.equal(waiting(keptFor("p1")), true);
+  assert.equal(stillToSend(keptFor("p1")), true);
   const [sent] = await sendKept("p1", s.wire);
   assert.equal(s.closures.length, 1);
   assert.equal(sent.row.id, "c1");

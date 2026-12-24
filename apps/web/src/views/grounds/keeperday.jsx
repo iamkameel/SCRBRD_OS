@@ -28,9 +28,9 @@ import { Badge, Card, EmptyState } from "../../ui/primitives.jsx";
 import {
   clashesOn, closuresOn, dayLoad, downFor, groundStatus, groundWords, isOff, minutesWords, nextAfter, onGround, severalDays, standsAt, untilTonight, weekFrom,
 } from "../../lib/groundsDay.js";
-import { dropKept, keepChanges, keepClosure, keptFor, onKept, sendKept, tapped, unrefuse, waiting } from "../../lib/groundKept.js";
+import { dropKept, keepChanges, keepClosure, keptFor, onKept, sendKept, tapped, unrefuse, stillToSend } from "../../lib/groundKept.js";
 import { StatusWord, closureWords, fixtureLine, useGroundClosures } from "./groundday.jsx";
-import { BIG, BigButton, Note, Picture, PictureButton, PictureRow, Stepper, say } from "./big.jsx";
+import { BIG_TARGET, BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
 const opt = (/** @type {any} */ value, /** @type {string} */ word, /** @type {string} */ picture) => ({ value, word, picture });
 const SPEED = [opt("slow", "Slow", "slow"), opt("medium", "Medium", "medium")];
@@ -97,7 +97,7 @@ function useKept() {
       return next;
     });
   }, [who, wire]);
-  const waits = waiting(kept);
+  const waits = stillToSend(kept);
   useEffect(() => { send(); }, [send]);
   useEffect(() => {
     if (!waits) return undefined;
@@ -116,7 +116,7 @@ function Where({ entry, sent, name, onRetry, onDrop }) {
   if (entry?.refused) {
     return (
       <div role="alert" data-testid={`${name}-refused`} style={{ marginBottom: "12px" }}>
-        <p style={say({ color: textOn(D.rose) })}>Not saved. {refusedWords(entry.refused)}</p>
+        <p style={sayStyle({ color: textOn(D.rose) })}>Not saved. {refusedWords(entry.refused)}</p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
           <BigButton onClick={onRetry}>Try again</BigButton>
           <BigButton onClick={onDrop}>Throw it away</BigButton>
@@ -124,11 +124,11 @@ function Where({ entry, sent, name, onRetry, onDrop }) {
       </div>
     );
   }
-  if (entry) return <p role="status" data-testid={`${name}-kept`} style={say({ fontWeight: 600 })}><Picture name="smartphone" size={18}/> Kept on this phone at {saClock(entry.at)}. Not sent yet.</p>;
+  if (entry) return <p role="status" data-testid={`${name}-kept`} style={sayStyle({ fontWeight: 600 })}><Picture name="smartphone" size={18}/> Kept on this phone at {saClock(entry.at)}. Not sent yet.</p>;
   if (!sent) return null;
   const stood = (sent.stood ?? []).map((/** @type {string} */ k) => FIELD_WORDS[k] ?? k);
   return (
-    <p role="status" data-testid={`${name}-saved`} style={say({ fontWeight: 600 })}>
+    <p role="status" data-testid={`${name}-saved`} style={sayStyle({ fontWeight: 600 })}>
       <Picture name="check" size={18}/> Sent.{stood.length > 0 && ` Somebody recorded this after you did, so theirs was left: ${stood.join(", ")}.`}
     </p>
   );
@@ -153,8 +153,8 @@ function PitchTaps({ match, role, entry, sent, onSave, onClose }) {
   const set = (/** @type {string} */ k) => (/** @type {any} */ v) => setTaps((t) => tapped(base, t, k, v));
   return (
     <div data-testid="gk-pitch-form" aria-busy={read.loading}>
-      {filed?.reportedAt && <p style={say()}>Filed {dayWords(saDate(filed.reportedAt))}, {saClock(filed.reportedAt)}. What you do not touch stays as it is.</p>}
-      {!read.loading && read.error && !filed && <p style={say()}>Could not read what is already filed. What you tap is added to it.</p>}
+      {filed?.reportedAt && <p style={sayStyle()}>Filed {dayWords(saDate(filed.reportedAt))}, {saClock(filed.reportedAt)}. What you do not touch stays as it is.</p>}
+      {!read.loading && read.error && !filed && <p style={sayStyle()}>Could not read what is already filed. What you tap is added to it.</p>}
       {PITCH_ROWS.map((r) => <PictureRow key={r.key} label={r.label} options={r.options} value={now[r.key] ?? null} onChange={set(r.key)} testid={`gk-pitch-${r.key}`}/>)}
       <Note value={now.notes ?? null} open={noteOpen} onOpen={() => setNoteOpen(true)} onChange={set("notes")} id={`gk-note-${match.id}`} testid="gk-pitch-notes"
         reads="Everyone who can open this fixture can read it. Name no child."/>
@@ -174,7 +174,7 @@ function GroundTaps({ ground, held, entry, unread, today, onSave, onClose }) {
   const flip = (/** @type {string} */ k) => () => set(k)(now[k] !== today ? today : base[k] === today ? null : base[k]);
   return (
     <div data-testid="gk-now-form">
-      {unread && <p style={say()}>Could not read what is already recorded. What you tap is added to it.</p>}
+      {unread && <p style={sayStyle()}>Could not read what is already recorded. What you tap is added to it.</p>}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "16px" }}>
         <PictureButton picture="heavy" word="Rolled today" on={now.lastRolled === today} onClick={flip("lastRolled")} testid="gk-now-rolled"/>
         <PictureButton picture="mow" word="Mown today" on={now.lastMown === today} onClick={flip("lastMown")} testid="gk-now-mown"/>
@@ -201,7 +201,7 @@ function WeekStrip({ days, day, load, onPick }) {
         return (
           <button key={d} type="button" className="pressBtn" aria-pressed={on} onClick={() => onPick(d)} data-testid={`gk-day-${d}`}
             aria-label={`${i === 0 ? "Today, " : ""}${dayWords(d)}: ${fixtures === 0 ? "no fixtures" : fixtures === 1 ? "1 fixture" : `${fixtures} fixtures`}${closed ? ", a ground is closed" : ""}`}
-            style={{ flex: "0 0 auto", scrollSnapAlign: "start", minWidth: `${BIG + 8}px`, minHeight: "84px", padding: "6px", borderRadius: D.md, cursor: "pointer",
+            style={{ flex: "0 0 auto", scrollSnapAlign: "start", minWidth: `${BIG_TARGET + 8}px`, minHeight: "84px", padding: "6px", borderRadius: D.md, cursor: "pointer",
               background: on ? D.textPrimary : D.surf2, color: on ? T.surface.canvas : D.textPrimary, border: `2px solid ${on ? D.textPrimary : T.line.strong}`,
               display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "2px", fontFamily: D.body, fontSize: "14px" }}>
             <span>{i === 0 ? "Today" : dayWords(d).slice(0, 3)}</span>
@@ -295,11 +295,11 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "10px" }}>
         <div>
           <div style={{ fontFamily: D.mono, fontSize: "22px", fontWeight: 700, color: D.textPrimary }}>{m.time ?? "—"}</div>
-          <div style={say({ margin: "2px 0 0", fontSize: "16px", fontWeight: 600 })}>{sidesLine(m)}</div>
+          <div style={sayStyle({ margin: "2px 0 0", fontSize: "16px", fontWeight: 600 })}>{sidesLine(m)}</div>
         </div>
         {m.format && <Badge color={D.indigo}>{m.format}</Badge>}
       </div>
-      {!GROUNDS.some((g) => onGround(g, m)) && <p style={say()}><Picture name="map-pin" size={16}/> {m.venue || "Ground not recorded"}</p>}
+      {!GROUNDS.some((g) => onGround(g, m)) && <p style={sayStyle()}><Picture name="map-pin" size={16}/> {m.venue || "Ground not recorded"}</p>}
       {where("pitch", m.id, "gk-pitch")}
       {is("pitch", m.id)
         ? <PitchTaps match={m} role={role} entry={kept.pitch[m.id]} sent={gone.pitch[m.id]} onSave={keep("pitch", m.id)} onClose={() => setOpen(null)}/>
@@ -321,13 +321,13 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
     const unread = closureRead.ready && signedIn() && g.live !== false && !closureRead.byGround[g.id];
     return (
       <>
-        {unread && <p style={say()} data-testid="gk-closure-unread">Could not read whether it is closed.</p>}
+        {unread && <p style={sayStyle()} data-testid="gk-closure-unread">Could not read whether it is closed.</p>}
         {closuresOn(closures, day).map((c) => (
           <div key={c.id} style={{ marginBottom: "12px" }}>
-            <p data-testid="gk-closure" style={say({ fontSize: "16px", fontWeight: 600 })}>Closed {closureWords(c)}: {c.reason}</p>
+            <p data-testid="gk-closure" style={sayStyle({ fontSize: "16px", fontWeight: 600 })}>Closed {closureWords(c)}: {c.reason}</p>
             {may && (is("sure", c.id)
               ? <>
-                  <p style={say()}>Opening the ground removes all of this closure.</p>
+                  <p style={sayStyle()}>Opening the ground removes all of this closure.</p>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                     <BigButton kind="main" disabled={busy} data-testid="gk-open-again-sure" onClick={() => lift(g, c)}>Open it</BigButton>
                     <BigButton onClick={() => setOpen(null)}>Keep it closed</BigButton>
@@ -337,20 +337,20 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
           </div>
         ))}
         {where("closure", g.id, "gk-closure")}
-        {trouble?.id === g.id && <p role="alert" data-testid="gk-trouble" style={say({ color: textOn(D.rose) })}>{trouble.words}</p>}
+        {trouble?.id === g.id && <p role="alert" data-testid="gk-trouble" style={sayStyle({ color: textOn(D.rose) })}>{trouble.words}</p>}
         {clashesOn(g, ctx).map((c) => (
-          <p key={c} role="status" data-testid="gk-clash" style={say({ fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {c}</p>
+          <p key={c} role="status" data-testid="gk-clash" style={sayStyle({ fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {c}</p>
         ))}
         {fixtures.map((m) => (isOff(m)
-          ? <p key={m.id} data-testid="gk-off" style={say()}>{m.status === "postponed" ? "Postponed" : "Called off"}: {m.time ?? "—"}, {sidesLine(m)}</p>
+          ? <p key={m.id} data-testid="gk-off" style={sayStyle()}>{m.status === "postponed" ? "Postponed" : "Called off"}: {m.time ?? "—"}, {sidesLine(m)}</p>
           : fixtureCard(m)))}
-        <p data-testid="gk-next" style={say()}>{next ? `Next here: ${fixtureLine(next)}` : `Nothing after ${day === today ? "today" : dayWords(day)} is scheduled here.`}</p>
-        {words && <p data-testid="gk-now-words" style={say()}>{words}</p>}
+        <p data-testid="gk-next" style={sayStyle()}>{next ? `Next here: ${fixtureLine(next)}` : `Nothing after ${day === today ? "today" : dayWords(day)} is scheduled here.`}</p>
+        {words && <p data-testid="gk-now-words" style={sayStyle()}>{words}</p>}
         {where("ground", g.id, "gk-now")}
         {is("ground", g.id) && <GroundTaps ground={g} held={held} entry={kept.ground[g.id]} unread={!!conditions.error && !held} today={today} onSave={keep("ground", g.id)} onClose={() => setOpen(null)}/>}
         {is("why", g.id) && (
           <div role="group" aria-label="Why can't it be played on?" data-testid="gk-why" style={{ marginBottom: "12px" }}>
-            <p style={say({ fontWeight: 700 })}>Why? One tap closes it until tonight.</p>
+            <p style={sayStyle({ fontWeight: 700 })}>Why? One tap closes it until tonight.</p>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
               {WHY.map((w) => <PictureButton key={w.word} picture={w.picture} word={w.word} onClick={() => shut(g, w)} testid={`gk-why-${w.picture}`}/>)}
               <PictureButton picture="undo-2" word="Cancel" onClick={() => setOpen(null)} testid="gk-why-cancel"/>
@@ -372,9 +372,9 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
       <h1 style={{ fontFamily: D.head, fontSize: "22px", fontWeight: 800, color: D.textPrimary, margin: "0 0 4px" }}>
         {day === today ? "Today's grounds" : "Your grounds"}
       </h1>
-      <p data-testid="gk-day-words" style={say({ marginBottom: "6px" })}>{dayWords(day)}</p>
-      <p data-testid="gk-tells-nobody" style={say({ fontWeight: 700, marginBottom: "4px" })}>This tells nobody yet. Still phone the office.</p>
-      <p data-testid="gk-school-sees" style={say({ marginBottom: "14px" })}>The school sees what you record here, with your name.</p>
+      <p data-testid="gk-day-words" style={sayStyle({ marginBottom: "6px" })}>{dayWords(day)}</p>
+      <p data-testid="gk-tells-nobody" style={sayStyle({ fontWeight: 700, marginBottom: "4px" })}>This tells nobody yet. Still phone the office.</p>
+      <p data-testid="gk-school-sees" style={sayStyle({ marginBottom: "14px" })}>The school sees what you record here, with your name.</p>
 
       {loading && !MATCHES.length && <EmptyState loading what="this week's matches"/>}
       {!loading && error && <EmptyState error={error} what="this week's matches" onRetry={() => setNonce((n) => n + 1)}/>}

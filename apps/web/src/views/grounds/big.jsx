@@ -6,10 +6,10 @@
 import { D, T, inkOn } from "../../design/tokens.js";
 import { Icon } from "../../ui/icons.jsx";
 
-export const BIG = 64;
+export const BIG_TARGET = 64;
 
 /** The words of this screen: 14px at the least, in the primary ink. @param {any} [sx] */
-export const say = (sx) => ({ fontFamily: D.body, fontSize: "15px", lineHeight: 1.45, color: D.textPrimary, margin: "0 0 10px", ...sx });
+export const sayStyle = (sx) => ({ fontFamily: D.body, fontSize: "15px", lineHeight: 1.45, color: D.textPrimary, margin: "0 0 10px", ...sx });
 
 /** The pictures nobody else draws, on the icons' own 24 grid: a boot stud in ground that takes it more or less, a roller, speed. */
 const DRAWN = {
@@ -61,8 +61,8 @@ export function PictureButton({ picture, word, on, onClick, testid }) {
 export function PictureRow({ label, options, value, onChange, testid }) {
   return (
     <div role="group" aria-label={label} style={{ marginBottom: "16px" }}>
-      <div aria-hidden="true" style={say({ fontWeight: 700, marginBottom: "6px" })}>{label}</div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${BIG}px, 1fr))`, gap: "8px" }}>
+      <div aria-hidden="true" style={sayStyle({ fontWeight: 700, marginBottom: "6px" })}>{label}</div>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${BIG_TARGET}px, 1fr))`, gap: "8px" }}>
         {options.map((o) => (
           <PictureButton key={String(o.value)} picture={o.picture} word={o.word} on={value === o.value} testid={`${testid}-${o.value}`}
             onClick={() => onChange(value === o.value ? null : o.value)}/>
@@ -80,12 +80,12 @@ export function Stepper({ label, value, words, step, min, max, start, onChange, 
   const go = (/** @type {number} */ by) => onChange(value == null ? start : Math.min(max, Math.max(min, value + by)));
   const key = (/** @type {string} */ sign, /** @type {number} */ by, /** @type {string} */ name) => (
     <button type="button" className="pressBtn" aria-label={`${label}: ${name}`} onClick={() => go(by)} data-testid={`${testid}-${name}`} style={{
-      ...face(false), width: "76px", height: `${BIG}px`, borderRadius: D.md, fontFamily: D.head, fontSize: "30px", fontWeight: 700, cursor: "pointer",
+      ...face(false), width: "76px", height: `${BIG_TARGET}px`, borderRadius: D.md, fontFamily: D.head, fontSize: "30px", fontWeight: 700, cursor: "pointer",
     }}>{sign}</button>
   );
   return (
     <div role="group" aria-label={label} style={{ marginBottom: "16px" }}>
-      <div aria-hidden="true" style={say({ fontWeight: 700, marginBottom: "6px" })}>{label}</div>
+      <div aria-hidden="true" style={sayStyle({ fontWeight: 700, marginBottom: "6px" })}>{label}</div>
       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         {key("−", -step, "less")}
         <output data-testid={testid} style={{ flex: 1, textAlign: "center", fontFamily: D.head, fontSize: "20px", fontWeight: 700, color: D.textPrimary }}>
@@ -105,7 +105,7 @@ export function BigButton({ children, onClick, kind = "quiet", disabled = false,
   const fill = kind === "main" ? D.textPrimary : kind === "stop" ? D.rose : D.surf2;
   return (
     <button type="button" className="pressBtn" onClick={onClick} disabled={disabled} {...rest} style={{
-      minHeight: `${BIG}px`, width: "100%", padding: "10px 14px", borderRadius: D.md, cursor: disabled ? "not-allowed" : "pointer",
+      minHeight: `${BIG_TARGET}px`, width: "100%", padding: "10px 14px", borderRadius: D.md, cursor: disabled ? "not-allowed" : "pointer",
       background: fill, color: kind === "main" ? T.surface.canvas : kind === "stop" ? inkOn(D.rose) : D.textPrimary,
       border: `2px solid ${kind === "quiet" ? T.line.strong : fill}`, opacity: disabled ? 0.5 : 1,
       fontFamily: D.head, fontSize: "16px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", textAlign: "center",
@@ -121,18 +121,18 @@ export function Note({ value, open, onOpen, onChange, reads, id, testid }) {
   if (!open) {
     return (
       <div style={{ marginBottom: "16px" }}>
-        {value && <p style={say()}>Note: {value}</p>}
+        {value && <p style={sayStyle()}>Note: {value}</p>}
         <BigButton onClick={onOpen} data-testid={`${testid}-open`}><Picture name="pencil" size={22}/>{value ? "Change the note" : "Add a note"}</BigButton>
       </div>
     );
   }
   return (
     <div style={{ marginBottom: "16px" }}>
-      <label htmlFor={id} style={{ ...say({ fontWeight: 700, marginBottom: "6px" }), display: "block" }}>Note</label>
+      <label htmlFor={id} style={{ ...sayStyle({ fontWeight: 700, marginBottom: "6px" }), display: "block" }}>Note</label>
       <textarea id={id} data-testid={testid} value={value ?? ""} onChange={(e) => onChange(e.target.value)} rows={3} maxLength={2000} aria-describedby={`${id}-reads`}
         style={{ width: "100%", padding: "12px", background: D.surf2, border: `2px solid ${T.line.strong}`, borderRadius: D.md, color: D.textPrimary,
           fontFamily: D.body, fontSize: "16px", boxSizing: "border-box", resize: "vertical" }}/>
-      <p id={`${id}-reads`} style={say({ margin: "6px 0 0" })}>{reads}</p>
+      <p id={`${id}-reads`} style={sayStyle({ margin: "6px 0 0" })}>{reads}</p>
     </div>
   );
 }
