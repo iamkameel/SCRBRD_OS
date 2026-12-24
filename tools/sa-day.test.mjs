@@ -48,7 +48,7 @@ const stray = lines
 ok("db/99 reads today as sa_today(), the day the product reads since db/128", stray.length === 0,
    stray.slice(0, 10).map(({ l, n }) => `db/99:${n}: ${l.trim().slice(0, 140)}`).join("\n    "));
 const kept = lines.filter((l) => code(l) && DELIBERATE.some((re) => re.test(l))).length;
-ok("...and each deliberate UTC day is still there (12 lines)", kept === 12, `found ${kept}`);
+ok("...and each deliberate UTC day is still there (13 lines)", kept === 13, `found ${kept}`);
 
 // The walks that went red in the window, and the day each reads.
 const WALKS = ["assess", "guardian", "link18", "moves", "notes", "rating"];
