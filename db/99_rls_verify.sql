@@ -17250,7 +17250,9 @@ BEGIN
          || 'pupil_signin_state(uuid),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
          || 'safeguarding_concern_open(uuid),safeguarding_family(uuid),'
          || 'safeguarding_share(uuid,uuid,text[],timestamp with time zone,text,uuid),'
-         || 'safeguarding_share_open(uuid),school_add_request_ask(text,text,text),scorebook_import_actors(uuid),'
+         -- db/213: safeguarding_union_phone() is dso_contacts()'s kind: the number his school's union
+         -- publishes for safeguarding, which a closed account still reaches.
+         || 'safeguarding_share_open(uuid),safeguarding_union_phone(uuid),school_add_request_ask(text,text,text),scorebook_import_actors(uuid),'
          -- db/195: scoring_sides() asks scoring_pen_can() where it asked app_can(); that is app_can()
          -- at the host, or the away pen, itself app_can() at the away school (scoring_away_pen_mine()),
          -- so the gate still closes it to a closed account. §172 (keeps) and (ended) prove it.
@@ -30201,6 +30203,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       health_retention_due:19172b449f19beab89f645d823778a9b'),
     ('internal', 'The clock of a concern, for the sweep that reminds; and whether a claimed account has raised one, yes or no.',
      'safeguarding_clock:7ec937cf5474b82b1021399829d86e0c pupil_claim_held:fa37e46e1b2ea2021b34e92e1d0de968'),
+    ('internal', 'Tells the DSOs, once, of a concern nobody has opened in a day (db/213): the capability it names says who may read the notice, which holds the school''s name alone.',
+     'safeguarding_waiting_told_at:4aeb730ac67b9797bb1ac67332ba482c'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -30526,6 +30530,56 @@ CREATE OR REPLACE FUNCTION _v212_told(p_tag text, p_title text) RETURNS bigint A
   SELECT count(*) FROM notification n WHERE n.recipient_id = _v212_id(p_tag) AND n.title = p_title
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/212 (section 190) helpers ──────────────────────────────────────
+
+-- ┌── db/213 (section 192) helpers ──────────────────────────────────────
+-- A concern that waits. Its people are §190's kind (_v212_role(), every tag here
+-- starting w), at schools of their own (_v212_school(): v212-w…).
+-- A concern raised by the function the API calls, as the parent; answers its id.
+CREATE OR REPLACE FUNCTION _v213_raise(p_school uuid, p_about text, p_person uuid DEFAULT NULL, p_by text DEFAULT 'wparent') RETURNS uuid AS $$
+DECLARE r record;
+BEGIN
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.user_id', _v212_id(p_by)::text, true);
+  SELECT * INTO r FROM safeguarding_concern_raise(p_school, p_about, '{bullying}', 'suspicion', 'V213 account: what the boy told me at the nets on Tuesday.', 'told',
+                                                  p_subject_person => p_person);
+  PERFORM _assert(r.ok, format('§192: a concern was not raised (%s)', r.reason));
+  PERFORM set_config('app.user_id', '', true);
+  RETURN _v212_sql(format('SELECT id FROM safeguarding_concern WHERE reference = %L', r.reference))::uuid;
+END $$ LANGUAGE plpgsql;
+-- The sweep, as the owner, so long after now.
+CREATE OR REPLACE FUNCTION _v213_sweep(p_after interval) RETURNS integer AS $$
+  SELECT safeguarding_waiting_told_at(now() + p_after)
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Who has been told that a concern waits, and at which school the notice is filed; then those notices are cleared.
+CREATE OR REPLACE FUNCTION _v213_told() RETURNS text AS $$
+  WITH n AS (DELETE FROM notification WHERE title = 'A safeguarding concern has been waiting a day' RETURNING recipient_id, school_id)
+  SELECT coalesce(string_agg(coalesce(split_part(split_part(u.email, '@', 1), '.', 2), 'EVERYBODY') || '@' || replace(s.code, 'v212-', ''), ' '
+                             ORDER BY u.email, s.code), 'nobody')
+    FROM n JOIN school s ON s.id = n.school_id LEFT JOIN app_user u ON u.id = n.recipient_id
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v213_settled(p_concern uuid) RETURNS boolean AS $$
+  SELECT waiting_settled_at IS NOT NULL FROM safeguarding_concern WHERE id = p_concern
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The numbers a person is answered, by school code; p_school null is every school of hers.
+CREATE OR REPLACE FUNCTION _v213_number(p_tag text, p_school uuid DEFAULT NULL) RETURNS text AS $$
+BEGIN
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.user_id', coalesce(_v212_id(p_tag)::text, ''), true);
+  RETURN (SELECT coalesce(string_agg(_v212_sql(format('SELECT replace(code, ''v212-'', '''') FROM school WHERE id = %L', p.school_id)) || ': ' || p.union_name || ' ' || p.phone, ', '), 'none')
+            FROM safeguarding_union_phone(p_school) p);
+END $$ LANGUAGE plpgsql;
+-- A number set as the API sets it, by a person; answers the rows changed, or 'refused' by the check.
+CREATE OR REPLACE FUNCTION _v213_set(p_tag text, p_school uuid, p_phone text) RETURNS text AS $$
+DECLARE n int;
+BEGIN
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.user_id', _v212_id(p_tag)::text, true);
+  UPDATE school SET safeguarding_phone = p_phone WHERE id = p_school;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+EXCEPTION WHEN check_violation THEN RETURN 'refused';
+END $$ LANGUAGE plpgsql;
+-- └── db/213 (section 192) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -71050,6 +71104,180 @@ $m130$;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   PERFORM set_config('app.scope', '', true);
   -- └── db/212 (section 190) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§192 A safeguarding concern never waits quietly (db/213)');
+  -- ┌── db/213 (section 192) ─────────────────────────────────────────
+  -- 192. A CONCERN THAT WAITS, AND THE UNION'S NUMBER (db/213).
+  --
+  --   (closed)  the application may call the sweep and not the sweep as at a moment, and
+  --             writes no concern
+  --   (wait)    nobody at 23 hours 59; at 24 exactly the school's DSOs and the union's,
+  --             one each, a person who is both once; the next sweep tells nobody
+  --   (words)   the row: a fixed title, the school's name, and nothing else in it. No
+  --             child, account, reference, reporter or kind
+  --   (read)    each reads her own; the principal, the parent who raised it and the owner
+  --             read none
+  --   (opened)  reading the inbox is not opening; opening is; a closed one is not waiting
+  --   (step)    with the second step on, a locked DSO's try opens nothing, and the same
+  --             people are told
+  --   (named)   never the person it names: a DSO there (then the union alone holds it, and
+  --             the school's others hear nothing), the principal, somebody made a DSO
+  --             since; and with nobody above, the school's other DSOs, or nobody at all
+  --             where it is about a DSO with no name, until somebody above can be told
+  --   (missing) a union with no DSO; no union; a federation standing in; a school with no
+  --             DSO; a DSO whose account is a pupil's does not stop the rest
+  --   (set)     the number: the union's office and the owner, and nobody else; its check;
+  --             on no school's row
+  --   (number)  answered to staff, a parent and a pupil of the union's schools, for their
+  --             own school; while a phone is locked; to nobody else
+  --
+  -- TWO AT ONCE is not shown here, in one transaction: tools/smoke-safeguarding.mjs runs
+  -- two sweeps at one moment on two connections.
+  --
+  -- FALSIFIED (this section seen red under each, 24 Dec 2026):
+  --   FALSLIST
+  DECLARE
+    ONE uuid; TWO uuid; LONE uuid; UNI uuid; UN2 uuid; FED uuid; WAS uuid; c uuid; c2 uuid; got text; k text; s uuid; n int;
+    ALLOF constant text := 'wa@wone wb@wone wboth@wone wu1@wunion wu2@wunion';
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.user_id', '', true);
+    -- What the sections before raised is not this one's: settled, and any federation set aside.
+    PERFORM _v212_do('UPDATE safeguarding_concern SET waiting_settled_at = now() WHERE waiting_settled_at IS NULL');
+    PERFORM _v212_do('DELETE FROM second_step_switch');
+    WAS := _v212_sql('SELECT id FROM school WHERE kind = ''federation''')::uuid;
+    PERFORM _v212_do('UPDATE school SET kind = ''association'' WHERE kind = ''federation''');
+    PERFORM _v212_do($q$INSERT INTO school (code, name, kind, archived_at) VALUES ('v212-wfed', 'V213 Federation', 'federation', now())$q$);
+    FED := _v212_school('wfed');
+    PERFORM _v212_do($q$INSERT INTO school (code, name, kind, province) VALUES ('v212-wone', 'V213 One College', 'school', 'V213 Province'),
+      ('v212-wunion', 'V213 Union', 'union', 'V213 Province'), ('v212-wtwo', 'V213 Two College', 'school', 'V213 Other Province'),
+      ('v212-wunion2', 'V213 Other Union', 'union', 'V213 Other Province'), ('v212-wlone', 'V213 Lone College', 'school', 'V213 No Union Here')$q$);
+    ONE := _v212_school('wone'); TWO := _v212_school('wtwo'); LONE := _v212_school('wlone'); UNI := _v212_school('wunion'); UN2 := _v212_school('wunion2');
+    PERFORM _v212_role('wowner', 'superadmin', NULL);
+    FOREACH k IN ARRAY ARRAY['wa', 'wb', 'wboth'] LOOP PERFORM _v212_role(k, 'dso', ONE); END LOOP;
+    PERFORM _v212_role('wboth', 'dso', UNI); PERFORM _v212_role('wu1', 'dso', UNI); PERFORM _v212_role('wu2', 'dso', UNI);
+    PERFORM _v212_role('whead', 'principal', ONE); PERFORM _v212_role('woffice', 'schooladmin', ONE); PERFORM _v212_role('wunoffice', 'schooladmin', UNI);
+    PERFORM _v212_role('wcoach', 'coach', ONE); PERFORM _v212_role('wparent', 'guardian', ONE);
+    PERFORM _v212_do(format($q$INSERT INTO app_user (school_id, email, name, role, active) VALUES (%L, 'v212.wpupil@example.invalid', 'V212 Wpupil', 'none', true)$q$, ONE));
+    PERFORM _v209_role(_v212_id('wpupil'), 'player', ONE);
+    PERFORM _v212_role('wt1', 'dso', TWO); PERFORM _v212_role('wt2', 'dso', TWO); PERFORM _v212_role('wparent2', 'guardian', TWO);
+    PERFORM _v212_role('wparent3', 'guardian', LONE);
+
+    -- (closed)
+    PERFORM _assert(has_function_privilege('scrbrd_app', 'safeguarding_waiting_told()', 'EXECUTE') AND NOT has_function_privilege('scrbrd_app', 'safeguarding_waiting_told_at(timestamptz)', 'EXECUTE')
+                    AND NOT has_any_column_privilege('scrbrd_app', 'safeguarding_concern', 'INSERT, UPDATE'), '§192 (closed): the application runs the sweep as at a moment, or writes a concern');
+
+    -- (wait) (words) (read)
+    c := _v213_raise(ONE, 'child');
+    PERFORM _assert(_v213_sweep('23 hours 59 minutes') = 0 AND _v213_told() = 'nobody' AND NOT _v213_settled(c), '§192 (wait): somebody was told before the day was up');
+    n := _v213_sweep('24 hours');
+    got := _v212_sql($q$SELECT string_agg(DISTINCT (to_jsonb(x) - 'id' - 'recipient_id' - 'school_id' - 'published_at' - 'expires_at')::text, ' ')
+                          FROM notification x WHERE x.title = 'A safeguarding concern has been waiting a day'$q$);
+    PERFORM _assert(got::jsonb = '{"team_code":null,"scope_level":"school","kind":"safeguarding","urgency":"high","title":"A safeguarding concern has been waiting a day",
+      "body":"V213 One College","required_capability":"safeguarding.concern.read","is_public":false,"subject_kind":null,"subject_id":null,"subject_person_id":null,
+      "published_by":null,"retracted_at":null,"retracted_by":null,"retraction_kind":null,"retracts_id":null}'::jsonb, format('§192 (words): the notice says %s', got));
+    FOREACH k IN ARRAY ARRAY['wa', 'wu1', 'whead', 'woffice', 'wparent', 'wowner', 'wt1'] LOOP
+      PERFORM _as(_v212_id(k));
+      SELECT count(*) INTO n FROM notification x WHERE x.title = 'A safeguarding concern has been waiting a day';
+      PERFORM _assert(n = CASE WHEN k IN ('wa', 'wu1') THEN 1 ELSE 0 END, format('§192 (read): %s reads %s', k, n));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    got := _v213_told();
+    PERFORM _assert(got = ALLOF, format('§192 (wait): told: %s', got));
+    PERFORM _assert(_v213_sweep('24 hours') = 0 AND _v213_sweep('30 days') = 0 AND _v213_told() = 'nobody', '§192 (wait): told twice');
+
+    -- (opened)
+    c := _v213_raise(ONE, 'child');
+    PERFORM _as(_v212_id('wa'));
+    PERFORM _assert(EXISTS (SELECT 1 FROM safeguarding_inbox(NULL) i WHERE i.id = c), '§192 (opened): it is not in her inbox');
+    PERFORM _v213_sweep('25 hours'); got := _v213_told();
+    PERFORM _assert(got = ALLOF, format('§192 (opened): after the list alone was read, told: %s', got));
+    c := _v213_raise(ONE, 'child'); c2 := _v213_raise(ONE, 'child');
+    PERFORM _as(_v212_id('wb'));
+    PERFORM _assert(safeguarding_concern_open(c) IS NOT NULL, '§192 (opened): she cannot open it');
+    PERFORM _assert((SELECT x.ok FROM safeguarding_close(c2, 'no_action', false, NULL) x), '§192 (opened): she cannot close it');
+    PERFORM _assert(_v213_sweep('25 hours') = 0 AND _v213_told() = 'nobody' AND _v213_settled(c), '§192 (opened): one that was opened, or closed, was told');
+
+    -- (step)
+    PERFORM _v209_switch(NULL, true); PERFORM _v209_switch(ONE, true); PERFORM _v209_switch(UNI, true);
+    c := _v213_raise(ONE, 'child');
+    s := _v212_in('wa');
+    PERFORM _assert(safeguarding_concern_open(c) IS NULL AND current_setting('app.second_step') = 'not_set_up', '§192 (step): she is not locked out');
+    PERFORM _v213_sweep('25 hours'); got := _v213_told();
+    PERFORM _assert(got = ALLOF, format('§192 (step): with it on, told: %s', got));
+    PERFORM _v212_do('DELETE FROM second_step_switch');
+
+    -- (named)
+    c := _v213_raise(ONE, 'adult', _v212_id('wa'));
+    PERFORM _v213_sweep('25 hours'); got := _v213_told();
+    PERFORM _assert(got = 'wboth@wunion wu1@wunion wu2@wunion', format('§192 (named): about one of the school''s DSOs, told: %s', got));
+    c := _v213_raise(ONE, 'adult', _v212_id('whead'));
+    PERFORM _v212_role('whead', 'dso', ONE);
+    PERFORM _v213_sweep('25 hours'); got := _v213_told();
+    PERFORM _assert(got = ALLOF, format('§192 (named): about the principal, made a DSO since, told: %s', got));
+    c := _v213_raise(TWO, 'adult', _v212_id('wt1'), 'wparent2');
+    PERFORM _v213_sweep('25 hours'); got := _v213_told();
+    PERFORM _assert(got = 'wt2@wtwo', format('§192 (named): about a DSO, with nobody above, told: %s', got));
+    c := _v213_raise(TWO, 'dso', NULL, 'wparent2');
+    PERFORM _assert(_v213_sweep('25 hours') = 0 AND _v213_told() = 'nobody' AND NOT _v213_settled(c), '§192 (named): it may be about any of them, and one was told');
+    PERFORM _v212_role('wlate', 'dso', UN2);
+    PERFORM _v213_sweep('50 hours'); got := _v213_told();
+    PERFORM _assert(got = 'wlate@wunion2' AND _v213_settled(c), format('§192 (named): once the union has one, told: %s', got));
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false, revoked_at = now() WHERE person_id = %L', _v212_id('wlate')));
+
+    -- (missing)
+    c := _v213_raise(TWO, 'child', NULL, 'wparent2');
+    PERFORM _v213_sweep('25 hours'); got := _v213_told();
+    PERFORM _assert(got = 'wt1@wtwo wt2@wtwo', format('§192 (missing): a union with no DSO, told: %s', got));
+    c := _v213_raise(LONE, 'child', NULL, 'wparent3');
+    PERFORM _assert(_v213_sweep('25 hours') = 0 AND NOT _v213_settled(c), '§192 (missing): no DSO anywhere, and it was settled');
+    PERFORM _v212_do(format('UPDATE school SET archived_at = NULL WHERE id = %L', FED));
+    PERFORM _v212_role('wfed', 'dso', FED);
+    c2 := _v213_raise(TWO, 'child', NULL, 'wparent2');
+    PERFORM _v213_sweep('26 hours'); got := _v213_told();
+    PERFORM _assert(got = 'wfed@wfed wfed@wfed wt1@wtwo wt2@wtwo' AND _v213_settled(c), format('§192 (missing): the federation stands in, and hears of the one nobody could be told of; told: %s', got));
+    PERFORM _v212_do(format('UPDATE school SET archived_at = now() WHERE id = %L', FED));
+    PERFORM _v212_role('wold', 'dso', TWO);
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = (SELECT p.id FROM player p WHERE NOT EXISTS (SELECT 1 FROM app_user o WHERE o.player_id = p.id) LIMIT 1) WHERE id = %L', _v212_id('wold')));
+    PERFORM _assert(_v212_sql(format('SELECT person_is_pupil(%L)', _v212_id('wold')))::boolean, '§192 (missing): his account is not a pupil''s');
+    c := _v213_raise(TWO, 'child', NULL, 'wparent2');
+    PERFORM _v213_sweep('25 hours'); got := _v213_told();
+    PERFORM _assert(got = 'wt1@wtwo wt2@wtwo', format('§192 (missing): beside a DSO whose account is a pupil''s, told: %s', got));
+
+    -- (set)
+    FOREACH k IN ARRAY ARRAY['wa', 'wu1', 'whead', 'woffice', 'wcoach', 'wparent', 'wpupil', 'wt1'] LOOP
+      PERFORM _assert(_v213_set(k, UNI, '031 555 0199') = '0', format('§192 (set): %s set the union''s number', k));
+    END LOOP;
+    PERFORM _assert(_v213_number('wparent') = 'none', '§192 (number): a union with no number is answered');
+    PERFORM _assert(_v213_set('wowner', UNI, '+27 31 555 0100') = '1' AND _v213_set('wunoffice', UNI, '031 555 0199') = '1', '§192 (set): the owner, or the union''s office, could not');
+    FOREACH k IN ARRAY ARRAY['', '12', 'ring the office', '031 555 0199 ext 4', '<b>031 555 0199'] LOOP
+      PERFORM _assert(_v213_set('wunoffice', UNI, k) = 'refused', format('§192 (set): taken as a number: %s', k));
+    END LOOP;
+    PERFORM _assert(_v213_set('woffice', ONE, '031 555 0111') = 'refused', '§192 (set): a school published one of its own');
+
+    -- (number)
+    FOREACH k IN ARRAY ARRAY['wa', 'whead', 'wcoach', 'wparent', 'wpupil'] LOOP
+      got := _v213_number(k, ONE);
+      PERFORM _assert(got = 'wone: V213 Union 031 555 0199' AND _v213_number(k) = got, format('§192 (number): %s is answered %s', k, got));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['wparent2', 'wt1', 'wowner', 'wfed', 'nobody'] LOOP
+      PERFORM _assert(_v213_number(k, ONE) = 'none' AND _v213_number(k) = 'none', format('§192 (number): %s is answered', k));
+    END LOOP;
+    PERFORM _v209_switch(NULL, true); PERFORM _v209_switch(ONE, true);
+    s := _v212_in('wa');
+    PERFORM _assert(current_setting('app.second_step') = 'not_set_up' AND (SELECT p.phone FROM safeguarding_union_phone(ONE) p) = '031 555 0199', '§192 (number): a locked phone is not answered');
+    PERFORM _v212_do('DELETE FROM second_step_switch');
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false, revoked_at = now() WHERE person_id = %L', _v212_id('wcoach')));
+    PERFORM _assert(_v213_number('wcoach', ONE) = 'none', '§192 (number): a coach who has left is answered');
+    PERFORM _v212_do(format('UPDATE school SET archived_at = NULL, safeguarding_phone = ''010 555 0100'' WHERE id = %L', FED));
+    PERFORM _assert(_v213_number('wparent3') = 'wlone: V213 Federation 010 555 0100' AND _v213_number('wparent') = 'wone: V213 Union 031 555 0199' AND _v213_number('wparent2') = 'none',
+      '§192 (number): the federation stands in where there is no union, and nowhere else');
+    PERFORM _v212_do(format('UPDATE school SET kind = ''association'', safeguarding_phone = NULL WHERE id = %L', FED));
+    PERFORM _v212_do(format('UPDATE school SET kind = ''federation'' WHERE id = %L', WAS));
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/213 (section 192) ─────────────────────────────────────────
 
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
