@@ -116,7 +116,9 @@ group("N6: the terms' text is the version's, the approved text, and renders whol
 {
   // One entry per version ever shown. Changing a sentence without a new
   // version fails here; a new version adds a line, and the old text stays.
-  const APPROVED = { "popia-2026-01": "807ccf8b527aa2bff1818bf967300c0550e21b543bcbeab3451d81e212d88b37" };
+  // Changed 24 Dec 2026: six sentences corrected in place (Kameel; GUARDIAN_TERMS.md
+  // says which and why). No real family had agreed to this version.
+  const APPROVED = { "popia-2026-01": "4668d80bfc34387ae1a1cc7876ada3a694979ae62469a6ea9a21a441644610b6" };
   const hash = createHash("sha256").update(JSON.stringify({ title: GUARDIAN_TERMS.title, sections: GUARDIAN_TERMS.sections })).digest("hex");
   ok("the text's hash is the one approved for its version", GUARDIAN_TERMS.version === GUARDIAN_TERMS_VERSION
      && APPROVED[GUARDIAN_TERMS.version] === hash, hash);
@@ -132,7 +134,7 @@ group("N6: the terms' text is the version's, the approved text, and renders whol
   ok("the constant is the design doc's §1, byte for byte", lines.join("\n") === quote, quote.slice(0, 120));
   ok("Kameel's Q2 and Q5 lines are in it",
      GUARDIAN_TERMS.sections.some((s) => s.heading === "Your rights" && s.paragraphs.includes("The Information Regulator of South Africa (inforegulator.org.za)."))
-     && GUARDIAN_TERMS.sections.some((s) => s.heading === "Why" && s.paragraphs[0].endsWith("If he has his own sign-in, the same agreement covers his account.")));
+     && GUARDIAN_TERMS.sections.some((s) => s.heading === "Why" && s.paragraphs[0].endsWith("His own sign-in needs your separate yes.")));
   const text = GUARDIAN_TERMS.sections.flatMap((s) => [s.heading ?? "", ...s.paragraphs]).join("\n");
   ok("its only placeholders are the two contacts", (text.match(/\{[^}]*\}/g) ?? []).sort().join() === "{SCRBRD contact},{school contact}");
   const shown = renderTerms(termsContacts("Hilton College"));

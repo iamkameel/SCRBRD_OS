@@ -36,6 +36,8 @@
  *   POST /api/players/:id/coaching-points         a coaching point: a note with its evidence (db/104)
  *   POST /api/skills/:id/withdraw                 withdraw a score, with a reason (db/104)
  *   POST /api/notes/:id/withdraw                  withdraw a note or a coaching point (db/104)
+ *   POST /api/notes/:id/share                     its author shares it with the boy and his parents (db/208)
+ *   POST /api/note-shares/:id/take-back           take a share back, with a reason (db/208)
  *   POST /api/players/:id/targets                 set a target on one attribute (db/105)
  *   POST /api/targets/:id/withdraw                withdraw a target, with a reason (db/105)
  *   POST /api/training/:id/plan                   a session's plan from the drill library (db/105)
@@ -1425,6 +1427,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/coaching-points$/, "POST", development.coachingPoint, "skills"],
   [/^\/api\/skills\/([^/]+)\/withdraw$/,       "POST", development.skillWithdraw, "skills"],
   [/^\/api\/notes\/([^/]+)\/withdraw$/,        "POST", development.noteWithdraw],
+  [/^\/api\/notes\/([^/]+)\/share$/,           "POST", development.noteShare, "skills"],
+  [/^\/api\/note-shares\/([^/]+)\/take-back$/, "POST", development.noteShareTakeBack],
   // GA-I26a A2 (db/105): a target, set and withdrawn only through
   // target_set() and target_withdraw(), under the coach's own write. Skills'.
   [/^\/api\/players\/([^/]+)\/targets$/,        "POST", development.target, "skills"],

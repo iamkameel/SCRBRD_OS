@@ -501,6 +501,15 @@ const BUNDLES = {
     "fixture.read", "team.read", "news.read", "facility.read", "competition.read",
     "player.profile.read", "player.pii.read", "player.emergency.read", "player.emergency.manage", "player.biometric.read",
     "player.performance.read",
+    // Kameel, 24 Dec 2026: "Parents must be able to see what a child can see
+    // ... if a child can see their own skills matrix, a parent should be able
+    // to see that" (db/207). The same three reads `selfaccess` holds above,
+    // about her own children only: his skills and targets, his load and
+    // breaches, the disciplinary records about him. NOT wellness.read (he
+    // shares a check-in himself), NOT player.workload.write (the nets band is
+    // his own answer) and NOT player.note.read (the coaches' notes and points,
+    // which neither of them reads).
+    "player.development.read", "player.workload.read", "discipline.read",
     // Their own children only — the assignment names them. A parent reading
     // their child's physiotherapy report is the ordinary case, not an
     // exception; the school would hand them the same letter.

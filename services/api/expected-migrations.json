@@ -195,5 +195,7 @@
   "203_adult_rename.sql",
   "204_office_followups.sql",
   "205_empty_check_book.sql",
-  "206_redating_consents.sql"
+  "206_redating_consents.sql",
+  "207_parent_sees_child.sql",
+  "208_shared_note.sql"
 ]

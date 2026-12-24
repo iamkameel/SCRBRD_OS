@@ -879,7 +879,7 @@ export default function SCRBRD_OS() {
                     onClearAddress={()=>{ if (thing) { setThing(null); if (thingOf(window.location.pathname)) toApp(); } }}
                     onOpenMatch={(id)=>openFound("matches", id)}/>,
     analytics:    <AnalyticsView     role={role}/>,
-    skills:       <SkillsView        role={role}/>,
+    skills:       <SkillsView        role={role} onNav={setPage}/>,
     training:     <TrainingView      role={role}/>,
     injuries:     <InjuryView        role={role}/>,
     logistics:    <LogisticsView     role={role} section={pageSection} onNav={setPage}/>,

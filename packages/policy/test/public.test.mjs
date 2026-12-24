@@ -429,6 +429,9 @@ const HAND_WRITTEN_SINCE_47 = {
   lift_seat: {},
   // db/105: a coach's target for a boy is never public as a whole (N5).
   development_target: {},
+  // db/208: the words a coach chose to show one boy and his parents. Refused
+  // whole (N5), beside the note it is a copy of.
+  development_note_share: {},
   // db/109: how and why a guardian's link ended is never public as a whole (N4).
   guardian_link_ending: {},
   // db/124: which union opened a boy's passport is never public as a whole (N5).

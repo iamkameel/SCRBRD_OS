@@ -125,7 +125,7 @@ const StatusDot = ({ status }) => {
 };
 
 const ProgressBar = ({ pct, color=D.indigo, height=4 }) => (
-  <div style={{width:"100%",height:px(height),background:D.surf3,borderRadius:"4px",overflow:"hidden"}}>
+  <div style={{width:"100%",height:px(height),background:T.fill.track,borderRadius:"4px",overflow:"hidden"}}>
     <div className="skill-bar" style={{height:"100%",width:`${pct}%`,background:color,borderRadius:"4px"}}/>
   </div>
 );
@@ -296,11 +296,11 @@ function RadarChart({ data, max, color=D.indigo, size=160, caption }) {
       style={{width:px(g.width),height:px(g.height),maxWidth:"100%",display:"block"}}>
       {/* Grid: the last ring is the outer one, the value of `max`. */}
       {g.rings.map((points,i)=>(
-        <polygon key={i} points={points} fill="none" stroke={D.surf3} strokeWidth="0.8"/>
+        <polygon key={i} points={points} fill="none" stroke={T.line.strong} strokeWidth="0.8"/>
       ))}
       {/* Spokes */}
       {g.spokes.map(([x,y],i)=>(
-        <line key={i} x1={g.cx} y1={g.cy} x2={x} y2={y} stroke={D.surf3} strokeWidth="0.8"/>
+        <line key={i} x1={g.cx} y1={g.cy} x2={x} y2={y} stroke={T.line.strong} strokeWidth="0.8"/>
       ))}
       {/* Data polygon */}
       <polygon points={g.polygon} fill={color+"28"} stroke={color} strokeWidth="1.5"/>

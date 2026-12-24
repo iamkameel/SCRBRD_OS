@@ -4946,6 +4946,84 @@ It goes after db/204 (it does not depend on db/205), as one run, before the API 
 - At its end the paste runs the same step, once, for each boy already corrected from 18 to under 18, and says for how many in its last notice. It expects 0 today; if it says more, those boys' parents and the office have just been told. A second paste tells nobody again. No other row changes.
 - The paste adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
 
+<!-- ── db/207: a parent sees what her child sees ── -->
+#### A parent sees what her child sees (db/207)
+
+`db/207_parent_sees_child.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Kameel, 24 Dec 2026: "Parents must be able to see what a child can see. Parents
+might be able to see a bit more, but essentially if a child can see their own
+skills matrix, a parent should be able to see that." Coaches' notes stay the
+coaches' own.
+
+- **Three reads for a parent, about her own linked children only**, the ones a boy
+  already holds of himself: his skills, their history and targets
+  (`player.development.read`); his bowling and training load, the directive and
+  its breaches (`player.workload.read`); the disciplinary records about him
+  (`discipline.read`). A link that is waiting, refused, ended or not yet agreed
+  opens none of it. She writes none of it, and reads no check-in and no
+  coach's note or point.
+- **The same figures he reads.** Whether a session took a register is now the
+  server's yes or no (`training_register_taken()`), so her "since the last look"
+  counts what his does. A bowling notice reaches her while he is on the side it was
+  written to, as it reaches him (`notification_as_he_reads_it`, a restrictive
+  policy). The rewards rank never sets her sons against each other.
+- **No new screen**, and no menu changes.
+
+**Conduct waits for the school.** Kameel, 21 Oct 2026 (READERS_child_data Q5, Q15):
+a parent reads the disciplinary record only once the school's information officer
+has signed off. No school's families are on the platform yet, so the permission
+ships now and the sign-off is a step in `docs/pilot/PILOT_PLAN.md`, before any list
+is loaded. If the answer is no: `DELETE FROM role_capability WHERE role =
+'guardian' AND capability = 'discipline.read'`, and roles.mjs in the same change.
+
+The agreement parents accept (popia-2026-01) still describes what they could read
+before. Its new text is its own part of this work.
+
+Its proof is db/99 §185.
+
+To paste:
+
+- **After db/204, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It needs neither db/205 nor db/206. It locks
+  `notification` for a moment. It can be pasted again, and the second run changes
+  nothing.
+- **db/116 can not be pasted again after it.** db/116's own check refuses a parent
+  who holds `discipline.read`, and its paste stops there, changing nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 207. That API calls `training_register_taken()` and
+  `reads_only_as_parent()`, so it must not run before the paste.
+
+To take it back: delete the three `guardian` rows from `role_capability`. The
+functions and the policy then answer as they do for everybody else.
+<!-- ── end db/207 ── -->
+
+<!-- ── db/208: a coach shares one note ── -->
+#### A coach shares one note with a boy and his parents (db/208)
+
+`db/208_shared_note.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+Design: docs/design/SHARED_NOTE_AND_TERMS.md. Its proof is db/99 §189.
+
+- One new table, `development_note_share`. The paste shares nothing: every note
+  stays the coaches' own until its author shares it. No role gains a permission.
+- A note's author shares its words with the boy and every parent whose link reads
+  him, and takes them back. Under 18, he reads nothing until a parent can.
+- The principal now reads the coaches' notes on the boy's page. The permission
+  was already his; the screen is new.
+- The agreement parents accept (`popia-2026-01`) is corrected in place in the same
+  PR. **Check production again before merging:** if a real family has agreed to it,
+  it needs a new version instead.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run.** It locks `notification` and
+  `development_note` for a moment. Pasting it twice changes nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 208. That API's `notes` read uses the new table, so it must not run
+  before the paste.
+<!-- ── end db/208 ── -->
+
+
 ### 5 · Cloud Run, the first time
 
 ```sh

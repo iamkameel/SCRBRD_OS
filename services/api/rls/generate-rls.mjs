@@ -9,7 +9,7 @@
  * must keep reproducing the shipped bytes. A capability change is therefore
  * three edits, not one: roles.mjs (the truth for a fresh install and the
  * client), a new db/NN with the DELETE/INSERT for a database that already
- * has db/01, and WITHDRAWN_SINCE_01, ADDED_SINCE_01, ROLES_ADDED_SINCE_01 or
+ * has db/01, and WITHDRAWN_SINCE_01, ADDED_SINCE_01, GRANTED_SINCE_01, ROLES_ADDED_SINCE_01 or
  * TEAM_SCOPED_SINCE_01 below so the emitted db/01 does not move. DEPLOYING.md, "Changing the schema after go-live",
  * has the procedure.
  *
@@ -600,10 +600,29 @@ export const ADDED_SINCE_01 = {
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 
+/**
+ * A capability db/01 did ship, granted since to a role db/01 also shipped:
+ * neither ADDED_SINCE_01 (the name is in db/01's catalogue, and other roles'
+ * rows) nor ROLES_ADDED_SINCE_01 has a place for it. db/01 leaves the one row
+ * out, and the db/NN named here inserts it, on a fresh install and on
+ * production alike. rls.test.mjs holds each entry to that. Never retires.
+ *
+ * guardian (db/207, Kameel 24 Dec 2026: "Parents must be able to see what a
+ * child can see"): the three reads `selfaccess` holds of the boy's own record.
+ * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
+ */
+export const GRANTED_SINCE_01 = Object.freeze({
+  guardian: Object.freeze({
+    "player.development.read": "207_parent_sees_child.sql",
+    "player.workload.read":    "207_parent_sees_child.sql",
+    "discipline.read":         "207_parent_sees_child.sql",
+  }),
+});
+
 function capabilityRows() {
   const rows = [];
   for (const role of ROLES.filter(roleIn01)) {
-    const bundle = [...ROLE_CAPABILITIES[role]].filter(shippedIn01);
+    const bundle = [...ROLE_CAPABILITIES[role]].filter((c) => shippedIn01(c) && !(c in (GRANTED_SINCE_01[role] ?? {})));
     for (const { after, capability } of WITHDRAWN_SINCE_01[role] ?? []) {
       // `after: null` is the bundle's first row.
       const at = after === null ? -1 : bundle.indexOf(after);

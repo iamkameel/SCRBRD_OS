@@ -17,8 +17,15 @@
  *
  * Inputs are read AS THE PRINCIPAL: player rows pass app_can on
  * player.development.read, so a coach computes his own side, a director the
- * school, a boy himself, and a parent nobody. The ball log and the ratings
- * come through the same views every screen reads.
+ * school, a boy himself, and a parent her own sons, each as he reads it
+ * himself (Kameel, 24 Dec 2026; db/207). The ball log and the ratings come
+ * through the same views every screen reads.
+ *
+ * THE RANK IS A SIDE'S, NEVER A FAMILY'S. A boy reads his own figure and a
+ * rank of 1, because nobody else is in his list. A parent of two sons would
+ * have read one ranked against the other, and a coach's list would have moved
+ * for his own son at another school. So a boy reached only as her child is
+ * ranked alone, as he is on his own screen.
  */
 import { weightsFor } from "./weights.mjs";
 
@@ -59,7 +66,9 @@ select b.id, b.full_name, b.team_code, b.school_id,
        (select sa_today() - max(l.assessed_on) from latest l where l.player_id = b.id) as days_since_rated,
        (select avg(l.score - e.score) from latest l join earliest e using (player_id, category, metric)
          where l.player_id = b.id and l.assessed_on > e.assessed_on) as growth,
-       g.win_ratio
+       g.win_ratio,
+       -- Which boys are ranked together, never which are returned: app_can() above decided that (db/207).
+       reads_only_as_parent('player.development.read', b.school_id, b.team_code, b.id) as as_parent
   from boys b left join gate g on g.school_id = b.school_id and g.team_code = b.team_code
  order by b.full_name`;
 
@@ -92,7 +101,9 @@ export async function rewardFigures(client, { teamCode = null } = {}) {
     return { playerId: r.id, name: r.full_name, team: r.team_code, figure: Math.round(1000 * clamp01(core * gate)) / 10 };
   });
   out.sort((a, b) => b.figure - a.figure || a.name.localeCompare(b.name));
-  out.forEach((r, i) => { r.rank = i + 1; });
+  const alone = new Set(rows.filter((r) => r.as_parent).map((r) => r.id));
+  let place = 0;
+  for (const r of out) r.rank = alone.has(r.playerId) ? 1 : ++place;
   // Each boy's school, for the access log: never part of a row, which is the
   // figure and a rank and nothing else.
   /** @type {Record<string, string | null>} */

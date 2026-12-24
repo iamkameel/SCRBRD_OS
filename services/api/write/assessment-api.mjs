@@ -301,6 +301,12 @@ export function developmentCorrectionRoutes({ pool, secret }) {
     drill_retired: 422,
     note_not_his: 422,
     due_in_past: 422,
+    // note_share(), note_share_take_back() (db/208)
+    no_such_note: 404,
+    no_such_share: 404,
+    words_changed: 409,
+    already_shared: 409,
+    already_taken_back: 409,
   };
   /** One definer's answer, or the refusal it gave, thrown (rolls the transaction back). */
   const ask = async (/** @type {import("../api-types.mjs").Db} */ client, /** @type {string} */ sql, /** @type {unknown[]} */ params) => {
@@ -377,6 +383,28 @@ export function developmentCorrectionRoutes({ pool, secret }) {
     noteWithdraw: call(
       `select ok, reason from note_withdraw($1)`,
       (req) => [uuidOrNull(req.params.id) ?? "00000000-0000-0000-0000-000000000000"]),
+    // POST /notes/:id/share { words, confirmed: true }   (db/208)
+    // `words` are the ones the share step showed; `confirmed` is its tick, that
+    // they name and describe no other child. A refused name comes back as the
+    // note writes it, never whose it is.
+    noteShare: async (req, res) => {
+      if (req.body?.confirmed !== true) { res.status(400).json({ error: "confirm_required" }); return; }
+      try {
+        const [status, body] = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          const { rows: [r] } = await client.query(`select ok, reason, id, word from note_share($1, $2)`,
+            [uuidOrNull(req.params.id), String(req.body?.words ?? "")]);
+          return r.ok ? [200, { ok: true, id: r.id }]
+            : [REFUSAL_STATUS[r.reason] ?? 403, { error: r.reason, ...(r.word ? { detail: r.word } : {}) }];
+        });
+        res.status(/** @type {number} */ (status)).json(body);
+      } catch (/** @type {any} */ e) {
+        refuse(res, e);
+      }
+    },
+    // POST /note-shares/:id/take-back { reason }
+    noteShareTakeBack: call(
+      `select ok, reason from note_share_take_back($1, $2)`,
+      (req) => [uuidOrNull(req.params.id), typeof req.body?.reason === "string" ? req.body.reason : null]),
     // POST /players/:id/targets { category, metric, targetScore, dueOn?, drillId?, noteId?, why?, skillId? }
     // `why` (with the score it stands on, `skillId`) is written as a coaching
     // point in the same transaction as the target (targetSet above).

@@ -346,9 +346,13 @@ try {
     }
     ok("the 1XI coach reads his own side and not the U14s", (await workload(coach)).every((r) => r.team_code === "1XI") && (await workload(coach, "U14A")).length === 0);
     ok("a spectator reads nothing", (await workload(watcher)).length === 0);
-    ok("a parent reads nothing", (await workload(parent)).length === 0);
     ok("the physio reads the school — load is injury prevention", (await workload(medic)).length >= 9);
     const boy = await login("pillay@example.invalid");
+    // Changed 24 Dec 2026 (db/207): she read nothing. Kameel: "Parents must be
+    // able to see what a child can see." His row, value for value, and one row.
+    const [hers, his] = [await workload(parent), await workload(boy)];
+    ok("a parent reads her son's row as he does, and nobody else's",
+       hers.length === 1 && hers[0].full_name === "R Pillay" && JSON.stringify(hers) === JSON.stringify(his));
     // Through self-access, which names him. The pupil ROLE holds
     // player.development.read across the side; it does not hold this.
     ok("a boy reads his own and nobody else's", (await workload(boy)).every((r) => r.player_id === "aaaaaaaa-0000-0000-0000-000000000005") && (await workload(boy)).length === 1);

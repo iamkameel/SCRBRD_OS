@@ -1556,6 +1556,127 @@ try {
     ok("B2: no scoping refusals and no page errors", tp.refusals.length === 0 && tp.errors.length === 0, tp.refusals[0] ?? tp.errors.join(" | "));
     await tp.ctx.close();
   }
+  {
+    // Kameel, 24 Dec 2026: "Parents must be able to see what a child can see" (db/207).
+    // One boy, two readers: his Me, and his mother's file on him. A second son
+    // (Whitfield, for the walk) has figures of his own that must never be on the first's.
+    group("What he sees, his parent sees: skills, bowling load and conduct, on his Me and on her file on him");
+    const COACHES = { note: "Verify note: drops his head at the crease", point: "Verify point: bowl fuller to him", why: "Verify why: he hangs back" };
+    const [mum] = await q(`select a.id, a.person_id from role_assignment a join assignment_subject s on s.assignment_id = a.id
+                            where a.role = 'guardian' and s.player_id = $1 and s.verification_state = 'verified' limit 1`, [PILLAY]);
+    const by = scorer;
+    const style = (await q(`select bowling_style from player where id = $1`, [PILLAY]))[0].bowling_style;
+    const link = (await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, created_by)
+                           values ($1, $2, 'parent', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'granted', 'popia-2026-01', now(), '88888888-0000-0000-0000-00000000000c') returning id`, [mum.id, WHITFIELD]))[0].id;
+    await q(`update player set bowling_style = 'F' where id = $1`, [PILLAY]);
+    for (const [who, metric, score] of [[PILLAY, "footwork", 13], [PILLAY, "timing", 11], [PILLAY, "shotSelection", 9], [WHITFIELD, "footwork", 19]])
+      await q(`insert into player_skill (player_id, assessed_on, category, metric, score, assessed_by, note) values ($1, sa_today(), 'technical', $2, $3, $4, 'par207 walk')`, [who, metric, score, by]);
+    const notes = [];
+    // The second stands on evidence, which makes it a coaching point.
+    for (const [k, b] of Object.entries(COACHES)) notes.push((await q(`insert into development_note (player_id, school_id, author_id, body, evidence_read, evidence_as_of)
+      values ($1, $2, $3, $4, case when $5 then 'skills_history' end, case when $5 then now() end) returning id`, [PILLAY, HIL, by, b, k === "point"]))[0].id);
+    const target = (await q(`insert into development_target (player_id, school_id, category, metric, target_score, note_id, set_by, due_on) values ($1, $2, 'technical', 'footwork', 16, $3, $4, sa_today() + 30) returning id`, [PILLAY, HIL, notes[2], by]))[0].id;
+    const matters = [];
+    for (const [who, body] of [[PILLAY, "Verify matter: late for the bus twice"], [WHITFIELD, "Verify matter: the other son's"]])
+      matters.push((await q(`insert into disciplinary_record (player_id, school_id, recorded_by, body) values ($1, $2, $3, $4) returning id`, [who, HIL, by, body]))[0].id);
+    const phases = await q(`select id, phase, restricted from injury where player_id = $1 and phase <> 'cleared'`, [PILLAY]);
+
+    const text = async (page, id) => (await inner(page, id)).replace(/\s+/g, " ").trim();
+    const skillsOf = async (page, root) => {
+      await tid(page, "skills-tab-technical").first().click({ timeout: 8000 }).catch(() => {});
+      await tid(page, "target-line").first().waitFor({ timeout: 8000 }).catch(() => {});
+      return page.evaluate((r) => {
+        const el = document.querySelector(`[data-testid="${r}"]`);
+        return el ? { rows: [...el.querySelectorAll('[data-testid^="history-technical-"]')].map((n) => `${n.getAttribute("data-testid")} ${n.parentElement.innerText.replace(/\s+/g, " ")}`),
+          targets: [...el.querySelectorAll('[data-testid="target-line"]')].map((n) => n.innerText), all: el.innerText,
+          labels: [...el.querySelectorAll("[aria-label]")].map((n) => n.getAttribute("aria-label")).join(" ") } : null;
+      }, root);
+    };
+    const hisPage = async () => { const o = await open(); await signIn(o.page); await go(o.page, "me"); await afterReads(o.page, 1500); return o; };
+    const herPage = async () => { const o = await open(); await signInAs(o.page, "parent@example.invalid"); await go(o.page, "family"); await afterReads(o.page, 1500); return o; };
+    const openRow = async (page, k, who = PILLAY) => { await tid(page, `family-open-${k}-${who}`).click({ timeout: 6000 }).catch(() => {}); await afterReads(page, 1800); };
+
+    const his = await hisPage();
+    const hisRatings = await text(his.page, "me-ratings-line"), hidden = await text(his.page, "me-bowling");
+    ok("an open injury hides his load on his Me: his status line and nothing else", /^My bowling (Injured|Restricted)( · back [\w ]+)?$/i.test(hidden), hidden);
+    const hers = await herPage();
+    const asked = [];
+    hers.page.on("request", (r) => { if (r.url().includes("/api/read/")) asked.push(new URL(r.url()).pathname.split("/").pop()); });
+    ok("her Family screen draws a file for each son", await tid(hers.page, `family-child-${PILLAY}`).count() === 1 && await tid(hers.page, `family-child-${WHITFIELD}`).count() === 1);
+    ok("...and has not read a conduct record", hers.reads.length === 0, hers.reads.join(" "));
+    await openRow(hers.page, "bowling");
+    ok("...and on her file on him, the same words", (await text(hers.page, `bowling-load-${PILLAY}`)) === hidden.replace(/^My bowling /i, "") && await tid(hers.page, "bowling-load-chip").count() === 0, await text(hers.page, `bowling-load-${PILLAY}`));
+    ok("...and today's overs were not asked for", !asked.includes("bowler_day"), asked.join());
+
+    await tid(his.page, "me-skills-open").click({ timeout: 6000 }).catch(() => {});
+    await afterReads(his.page, 1800);
+    const hisSkills = await skillsOf(his.page, "skills-self");
+    await openRow(hers.page, "skills");
+    const herRatings = await text(hers.page, `child-ratings-line-${PILLAY}`);
+    const herSkills = await skillsOf(hers.page, "skills-child");
+    ok("her ratings line for him is his own", !!hisRatings && herRatings === hisRatings, `${hisRatings} vs ${herRatings}`);
+    ok("every score, with its date, and every target are the ones he sees", hisSkills?.rows.length >= 3 && JSON.stringify(herSkills?.rows) === JSON.stringify(hisSkills.rows)
+       && /target 16 · by /.test(herSkills.targets.join()) && JSON.stringify(herSkills.targets) === JSON.stringify(hisSkills.targets), JSON.stringify([hisSkills?.rows, herSkills?.rows]));
+    ok("...said of 'his coach', and never 'your coach' or 'you'", /rated by his coach/.test(herSkills?.labels ?? "") && !/\byou(r|rs)?\b/i.test(`${herSkills?.all} ${herSkills?.labels}`), `${herSkills?.all} ${herSkills?.labels}`.match(/.{30}\byou(r|rs)?\b.{20}/i)?.[0]);
+    ok("...with no Set target, and no other boy listed", await hers.page.locator('[data-testid^="set-target-"]').count() === 0 && !/Whitfield/.test(herSkills?.all ?? ""));
+    await hers.page.locator('[data-testid="skills-child"] [data-testid^="history-dot-"]').first().click({ timeout: 4000 }).catch(() => {});
+    const sheet = await text(hers.page, "dot-sheet");
+    ok("...and a score opens as 'by his coach', nobody named", /^Rated \d+ on .* by his coach\./.test(sheet), sheet);
+    await tid(hers.page, "dot-sheet").getByRole("button", { name: "Close" }).click({ timeout: 4000 }).catch(() => {});
+    const never = async (o) => { const all = await o.page.evaluate(() => document.body.innerText); return Object.values(COACHES).filter((b) => all.includes(b)); };
+    ok("no note, point or reasoning is anywhere on her page, or his", (await never(hers)).length === 0 && (await never(his)).length === 0);
+    ok("...and her page never asks for the notes or the points", !asked.includes("notes") && !asked.includes("coaching_points"), asked.join());
+
+    await openRow(hers.page, "conduct");
+    const herMatter = await text(hers.page, `child-conduct-${PILLAY}`);
+    ok("his conduct record, on her tap, and only his", /late for the bus twice/.test(herMatter) && !/the other son's/.test(await hers.page.evaluate(() => document.body.innerText))
+       && hers.reads.length === 1 && hers.reads[0].includes(PILLAY), `${herMatter} · ${hers.reads.join(" ")}`);
+    await his.ctx.close();
+    const his2 = await hisPage();
+    await tid(his2.page, "me-conduct-show").click({ timeout: 4000 }).catch(() => {});
+    await afterReads(his2.page, 1500);
+    ok("...in the words he reads", (await text(his2.page, `me-matter-${matters[0]}`)) === (await text(hers.page, `child-matter-${matters[0]}`)) && herMatter.length > 0);
+    await his2.ctx.close();
+    await openRow(hers.page, "skills", WHITFIELD);
+    const other = await tid(hers.page, `family-child-${WHITFIELD}`).innerText().catch(() => "");
+    const first = await tid(hers.page, `family-child-${PILLAY}`).innerText().catch(() => "");
+    ok("her other son's file opens on his own figures, and neither son is on the other's", /19/.test(other) && !/Pillay|bus twice/.test(other) && !/Whitfield|the other son's/.test(first));
+
+    // His injury closed: the load, on both, the same.
+    await q(`update injury set phase = 'cleared', restricted = false where id = any($1)`, [phases.map((p) => p.id)]);
+    const his3 = await hisPage(), hers3 = await herPage();
+    await tid(his3.page, "bowling-load-today").waitFor({ timeout: 8000 }).catch(() => {});
+    await openRow(hers3.page, "bowling");
+    await tid(hers3.page, "bowling-load-today").waitFor({ timeout: 8000 }).catch(() => {});
+    const chips = [await text(his3.page, "bowling-load-chip"), await text(hers3.page, "bowling-load-chip")];
+    ok("his injury closed: the load word and the week's overs, the same on both", /\d+ overs? this week$/.test(chips[0]) && chips[0] === chips[1], chips.join(" vs "));
+    const days = [await text(his3.page, "bowling-load-today"), await text(hers3.page, "bowling-load-today")];
+    ok("...today against his day limit, 'your' to him and 'his' to her", /^Today: \d+ overs?\. The limit for your age group is \d+ in a day\.$/.test(days[0]) && days[1] === days[0].replace("your", "his"), days.join(" vs "));
+    const loads = [await text(his3.page, "me-bowling"), await text(hers3.page, `bowling-load-${PILLAY}`)];
+    ok("...the decided sentence once on each, and no ratio, percentage or score", loads.every((l) => l.split("A guide to a conversation, not a diagnosis.").length === 2 && !/%|ratio|risk|score/i.test(l)), loads.join(" | "));
+    for (const [w, h] of [[390, 844], [1366, 900]]) {
+      await hers3.page.setViewportSize({ width: w, height: h });
+      for (const k of ["skills", "conduct", "bowling"]) {
+        await openRow(hers3.page, k);
+        const f = await floors(hers3.page);
+        const wide = await hers3.page.evaluate((id) => { const c = document.querySelector(`[data-testid="family-child-${id}"]`).getBoundingClientRect();
+          return [document.documentElement.scrollWidth - window.innerWidth, [...document.querySelectorAll(`[data-testid="skills-child"] > div > div > *`)].filter((n) => n.getBoundingClientRect().right > c.right + 0.5).length]; }, PILLAY);
+        ok(`${k} at ${w}: nothing under 12px, nothing tapped under 44px, nothing wider than the card`, f.small.length === 0 && f.tiny.length === 0 && wide[0] <= 0 && wide[1] === 0, [...f.small, ...f.tiny, ...wide].slice(0, 5).join(" · "));
+        if (process.env.PAR207_SHOTS) await tid(hers3.page, `family-child-${PILLAY}`).screenshot({ path: `${process.env.PAR207_SHOTS}/${k}-${w}.png` }).catch(() => {});
+      }
+    }
+    ok("no scoping refusals and no page errors", [his, his2, his3, hers, hers3].every((o) => o.refusals.length === 0 && o.errors.length === 0), [his, his2, his3, hers, hers3].flatMap((o) => [...o.refusals, ...o.errors])[0]);
+    await his3.ctx.close(); await hers3.ctx.close(); await hers.ctx.close();
+
+    // The walk's rows go, and what it moved goes back.
+    for (const p of phases) await q(`update injury set phase = $2, restricted = $3 where id = $1`, [p.id, p.phase, p.restricted]);
+    await q(`update player set bowling_style = $2 where id = $1`, [PILLAY, style]);
+    await q(`delete from development_target where id = $1`, [target]);
+    await q(`delete from development_note where id = any($1)`, [notes]);
+    await q(`delete from disciplinary_record where id = any($1)`, [matters]);
+    await q(`delete from player_skill where note = 'par207 walk'`);
+    await q(`delete from assignment_subject where id = $1`, [link]);
+  }
   await q(`update honour set withdrawn_at = now(), withdrawn_reason = 'the walk: withdrawn' where id = $1`, [keptAgain]);
   ok("the walk leaves no live captaincy of his behind", (await q(`select count(*)::int as n from honour where player_id = $1 and withdrawn_at is null`, [PILLAY]))[0].n === 0);
 } catch (e) {

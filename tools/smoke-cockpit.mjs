@@ -495,9 +495,11 @@ try {
     ok("...nor counts another boy's matchup balls", (await rows("matchup_coverage", { batterId: WHITFIELD }, parent))?.[0]?.deliveries === 0);
     ok("bowling_spells at the shared fixture carries none of the bowlers (none is his son)",
        JSON.stringify(await rows("bowling_spells", { matchId: SHARED }, parent)) === "[]");
-    ok("...and the load reads nothing: workload, bowler_day",
-       JSON.stringify(await rows("workload", { teamCode: "1XI" }, parent)) === "[]"
-       && JSON.stringify(await rows("bowler_day", { date: today, teamCode: "1XI" }, parent)) === "[]");
+    // Changed 24 Dec 2026 (db/207): both read nothing. Kameel: "Parents must be
+    // able to see what a child can see." His son's row, and no team-mate's.
+    const sides = [...(await rows("workload", { teamCode: "1XI" }, parent)) ?? [], ...(await rows("bowler_day", { date: today, teamCode: "1XI" }, parent)) ?? []];
+    ok("...and the load reads are his son's row alone: workload, bowler_day",
+       sides.length === 2 && sides.every((r) => r.full_name === "R Pillay"), JSON.stringify(sides.map((r) => r.full_name)));
     const raw = JSON.stringify([home, away]);
     ok("...and no name, injury or load rides on the log he reads", !/V Cockpit|injury_type|reason_kind|\brisk\b|age_band/i.test(raw));
 

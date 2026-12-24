@@ -278,6 +278,21 @@ try {
   ok("...and may conclude it",
      (await progress(hers.id, owner, { state: "withdrawn", outcome: "Raised in error; no further action." })).status === 200);
 
+  // Kameel, 24 Dec 2026: "Parents must be able to see what a child can see"
+  // (db/207). The boy reads the records about him; his parent reads those rows.
+  group("A parent reads the records about her own child, as he does, and files none");
+  const parent = await login("parent@example.invalid"), self = await login("pillay@example.invalid");
+  const [hisFile, herFile] = [await read(self), await read(parent)];
+  ok("the boy reads the records about him", hisFile.length >= 1 && hisFile.every((r) => r.player_id === P_SELF));
+  ok("...his parent the same rows, value for value", JSON.stringify(herFile) === JSON.stringify(hisFile));
+  ok("...and no other boy's, though the school holds one", (await read(head)).some((r) => r.player_id === P_U16B) && !herFile.some((r) => r.player_id !== P_SELF));
+  await clearAccessLog(pool);
+  await read(parent);
+  ok("...her read in the access log against him, as any reader's is",
+     (await q(`select 1 from access_log where resource = 'disciplinary_records' and $1 = any(record_ids) and 'body' = any(fields)`, [P_SELF])).length === 1);
+  ok("she may not file a matter, nor touch one", (await file(P_SELF, parent, { body: "Not mine to file." })).status === 403
+     && (await progress(row.id, parent, { state: "withdrawn", outcome: "Not mine." })).status === 403);
+
   group("A record does not move to another child");
   const moved = await q(
     `update disciplinary_record set player_id = $2 where id = $1 returning id`,

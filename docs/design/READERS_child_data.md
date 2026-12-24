@@ -45,7 +45,7 @@ Sensitivity is `capabilities.mjs:487-600`'s scale: 0 public, 1 internal, 2 restr
 | G | **Workload** | overs, nets band, breaches, the directive figures | 2 | `load_entry`, `bowling_breach`, `bowler_over` (`player.workload.read`) |
 | G2 | **Wellness** | check-ins, flags, capacity tests, technique reviews, guidelines, plans; the parent share | 3 | `health_monitoring_consent` on main; the rest none yet (`wellness.read`, under the health consent) |
 | H | **Assessment** | skill scores and their history, targets | 1 | `player_skill`, `development_target` (`player.development.read`) |
-| H2 | **Coach's prose** | notes, coaching points | 3 | `development_note` (`player.note.read`) |
+| H2 | **Coach's prose** | notes, coaching points; a note shared with the family | 3 | `development_note`, `development_note_share` (`player.note.read`; the family by `shared_notes()`, db/208) |
 | I | **Conduct** | disciplinary records, the umpire's report | 3 | `disciplinary_record` (`discipline.read`) |
 | J | **Safeguarding** | concerns, reporter, notes, shares, suspension, the lift bar | 4 | `safeguarding_concern`, `_reporter`, `_note`, `_share` (`safeguarding.concern.read`); suspension and bar: none yet |
 | K | **Consents** | terms on the link; public name; health monitoring; scouting; passport; media (K1, none yet) | 2 | `assignment_subject`, `public_name_consent`, `health_monitoring_consent`, `player_scouting_consent`, `passport_consent` (office under `guardian.link.manage`; the family through definers) |
@@ -263,8 +263,8 @@ Agreed everywhere. Match overs are not under the health consent; check-ins and a
 
 | reader | scores and targets | notes and points | source |
 |---|---|---|---|
-| pupil | his own, every row, the trend | **never** | `GA-I26a_assessment_history.md:199` |
-| parent | never | never | `:200` |
+| pupil | his own, every row, the trend | **never**, but for a note his coach shared (below) | `GA-I26a_assessment_history.md:199` |
+| parent | her child's, as he reads them (db/207, 24 Dec 2026) | **never**, but for a note his coach shared (below) | `:200` |
 | coach (current side) | reads and writes | reads and writes | `:194` |
 | assistant | reads | reads; writes a plain note, not a point | `:195` |
 | former coach, while both are at the school | read-only, rows dated in his time with the boy | the same | `SEASON_ROLLOVER.md:157-168` |
@@ -272,6 +272,10 @@ Agreed everywhere. Match overs are not under the health consent; check-ins and a
 | principal | **no** | reads | `:197` |
 | team manager, office, analyst, captain, other school, scorer, public | never | never | `:198-205` |
 | support session | never (RESTRICTIVE) | never | `:206` |
+
+**24 Dec 2026, Kameel · the notes.** "The coach's notes remain the coach's notes. Parents and kids do not see those notes unless the coach marks that this is a note that should be seen by the parent and the kid." A note's author may share its words with the boy and every parent whose link reads him, and take them back (db/208, `development_note_share`; `SHARED_NOTE_AND_TERMS.md`). They read shares only, through `shared_notes()`; `player.note.read` gains nobody.
+
+**24 Dec 2026, Kameel · who above the coach.** "coaches notes should be able to be read by any one with a higher authority than the coach at the school." That is the director of sport, on Skills, and the principal, on the boy's page (Coaches' notes, read only). The office, the sports administrator, the team manager, medical staff, the Safeguarding Officer and the owner stay out.
 
 Agreed everywhere. A coaching point never reaches a pupil or a parent (`GA-I27_coach_cards.md:133`).
 
@@ -563,7 +567,7 @@ Decided 21 Oct 2026 (Kameel). Each line states what governs. The designs named i
 - **Q13 · As recommended (READERS only).** The pad's squad read for a pupil scorer is cut to names, order and styles; Opus lists what a fixture-scoped `player.profile.read` reaches at the host first.
 - **Q14 · As recommended (READERS only).** A pupil's "who read my record" is shown from 18 only in v1; under 18 it goes through the parent.
   *Exception, 30 Oct 2026 (Kameel, as recommended, on db/124's U4):* the union passport's log (`passport_union_reads()`: who at which union, or CSA Schools, opened his passport, and when) is shown to the boy himself under eighteen, because he may withdraw that consent at any age (db/122 Q2) and this log is what he would withdraw on. The school's access log stays as Q14 says.
-- **Q15 · As recommended (READERS only).** The parent's disciplinary record is deferred to the information officer's next sign-off; the app never shows a parent a record it holds about her child without telling her one exists, so the letter stays the channel and the app stays silent.
+- **Q15 · As recommended (READERS only).** The parent's disciplinary record is deferred to the information officer's next sign-off; the app never shows a parent a record it holds about her child without telling her one exists, so the letter stays the channel and the app stays silent. **Changed 24 Dec 2026 (Kameel: "Parents must be able to see what a child can see"; db/207):** a parent holds the read of her own child's disciplinary records, skills and load, as he does, so the parent rows in the map above that say "no" for those are superseded; notes and check-ins are not. The information officer's sign-off still comes first: it is a step in `docs/pilot/PILOT_PLAN.md`, before any school's list is loaded.
 - **Q16 · As recommended (READERS only).** A child's own ID number is never drawn on a screen; the right of access is met by the office on request.
 
 Decided 22 Oct 2026 (Kameel): a mid-over bowler change's reason stays with the bowler's own school; the other school sees that he changed, never why. Surname particles (van, der, du) stay out of the public news name check when they stand alone.
