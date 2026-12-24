@@ -3,7 +3,9 @@
  * functions of db/212. One route for each function the application may call:
  *
  *   POST challenge { for: "set_up" | "pass" }   32 random bytes to sign, five minutes, one use
- *   GET  key                                    is a key set up, does it wait, its credential id
+ *   GET  key                                    is a key set up, does it wait, its credential id, until
+ *                                               when its six digits are good; and each role of hers the
+ *                                               step asks, confirmed or not, and whose call confirms it
  *   POST set-up { credentialId, clientData, authenticatorData, publicKey, algorithm, deviceName }
  *                                               keeps a new key, and answers its six digits once
  *   POST pass { credentialId, clientData, authenticatorData, signature }
@@ -258,8 +260,10 @@ export function secondStepRoutes({ pool, secret, env = process.env, trustProxyHo
       }),
 
       key: signedIn(async ({ client }) => {
-        const { rows: [k] } = await client.query("select credential_id, waiting from second_step_key_mine()");
-        return { ok: true, setUp: Boolean(k), waiting: k?.waiting ?? false, credentialId: k?.credential_id ?? null };
+        const { rows: [k] } = await client.query("select credential_id, waiting, digits_until from second_step_key_mine()");
+        const { rows } = await client.query("select * from second_step_mine_roles()");
+        return { ok: true, setUp: Boolean(k), waiting: k?.waiting ?? false, credentialId: k?.credential_id ?? null, digitsUntil: k?.digits_until ?? null,
+          roles: rows.map((r) => ({ role: r.role, schoolId: r.school_id, school: r.school, confirmer: r.confirmer, confirmed: r.confirmed })) };
       }),
 
       setUp: withAddress(async ({ client, session, body }, to) => {
@@ -297,7 +301,8 @@ export function secondStepRoutes({ pool, secret, env = process.env, trustProxyHo
 
       waiting: signedIn(async ({ client }) => ({ ok: true, rows: (await client.query("select * from second_step_waiting()")).rows.map((w) => ({
         keyId: w.key_id, personId: w.person_id, name: w.name, role: w.role, schoolId: w.school_id, school: w.school,
-        appointedBy: w.appointed_by, appointedAt: w.appointed_at, keyMadeAt: w.key_made_at, deviceName: w.device_name })) })),
+        appointedBy: w.appointed_by, appointedAt: w.appointed_at, keyMadeAt: w.key_made_at, deviceName: w.device_name,
+        numberLive: w.number_live, firstOfficer: w.first_officer, refusal: w.refusal })) })),
 
       confirm: signedIn(async ({ client, session, body }) => {
         const digits = typeof body.digits === "string" && body.digits.length <= 20 ? typed(body.digits) : "";

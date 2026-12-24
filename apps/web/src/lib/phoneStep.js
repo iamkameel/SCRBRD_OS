@@ -121,8 +121,8 @@ export async function passWithCode(code) { passed(await step("code", { code }));
 
 const passed = (/** @type {any} */ r) => { watchHidden(); stepPassed(r.passedUntil); };
 
-// ── Two minutes hidden ──
-const HIDDEN_MS = 120_000;
+// ── Five minutes hidden ──
+const HIDDEN_MS = 300_000;
 let watching = false, hiddenAt = 0;
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let hiddenTimer;

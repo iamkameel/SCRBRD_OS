@@ -54,7 +54,7 @@ export const GUARDED = {
   "/api/read/users": { covers: ["guardian.link.manage"] },
   "/api/register/:id": { covers: ["user.role.assign"] },
   "/api/register/:id/redact": { covers: ["user.role.assign"] },
-  "/api/safeguarding/concerns/:id": { covers: ["safeguarding.concern.read"] },
+  "/api/safeguarding/concerns/:id": { covers: ["safeguarding.concern.manage", "safeguarding.concern.read"] },
   "/api/safeguarding/concerns/:id/family": { covers: ["safeguarding.concern.read"] },
   "/api/safeguarding/inbox": { covers: ["safeguarding.concern.read"] },
   "/api/safeguarding/shares": { covers: ["safeguarding.concern.read"], byName: true },
@@ -62,7 +62,6 @@ export const GUARDED = {
   "/api/schools/:id/coming-of-age": { covers: ["guardian.link.manage"] },
   "/api/schools/:id/date-of-birth/followups": { covers: ["guardian.link.manage"] },
   "/api/schools/:id/date-of-birth/links": { covers: ["guardian.link.manage"] },
-  "/api/second-step/notices": { covers: ["medical.nature.read", "safeguarding.concern.read"] },
 };
 
 const PATTERNS = Object.keys(GUARDED).filter((r) => r.includes(":id"))

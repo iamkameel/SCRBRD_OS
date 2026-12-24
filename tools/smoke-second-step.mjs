@@ -286,7 +286,7 @@ try {
     // What the step never asks for may differ: how fit a boy is (medical.status.read), which is what an injury's
     // bare row, a roster's fitness and the counts are; a family's scouting decision, to staff who hold scouting; and the
     // log of what this walk itself did.
-    const OPEN = ["/api/read/access_log", "/api/read/injuries", "/api/read/players", "/api/read/notifications", "/api/read/summary", "/api/read/scouting_consent", "/api/second-step/notices"];
+    const OPEN = ["/api/read/access_log", "/api/read/injuries", "/api/read/players", "/api/read/notifications", "/api/read/summary", "/api/read/scouting_consent"];
     ok("...and the same answer, but for what the step does not ask for", words.every(([, b]) => OPEN.includes(b.route)), say(words.map(([, b]) => b).filter((b) => !OPEN.includes(b.route))));
     // Every guarded table a policy or a masking view reads has a row, so a route that covers one would have been seen to.
     ok("nothing was kept shut that a route is not listed for", !/does not name/.test(serverErr.join("")), [...new Set(serverErr.join("").match(/second step: GET .*/g) ?? [])].join("\n      "));

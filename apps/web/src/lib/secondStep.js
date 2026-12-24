@@ -72,30 +72,36 @@ export const keptError = (from) => `${NEEDED}:${stepIn(from)?.state ?? "stale"}`
 /** What to say beside an act: the locked words where the step refused it, else the screen's own. @param {any} e @param {string} said */
 export const actWords = (e, said) => (e?.code === NEEDED ? stepOf(e)?.state === "code" ? CODE_CANT : LOCKED_ACT : said);
 
+/** One role of the caller's own, as GET /api/second-step/key says it. @typedef {{ role: string, schoolId: string | null, school: string | null, confirmer: string | null, confirmed: boolean }} StepRole */
+
+/** Whose call it is, in words, by the server's word for it (db/212): somebody's role, never a name. @type {Record<string, string>} */
+const CONFIRMER = { principal: "your principal", superadmin: "SCRBRD's owner", dso: "another safeguarding officer",
+  union: "the union's safeguarding officer", federation: "the federation's safeguarding officer" };
+/** Null where nobody could confirm it today. @param {string | null | undefined} c */
+export const confirmerWord = (c) => (c && CONFIRMER[c]) || null;
+
 /**
  * Who confirms a phone, in the words of "Waiting for … to confirm your phone.":
- * by the appointment that holds what was covered. The same table the server
- * keeps (db/212); a school's first officer is the owner's, and which she is
- * this screen does not know, so an officer's words name both.
- * @param {string[]} covered  @param {{ role: string }[]} assignments
+ * of the roles that hold what was covered, those not confirmed; else every role.
+ * @param {string[]} covered  @param {StepRole[]} roles
  */
-export function confirmerWords(covered, assignments) {
-  const roles = (assignments ?? []).map((a) => a.role);
-  const staff = roles.some((r) => ["medical", "schooladmin", "sportsadmin", "directorofsport"].includes(r));
-  if (roles.includes("dso") && (!staff || covered.some((c) => c.startsWith("safeguarding.")))) return "SCRBRD's owner or another safeguarding officer";
-  return staff ? "your principal" : "SCRBRD's owner";
+export function confirmerWords(covered, roles) {
+  const officer = covered.some((c) => c.startsWith("safeguarding."));
+  const held = covered.length ? roles.filter((r) => (r.role === "dso") === officer) : roles;
+  const some = held.length ? held : roles, waits = some.filter((r) => !r.confirmed);
+  const words = [...new Set((waits.length ? waits : some).map((r) => confirmerWord(r.confirmer)).filter(Boolean))];
+  return words.length ? words.join(" and ") : undefined;
 }
 
-/** The words for a thing kept shut, by state. @param {SecondStep} step @param {{ role: string }[]} [assignments] */
-export const coveredWords = (step, assignments = []) =>
-  coveredSentence(step.state, assignments.length ? confirmerWords(step.covered, assignments) : undefined);
+/** The words for a thing kept shut, by state. @param {SecondStep} step @param {StepRole[]} [roles] */
+export const coveredWords = (step, roles = []) => coveredSentence(step.state, confirmerWords(step.covered, roles));
 
-/** "2 safeguarding notices are waiting", or null for none. @param {number} n */
-export const noticesWords = (n) => (n > 0 ? `${n} safeguarding notice${n === 1 ? " is" : "s are"} waiting.` : null);
+/** What an officer reads wherever something is locked, whether or not any wait: how many is behind the lock too. */
+export const NOTICES_MAY = "Safeguarding notices may be waiting.";
 
 /**
  * What happened to the step, for whoever draws it: `ready` (the phone can be
- * asked), `passed`, `locked` (by the person), `away` (the page was hidden two
+ * asked), `passed`, `locked` (by the person), `away` (the page was hidden five
  * minutes), `ended` (the fifteen minutes ran out), `refused` (an act was).
  * @typedef {"ready" | "passed" | "locked" | "away" | "ended" | "refused"} StepNews
  */

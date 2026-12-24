@@ -9,7 +9,7 @@ import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
  * The second sign-in step beside the screens, for somebody whose role it is
  * for. It fills the ask, where the server has an address; offers it when an
  * act was refused, with nothing typed touched and the act left for the person
- * to press again; and covers a page that came back after two minutes hidden.
+ * to press again; and covers a page that came back after five minutes hidden.
  * `onLocked` draws the page afresh, so that what was open on it is shut.
  * @param {{ role: string, onLocked: () => void }} p
  */
@@ -47,7 +47,7 @@ export function StepHost({ role, onLocked }) {
       style={{ position: "fixed", inset: 0, zIndex: 400, background: D.bg, display: "grid", placeContent: "center", gap: "14px", padding: "16px", outline: "none" }}>
       <h2 id="step-away" style={{ margin: 0, fontFamily: D.head, fontSize: "18px", color: D.textPrimary }}>Locked while you were away</h2>
       <p style={{ margin: 0, maxWidth: "420px", fontFamily: D.body, fontSize: "14px", lineHeight: 1.5, color: D.textPrimary }}>
-        This page was hidden for two minutes. Touch your phone to go on where you were. If you carry on locked, anything typed and not saved is lost.</p>
+        This page was hidden for five minutes. Touch your phone to go on where you were. If you carry on locked, anything typed and not saved is lost.</p>
       <StepAsk testId="step-away"/>
       <span><StepButton testId="step-away-carry-on" onClick={() => { setAway(false); locked.current(); }}>Carry on locked</StepButton></span>
     </div>

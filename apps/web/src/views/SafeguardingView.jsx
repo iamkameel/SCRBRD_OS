@@ -615,6 +615,8 @@ function Concern({ id, role, onBack }) {
         {!open && <p style={s.small}>Closed {when(c.closedAt)} by {c.closedBy} · {label(OUTCOME, c.outcome)} · kept until {day(c.retainUntil)}.</p>}
       </div>
 
+      {/* A printed code reads a concern. Notes, sharing and closing are the phone's. */}
+      {open && <CoveredWhere from={c} only={["safeguarding.concern.manage"]} onRetry={again} testId="sg-act-covered"/>}
       {open && c.canManage && <Assign c={c} onDone={again}/>}
       {open && c.subjectPlayer && <Family id={c.id}/>}
       <Notes c={c} onDone={again}/>

@@ -281,7 +281,7 @@ BEGIN
   -- A printed code opens records; the acts want the passkey (SECOND_STEP_ACTS).
   RETURN p_assignment::text = ANY (string_to_array(coalesce(current_setting('app.step_open', true), ''), ','))
      AND (coalesce(current_setting('app.step_by', true), '') = 'key'
-          OR p_capability <> ALL (ARRAY['user.role.assign', 'user.invite', 'guardian.link.manage', 'safeguarding.suspend', 'platform.support.impersonate']));
+          OR p_capability <> ALL (ARRAY['user.role.assign', 'user.invite', 'guardian.link.manage', 'safeguarding.concern.manage', 'safeguarding.suspend', 'platform.support.impersonate']));
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER COST 1000 SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION second_step_open(uuid, text, uuid, timestamptz, text) IS
   'Has the caller passed the second step for this assignment, or is it not asked (db/209)? The gates ask it; the application may not.';
