@@ -34,14 +34,14 @@ import { dirname, join } from "node:path";
 import { sections } from "./verify-until.mjs";
 
 /** The section each part starts at. */
-export const PARTS = ["1", "89", "126", "127", "163", "184"];
+export const PARTS = ["1", "89", "126", "127", "163", "187"];
 /**
  * Run in their own part, never again ahead of a later one: the slow, and §166,
  * §168 and §169, quick but standing on what §163 and its neighbours leave.
  * (§157 takes its minutes and is not here: §165 scans what it writes.)
  */
 export const SLOW = ["42", "47", "50", "52", "78", "83", "89", "91", "94", "100", "104", "106", "107", "118", "119", "121", "125", "126",
-  "127", "130", "131", "134", "141", "142", "161", "162", "163", "166", "168", "169"];
+  "127", "130", "131", "134", "141", "142", "161", "162", "163", "166", "168", "169", "184"];
 
 const CLOSE = "  RAISE NOTICE '%', pg_temp._v_section_summary();";
 const PASSED = "  RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';";
