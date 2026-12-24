@@ -51,7 +51,7 @@ Before any list is loaded:
 - [x] The backup drill green (24 December 2026)
 - [x] The database connection encrypted (24 December 2026)
 - [x] SCRBRD on its own web address: `app.scrbrd.co.za` (24 December 2026)
-- [ ] The second sign-in step live for the office, principal, director of sport, DSO and medical staff
+- [ ] The second sign-in step live for the office, principal, director of sport, DSO and medical staff: the visit, `VISIT_RUNBOOK.md`
 - [ ] The school has two DSOs
 - [ ] The school's information officer has agreed, in writing, that a parent reads her child's conduct record in the app (Kameel, 21 Oct). If not, that one permission is taken off first
 
