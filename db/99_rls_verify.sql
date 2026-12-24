@@ -30637,6 +30637,10 @@ BEGIN
   INSERT INTO pending_claim (provider, provider_uid, email, user_id) VALUES ('google.com', 'v215-' || p_tag, 'v215.' || p_tag || '.google@example.invalid', u) RETURNING id INTO c;
   RETURN c;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The same person's sign-in waiting from another Google account.
+CREATE OR REPLACE FUNCTION _v215_again(p_claim uuid, p_uid text) RETURNS uuid AS $$
+  INSERT INTO pending_claim (provider, provider_uid, email, user_id) SELECT c.provider, p_uid, 'v215.again@example.invalid', c.user_id FROM pending_claim c WHERE c.id = p_claim RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v215_of(p_claim uuid) RETURNS uuid AS $$ SELECT user_id FROM pending_claim WHERE id = p_claim $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- As p_who: what the list says of a claim, then what Confirm or Decline answers.
 CREATE OR REPLACE FUNCTION _v215_sees(z jsonb, p_who text, p_claim uuid) RETURNS text AS $$
@@ -67934,7 +67938,7 @@ $m130$;
                     = 'enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,'
                       'login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,'
                       'login_code_redeem(text,text)=72ea97178384ccd8d41b6de2f7dfadf5,'
-                      'pending_claim_confirm(uuid)=679337bb02292d41955b908b34facc01,'
+                      'pending_claim_confirm(uuid)=0ba646dcfa81b7878838d99f42f00156,'
                       'role_assignment_ends_code_sessions()=e65f57074f92fcdb4a8476193de1df51',
       '§177 (body): the five doors db/198 edits are not its bodies (the claim''s as db/215 left it)');
     PERFORM _assert(EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'role_assignment'::regclass AND t.tgname = 'role_assignment_guardian_no_code'
@@ -71463,6 +71467,8 @@ $m130$;
   -- 194. WHO LETS A LISTED PARENT IN (db/215; Kameel, 24 Dec 2026).
   --   (yes)     the office, the principal and the director of sport each let in,
   --             and turn away, a parent somebody else listed
+  --   (first)   her first sign-in and no other, the owner's key included; after the
+  --             office has removed it, a new one, and still not by the lister
   --   (lister)  whoever listed her does neither, whichever of the three he is, nor
   --             whoever filed or decided her request
   --   (not)     next door's, a coach, the sports office, the DSO: nothing, not a row;
@@ -71498,10 +71504,23 @@ $m130$;
       PERFORM _assert(got = 'ok/ok/office_confirmed 1/declined 0', format('§194 (yes): %s was answered %s', k, got));
       PERFORM _assert(_v215_act(z, k, c, true) = 'already_resolved', format('§194 (yes): %s confirmed her twice', k));
     END LOOP;
-    -- A request the parent sent herself, waiting, and no role yet.
+    -- (first) her first sign-in and no other, whoever asks; once the office has removed it, a new one.
+    c := _v215_parent(z, 'first', 'boy', 'office');
+    PERFORM _assert(_v215_act(z, 'head', c, true) = 'ok', '§194 (first): not let in');
+    d := _v215_again(c, 'v215-first-again');
+    FOREACH k IN ARRAY ARRAY['head', 'dos', 'office2', 'owner'] LOOP
+      got := _v215_act(z, k, d, true);
+      PERFORM _assert(got = 'guardian_has_sign_in' AND _v215_state(d) = 'waiting 1', format('§194 (first): %s, asked for a second sign-in of hers, was answered %s', k, got));
+    END LOOP;
+    PERFORM _as((z->>'office')::uuid);
+    SELECT coalesce(r.reason, 'ok') INTO got FROM account_sign_ins(_v215_of(c)) i, LATERAL auth_identity_revoke(i.id) r;
+    PERFORM _assert(got = 'ok' AND _v215_act(z, 'office', d, true) = 'guardian_link_yours' AND _v215_act(z, 'dos', d, true) = 'ok', format('§194 (first): the way back: removing hers was answered %s', got));
+
+    -- A request the parent sent herself, waiting, and no role yet: the office's alone.
     c := _v215_parent(z, 'asked', 'boy', NULL);
     PERFORM _v215_do(format('INSERT INTO role_request (person_id, role, school_id, player_id, asked_by) VALUES (%L, ''guardian'', %L, %L, %1$L)', _v215_of(c), z->>'school', z->>'boy'));
-    PERFORM _assert(_v215_act(z, 'dos', c, true) = 'ok', '§194 (yes): a parent whose request waits could not be let in');
+    PERFORM _assert(_v215_act(z, 'dos', c, true) = 'not_permitted' AND _v215_act(z, 'head', c, true) = 'not_permitted' AND _v215_act(z, 'office2', c, true) = 'ok',
+      '§194 (yes): a parent whose request waits is not the office''s alone');
 
     -- (lister)
     FOREACH k IN ARRAY ARRAY['head', 'dos', 'office', 'office2'] LOOP
@@ -71524,12 +71543,13 @@ $m130$;
       got := _v215_sees(z, k, c) || '/' || _v215_act(z, k, c, true) || '/' || _v215_act(z, k, c, false);
       PERFORM _assert(got = 'nothing/not_permitted/not_permitted' AND NOT EXISTS (SELECT 1 FROM pending_claim_about(_v215_of(c))), format('§194 (not): %s: %s', k, got));
     END LOOP;
-    FOREACH w IN ARRAY ARRAY['coach', 'monday', 'nextdoor', 'pupil', 'off', 'noboy', 'awayboy', 'gone', 'refused', 'nolink'] LOOP
+    FOREACH w IN ARRAY ARRAY['coach', 'monday', 'nextdoor', 'pupil', 'off', 'noboy', 'awayboy', 'both', 'gone', 'refused', 'nolink'] LOOP
       d := _v215_parent(z, 'other' || w, CASE w WHEN 'awayboy' THEN w ELSE 'boy' END, CASE WHEN w <> 'nolink' THEN 'office' END); u := _v215_of(d);
       PERFORM _v215_do(CASE w
         WHEN 'coach'    THEN format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''coach'', %L, ''U13A'')', u, z->>'school')
         WHEN 'monday'   THEN format('INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (%L, ''schooladmin'', %L, sa_today() + 3)', u, z->>'school')
         WHEN 'nextdoor' THEN format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''guardian'', %L)', u, z->>'next')
+        WHEN 'both'     THEN format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state) SELECT id, %L, ''parent'', ''pending'' FROM role_assignment WHERE person_id = %L', z->>'awayboy', u)
         WHEN 'pupil'    THEN format('UPDATE app_user SET player_id = %L WHERE id = %L', z->>'boytwo', u)
         WHEN 'off'      THEN format('UPDATE app_user SET active = false WHERE id = %L', u)
         WHEN 'refused'  THEN format('UPDATE assignment_subject SET verification_state = ''rejected'' WHERE assignment_id IN (SELECT id FROM role_assignment WHERE person_id = %L)', u)
@@ -71537,8 +71557,8 @@ $m130$;
         WHEN 'noboy'    THEN format('DELETE FROM assignment_subject WHERE assignment_id IN (SELECT id FROM role_assignment WHERE person_id = %L)', u)
         ELSE 'SELECT 1' END);
       FOREACH k IN ARRAY ARRAY['head', 'dos'] LOOP
-        -- An account with no live role was already the director's to look at (user.invite, db/81).
-        CONTINUE WHEN k = 'dos' AND w IN ('gone', 'nolink');
+        -- An account that is nobody's parent was already the director's to look at (user.invite, db/81).
+        CONTINUE WHEN k = 'dos' AND w = 'nolink';
         got := _v215_sees(z, k, d) || '/' || _v215_act(z, k, d, true) || '/' || _v215_act(z, k, d, false) || '/' || _v215_state(d);
         PERFORM _assert(got = 'nothing/not_permitted/not_permitted/waiting 0', format('§194 (not): %s, of an account [%s]: %s', k, w, got));
       END LOOP;

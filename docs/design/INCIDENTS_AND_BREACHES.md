@@ -726,7 +726,7 @@ printed card each scorer carries, never in this repository:
 | role | for | who at the pilot |
 |---|---|---|
 | **the match-day lead** | the pill says **For review**; the server or database is down; the app shows something it should not; a phone is lost; whether to import after play | Kameel, at the ground |
-| **the school office** | **Waiting for your school office**; a sign-in code; no scoring button on an account | a named Westville office person, agreed with the school by 29 October |
+| **the school office** | **Waiting for your school**; a sign-in code; no scoring button on an account | a named Westville office person, agreed with the school by 29 October |
 | **the second reader** | a compromise decision when the lead is the subject or is busy on the field; the person the lead phones at T + 1 hour | Westville's information officer until a deputy is named (§4.2) |
 | **the standby scorer** | the handover; the paper book if the first phone dies | the second scorer |
 

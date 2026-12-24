@@ -12,7 +12,7 @@ const PROVIDER = { "google.com": "Google", "microsoft.com": "Microsoft", "emailL
 /** How a sign-in came to be on the account, in the person's words. */
 export const HOW_WORDS = Object.freeze({
   new_account: "Made this account",
-  office_confirmed: "Confirmed by your school office",
+  office_confirmed: "Confirmed by your school",
   code: "Added after a code from your school office",
   self_added: "Added by you",
   register: "From your school's staff list",
@@ -72,7 +72,7 @@ export function signInWords(e) {
 
 /**
  * The claims list: one line a person at the office reads.
- * @param {{ id: string, user_id: string, account_name: string, account_email: string, account_active: boolean, presented_email: string, provider: string, requested_at: string, last_requested_at?: string | null }} c
+ * @param {{ id: string, user_id: string, account_name: string, account_email: string, account_active: boolean, presented_email: string, provider: string, requested_at: string, last_requested_at?: string | null, parent?: boolean | null, withheld?: string | null }} c
  */
 export function describeClaim(c) {
   return {
@@ -91,6 +91,10 @@ export function describeClaim(c) {
     // that came without them is one this reader may read and not answer, and
     // two blanks are not "the same address".
     addressesWithheld: c.account_email == null || c.presented_email == null,
+    // A parent's: never given a code (db/198).
+    parent: c.parent === true,
+    // db/215: why this reader does not answer her, in words; null where she may.
+    heldBack: c.withheld ? CLAIM_HELD_BACK[c.withheld] ?? CLAIM_HELD_BACK.guardian_link_yours : null,
     // A different address is worth a second look. The same one is the usual case.
     sameAddress: c.account_email != null && c.presented_email != null
       && String(c.account_email).toLowerCase() === String(c.presented_email).toLowerCase(),
@@ -99,6 +103,15 @@ export function describeClaim(c) {
 
 /** Said on a claim this reader may read but not answer (db/122 §1d). */
 export const CLAIM_WITHHELD = "This is a pupil's account. Its addresses are shown to the school office and the principal, and they answer this request.";
+
+/** Said on a parent's claim to somebody who may answer the school's others (db/215): the server's own two sentences. @type {Record<string, string>} */
+export const CLAIM_HELD_BACK = Object.freeze({
+  guardian_link_yours: "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office.",
+  guardian_own_family: "This parent is linked to your own child, so you don't answer for them. Ask the school office, or the principal or director of sport who isn't family.",
+});
+
+/** The claims this reader can answer: what the People tab counts. @param {any[]} rows */
+export const claimsToAnswer = (rows) => rows.filter((c) => !c.withheld);
 
 /** What the office is told after it acts on a claim. */
 export const CLAIM_DONE = Object.freeze({

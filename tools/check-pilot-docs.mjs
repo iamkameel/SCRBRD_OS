@@ -137,7 +137,7 @@ const PIN = new Map([
   ["Continue with Google", { in: ["auth/LoginPage.jsx"] }],
   ["Sign-in code", { in: ["auth/LoginPage.jsx"] }],
   ["Sign In", { in: ["auth/LoginPage.jsx"] }],
-  ["Waiting for your school office", { in: ["auth/LoginPage.jsx"] }],
+  ["Waiting for your school", { in: ["auth/LoginPage.jsx"] }],
   ["Log in", { in: ["home/sections/Header.jsx"] }],
   ["Match Centre", { in: ["design/roles.js"] }],              // the nav label for "matches"
   // The match card's action (redesign slice 1), named for the other side: "Open v Westville Boys' High 1XI".

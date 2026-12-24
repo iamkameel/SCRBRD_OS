@@ -580,7 +580,7 @@ export function officeReader(assignments) {
   const bySchool = new Map();
   for (const a of /** @type {any[]} */ (assignments ?? [])) {
     if (!a?.role || !a.school || a.team != null || a.fixture || (a.subjects?.length ?? 0) > 0 || SUBJECT_SCOPED_ROLES.includes(a.role)) continue;
-    const may = { requests: roleGrants(a.role, "user.role.assign"), claims: roleGrants(a.role, "user.invite"),
+    const may = { requests: roleGrants(a.role, "user.role.assign"), claims: roleGrants(a.role, "user.invite") || roleGrants(a.role, "guardian.signin.confirm"),
       register: roleGrants(a.role, "clearance.read"), lifts: roleGrants(a.role, "transport.lift.oversee"),
       // db/176: a pupil's account waiting for the office to open it (the claims' readers, R4).
       pupils: roleGrants(a.role, "guardian.link.manage") };
@@ -645,7 +645,8 @@ export function officeRows({ school, may, requests = [], claims = [], register =
   if (may.claims) {
     if (claims == null) unread.push(unreadRow(`office:${school}:read:claims`, "claims", "the sign-ins", errors.claims ?? null, school));
     else {
-      const waiting = claims.filter((c) => c.school_id == null || c.school_id === school);
+      // One this reader may not answer (she listed the parent, or is family) is somebody else's row (db/215).
+      const waiting = claims.filter((c) => (c.school_id == null || c.school_id === school) && !c.withheld);
       if (waiting.length) rows.push(mk({ id: `office:${school}:O2`, rule: "O2", count: waiting.length,
         fact: `${waiting.length} Google ${plural(waiting.length, "sign-in")} ${waiting.length === 1 ? "matches" : "match"} an enrolled account`,
         source: SOURCE.claims, owner: OFFICE, age: `oldest ${ageWords(oldestOf(waiting.map((c) => c.requested_at)) ?? now, now)}`,

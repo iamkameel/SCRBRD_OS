@@ -2779,6 +2779,8 @@ export const READ_QUERIES = {
    * code as today. pending_claims() returns only claims on accounts the
    * caller may issue a code to (user.invite at the account's school), the
    * account as enrolled beside the address Google verified, never the uid.
+   * db/215: and, to the principal and the director of sport, a parent's alone;
+   * `parent` says it is one, `withheld` why this reader does not answer it.
    */
   /*
    * db/176: how many pupils' accounts wait for the office to open them (a
@@ -2792,9 +2794,9 @@ export const READ_QUERIES = {
   },
 
   sign_in_claims: {
-    text: `select id, user_id, account_name, account_email, account_active, school_id,
-                  presented_email, provider, requested_at, last_requested_at
-             from pending_claims()`,
+    text: `select c.id, c.user_id, c.account_name, c.account_email, c.account_active, c.school_id,
+                  c.presented_email, c.provider, c.requested_at, c.last_requested_at, a.parent, a.withheld
+             from pending_claims() c left join lateral pending_claim_about(c.user_id) a on true`,
   },
 
   /* The drill library: the platform's, and this reader's schools'. */

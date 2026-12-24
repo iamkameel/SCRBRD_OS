@@ -22,8 +22,10 @@
 --          auth_office_refusal() first, and its yes stands; where it said
 --          not_permitted, a holder of the capability by his own appointment at the
 --          account's school, for an account that is live, is no pupil's, holds no
---          role but a parent's at that school, and has a boy there. Not a platform
---          account, a borrowed role or a pad.
+--          role but a parent's at that school, and whose every live link is to a
+--          boy there (a waiting request is not a link). Not a platform account, a
+--          borrowed role or a pad. A parent's account is answered by nobody on
+--          user.invite alone: whoever may grant a parent's role, or this door.
 --        ~ pending_claims(), pending_claim_confirm(), pending_claim_decline() ask it.
 --          Every other door goes on asking auth_office_refusal(), untouched: a code,
 --          an account's sign-ins, removing one, a rename, an enable.
@@ -39,6 +41,9 @@
 --        + pending_claim_about(user)   what the list says of a row beside its
 --          addresses: is it a parent's (so no code), and which of the two above
 --          holds the caller back. Nothing to anybody who may not answer it.
+--        ~ pending_claim_confirm()   a parent's FIRST sign-in only, whoever asks:
+--          guardian_has_sign_in where her account has one that works. She adds a
+--          second herself (Me); one she has lost, the office removes first.
 --   4. SOMEBODY ELSE ALWAYS HEARS.  ~ guardian_claim_notice(): the boy's other
 --      guardians, else his principal, as before; else whoever made the link (at the
 --      office, the director of sport, or the owner), else the office, else the director of sport, else the
@@ -81,7 +86,11 @@ INSERT INTO _v215_edits VALUES
   END IF;',
    '-- db/215: nor does a principal or a director of sport who is a parent of the same boy.
   v_why := guardian_signin_withheld(c.user_id);
-  IF v_why IS NOT NULL THEN RETURN QUERY SELECT false, v_why; RETURN; END IF;'),
+  IF v_why IS NOT NULL THEN RETURN QUERY SELECT false, v_why; RETURN; END IF;
+  -- db/215: her first sign-in, and no other.
+  IF auth_guardian_account(c.user_id) AND EXISTS (SELECT 1 FROM auth_identity x WHERE x.user_id = c.user_id AND x.revoked_at IS NULL) THEN
+    RETURN QUERY SELECT false, ''guardian_has_sign_in''; RETURN;
+  END IF;'),
   ('pending_claim_decline(uuid)', '110d4d904c38ab2f4addd95a9033b4c4', 'v_why := auth_office_refusal(c.user_id);', 'v_why := guardian_signin_refusal(c.user_id);'),
   ('pending_claim_decline(uuid)', NULL,
    'IF c.resolved_at IS NOT NULL THEN RETURN QUERY SELECT false, ''already_resolved''; RETURN; END IF;',
@@ -144,17 +153,22 @@ COMMENT ON FUNCTION guardian_signin_boys(uuid) IS
 CREATE OR REPLACE FUNCTION guardian_signin_refusal(p_user uuid) RETURNS text AS $$
 DECLARE v_no text := auth_office_refusal(p_user); v_school uuid;
 BEGIN
+  -- user.invite alone (the director of sport's) does not answer a parent's.
+  IF v_no IS NULL AND auth_guardian_account(p_user)
+     AND NOT app_may_grant_at('guardian', (SELECT u.school_id FROM app_user u WHERE u.id = p_user)) THEN v_no := 'not_permitted'; END IF;
   -- The office's yes stands, and so does every no but the plain one.
   IF v_no IS DISTINCT FROM 'not_permitted' OR p_user = app_user_id() OR app_pad_scoped() THEN RETURN v_no; END IF;
   SELECT u.school_id INTO v_school FROM app_user u WHERE u.id = p_user AND u.active AND u.player_id IS NULL;
-  -- A parent's account and nothing else, with a boy at the account's own school.
+  -- A parent's account and nothing else, every live link of it to a boy at the account's own school.
   -- A staff role that has yet to start counts against it.
   IF v_school IS NULL
      OR EXISTS (SELECT 1 FROM role_assignment a
                  WHERE a.person_id = p_user AND a.active AND (a.role <> 'guardian' OR a.school_id IS DISTINCT FROM v_school)
                    AND (a.valid_until IS NULL OR a.valid_until > sa_today()) AND (a.expires_at IS NULL OR a.expires_at > now()))
-     OR NOT EXISTS (SELECT 1 FROM guardian_signin_boys(p_user) b JOIN player p ON p.id = b
-                     WHERE p.school_id = v_school AND NOT player_departure_open(p.id, v_school)) THEN
+     OR (SELECT bool_and(p.school_id = v_school AND NOT player_departure_open(p.id, v_school))
+           FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id JOIN player p ON p.id = l.player_id
+          WHERE a.person_id = p_user AND a.role = 'guardian' AND a.active AND l.verification_state IN ('pending', 'verified')
+            AND (l.valid_until IS NULL OR l.valid_until > sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today())) IS NOT TRUE THEN
     RETURN v_no;
   END IF;
   -- Held by his own appointment there: not a support hour, and not the platform's account.

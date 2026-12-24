@@ -46,7 +46,7 @@ export const EXCHANGE_WORDS = {
   token_expired: "That Google sign-in expired before it could be used. Press Continue with Google and try again.",
   rate_limited: "Too many sign-ins from here just now. Wait a minute and try again, or use a code from your school office.",
   keys_unavailable: "Google sign-in is not available right now. Use a code from your school office instead; it works the same way.",
-  claim_required: "Your school office set up an account for this email address. For your safety the office checks that it is you before Google can open it. They have been asked to. Once they have, come back and sign in with Google again. If you work at the school, you can ask them for a sign-in code instead.",
+  claim_required: "Your school set up an account for this email address. For your safety somebody there checks that it is you before Google can open it: the office, the principal or the director of sport. They have been asked to. Once they have, come back and sign in with Google again. If you work at the school, you can ask the office for a sign-in code instead.",
   not_found: "That sign-in could not be completed. Try again, or use a code from your school office.",
   refused: "That sign-in could not be completed. Try again, or use a code from your school office.",
 };
@@ -98,9 +98,9 @@ export async function exchangeGoogle(idToken, { post = api, device = deviceId } 
  * on its Claims list) or issues a code; either way one person looked (§3.3).
  */
 export const CLAIM_STEPS = [
-  "The school office has been asked to confirm that this Google account is yours.",
+  "Your school has been asked to confirm that this Google account is yours.",
   "Once they have, press Continue with Google again.",
-  "Or ask them for a sign-in code and enter it below. Then you can add Google from Me.",
+  "If you work at the school, you can ask the office for a sign-in code and enter it below. Then you can add Google from Me.",
 ];
 
 /**

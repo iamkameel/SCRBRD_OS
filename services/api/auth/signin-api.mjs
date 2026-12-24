@@ -192,7 +192,10 @@ export const SIGN_IN_REFUSALS = {
   office_only:            [403, "This is a pupil's account. The school office or the principal answers its sign-in requests."],
   // db/198 (Kameel, 17 Dec 2026): who made or checked a parent's link to a
   // child does not also confirm whose Google account opens hers.
-  guardian_link_yours:    [403, "You made or checked this parent's link to a child, so a colleague at the office confirms her sign-in."],
+  // db/215 (Kameel, 24 Dec 2026): the principal and the director of sport may, too.
+  guardian_link_yours:    [403, "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office."],
+  guardian_own_family:    [403, "This parent is linked to your own child, so you don't answer for them. Ask the school office, or the principal or director of sport who isn't family."],
+  guardian_has_sign_in:   [409, "This parent already signs in with a Google account. She can add another herself, on Me. If she has lost the first, the office removes it, and then somebody who did not list her confirms this one."],
   cannot_disable_yourself:[403, "You cannot disable or enable your own account. Ask a colleague at the office."],
   stale_sign_in:          [401, "For your security, sign in with Google again, then add it."],
   // Account lifecycle slice 2 (db/90): disable and enable carry a reason; the

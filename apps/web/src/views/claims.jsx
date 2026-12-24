@@ -27,6 +27,11 @@ import { CLAIM_DONE, CLAIM_WITHHELD, describeClaim, signInWords } from "../lib/s
 //  and the principal's: they are shown its addresses, and they answer it. The
 //  director of sport reads the row without them, and is told so instead of
 //  being offered an answer she has nothing to judge by.
+//
+//  A LISTED PARENT (db/215, Kameel 24 Dec 2026: "Yes, principal or director of
+//  sport can do it too"). The principal sees a parent's row and no other's. No
+//  parent's row offers a code. Whoever listed her, and a principal or director
+//  who is family, reads the row with a sentence in place of the answers.
 // ══════════════════════════════════════════════════════
 
 const sub = () => ({ fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textSecondary });
@@ -50,7 +55,7 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
       {c.addressesWithheld
         // A pupil's: no addresses to judge by, so nothing to answer with here
         // (db/122 §1d). Said, not left as an empty row.
-        ? <div data-testid="claim-withheld" style={{ ...sub(), marginTop: "4px", maxWidth: "62ch" }}>{CLAIM_WITHHELD}</div>
+        ? !c.heldBack && <div data-testid="claim-withheld" style={{ ...sub(), marginTop: "4px", maxWidth: "62ch" }}>{CLAIM_WITHHELD}</div>
         : <>
             <div style={sub()}>The school has this account as <span data-testid="claim-enrolled" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.enrolledAs}</span></div>
             <div style={sub()}>{c.provider} says the person signing in is <span data-testid="claim-google" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.google}</span>
@@ -58,13 +63,15 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
           </>}
       <div style={sub()}>Asked {c.asked}{c.askedAgain ? `, and again ${c.askedAgain}` : ""}</div>
       {c.inactive && <div data-testid="claim-inactive" style={{ ...sub(), color: textOn(D.amber) }}>This account was deactivated. Look harder before you confirm.</div>}
-      {!c.addressesWithheld && (
+      {c.heldBack && <div data-testid="claim-held-back" style={{ ...sub(), marginTop: "6px", maxWidth: "62ch", color: D.textPrimary }}>{c.heldBack}</div>}
+      {!c.addressesWithheld && !c.heldBack && (
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
           <Act disabled={busy} onClick={onConfirm} data-testid="claim-confirm" aria-label={`Confirm ${c.name}'s Google sign-in`}>{busy ? "Working…" : "Confirm it is them"}</Act>
-          <Act danger disabled={busy} onClick={onIssueCode} data-testid="claim-code" aria-label={`Issue ${c.name} a code instead`}>Issue a code instead</Act>
+          {!c.parent && <Act danger disabled={busy} onClick={onIssueCode} data-testid="claim-code" aria-label={`Issue ${c.name} a code instead`}>Issue a code instead</Act>}
           <Act danger disabled={busy} onClick={onDecline} data-testid="claim-decline" aria-label={`Decline ${c.name}'s Google sign-in`}>Decline</Act>
         </div>
       )}
+      {c.parent && !c.addressesWithheld && !c.heldBack && <div data-testid="claim-phone-first" style={{ ...sub(), marginTop: "8px", color: D.textPrimary }}>Phone her first, on the number the school already has.</div>}
     </li>
   );
 }
@@ -73,9 +80,9 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
  * The panel. `rows` is the sign_in_claims read; `onChanged` is the cue to read
  * it again; `onIssueCode({ id, name })` is the People tab's own code issue
  * (POST /api/auth/invite, naming the account by its id), whose card shows the
- * code once.
+ * code once. `codes`: may this reader issue one at all (user.invite).
  */
-export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, post = api }) {
+export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, codes = true, post = api }) {
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
   const act = async (c, what) => {
@@ -94,7 +101,9 @@ export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, post = api 
         Google sign-ins waiting for you{list.length > 0 && <span data-testid="claims-count"> ({list.length})</span>}
       </div>
       <div style={{ ...sub(), margin: "3px 0 10px", maxWidth: "62ch" }}>
-        Somebody signed in with a Google account whose address is one you enrolled. It is never linked without a person looking. If it is them, confirm; if you are not sure, issue a member of staff a code and hand it over. A parent or guardian is never given a code: a colleague who did not list them confirms them here.
+        {codes
+          ? "Somebody signed in with a Google account whose address is one you enrolled. It is never linked without a person looking. If it is them, confirm; if you are not sure, issue a member of staff a code and hand it over. A parent or guardian is never given a code. Whoever listed them doesn't let them in: the principal, the director of sport or a colleague at the office does."
+          : "A parent the school listed has signed in with Google. Somebody who did not list them looks before it opens anything. If it is them, confirm."}
       </div>
       {loading && list.length === 0 && <div style={sub()}>Reading the list…</div>}
       {!loading && list.length === 0 && <div data-testid="claims-none" style={sub()}>Nothing is waiting.</div>}

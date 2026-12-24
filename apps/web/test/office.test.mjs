@@ -36,8 +36,8 @@ group("Settings, taken apart (§1.6): a person's own Settings is theirs");
   ok("...and reads nothing of anybody else's: no accounts, roster, staff or claims read in it",
      !/useRows\(|useLive\(/.test(own), own.slice(0, 200));
   ok("the parts are named, and each draws one thing", ["people", "roles", "record", "roadmap", "support", "dls"].every((p) => settings.includes(`part === "${p}"`)));
-  ok("People carries the claims (user.invite), the accounts, and Import with the register (their own gates)",
-     /function PeoplePart\(/.test(settings) && /canClaims\s*=\s*holdsCapability\(role,\s*"user\.invite"\)/.test(settings)
+  ok("People carries the claims (user.invite, or guardian.signin.confirm), the accounts, and Import with the register (their own gates)",
+     /function PeoplePart\(/.test(settings) && /canCode = holdsCapability\(role, "user\.invite"\), canClaims = canCode \|\| holdsCapability\(role, "guardian\.signin\.confirm"\)/.test(settings)
      && /\(canImport\(role\) \|\| canSeeRegister\(role\)\) && \(/.test(settings));
   ok("the support and DLS panels keep their own gates inside them", /function SupportAccessPanel\(/.test(src("../src/views/support.jsx")) && /holdsCapability/.test(src("../src/views/support.jsx")) && /cap|holdsCapability|platform\.reference\.manage/.test(src("../src/views/dlsTables.jsx")));
   ok("the no-account figure carries its denominator", /sub=\{`of \$\{players\.length\} cannot sign in yet`\}/.test(settings));
