@@ -230,7 +230,7 @@ CREATE OR REPLACE FUNCTION second_step_session(p_session uuid) RETURNS boolean A
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- And was it passed, by key, within 15 minutes? A printed code does not count.
-CREATE OR REPLACE FUNCTION second_step_passed(p_session uuid) RETURNS boolean AS $$
+CREATE OR REPLACE FUNCTION second_step_key_passed(p_session uuid) RETURNS boolean AS $$
   SELECT second_step_session(p_session) AND EXISTS (
     SELECT 1 FROM auth_session s WHERE s.id = p_session AND s.step_by = 'key' AND s.step_at > now() - interval '15 minutes')
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -495,7 +495,7 @@ BEGIN
     -- A key that stands is asked for before another is added, and a code is not
     -- enough: but for an owner whom nobody else can confirm, who may have lost it.
     IF NOT second_step_challenge_take(p_session, 'set_up', p_challenge) THEN v_no := 'challenge';
-    ELSIF second_step_standing_key(v_me) IS NOT NULL AND NOT second_step_passed(p_session) AND NOT second_step_lone_owner(v_me) THEN v_no := 'pass_first';
+    ELSIF second_step_standing_key(v_me) IS NOT NULL AND NOT second_step_key_passed(p_session) AND NOT second_step_lone_owner(v_me) THEN v_no := 'pass_first';
     ELSIF EXISTS (SELECT 1 FROM second_step_key k WHERE k.credential_id = p_credential) THEN v_no := 'key_known';
     END IF;
   END IF;
@@ -522,7 +522,7 @@ RETURNS TABLE (ok boolean, reason text, digits_until timestamptz) AS $$
 DECLARE v_me uuid := app_user_id(); v_until timestamptz := now() + interval '15 minutes';
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in', NULL::timestamptz; RETURN; END IF;
-  IF NOT second_step_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first', NULL::timestamptz; RETURN; END IF;
+  IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first', NULL::timestamptz; RETURN; END IF;
   IF p_digits IS NULL OR p_digits !~ '^[0-9a-f]{64}$' THEN RETURN QUERY SELECT false, 'bad_request', NULL::timestamptz; RETURN; END IF;
   PERFORM second_step_hold(v_me);
   UPDATE second_step_key k SET digits_hash = p_digits, digits_until = v_until WHERE k.id = second_step_key_now(v_me) AND k.ended_at IS NULL;
@@ -596,7 +596,7 @@ RETURNS TABLE (ok boolean, reason text, tries_left int) AS $$
 DECLARE v_me uuid := app_user_id(); v_no text; v_wrong int; v_union boolean; k second_step_key%ROWTYPE;
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in', NULL::int; RETURN; END IF;
-  IF NOT second_step_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first', NULL::int; RETURN; END IF;
+  IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first', NULL::int; RETURN; END IF;
   -- One at a time for one school's DSOs, then for one person: what is asked below is asked after both.
   IF p_role = 'dso' THEN PERFORM 1 FROM school s WHERE s.id = p_school FOR NO KEY UPDATE; END IF;
   PERFORM second_step_hold((SELECT x.person_id FROM second_step_key x WHERE x.id = p_key));
@@ -637,7 +637,7 @@ CREATE OR REPLACE FUNCTION second_step_refuse(p_session uuid, p_key uuid, p_role
 DECLARE v_no text; k second_step_key%ROWTYPE;
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in'; RETURN; END IF;
-  IF NOT second_step_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
+  IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
   PERFORM second_step_hold((SELECT x.person_id FROM second_step_key x WHERE x.id = p_key));
   SELECT * INTO k FROM second_step_key x WHERE x.id = p_key AND x.ended_at IS NULL;
   IF NOT FOUND THEN RETURN QUERY SELECT false, 'no_such_key'; RETURN; END IF;
@@ -684,7 +684,7 @@ CREATE OR REPLACE FUNCTION second_step_codes_print(p_session uuid, p_hashes text
 DECLARE v_me uuid := app_user_id();
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in'; RETURN; END IF;
-  IF NOT second_step_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
+  IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
   IF (SELECT count(DISTINCT h) FILTER (WHERE h ~ '^[0-9a-f]{64}$') <> 8 OR count(*) <> 8 FROM unnest(p_hashes) h) THEN
     RETURN QUERY SELECT false, 'bad_request'; RETURN;
   END IF;
@@ -735,7 +735,7 @@ CREATE OR REPLACE FUNCTION second_step_lost_for(p_session uuid, p_person uuid) R
 DECLARE v_key uuid;
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in'; RETURN; END IF;
-  IF NOT second_step_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
+  IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
   PERFORM second_step_hold(p_person);
   v_key := second_step_standing_key(p_person);
   -- Whoever could confirm her today, for a role this key is confirmed for. Never herself.
@@ -758,7 +758,7 @@ BEGIN
   IF NOT second_step_session(p_session) THEN v_no := 'not_signed_in';
   ELSIF NOT EXISTS (SELECT 1 FROM second_step_roles(v_me) r WHERE r.role = 'superadmin' AND r.school_id IS NULL) THEN v_no := 'not_owner';
   ELSIF NOT second_step_confirmed(v_me, 'superadmin', NULL) THEN v_no := 'not_confirmed';
-  ELSIF NOT second_step_passed(p_session) THEN v_no := 'pass_first';
+  ELSIF NOT second_step_key_passed(p_session) THEN v_no := 'pass_first';
   END IF;
   IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::jsonb; RETURN; END IF;
 
@@ -801,7 +801,7 @@ CREATE OR REPLACE FUNCTION pg_temp._v212_fns() RETURNS TABLE (fn text, app boole
      AND p.proname = ANY (ARRAY['second_step_challenge_start', 'second_step_key_mine', 'second_step_pass', 'second_step_key_record', 'second_step_digits_renew',
                                 'second_step_lock', 'second_step_waiting', 'second_step_confirm', 'second_step_refuse', 'second_step_owner_confirm',
                                 'second_step_codes_print', 'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on',
-                                'second_step_confirmation_kept', 'second_step_same', 'second_step_hold', 'second_step_session', 'second_step_passed',
+                                'second_step_confirmation_kept', 'second_step_same', 'second_step_hold', 'second_step_session', 'second_step_key_passed',
                                 'second_step_roles', 'second_step_confirmed', 'second_step_standing_key', 'second_step_key_now', 'second_step_ruled_out',
                                 'second_step_confirm_refusal', 'second_step_log', 'second_step_tell', 'second_step_school_words', 'second_step_challenge_take',
                                 'second_step_key_end', 'second_step_code_take', 'second_step_role_again', 'second_step_lone_owner', 'second_step_key_confirm'])
