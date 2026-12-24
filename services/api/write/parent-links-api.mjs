@@ -56,9 +56,9 @@ export function parentLinksRoutes({ pool, secret }) {
   return {
     note: handle(async (client, req) => {
       const { rows: [n] } = await client.query(
-        `select office_only, set_on::text as set_on, set_by_name, ended_on::text as ended_on, may_set from guardian_link_note($1)`, [idOf(req)]);
+        `select office_only, set_on::text as set_on, set_by_name, ended_on::text as ended_on from guardian_link_note($1)`, [idOf(req)]);
       if (!n) throw notFound();
-      return { officeOnly: n.office_only, setOn: n.set_on, setBy: n.set_by_name, endedOn: n.ended_on, maySet: n.may_set };
+      return { officeOnly: n.office_only, setOn: n.set_on, setBy: n.set_by_name, endedOn: n.ended_on };
     }),
 
     mark: handle(async (client, req) => {

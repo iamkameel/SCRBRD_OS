@@ -327,10 +327,10 @@ Agreed everywhere. The one undecided case: a concern about a child of the **othe
 
 | reader | the mark | the week's parent links, by name |
 |---|---|---|
-| office | sets, ends, reads | reads; does not sign |
+| office | sets, ends, reads; on a parent's request too, with the day a link to the boy last ended and never why | reads; does not sign |
 | principal | sets, ends, reads | reads and signs |
 | DSO | sets, ends, reads; alone reads its rows in the log | reads and signs, on Safeguarding |
-| director of sport | reads it on a parent's request he may decide, with the day a link to the boy last ended and never why | no |
+| director of sport | never: he does not link parents | no |
 | the owner's key | only inside a support session at the school | the same |
 | coach, parent, pupil, another family, public | never. A person linked to the boy as a parent, now or before, is not told whatever else he holds. The coach's Confirm says the office finishes this one, in the same words for every cause | never |
 

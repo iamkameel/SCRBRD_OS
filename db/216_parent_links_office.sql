@@ -21,8 +21,8 @@
 --      keeps that on paper. While it stands a family-list row for a parent of
 --      his links nobody by itself and waits for the office, and the coach's
 --      Confirm goes to the office. An upload that lists a parent for him warns.
---      It is read by those who set it and by whoever may decide a parent's
---      request at his school; never by anybody who is or was linked to him as a
+--      It is read by those who set it, who are also the people who may link a
+--      parent at his school; never by anybody who is or was linked to him as a
 --      parent, whatever else they hold; never by a coach or the boy. The table
 --      is read through functions only, and setting or ending it is filed in the
 --      log as safeguarding's, so the school's DSOs alone read that row.
@@ -125,16 +125,6 @@ CREATE OR REPLACE FUNCTION guardian_link_mark_keeper(p_player uuid) RETURNS bool
      AND (pupil_claim_office(player_school(p_player)) OR coalesce(safeguarding_reader(player_school(p_player)), false))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- And whoever may decide a parent's request at his school reads it there.
-CREATE OR REPLACE FUNCTION guardian_link_mark_reader(p_player uuid) RETURNS boolean AS $$
-  SELECT guardian_link_mark_keeper(p_player)
-      OR (app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND player_school(p_player) IS NOT NULL
-          AND NOT guardian_link_mine_ever(p_player) AND lift_cuts_ok(player_school(p_player))
-          AND app_can('user.role.assign', player_school(p_player), '*'::text,
-                      '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
-          AND coalesce(app_may_grant_at('guardian', player_school(p_player)), false))
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
-
 -- Does the office finish a parent's request for him, rather than the coach?
 CREATE OR REPLACE FUNCTION guardian_link_office_finishes(p_player uuid) RETURNS boolean AS $$
   SELECT guardian_link_marked(p_player)
@@ -176,16 +166,16 @@ BEGIN
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /**
- * What a keeper or a decider reads of him before linking a parent: the mark,
- * who set it and when, and the last day a guardian's link to him ended, never
- * why. No row for anybody else, which is also the answer for no such boy.
+ * What a keeper reads of him before linking a parent: the mark, who set it and
+ * when, and the last day a guardian's link to him ended, never why. No row for
+ * anybody else, which is also the answer for no such boy.
  */
 CREATE OR REPLACE FUNCTION guardian_link_note(p_player uuid)
-RETURNS TABLE (office_only boolean, set_on date, set_by_name text, ended_on date, may_set boolean) AS $$
+RETURNS TABLE (office_only boolean, set_on date, set_by_name text, ended_on date) AS $$
   SELECT m.id IS NOT NULL, m.set_on, (SELECT u.name FROM app_user u WHERE u.id = m.set_by),
-         family_link_ended_on(p_player, NULL), guardian_link_mark_keeper(p_player)
+         family_link_ended_on(p_player, NULL)
     FROM (SELECT 1) one LEFT JOIN guardian_link_mark m ON m.player_id = p_player AND m.ended_on IS NULL
-   WHERE guardian_link_mark_reader(p_player)
+   WHERE guardian_link_mark_keeper(p_player)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /** The same two facts on a waiting request, for the boy its list row or its own row names. */
@@ -357,9 +347,9 @@ DELETE FROM _db216_edits; DELETE FROM _db216_hash;
 INSERT INTO _db216_hash VALUES
   ('team_invite_confirm(uuid,uuid)',                 '7f1b694c41e98b82146bb881062e6c23', 'bd12be08f28b2064ea1739bd001d3901'),
   ('family_register_try(uuid,uuid,text,date,uuid)',  '6f63eda2e593aeb523d0502c4b09c060', 'd960a2d9dd1a4cfc36e243ec02136f5c'),
-  ('family_register_line(uuid)',                     'db3fd4c06d140203f6ad375faafc8797', '04e0766fe945a06e4355a9a7452e499a'),
-  ('family_register_rows(uuid,text)',                '4eeb76d07556912ace62d9ce4f1165f1', 'a4a95e4b970e8a973b54aeb5441358f0'),
-  ('family_register_upload(uuid,jsonb,boolean,uuid[])', 'cc96635c30d95e045968efb1fe846159', '5347719e6d28a07c4daec30263a3f7e8'),
+  ('family_register_line(uuid)',                     'db3fd4c06d140203f6ad375faafc8797', '53ada443420618b065ef567ed28d7f02'),
+  ('family_register_rows(uuid,text)',                '4eeb76d07556912ace62d9ce4f1165f1', '5a3e2919fd9bdf63389c20eaf40058cc'),
+  ('family_register_upload(uuid,jsonb,boolean,uuid[])', 'cc96635c30d95e045968efb1fe846159', 'c241609404bcdd32a0648210a2710abb'),
   ('lift_policy_sign(uuid,text,boolean,boolean,text)', 'a25344f07a43b8a70a1bcaec30c58b90', '0bb05efa3f1f556e3a5e3199bb0460f8');
 INSERT INTO _db216_edits VALUES
 (1, 'team_invite_confirm(uuid,uuid)',
@@ -392,18 +382,18 @@ $e$),
 $e$              WHEN r.outcome_reason = 'has_account' THEN 'has_account'
 $e$,
 $e$              WHEN r.outcome_reason = 'has_account' THEN 'has_account'
-              WHEN r.outcome_reason = 'office_only' AND guardian_link_mark_reader(r.player_id) THEN 'office_only'
+              WHEN r.outcome_reason = 'office_only' AND guardian_link_mark_keeper(r.player_id) THEN 'office_only'
 $e$),
 (5, 'family_register_rows(uuid,text)',
 $e$cb.name, r.outcome, r.outcome_reason,$e$,
 $e$cb.name, r.outcome,
-         CASE WHEN r.outcome_reason = 'office_only' AND NOT coalesce(guardian_link_mark_reader(r.player_id), false) THEN 'refused' ELSE r.outcome_reason END,$e$),
+         CASE WHEN r.outcome_reason = 'office_only' AND NOT coalesce(guardian_link_mark_keeper(r.player_id), false) THEN 'refused' ELSE r.outcome_reason END,$e$),
 (6, 'family_register_upload(uuid,jsonb,boolean,uuid[])',
 $e$      IF v_ended IS NOT NULL THEN
         v_warn := 'link_ended';
         v_ack  := md5('family|' || p_school::text || '|' || v_player::text || '|' || v_ended::text)::uuid;$e$,
 $e$      -- db/216: or his parents are linked by the office only.
-      v_warn := CASE WHEN v_kind = 'guardian' AND guardian_link_marked(v_player) AND guardian_link_mark_reader(v_player) THEN 'office_only'
+      v_warn := CASE WHEN v_kind = 'guardian' AND guardian_link_marked(v_player) AND guardian_link_mark_keeper(v_player) THEN 'office_only'
                      WHEN v_ended IS NOT NULL THEN 'link_ended' END;
       IF v_warn IS NOT NULL THEN
         v_ack  := md5('family|' || p_school::text || '|' || v_player::text || '|' || coalesce(v_ended::text, '')
@@ -446,7 +436,7 @@ DECLARE
   f text; r text;
   v_app text[] := ARRAY['guardian_link_mark_set(uuid)', 'guardian_link_mark_end(uuid)', 'guardian_link_note(uuid)', 'guardian_link_request_note(uuid)',
                         'guardian_links_week(uuid,date)', 'guardian_links_read(uuid,date,uuid[],uuid[])', 'guardian_links_waiting(uuid)'];
-  v_in  text[] := ARRAY['guardian_link_marked(uuid)', 'guardian_link_mine_ever(uuid)', 'guardian_link_mark_keeper(uuid)', 'guardian_link_mark_reader(uuid)',
+  v_in  text[] := ARRAY['guardian_link_marked(uuid)', 'guardian_link_mine_ever(uuid)', 'guardian_link_mark_keeper(uuid)',
                         'guardian_link_office_finishes(uuid)', 'guardian_link_mark_log(uuid,text)', 'address_part(text)', 'guardian_links_reader(uuid)',
                         'guardian_links_signer(uuid)', 'guardian_links_between(uuid,date,date)', 'guardian_link_ending_told()'];
 BEGIN

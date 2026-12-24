@@ -30,7 +30,7 @@ export function LinkedByOffice({ player }) {
   const [said, setSaid] = useState(/** @type {null | { ok: boolean, text: string }} */ (null));
   const load = useCallback(() => api(`/api/players/${player.id}/parent-links-note`).then(setNote, () => setNote(null)), [player.id]);
   useEffect(() => { setAsk(false); setSaid(null); load(); }, [load]);
-  if (!note?.maySet) return null;
+  if (!note) return null;
   const on = note.officeOnly;
   const send = async () => {
     setBusy(true); setSaid(null);
