@@ -299,7 +299,10 @@ try {
                                           "notification_push_job", "push_delivery_switch",
                                           // db/209: the second sign-in step's switch, keys and confirmations: RLS on,
                                           // nothing granted to scrbrd_app, read by app_session_begin() and the gates' guard.
-                                          "second_step_switch", "second_step_key", "second_step_confirmation"]);
+                                          "second_step_switch", "second_step_key", "second_step_confirmation",
+                                          // db/212: its challenges, printed codes and wrong tries, every one a hash or a
+                                          // count: RLS on, nothing granted to scrbrd_app, db/212's definers alone.
+                                          "second_step_challenge", "second_step_code", "second_step_try"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c
