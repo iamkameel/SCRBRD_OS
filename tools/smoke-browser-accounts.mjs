@@ -382,7 +382,11 @@ try {
      && (await tid(off.page, "account-name-input").inputValue()) === "Colin Hendrickse");
   await q(`update app_user set name = 'C Hendricks' where id = $1`, [coachId]);
   await tid(off.page, "account-name-cancel").click();
-  await nameBtn(coachId).click({ timeout: 5000 });
+  // Opened again, it reads the name afresh: never a moment of the last sheet, whose field would lose what is typed into it.
+  ok("opened a second time, it never shows the last sheet's field", await nameBtn(coachId).evaluate(async (b) => {
+    b.click(); await Promise.resolve();
+    return !document.querySelector('[data-testid="account-name-input"]') && !!document.querySelector('[data-testid="account-name-form"]');
+  }));
   await tid(off.page, "account-name-input").waitFor({ timeout: 8000 });
   const parentName = await nameOf(PARENT);
   await tid(off.page, "account-name-input").fill(parentName);
@@ -518,7 +522,7 @@ try {
   await demo.ctx.close();
 } catch (e) {
   fail++;
-  console.log("\n  ✗ the walk threw:", e.message, e.stack?.match(/smoke-browser-accounts\.mjs:\d+/)?.[0] ?? "");
+  console.log("\n  ✗ the walk threw:", String(e.message).replace(/\s+/g, " ").slice(0, 600), e.stack?.match(/smoke-browser-accounts\.mjs:\d+/)?.[0] ?? "");
 } finally {
   await browser.close().catch(() => {});
   web.close();

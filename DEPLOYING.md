@@ -317,6 +317,7 @@ In Secret Manager, on the project:
 |---|---|
 | `DATABASE_URL` | `postgres://scrbrd_app:<app secret>@/scrbrd?host=/cloudsql/scrbrd-os:africa-south1:<instance>` |
 | `SESSION_SECRET` | 32+ random bytes; the API refuses to start without it outside development |
+| `DB_CERTIFICATE_CHECK` | **leave unset.** The emergency way out when the database's certificate can't be checked: `off`, and only that word, lets the API start without the check, still encrypted. See "The database connection" below |
 | `WEB_ORIGIN` | only when the client is served from another origin (Firebase Hosting: `https://scrbrd-os.web.app`). Unset on Render, where the API serves the client itself |
 | `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null. They run on Claude Opus 5.6, whose requests Anthropic keeps for 30 days; children's names are masked before anything is sent |
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
@@ -332,6 +333,62 @@ In Secret Manager, on the project:
 | `SCOREBOOK_BUCKET` | optional, default `scorebook-pages`: the private bucket's name |
 | `GOOGLE_WEATHER_API_KEY` | optional. The Practice Match weather hint (`GET /api/weather/hint`) asks Google's Weather API with it; unset, the hint answers 503 `weather_unavailable` and the scorer picks the weather from the buttons as before. A secret: it stays in the API's environment, goes only in the request header to Google, and is never logged or sent to a browser. Restrict it as below ("The weather hint") |
 | `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
+
+#### The database connection
+
+The connection to a remote database is encrypted and the server's certificate
+checked: who signed it, and that it is for the host asked for
+(`services/api/db-tls.mjs`). Supabase's hosts are held to Supabase's own
+authority, `services/api/certs/supabase-ca-2021.crt` (public, valid to 26 April
+2031); any other host to Node's root certificates and Supabase's. Nothing in
+`DATABASE_URL` changes this: an `sslmode=` or `sslrootcert=` in it is ignored
+for a remote host. A database on this machine (`localhost`, `127.0.0.1`, `::1`,
+the compose service `db`, or a unix socket such as Cloud SQL's) is reached as
+its string says.
+
+The API says which it is when it starts, read from the open connection, and on
+`GET /api/health` as `db_connection`:
+
+```
+  db:   <host>/<database>, encrypted, certificate checked (row-level security applies)
+```
+
+If the certificate doesn't check, or the server offers no encryption, the API
+stops with one line, `Refusing to start: the database at <host> was not
+accepted, because …`. It never prints the string, the user or the password.
+Render keeps the old version running when a new one fails to start, so a
+deploy that stops here takes nothing down.
+
+**Rolling it out**
+
+1. Deploy the demo service. In Render → the service → **Logs**, find the `db:`
+   line and read `encrypted, certificate checked`. `/api/health` says the same.
+2. If it reads `Refusing to start` instead, stop there: the demo's old version
+   is still serving. Send the line on; don't deploy production.
+3. Deploy production, and read the same line in its log.
+
+**When to use `DB_CERTIFICATE_CHECK=off`.** Only when the API can't start
+because of the certificate, a school needs it now, and Supabase itself has said
+the certificate changed (its status page or an email, not a guess). While it is
+set, the connection is encrypted but nothing proves who is at the other end.
+Set it in Render → **Environment** and deploy; every start logs a `WARNING`
+line and `/api/health` reads `encrypted, certificate NOT checked`. Put the new
+certificate in (next), remove the variable, deploy, and read the `db:` line
+again. It never turns encryption off: a server that offers none is still
+refused.
+
+**If Supabase replaces its certificate.** A running API can't open new
+connections (`/api/health` says `"db": "unreachable"`), and a restart or a
+sleeping instance waking stops at the line above.
+
+1. In Supabase: **Project Settings → Database → SSL Configuration → Download
+   certificate**.
+2. Add it to `services/api/certs/supabase-ca-2021.crt`, beneath the one already
+   there: every certificate in the file is accepted, so the change works
+   whichever the server presents. `tools/backup-verify.mjs` reads the same file.
+3. Merge, deploy the demo, read its `db:` line, then production. Take the old
+   certificate out once both have run on the new one, and update the
+   fingerprint in `services/api/db-tls.test.mjs`.
 
 #### Turning the public pages on (SCRBRD-083)
 
@@ -4836,6 +4893,54 @@ To paste:
 `sha256 66670e1839b1a7fd7f82a6edc7df48ffde4296ea9412ce35e499f0c3dc3461b9`.
 <!-- ── end db/204 ── -->
 
+<!-- ── db/205: a check book with no ball ── -->
+#### A check book with no ball does not hold up a result (db/205)
+
+`db/205_empty_check_book.sql` (branch claude/wip-empty-book-1224).
+Not pasted yet.
+
+Functions only: no table, policy, role or capability changes, and no row is
+written, decided or deleted.
+
+- **The fault.** A second scorer opened a check book (db/183) and never scored a
+  ball. His pad had sent the innings, the batters and the bowler, and those rows
+  held the result: the umpire was asked to settle two books with nothing in one.
+- **What changes.** A check book whose every row is the innings opened, batters,
+  bowler, wicket-keeper or drinks holds nothing. Anything else in it, or any doubt,
+  and the result is held as before: a ball, an undo, a penalty, a retirement, an
+  innings closed, a ball already decided, a row that says no kind. A late ball
+  from another phone always holds.
+- **One question.** `result_confirm_blocker()` (db/114) and `results_to_confirm()`
+  (db/185) both ask `match_ball_held()`. The settling screen asks
+  `check_book_empty()` and leaves an empty book off.
+- **The record keeps it.** The rows stay, undecided, and the audit log keeps who
+  opened the book and when.
+
+Its proof is db/99 §184.
+
+To paste:
+
+- **After db/204, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks no table. It can be pasted again, and
+  the second run changes nothing. Pasting db/114 or db/185 again afterwards would
+  undo its part: paste db/205 after them.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 205.
+
+`sha256 87380d639e9ea96bc220f90027210577f9a407c818a6e6e7bd8e0c433af05e94`.
+<!-- ── end db/205 ── -->
+
+#### A boy's consents, read again when his date of birth is corrected (db/206)
+
+**Not pasted yet.** Paste `db/206_redating_consents.sql` after db/204 (it does not depend on db/205), as one run, before the API built with it. Safe to paste twice.
+
+- Every consent door reads 18 through `adult_on()`. At a school that asks for no confirmed date, nothing answers differently. Where it does ask, an unconfirmed date makes nobody 18 and ends no parent's link.
+- After a correction: his own link's stamp waits, the lift seat he took himself waits for a parent's yes until the meeting time, and each yes that no longer counts is one line on the office's "After a correction" list. No consent on record is rewritten or deleted.
+- One adult with one child is counted again when a correction moves a boy across 18: a child left alone in a car, he or another, is no longer confirmed, and his family and the driver are told.
+- A link of a boy who has left, with no end because his date was unconfirmed, gets its end when the office confirms or corrects the date. If that ends it at once, the parent is told.
+- A parent's yes to health monitoring given after the correction counts, and he is told.
+- The paste changes no row. It adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
+
 <!-- ── db/207: a parent sees what her child sees ── -->
 #### A parent sees what her child sees (db/207)
 
@@ -4870,7 +4975,7 @@ is loaded. If the answer is no: `DELETE FROM role_capability WHERE role =
 The agreement parents accept (popia-2026-01) still describes what they could read
 before. Its new text is its own part of this work.
 
-Its proof is db/99 §186.
+Its proof is db/99 §185.
 
 To paste:
 

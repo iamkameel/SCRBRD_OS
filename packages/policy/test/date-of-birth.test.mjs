@@ -165,6 +165,12 @@ group("What the office saw, and the list after a correction (db/188)");
   const base = { fullName: "Fake Pillay", guardianName: "Fake Mum" };
   const moved = followupWords({ ...base, what: "link_moved", beforeOn: "2027-06-01", afterOn: "2026-12-24" }, today);
   ok("a moved link is seen, and says both ends", moved.act === "seen" && /now ends on 2026-12-24, not 2027-06-01/.test(moved.line), moved.line);
+  const dated = followupWords({ ...base, what: "link_moved", beforeOn: null, afterOn: "2026-12-14" }, today);
+  ok("a leaver's link that had no end says the one it has (db/206)", dated.act === "seen" && /ends on 2026-12-14, by the date the office has confirmed\.$/.test(dated.line), dated.line);
+  for (const what of ["seat_waits", "own_stamp_pending", "consent_fell"]) {
+    const w = followupWords({ ...base, what }, today);
+    ok(`${what} shows words, and can be marked seen`, w.act === "seen" && /^Fake Pillay: /.test(w.line) && !/undefined|null/.test(w.line), w.line);
+  }
   const reopen = followupWords({ ...base, what: "link_to_reopen", beforeOn: "2026-11-24", afterOn: "2028-06-01" }, today);
   ok("an ended link waits for a tap", reopen.act === "reopen" && /ended on 2026-11-24\. By the corrected date it should be open/.test(reopen.line), reopen.line);
   const later = followupWords({ ...base, what: "link_ends_later", beforeOn: "2027-06-01", afterOn: "2028-06-01" }, today);

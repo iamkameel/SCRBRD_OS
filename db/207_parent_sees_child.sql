@@ -49,7 +49,7 @@
 -- owner, as one run (the SQL Editor's single run, or psql -1 -v ON_ERROR_STOP=1
 -- -f). It locks `notification` for the moment the policy is made. Safe to paste
 -- twice: the second run changes nothing. SCHEMA FIRST: services/api/expected-migrations.json lists
--- 207. Its proof is db/99 §186.
+-- 207. Its proof is db/99 §185.
 
 SET lock_timeout = '10s';
 

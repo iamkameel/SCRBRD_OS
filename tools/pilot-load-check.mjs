@@ -351,11 +351,12 @@ async function main(argv) {
     // Read-only, local: db-url.mjs's address (SCRBRD_DB / SCRBRD_PORT_OFFSET).
     const { default: pg } = await import("pg");
     const { ownerUrl } = await import("./db-url.mjs");
+    const { dbConfig } = await import("../services/api/db-tls.mjs");
     const { header, rows: cells } = parseCsv(files.players ?? "");
     const col = header.indexOf("born");
     const borns = [...new Set(cells.map((r) => (r[col] ?? "").trim())
       .filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b)))];
-    const db = new pg.Client({ connectionString: ownerUrl() });
+    const db = new pg.Client(dbConfig(ownerUrl(), {}));
     await db.connect();
     try {
       await db.query("begin read only");

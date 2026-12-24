@@ -313,6 +313,31 @@ try {
   r = await api(`/api/lift-seats/${S_PILLAY}/withdraw`, { method: "POST", token: boy });
   ok("he withdraws his own seat", r.status === 200
      && (await q(`select state from lift_seat where id = $1`, [S_PILLAY]))[0]?.state === "withdrawn");
+
+  // db/206: a seat he took himself, once his date is corrected to sixteen,
+  // waits for his mother's yes.
+  const pillayMum = await login("parent@example.invalid");
+  /** Eighteen, he asks and is confirmed; then his date is put back. The seat's id. */
+  const takenThenSixteen = async () => {
+    await q(`update player set born = (current_date - interval '18 years' - interval '30 days')::date where id = $1`, [PILLAY]);
+    const seatId = (await api(`/api/lifts/${ADULT_OUT}/seats`, { method: "POST", token: boy, body: { playerId: PILLAY } })).body?.seatId;
+    await api(`/api/lifts/${ADULT_OUT}/accept`, { method: "POST", token: driver, body: { seatIds: [seatId] } });
+    await q(`update player set born = $2::date where id = $1`, [PILLAY, pillayBorn]);
+    return seatId;
+  };
+  const seatNow = async (/** @type {string} */ seatId) => (await q(`select state, consent_by from lift_seat where id = $1`, [seatId]))[0];
+  let own = await takenThenSixteen();
+  r = await api(`/api/lift-seats/${own}/guardian-yes`, { method: "POST", token: bekker });
+  ok("re-dated to sixteen, his seat waits; another boy's mother cannot keep it", r.status === 403 && (await seatNow(own))?.consent_by === "self");
+  r = await api(`/api/lift-seats/${own}/guardian-yes`, { method: "POST", token: pillayMum });
+  ok("...his mother keeps it with one tap", r.status === 200 && (await seatNow(own))?.consent_by === "guardian" && (await seatNow(own))?.state === "confirmed");
+  await api(`/api/lift-seats/${own}/withdraw`, { method: "POST", token: pillayMum });
+  own = await takenThenSixteen();
+  await q(`update lift_policy set allow_one_to_one = false where school_id = $1 and withdrawn_at is null`, [HIL]);
+  r = await api(`/api/lift-seats/${own}/guardian-yes`, { method: "POST", token: pillayMum });
+  ok("...where the policy allows no lift with one child, her yes is refused in words", r.status === 422 && r.body.error === "one_to_one_not_allowed");
+  ok("...and the seat has ended, though the answer was a refusal", (await seatNow(own))?.state === "void");
+  await q(`update lift_policy set allow_one_to_one = true where school_id = $1 and withdrawn_at is null`, [HIL]);
   await q(`update player set born = $2::date where id = $1`, [PILLAY, pillayBorn]);
   r = await api(`/api/lifts/${ADULT_OUT}/seats`, { method: "POST", token: boy, body: { playerId: PILLAY } });
   ok("at sixteen again, he is refused", r.status === 422 && r.body.error === "not_yet_eighteen");

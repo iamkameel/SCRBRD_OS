@@ -25,12 +25,12 @@
  * so no row tells the two apart. And not the database's name: Supabase calls
  * every project's `postgres`.
  */
+import { LOCAL_HOSTS } from "./db-tls.mjs";
 
 /** Production's Supabase project reference. */
 export const PRODUCTION_REF = "rcbxzwkrcligsejzvkwy";
 /** The demonstration's, where dev login is on by design. */
 export const DEMO_REF = "sceepqxayadmbyagepyj";
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "db"]);
 /** A host name, or a unix socket's directory, that is this machine. */
 const isLocalHost = (/** @type {string} */ h) => LOCAL_HOSTS.has(h.toLowerCase()) || h.startsWith("/");
 

@@ -34,6 +34,7 @@
  */
 import pg from "pg";
 import { ownerUrl } from "../../db-url.mjs";
+import { dbConfig } from "../../../services/api/db-tls.mjs";
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const OPPONENT = "Ferndale High (demo)";
@@ -43,7 +44,7 @@ if (process.env.NODE_ENV === "production") {
   console.error("✗ refusing: NODE_ENV=production. The reader is switched on in production only by the platform, after the sign-off.");
   process.exit(2);
 }
-const pool = new pg.Pool({ connectionString: ownerUrl() });
+const pool = new pg.Pool(dbConfig(ownerUrl(), {}));
 try {
   const seed = (await pool.query(
     `select (select count(*) from app_user where email like '%@example.invalid')::int as dev,
