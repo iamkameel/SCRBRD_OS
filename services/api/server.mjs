@@ -2008,9 +2008,17 @@ async function answer(req, res) {
       try { ballLogPinned = (await pool.query("select ball_log_pinned() as pinned")).rows[0]?.pinned === true; }
       catch { /* reported as null */ }
     }
+    // Is staying signed in on (db/220)? The sign-in page offers it only where it is.
+    // Asked of no session: "is this one a real sign-in?" is yes only while it is off.
+    let stayOn = false;
+    if (db === "ok") {
+      try { stayOn = (await pool.query("select stay_real_sign_in(null) as off")).rows[0]?.off === false; }
+      catch { /* a database without db/220: off */ }
+    }
     return json(res, 200, {
       ok: db === "ok",
       db,
+      stay: stayOn ? "on" : "off",
       // The newest connection to the database, read from its own socket:
       // "encrypted, certificate checked"; "encrypted, certificate NOT checked"
       // while DB_CERTIFICATE_CHECK=off; "not encrypted" on this machine only.

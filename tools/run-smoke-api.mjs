@@ -263,6 +263,8 @@ const WALKS = [
   // set up, confirmed by digits, passed, locked, printed codes, lost, the owner's secret
   // once, wrong tries counted across requests, and the step turned on.
   "second-step-keys",
+  // Staying signed in (db/220, auth/stay.mjs): a phone's own key over the wire, and what ends it.
+  "stay",
   // A child's links, and the reason for an ending (account lifecycle slice 3,
   // db/109): the office's child_links read and who reads nothing; the revoke
   // route's refusals; a revocation with its kind and reason, the parent's
@@ -827,6 +829,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // confirmed on a call, touched, locked, lost; printed codes; the owner's secret
   // and turning it on. Leaves the step off and no key behind.
   "browser-second-step-phone",
+  // Staying signed in, on the screens: a refresh, four hours, no signal, two tabs, the owner's switch.
+  "browser-stay",
   // A sign-in that ends (lib/standing.js): a refresh is the sign-in page and never the demo; the time runs out over a
   // half-typed form, the same person carries on and anybody else never sees it; ended from another phone, the page
   // goes; no signal ends nothing; the pad scores through all of it; and Demo is Demo only when pressed.

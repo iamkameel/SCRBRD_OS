@@ -28,7 +28,7 @@
 import { api } from "./api.js";
 import { deviceId } from "./device.js";
 
-/** @typedef {{ state: "token", token: string, outcome: "signed_in" | "new_account" | "linked" }
+/** @typedef {{ state: "token", token: string, stay?: { key: string }, outcome: "signed_in" | "new_account" | "linked" }
  *          | { state: "claim_required" }
  *          | { state: "use_code", words: string }
  *          | { state: "slow_down", words: string }
@@ -62,7 +62,7 @@ export function exchangeState(result) {
   if (result.ok) {
     const b = result.body ?? {};
     if (typeof b.token === "string" && b.token) {
-      return { state: "token", token: b.token, outcome: b.outcome === "new_account" || b.outcome === "linked" ? b.outcome : "signed_in" };
+      return { state: "token", token: b.token, outcome: b.outcome === "new_account" || b.outcome === "linked" ? b.outcome : "signed_in", ...(b.stay ? { stay: b.stay } : {}) };
     }
     // A 200 with no token is not a sign-in, whatever else it says.
     return { state: "refused", code: "no_token", words: GENERIC };
@@ -81,12 +81,12 @@ export function exchangeState(result) {
 /**
  * The exchange. `post` and `device` are injectable for a test.
  * @param {string} idToken
- * @param {{ post?: typeof api, device?: () => string }} [deps]
+ * @param {{ post?: typeof api, device?: () => string, stay?: { stay?: any } }} [deps]  `stay`: session.js stayOf()
  * @returns {Promise<ExchangeAnswer>}
  */
-export async function exchangeGoogle(idToken, { post = api, device = deviceId } = {}) {
+export async function exchangeGoogle(idToken, { post = api, device = deviceId, stay = {} } = {}) {
   try {
-    const body = await post("/api/auth/firebase", { method: "POST", body: { idToken, deviceId: device() } });
+    const body = await post("/api/auth/firebase", { method: "POST", body: { idToken, deviceId: device(), ...stay } });
     return exchangeState({ ok: true, body });
   } catch (error) {
     return exchangeState({ ok: false, error });

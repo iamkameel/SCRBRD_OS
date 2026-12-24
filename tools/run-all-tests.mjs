@@ -499,6 +499,7 @@ const SUITES = [
   ["second-step-screens", "apps/web/test/second-step.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Who is signed in, was, or chose the demo, and the one place a sign-in is seen to end.
   ["standing", "apps/web/test/standing.test.mjs"],
+  ["device-key", "apps/web/test/device-key.test.mjs"],
   // GA-I19 slice 0 (D7): the Injuries screen's phase and severity words are the
   // database's (the CHECKs read from db/00), and its counts follow phase.
   ["injuries", "apps/web/test/injuries.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

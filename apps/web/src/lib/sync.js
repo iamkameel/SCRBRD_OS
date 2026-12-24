@@ -338,6 +338,8 @@ export class PadSync {
     this.engine = engine;
     if (typeof window !== "undefined") {
       window.addEventListener("online", this.onOnline);
+      // The phone's own key signed her in under the pad (session.js resumeHere).
+      window.addEventListener("scrbrd:signed-in", this.onOnline);
       window.addEventListener("offline", this.onOffline);
     }
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisible);
@@ -1038,6 +1040,7 @@ export class PadSync {
     clearTimeout(this.retryTimer);
     if (typeof window !== "undefined") {
       window.removeEventListener("online", this.onOnline);
+      window.removeEventListener("scrbrd:signed-in", this.onOnline);
       window.removeEventListener("offline", this.onOffline);
     }
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisible);
