@@ -71413,7 +71413,21 @@ $m130$;
   -- The words, Postmark and a mute (push-decision.mjs) are services/api/notify/email.test.mjs
   -- and tools/smoke-email.mjs, two workers at one moment among them.
   --
-  -- FALSIFIED: (to come)
+  -- FALSIFIED (this section seen red under each, 24 Dec 2026):
+  --   queued while off; off keeping what waits                       -> (off)
+  --   a pupil written to, or the one who is eighteen not; a Google
+  --     sign-in taken away; other schools' people; somebody who left;
+  --     a title in what is handed over                               -> (who)
+  --   no wait; no twelve hours; an urgent one waiting; one older
+  --     than three days                                              -> (when)
+  --   a concern queued                                               -> (about)
+  --   not marked before it leaves; one taken back claimed            -> the round never ends
+  --   any run may take it; taken twice; a lost lease settling        -> (once)
+  --   a hold that holds nothing                                      -> (hold)
+  --   the token stopping everybody; one who stopped written out; a
+  --     boy turning it on                                            -> (stop)
+  --   a dead address used again; told at every bounce, or everybody  -> (bounce)
+  --   a server's door open to somebody signed in                     -> (closed)
   DECLARE
     ONE uuid; TWO uuid; n1 uuid; n2 uuid; n3 uuid; r uuid; got text; k text; f text; t record; PL uuid; b date;
   BEGIN
@@ -71456,6 +71470,7 @@ $m130$;
     -- (off)
     PERFORM email_delivery(false);
     n1 := _v214_notice(ONE, 'high');
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM notification_email_job') = '0', '§193 (off): queued while it was off');
     PERFORM email_delivery(true); PERFORM _v214_pass();
     PERFORM _assert(_v214_round() = 'nobody' AND _v214_has(n1) = 'nobody', '§193 (off): one written while it was off was queued');
     n1 := _v214_notice(ONE); PERFORM email_fan_out(); n2 := _v214_notice(ONE);
@@ -71484,6 +71499,7 @@ $m130$;
 
     -- (about)
     n1 := _v214_notice(ONE, 'high', 'safeguarding', NULL, 'safeguarding.concern.read'); n2 := _v214_notice(ONE, 'low'); n3 := _v214_notice(ONE, 'medium', 'fixture', NULL, 'safeguarding.concern.read');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification_email_job WHERE notification_id IN (%L, %L)', n1, n2)) = '0', '§193 (about): a concern, or a low one, was queued');
     PERFORM email_fan_out(); PERFORM _v214_pass(); got := _v214_round();
     PERFORM _assert(_v214_has(n1) = 'nobody' AND _v214_has(n2) = 'nobody', format('§193 (about): a concern %s, a low one %s', _v214_has(n1), _v214_has(n2)));
     PERFORM _assert(got = 'mdso 1 at V214 One College' AND _v214_has(n3) = 'mdso:sent', format('§193 (about): one only the DSO may read went to %s, and is held for %s', got, _v214_has(n3)));
@@ -71530,7 +71546,7 @@ $m130$;
     PERFORM _assert(app_user_id() IS NULL AND _v212_sql('SELECT string_agg(split_part(split_part(u.email, ''@'', 1), ''.'', 2), '' '') FROM email_person p JOIN app_user u ON u.id = p.person_id WHERE p.stopped_at IS NOT NULL') = 'mhead',
       '§193 (stop): it stopped somebody else, or signed somebody in');
     n1 := _v214_notice(ONE); PERFORM email_fan_out(); PERFORM _v214_pass(); got := _v214_round();
-    PERFORM _assert(got = 'mboth 1 at V214 One College, mdso 1 at V214 One College, mman 1 at V214 One College' AND _v214_mine('mhead') = 'off v212.mhead@example.invalid', format('§193 (stop): with hers stopped: %s', got));
+    PERFORM _assert(got = 'mboth 1 at V214 One College, mdso 1 at V214 One College, mman 1 at V214 One College' AND _v214_has(n1) !~ 'mhead' AND _v214_mine('mhead') = 'off v212.mhead@example.invalid', format('§193 (stop): with hers stopped: %s', got));
     PERFORM app_session_begin(_v212_id('mhead'), NULL, NULL, NULL);
     PERFORM _assert(my_email_set(true), '§193 (stop): she could not turn it on again');
     PERFORM app_session_begin(_v212_id('mboy'), NULL, NULL, NULL);

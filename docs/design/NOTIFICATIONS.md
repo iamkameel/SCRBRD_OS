@@ -336,6 +336,31 @@ is writing the row, and the row's own policy is the gate, asked once per person.
   stopped.
 - **Limits.** Ten live phones a person; a token of 4096 characters at most.
 
+### 5.3 · Email, as built (db/214, 24 Dec 2026). Off until Postmark has a key
+
+Not in the design as Kameel read it. It follows push's rules wherever push has one.
+
+- **Who.** The same question, asked as each person just before her email is
+  written, and the same decision (`push-decision.mjs`): a kind she has switched
+  off is not emailed either. Never a pupil, unless he is known to be eighteen
+  (then D21's hours hold it). Never about a `safeguarding` notice.
+- **Which address.** Only the one Google vouched for when she signed in with it.
+  An address the office typed is not proven and is not used.
+- **What it says.** That there is a notice, or how many, and at which school.
+  D14's rule stands: no kind, title or child.
+- **How many.** Everything a person has waiting goes in one email. An ordinary
+  notice waits 15 minutes, then until 12 hours after her last email. A `high`
+  one goes at once and takes the rest with it. After three days, never.
+- **Once.** Marked sent before it leaves. An answer that never came is not tried
+  again, so a crash can lose an email and cannot send two.
+- **Taken back** before it is sent, it is not sent. An email that has gone is not
+  recalled; it said nothing.
+- **Stopping.** A link in every email, with no sign-in, and the mail app's own
+  Unsubscribe. The link opens a page with one button, because mail scanners open
+  every link. Settings has the switch.
+- **An address that bounces or complains** is not used again, and a `system`
+  notice tells its owner.
+
 ### D14 · The pointer
 
 *Superseded in part, 23 Dec 2026: the payload is data only, and the two lines are the service worker's own (§5.2).*
