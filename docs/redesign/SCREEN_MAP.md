@@ -168,7 +168,7 @@ nothing in OS today.
 |---|---|---|---|
 | Week before | Ground/pitch condition, bookings | `facilities`, `fields`, `fields/[id]`, `fields/[id]/edit`, `fields/new`, `grounds` | **has** — `FieldsView.jsx` (`facility.manage`); surfacing includes last-mown date, surface type, outfield grade, mow height, drainage |
 | Week before | Groundskeeper register | `groundskeeper-profiles`, `groundskeepers`, `groundskeeper/[groundskeeperId]` | **has** — staff records via `StaffView.jsx`, ground-report authorship via `facility.manage` |
-| Match day | Groundskeeper's own mobile checklist | `facilities/groundskeeper`, `groundskeeper/mobile`, `groundskeeper/dashboard` | **missing** — `FieldsView.jsx` is one desktop-form screen for whoever holds `facility.manage`; there is no groundskeeper-specific, mobile-first day-of view the way AG gives this role three of its own routes |
+| Match day | Groundskeeper's own mobile checklist | `facilities/groundskeeper`, `groundskeeper/mobile`, `groundskeeper/dashboard` | **has** — `GroundskeeperDayView` (`grounds/keeperday.jsx`), the landing screen of whoever holds `facility.manage` without `team.manage`: the week on his grounds, "Can't be played on" and "Open again", the ground now, and the pitch report in taps, kept on the phone without signal. It tells nobody yet; the log, the strips and the word "ready" are later slices of `docs/design/GROUND_STAFF.md` |
 
 ### Sport hubs outside cricket
 
