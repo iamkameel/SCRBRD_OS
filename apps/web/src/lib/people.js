@@ -191,12 +191,15 @@ export const mayRename = (person, me) => (mayActOn(person, me) || principalMayRe
 
 /**
  * Whether a row offers "Sign-in code" (Settings' Accounts table had it; the one
- * list keeps it, 2 Dec 2026). Signed in, a reader who may assign roles, and an
+ * list keeps it, 2 Dec 2026). Signed in, a reader who holds user.invite (the
+ * principal may assign roles and does not), another person's account, and an
  * account whose email this reader was given: a pupil's address is the office's
  * alone (db/118), and his code with it (db/122 §1d), so a row drawn without an
- * email offers no code. login_code_issue() decides again on the server.
+ * email offers no code. Nor does a guardian's: she signs in with Google
+ * (db/198). login_code_issue() decides again on the server.
  */
-export const mayIssueCode = (person, { live, canAssign }) => !!(live && canAssign && person?.email);
+export const mayIssueCode = (person, { live, canInvite, self = null }) => !!(live && canInvite && person?.email)
+  && person.id !== self && !(person.roles ?? []).some((r) => r.role === "guardian" && r.state === "live");
 
 /** The school's name for a row, only when the list spans more than one school. */
 export function schoolLabel(person, people, names) {

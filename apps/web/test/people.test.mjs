@@ -13,14 +13,14 @@
  */
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
+import { GRANTABLE_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { readFileSync } from "node:fs";
 import { accountAction, disableIsOneWay, liveRoles, matchesPerson, mayIssueCode, mayRename, peopleWithRoles, roleState, schoolLabel } from "../src/lib/people.js";
 import { PeoplePanel } from "../src/views/people.jsx";
 import { AccountButton, AccountSheet, DisableConfirm, accountRefusalWords, loadPreview, previewLines, reasonProblem, setAccountActive, ACCOUNT_WORDS } from "../src/views/accountactive.jsx";
 import { RenameSheet, nameProblem, renameLines, renameReady, renameRefusalWords, renamedWords } from "../src/views/accountname.jsx";
 import { ManagementView } from "../src/views/ManagementView.jsx";
-import { ENROL_MESSAGE, EnrolModal, enrolWords, grantableFor } from "../src/views/enrol.jsx";
+import { ENROL_MESSAGE, EnrolModal, IssuedCodeModal, enrolWords, grantableFor } from "../src/views/enrol.jsx";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
@@ -417,10 +417,18 @@ group("One account list: Settings' People draws this list, with what its table h
 
   const adult = { id: "a", email: "coach@example.invalid", school: "s1" };
   const pupil = { id: "p", email: null, school: "s1" };
-  ok("Sign-in code: signed in, may assign, and an email given", mayIssueCode(adult, { live: true, canAssign: true }) === true);
-  ok("...not on a pupil's row drawn without his email (db/118, db/122 §1d)", mayIssueCode(pupil, { live: true, canAssign: true }) === false);
-  ok("...not signed out (the demonstration)", mayIssueCode(adult, { live: false, canAssign: true }) === false);
-  ok("...not for a reader who may not assign roles", mayIssueCode(adult, { live: true, canAssign: false }) === false);
+  ok("Sign-in code: signed in, may issue codes, and an email given", mayIssueCode(adult, { live: true, canInvite: true }) === true);
+  ok("...not on a pupil's row drawn without his email (db/118, db/122 §1d)", mayIssueCode(pupil, { live: true, canInvite: true }) === false);
+  ok("...not signed out (the demonstration)", mayIssueCode(adult, { live: false, canInvite: true }) === false);
+  ok("...not for a reader who may not issue codes", mayIssueCode(adult, { live: true, canInvite: false }) === false);
+  ok("...not on his own row (nobody issues himself a code)", mayIssueCode(adult, { live: true, canInvite: true, self: "a" }) === false);
+  ok("...not on a guardian's row: she signs in with Google (db/198)", mayIssueCode({ ...adult, roles: [{ role: "guardian", state: "live" }] }, { live: true, canInvite: true }) === false);
+  const box = (issued) => renderToStaticMarkup(h(IssuedCodeModal, { issued, onClose() {} })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const no = box({ code: null, refused: true, name: "Ann Parent", error: ENROL_MESSAGE.guardian_signs_in_with_google });
+  ok("a refused code says it was refused, to whom and why, and never that an account was opened",
+     /No sign-in code issued/.test(no) && /Ann Parent was not given a code\. A parent or guardian signs in with their own Google account/.test(no) && !/Account opened|now has an account/.test(no), no);
+  ok("...an account just opened with no code still says it was opened", /Account opened/.test(box({ code: null, name: "Ann", error: "x" })));
+  ok("the principal may give roles and issues no codes; the office may", !roleGrants("principal", "user.invite") && roleGrants("principal", "user.role.assign") && roleGrants("schooladmin", "user.invite"));
 
   const names = new Map([["s1", "Hilton"], ["s2", "Westville"]]);
   ok("the school's name is shown when the list spans two schools", schoolLabel(users[0], users, names) === "Hilton" && schoolLabel(users[2], users, names) === "Westville");
