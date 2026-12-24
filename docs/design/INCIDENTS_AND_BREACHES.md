@@ -634,7 +634,7 @@ dashboard paths; **no secret value ever appears in it**):
 
 The docs disagree on where production lives (map §0, §13). **D27.**
 `docs/pilot/PRODUCTION_SHEET.md`, one page: for each of the API (Render,
-`scrbrd.onrender.com`), the database (Supabase Postgres, Free), the photo store
+`app.scrbrd.co.za`, also `scrbrd.onrender.com`), the database (Supabase Postgres, Free), the photo store
 (Supabase Storage), the web app (Firebase Hosting), sign-in (Firebase Auth / Google),
 push (FCM), the backups (Kameel's encrypted dumps; the drill's encrypted GitHub
 artifacts), the reader (Anthropic, flag off): the provider, the region if known, the
