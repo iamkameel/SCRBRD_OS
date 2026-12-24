@@ -30623,9 +30623,10 @@ END $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION _v219_boy(p_tag text, p_school uuid, p_team text) RETURNS uuid AS $$
 DECLARE v_p uuid; v_a uuid;
 BEGIN
-  INSERT INTO player (school_id, full_name, team_code, date_of_birth) VALUES (p_school, 'V219 ' || initcap(p_tag), p_team, sa_today() - 13 * 365) RETURNING id INTO v_p;
+  INSERT INTO player (school_id, full_name, team_code, born) VALUES (p_school, 'V219 ' || initcap(p_tag), p_team, sa_today() - 13 * 365) RETURNING id INTO v_p;
   v_a := _v212_role('p' || p_tag, 'guardian', p_school);
-  INSERT INTO assignment_subject (assignment_id, player_id, relation, verification_state, valid_from) VALUES (v_a, v_p, 'parent', 'verified', sa_today() - 30);
+  INSERT INTO assignment_subject (assignment_id, player_id, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from)
+    VALUES (v_a, v_p, 'verified', _v212_id('fdos'), now(), 'granted', 'popia-2026-01', now(), sa_today() - 30);
   RETURN v_p;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The notices about a match a person can read, as he reads them.
@@ -71546,14 +71547,15 @@ $m130$;
   --              boys picked come off the sheet, an answer leaves the fixture and is kept
   --   (length)   format and overs, and the opponent, said as they are and as they were
   --   (closed)   a coach moves nothing; once the pad has begun nobody changes the overs
-  --   (official) put on, and taken off, told by name and to nobody else; the application
+  --   (official) put on, and taken off, told by name and to nobody else, though he holds
+  --              nothing at either school; the application
   --              can't write that notice itself
   DECLARE
-    HOME uuid := gen_random_uuid(); AWAY uuid := gen_random_uuid(); m uuid := gen_random_uuid();
+    HOME uuid := gen_random_uuid(); AWAY uuid := gen_random_uuid(); ELSEWHERE uuid := gen_random_uuid(); m uuid := gen_random_uuid();
     a uuid; guest uuid; got text; k text;
   BEGIN
-    PERFORM _v212_do(format('INSERT INTO school (id, code, name) VALUES (%L, ''v219-h'', ''V219 Home''), (%L, ''v219-a'', ''V219 Away'')', HOME, AWAY));
-    PERFORM _v212_role('fdos', 'directorofsport', HOME), _v212_role('fcoach', 'coach', HOME), _v212_role('fump', 'official', AWAY);
+    PERFORM _v212_do(format('INSERT INTO school (id, code, name) VALUES (%L, ''v219-h'', ''V219 Home''), (%L, ''v219-a'', ''V219 Away''), (%L, ''v219-e'', ''V219 Third'')', HOME, AWAY, ELSEWHERE));
+    PERFORM _v212_role('fdos', 'directorofsport', HOME), _v212_role('fcoach', 'coach', HOME), _v212_role('fump', 'official', ELSEWHERE);
     a := _v219_boy('one', HOME, 'U14A'); guest := _v219_boy('guest', HOME, 'U13A');
     PERFORM _v219_boy('right', HOME, 'U15A'), _v219_boy('none', HOME, 'U12A'), _v219_boy('visit', AWAY, 'U14A');
     PERFORM _v212_do(format('INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs) VALUES (%L, %L, ''U14A'', %L, ''U14A'', ''x'', now() + interval ''9 days'', ''T20'', 20)', m, HOME, AWAY));
@@ -71599,7 +71601,7 @@ $m130$;
     PERFORM _v212_do(format('UPDATE match_official SET withdrawn = true WHERE match_id = %L', m));
     got := _v219_reads('fump', m);
     PERFORM _assert(got = 'You are not needed as umpire · V219 Home U15A v V219 Elsewhere', format('§199 (official): taken off, he reads %s', got));
-    PERFORM _v212_do(format('INSERT INTO match_conditions (match_id, doc, sources, doc_hash) VALUES (%L, ''{}'', ''{}'', ''v219'')', m));
+    PERFORM _v212_do(format('INSERT INTO match_conditions (match_id, doc, sources, doc_hash) VALUES (%L, ''{"play": {}, "table": {}, "sheet": {}}'', ''{}'', ''v219'')', m));
     PERFORM _assert(_v219_put('fdos', m, 'overs = 20') = 'match_put_right_before_play', '§199 (closed): the overs changed under a pad that has begun');
     PERFORM _assert(_v219_put('fdos', m, 'starts_at = starts_at + interval ''1 hour''') = '1', '§199 (closed): and its time can''t move');
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'match_official_tell(uuid,uuid,text,text)', 'EXECUTE'), '§199 (official): the application writes an official''s notice itself');
