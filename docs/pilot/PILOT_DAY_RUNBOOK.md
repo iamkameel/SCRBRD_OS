@@ -1,5 +1,7 @@
 # Pilot match day runbook
 
+**The pilot is now two matches, on dates the school sets: read `PILOT_PLAN.md` first (Kameel, 24 Dec 2026).** The dates below are from the plan before it. What to do on the day still stands.
+
 Saturday 5 December 2026. Westville Boys' High School v [opponent]. One fixture scored on the app and shown on the pavilion screen.
 
 Pilot date: Saturday 5 December 2026 (Kameel, 27 Nov 2026; first set for 31 October on 15 Oct). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on the demo copy on 27 Nov (done); solo run 2 and the production verify before the go/no-go; go/no-go on Friday 4 Dec.
