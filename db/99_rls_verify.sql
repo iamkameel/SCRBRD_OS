@@ -29690,8 +29690,9 @@ BEGIN
     SELECT p.id, p.school_id, 'technical', 'footwork', 12, c FROM player p WHERE p.id = (z->>k)::uuid;
   END LOOP;
   UPDATE player_skill SET withdrawn_at = now(), withdrawn_by = c, withdrawn_reason = 'V207: the wrong boy' WHERE player_id = b AND metric = 'againstPace';
+  -- Words no other section names a boy by: db/208 refuses a share that names a team-mate.
   INSERT INTO development_note (player_id, school_id, author_id, body, about_discipline, adjustment)
-  VALUES (b, HIL, c, 'V207: the coach''s own note about him.', 'batting', 2) RETURNING id INTO o;
+  VALUES (b, HIL, c, 'Straighter backlift, quieter wrists.', 'batting', 2) RETURNING id INTO o;
   z := z || jsonb_build_object('note', o);
   UPDATE development_target SET note_id = o WHERE player_id = b;
   INSERT INTO development_note (player_id, school_id, author_id, body, about_discipline, evidence_read, evidence_params, evidence_as_of)
@@ -68874,7 +68875,7 @@ $m130$;
       SELECT count(*) INTO n FROM development_note;
       PERFORM _assert(n = 0, format('§185 (notes): %s reads %s of the coaches'' notes', k, n));
       PERFORM _assert(NOT app_can('player.note.read', '11111111-1111-1111-1111-111111111111', 'U13F', BOY, NULL), format('§185 (notes): %s holds player.note.read', k));
-      PERFORM _assert(_v207_sees(z)::text NOT LIKE '%V207: the coach''s own note%' AND _v207_sees(z)::text NOT LIKE '%V207: a coaching point%',
+      PERFORM _assert(_v207_sees(z)::text NOT LIKE '%Straighter backlift%' AND _v207_sees(z)::text NOT LIKE '%V207: a coaching point%',
         format('§185 (notes): a note''s words reach %s', k));
     END LOOP;
     PERFORM _as((z->>'coach')::uuid);
@@ -68982,7 +68983,7 @@ $m130$;
     BOY uuid; MUM uuid; KID uuid; COACH uuid; NOTE uuid;
     HIL constant uuid := '11111111-1111-1111-1111-111111111111';
     NOTHING constant text := 'none rows:0 notes:0 told:0 log:0';
-    ONE constant text := 'V207: the coach''s own note about him./batting/his coach rows:0 notes:0 told:1 log:0';
+    ONE constant text := 'Straighter backlift, quieter wrists./batting/his coach rows:0 notes:0 told:1 log:0';
   BEGIN
     PERFORM set_config('app.scope', '', true);
     PERFORM set_config('app.user_id', '', true);
@@ -69004,30 +69005,30 @@ $m130$;
     got := '';
     FOR k, nid IN SELECT * FROM (VALUES ('second', NOTE), ('mum', NOTE), ('self', NOTE), ('principal', NOTE), ('coach', (z->>'point')::uuid), ('coach', gen_random_uuid())) v(a, b) LOOP
       PERFORM _as((coalesce(z->>k, p->>k))::uuid);
-      SELECT s.reason INTO why FROM note_share(nid, 'V207: the coach''s own note about him.') s;
+      SELECT s.reason INTO why FROM note_share(nid, 'Straighter backlift, quieter wrists.') s;
       got := got || coalesce(why, 'SHARED') || ' ';
     END LOOP;
     PERFORM _assert(got = repeat('no_such_note ', 6), format('§189 (refused): the refusals differ: %s', got));
     PERFORM _as(COACH);
     SELECT s.reason INTO why FROM note_share(NOTE, 'Other words.') s;
     PERFORM _assert(why = 'words_changed', format('§189 (refused): words he was not shown answered %s', coalesce(why, 'ok')));
-    UPDATE development_note SET body = 'Good hands. Bat with Mate more often.' WHERE id = NOTE;
-    SELECT s.reason, s.word INTO why, w FROM note_share(NOTE, 'Good hands. Bat with Mate more often.') s;
+    UPDATE development_note SET body = 'Quieter wrists, Mate.' WHERE id = NOTE;
+    SELECT s.reason, s.word INTO why, w FROM note_share(NOTE, 'Quieter wrists, Mate.') s;
     PERFORM _assert(why = 'names_another_boy' AND w = 'Mate', format('§189 (refused): a team-mate''s name answered %s, %s', coalesce(why, 'ok'), w));
     UPDATE development_note SET body = 'Rest that hamstring.' WHERE id = NOTE;
     SELECT s.reason INTO why FROM note_share(NOTE, 'Rest that hamstring.') s;
     PERFORM _assert(why = 'forbidden_word', format('§189 (refused): an injury answered %s', coalesce(why, 'ok')));
-    UPDATE development_note SET body = 'Well played, Boy.' WHERE id = NOTE;
-    SELECT s.ok, s.reason INTO ok_, why FROM note_share(NOTE, 'Well played, Boy.') s;
+    UPDATE development_note SET body = 'Quieter wrists, Boy.' WHERE id = NOTE;
+    SELECT s.ok, s.reason INTO ok_, why FROM note_share(NOTE, 'Quieter wrists, Boy.') s;
     PERFORM _assert(ok_, format('§189 (refused): his own name answered %s', why));
-    UPDATE development_note SET body = 'V207: the coach''s own note about him.' WHERE id = NOTE;
-    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Well played, Boy./%', format('§189 (edit): an edit reached her: %s', _v208_sees(MUM, BOY)));
+    UPDATE development_note SET body = 'Straighter backlift, quieter wrists.' WHERE id = NOTE;
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Quieter wrists, Boy./%', format('§189 (edit): an edit reached her: %s', _v208_sees(MUM, BOY)));
 
     -- (shared): the new words replace the old, and one notice stands
     PERFORM _as(COACH);
-    SELECT s.ok, s.reason, s.id INTO ok_, why, sh FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
-    PERFORM _assert(ok_, format('§189 (edit): sharing again answered %s', why));
-    SELECT s.reason INTO why FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    SELECT s.ok, s.reason, s.id, s.word INTO ok_, why, sh, w FROM note_share(NOTE, 'Straighter backlift, quieter wrists.') s;
+    PERFORM _assert(ok_, format('§189 (edit): sharing again answered %s, %s', why, w));
+    SELECT s.reason INTO why FROM note_share(NOTE, 'Straighter backlift, quieter wrists.') s;
     PERFORM _assert(why = 'already_shared', format('§189 (edit): the same words twice answered %s', coalesce(why, 'ok')));
     SELECT string_agg(coalesce(s.taken_back_reason, 'live'), ' ' ORDER BY s.taken_back_at NULLS LAST) INTO got FROM development_note_share s WHERE s.note_id = NOTE;
     PERFORM _assert(got = 'replaced live', format('§189 (edit): the note''s shares read %s', got));
@@ -69054,21 +69055,21 @@ $m130$;
     PERFORM _assert(NOT _v208_ask(format('note_share_parent_reads(%L, %L)', BOY, HIL)), '§189 (held): a parent who has not agreed reads him');
     PERFORM _assert(_v208_sees(KID, BOY) = NOTHING, format('§189 (held): with no parent who can read, he reads %s', _v208_sees(KID, BOY)));
     PERFORM _v208_do(format('UPDATE player SET born = %L WHERE id = %L', sa_today() - interval '18 years 2 days', BOY));
-    PERFORM _assert(_v208_sees(KID, BOY) LIKE 'V207: %told:1%', format('§189 (held): at 18, alone, he reads %s', _v208_sees(KID, BOY)));
+    PERFORM _assert(_v208_sees(KID, BOY) LIKE 'Straighter %told:1%', format('§189 (held): at 18, alone, he reads %s', _v208_sees(KID, BOY)));
     PERFORM _v208_do(format('UPDATE player SET born = %L WHERE id = %L', sa_today() - interval '13 years', BOY));
     PERFORM _v208_do(format('UPDATE assignment_subject SET consent_state = ''granted'', consent_at = now() WHERE id = %L', z->>'link_mum'));
-    PERFORM _assert(_v208_sees(KID, BOY) LIKE 'V207: %told:1%' AND _v208_sees(MUM, BOY) LIKE 'V207: %told:1%', '§189 (held): she agreed, and one of them does not read it');
+    PERFORM _assert(_v208_sees(KID, BOY) LIKE 'Straighter %told:1%' AND _v208_sees(MUM, BOY) LIKE 'Straighter %told:1%', '§189 (held): she agreed, and one of them does not read it');
 
     -- (off), (side)
     PERFORM _v208_do(format('INSERT INTO feature_suppression (key, school_id, reason, hidden_by) VALUES (''skills'', %L, ''v208'', %L)', HIL, p->>'office'));
     PERFORM _assert(_v208_sees(MUM, BOY) = NOTHING AND _v208_sees(KID, BOY) = NOTHING, '§189 (off): the module is off and the family reads a share');
     PERFORM _as(COACH);
-    SELECT s.reason INTO why FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    SELECT s.reason INTO why FROM note_share(NOTE, 'Straighter backlift, quieter wrists.') s;
     PERFORM _assert(why = 'module_off', format('§189 (off): sharing answered %s', coalesce(why, 'ok')));
     PERFORM _v208_do('UPDATE feature_suppression SET lifted_at = now(), lifted_by = hidden_by WHERE reason = ''v208''');
-    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %told:1%', '§189 (off): on again, she does not read it');
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Straighter %told:1%', '§189 (off): on again, she does not read it');
     PERFORM _v207_moves(z, 'U14F');
-    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %' AND _v208_sees(KID, BOY) LIKE 'V207: %', '§189 (side): the share did not move up with him');
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Straighter %' AND _v208_sees(KID, BOY) LIKE 'Straighter %', '§189 (side): the share did not move up with him');
     PERFORM _as(COACH);
     SELECT count(*) INTO n FROM development_note_share;
     PERFORM _assert(n = 0, '§189 (side): his old coach still reads the share');
@@ -69083,7 +69084,7 @@ $m130$;
     PERFORM _as(MUM);
     INSERT INTO notification_read (notification_id, person_id) VALUES (nid, MUM);
     PERFORM _v208_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', COACH));
-    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %/batting/a former coach %', format('§189 (whose): a coach who has left is still his coach: %s', _v208_sees(MUM, BOY)));
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Straighter %/batting/a former coach %', format('§189 (whose): a coach who has left is still his coach: %s', _v208_sees(MUM, BOY)));
     PERFORM _as((p->>'second')::uuid);
     SELECT s.reason INTO why FROM note_share_take_back(sh, 'replaced') s;
     PERFORM _assert(why = 'reason_required', format('§189 (back): the system''s own reason was taken (%s)', coalesce(why, 'ok')));
@@ -69099,14 +69100,14 @@ $m130$;
     END LOOP;
 
     PERFORM _as(COACH);
-    SELECT s.ok, s.id INTO ok_, sh2 FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
-    PERFORM _assert(ok_ AND _v208_sees(MUM, BOY) LIKE 'V207: %; taken back/%', '§189 (back): shared again, she does not read the note and then the line');
+    SELECT s.ok, s.id INTO ok_, sh2 FROM note_share(NOTE, 'Straighter backlift, quieter wrists.') s;
+    PERFORM _assert(ok_ AND _v208_sees(MUM, BOY) LIKE 'Straighter %; taken back/%', '§189 (back): shared again, she does not read the note and then the line');
     PERFORM _as(COACH);
     PERFORM * FROM note_withdraw(NOTE);
     SELECT s.taken_back_reason INTO got FROM development_note_share s WHERE s.id = sh2;
-    PERFORM _assert(got = 'note_withdrawn' AND position('V207' IN _v208_sees(MUM, BOY)) = 0, format('§189 (back): the note was withdrawn, and its share reads %s', got));
+    PERFORM _assert(got = 'note_withdrawn' AND position('backlift' IN _v208_sees(MUM, BOY)) = 0, format('§189 (back): the note was withdrawn, and its share reads %s', got));
     PERFORM _as(COACH);
-    SELECT s.reason INTO why FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    SELECT s.reason INTO why FROM note_share(NOTE, 'Straighter backlift, quieter wrists.') s;
     PERFORM _assert(why = 'no_such_note', format('§189 (refused): a withdrawn note answered %s', coalesce(why, 'ok')));
 
     -- (words)
@@ -69121,13 +69122,13 @@ $m130$;
 
     -- (left): he and his mother keep what was shared, and nothing new is.
     PERFORM _as(COACH);
-    INSERT INTO development_note (player_id, school_id, author_id, body) VALUES (BOY, HIL, COACH, 'Keep your head still.') RETURNING id INTO nid;
-    PERFORM * FROM note_share(nid, 'Keep your head still.');
+    INSERT INTO development_note (player_id, school_id, author_id, body) VALUES (BOY, HIL, COACH, 'Quieter wrists.') RETURNING id INTO nid;
+    PERFORM * FROM note_share(nid, 'Quieter wrists.');
     PERFORM _v208_do(format('INSERT INTO player_departure (player_id, school_id, left_on, kind, recorded_by) VALUES (%L, %L, sa_today(), ''finished'', %L)', BOY, HIL, p->>'office'));
-    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Keep your head still.%', format('§189 (left): she reads %s', _v208_sees(MUM, BOY)));
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Quieter wrists.%', format('§189 (left): she reads %s', _v208_sees(MUM, BOY)));
     PERFORM _as(COACH);
     SELECT count(*) INTO n FROM development_note_share;
-    SELECT s.reason INTO why FROM note_share(nid, 'Keep your head still.') s;
+    SELECT s.reason INTO why FROM note_share(nid, 'Quieter wrists.') s;
     PERFORM _assert(n = 0 AND why = 'no_such_note', format('§189 (left): he left, and his coach reads %s shares and shares again: %s', n, coalesce(why, 'ok')));
   END;
   PERFORM set_config('app.scope', '', true);
