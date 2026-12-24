@@ -57,8 +57,8 @@ import { safeErr } from "../log-safe.mjs";
 
 /** A school's staff behind one address, all set up in one afternoon. */
 export const STEP_ADDRESS_RATE = Object.freeze({ perMinute: 240, burst: 80 });
-/** One session: a pass is two requests, a set-up two, and then nothing for 15 minutes. */
-export const STEP_SESSION_RATE = Object.freeze({ perMinute: 30, burst: 30 });
+/** One session: a pass is two requests, a set-up two; an owner confirming a whole staff room, a few for each. Guessing is the database's to stop. */
+export const STEP_SESSION_RATE = Object.freeze({ perMinute: 60, burst: 60 });
 /** Wrong owner's secrets, per address and per person, as the owner's recovery (RECOVER_RATE). The right one is always looked at. */
 export const OWNER_SECRET_RATE = Object.freeze({ perMinute: 5, burst: 10 });
 

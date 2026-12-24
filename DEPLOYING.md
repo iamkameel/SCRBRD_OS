@@ -309,6 +309,54 @@ never mint new privilege. Rotate it (generate a new one, update the
 environment variable) if it is ever suspected to have leaked; nothing else
 needs to change.
 
+### 3c · The owner's key secret, for the second sign-in step
+
+A new phone is confirmed by somebody else, on a call. Where no other owner can
+confirm the owner's, he confirms it himself with a secret kept on paper
+(`POST /api/second-step/owner-confirm`). The server holds only its hash,
+`OWNER_KEY_SECRET_HASH`. It is a **different** secret from
+`OWNER_RECOVERY_SECRET`, which signs him in: given the recovery secret's hash,
+the route stays closed, and the start-up log says `same_as_recovery`.
+
+Do this alone, on the owner's own computer, in a terminal he closes afterwards:
+
+1. Make it: `openssl rand -hex 16`. It is on the screen this once. **Write it on
+   paper**, in fours. Never copy it, photograph it, or put it in a chat or a
+   password manager that also holds the recovery secret.
+2. `clear`, then make the hash by typing it back **from the paper**. That checks the
+   paper too. Nothing is shown as you type, and nothing of it reaches the shell's
+   history, a file or the list of running programs:
+
+   ```sh
+   read -rs KEY; printf %s "$KEY" | tr -d '[:space:]' | openssl dgst -sha256 -r | cut -c1-64; unset KEY
+   ```
+
+3. Set the 64 characters it prints as `OWNER_KEY_SECRET_HASH` on Render, and
+   redeploy. The start-up log says `owner's key secret: configured`.
+4. Close the terminal. Keep the paper where the recovery secret is not.
+
+**It is good once.** The day it confirms a phone, the server refuses it from then on
+(`secret_used`). Do steps 1 to 4 again that day, or the next lost phone has no way back.
+
+### 3d · The address phones are set up for
+
+A phone's key works at one web address. The API is told which, and never reads it from
+a request. In production:
+
+```
+SECOND_STEP_RP_ID=app.scrbrd.co.za
+SECOND_STEP_ORIGINS=https://app.scrbrd.co.za
+```
+
+- `SECOND_STEP_ORIGINS` is a list, with commas: each as a browser writes it, `https`,
+  no slash at the end, and at or under `SECOND_STEP_RP_ID`.
+- Unset or malformed, nobody can set a phone up or pass with one
+  (`second_step_not_configured`). Printed codes and "Lock now" still work, and nothing
+  else changes. `GET /api/health` says `second_step`: `configured`, `not_configured` or
+  `malformed`.
+- **Set it once, before the first phone.** Change `SECOND_STEP_RP_ID` later and every
+  phone has to be set up and confirmed again.
+
 ### 4 · Secrets
 
 In Secret Manager, on the project:
@@ -322,6 +370,8 @@ In Secret Manager, on the project:
 | `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null. They run on Claude Opus 5.6, whose requests Anthropic keeps for 30 days; children's names are masked before anything is sent |
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
+| `SECOND_STEP_RP_ID` · `SECOND_STEP_ORIGINS` | the web address phones are set up for, in the second sign-in step: `app.scrbrd.co.za` and `https://app.scrbrd.co.za`. Not secrets. Unset, nobody sets a phone up or passes with one — see §3d |
+| `OWNER_KEY_SECRET_HASH` | the SHA-256 of the owner's key secret, 64 characters; the secret itself is on paper and never here. Good once, then replaced. Not the hash of `OWNER_RECOVERY_SECRET` — see §3c |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
 | `PUSH_DELIVERY` | **leave unset** until alerts have been tried on real phones on the demo ("Trying alerts on the demo", below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
 | `FCM_SERVICE_ACCOUNT` | a secret: the service account key Firebase gives for sending, as its JSON or base64 of it. An access token is minted from it in memory (`services/api/notify/fcm.mjs`); it is never logged or answered. Its `project_id` is the project sent to; if `FCM_PROJECT_ID` is also set, the two must agree. Does nothing while `PUSH_DELIVERY` is not `on` |
@@ -332,7 +382,7 @@ In Secret Manager, on the project:
 | `SUPABASE_SERVICE_ROLE_KEY` | the same project's **service-role** key (Project Settings → API). A secret: it reads and writes every bucket, and never leaves the API — no photo is ever signed for a browser. Unset with `NODE_ENV=production`, photo uploads answer 503 `store_unconfigured` and nothing is written to the server's disk |
 | `SCOREBOOK_BUCKET` | optional, default `scorebook-pages`: the private bucket's name |
 | `GOOGLE_WEATHER_API_KEY` | optional. The Practice Match weather hint (`GET /api/weather/hint`) asks Google's Weather API with it; unset, the hint answers 503 `weather_unavailable` and the scorer picks the weather from the buttons as before. A secret: it stays in the API's environment, goes only in the request header to Google, and is never logged or sent to a browser. Restrict it as below ("The weather hint") |
-| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
+| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the second sign-in step, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
 
 #### The database connection
 
@@ -5048,8 +5098,8 @@ To take it back while the switch is empty: nothing is needed, it changes no answ
 A passkey set up, confirmed on a call and passed; eight printed codes; a lost phone; and
 the function that turns the step on. **It is still off, and no answer changes on the
 paste**: `second_step_switch` ships empty and nothing here fills it. Setting up and
-confirming work while it is off, so a school is ready before it is asked. No route
-calls any of it yet, and no screen shows it.
+confirming work while it is off, so a school is ready before it is asked. The routes
+under `/api/second-step/` call it (below), and no screen shows it yet.
 
 - **Three empty tables**, closed to the application: `second_step_code`,
   `second_step_challenge` and `second_step_try`; and the rest of the columns of
@@ -5072,7 +5122,14 @@ To paste:
   is not the one it expects. It can be pasted again, and so can db/209 after it. db/85
   after it needs db/209 again, as before.
 - **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
-  212. That API calls nothing new, and an older one runs on it unchanged.
+  212. An older API runs on it unchanged.
+
+**Its API** (branch claude/wip-second-step-6-1224): `/api/second-step/*`, one route for each
+function (`services/api/auth/second-step-api.mjs`). It needs the address of §3d and, for the
+owner's own phone, the secret of §3c; without them those routes answer that they are not
+configured. With the switch empty no other answer changes. **Rotating `SESSION_SECRET` ends
+every printed code and any six digits on a screen**, which are hashed with it: phones still
+work, and people print new codes.
 
 To turn it on, once its screens are out (`second_step_turn_on()`):
 
