@@ -1657,14 +1657,6 @@ DECLARE
 BEGIN
   INSERT INTO school (code, name, kind, province) VALUES ('V62C', 'Verify Sixty-Two Cricket Club', 'club', 'KwaZulu-Natal')
   RETURNING id INTO CLUB;
-  -- A club that asks for no confirmed date, as every one before db/188: with the
-  -- flag on, an unconfirmed date dates nobody's link (db/206).
-  DECLARE v_was text := current_setting('app.user_id', true);
-  BEGIN
-    PERFORM set_config('app.user_id', '', true);
-    UPDATE school SET born_confirm_only = false WHERE id = CLUB;
-    PERFORM set_config('app.user_id', coalesce(v_was, ''), true);
-  END;
   ids := ids || jsonb_build_object('club', CLUB);
 
   FOR r IN SELECT * FROM (VALUES
@@ -1712,6 +1704,11 @@ BEGIN
       ids := ids || jsonb_build_object('a_' || r.k, v_a);
     END IF;
   END LOOP;
+  -- A new school or club counts 18 only on a date its office confirmed (db/188),
+  -- and since db/206 dates a link by no other. The club's office has confirmed
+  -- its two boys'; §186 proves the rule before it has. Hilton asks for none.
+  INSERT INTO player_born_change (player_id, school_id, was, became, how, by_id, by_name, by_office)
+  SELECT p.id, p.school_id, p.born, p.born, 'confirmed', (ids->>'u_coffice')::uuid, 'V62 coffice', true FROM player p WHERE p.school_id = CLUB;
   -- The pupil's own account: his verified link to himself.
   INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
                                   consent_state, consent_version, consent_at, created_by, valid_from)
@@ -28687,6 +28684,676 @@ CREATE OR REPLACE FUNCTION _v204_codes() RETURNS integer AS $$
   SELECT count(*)::int FROM login_code WHERE code_hash = 'verify-204'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/204 (section 183) helpers ──────────────────────────────────────
+
+-- ┌── db/206 (section 186): re-dating a boy, slice 4 ──────────────────────
+-- Helpers, as the owner, over §168's boys and mothers. Invented names; every
+-- date relative to the school's day.
+
+-- His own account with the self-access role and a stamp he gave himself: its id.
+CREATE OR REPLACE FUNCTION _v206_self(p_boy uuid, p_tag text) RETURNS uuid AS $$
+DECLARE u uuid; a uuid; h uuid := '11111111-1111-1111-1111-111111111111';
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role, player_id)
+  VALUES (h, 'v206.' || p_tag || '.own@example.invalid', 'V206 Own ' || initcap(p_tag), 'player', p_boy) RETURNING id INTO u;
+  INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (u, 'selfaccess', h, sa_today() - 1000) RETURNING id INTO a;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (u, 'player', h, 'U16A', sa_today() - 1000);
+  INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                  consent_state, consent_version, consent_at, created_by, valid_from)
+  VALUES (a, p_boy, 'self', 'verified', '88888888-0000-0000-0000-00000000000c', now() - interval '1000 days',
+          'granted', 'popia-2026-01', now() - interval '20 days', u, sa_today() - 1000);
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His own link, "consent|verification".
+CREATE OR REPLACE FUNCTION _v206_stamp(p_boy uuid) RETURNS text AS $$
+  SELECT string_agg(g.consent_state || '|' || g.verification_state, ',') FROM assignment_subject g WHERE g.player_id = p_boy AND g.relationship = 'self'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A mother verified long ago, not today (a public answer reads the day).
+CREATE OR REPLACE FUNCTION _v206_mum(p_boy uuid, p_tag text) RETURNS uuid AS $$
+DECLARE u uuid := _v188_mum(p_boy, p_tag, sa_today() - 1000, 'popia-2026-01');
+BEGIN
+  UPDATE assignment_subject SET verified_at = now() - interval '1000 days' WHERE id = _v175_link_of(u, p_boy);
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Hilton's lifts live, on a policy that allows no lift of one adult and one
+-- child (p_one: that allows it).
+CREATE OR REPLACE FUNCTION _v206_policy(p_one boolean) RETURNS void AS $$
+DECLARE h uuid := '11111111-1111-1111-1111-111111111111'; o uuid := '88888888-0000-0000-0000-00000000000c';
+BEGIN
+  PERFORM _v70_grant(h, true);
+  UPDATE lift_policy SET withdrawn_at = now(), withdrawn_by = o WHERE school_id = h AND withdrawn_at IS NULL;
+  INSERT INTO lift_policy (school_id, version, body, requires_clearance, allow_one_to_one, signed_by)
+  VALUES (h, (SELECT coalesce(max(version), 0) + 1 FROM lift_policy WHERE school_id = h), repeat('Verify 206 lift policy. ', 20), false, p_one, o);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A U16A lift out, meeting at p_meet, driven by p_driver: its id.
+CREATE OR REPLACE FUNCTION _v206_lift(p_driver uuid, p_meet timestamptz) RETURNS uuid AS $$
+DECLARE h uuid := '11111111-1111-1111-1111-111111111111'; d uuid; m uuid; o uuid;
+BEGIN
+  SELECT x.id INTO d FROM lift_driver_declaration x WHERE x.person_id = p_driver AND x.withdrawn_at IS NULL;
+  IF d IS NULL THEN
+    INSERT INTO lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured,
+                                         roadworthy, belts, code_acknowledged, policy_version, expires_on)
+    VALUES (p_driver, h, 'white Polo', 'NP 206', 4, true, true, true, true, true, 1, sa_today() + 300) RETURNING id INTO d;
+  END IF;
+  m := _v188_fixture('U16A', p_meet + interval '90 minutes', 'Lift');
+  INSERT INTO lift_offer (school_id, match_id, team_code, leg, driver_id, declaration_id, seats, meet_kind, meet_at, fixture_starts_at)
+  VALUES (h, m, 'U16A', 'out', p_driver, d, 4, 'school', p_meet, p_meet + interval '90 minutes') RETURNING id INTO o;
+  RETURN o;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A seat on it for p_boy: on p_mum's yes, or his own (p_mum NULL). Its id.
+CREATE OR REPLACE FUNCTION _v206_seat(p_offer uuid, p_boy uuid, p_mum uuid, p_own uuid, p_state text DEFAULT 'confirmed') RETURNS uuid AS $$
+  INSERT INTO lift_seat (offer_id, player_id, consent_by, guardian_assignment_id, guardian_link_id, requested_by,
+                         guardian_ok_version, driver_ok_version, state)
+  SELECT p_offer, p_boy, CASE WHEN p_mum IS NULL THEN 'self' ELSE 'guardian' END,
+         (SELECT g.assignment_id FROM assignment_subject g WHERE g.id = _v175_link_of(p_mum, p_boy)),
+         _v175_link_of(p_mum, p_boy), coalesce(p_mum, p_own), 1, CASE WHEN p_state = 'confirmed' THEN 1 END, p_state
+  RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A seat: "state/status|consent_by|her link?".
+CREATE OR REPLACE FUNCTION _v206_seated(p_seat uuid) RETURNS text AS $$
+  SELECT s.state || '/' || lift_seat_status(s) || '|' || s.consent_by FROM lift_seat s WHERE s.id = p_seat
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The clock at a lift: its meeting time moved, and the driver gone.
+CREATE OR REPLACE FUNCTION _v206_clock(p_offer uuid, p_meet timestamptz, p_gone boolean DEFAULT false) RETURNS void AS $$
+  UPDATE lift_offer SET meet_at = p_meet, departed_at = CASE WHEN p_gone THEN p_meet ELSE departed_at END WHERE id = p_offer
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The lift notices about one lift: "title>who", for the people named.
+CREATE OR REPLACE FUNCTION _v206_told(p_offer uuid, p_who jsonb) RETURNS text AS $$
+  SELECT coalesce(string_agg(n.title || '>' || w.key, ';' ORDER BY n.title, w.key), '')
+    FROM notification n JOIN lift_offer o ON o.match_id = n.subject_id JOIN jsonb_each_text(p_who) w ON w.value::uuid = n.recipient_id
+   WHERE o.id = p_offer AND n.kind IN ('lift', 'system')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Whose public answers count for him on the live page, and how each reads:
+-- "who:yes|no:adult?:giver live?", oldest first; '-' before one that does not
+-- count; "OWN" when only his own are read (packages/policy surfaceStands()).
+CREATE OR REPLACE FUNCTION _v206_public(p_boy uuid) RETURNS text AS $$
+  SELECT CASE WHEN (f->>'ownAdult')::boolean THEN 'OWN ' ELSE '' END || coalesce((
+    SELECT string_agg(CASE WHEN (c->>'competent')::boolean THEN '' ELSE '-' END || (c->>'by') || ':' ||
+                      CASE WHEN c->>'endedOn' IS NULL THEN 'yes' ELSE 'no' END, ' ' ORDER BY c->>'by', c->>'endedOn')
+      FROM jsonb_array_elements(f->'consents') c), 'none')
+    FROM (SELECT public_name_facts(p_boy, 'U16A', sa_today(), 'live') AS f) x
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- An adult's yeses beside his own-name one, as his taps write them: Passport.
+CREATE OR REPLACE FUNCTION _v206_passport(p_boy uuid, p_by uuid) RETURNS void AS $$
+  INSERT INTO passport_consent (player_id, to_school_id, granted_by) VALUES (p_boy, '22222222-2222-2222-2222-222222222222', p_by)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What each door that opens on a yes answers: "passport|health|sign-in".
+CREATE OR REPLACE FUNCTION _v206_doors(p_boy uuid, p_giver uuid) RETURNS text AS $$
+  SELECT consent_giver_live(p_giver, p_boy, now())::text || '|' || health_consent_live(p_boy)::text || '|' || pupil_signin_in_force(p_boy)::text
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The latest health answer, given now (this file is one transaction, so now()
+-- is before every correction in it).
+CREATE OR REPLACE FUNCTION _v206_health_now(p_boy uuid) RETURNS void AS $$
+  UPDATE health_monitoring_consent h
+     SET recorded_at = clock_timestamp(), ended_at = CASE WHEN h.ended_at IS NOT NULL THEN clock_timestamp() END
+   WHERE h.seq = (SELECT max(x.seq) FROM health_monitoring_consent x WHERE x.player_id = p_boy)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The latest one's day, wound back: given while he was seventeen.
+CREATE OR REPLACE FUNCTION _v206_health_back(p_boy uuid, p_days int) RETURNS void AS $$
+  UPDATE health_monitoring_consent h SET given_on = sa_today() - p_days
+   WHERE h.seq = (SELECT max(x.seq) FROM health_monitoring_consent x WHERE x.player_id = p_boy)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His standing yeses, past row security: how many rows still read as given.
+CREATE OR REPLACE FUNCTION _v206_standing(p_boy uuid) RETURNS int AS $$
+  SELECT (SELECT count(*) FROM public_name_consent c WHERE c.player_id = p_boy AND c.ended_on IS NULL)::int
+       + (SELECT count(*) FROM health_monitoring_consent c WHERE c.player_id = p_boy AND c.ended_on IS NULL)::int
+       + (SELECT count(*) FROM passport_consent c WHERE c.player_id = p_boy AND c.withdrawn_at IS NULL)::int
+       + (SELECT count(*) FROM player_scouting_consent c WHERE c.player_id = p_boy AND c.consent_state = 'granted')::int
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The items by kind, settled or not: "consent_fell x2 …".
+CREATE OR REPLACE FUNCTION _v206_items(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(k.what || ' x' || k.n, ' ' ORDER BY k.what), '') FROM (
+    SELECT i.what, count(*) AS n FROM player_born_change_item i
+     WHERE i.player_id = p_boy AND i.what IN ('seat_waits', 'own_stamp_pending', 'consent_fell') GROUP BY i.what) k
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the office's list says of them, as the caller: "what:consent:guardian".
+CREATE OR REPLACE FUNCTION _v206_list(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(f.what || ':' || coalesce(f.consent, '-') || ':' || coalesce(f.guardian_name, '-'), ' ' ORDER BY f.what, f.consent), '')
+    FROM born_followups('11111111-1111-1111-1111-111111111111', p_boy) f WHERE f.what IN ('seat_waits', 'own_stamp_pending', 'consent_fell')
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+-- His own notices of a title, and the public cache told of him since a mark.
+CREATE OR REPLACE FUNCTION _v206_notices(p_to uuid, p_title text) RETURNS int AS $$
+  SELECT count(*)::int FROM notification n WHERE n.recipient_id = p_to AND n.title = p_title
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v206_trigger_on(p_table regclass, p_name text) RETURNS boolean AS $$
+  SELECT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = p_table AND t.tgname = p_name AND t.tgenabled = 'O')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A sign-in linked to an account: 'linked', or the refusal. Undone either way.
+CREATE OR REPLACE FUNCTION _v206_link_signin(p_user uuid) RETURNS text AS $$
+DECLARE v text := 'linked';
+BEGIN
+  BEGIN
+    INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how)
+    VALUES (p_user, 'google.com', 'verify-206-' || p_user, 'v206@example.invalid', 'self_added');
+    RAISE EXCEPTION 'undo' USING ERRCODE = 'RD206';
+  EXCEPTION WHEN SQLSTATE 'RD206' THEN NULL; WHEN check_violation THEN v := SQLERRM; END;
+  RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v206_child(p_user uuid) RETURNS boolean AS $$ SELECT pupil_signin_child_account(p_user) $$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What a person may do for a boy: how he or she acts on his lifts, whether a
+-- Passport answer is theirs, and what the office's leaving sheet offers.
+CREATE OR REPLACE FUNCTION _v206_acts(p_person uuid, p_boy uuid) RETURNS text AS $$
+DECLARE was text := current_setting('app.user_id', true); v text;
+BEGIN
+  PERFORM _as(p_person);
+  v := (SELECT coalesce(a.how, '-') FROM lift_acting_for(p_boy) a) || '|' || passport_consent_writer_ok(p_boy)::text;
+  PERFORM set_config('app.user_id', coalesce(was, ''), true);
+  RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The doors that still work eighteen out from the raw date, of those db/206 moved.
+CREATE OR REPLACE FUNCTION _v206_raw() RETURNS text AS $$
+  SELECT coalesce(string_agg(DISTINCT p.proname, ' '), '') FROM pg_proc p
+   WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ 'majority_on\('
+     AND p.proname IN ('lift_is_minor', 'lift_acting_for', 'consent_giver_live', 'passport_consent_writer_ok', 'scouting_consent_set', 'public_name_consent_set',
+                       'public_name_facts', 'health_monitoring_consent_set', 'health_consent_live', 'my_health_consents', 'pupil_signin_state',
+                       'pupil_signin_consent_set', 'pupil_signin_office_set', 'guardian_link_establish', 'role_request_grant_as', 'player_leave',
+                       'player_leave_preview', 'auth_identity_pupil_consent', 'pupil_signin_child_account')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A mother who asked for a club's boy through onboarding: her request.
+CREATE OR REPLACE FUNCTION _v206_asked(p_club uuid, p_boy uuid, OUT person uuid, OUT request uuid) AS $$
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role) VALUES (p_club, 'v206.club.asks@example.invalid', 'V206 Club Asks', 'guardian') RETURNING id INTO person;
+  INSERT INTO role_request (person_id, role, school_id, player_id, note) VALUES (person, 'guardian', p_club, p_boy, 'verify db/206: I am his parent') RETURNING id INTO request;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Hilton's office role given to a mother.
+CREATE OR REPLACE FUNCTION _v206_office(p_person uuid) RETURNS void AS $$
+  INSERT INTO role_assignment (person_id, role, school_id, valid_from)
+  VALUES (p_person, 'schooladmin', '11111111-1111-1111-1111-111111111111', sa_today() - 100)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Nobody's own: the functions of db/206 the application, or anybody, may call.
+CREATE OR REPLACE FUNCTION _v206_grants() RETURNS text AS $$
+  SELECT coalesce(string_agg(p.oid::regprocedure::text, ' ' ORDER BY p.proname), '') FROM pg_proc p
+   WHERE p.proname IN ('adult_by', 'lift_is_minor', 'lift_seat_waits', 'lift_seat_void', 'lift_self_settle', 'lift_seats_lapse', 'lift_seat_guardian_yes',
+                       'health_own_set_aside', 'health_consent_governing', 'health_consent_live', 'health_yes_told', 'born_yeses', 'born_adult_before',
+                       'born_reread', 'player_born_reread', 'born_item_superseded', 'born_followups', 'lift_notify_family',
+                       'auth_identity_pupil_consent', 'pupil_signin_child_account')
+     AND (has_function_privilege('scrbrd_app', p.oid, 'EXECUTE') OR has_function_privilege('public', p.oid, 'EXECUTE'))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A boy of a club, at no school, with his mother's link made through the
+-- office's door while his date is nobody's (confirm-only): the club, the
+-- boy, her link, the club's office.
+CREATE OR REPLACE FUNCTION _v206_club(p_born date, OUT club uuid, OUT boy uuid, OUT mum uuid, OUT office uuid) AS $$
+DECLARE was text := current_setting('app.user_id', true);
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  INSERT INTO school (code, name, kind, province) VALUES ('V206C', 'Verify Two-oh-six Cricket Club', 'club', 'KwaZulu-Natal') RETURNING id INTO club;
+  INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
+  VALUES (club, '1XI', 'Verify Redate Club', 'Redate', 206, 'batter', p_born) RETURNING id INTO boy;
+  INSERT INTO app_user (school_id, email, name, role) VALUES (club, 'v206.club.mum@example.invalid', 'V206 Club Mother', 'guardian') RETURNING id INTO mum;
+  INSERT INTO app_user (school_id, email, name, role) VALUES (club, 'v206.club.office@example.invalid', 'V206 Club Office', 'schooladmin') RETURNING id INTO office;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES (office, 'schooladmin', club);
+  PERFORM set_config('app.user_id', coalesce(was, ''), true);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One case of §186, run as the caller (scrbrd_app, under each person's session).
+CREATE OR REPLACE FUNCTION _v206_case(p_case text) RETURNS void AS $$
+DECLARE
+  HIL    uuid := '11111111-1111-1111-1111-111111111111';
+  REG    uuid := '88888888-0000-0000-0000-00000000000c';   -- Hilton's office
+  COACH  uuid := '88888888-0000-0000-0000-000000000004';   -- the 1XI coach
+  PLAT   uuid := '88888888-0000-0000-0000-000000000022';   -- the owner's key, which runs the lifts' watch
+  RS     text := 'Verify 206: birth certificate seen';
+  VER    text := 'verify-206';
+  D15 date := (sa_today() - make_interval(years => 15, months => 6))::date;
+  D16 date := (sa_today() - make_interval(years => 16, months => 6))::date;
+  D18 date := (sa_today() - make_interval(years => 18, months => 6))::date;
+  D19 date := (sa_today() - make_interval(years => 19, months => 6))::date;
+  B uuid; U uuid; M uuid; M2 uuid; C uuid; CM uuid; DV uuid; DB uuid; O uuid; O2 uuid; SB uuid; SC uuid; S2 uuid; L uuid;
+  v text; n int; ok_ boolean; why text; r record;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  -- The driver, a mother of another boy; and Carl, a child of the side, with his.
+  DB := _v188_boy(p_case || 'drv', D15, 'U16A');  DV := _v206_mum(DB, p_case || 'drv');
+  C  := _v188_boy(p_case || 'carl', D15, 'U16A'); CM := _v206_mum(C, p_case || 'carl');
+
+  IF p_case = 'younger' THEN
+    -- The nine counts of 26 Nov: Rohan, 18 on the record, is 16.
+    B := _v188_boy('y206', D18, 'U16A'); U := _v206_self(B, 'y206'); M := _v206_mum(B, 'y206');
+    PERFORM _v206_policy(false);
+    O := _v206_lift(DV, now() + interval '5 days');
+    SC := _v206_seat(O, C, CM, NULL);
+    SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(U);
+    SELECT x.ok, x.reason INTO ok_, why FROM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live') x;
+    PERFORM _assert(ok_, format('§186 (younger): at 18 his own public name was refused (%s)', why));
+    SELECT x.ok, x.reason INTO ok_, why FROM health_monitoring_consent_set(B, true, VER) x;
+    PERFORM _assert(ok_, format('§186 (younger): at 18 his own health yes was refused (%s)', why));
+    SELECT x.ok, x.reason INTO ok_, why FROM scouting_consent_set(B, true) x;
+    PERFORM _assert(ok_, format('§186 (younger): at 18 his own scouting yes was refused (%s)', why));
+    PERFORM _v206_passport(B, U);
+    PERFORM _assert(_v206_doors(B, U) = 'true|true|true' AND _v206_public(B) = 'OWN pupil:yes' AND _v206_seated(SB) = 'confirmed/confirmed|self',
+      format('§186 (younger): before the correction his yeses read %s, %s, %s', _v206_doors(B, U), _v206_public(B), _v206_seated(SB)));
+
+    PERFORM _as(REG);
+    -- The preview writes none of it.
+    PERFORM player_born_correct_preview(B, D16);
+    PERFORM _assert(_v206_items(B) = '' AND _v206_stamp(B) = 'granted|verified' AND _v206_notices(M, 'A seat on a lift waits for your yes') = 0,
+      format('§186 (younger): the preview left %s behind', _v206_items(B)));
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, RS, NULL) x;
+    PERFORM _assert(ok_, format('§186 (younger): the correction answered %s', why));
+    -- (1) to (5) his yeses open nothing; his sign-in is closed; his stamp waits.
+    PERFORM _assert(_v206_doors(B, U) = 'false|false|false', format('§186 (younger): his own yeses still open a door: %s', _v206_doors(B, U)));
+    PERFORM _assert(_v206_public(B) = '-pupil:yes', format('§186 (younger): his own public yes reads %s', _v206_public(B)));
+    PERFORM _assert(_v206_stamp(B) = 'pending|verified', format('§186 (younger): his own link reads %s', _v206_stamp(B)));
+    PERFORM _assert(_v206_link_signin(U) = 'pupil_consent_required', '§186 (younger): a sign-in was linked to his closed account');
+    PERFORM _assert(_v206_standing(B) = 4, format('§186 (younger): %s of his 4 yeses are still on the record as given', _v206_standing(B)));
+    -- The office's list names each, and whom to phone.
+    v := _v206_list(B);
+    PERFORM _assert(v = 'consent_fell:health:- consent_fell:passport:- consent_fell:public_name:- consent_fell:scouting:- '
+                     || 'own_stamp_pending:-:- seat_waits:-:V188 Mother Y206', format('§186 (younger): the office''s list reads %s', v));
+    SELECT f.meet_at IS NOT NULL INTO ok_ FROM born_followups(HIL, B) f WHERE f.what = 'seat_waits';
+    PERFORM _assert(ok_, '§186 (younger): the waiting seat has no meeting time');
+    -- (6) his seat waits; it is no yes for anybody until his guardian's.
+    PERFORM _assert(_v206_seated(SB) = 'confirmed/awaiting_guardian|self' AND _v206_seated(SC) = 'confirmed/confirmed|guardian',
+      format('§186 (younger): the seats read %s and %s', _v206_seated(SB), _v206_seated(SC)));
+    PERFORM _assert(_v206_told(O, jsonb_build_object('mum', M, 'cmum', CM, 'own', U)) = 'A seat on a lift waits for your yes>mum',
+      format('§186 (younger): told of the lift: %s', _v206_told(O, jsonb_build_object('mum', M, 'cmum', CM, 'own', U))));
+    PERFORM _assert(_v70_named_notices() = 0, '§186 (younger): a lift notice names a person');
+    FOREACH L IN ARRAY ARRAY[U, CM, DV, COACH, REG] LOOP
+      PERFORM _as(L);
+      SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+      PERFORM _assert(NOT ok_ AND why = 'not_permitted', format('§186 (younger): %s kept his seat (%s)', L, why));
+    END LOOP;
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(ok_ AND _v206_seated(SB) = 'confirmed/confirmed|guardian', format('§186 (younger): his mother''s yes answered %s, %s', why, _v206_seated(SB)));
+    PERFORM _assert((_v70_seat(SB)).guardian_link_id = _v175_link_of(M, B), '§186 (younger): the seat does not name her link');
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(NOT ok_ AND why = 'not_waiting', format('§186 (younger): a second tap answered %s', why));
+    -- (7) her yes for his sign-in opens it, and his stamp stands again.
+    SELECT x.ok, x.reason INTO ok_, why FROM pupil_signin_consent_set(B, true) x;
+    PERFORM _assert(ok_ AND _v190_in_force(B), format('§186 (younger): her yes for his sign-in answered %s', why));
+    PERFORM _assert(_v206_stamp(B) = 'granted|verified', format('§186 (younger): after her yes his own link reads %s', _v206_stamp(B)));
+    PERFORM _as(REG);
+    PERFORM _assert(_v206_list(B) !~ 'seat_waits|own_stamp', format('§186 (younger): the kept seat, or his stamp, is still listed: %s', _v206_list(B)));
+
+  ELSIF p_case = 'open' THEN
+    -- Re-dated 18 to 16 with her yes for his sign-in already in force: his
+    -- stamp stands. Re-dated 16 to 15: nothing of his waits or is listed.
+    B := _v188_boy('op206', D18, 'U16A'); U := _v206_self(B, 'op206'); M := _v206_mum(B, 'op206');
+    PERFORM _v188_yes(B, M, _v175_link_of(M, B));
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _assert(_v190_in_force(B) AND _v206_stamp(B) = 'granted|verified' AND _v206_items(B) = '',
+      format('§186 (open): with her yes in force his stamp reads %s, %s', _v206_stamp(B), _v206_items(B)));
+    B := _v188_boy('op2062', D16, 'U16A'); U := _v206_self(B, 'op2062');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D15, RS, NULL);
+    PERFORM _assert(_v206_stamp(B) = 'granted|verified' AND _v206_items(B) = '', format('§186 (open): 16 to 15 left %s, %s', _v206_stamp(B), _v206_items(B)));
+
+  ELSIF p_case = 'unanswered' THEN
+    -- Nobody answers: at the meeting time his seat is void by the watch, the
+    -- driver and his mother are told, and Carl, left the only child, is
+    -- unseated by db/70's path. A driver who leaves does the same.
+    PERFORM _v206_policy(false);
+    FOR n IN 1 .. 2 LOOP
+      B := _v188_boy('u206' || n, D18, 'U16A'); U := _v206_self(B, 'u206' || n); M := _v206_mum(B, 'u206' || n);
+      O := _v206_lift(DV, now() + interval '3 hours');
+      SC := _v206_seat(O, C, CM, NULL);
+      SB := _v206_seat(O, B, NULL, U);
+      PERFORM _as(REG);
+      PERFORM player_born_correct(B, D16, RS, NULL);
+      PERFORM _as(PLAT);
+      PERFORM lift_missed_watch();
+      PERFORM _assert(_v206_seated(SB) = 'confirmed/awaiting_guardian|self', format('§186 (unanswered): before the time his seat reads %s', _v206_seated(SB)));
+      PERFORM _as(DV);
+      SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_mark(SB, 'boarded') x;
+      PERFORM _assert(NOT ok_, '§186 (unanswered): a waiting boy was marked in the car');
+      IF n = 1 THEN
+        PERFORM _v206_clock(O, now() - interval '1 minute');
+        PERFORM _as(PLAT);
+        PERFORM lift_missed_watch();
+      ELSE
+        SELECT x.ok, x.reason INTO ok_, why FROM lift_mark(O, 'departed') x;
+        PERFORM _assert(ok_, format('§186 (unanswered): the driver could not leave (%s)', why));
+      END IF;
+      PERFORM _assert(_v206_seated(SB) = 'void/void|self', format('§186 (unanswered %s): at the time his seat reads %s', n, _v206_seated(SB)));
+      PERFORM _assert((_v70_seat(SC)).state = CASE n WHEN 1 THEN 'requested' ELSE 'declined' END,
+        format('§186 (unanswered %s): the only child left is seated: %s', n, (_v70_seat(SC)).state));
+      v := _v206_told(O, jsonb_build_object('mum', M, 'cmum', CM, 'driver', DV));
+      PERFORM _assert(v LIKE '%A seat on a lift has ended>mum%' AND v LIKE '%A seat on a lift is no longer confirmed>cmum%'
+                  AND v LIKE '%A seat was withdrawn>driver%' AND v LIKE '%One boy is left on your lift>driver%',
+        format('§186 (unanswered %s): told: %s', n, v));
+      PERFORM _as(M);
+      SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+      PERFORM _assert(NOT ok_ AND why = 'seat_ended', format('§186 (unanswered %s): her late yes answered %s', n, why));
+      PERFORM _as(REG);
+      PERFORM _assert(_v206_list(B) NOT LIKE '%seat_waits%', '§186 (unanswered): an ended seat is still listed');
+    END LOOP;
+
+  ELSIF p_case = 'alone' THEN
+    -- One adult and one child. His is the only seat: her yes is refused, and
+    -- it goes. A waiting seat is no second child when the driver accepts
+    -- Carl. Where the policy allows it, her yes keeps it.
+    B := _v188_boy('a206', D18, 'U16A'); U := _v206_self(B, 'a206'); M := _v206_mum(B, 'a206');
+    PERFORM _v206_policy(false);
+    O := _v206_lift(DV, now() + interval '5 days');
+    SB := _v206_seat(O, B, NULL, U);
+    SC := _v206_seat(O, C, CM, NULL, 'requested');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _as(DV);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_accept(ARRAY[SC]) x;
+    PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed', format('§186 (alone): Carl beside a seat that waits: %s', coalesce(why, 'accepted')));
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed' AND _v206_seated(SB) = 'void/void|self',
+      format('§186 (alone): her yes answered %s and the seat reads %s', why, _v206_seated(SB)));
+    -- The other door a family says yes at gives the same answer.
+    B := _v188_boy('a2062', D18, 'U16A'); U := _v206_self(B, 'a2062'); M := _v206_mum(B, 'a2062');
+    O := _v206_lift(DV, now() + interval '6 days');
+    SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_reconfirm(SB) x;
+    PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed', format('§186 (alone): the Reconfirm door answered %s', coalesce(why, 'ok')));
+    PERFORM _v206_policy(true);
+    B := _v188_boy('a2063', D18, 'U16A'); U := _v206_self(B, 'a2063'); M := _v206_mum(B, 'a2063');
+    O := _v206_lift(DV, now() + interval '7 days');
+    SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(ok_ AND _v206_seated(SB) = 'confirmed/confirmed|guardian', format('§186 (alone): where the policy allows it: %s', why));
+
+  ELSIF p_case = 'soon' THEN
+    -- A seat inside 24 hours is first on the office's list; one beyond is not.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('s206', D18, 'U16A'); U := _v206_self(B, 's206'); M := _v206_mum(B, 's206');
+    O := _v206_lift(DV, now() + interval '30 hours');   PERFORM _v206_seat(O, C, CM, NULL);  S2 := _v206_seat(O, B, NULL, U);
+    O2 := _v206_lift(DV, now() + interval '20 hours');  PERFORM _v206_seat(O2, C, CM, NULL); SB := _v206_seat(O2, B, NULL, U);
+    PERFORM _as(U);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    SELECT array_agg(f.thing_id) = ARRAY[SB] INTO ok_ FROM (SELECT * FROM born_followups(HIL, B) LIMIT 1) f;
+    PERFORM _assert(ok_, '§186 (soon): the seat inside 24 hours is not first on the list');
+    SELECT count(*) INTO n FROM born_followups(HIL, B) f WHERE f.what = 'seat_waits';
+    PERFORM _assert(n = 2, format('§186 (soon): %s of his 2 seats are listed', n));
+
+  ELSIF p_case = 'older' THEN
+    -- 16 on the record, he is 18: Carl, left the only child in their car, is
+    -- unseated; his mother and the driver are told. Not for a lift of two
+    -- days ago; on the road his seat stands and they are rung.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('o206', D16, 'U16A'); U := _v206_self(B, 'o206'); M := _v206_mum(B, 'o206');
+    O := _v206_lift(DV, now() + interval '5 days');
+    SC := _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, M, NULL);
+    O2 := _v206_lift(DV, now() + interval '6 days');
+    S2 := _v206_seat(O2, C, CM, NULL); PERFORM _v206_seat(O2, B, M, NULL);
+    PERFORM _v206_clock(O2, now() - interval '2 days');
+    -- Her public yes after his corrected birthday, and a health yes.
+    PERFORM _as(M);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM health_monitoring_consent_set(B, true, VER);
+    PERFORM _assert(_v206_public(B) = 'guardian:yes', format('§186 (older): before, her yes reads %s', _v206_public(B)));
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D18, RS, 'birth_certificate') x;
+    PERFORM _assert(ok_, format('§186 (older): the correction answered %s', why));
+    PERFORM _assert((_v70_seat(SC)).state = 'requested' AND (_v70_seat(SB)).state = 'confirmed',
+      format('§186 (older): the only child left reads %s, and he %s', (_v70_seat(SC)).state, (_v70_seat(SB)).state));
+    v := _v206_told(O, jsonb_build_object('cmum', CM, 'driver', DV));
+    PERFORM _assert(v = 'A seat on a lift is no longer confirmed>cmum;One boy is left on your lift>driver', format('§186 (older): told: %s', v));
+    PERFORM _assert((_v70_seat(S2)).state = 'confirmed' AND _v206_told(O2, jsonb_build_object('cmum', CM, 'driver', DV)) = '',
+      format('§186 (older): a lift of two days ago: %s, told %s', (_v70_seat(S2)).state, _v206_told(O2, jsonb_build_object('cmum', CM, 'driver', DV))));
+    PERFORM _assert(_v206_public(B) = '-guardian:yes' AND _v206_items(B) = 'consent_fell x2' AND _v206_doors(B, M) = 'false|false|true',
+      format('§186 (older): her yeses read %s, %s, %s', _v206_public(B), _v206_items(B), _v206_doors(B, M)));
+    -- Her no counts while he is at school; his own yes names him.
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM public_name_consent_set(B, false, VER, NULL, NULL, NULL, 'live') x;
+    PERFORM _assert(ok_ AND _v206_public(B) = 'guardian:no', format('§186 (older): her no reads %s (%s)', _v206_public(B), why));
+    PERFORM _as(U);
+    SELECT x.ok, x.reason INTO ok_, why FROM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live') x;
+    PERFORM _assert(ok_ AND _v206_public(B) = 'OWN guardian:no pupil:yes', format('§186 (older): his own yes reads %s (%s)', _v206_public(B), why));
+    -- On the road.
+    B := _v188_boy('o2062', D16, 'U16A'); M := _v206_mum(B, 'o2062');
+    O := _v206_lift(DV, now() + interval '1 hour');
+    SC := _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, M, NULL);
+    PERFORM _v206_clock(O, now() - interval '5 minutes', true);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D18, RS, 'birth_certificate');
+    v := _v206_told(O, jsonb_build_object('cmum', CM, 'driver', DV));
+    PERFORM _assert((_v70_seat(SC)).state = 'confirmed' AND v = 'One boy is left on a lift>cmum;One boy is left on your lift>driver',
+      format('§186 (older): on the road Carl reads %s, told %s', (_v70_seat(SC)).state, v));
+    -- And younger: alone on a seat his mother took for him at 18.
+    B := _v188_boy('o2063', D18, 'U16A'); M := _v206_mum(B, 'o2063');
+    O := _v206_lift(DV, now() + interval '8 days');
+    SB := _v206_seat(O, B, M, NULL);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _assert((_v70_seat(SB)).state = 'requested' AND _v206_told(O, jsonb_build_object('mum', M)) = 'A seat on a lift is no longer confirmed>mum',
+      format('§186 (older): a child alone on his mother''s seat reads %s', (_v70_seat(SB)).state));
+
+  ELSIF p_case = 'withdrawn' THEN
+    -- A public-name yes since withdrawn is a no, whoever could give the yes.
+    B := _v188_boy('w206', D18, 'U16A'); U := _v206_self(B, 'w206'); M := _v206_mum(B, 'w206');
+    PERFORM _as(U);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM public_name_consent_set(B, false, VER, NULL, NULL, NULL, 'live');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _as(M);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM _assert(_v206_public(B) = 'guardian:yes pupil:no', format('§186 (withdrawn): younger, his withdrawal reads %s', _v206_public(B)));
+    B := _v188_boy('w2062', D16, 'U16A'); M := _v206_mum(B, 'w2062');
+    PERFORM _as(M);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM public_name_consent_set(B, false, VER, NULL, NULL, NULL, 'live');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D18, RS, 'birth_certificate');
+    PERFORM _assert(_v206_public(B) = 'guardian:no' AND _v206_items(B) = '', format('§186 (withdrawn): older, hers reads %s, %s', _v206_public(B), _v206_items(B)));
+
+  ELSIF p_case = 'health' THEN
+    -- His own no, then 16. Her yes from before counts for nothing, and is not
+    -- "already given"; one after it counts, and he is told. His father's no
+    -- after it stops it again; a link since revoked gives no yes.
+    B := _v188_boy('h206', D16, 'U16A'); U := _v206_self(B, 'h206'); M := _v206_mum(B, 'h206'); M2 := _v206_mum(B, 'h206dad');
+    PERFORM _as(M);
+    PERFORM health_monitoring_consent_set(B, true, VER);
+    PERFORM _assert(_v206_doors(B, M) LIKE '%|true|%', '§186 (health): at 16 her yes did not count');
+    PERFORM _v188_owner_born(B, D18);
+    PERFORM _as(U);
+    SELECT x.ok, x.reason INTO ok_, why FROM health_monitoring_consent_set(B, false, VER) x;
+    PERFORM _assert(ok_, format('§186 (health): at 18 his no was refused (%s)', why));
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _assert(_v206_doors(B, M) LIKE '%|false|%', '§186 (health): her yes from before the correction opened it over his no');
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM health_monitoring_consent_set(B, true, VER) x;
+    PERFORM _v206_health_now(B);
+    PERFORM _assert(ok_ AND _v206_doors(B, M) LIKE '%|true|%', format('§186 (health): her yes after the correction does not count (%s)', why));
+    PERFORM _assert(_v206_notices(U, 'Health monitoring') = 1, format('§186 (health): he has %s notices of it', _v206_notices(U, 'Health monitoring')));
+    SELECT x.ok, x.reason INTO ok_, why FROM health_monitoring_consent_set(B, true, VER) x;
+    PERFORM _assert(NOT ok_ AND why = 'already_given', format('§186 (health): the same yes again answered %s', coalesce(why, 'ok')));
+    PERFORM _as(M2);
+    PERFORM health_monitoring_consent_set(B, false, VER);
+    PERFORM _v206_health_now(B);
+    PERFORM _assert(_v206_doors(B, M) LIKE '%|false|%', '§186 (health): his father''s later no did not stop it');
+    PERFORM _as(M2);
+    PERFORM health_monitoring_consent_set(B, true, VER);
+    PERFORM _v206_health_now(B);
+    PERFORM _assert(_v206_doors(B, M) LIKE '%|true|%', '§186 (health): his father''s later yes does not count');
+    PERFORM _v70_end_link(B, M2);
+    PERFORM _assert(_v206_doors(B, M) LIKE '%|false|%', '§186 (health): a yes on a link since revoked counts');
+    -- Eighteen again by the record: his own no governs, not hers given since.
+    PERFORM _as(M);
+    PERFORM health_monitoring_consent_set(B, false, VER);
+    PERFORM health_monitoring_consent_set(B, true, VER);
+    PERFORM _v206_health_now(B);
+    PERFORM _assert(_v206_doors(B, M) LIKE '%|true|%', '§186 (health): his mother''s yes, given again, does not count');
+    PERFORM _v206_health_back(B, 30);
+    PERFORM _v188_owner_born(B, (sa_today() - interval '18 years')::date);
+    PERFORM _assert(_v206_doors(B, M) LIKE '%|false|%', '§186 (health): 18 today, a guardian''s yes stands over his no');
+
+  ELSIF p_case = 'parents' THEN
+    -- Two parents, one of whom has said no; a revoked link's yes; a mother
+    -- at the office; a driver who is his own guardian.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('p206', D18, 'U16A'); U := _v206_self(B, 'p206'); M := _v206_mum(B, 'p206'); M2 := _v206_mum(B, 'p206two');
+    PERFORM _v188_yes(B, M, _v175_link_of(M, B));
+    O := _v206_lift(DV, now() + interval '5 days');
+    PERFORM _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _v70_end_link(B, M);
+    PERFORM _as(M2);
+    PERFORM public_name_consent_set(B, false, VER, NULL, NULL, NULL, 'live');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _assert(NOT _v190_in_force(B) AND _v206_stamp(B) = 'pending|verified', '§186 (parents): a yes on a revoked link kept his sign-in open');
+    PERFORM _assert(_v206_told(O, jsonb_build_object('ended', M, 'live', M2)) = 'A seat on a lift waits for your yes>live',
+      format('§186 (parents): asked for the seat: %s', _v206_told(O, jsonb_build_object('ended', M, 'live', M2))));
+    PERFORM _assert(_v206_public(B) = 'guardian:no', format('§186 (parents): one parent''s no reads %s', _v206_public(B)));
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(NOT ok_ AND why = 'not_permitted', format('§186 (parents): a mother whose link was revoked kept the seat (%s)', why));
+    -- The other says no to the seat: it is withdrawn, and Carl's falls back.
+    PERFORM _as(M2);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_withdraw(SB) x;
+    PERFORM _assert(ok_ AND (_v70_seat(SB)).state = 'withdrawn', format('§186 (parents): his father''s no to the seat answered %s', why));
+
+    -- His mother works at the office: her yes is a mother's, never the office's.
+    B := _v188_boy('p2062', D18, 'U16A'); U := _v206_self(B, 'p2062'); M := _v206_mum(B, 'p2062');
+    PERFORM _v206_office(M);
+    O := _v206_lift(DV, now() + interval '6 days');
+    PERFORM _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(U);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, D16, RS, NULL) x;
+    PERFORM _assert(NOT ok_ AND why = 'own_child', format('§186 (parents): an office mother re-dated her own son (%s)', why));
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(B, 'consent_fell'), 'seen') x;
+    PERFORM _assert(NOT ok_ AND why = 'own_child', format('§186 (parents): an office mother settled her own son''s item (%s)', why));
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(ok_ AND _v206_seated(SB) = 'confirmed/confirmed|guardian', format('§186 (parents): an office mother''s yes to his seat answered %s', why));
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(B, 'consent_fell'), 'seen') x;
+    PERFORM _assert(ok_ AND _v206_list(B) NOT LIKE '%consent_fell%', format('§186 (parents): another office person''s "Seen" answered %s', why));
+
+    -- The driver is his guardian: db/70 gives him no seat on her lift.
+    B := _v188_boy('p2063', D18, 'U16A'); U := _v206_self(B, 'p2063'); M := _v206_mum(B, 'p2063');
+    O := _v206_lift(M, now() + interval '7 days');
+    SC := _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(NOT ok_ AND why = 'driver_own_child' AND (_v70_seat(SB)).state = 'void' AND (_v70_seat(SC)).state = 'requested',
+      format('§186 (parents): his driver''s own yes answered %s; the seats read %s and %s', coalesce(why, 'ok'), (_v70_seat(SB)).state, (_v70_seat(SC)).state));
+
+  ELSIF p_case = 'again' THEN
+    -- Corrected twice: a yes that fell stays on the list, once, until it
+    -- counts again. Confirming the date afterwards lists nothing new.
+    B := _v188_boy('g206', D16, 'U16A'); M := _v206_mum(B, 'g206');
+    PERFORM _as(M);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM _v188_owner_born(B, D18);
+    PERFORM _as(REG);
+    PERFORM _assert(_v206_list(B) = 'consent_fell:public_name:-', format('§186 (again): once, the list reads %s', _v206_list(B)));
+    PERFORM player_born_confirm(B);
+    PERFORM _assert(_v206_items(B) = 'consent_fell x1', format('§186 (again): confirmed, %s', _v206_items(B)));
+    PERFORM player_born_correct(B, D19, RS, 'birth_certificate');
+    PERFORM _assert(_v206_list(B) = 'consent_fell:public_name:-' AND _v206_items(B) = 'consent_fell x1',
+      format('§186 (again): corrected again, the list reads %s of %s', _v206_list(B), _v206_items(B)));
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _assert(_v206_list(B) = '' AND _v206_public(B) = 'guardian:yes', format('§186 (again): back at 16, %s, %s', _v206_list(B), _v206_public(B)));
+    PERFORM player_born_correct(B, D18, RS, 'birth_certificate');
+    PERFORM _assert(_v206_list(B) = 'consent_fell:public_name:-', format('§186 (again): 18 again, the list reads %s', _v206_list(B)));
+
+  ELSIF p_case = 'confirmonly' THEN
+    -- A school that counts 18 only on a confirmed date: an unconfirmed one
+    -- opens no door of an adult's and closes none of a child's.
+    PERFORM _v206_policy(false);
+    PERFORM _v188_confirm_only(HIL, true);
+    B := _v188_boy('c206', D18, 'U16A'); U := _v206_self(B, 'c206'); M := _v206_mum(B, 'c206');
+    PERFORM _as(U);
+    SELECT x.ok, x.reason INTO ok_, why FROM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live') x;
+    PERFORM _assert(NOT ok_ AND why = 'not_yet_eighteen', format('§186 (confirmonly): his own public yes answered %s', coalesce(why, 'ok')));
+    SELECT x.ok, x.reason INTO ok_, why FROM health_monitoring_consent_set(B, true, VER) x;
+    PERFORM _assert(NOT ok_ AND why = 'not_yet_eighteen', format('§186 (confirmonly): his own health yes answered %s', coalesce(why, 'ok')));
+    SELECT x.ok, x.reason INTO ok_, why FROM scouting_consent_set(B, true) x;
+    PERFORM _assert(NOT ok_, '§186 (confirmonly): his own scouting yes was taken');
+    PERFORM _assert(_v206_child(U), '§186 (confirmonly): an unconfirmed boy''s account does not read as a child''s');
+    PERFORM _v188_owner_born(DB, D18);
+    O := _v206_lift(DV, now() + interval '5 days');
+    SB := _v206_seat(O, B, M, NULL); SC := _v206_seat(O, C, CM, NULL);
+    PERFORM _as(M);
+    SELECT x.adult, x.can_allow INTO r FROM pupil_signin_state(B) x;
+    PERFORM _assert(NOT r.adult AND r.can_allow, format('§186 (confirmonly): her "Allow his own sign-in" reads %s, %s', r.adult, r.can_allow));
+    SELECT x.ok, x.reason INTO ok_, why FROM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live') x;
+    PERFORM _assert(ok_ AND _v206_public(B) = 'guardian:yes', format('§186 (confirmonly): her public yes answered %s', why));
+    PERFORM _assert(_v206_acts(U, B) = 'self_minor|false' AND _v206_acts(M, B) = 'guardian|true' AND _v206_doors(B, M) LIKE 'true|%',
+      format('§186 (confirmonly): he acts as %s, his mother as %s, %s', _v206_acts(U, B), _v206_acts(M, B), _v206_doors(B, M)));
+    SELECT x.ok, x.reason INTO ok_, why FROM pupil_signin_consent_set(B, true) x;
+    PERFORM _assert(ok_ AND _v190_in_force(B), format('§186 (confirmonly): her yes for his sign-in answered %s', why));
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO ok_, why FROM pupil_signin_office_set(B, true, 'V206 Mother', sa_today()) x;
+    PERFORM _assert(ok_, format('§186 (confirmonly): the office''s form for his sign-in answered %s', why));
+    PERFORM _assert(player_leave_preview(B)->>'publicNameTick' = 'ok', format('§186 (confirmonly): the leaving sheet says %s', player_leave_preview(B)->>'publicNameTick'));
+    -- The office confirms: he is 18, her yes falls, and Carl is the one child.
+    SELECT x.ok INTO ok_ FROM player_born_confirm(B) x;
+    PERFORM _assert(ok_ AND _v206_public(B) = '-guardian:yes' AND _v206_items(B) = 'consent_fell x1' AND NOT _v206_child(U)
+                AND (_v70_seat(SC)).state = 'requested',
+      format('§186 (confirmonly): confirmed, %s, %s, Carl %s', _v206_public(B), _v206_items(B), (_v70_seat(SC)).state));
+    -- An unconfirmed 18 the office corrects to another adult date: her yes
+    -- counted before and does not now, so it is listed.
+    B := _v188_boy('c2062', D18, 'U16A'); M := _v206_mum(B, 'c2062');
+    PERFORM _as(M);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D19, RS, 'birth_certificate');
+    PERFORM _assert(_v206_items(B) = 'consent_fell x1', format('§186 (confirmonly): corrected from an unconfirmed date, %s', _v206_items(B)));
+    -- A sign-in is linked to no unconfirmed adult's account with his stamp waiting.
+    B := _v188_boy('c2063', D18, 'U16A'); U := _v188_account(B, 'c2063');
+    PERFORM _assert(_v206_link_signin(U) = 'pupil_consent_required', format('§186 (confirmonly): a sign-in was linked: %s', _v206_link_signin(U)));
+    PERFORM _as(REG);
+    PERFORM player_born_confirm(B);
+    PERFORM _assert(_v206_link_signin(U) = 'linked', format('§186 (confirmonly): once confirmed: %s', _v206_link_signin(U)));
+
+    -- db/62's rule. A boy who leaves with an unconfirmed date keeps his
+    -- mother's link until the office confirms; then it is the rule's.
+    B := _v188_boy('c2064', D18, 'U16A'); M := _v206_mum(B, 'c2064'); L := _v175_link_of(M, B);
+    PERFORM _v188_left(B, sa_today() - 10);
+    PERFORM _assert(_v188_link(L) = '-|verified|granted', format('§186 (confirmonly): he left undated by the office, and her link reads %s', _v188_link(L)));
+    PERFORM _as(REG);
+    PERFORM player_born_confirm(B);
+    PERFORM _assert(_v188_link(L) = (sa_today() - 10)::text || '|verified|granted' AND _v188_ending(L) = 'left_school|' || (sa_today() - 10),
+      format('§186 (confirmonly): confirmed, her link reads %s, %s', _v188_link(L), _v188_ending(L)));
+    PERFORM _v188_confirm_only(HIL, false);
+
+    -- A club, at no school: a new link has no end until his date is
+    -- confirmed, and then ends on his birthday, and says so.
+    SELECT * INTO r FROM _v206_club(D16);
+    PERFORM _assert(_v188_flag(r.club), '§186 (confirmonly): a new club does not ask for a confirmed date');
+    PERFORM _as(r.office);
+    SELECT x.ok, x.reason INTO ok_, why FROM guardian_link_establish(r.mum, r.boy, 'parent') x;
+    L := _v175_link_of(r.mum, r.boy);
+    PERFORM _assert(ok_ AND _v188_link(L) = '-|pending|pending', format('§186 (confirmonly): a club''s new link reads %s (%s)', _v188_link(L), why));
+    PERFORM _v188_owner_born(r.boy, D18);
+    SELECT x.ok, x.reason INTO ok_, why FROM (SELECT d.* FROM _v206_asked(r.club, r.boy) q, LATERAL decide_role_request(q.request, true, NULL, NULL, NULL) d) x;
+    PERFORM _assert(ok_, format('§186 (confirmonly): a request for a boy of an unconfirmed 18 answered %s', why));
+    PERFORM _v188_owner_born(r.boy, D16);
+    PERFORM player_born_confirm(r.boy);
+    PERFORM _assert(_v188_link(L) = majority_on(D16)::text || '|pending|pending' AND _v188_ending(L) = 'majority|' || majority_on(D16),
+      format('§186 (confirmonly): confirmed, a club''s link reads %s, %s', _v188_link(L), _v188_ending(L)));
+
+  ELSIF p_case = 'body' THEN
+    PERFORM _assert(_v206_raw() = '', format('§186 (body): 18 read from the raw date by %s', _v206_raw()));
+    PERFORM _assert(_v206_grants() = 'born_followups(uuid,uuid) lift_seat_guardian_yes(uuid)', format('§186 (body): the application may call %s', _v206_grants()));
+    -- The public cache: his corrected date, and his confirmed one, each clear it as a withdrawal does.
+    PERFORM _assert(_v206_trigger_on('player', 'public_data_changed') AND _v206_trigger_on('player_born_change', 'public_data_changed')
+                AND _v206_trigger_on('public_name_consent', 'public_data_changed'), '§186 (body): a change of his date does not clear the public cache');
+  ELSE
+    RAISE EXCEPTION '§186: no such case %', p_case;
+  END IF;
+  PERFORM set_config('app.user_id', '', true);
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/206 (section 186) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -67402,6 +68069,76 @@ $m130$;
   PERFORM set_config('app.scope', '', true);
   PERFORM set_config('app.user_id', '', true);
   -- └── db/204 (section 183) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§186 Re-dating a boy, slice 4: his consents, read again (db/206)');
+  -- ┌── db/206 (section 186) ─────────────────────────────────────────
+  -- ── 186. His consents, his seat and his stamp after a corrected date of birth (db/206; REDATING.md §6.2, Kameel 24 Dec 2026) ──
+  -- (§184 is db/205's, §185 db/207's.) Each case stages its own boys through
+  -- §168's helpers and runs as scrbrd_app under each person's session.
+  --   (younger)     18 to 16: none of his four yeses opens anything, all stay on
+  --                 the record; his sign-in is closed and none can be linked;
+  --                 his stamp waits until her yes; his seat waits, is kept by
+  --                 her tap naming her link and by nobody else's; the office's
+  --                 list names each; the preview leaves nothing
+  --   (open)        her yes for his sign-in in force: his stamp stands; 16 to
+  --                 15 touches nothing
+  --   (unanswered)  at the meeting time, or when the driver leaves, his seat is
+  --                 void, his mother and the driver told, the only child left
+  --                 unseated by db/70's path
+  --   (alone)       her yes to one adult and one child refused, and the seat
+  --                 gone, at both doors; a waiting seat is no second child
+  --   (soon)        a seat inside 24 hours first on the list
+  --   (older)       16 to 18: another boy left the only child is unseated, his
+  --                 mother and the driver told; on the road he stands and they
+  --                 are rung; an old lift untouched; her later yes does not name
+  --                 him, her no counts, his own yes does
+  --   (withdrawn)   a yes since withdrawn is a no, both ways across eighteen
+  --   (health)      her yes from before the correction counts for nothing; one
+  --                 after it does, and he is told; the other parent's later no
+  --                 stops it; not on a revoked link; at 18 his own no governs
+  --   (parents)     one parent's no; a revoked link; a mother at the office; a
+  --                 driver who is his guardian
+  --   (again)       corrected twice, and confirmed: listed once, until it counts
+  --   (confirmonly) an unconfirmed date opens no adult's door and closes no
+  --                 guardian's; confirmed, both change; db/62's rule for a
+  --                 leaver and for a club's boy waits for the confirmation
+  --   (body)        grants, no raw date in these doors, the public cache
+  -- Broken by hand (24 Dec 2026), each went red in the case named:
+  --   (younger) the after-step without the seats; settling a seat that waits;
+  --     the after-step without the stamp; no item for a yes that fell;
+  --     her yes by a revoked or stranger link; her yes not naming her link
+  --   (open) the stamp whatever yes stands; the stamp on any correction
+  --   (unanswered) the watch without the lapse; leaving without the lapse;
+  --     the void without db/70's fallback; news of a waiting seat to himself alone
+  --   (alone) her yes alone in the car; a waiting seat as the second child;
+  --     Reconfirm past the waiting seat; the fallback on a waiting seat
+  --   (soon) the list without the 24 hours
+  --   (older) older without the fallback; the fallback on an old lift;
+  --     the fallback for older only; a withdrawal read by the giver's age, hers
+  --   (withdrawn) a withdrawal read by the giver's age, his
+  --   (health) his own health no as before; any guardian's health yes;
+  --     her old health yes "already given"; he is not told; set aside at 18 too
+  --   (parents) his driver keeps him a seat
+  --   (again) a fallen yes listed twice; a fallen yes that never leaves the list
+  --   (confirmonly) the date before, raw; a leaver never dated;
+  --     a leaver dated by nobody's date; a club's boy said to have left;
+  --     a sign-in linked by the raw date; a child's account by the raw date;
+  --     18 by the raw date at every door
+  --   (body) no cache cleared by a confirmation
+  PERFORM _v206_case('younger');
+  PERFORM _v206_case('open');
+  PERFORM _v206_case('unanswered');
+  PERFORM _v206_case('alone');
+  PERFORM _v206_case('soon');
+  PERFORM _v206_case('older');
+  PERFORM _v206_case('withdrawn');
+  PERFORM _v206_case('health');
+  PERFORM _v206_case('parents');
+  PERFORM _v206_case('again');
+  PERFORM _v206_case('confirmonly');
+  PERFORM _v206_case('body');
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/206 (section 186) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

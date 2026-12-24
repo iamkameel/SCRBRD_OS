@@ -49,7 +49,7 @@ DROP TABLE IF EXISTS pg_temp._v206_bodies;
 CREATE TEMP TABLE _v206_bodies (fn text PRIMARY KEY, was text, mine text);
 INSERT INTO _v206_bodies VALUES
   ('born_followups(uuid,uuid)', '0ad5f07c8eaf56eec44a6d9bc832aa41', 'ce5b3f7b983ee66965e62841257d8b0e'),
-  ('born_item_superseded(uuid)', 'c7ee824e97458e2faae40ff9c40fc502', '30b974f82bce0f4f227b80cb368221db'),
+  ('born_item_superseded(uuid)', 'c7ee824e97458e2faae40ff9c40fc502', '405cfab0af2c445fe2c503767e945eb0'),
   ('consent_giver_live(uuid,uuid,timestamptz)', '42745e82e50b44392704705a1e35b0eb', '5d4aa1e37b434c928499d5e314cc3370'),
   ('guardian_link_establish(uuid,uuid,text)', '6d5ac4437a1b9354caf4badaf2516392', 'db992ba36ac7ece1aff50e4c4a77b322'),
   ('guardian_links_close_on_leaving(uuid,date)', 'b1dcd29435823fa0929bbb7929eb05bf', 'd69c69b51f69b74fb0ed37d72537fcb2'),
@@ -60,6 +60,8 @@ INSERT INTO _v206_bodies VALUES
   ('lift_is_minor(uuid)', 'cda5d585d8f4380f8a4d185fe28b239a', '7f4912751e79e6405dca70567466fc8d'),
   ('lift_mark(uuid,text)', 'b4e442c77999715064c8cfb84856ce24', 'c17135e745b4f703754e174b02cf44ae'),
   ('lift_missed_watch()', '0f2f2bc2a2ec2895ce8750891affbee6', '95891209ee6e4169b900c0c585c54c81'),
+  ('auth_identity_pupil_consent()', '5f18576e683d7e2187cfe4b54785df69', '47c2f6996886870b1477eee3dd4342ac'),
+  ('lift_notify_family(uuid,uuid,text,text)', '0fe131acda900b9a4df49e615f42486f', '9f1abf3498d85917fd5b6668dcfa8509'),
   ('lift_seat_accept(uuid[])', 'd460fca7cd04263805103cce8065832f', '7272144c8620dbb029321e23e3e85699'),
   ('lift_seat_reconfirm(uuid)', '18be4a70c60dded24a657b0c41b872eb', 'afbd56c774620dbce3b653ffb2886fd8'),
   ('lift_seat_status(lift_seat)', 'f087a75835a69ccb5d9303f39a2aed81', '4093b44a874e10d7f71b10a1292be73d'),
@@ -70,6 +72,7 @@ INSERT INTO _v206_bodies VALUES
   ('player_leave_preview(uuid)', '338104c9266ab3a5a50237eb176031ce', 'ef869cfa0db61194089dc140419a6368'),
   ('public_name_consent_set(uuid,boolean,text,uuid,text,date,text)', 'fa36f4c3e0080a2ee61c8d465415459b', '3b903f5114a14978722467e8aa743a9b'),
   ('public_name_facts(uuid,text,date,text)', '2c17114ec132fe6b0cf9e18487af79b5', 'c8ec9d7441188e3c7d2355be21f7d9d9'),
+  ('pupil_signin_child_account(uuid)', '50d7febb750db4a531acf6726d969dad', '00798ea618e82fe239e326a058f6567e'),
   ('pupil_signin_consent_set(uuid,boolean)', 'aec686b0c370ddb13a1ebc4bc3ceb357', '5312aa552ecc61dde770d276cde27cf6'),
   ('pupil_signin_office_set(uuid,boolean,text,date)', '0d691221817949d8f9e6841753fd9b70', '357ff1e7cd7f9b6aebf467f9fea443bb'),
   ('pupil_signin_state(uuid)', 'a6ab3bfe6f7f1d14d2f2ef726505d67d', '5dd8999541e2aa8b577b7f8616c7a905'),
@@ -122,6 +125,11 @@ BEGIN
   IF v_offer IS NULL THEN RETURN; END IF;
   PERFORM lift_notify(v_offer, (SELECT x.driver_id FROM lift_offer x WHERE x.id = v_offer), NULL,
     'A seat was withdrawn', lift_offer_words(v_offer) || ': a seat is no longer confirmed and has been withdrawn.');
+  -- A child who was to be in that car: his guardians are told he is not.
+  IF (SELECT lift_is_minor(ls.player_id) FROM lift_seat ls WHERE ls.id = p_seat) THEN
+    PERFORM lift_notify_family(v_offer, (SELECT ls.player_id FROM lift_seat ls WHERE ls.id = p_seat), 'A seat on a lift has ended',
+      lift_offer_words(v_offer) || ': the seat he took himself has ended without a yes. Please make other arrangements.');
+  END IF;
   PERFORM lift_lone_fallback(v_offer);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -166,6 +174,12 @@ BEGIN
     RETURN;
   END IF;
   IF o.driver_version < o.version THEN RETURN QUERY SELECT false, 'awaiting_driver'; RETURN; END IF;
+  -- The driver is his guardian: db/70 gives a driver's own child no seat, and a
+  -- seat for him would count as the second child beside another's.
+  IF EXISTS (SELECT 1 FROM lift_live_link(o.driver_id, s.player_id, 'guardian')) THEN
+    PERFORM lift_seat_void(s.id);
+    RETURN QUERY SELECT false, 'driver_own_child'; RETURN;
+  END IF;
   -- One adult and one child: her yes would seat him alone. Refused, and it goes.
   IF s.state = 'confirmed' AND lift_is_minor(s.player_id)
      AND NOT coalesce((SELECT p.allow_one_to_one FROM lift_policy_live(o.school_id) p), true)
@@ -234,13 +248,38 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- ── 4 · After a change: what waits, and what fell (§6.1) ───────────
+-- Each yes of his that stands on the record: the day it was given, and whether
+-- he gave it himself. It counts when he was 18 that day (his own) or was not.
+CREATE OR REPLACE FUNCTION born_yeses(p_player uuid) RETURNS TABLE (id uuid, on_day date, own boolean) AS $$
+  SELECT n.id, n.given_on, n.given_by = 'pupil' FROM public_name_consent n WHERE n.player_id = p_player AND n.ended_on IS NULL
+  UNION ALL SELECT h.id, h.given_on, h.given_by = 'self' FROM health_monitoring_consent h WHERE h.player_id = p_player AND h.ended_on IS NULL
+  UNION ALL SELECT p.id, sa_date(p.granted_at), p.granted_by IN (SELECT player_own_accounts(p_player))
+              FROM passport_consent p WHERE p.player_id = p_player AND p.withdrawn_at IS NULL
+  UNION ALL SELECT s.player_id, sa_date(s.decided_at), s.decided_by IN (SELECT player_own_accounts(p_player))
+              FROM player_scouting_consent s WHERE s.player_id = p_player AND s.consent_state = 'granted'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The day he was 18 as the doors read it before a change (NULL: nobody's).
+CREATE OR REPLACE FUNCTION born_adult_before(p_change uuid) RETURNS date AS $$
+  SELECT CASE WHEN NOT s.born_confirm_only THEN majority_on(c.was)
+              WHEN c.how <> 'confirmed' AND EXISTS (
+                SELECT 1 FROM player_born_change d
+                 WHERE d.player_id = c.player_id AND d.by_office AND d.became = c.was AND d.school_id = c.school_id AND d.at < c.at
+                   AND NOT EXISTS (SELECT 1 FROM player_born_change w WHERE w.player_id = c.player_id AND w.how <> 'confirmed'
+                                      AND w.at > d.at AND w.at < c.at)) THEN majority_on(c.was) END
+    FROM player_born_change c JOIN player p ON p.id = c.player_id JOIN school s ON s.id = p.school_id
+   WHERE c.id = p_change
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 CREATE OR REPLACE FUNCTION born_reread(p_change uuid) RETURNS void AS $$
-DECLARE c player_born_change%ROWTYPE; r record; g uuid; v_left date;
+DECLARE c player_born_change%ROWTYPE; r record; g uuid; v_left date; v_was date; v_now boolean;
 BEGIN
   SELECT * INTO c FROM player_born_change x WHERE x.id = p_change;
   IF NOT FOUND OR c.became IS NULL OR (c.how <> 'confirmed' AND (c.was IS NULL OR c.was = c.became)) THEN RETURN; END IF;
-  IF NOT adult_by(c.player_id, sa_today()) THEN
-    -- His seats first: the stamp below ends his own word.
+  v_was := born_adult_before(c.id);
+  v_now := adult_by(c.player_id, sa_today());
+  IF NOT v_now THEN
+    -- The lift seats he took himself: each waits, and his guardians are asked.
     FOR r IN SELECT ls.id, ls.offer_id FROM lift_seat ls JOIN lift_offer o ON o.id = ls.offer_id
               WHERE ls.player_id = c.player_id AND lift_seat_waits(ls)
                 AND NOT EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.thing_id = ls.id AND i.what = 'seat_waits' AND i.settled_at IS NULL)
@@ -254,36 +293,39 @@ BEGIN
       END LOOP;
     END LOOP;
     PERFORM lift_self_settle(c.player_id);
-    -- His own link's stamp, unless a guardian's or the office's yes stands.
-    IF NOT pupil_signin_in_force(c.player_id) THEN
+    -- His own link's stamp from while the record read 18, unless a guardian's
+    -- or the office's yes stands.
+    IF majority_on(c.was) <= sa_today() AND NOT pupil_signin_in_force(c.player_id) THEN
       FOR r IN UPDATE assignment_subject s SET consent_state = 'pending'
                 WHERE s.player_id = c.player_id AND s.relationship = 'self' AND s.consent_state = 'granted' RETURNING s.id, s.consent_at LOOP
         INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id, before_on)
         VALUES (c.id, c.player_id, c.school_id, 'own_stamp_pending', r.id, sa_date(r.consent_at));
       END LOOP;
     END IF;
-  ELSE
-    -- He is no child on a lift now: a boy left the only one is not seated alone.
+  END IF;
+  -- One adult and one child, counted again across 18: older, another boy may be
+  -- left the only child in a car he is in; younger, he may be, on a seat a
+  -- guardian said yes to. Coming lifts, and one on the road; never an old one.
+  IF v_now IS DISTINCT FROM coalesce(v_was <= sa_today(), false) THEN
     PERFORM lift_lone_fallback(x.offer_id) FROM (
       SELECT DISTINCT ls.offer_id FROM lift_seat ls JOIN lift_offer o ON o.id = ls.offer_id
-       WHERE ls.player_id = c.player_id AND ls.state = 'confirmed' AND o.state IN ('open', 'closed')) x;
+       WHERE ls.player_id = c.player_id AND ls.state = 'confirmed' AND NOT lift_seat_waits(ls)
+         AND o.state IN ('open', 'closed') AND o.arrived_at IS NULL
+         AND (sa_date(o.meet_at) >= sa_today() OR (o.departed_at IS NOT NULL AND lift_in_day(o.meet_at)))) x;
   END IF;
 
   -- One item for each yes that counted by the date before and does not now.
   INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id, before_on)
-  SELECT c.id, c.player_id, c.school_id, 'consent_fell', y.id, y.on_day FROM (
-      SELECT n.id, n.given_on AS on_day, n.given_by = 'pupil' AS own FROM public_name_consent n WHERE n.player_id = c.player_id AND n.ended_on IS NULL
-      UNION ALL SELECT h.id, h.given_on, h.given_by = 'self' FROM health_monitoring_consent h WHERE h.player_id = c.player_id AND h.ended_on IS NULL
-      UNION ALL SELECT p.id, sa_date(p.granted_at), p.granted_by IN (SELECT player_own_accounts(c.player_id))
-                  FROM passport_consent p WHERE p.player_id = c.player_id AND p.withdrawn_at IS NULL
-      UNION ALL SELECT s.player_id, sa_date(s.decided_at), s.decided_by IN (SELECT player_own_accounts(c.player_id))
-                  FROM player_scouting_consent s WHERE s.player_id = c.player_id AND s.consent_state = 'granted') y
-   WHERE y.own = (c.how <> 'confirmed' AND majority_on(c.was) <= y.on_day) AND y.own <> adult_by(c.player_id, y.on_day);
+  SELECT c.id, c.player_id, c.school_id, 'consent_fell', y.id, y.on_day FROM born_yeses(c.player_id) y
+   WHERE y.own = coalesce(v_was <= y.on_day, false) AND y.own <> adult_by(c.player_id, y.on_day)
+     AND NOT EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.thing_id = y.id AND i.what = 'consent_fell' AND i.settled_at IS NULL);
 
   -- A leaver's link nobody could date until his date was the office's (db/62).
   IF adult_on(c.player_id) IS NOT NULL AND NOT still_at_school(c.player_id)
      AND EXISTS (SELECT 1 FROM player p JOIN school s ON s.id = p.school_id WHERE p.id = c.player_id AND s.born_confirm_only) THEN
-    SELECT max(m.left_on) INTO v_left FROM team_membership m JOIN school s ON s.id = m.school_id AND s.kind = 'school' WHERE m.player_id = c.player_id;
+    -- A club's boy was at no school: his birthday ends it, and says so.
+    SELECT coalesce(max(m.left_on), '-infinity') INTO v_left
+      FROM team_membership m JOIN school s ON s.id = m.school_id AND s.kind = 'school' WHERE m.player_id = c.player_id;
     PERFORM guardian_links_close_on_leaving(c.player_id, v_left);
   END IF;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -314,9 +356,12 @@ CREATE OR REPLACE FUNCTION born_item_superseded(p_item uuid) RETURNS boolean AS 
     SELECT 1 FROM player_born_change_item i
       JOIN player_born_change c ON c.id = i.change_id
       JOIN player_born_change w ON w.player_id = i.player_id AND w.how <> 'confirmed' AND w.at > c.at
-     WHERE i.id = p_item AND i.what IN ('link_moved', 'link_to_reopen', 'link_ends_later', 'link_waits_confirm', 'limits_held', 'consent_fell'))
+     WHERE i.id = p_item AND i.what IN ('link_moved', 'link_to_reopen', 'link_ends_later', 'link_waits_confirm', 'limits_held'))
    OR EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.id = p_item AND (
         (i.what = 'seat_waits' AND NOT EXISTS (SELECT 1 FROM lift_seat s WHERE s.id = i.thing_id AND lift_seat_waits(s)))
+        -- A yes that fell stays listed through a later change, until it ends or counts again.
+        OR (i.what = 'consent_fell' AND NOT EXISTS (SELECT 1 FROM born_yeses(i.player_id) y
+                                                    WHERE y.id = i.thing_id AND y.own <> adult_by(i.player_id, y.on_day)))
         OR (i.what = 'own_stamp_pending' AND NOT EXISTS (SELECT 1 FROM assignment_subject s WHERE s.id = i.thing_id AND s.consent_state = 'pending'))))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -404,7 +449,13 @@ BEGIN
     (32, 'player_leave(uuid,date,text,uuid,text,boolean,boolean)', 'majority_on(p.born) <= v_today', 'adult_by(p.id, v_today)', 2),
     (33, 'player_leave(uuid,date,text,uuid,text,boolean,boolean)', 'majority_on(p.born) <= p_left_on', 'adult_by(p.id, p_left_on)', 1),
     (34, 'player_leave_preview(uuid)', 'majority_on(p.born) <= v_today', 'adult_by(p.id, v_today)', 1),
-    (35, 'player_leave_preview(uuid)', 'majority_on(p.born) > v_today', 'NOT adult_by(p.id, v_today)', 1)
+    (35, 'player_leave_preview(uuid)', 'majority_on(p.born) > v_today', 'NOT adult_by(p.id, v_today)', 1),
+    -- A child's own seat that waits: its news goes to his guardians.
+    (36, 'lift_notify_family(uuid,uuid,text,text)', 'FOR r IN SELECT lift_self_accounts(p_player) LOOP',
+         'FOR r IN SELECT x FROM lift_self_accounts(p_player) x UNION SELECT y FROM lift_guardians_of(p_player) y WHERE lift_is_minor(p_player) LOOP', 1),
+    -- A sign-in linked to a pupil's account, and whose account is a child's.
+    (37, 'auth_identity_pupil_consent()', 'p.born IS NOT NULL AND majority_on(p.born) <= sa_today()', 'adult_by(p.id, sa_today())', 1),
+    (38, 'pupil_signin_child_account(uuid)', 'p.born IS NULL OR majority_on(p.born) > sa_today()', 'NOT adult_by(p.id, sa_today())', 1)
     ) t(k, fn, was, now, times) JOIN pg_temp._v206_bodies b ON b.fn = t.fn
     -- Pasted before: its body is this file's already.
     WHERE pg_temp._v206_fold(t.fn) IS DISTINCT FROM b.mine ORDER BY t.k
@@ -422,7 +473,7 @@ DECLARE f text; r text; v_app boolean;
 BEGIN
   FOREACH f IN ARRAY ARRAY['adult_by(uuid,date)', 'lift_is_minor(uuid)', 'lift_seat_waits(lift_seat)', 'lift_seat_void(uuid)', 'lift_self_settle(uuid)',
       'lift_seats_lapse(uuid)', 'lift_seat_guardian_yes(uuid)', 'health_own_set_aside(uuid)', 'health_consent_governing(uuid)', 'health_consent_live(uuid)',
-      'health_yes_told(uuid)', 'born_reread(uuid)', 'player_born_reread()', 'born_item_superseded(uuid)', 'born_followups(uuid,uuid)'] LOOP
+      'health_yes_told(uuid)', 'born_yeses(uuid)', 'born_adult_before(uuid)', 'born_reread(uuid)', 'player_born_reread()', 'born_item_superseded(uuid)', 'born_followups(uuid,uuid)'] LOOP
     v_app := f IN ('lift_seat_guardian_yes(uuid)', 'born_followups(uuid,uuid)');
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
