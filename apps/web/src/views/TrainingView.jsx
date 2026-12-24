@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { holdsCapability } from "../rbac/index.js";
-import { holdsAsHeld } from "../lib/held.js";
+import { holdsAsHeld, onlyAsParentOf } from "../lib/held.js";
 import { signedIn } from "../lib/api.js";
 import { PlanList, PlanEditor, RegisterSheet } from "./training/PlanRegister.jsx";
 import { D, T, px, textOn } from "../design/tokens.js";
@@ -49,7 +49,8 @@ function TrainingView({ role }) {
   // server does not hand it to (player.workload.read), and the panel is not
   // drawn; nothing here derives a state from a number, and no number is
   // drawn as his load (DD-19: the chip is the word).
-  const LOAD = useRows("workload", role);
+  // The side's list: a boy who is here only as the reader's own child is not in it.
+  const LOAD = useRows("workload", role).filter((w) => !onlyAsParentOf("player.workload.read", { id: w.playerId, school: w.school, team: w.team }));
   // The drill library from the server; the constant below is the demo's.
   const [drillNonce, setDrillNonce] = useState(0);
   const { rows: LIVE_DRILLS, live: drillsLive } = useLive("drills", role, drillNonce);

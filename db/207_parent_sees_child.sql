@@ -3,8 +3,8 @@
 --        his own disciplinary record
 -- ══════════════════════════════════════════════════════════════════
 --
--- HAND-WRITTEN. Three role_capability rows and one function: no table, column,
--- policy, trigger or role changes.
+-- HAND-WRITTEN. Three role_capability rows, two functions and one policy: no
+-- table, column, trigger or role changes.
 --
 -- Kameel, 24 Dec 2026: "Parents must be able to see what a child can see.
 -- Parents might be able to see a bit more, but essentially if a child can see
@@ -31,14 +31,24 @@
 --        + training_register_taken(uuid, uuid)   yes or no, for a session of
 --          that boy's side, to whoever may read his development. No name and no
 --          mark of anybody's.
+--   3. THE NOTICES THESE READS OPEN (the bowling directive's: "Bowling directive
+--      exceeded"). A boy reads the ones written to the side he is on; once he
+--      has moved up, or left, he does not. His mother's link names no side, so
+--      she would have kept them. Where she reads a notice only as his parent,
+--      it is his side's of today or it is not hers. Staff read what they did.
+--        + reads_only_as_parent(text, uuid, text, uuid)   the reader's own
+--          question: is this boy hers by a guardian's link, and reached by no
+--          staff assignment of hers? The rewards figure asks it too, so that a
+--          rank is a side's and never her two sons' against each other.
+--        + notification_as_he_reads_it   RESTRICTIVE, SELECT
 --
 -- db/116 CAN NOT BE PASTED AGAIN AFTER THIS: its own check refuses a parent who
 -- holds discipline.read, which was the decision then (READERS Q15).
 --
 -- TO PASTE: after db/204 (it needs neither db/205 nor db/206), as the schema
 -- owner, as one run (the SQL Editor's single run, or psql -1 -v ON_ERROR_STOP=1
--- -f). It takes no lock on any table. Safe to paste twice: the second run
--- changes nothing. SCHEMA FIRST: services/api/expected-migrations.json lists
+-- -f). It locks `notification` for the moment the policy is made. Safe to paste
+-- twice: the second run changes nothing. SCHEMA FIRST: services/api/expected-migrations.json lists
 -- 207. Its proof is db/99 §186.
 
 SET lock_timeout = '10s';
@@ -50,6 +60,7 @@ BEGIN
   IF to_regprocedure('app_can(text,uuid,text,uuid,uuid)') IS NULL OR to_regprocedure('load_summary(uuid,text)') IS NULL
      OR to_regprocedure('bowler_day(date,text)') IS NULL OR to_regclass('development_target') IS NULL
      OR to_regprocedure('player_departed_reader_kept(uuid,uuid)') IS NULL
+     OR to_regprocedure('public_name_live_link(uuid,uuid,text)') IS NULL OR to_regprocedure('player_departure_open(uuid,uuid)') IS NULL
      OR to_regprocedure('account_disable_refusal(uuid)') IS NULL THEN
     RAISE EXCEPTION 'db/207 needs db/204, db/187, db/175, db/105, db/94 and db/60: paste them first';
   END IF;
@@ -85,21 +96,49 @@ CREATE OR REPLACE FUNCTION training_register_taken(p_session uuid, p_player uuid
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
--- ── 3 · Who may call it ────────────────────────────────────────────
+-- ── 3 · The notices these reads open ───────────────────────────────
+-- Not who may read him (app_can() decides that): whether being his parent is the
+-- only way this reader does. A staff assignment names nobody and covers his
+-- school and the side asked about.
+CREATE OR REPLACE FUNCTION reads_only_as_parent(p_capability text, p_school uuid, p_team text, p_player uuid) RETURNS boolean AS $$
+  SELECT EXISTS (SELECT 1 FROM public_name_live_link(app_user_id(), p_player, 'guardian'))
+     AND NOT EXISTS (
+       SELECT 1 FROM role_assignment a JOIN role_capability c ON c.role = a.role AND c.capability = p_capability
+        WHERE a.person_id = app_user_id() AND a.active AND a.role NOT IN ('guardian', 'selfaccess', 'enquiry')
+          AND (a.school_id   IS NULL OR a.school_id = p_school)
+          AND (a.team_code   IS NULL OR p_team IS NULL OR a.team_code = p_team)
+          AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+          AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
+          AND (a.expires_at  IS NULL OR a.expires_at  >  now())
+          AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM assignment_subject g WHERE g.assignment_id = a.id))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+DROP POLICY IF EXISTS notification_as_he_reads_it ON notification;
+CREATE POLICY notification_as_he_reads_it ON notification AS RESTRICTIVE FOR SELECT USING (
+  required_capability NOT IN ('player.development.read', 'player.workload.read', 'discipline.read')
+  OR subject_person_id IS NULL
+  OR ((team_code IS NULL OR team_code = player_team(subject_person_id)) AND NOT player_departure_open(subject_person_id, school_id))
+  OR NOT reads_only_as_parent(required_capability, school_id, team_code, subject_person_id));
+
+
+-- ── 4 · Who may call them ──────────────────────────────────────────
 DO $grants$
-DECLARE f constant text := 'training_register_taken(uuid,uuid)'; r text;
+DECLARE f text; r text;
 BEGIN
-  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
-  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
+  FOREACH f IN ARRAY ARRAY['training_register_taken(uuid,uuid)', 'reads_only_as_parent(text,uuid,text,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
+    END LOOP;
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f);
   END LOOP;
-  EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f);
 END $grants$;
 
 
--- ── 4 · What this file promised, checked in the same paste ─────────
+-- ── 5 · What this file promised, checked in the same paste ─────────
 DO $check$
-DECLARE f constant text := 'training_register_taken(uuid,uuid)'; got text;
+DECLARE f text; got text;
 BEGIN
   IF (SELECT count(*) FROM role_capability WHERE role = 'guardian'
         AND capability IN ('player.development.read', 'player.workload.read', 'discipline.read')) <> 3 THEN
@@ -115,15 +154,21 @@ BEGIN
   IF got IS NOT NULL THEN
     RAISE EXCEPTION 'db/207: a parent holds more of these than her child does: %', got;
   END IF;
-  IF NOT (SELECT prosecdef AND array_to_string(proconfig, ',') = 'search_path=pg_catalog, public, pg_temp'
-            FROM pg_proc WHERE oid = f::regprocedure) THEN
-    RAISE EXCEPTION 'db/207: % is not a definer with its search_path pinned', f;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
-               LEFT JOIN pg_roles g ON g.oid = x.grantee
-              WHERE p.oid = f::regprocedure AND (x.grantee = 0 OR g.rolname IN ('anon', 'authenticated', 'service_role')))
-     OR NOT has_function_privilege('scrbrd_app', f, 'EXECUTE') THEN
-    RAISE EXCEPTION 'db/207: % is executable by PUBLIC or a managed host''s API role, or not by the application', f;
+  FOREACH f IN ARRAY ARRAY['training_register_taken(uuid,uuid)', 'reads_only_as_parent(text,uuid,text,uuid)'] LOOP
+    IF NOT (SELECT prosecdef AND array_to_string(proconfig, ',') = 'search_path=pg_catalog, public, pg_temp'
+              FROM pg_proc WHERE oid = f::regprocedure) THEN
+      RAISE EXCEPTION 'db/207: % is not a definer with its search_path pinned', f;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+                 LEFT JOIN pg_roles g ON g.oid = x.grantee
+                WHERE p.oid = f::regprocedure AND (x.grantee = 0 OR g.rolname IN ('anon', 'authenticated', 'service_role')))
+       OR NOT has_function_privilege('scrbrd_app', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'db/207: % is executable by PUBLIC or a managed host''s API role, or not by the application', f;
+    END IF;
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notification'
+                   AND policyname = 'notification_as_he_reads_it' AND permissive = 'RESTRICTIVE' AND cmd = 'SELECT') THEN
+    RAISE EXCEPTION 'db/207: a notice is not held to the side her child is on';
   END IF;
 END $check$;
 

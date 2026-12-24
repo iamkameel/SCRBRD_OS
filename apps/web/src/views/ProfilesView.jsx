@@ -10,7 +10,7 @@ import { ShotHeatMap, ShotSpider, ShotWheel } from "../scorer/charts.jsx";
 import { WagonAnalysisPanel } from "../scorer/wagonAnalysisPanel.jsx";
 import { useLive, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
-import { holdsAsHeld } from "../lib/held.js";
+import { holdsForPlayer } from "../lib/held.js";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -66,7 +66,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const rosterRead = CAREER.read;
   const skillsRead = useSkills(role, nonce);
   const SKILLS_MATRIX = skillsRead.skills;
-  const mayReadSkills = holdsAsHeld(role, "player.development.read");
   const STAFF = useRows("staff", role);
   const TRAINING_SESSIONS = useRows("training", role);
   // How a boy is out, and how a bowler takes his wickets — one fetch, long
@@ -135,6 +134,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   // ── Player Profile Panel ──
   const PlayerProfile = ({p}) => {
     const skills = SKILLS_MATRIX[p.id];
+    // Asked of THIS boy: a parent on the staff holds it for her own child alone (db/207).
+    const mayReadSkills = holdsForPlayer(role, "player.development.read", p.id);
     // What the skills read says about THIS boy: reading, could not read, may
     // not read, or read and nothing for him: not assessed yet, which is not a
     // radar of zeros.

@@ -21,7 +21,7 @@ import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
 import { requestFamilyRow } from "../lib/familyNav.js";
 import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
-import { heldTeams, holdsAsHeld } from "../lib/held.js";
+import { heldTeams, holdsAsHeld, holdsForPlayer } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SidesList } from "./sidesList.jsx";
@@ -344,7 +344,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                 <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"10px"}}>SKILLS SNAPSHOT</div>
                 {/* No assessment is not a radar of zeros: it says so, or says the read did not come. */}
                 <ReadState testId="squad-skills-read-state" onRetry={retryRoster} compact icon="target"
-                  read={readStateFor(skillsRead, [], { what: "skills assessments", mayRead: holdsAsHeld(role, "player.development.read") })}/>
+                  read={readStateFor(skillsRead, [], { what: "skills assessments", mayRead: holdsForPlayer(role, "player.development.read", selected.id) })}/>
               </div>
             )}
             {SKILLS_MATRIX[selected.id]&&(
@@ -481,7 +481,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
       {selected ? (
         <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
           <PlayerPage key={selected.id} player={selected} role={role} form="panel"
-            skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsAsHeld(role,"player.development.read")} onRetrySkills={retryRoster}
+            skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsForPlayer(role,"player.development.read",selected.id)} onRetrySkills={retryRoster}
             seesFitness={false} figuresFailed={careerFailed} load={loadOn ? rowMark(selected) : null} teams={teams}
             onChanged={()=>{ setFollow({ id: selected.id, from: selected.team }); retryRoster(); }}
             onLeft={()=>{ retryRoster(); setSelectedId(null); }}

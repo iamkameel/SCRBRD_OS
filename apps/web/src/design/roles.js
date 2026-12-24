@@ -423,8 +423,18 @@ const NAV_ACTS = Object.freeze({
     "guardian.link.manage", "transport.lift.oversee", "result.confirm", "scoring.amend.approve", "recognition.match.award"]),
 });
 
+/**
+ * A parent's reads of her own child open no staff destination (Kameel, 24 Dec
+ * 2026: a parent sees what her child sees; db/207). `guardian` holds
+ * player.development.read for the boys her links name, and Skills and Training
+ * are a side's screens: a team manager who is also a parent keeps the menu his
+ * own role gives him. Only ever narrows.
+ */
+const NAV_NOT_AS_PARENT = Object.freeze(["skills", "training"]);
+
 /** Does this role open destination `k`: its capability, or the one NAV_ALSO adds; and, where NAV_ACTS names some, one it acts with. */
 const navGrants = (role, k) => {
+  if (role === "guardian" && NAV_NOT_AS_PARENT.includes(k)) return false;
   const cap = NAV_CAPABILITY[k];
   const reads = cap === null || roleGrants(role, cap) || navAlso(k).some((c) => roleGrants(role, c));
   if (!reads || !Object.hasOwn(NAV_ACTS, k)) return reads;
@@ -529,4 +539,4 @@ const NAV_META = {
   me:           { icon:"id-card", label:"Me"           },
 };
 
-export { NAV_META, NAV_GROUPS, NAV_GROUP, NAV_ORDER, PERSONA_ASIDE, PERSONA_KEEPS, PERSONA_NAV, PERSONA_ONLY, ROLES, ROLE_DAYLIGHT, ROLE_IDENTITY, ROLE_FAMILIES, NAV_ACTS, NAV_ALSO, NAV_CAPABILITY, canonicalRole, groupNav, navFor, navForRoles, navGrants, personaFor };
+export { NAV_NOT_AS_PARENT, NAV_META, NAV_GROUPS, NAV_GROUP, NAV_ORDER, PERSONA_ASIDE, PERSONA_KEEPS, PERSONA_NAV, PERSONA_ONLY, ROLES, ROLE_DAYLIGHT, ROLE_IDENTITY, ROLE_FAMILIES, NAV_ACTS, NAV_ALSO, NAV_CAPABILITY, canonicalRole, groupNav, navFor, navForRoles, navGrants, personaFor };
