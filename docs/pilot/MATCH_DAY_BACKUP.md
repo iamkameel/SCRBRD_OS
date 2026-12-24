@@ -1,4 +1,8 @@
-# Match-day backup on your Mac
+# Match-day backup on SCRBRD's Mac
+
+**Only on the Mac SCRBRD owns and manages** (Kameel, 24 December 2026), never on
+one another company manages, a personal laptop or a shared machine: whoever
+manages a Mac can reach what is on it. Kameel holds its administrator password.
 
 Take one **the evening before** each pilot match and **straight after** it.
 It holds every child's records, so it stays encrypted, on your Mac only, until
@@ -13,7 +17,7 @@ the next one is checked and 30 days at the most (your decision, 24 December
    brew install postgresql@17 gnupg node pnpm
    brew services start postgresql@17
    ```
-   If your Mac will not let you install, tell the lead well before match day.
+   If the Mac will not let you install, it is the wrong Mac or the wrong account: stop, and tell the lead.
 3. **Get the code** (ask the lead for help the first time), then `pnpm install`
    in its folder.
 4. **Make one long passphrase** (five words or more) and save it in your
