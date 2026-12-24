@@ -17241,7 +17241,11 @@ BEGIN
          -- db/187: notification_named_to_me() is one policy's predicate, a bit about
          -- the caller's own live assignment; it reads no row, and the restrictive
          -- notice gates (terms, sign-in, side) still bound what its policy admits.
-         || 'my_lifts(),nominations_to_decide(),notification_named_to_me(uuid),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
+         -- db/208: note_share_take_back() acts only where note_share_may_take_back() says yes, which
+         -- asks app_can('player.note.write') of the caller (the gate closes it); note_share_notice_reach()
+         -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
+         -- §189 (back), (doors) and (words) prove them.
+         || 'my_lifts(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
          || 'player_return(uuid,date,text),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
