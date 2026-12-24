@@ -229,6 +229,11 @@ Tick: Umpire, steps 8, 9, 10, 12, 13, 15, 16.
 
 - *Step 8, pre-match.* Tap **Matches**, the fixture. Tap **Enter scoring**. See the pad. At **The toss** tap the winner, then **Bat** or **Bowl**. Name the openers and the **Opening bowler**. If a bar says **Can't score yet**, tap its button.
 - *Step 9, live scoring.* Under **Shot**, **Area**, **Outcome**, tap the runs. Or open **Pad menu**, tap **Basic Scoring**, and score one tap a ball. Tap **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye** as the ball needs. For a **Wicket**, tap how out, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. **Undo** takes back the last ball. See the pill under the scoreboard read **Sent**.
+- *When something odd happens.*
+  - **Tapped twice:** in Basic Scoring one ball is recorded. If it really was two balls, tap **It was another ball**.
+  - **The wrong batter is on strike, or the umpire signals one short:** key the runs that count, then **Pad menu**, **Batters changed ends**.
+  - **The umpire's over was five or seven balls:** the pad can't record it yet. Write it on paper and tell the coach.
+  - **Fewer or more than the named side turned up:** put the named sides right before the first ball. The pad can't do it later.
 - *Step 10, during play.* At each over's end see whether the books agree. If the pill reads **No signal**, keep scoring. See it fall to **Sent** when the signal returns.
 - *Step 12, results.* After the second innings tap **Match Complete**. Wait for **Sent**.
 

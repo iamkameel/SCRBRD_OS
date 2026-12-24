@@ -884,8 +884,37 @@ mode's one-tap WIDE takes no runs and no wicket, as before. `replay.test.mjs` gr
 - **The free hit (Q2, F11).** §6.
 - **The fall of wickets (F13, Q8).** A wicket on the sixth ball of the fifth over falls at 4.6 (`fowOvers()`); off a
   wide or a no-ball at the overs bowled so far; a retirement at the last ball bowled.
-- **Not built:** a "one short" key (F6, Q7: record the runs made and change ends by hand, which F3 now keeps safe); a
+- **Not built:** a "one short" key of its own (F6, Q7: record the runs made, then the menu's
+  *Batters changed ends*, below); a
   ball released from quarantine re-judged (F14, not decided).
+
+## What the pad does at every school match (24 Dec 2026)
+
+- **A double tap is one ball.** In Basic Scoring a run key within 400 ms of a recorded ball is held and offered back
+  ("It was another ball"), so a scorer catching up loses nothing. A mouse is judged by its own double click.
+  `tapGuard.js`.
+- **Batters changed ends.** The menu writes a `batters` event with the same two swapped, and says who it puts on
+  strike. One short goes there too. Undo takes it back as "the change of ends".
+- **Five byes and five leg byes** are offered.
+- **The chase's overs** open at the first innings' own when the umpires cut it, and the break says why
+  (`chaseOvers()`). The umpires' figure still replaces it.
+- **The free-hit banner** is the fold's `freeHit`, never a copy, so undo and a reload move it.
+- **A wide or a no-ball that wins it** offers no runs and no wicket (Law 16.5.1, `winsOnCall()`). The pad stops
+  offering them; the fold still counts a log that carries them.
+- **Not built:** a side that is not the named eleven (Law 13.4), and the umpire's over (Law 17.5), whose rule is next.
+
+### The umpire's over: the proposed rule (not built; no code reads it yet)
+
+- **An over is an over.** If the umpire miscounts, the over as he counted it stands (Law 17.5). A five-ball or a
+  seven-ball over is one over to the innings and one to the bowler: 1.0, never 0.5 or 1.1. The batter keeps the balls
+  he faced, five or seven, and so does the partnership.
+- **`balls` is a place in the innings** (overs x 6 + the ball of the over), not a tally of deliveries, so everything
+  that divides by six stays right. The ball log is the tally.
+- **The umpire's call is its own event, at its place in the log.** "Over called" moves the count to the over's end.
+  "One more ball" reopens the over just closed, for the same bowler and striker, and the next legal ball closes it.
+- **For a corrected ball put back in its place:** as the fold stands today, an over closes on its sixth ball that
+  counts, wherever a correction moves that. A wide that was a legal ball, or the reverse, therefore moves every later
+  over's end by one. Only an umpire's call in the log would hold an over where it was really closed.
 
 ## Who fielded the wicket, and a no-ball's four all run (RECOGNITION R12, db/150)
 

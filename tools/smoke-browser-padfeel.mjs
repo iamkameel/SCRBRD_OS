@@ -158,7 +158,7 @@ const click = async (re, ms = 3000) => {
   return true;
 };
 const tid = (id) => page.locator(`[data-testid="${id}"]`);
-const tap = async (id, ms = 4000) => { await tid(id).first().click({ timeout: ms }); await page.waitForTimeout(300); };
+const tap = async (id, ms = 4000) => { await tid(id).first().click({ timeout: ms }).catch((e) => { throw new Error(`${id}: ${String(e.message).replace(/\n/g, " ").slice(-900)}`); }); await page.waitForTimeout(300); };
 const has = async (id) => (await tid(id).count()) > 0;
 const attr = async (id, a) => tid(id).first().getAttribute(a).catch(() => null);
 
@@ -413,6 +413,30 @@ try {
   const undone = await agree("the four undone");
   ok("undo took back the four it named", undone.inn.runs === four.inn.runs - 4 && undone.inn.balls === four.inn.balls - 1);
   ok(`...and now names the leg byes again ("${await attr("key-undo", "aria-label")}")`, (await attr("key-undo", "aria-label")) === "Undo: 3 leg byes");
+
+  // ── C2 ───────────────────────────────────────────────────────
+  group("C2. A double tap is one ball, and the batters can change ends");
+  // The thumb: two finger clicks on one key in the same instant, as a phone sends them.
+  const thumbTwice = () => tid("run-1").first().evaluate((el) => {
+    for (let k = 0; k < 2; k++) el.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, pointerType: "touch", detail: 1 }));
+  });
+  await thumbTwice();
+  await page.waitForTimeout(300);
+  const single = await agree("a double tap");
+  ok("a thumb that lands twice on 1 records one single", single.inn.runs === undone.inn.runs + 1 && single.inn.balls === undone.inn.balls + 1, `${single.inn.runs}/${single.inn.balls}`);
+  ok("...and the pad says so", /One ball is recorded/.test(await tid("held-tap").innerText().catch(() => "")));
+  await tap("held-tap-count");
+  const both = await agree("the second ball said to be real");
+  ok("\"It was another ball\" adds it: nothing real is lost", both.inn.runs === undone.inn.runs + 2 && both.inn.balls === undone.inn.balls + 2 && !(await has("held-tap")));
+  await tap("key-undo"); await tap("key-undo");
+  await tap("pad-menu");
+  await tap("pad-changed-ends");
+  const swapped = await agree("the batters changed ends");
+  ok("Batters changed ends puts the other batter on strike, and moves no figure", swapped.inn.striker === undone.inn.nonStriker && swapped.inn.nonStriker === undone.inn.striker
+     && swapped.inn.runs === undone.inn.runs && swapped.inn.balls === undone.inn.balls);
+  ok("...and undo names it", (await attr("key-undo", "aria-label")) === "Undo: the change of ends", await attr("key-undo", "aria-label"));
+  await tap("key-undo");
+  ok("...and takes it back", (await agree("the change of ends undone")).inn.striker === undone.inn.striker);
 
   // ── E ────────────────────────────────────────────────────────
   group("E. A refusal says its likely cause");
