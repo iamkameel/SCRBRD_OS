@@ -25978,7 +25978,10 @@ BEGIN
     PERFORM _assert(got = '23514', format('§155 (leave, 2): moving him to a side answers %s', got));
     -- Q9 and step 2: after, who reads his record. His coach nothing (no
     -- side); the principal and the physio nothing (the cut); the office all;
-    -- his mother as before. The boy himself is (adult)'s: under eighteen his
+    -- his mother as before: a live link keeps his record hers (Q9), and since
+    -- 24 Dec 2026 that is his scores, targets, conduct and load too, never a
+    -- note (db/207; Kameel: "Parents must be able to see what a child can
+    -- see"; it read 0 of the four). The boy himself is (adult)'s: under eighteen his
     -- reads are db/169's gate's (his sign-in yes), which earlier sections
     -- move; leaving ends a school's yes (Kameel, 20 Nov 2026). At eighteen
     -- the gate is open, and (adult) proves his selfaccess reads his own.
@@ -25987,7 +25990,7 @@ BEGIN
         ('prin',    'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('med',     'injury:0 note:0 skill:0 target:0 conduct:0 load:0 row:1'),
         ('dos',     'injury:1 note:1 skill:1 target:1 conduct:1 load:1 row:1'),
-        ('g',       'injury:1 note:0 skill:0 target:0 conduct:0 load:0 row:1')) AS x(k, want) LOOP
+        ('g',       'injury:1 note:0 skill:1 target:1 conduct:1 load:1 row:1')) AS x(k, want) LOOP
       PERFORM _as((z->>r.k)::uuid);
       got := _v180_reads(b);
       PERFORM _assert(got = r.want, format('§155 (leave, Q9): after, %s reads %s, not %s', r.k, got, r.want));
