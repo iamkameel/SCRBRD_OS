@@ -24,6 +24,7 @@ import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdi
 import { homedir, userInfo } from "node:os";
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { localAdminUrls } from "../db-url.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const VERIFY = join(ROOT, "tools/backup-verify.mjs");
@@ -163,10 +164,7 @@ export const defaults = {
     return { urls: productionUrls(password), env: { SCRBRD_PROD_DB_PASSWORD: password } };
   },
   /** Where a throwaway database may be made: this machine, never DATABASE_URL. */
-  localUrls: () => [
-    `postgresql://${encodeURIComponent(userInfo().username)}@localhost:5432/postgres`,
-    "postgresql://scrbrd:scrbrd@127.0.0.1:5432/postgres",
-  ],
+  localUrls: () => localAdminUrls(userInfo().username),
 };
 
 /** @typedef {typeof defaults & {signal: AbortSignal, children: Set<import("node:child_process").ChildProcess>, path: string}} Ctx */

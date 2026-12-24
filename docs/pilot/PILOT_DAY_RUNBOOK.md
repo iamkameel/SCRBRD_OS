@@ -35,6 +35,10 @@ These are roles, not names. The numbers for each role are on the printed card ea
 3. It must show `"public":"on"`. If it says `off`, the pavilion screen cannot work. Public pages stay off until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing. The switch is in the app: a platform account opens `/app/platform`, the **Public pages** part, and presses **Switch the public pages on** (or **Switch the public pages off**); every change asks for a reason and lands in the **Control log** on the same page. The `PUBLIC_PAGES` environment variable is only the deploy-time guard the platform team uses as a fallback (`DEPLOYING.md`, "Turning the public pages on"); both must say on.
 4. `"auth":"token_only"` is right for the pilot. `"auth":"dev_login_enabled"` means a test server.
 
+### Take the backup
+
+The evening before, Kameel takes a backup on his Mac: [MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md). If it fails, the match goes on and the paper scorebook is the record.
+
 ### Who switches what
 
 - A school's own switches for its modules are on its **Modules** screen; each change asks for a reason of 10 characters or more and is logged.
@@ -182,6 +186,7 @@ Another school's boy's details, a name on the pavilion screen where a position s
 3. In the Match Centre tap the fixture's card, then **Scorecard**, and compare with the umpires' book.
 4. The public page is at the link in the **Public page** panel: [match link from Matches]. Only players whose family has consented are named; everyone else is shown by position.
 5. To take the public page down, tap **Withdraw** in the same panel.
+   Once every phone says **Sent**, Kameel takes the second backup ([MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md)).
 6. The result is made official in two steps (Kameel, 2–3 Dec 2026). The match's appointed umpire confirms it in the Match Centre, and it is published as **Provisional**: the public keeps that word until the school's director of sport acknowledges it. The director then has 48 hours from the end of the match to acknowledge it or query it. After 48 hours staff read **Pending**, the public still reads **Provisional**, and the director gets one reminder a day, sent between 08:00 and 20:00, until nothing is outstanding. A scorer never confirms; a scorer scores.
 
 ---

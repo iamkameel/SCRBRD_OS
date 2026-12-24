@@ -65,6 +65,12 @@ on a paid plan is a second line, not a replacement.
 
 ## 2 · The backup you take yourself
 
+**On a match day, on a Mac, it is one command:** see
+[MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md). It keeps each backup only until the
+next is checked, and 30 days at the most (decided 24 December 2026), which
+replaces the proposed retention in section 3 for match days. What follows is
+the same method by hand.
+
 What you need:
 
 - `pg_dump` and `pg_restore` of the same major version as production, or newer.
