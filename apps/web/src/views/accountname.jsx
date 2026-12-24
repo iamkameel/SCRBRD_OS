@@ -134,7 +134,7 @@ export function RenameButton({ person, onRenamed }) {
 
   if (!open) {
     return <FormBtn variant="ghost" data-testid={`account-name-${person.id}`} aria-label={`Edit the name of ${person.name}`}
-                    onClick={() => { setReason(""); setRefusal(""); setTaken(null); setOpen(true); }}>Edit name</FormBtn>;
+                    onClick={() => { setRecord({ loading: true }); setReason(""); setRefusal(""); setTaken(null); setOpen(true); }}>Edit name</FormBtn>;
   }
   const save = async () => {
     setRefusal(""); setBusy(true);
