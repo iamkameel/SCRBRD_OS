@@ -299,7 +299,12 @@ try {
        one.every((r) => Object.keys(r).sort().join() === "figure,name,playerId,rank,team"));
     ok("the director reads the school", (await figures(head, "")).length > one.length);
     ok("a spectator reads none", (await figures(await login("watcher@example.invalid"))).length === 0);
-    ok("a parent reads none", (await figures(await login("parent@example.invalid"))).length === 0);
+    // Changed 24 Dec 2026 (db/207): a parent read none. She reads her son's, the
+    // row he reads: his figure, and a rank that counts nobody else.
+    const [hers, his] = [await figures(await login("parent@example.invalid")), await figures(await login("pillay@example.invalid"))];
+    ok("a parent reads her son's figure as he does, and nobody else's",
+       hers.length === 1 && hers[0].name === "R Pillay" && hers[0].rank === 1 && JSON.stringify(hers) === JSON.stringify(his));
+    ok("...where his coach reads him among the side", one.some((r) => r.playerId === hers[0]?.playerId && r.figure === hers[0]?.figure));
     // On the record, as the ratings are: one row per call, naming the boys.
     await clearAccessLog(pool, `where resource = 'rewards'`);
     await figures(coach);

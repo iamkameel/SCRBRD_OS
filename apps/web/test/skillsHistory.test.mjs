@@ -29,7 +29,7 @@ import {
   targetWords, targetProblem, orderDrills, sinceWords, lastLookBy, REGISTER_STATES, CELL, yOf, skillsList,
 } from "../src/lib/assessmentHistory.js";
 import { focusAreas } from "../src/lib/focusAreas.js";
-import { holdsForPlayer } from "../src/lib/held.js";
+import { holdsForPlayer, onlyAsParentOf } from "../src/lib/held.js";
 import { moved, minutesProblem } from "../src/lib/trainingPlan.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 import { Strip, TargetLine, SincePanel, DotSheet } from "../src/views/skills/History.jsx";
@@ -204,6 +204,22 @@ ok("the register code never writes the word injured", !/injured/i.test(src("../s
   ok("...nor anybody's coaching points", !holdsForPlayer("player", "player.note.read", ME, pupil));
   ok("a coach may ask for any boy's (the server decides which answer)", holdsForPlayer("coach", "player.development.read", MATE, coach));
   ok("no boy selected, no read", !holdsForPlayer("coach", "player.development.read", null, coach));
+  // A parent holds the read for her own child alone (Kameel, 24 Dec 2026; db/207).
+  const SON = { id: ME, school: "s1", team: "U14A" }, OTHER = { id: MATE, school: "s1", team: "U14A" };
+  const parent = { role: "guardian", school: "s1", team: null, subjects: [ME] };
+  ok("a parent may ask for her son's, and not his team-mate's, nor any coaching point",
+     holdsForPlayer("guardian", "player.development.read", ME, [parent]) && !holdsForPlayer("guardian", "player.development.read", MATE, [parent])
+     && !holdsForPlayer("guardian", "player.note.read", ME, [parent]));
+  // On a staff screen her son is in a side's list only where her staff role covers him.
+  const only = (who, as) => onlyAsParentOf("player.workload.read", who, as);
+  const coachOf = (team, school = "s1") => ({ role: "coach", school, team, subjects: [] });
+  ok("a team manager who is his mother has him only as his parent, and his team-mate not at all",
+     only(SON, [parent, { role: "teammanager", school: "s1", team: "U14A", subjects: [] }]) && !only(OTHER, [parent]));
+  ok("...so has the coach of another side, or of the same side at another school",
+     only(SON, [parent, coachOf("U15A")]) && only(SON, [parent, coachOf("U14A", "s2")]));
+  ok("...and his own side's coach, and a director, have him as staff do",
+     !only(SON, [parent, coachOf("U14A")]) && !only(SON, [parent, { role: "directorofsport", school: "s1", team: null, subjects: [] }]));
+  ok("a boy is never his own parent", !only(SON, pupil));
   // His Skills door (the pupil's shell, on Me): the list is himself alone.
   // He holds the side's players read through `player` (the team sheet), so
   // the list is narrowed to who he may read, before and after the skills

@@ -6,7 +6,8 @@
  *
  * STAFF ONLY, BY PRODUCT DECISION. The database lets a pupil read his own
  * record — `selfaccess` holds discipline.read, for the same right-of-access
- * reason it holds his medical file — and nothing here changes that. What the
+ * reason it holds his medical file, and `guardian` holds it for his parent
+ * (Kameel, 24 Dec 2026; db/207) — and nothing here changes that. What the
  * product owner decided is that the app does not draw it for him yet: a live
  * matter about yourself, shown on a screen with no one beside you to explain
  * it, is a conversation the school should have first. So the read side is

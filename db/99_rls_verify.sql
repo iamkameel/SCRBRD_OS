@@ -28680,6 +28680,166 @@ CREATE OR REPLACE FUNCTION _v204_codes() RETURNS integer AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/204 (section 183) helpers ──────────────────────────────────────
 
+-- ┌── db/207 (section 186) helpers ──────────────────────────────────────
+-- A Hilton side (U13F) with one bowler, 13 this year: his own account in
+-- force, his mother (who also has his brother at Westville), and four links
+-- that must read nothing: one waiting, one refused, one ended and one whose
+-- terms she has not agreed. Everything the three reads open is on record for
+-- him, for a team-mate and for the brother; beside it a coach's note with an
+-- adjustment, a coaching point, and a concern he raised himself. Six overs of
+-- his in one spell today, so a breach and its notice. Sessions of the side ten,
+-- eight and three days ago took a register; he was left off the last. Every
+-- name is invented.
+CREATE OR REPLACE FUNCTION _v207_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+  WES constant uuid := '22222222-2222-2222-2222-222222222222';
+  OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c';
+  U13 constant date := make_date(extract(year FROM sa_today())::int - 12, 1, 1);
+  z jsonb := '{}'; ids jsonb; k text; o uuid; a uuid; b uuid; c uuid; m uuid; t uuid; i int; x record;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  PERFORM set_config('app.effective_on', (sa_today() - 60)::text, true);
+  FOR x IN SELECT * FROM (VALUES ('boy', HIL, 'U13F', 'Verify TwoOhSeven Boy'), ('mate', HIL, 'U13F', 'Verify TwoOhSeven Mate'),
+                                 ('bro', WES, 'U13F', 'Verify TwoOhSeven Brother')) v(k, s, team, name) LOOP
+    INSERT INTO player (school_id, team_code, full_name, playing_role, born, bowling_style)
+    VALUES (x.s, x.team, x.name, 'bowler', U13, 'F') RETURNING id INTO o;
+    z := z || jsonb_build_object(x.k, o);
+  END LOOP;
+  PERFORM set_config('app.effective_on', '', true);
+  b := (z->>'boy')::uuid;
+  ids := _v71_people('v207', ARRAY[
+    ARRAY['coach',   'coach',       HIL::text, 'U13F', ''],
+    ARRAY['tm',      'teammanager', HIL::text, 'U13F', ''],
+    ARRAY['scorer',  'scorer',      HIL::text, '',     ''],
+    ARRAY['self',    'player',      HIL::text, 'U13F', b::text],
+    ARRAY['mum',     'guardian',    HIL::text, '',     ''],
+    ARRAY['pending', 'guardian',    HIL::text, '',     ''],
+    ARRAY['refused', 'guardian',    HIL::text, '',     ''],
+    ARRAY['ended',   'guardian',    HIL::text, '',     ''],
+    ARRAY['unsaid',  'guardian',    HIL::text, '',     '']]);
+  z := z || ids; c := (z->>'coach')::uuid;
+  INSERT INTO role_assignment (person_id, role, school_id) VALUES ((z->>'self')::uuid, 'selfaccess', HIL), ((z->>'mum')::uuid, 'guardian', WES);
+  FOR x IN SELECT r.id AS aid, r.role, r.school_id, u.key AS who FROM role_assignment r JOIN jsonb_each_text(ids) u ON u.value::uuid = r.person_id
+            WHERE r.role IN ('selfaccess', 'guardian') LOOP
+    INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                    consent_state, consent_version, consent_at, created_by, valid_from, valid_until)
+    VALUES (x.aid, CASE WHEN x.school_id = WES THEN (z->>'bro')::uuid ELSE b END, CASE WHEN x.role = 'selfaccess' THEN 'self' ELSE 'parent' END,
+            CASE x.who WHEN 'pending' THEN 'pending' WHEN 'refused' THEN 'rejected' ELSE 'verified' END,
+            CASE WHEN x.who NOT IN ('pending', 'refused') THEN OFFICE END, CASE WHEN x.who NOT IN ('pending', 'refused') THEN now() END,
+            CASE x.who WHEN 'unsaid' THEN 'pending' ELSE 'granted' END, CASE WHEN x.who <> 'unsaid' THEN 'popia-2026-01' END,
+            CASE WHEN x.who <> 'unsaid' THEN now() END, OFFICE, sa_today() - 40, CASE x.who WHEN 'ended' THEN sa_today() - 1 END)
+    RETURNING id INTO a;
+    z := z || jsonb_build_object('link_' || x.who || CASE WHEN x.school_id = WES THEN '_bro' ELSE '' END, a);
+  END LOOP;
+  INSERT INTO pupil_signin_consent (player_id, answer, how, link_id, terms_version, given_by)
+  VALUES (b, 'yes', 'guardian', (z->>'link_mum')::uuid, 'popia-2026-01', (z->>'mum')::uuid);
+
+  -- His record, his team-mate's and his brother's.
+  FOREACH k IN ARRAY ARRAY['boy', 'mate', 'bro'] LOOP
+    INSERT INTO player_skill (player_id, assessed_on, assessed_by, category, metric, score) VALUES
+      ((z->>k)::uuid, sa_today() - 30, c, 'technical', 'footwork', 6), ((z->>k)::uuid, sa_today() - 12, c, 'technical', 'footwork', 9),
+      ((z->>k)::uuid, sa_today() - 12, c, 'technical', 'againstPace', 8);
+    INSERT INTO disciplinary_record (player_id, school_id, recorded_by, occurred_on, body, state, outcome)
+    SELECT p.id, p.school_id, c, sa_today() - 9, 'V207 ' || k || ': late for the bus.', 'concluded', 'A word with him.' FROM player p WHERE p.id = (z->>k)::uuid;
+    INSERT INTO development_target (player_id, school_id, category, metric, target_score, set_by)
+    SELECT p.id, p.school_id, 'technical', 'footwork', 12, c FROM player p WHERE p.id = (z->>k)::uuid;
+  END LOOP;
+  UPDATE player_skill SET withdrawn_at = now(), withdrawn_by = c, withdrawn_reason = 'V207: the wrong boy' WHERE player_id = b AND metric = 'againstPace';
+  INSERT INTO development_note (player_id, school_id, author_id, body, about_discipline, adjustment)
+  VALUES (b, HIL, c, 'V207: the coach''s own note about him.', 'batting', 2) RETURNING id INTO o;
+  z := z || jsonb_build_object('note', o);
+  UPDATE development_target SET note_id = o WHERE player_id = b;
+  INSERT INTO development_note (player_id, school_id, author_id, body, about_discipline, evidence_read, evidence_params, evidence_as_of)
+  VALUES (b, HIL, c, 'V207: a coaching point about him.', 'batting', 'skills', '{}'::jsonb, now()) RETURNING id INTO o;
+  z := z || jsonb_build_object('point', o);
+
+  -- The side's sessions. He is on two registers, his team-mate on all three.
+  FOREACH i IN ARRAY ARRAY[10, 8, 3, 2] LOOP
+    INSERT INTO training_session (school_id, team_code, title, starts_at, duration_min, session_type)
+    VALUES (HIL, 'U13F', 'V207 nets ' || i, ((sa_today() - i)::timestamp + time '15:00') AT TIME ZONE 'Africa/Johannesburg', 60, 'batting') RETURNING id INTO t;
+    z := z || jsonb_build_object('ts' || i, t);
+    IF i <> 2 THEN INSERT INTO training_attendance (session_id, player_id, status) VALUES (t, (z->>'mate')::uuid, 'present'); END IF;
+    IF i IN (10, 8) THEN INSERT INTO training_attendance (session_id, player_id, status) VALUES (t, b, CASE i WHEN 10 THEN 'present' ELSE 'absent' END); END IF;
+    INSERT INTO training_session_drill (session_id, drill_id, position)
+    SELECT t, d.id, 1 FROM drill d WHERE d.school_id IS NULL AND d.name = 'Throw-downs';
+  END LOOP;
+
+  -- His own nets band, and his team-mate's, as the coach records them.
+  PERFORM _v60_grant(true);
+  PERFORM set_config('app.user_id', c::text, true);
+  INSERT INTO load_entry (player_id, kind, on_date, band, rpe, minutes)
+  SELECT (z->>w)::uuid, 'nets', sa_today() - 5, '24_36', 6, 40 FROM unnest(ARRAY['boy', 'mate']) w;
+  PERFORM set_config('app.user_id', '', true);
+
+  -- Six overs in one spell today: the watch writes the breach and its notice.
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, 'U13F', 'V207 Visitors', (sa_today()::timestamp + time '09:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 20, 'live')
+  RETURNING id INTO m;
+  INSERT INTO match_squad (match_id, player_id, side) VALUES (m, b, 'home');
+  FOR i IN 1..36 LOOP
+    INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts,
+                            kind, ball_type, value, bowler_id, payload)
+    VALUES (m, HIL, i, 0, 1, (z->>'scorer')::uuid, 'v207-pad', 'v207-' || m || '-' || i, i, now(), 'ball', 'run', 0, b, '{}'::jsonb);
+  END LOOP;
+  z := z || jsonb_build_object('match', m, 'breach', (SELECT x2.id FROM bowling_breach x2 WHERE x2.bowler_id = b AND x2.kind = 'spell'),
+                               'notice', (SELECT x2.notice_id FROM bowling_breach x2 WHERE x2.bowler_id = b AND x2.kind = 'spell'));
+
+  -- A concern he raises himself, about an adult.
+  PERFORM set_config('app.user_id', z->>'self', true);
+  SELECT r.reference, r.reason INTO x FROM safeguarding_concern_raise(HIL, 'adult', ARRAY['bullying'], 'suspicion',
+    'V207: a man at the nets shouts at the small boys.', 'victim', NULL, NULL, 'A man at the nets') r;
+  PERFORM set_config('app.user_id', '', true);
+  RETURN z || jsonb_build_object('concern', x.reference, 'concern_why', x.reason);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Everything the three reads open, as the CALLER reads it (not a definer): one
+-- key a read, its rows whole, about the boy named, or about everybody.
+CREATE OR REPLACE FUNCTION _v207_sees(z jsonb, p_boy uuid DEFAULT NULL) RETURNS jsonb AS $$
+  SELECT jsonb_build_object(
+    'scores',    (SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id), '[]') FROM player_skill s WHERE p_boy IS NULL OR s.player_id = p_boy),
+    'targets',   (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]') FROM development_target t WHERE p_boy IS NULL OR t.player_id = p_boy),
+    'conduct',   (SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id), '[]') FROM disciplinary_record d WHERE p_boy IS NULL OR d.player_id = p_boy),
+    'nets',      (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id), '[]') FROM load_entry e WHERE p_boy IS NULL OR e.player_id = p_boy),
+    'breaches',  (SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id), '[]') FROM bowling_breach b WHERE p_boy IS NULL OR b.bowler_id = p_boy),
+    'workload',  (SELECT coalesce(jsonb_agg(to_jsonb(w) ORDER BY w.player_id), '[]') FROM workload(NULL) w WHERE p_boy IS NULL OR w.player_id = p_boy),
+    'day',       (SELECT coalesce(jsonb_agg(to_jsonb(w) ORDER BY w.player_id), '[]') FROM bowler_day(sa_today(), NULL) w WHERE p_boy IS NULL OR w.player_id = p_boy),
+    'load',      (SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.player_id), '[]')
+                    FROM unnest(ARRAY[z->>'boy', z->>'mate', z->>'bro']) k, load_summary(k::uuid) l WHERE p_boy IS NULL OR k::uuid = p_boy),
+    'weeks',     (SELECT coalesce(jsonb_agg(jsonb_build_array(k, to_jsonb(l)) ORDER BY k, l.week_start), '[]')
+                    FROM unnest(ARRAY[z->>'boy', z->>'mate', z->>'bro']) k, load_weeks(k::uuid, 4) l WHERE p_boy IS NULL OR k::uuid = p_boy),
+    'registers', (SELECT coalesce(jsonb_agg(k || ' ' || i ORDER BY k, i), '[]')
+                    FROM unnest(ARRAY['boy', 'mate', 'bro']) k, unnest(ARRAY[10, 8, 3, 2]) i
+                   WHERE (p_boy IS NULL OR (z->>k)::uuid = p_boy) AND training_register_taken((z->>('ts' || i))::uuid, (z->>k)::uuid)),
+    'notices',   (SELECT coalesce(jsonb_agg(to_jsonb(n) - 'read' - 'read_at' ORDER BY n.id), '[]') FROM my_notifications n
+                   WHERE n.subject_person_id IS NOT NULL AND (p_boy IS NULL OR n.subject_person_id = p_boy)))
+$$ LANGUAGE sql SET search_path = pg_catalog, public, pg_temp;
+-- How many rows of each, "breaches:1 conduct:1 ..."; nothing for none.
+CREATE OR REPLACE FUNCTION _v207_counts(j jsonb) RETURNS text AS $$
+  SELECT coalesce(string_agg(e.key || ':' || jsonb_array_length(e.value), ' ' ORDER BY e.key) FILTER (WHERE jsonb_array_length(e.value) > 0), '') FROM jsonb_each(j) e
+$$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
+-- He moves up a side; he leaves the school; a link ends. The owner's writes.
+CREATE OR REPLACE FUNCTION _v207_moves(z jsonb, p_team text) RETURNS void AS $$
+DECLARE who text := coalesce(current_setting('app.user_id', true), '');
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  UPDATE player SET team_code = p_team WHERE id = (z->>'boy')::uuid;
+  PERFORM set_config('app.user_id', who, true);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v207_coaches(z jsonb, p_team text) RETURNS void AS $$
+  INSERT INTO role_assignment (person_id, role, school_id, team_code)
+  VALUES ((z->>'mum')::uuid, 'coach', '11111111-1111-1111-1111-111111111111', p_team)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What asks for one of the three, by name: policies as table.policy, then functions.
+CREATE OR REPLACE FUNCTION _v207_askers() RETURNS text AS $$
+  SELECT string_agg(x, ' ' ORDER BY x COLLATE "C") FROM (
+    SELECT p.tablename || '.' || p.policyname AS x FROM pg_policies p WHERE p.schemaname = 'public'
+       AND coalesce(p.qual, '') || coalesce(p.with_check, '') ~ '''(player\.(development|workload)|discipline)\.read'''
+    UNION ALL
+    SELECT f.proname FROM pg_proc f WHERE f.pronamespace = 'public'::regnamespace AND f.proname NOT LIKE '\_%'
+       AND f.prosrc ~ '''(player\.(development|workload)|discipline)\.read''') q
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/207 (section 186) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -29445,12 +29605,18 @@ BEGIN
   PERFORM _assert(n > 0, 'the seed has no other side''s session, so the guardian''s side-only read above proves nothing');
   PERFORM _as(U_PARENT);
 
-  -- player_skill: a coach's assessment of a named child. The guardian holds no
-  -- player.development.read at all, so this is empty for them — a parent reads
-  -- their child's profile and availability, not a coaching judgement of them.
+  -- player_skill: a coach's assessment of a named child. Changed 24 Dec 2026
+  -- (db/207): it said a guardian reads none at all. Kameel: "Parents must be
+  -- able to see what a child can see ... if a child can see their own skills
+  -- matrix, a parent should be able to see that." So she reads her own child's
+  -- and nobody else's. This one has none, and there are others' to be refused;
+  -- §186 holds a parent's rows equal to her child's.
   PERFORM _as(U_PARENT);
   SELECT count(*) INTO n FROM player_skill;
-  PERFORM _assert(n = 0, 'guardian can read development assessments');
+  PERFORM _assert(n = 0, 'guardian can read another child''s development assessments');
+  PERFORM _assert(app_can('player.development.read', HIL, '1XI', P_INJURED, NULL)
+                  AND NOT app_can('player.development.read', HIL, '1XI', P_OTHER, NULL),
+    'guardian may not read her own child''s assessments, or may read a team-mate''s');
 
   -- Asserted as the PROPERTY rather than as a count. This read `n = 2`, which
   -- was true of the seed on the day it was written and stopped being true when
@@ -34961,8 +35127,12 @@ BEGIN
     END;
     PERFORM _assert(v_msg = 'refused', 'db/60 (other side): the U16A coach recorded a U15A boy''s load');
     PERFORM _as(U_MUM2);
-    SELECT (SELECT count(*) FROM load_entry) + (SELECT count(*) FROM load_summary(P_O)) INTO n;
-    PERFORM _assert(n = 0, 'db/60 (parent): a parent reads her son''s nets load by standing');
+    -- Changed 24 Dec 2026 (db/207): she read none of it by standing. Kameel:
+    -- "Parents must be able to see what a child can see." Her son's, and not
+    -- the other boy's; that hers are his rows is §186.
+    SELECT (SELECT count(*) FROM load_entry WHERE player_id <> P_O) + (SELECT count(*) FROM load_summary(P_B)) INTO n;
+    PERFORM _assert(n = 0, 'db/60 (parent): a parent reads another boy''s nets load');
+    PERFORM _assert((SELECT count(*) FROM load_summary(P_O)) = 1, 'db/60 (parent): a parent does not read her son''s load (db/207)');
     v_msg := NULL;
     BEGIN
       INSERT INTO load_entry (player_id, kind, on_date, band) VALUES (P_O, 'nets', sa_today(), '12_24');
@@ -43475,9 +43645,12 @@ $v49$;
   --              capability gate admits him at every school. The design's
   --              reader list (PB-D1) does not name him; roles are unchanged
   --   (refused)  the scorer, the team manager, a pupil on the side, the
-  --              bowler's guardian, the coach of another side at the school
-  --              and the other school's coach read no row for the side
-  --   (self)     the boy, through self-access, reads his own row and nobody else's
+  --              coach of another side at the school and the other school's
+  --              coach read no row for the side
+  --   (self)     the boy, through self-access, reads his own row and nobody
+  --              else's; so does his guardian since 24 Dec 2026 (db/207;
+  --              Kameel: "Parents must be able to see what a child can see"),
+  --              who was refused until then
   --   (spinner)  a spinner's row carries no day limit and no clause
   --   (date)     the date is the fixture's SA start date: three days ago is
   --              the spinner's two overs, not today's
@@ -43535,7 +43708,7 @@ $v49$;
       '§72 (owner): the owner''s key does not read the bowler''s day, though it holds player.workload.read everywhere');
 
     -- (refused)
-    FOREACH k IN ARRAY ARRAY['scorer', 'manager', 'pupil', 'guardian', 'othercoach', 'wescoach'] LOOP
+    FOREACH k IN ARRAY ARRAY['scorer', 'manager', 'pupil', 'othercoach', 'wescoach'] LOOP
       PERFORM _as((y->>k)::uuid);
       PERFORM _assert((SELECT count(*) FROM bowler_day(sa_today(), '18XI')) = 0
                       AND NOT EXISTS (SELECT 1 FROM bowler_day(sa_today(), NULL) b WHERE b.player_id IN (V_QUICK, V_SPIN, V_BAT)),
@@ -43546,6 +43719,9 @@ $v49$;
     PERFORM _as((y->>'self')::uuid);
     SELECT string_agg(b.player_id::text || ':' || b.overs_today, ',') INTO got FROM bowler_day(sa_today(), NULL) b;
     PERFORM _assert(got = V_QUICK::text || ':11', format('§72 (self): the boy''s own read is %s', got));
+    PERFORM _as((y->>'guardian')::uuid);
+    SELECT string_agg(b.player_id::text || ':' || b.overs_today, ',') INTO got FROM bowler_day(sa_today(), NULL) b;
+    PERFORM _assert(got = V_QUICK::text || ':11', format('§72 (self): his guardian''s read is %s', got));
 
     -- (spinner)
     PERFORM _as((y->>'coach')::uuid);
@@ -44319,11 +44495,15 @@ $v49$;
     SELECT string_agg(concat_ws(' ', s.overs, s.age_band, s.pace, s.max_overs_per_spell, s.max_overs_per_day,
                                 s.over_spell_limit, s.breach_recorded), '; ') INTO got
       FROM _v97_spells(F4) s;
-    PERFORM _assert(got = '1 f', format('§77 (per boy): A''s guardian reads A''s spell at f4 as %s (one over, the directive null)', got));
-    PERFORM _assert((SELECT count(*) FROM workload(NULL::text)) = 0
-                    AND (SELECT count(*) FROM bowler_day(sa_today(), NULL::text)) = 0
-                    AND (SELECT count(*) FROM load_summary(C_A, 'cricket')) = 0,
-      '§77 (per boy): workload(), bowler_day() or load_summary() answers A''s guardian');
+    -- Changed 24 Dec 2026 (db/207): the directive was null to him and the load
+    -- empty. Kameel: "Parents must be able to see what a child can see." A's
+    -- own figures, and nobody else's.
+    PERFORM _assert(got = '1 U15 t 6 12 f f', format('§77 (per boy): A''s guardian reads A''s spell at f4 as %s (one over, his directive beside it)', got));
+    PERFORM _assert((SELECT array_agg(w.player_id) FROM workload(NULL::text) w) = ARRAY[C_A]
+                    AND (SELECT array_agg(w.player_id) FROM bowler_day(sa_today(), NULL::text) w) = ARRAY[C_A]
+                    AND (SELECT count(*) FROM load_summary(C_A, 'cricket')) = 1
+                    AND (SELECT count(*) FROM load_summary(C_B, 'cricket')) + (SELECT count(*) FROM load_summary(C_Q, 'cricket')) = 0,
+      '§77 (per boy): workload(), bowler_day() or load_summary() answers A''s guardian about another boy, or not about A');
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM player_batting_career WHERE player_id <> C_A)
                     AND NOT EXISTS (SELECT 1 FROM player_bowling_career WHERE player_id <> C_A)
                     AND (SELECT c.balls_faced FROM player_batting_career c WHERE c.player_id = C_A) = 48,
@@ -44334,8 +44514,9 @@ $v49$;
     PERFORM _assert(_v97_wheel(C_B) = 12 AND _v97_wheel(C_W) = 18 AND _v97_wheel(C_A) = 0,
       format('§77 (per boy): B''s and W''s guardian draws B''s wheel as %s (12), W''s as %s (18), A''s as %s (none)',
              _v97_wheel(C_B), _v97_wheel(C_W), _v97_wheel(C_A)));
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM _v97_spells(F1)) AND (SELECT count(*) FROM workload(NULL::text)) = 0,
-      '§77 (per boy): B''s and W''s guardian reads Q''s spell or a boy''s load');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM _v97_spells(F1)) AND (SELECT count(*) FROM workload(NULL::text)) = 2
+                    AND NOT EXISTS (SELECT 1 FROM workload(NULL::text) w WHERE w.player_id NOT IN (C_B, C_W)),   -- his two since db/207
+      '§77 (per boy): B''s and W''s guardian reads Q''s spell or a load that is not his boys''');
 
     -- (ended)
     FOREACH k IN ARRAY ARRAY['g3', 'g4'] LOOP
@@ -45343,11 +45524,17 @@ $v49$;
     PERFORM _as((y->>'owner')::uuid);
     PERFORM _assert((SELECT count(*) FROM player_skill WHERE player_id = SUBJ) > 0,
       '§81 (readers): the owner''s key reads none of the boy''s scores — its note refusal above proves nothing');
-    FOREACH k IN ARRAY ARRAY['boy', 'parent', 'captain', 'manager', 'analyst', 'medical', 'scorer', 'wescoach'] LOOP
+    FOREACH k IN ARRAY ARRAY['boy', 'captain', 'manager', 'analyst', 'medical', 'scorer', 'wescoach'] LOOP
       PERFORM _as((y->>k)::uuid);
       PERFORM _assert((SELECT count(*) FROM player_skill WHERE player_id = SUBJ) = 0,
         format('§81 (readers): the %s reads the boy''s scores', k));
     END LOOP;
+    -- The parent was in that list until 24 Dec 2026 (db/207). Kameel: "if a child
+    -- can see their own skills matrix, a parent should be able to see that."
+    PERFORM _as((y->>'self')::uuid);
+    SELECT string_agg(s.id::text, ',' ORDER BY s.id) INTO got FROM player_skill s;
+    PERFORM _as((y->>'parent')::uuid);
+    PERFORM _assert((SELECT string_agg(s.id::text, ',' ORDER BY s.id) FROM player_skill s) = got, '§81 (readers): the parent''s scores are not the boy''s own');
     PERFORM _as((y->>'captain')::uuid);
     PERFORM _assert((SELECT count(*) FROM player WHERE id = SUBJ) = 1,
       '§81 (readers): the captain does not read his team-mate''s player row — his refusals above prove nothing');
@@ -45547,7 +45734,7 @@ $v49$;
                from a),
            sess as (
              select w.discipline, t.id as session_id,
-                    exists (select 1 from training_attendance r where r.session_id = t.id) as registered,
+                    training_register_taken(t.id, w.player_id) as registered,
                     (select r.status from training_attendance r where r.session_id = t.id and r.player_id = w.player_id) as his
                from w join training_session t
                  on w.window_from is not null
@@ -45680,12 +45867,12 @@ $v49$;
     PERFORM _assert(NOT v_ok AND v_why = 'already_withdrawn', '§82 (withdraw): a target was withdrawn twice');
 
     -- (readers)
-    FOREACH k IN ARRAY ARRAY['coach', 'assistant', 'director', 'self'] LOOP
+    FOREACH k IN ARRAY ARRAY['coach', 'assistant', 'director', 'self', 'parent'] LOOP   -- his parent since 24 Dec 2026 (db/207)
       PERFORM _as((y->>k)::uuid);
       PERFORM _assert((SELECT count(*) FROM development_target WHERE player_id = SUBJ) = 3,
         format('§82 (readers): the %s does not read the boy''s three targets', k));
     END LOOP;
-    FOREACH k IN ARRAY ARRAY['principal', 'parent', 'manager', 'analyst', 'mate', 'othercoach', 'wescoach'] LOOP
+    FOREACH k IN ARRAY ARRAY['principal', 'manager', 'analyst', 'mate', 'othercoach', 'wescoach'] LOOP
       PERFORM _as((y->>k)::uuid);
       PERFORM _assert((SELECT count(*) FROM development_target WHERE player_id = SUBJ) = 0,
         format('§82 (readers): the %s reads the boy''s targets', k));
@@ -45703,10 +45890,12 @@ $v49$;
     EXECUTE 'select count(*) from (' || Q_TARGETS || ') z where z.id = $2 and z.note_id = $3 and z.standing_score = 9 and z.from_score = 9'
       INTO n USING SUBJ, T2, T1;
     PERFORM _assert(n = 1, '§82 (readers): `targets` does not give the coach the reasoning''s id and the standing 9');
-    PERFORM _as((y->>'self')::uuid);
-    EXECUTE 'select count(*) from (' || Q_TARGETS || ') z where z.id = $2 and z.note_id is null and z.target_score = 12'
-      INTO n USING SUBJ, T2;
-    PERFORM _assert(n = 1, '§82 (readers): `targets` gives the boy the reasoning''s id, or not his target');
+    FOREACH k IN ARRAY ARRAY['self', 'parent'] LOOP
+      PERFORM _as((y->>k)::uuid);
+      EXECUTE 'select count(*) from (' || Q_TARGETS || ') z where z.id = $2 and z.note_id is null and z.target_score = 12'
+        INTO n USING SUBJ, T2;
+      PERFORM _assert(n = 1, format('§82 (readers): `targets` gives the %s the reasoning''s id, or not his target', k));
+    END LOOP;
 
     -- (writes)
     PERFORM _as((y->>'coach')::uuid);
@@ -45782,7 +45971,7 @@ $v49$;
     -- The row written at twelve days stays out of the panel below: before the look.
 
     -- (since)
-    FOREACH k IN ARRAY ARRAY['coach', 'self'] LOOP
+    FOREACH k IN ARRAY ARRAY['coach', 'self', 'parent'] LOOP   -- his parent since 24 Dec 2026 (db/207)
       PERFORM _as((y->>k)::uuid);
       EXECUTE 'select to_jsonb(z) from (' || Q_SINCE || ') z where z.discipline = ''batting'''
         INTO j USING SUBJ, BAT, '{}'::text[], '{}'::text[], '{}'::text[];
@@ -45797,7 +45986,7 @@ $v49$;
       PERFORM _assert(NOT (j ? 'absent') AND j::text NOT LIKE '%absent%' AND j::text NOT LIKE '%injured%',
         format('§82 (since): the %s''s panel says an absence or a health word', k));
     END LOOP;
-    FOREACH k IN ARRAY ARRAY['manager', 'parent', 'mate', 'principal'] LOOP
+    FOREACH k IN ARRAY ARRAY['manager', 'mate', 'principal'] LOOP
       PERFORM _as((y->>k)::uuid);
       EXECUTE 'select count(*) from (' || Q_SINCE || ') z' INTO n USING SUBJ, BAT, '{}'::text[], '{}'::text[], '{}'::text[];
       PERFORM _assert(n = 0, format('§82 (since): the %s reads %s rows of the boy''s panel', k, n));
@@ -67394,6 +67583,152 @@ $m130$;
   PERFORM set_config('app.scope', '', true);
   PERFORM set_config('app.user_id', '', true);
   -- └── db/204 (section 183) ─────────────────────────────────────────
+
+  -- ┌── db/207 (section 186) ─────────────────────────────────────────
+  -- 186. A PARENT SEES WHAT HER CHILD SEES (db/207).
+  --
+  --   (same)      what the three reads open, about her son: his scores, targets,
+  --               conduct records, nets, breaches, workload, bowler's day, load,
+  --               weeks, whether each register was taken, and the notices about
+  --               him: her rows are his, value for value, and none is empty
+  --   (whose)     about everybody, she reads her two sons and no team-mate; he
+  --               reads himself alone
+  --   (shut)      a link waiting, refused, ended, or whose terms she has not
+  --               agreed reads nothing of it, by any read, count or notice
+  --   (notes)     the coach's note, his coaching point and the adjustment reach
+  --               neither of them, and no row of hers says a target rests on one
+  --   (concern)   the concern he raised is in his receipts and nowhere of hers:
+  --               no receipt, no row, no notice, no access-log line she reads
+  --   (writes)    she sets no score, target, nets band or conduct record
+  --   (side)      once he moves up, the notice written to his old side leaves
+  --               him, so it leaves her; a parent who coaches that side keeps it
+  --   (alone)     reads_only_as_parent(): her sons are hers only as a parent
+  --               until she coaches the side; the boy, his coach and a team
+  --               manager are never told so
+  --   (askers)    what asks for one of the three, listed: anything new is a
+  --               parent's too, and is to be compared here first
+  --
+  -- FALSIFIED (this section seen red under each, 24 Dec 2026):
+  --   a role_capability row for the guardian left out          → (same)
+  --   ('guardian', 'player.note.read') added                   → (notes)
+  --   ('guardian', 'player.workload.write') added              → (writes)
+  --   without the policy notification_as_he_reads_it           → (side)
+  --   training_register_taken() reading as its caller          → (same)
+  --   app_can() without the agreed-terms clause                → (shut)
+  --   my_concern_receipts() without its reporter               → (concern)
+  --   'player.development.write' and 'discipline.write' added  → (writes)
+  DECLARE
+    z jsonb; him jsonb; hers jsonb; k text; got text; n int; BOY uuid; MUM uuid; KID uuid;
+    ALL_OF constant text := 'breaches:1 conduct:1 day:1 load:1 nets:1 notices:1 registers:3 scores:3 targets:1 weeks:4 workload:1';
+  BEGIN
+    PERFORM set_config('app.scope', '', true);
+    PERFORM set_config('app.user_id', '', true);
+    z := _v207_stage();
+    BOY := (z->>'boy')::uuid; MUM := (z->>'mum')::uuid; KID := (z->>'self')::uuid;
+    PERFORM _assert(z->>'breach' IS NOT NULL AND z->>'notice' IS NOT NULL AND z->>'concern' IS NOT NULL,
+      format('§186: the stage raised no breach, notice or concern (%s)', z->>'concern_why'));
+
+    -- (same)
+    PERFORM _as(KID); him := _v207_sees(z, BOY);
+    PERFORM _assert(_v207_counts(him) = ALL_OF, format('§186 (same): he reads %s', _v207_counts(him)));
+    PERFORM _as(MUM); hers := _v207_sees(z, BOY);
+    FOR k IN SELECT jsonb_object_keys(him) LOOP
+      PERFORM _assert(hers->k = him->k, format('§186 (same): of his %s she reads %s, he reads %s', k, hers->k, him->k));
+    END LOOP;
+
+    -- (whose)
+    hers := _v207_sees(z);
+    PERFORM _assert(position(z->>'mate' IN hers::text) = 0, '§186 (whose): she reads a team-mate of his');
+    SELECT string_agg(e.key, ' ' ORDER BY e.key) INTO got FROM jsonb_each(hers) e WHERE position(z->>'bro' IN e.value::text) > 0;
+    PERFORM _assert(got = 'conduct day load scores targets weeks workload', format('§186 (whose): of his brother at Westville she reads %s', got));
+    PERFORM _as(KID);
+    PERFORM _assert(_v207_sees(z) = him, format('§186 (whose): about everybody he reads %s', _v207_counts(_v207_sees(z))));
+
+    -- (shut)
+    FOREACH k IN ARRAY ARRAY['pending', 'refused', 'ended', 'unsaid'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(_v207_counts(_v207_sees(z)) = '', format('§186 (shut): a link %s reads %s', k, _v207_counts(_v207_sees(z))));
+      FOREACH got IN ARRAY ARRAY['player.development.read', 'player.workload.read', 'discipline.read'] LOOP
+        PERFORM _assert(NOT app_can(got, '11111111-1111-1111-1111-111111111111', 'U13F', BOY, NULL)
+                        AND NOT app_can(got, '11111111-1111-1111-1111-111111111111', '*', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),
+          format('§186 (shut): a link %s is told yes to %s', k, got));
+      END LOOP;
+    END LOOP;
+
+    -- (notes)
+    FOREACH k IN ARRAY ARRAY['mum', 'self'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      SELECT count(*) INTO n FROM development_note;
+      PERFORM _assert(n = 0, format('§186 (notes): %s reads %s of the coaches'' notes', k, n));
+      PERFORM _assert(NOT app_can('player.note.read', '11111111-1111-1111-1111-111111111111', 'U13F', BOY, NULL), format('§186 (notes): %s holds player.note.read', k));
+      PERFORM _assert(_v207_sees(z)::text NOT LIKE '%V207: the coach''s own note%' AND _v207_sees(z)::text NOT LIKE '%V207: a coaching point%',
+        format('§186 (notes): a note''s words reach %s', k));
+    END LOOP;
+    PERFORM _as((z->>'coach')::uuid);
+    SELECT count(*) INTO n FROM development_note WHERE player_id = BOY;
+    PERFORM _assert(n = 2, format('§186 (notes): his coach reads %s of the two, so the noughts above prove nothing', n));
+
+    -- (concern)
+    PERFORM _as(KID);
+    PERFORM _assert((SELECT string_agg(r.reference, ',') FROM my_concern_receipts() r) = z->>'concern', '§186 (concern): he does not hold his own receipt');
+    PERFORM _as(MUM);
+    SELECT (SELECT count(*) FROM my_concern_receipts()) + (SELECT count(*) FROM safeguarding_concern) + (SELECT count(*) FROM safeguarding_concern_reporter)
+         + (SELECT count(*) FROM my_notifications m WHERE m.kind = 'safeguarding') + (SELECT count(*) FROM access_log) INTO n;
+    PERFORM _assert(n = 0, format('§186 (concern): %s rows tell her that he raised one', n));
+    PERFORM _assert((SELECT count(*) FROM my_notifications m WHERE to_jsonb(m)::text LIKE '%' || (z->>'concern') || '%') = 0
+                    AND position(z->>'concern' IN _v207_sees(z)::text) = 0, '§186 (concern): its reference reaches her');
+
+    -- (writes)
+    FOR k, got IN SELECT * FROM (VALUES
+        ('score',   format('INSERT INTO player_skill (player_id, category, metric, score) VALUES (%L, ''technical'', ''footwork'', 20)', BOY)),
+        ('target',  format('INSERT INTO development_target (player_id, school_id, category, metric, target_score, set_by) VALUES (%L, %L, ''technical'', ''footwork'', 20, %L)',
+                           BOY, '11111111-1111-1111-1111-111111111111', MUM)),
+        ('nets',    format('INSERT INTO load_entry (player_id, kind, on_date, band) VALUES (%L, ''nets'', sa_today(), ''lt12'')', BOY)),
+        ('conduct', format('INSERT INTO disciplinary_record (player_id, school_id, occurred_on, body) VALUES (%L, %L, sa_today(), ''V207 hers'')',
+                           BOY, '11111111-1111-1111-1111-111111111111'))) w(a, b) LOOP
+      BEGIN
+        EXECUTE got;
+        PERFORM _assert(false, format('§186 (writes): she wrote a %s', k));
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+    END LOOP;
+
+    -- (alone)
+    PERFORM _as(MUM);
+    PERFORM _assert(reads_only_as_parent('player.development.read', '11111111-1111-1111-1111-111111111111', 'U13F', BOY)
+                    AND NOT reads_only_as_parent('player.development.read', '11111111-1111-1111-1111-111111111111', 'U13F', (z->>'mate')::uuid),
+      '§186 (alone): she is not his parent alone, or is his team-mate''s');
+    FOREACH k IN ARRAY ARRAY['self', 'coach', 'tm', 'pending', 'ended'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert(NOT reads_only_as_parent('player.development.read', '11111111-1111-1111-1111-111111111111', 'U13F', BOY), format('§186 (alone): the %s is called his parent', k));
+    END LOOP;
+
+    -- (side)
+    PERFORM _v207_moves(z, 'U14F');
+    FOREACH k IN ARRAY ARRAY['self', 'mum'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      PERFORM _assert((SELECT count(*) FROM my_notifications m WHERE m.id = (z->>'notice')::uuid) = 0 AND notification_by_id((z->>'notice')::uuid) IS NULL,
+        format('§186 (side): he moved up, and %s still reads the notice to his old side', k));
+      PERFORM _assert(_v207_counts(_v207_sees(z, BOY)) LIKE 'breaches:1 conduct:1 day:1 load:1 nets:1 %scores:3 targets:1%', format('§186 (side): %s lost his record with it: %s', k, _v207_counts(_v207_sees(z, BOY))));
+    END LOOP;
+    PERFORM _v207_coaches(z, 'U13F');
+    PERFORM _as(MUM);
+    PERFORM _assert((SELECT count(*) FROM my_notifications m WHERE m.id = (z->>'notice')::uuid) = 1, '§186 (side): she coaches the side it was written to and does not read it');
+    PERFORM _assert(NOT reads_only_as_parent('player.development.read', '11111111-1111-1111-1111-111111111111', 'U13F', BOY)
+                    AND reads_only_as_parent('player.development.read', '22222222-2222-2222-2222-222222222222', 'U13F', (z->>'bro')::uuid),
+      '§186 (alone): a parent who coaches the side is still his parent alone, or his brother''s coach');
+
+    -- (askers)
+    got := _v207_askers();
+    PERFORM _assert(got = 'bowler_day bowling_breach.bowling_breach_read bowling_breach_watch bowling_ceiling_open.bowling_ceiling_open_read '
+                       || 'development_target.development_target_read disciplinary_record.disciplinary_record_read load_entry.load_entry_read '
+                       || 'load_summary load_weeks notification.notification_as_he_reads_it player_scouting_consent.player_scouting_consent_read '
+                       || 'player_skill.player_skill_read register_role_over_ceiling scouting_consent_in_force training_register_taken workload',
+      format('§186 (askers): the three are asked for by %s', got));
+  END;
+  PERFORM set_config('app.scope', '', true);
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/207 (section 186) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
