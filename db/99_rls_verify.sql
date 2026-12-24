@@ -69283,8 +69283,9 @@ $m130$;
       'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on'];
   BEGIN
     PERFORM set_config('app.scope', '', true); PERFORM set_config('app.user_id', '', true); PERFORM set_config('app.device_id', '', true);
-    -- What the sections before staged confirms nobody here.
+    -- What the sections before staged confirms nobody here, and waits for nobody.
     PERFORM _v212_do('UPDATE second_step_confirmation SET ended_at = now() WHERE ended_at IS NULL');
+    PERFORM _v212_do('UPDATE second_step_key SET ended_at = now() WHERE ended_at IS NULL');
     PERFORM _v212_do($q$INSERT INTO school (code, name, kind, province) VALUES ('v212-one', 'V212 One School', 'school', 'V212 Province'),
       ('v212-two', 'V212 Two School', 'school', 'V212 Province'), ('v212-union', 'V212 Union', 'union', 'V212 Province')$q$);
     SCH := _v212_school('one'); SC2 := _v212_school('two'); UNI := _v212_school('union');
