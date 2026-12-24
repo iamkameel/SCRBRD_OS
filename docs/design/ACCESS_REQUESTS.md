@@ -155,6 +155,8 @@ The classes are READERS §1's. "Parent" is a live verified consented guardian; "
 | W | departure and retention | his `player_departure` kind and date; his retention dates per class ("his identity may be removed from {date}"); a minimisation if done | the same | — | lifecycle §3, §6.2, D24 |
 | X | the request register | every earlier access or correction request about him: date, kind, outcome; the manifest of each | the same | — | s23(1)(b) read with s24(2)(b): a declined correction must be readable with the record |
 
+**Changed 24 Dec 2026 (Kameel: "Parents must be able to see what a child can see"; db/207):** a parent now reads her child's skill scores, history, targets, load and disciplinary records as he does. Rows H and I hold them out of her pack because she could not; whether the pack now carries them is Kameel's to say before slice 2 is built.
+
 Three things the table makes plain, for Kameel to see before building: a **parent's** pack is narrower than the **pupil's** in exactly the places the designs already made it so (scores, conduct, wellness, notes); every one of those has a fixed sentence so the pack never says "none" where it means "withheld"; and a **pupil's** pack at eighteen is the widest thing the platform ever assembles about one person, which is why it is behind re-authentication and never emailed.
 
 ---

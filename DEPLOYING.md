@@ -4836,6 +4836,53 @@ To paste:
 `sha256 66670e1839b1a7fd7f82a6edc7df48ffde4296ea9412ce35e499f0c3dc3461b9`.
 <!-- ── end db/204 ── -->
 
+<!-- ── db/207: a parent sees what her child sees ── -->
+#### A parent sees what her child sees (db/207)
+
+`db/207_parent_sees_child.sql` (branch claude/wip-parent-sees-1224). Not pasted yet.
+
+Kameel, 24 Dec 2026: "Parents must be able to see what a child can see. Parents
+might be able to see a bit more, but essentially if a child can see their own
+skills matrix, a parent should be able to see that." Coaches' notes stay the
+coaches' own.
+
+- **Three reads for a parent, about her own linked children only**, the ones a boy
+  already holds of himself: his skills, their history and targets
+  (`player.development.read`); his bowling and training load, the directive and
+  its breaches (`player.workload.read`); the disciplinary records about him
+  (`discipline.read`). A link that is waiting, refused, ended or not yet agreed
+  opens none of it. She writes none of it, and reads no check-in and no
+  coach's note or point.
+- **The same figures he reads.** Whether a session took a register is now the
+  server's yes or no (`training_register_taken()`), so her "since the last look"
+  counts what his does. A bowling notice reaches her while he is on the side it was
+  written to, as it reaches him (`notification_as_he_reads_it`, a restrictive
+  policy). The rewards rank never sets her sons against each other.
+- **No new screen**, and no menu changes.
+
+**Before production**, for Kameel: the disciplinary records were to wait for
+Westville's information officer (READERS_child_data Q5 and Q15, 21 Oct 2026), and
+the agreement parents accept (popia-2026-01) still describes what they could
+read before. The agreement's change is its own part of this work.
+
+Its proof is db/99 §186.
+
+To paste:
+
+- **After db/204, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It needs neither db/205 nor db/206. It locks
+  `notification` for a moment. It can be pasted again, and the second run changes
+  nothing.
+- **db/116 can not be pasted again after it.** db/116's own check refuses a parent
+  who holds `discipline.read`, and its paste stops there, changing nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 207. That API calls `training_register_taken()` and
+  `reads_only_as_parent()`, so it must not run before the paste.
+
+To take it back: delete the three `guardian` rows from `role_capability`. The
+functions and the policy then answer as they do for everybody else.
+<!-- ── end db/207 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
