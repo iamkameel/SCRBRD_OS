@@ -5002,7 +5002,7 @@ It goes after db/204 (it does not depend on db/205), as one run, before the API 
 <!-- ── db/207: a parent sees what her child sees ── -->
 #### A parent sees what her child sees (db/207)
 
-`db/207_parent_sees_child.sql` (branch claude/wip-parent-sees-1224). Not pasted yet.
+`db/207_parent_sees_child.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 Kameel, 24 Dec 2026: "Parents must be able to see what a child can see. Parents
 might be able to see a bit more, but essentially if a child can see their own
@@ -5054,7 +5054,7 @@ functions and the policy then answer as they do for everybody else.
 <!-- ── db/208: a coach shares one note ── -->
 #### A coach shares one note with a boy and his parents (db/208)
 
-`db/208_shared_note.sql` (branch claude/wip-shared-note-1224). Not pasted yet.
+`db/208_shared_note.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 Design: docs/design/SHARED_NOTE_AND_TERMS.md. Its proof is db/99 §189.
 
 - One new table, `development_note_share`. The paste shares nothing: every note
