@@ -261,7 +261,7 @@ try {
   const g = k.page.locator(`[data-testid="gk-ground"][data-ground-id="${GROUND_ID}"]`);
   const tap = async (id) => { taps++; await tid(k.page, id).first().tap({ timeout: 6000 }); };
   const settle = () => afterReads(k.page, 500);
-  /** The screen as it stands, in both themes: photographed, every target 64px, and nothing cut off, faint or over anything else, at 390 and at 320. */
+  /** The screen as it stands, in both themes: photographed, every target 64px (less a rounding of the browser's), and nothing cut off, faint or over anything else, at 390 and at 320. */
   const look = async (what) => {
     for (const scheme of ["dark", "light"]) {
       await k.page.emulateMedia({ colorScheme: scheme });
@@ -269,7 +269,7 @@ try {
       await k.page.screenshot({ path: join(SHOTS, `keeper-${what}-${scheme}.png`), fullPage: true });
       for (const width of [320, 390]) {
         await k.page.setViewportSize({ width, height: 844 });
-        const a = await narrowAudit(k.page, { root: '[data-testid="dayof-groundskeeper"]', tap: 64, floor: 14 });
+        const a = await narrowAudit(k.page, { root: '[data-testid="dayof-groundskeeper"]', tap: 63.9, floor: 14 });
         // A badge (the format, the status word) is the design system's own 12px; everything this screen writes is 14 or more.
         const small = a.small.filter((x) => !/T20|closed|in use today|free/i.test(x));
         const bad = [...a.sideways, ...a.offscreen, ...a.clipped, ...a.overlap, ...a.tiny, ...a.weak, ...small, ...await smallFieldType(k.page, { root: '[data-testid="dayof-groundskeeper"]' })];
@@ -293,6 +293,7 @@ try {
   await later.tap(); await settle();
   ok("he sees that day's fixture, and not today's", await k.page.locator(`[data-testid="gk-fixture"][data-match-id="${laterId}"]`).count() === 1
      && await k.page.locator(`[data-testid="gk-fixture"][data-match-id="${todayId}"]`).count() === 0);
+  ok("...the ground in use that day, never \"today\"", /^in use$/i.test((await tid(k.page, `ground-status-${GROUND_ID}`).innerText()).trim()));
   ok("...with no button to close it today from another day", await tid(k.page, "gk-cant-play").count() === 0);
   await look("later-day");
   await strip.evaluate((el) => el.scrollTo({ left: 0 }));

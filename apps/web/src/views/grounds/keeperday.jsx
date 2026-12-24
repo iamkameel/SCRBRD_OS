@@ -245,6 +245,12 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
     return [...read, ...made, ...(mine && !mine.refused ? [{ ...mine, id: `kept-${g.id}`, unsent: true }] : [])].filter((c) => !lifted.includes(c.id));
   };
 
+  /** The status word of the day in front of him: "In use today" is today's alone. */
+  const statusOn = (/** @type {any} */ g) => {
+    const status = groundStatus(g, { day, matches: MATCHES, closures: closuresOf(g) });
+    return day !== today && status.word === "In use today" ? { ...status, word: "In use" } : status;
+  };
+
   const down = GROUNDS.map((g) => ({ g, fixtures: downFor(g, MATCHES, day) }));
   const busyGrounds = down.filter(({ g, fixtures }) => fixtures.length || closuresOn(closuresOf(g), day).length);
   const quiet = down.filter((x) => !busyGrounds.includes(x) && mayKeep(x.g.school)).map((x) => x.g);
@@ -382,7 +388,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         <section key={g.id} data-testid="gk-ground" data-ground-id={g.id} aria-label={g.name} style={{ marginBottom: "28px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "10px" }}>
             <h2 style={{ fontFamily: D.head, fontSize: "18px", fontWeight: 800, color: D.textPrimary, margin: 0 }}>{g.name}</h2>
-            <StatusWord status={groundStatus(g, { day, matches: MATCHES, closures: closuresOf(g) })} id={g.id}/>
+            <StatusWord status={statusOn(g)} id={g.id}/>
           </div>
           {groundBody(g, fixtures)}
         </section>
