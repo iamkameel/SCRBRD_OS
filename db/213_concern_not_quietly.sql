@@ -101,7 +101,7 @@ RETURNS TABLE (school_id uuid, union_name text, phone text) AS $$
   SELECT s.id, u.name, u.safeguarding_phone
     FROM school s JOIN school u ON u.id = school_union(s.id)
    WHERE (p_school IS NULL OR s.id = p_school) AND u.safeguarding_phone IS NOT NULL
-     AND app_user_id() IS NOT NULL AND person_live_at(app_user_id(), s.id)
+     AND person_live_at(app_user_id(), s.id)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION safeguarding_union_phone(uuid) IS
   'The safeguarding number the school''s union publishes, with the union''s name (db/213): for one of the caller''s own schools, or each of them. No row when there is no number, or the school is not hers.';

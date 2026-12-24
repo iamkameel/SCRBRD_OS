@@ -30565,7 +30565,7 @@ CREATE OR REPLACE FUNCTION _v213_number(p_tag text, p_school uuid DEFAULT NULL) 
 BEGIN
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   PERFORM set_config('app.user_id', coalesce(_v212_id(p_tag)::text, ''), true);
-  RETURN (SELECT coalesce(string_agg(_v212_sql(format('SELECT replace(code, ''v212-'', '''') FROM school WHERE id = %L', p.school_id)) || ': ' || p.union_name || ' ' || p.phone, ', '), 'none')
+  RETURN (SELECT coalesce(string_agg(_v212_sql(format('SELECT replace(code, ''v212-'', '''') FROM school WHERE id = %L', p.school_id)) || ': ' || p.union_name || ' ' || coalesce(p.phone, '-'), ', '), 'none')
             FROM safeguarding_union_phone(p_school) p);
 END $$ LANGUAGE plpgsql;
 -- A number set as the API sets it, by a person; answers the rows changed, or 'refused' by the check.
@@ -71135,7 +71135,18 @@ $m130$;
   -- two sweeps at one moment on two connections.
   --
   -- FALSIFIED (this section seen red under each, 24 Dec 2026):
-  --   FALSLIST
+  --   an hour early, an hour late, or at every sweep                 -> (wait), (words)
+  --   one more thing in its words; no person on it                   -> (words), (read)
+  --   the union left out, or a person who is both told twice         -> (read), (wait)
+  --   closed ones, or opened ones, told; the list read as opening    -> (opened)
+  --   the person it names told; one about a DSO with no name told at
+  --     the school; one held above told to the school; settled with
+  --     nobody told                                                  -> (named)
+  --   a DSO whose account is a pupil's not left out                  -> an error
+  --   a number of any shape, or on a school's row                    -> (set)
+  --   the number to anybody, or not while a phone is locked; a row
+  --     with no number in it                                         -> (number)
+  --   the sweep as at a moment, the application's                    -> (closed)
   DECLARE
     ONE uuid; TWO uuid; LONE uuid; UNI uuid; UN2 uuid; FED uuid; WAS uuid; c uuid; c2 uuid; got text; k text; s uuid; n int;
     ALLOF constant text := 'wa@wone wb@wone wboth@wone wu1@wunion wu2@wunion';

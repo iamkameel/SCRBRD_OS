@@ -172,7 +172,6 @@ try {
   ok("...and the number rings", (await line.locator("a").getAttribute("href").catch(() => null)) === "tel:+27315550199");
   await parent.page.setViewportSize({ width: 390, height: 844 });
   ok("...on a phone too, with nothing off the side", await parent.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && await line.locator("a").isVisible());
-  if (process.env.SHOT) await tid(parent.page, "sg-honesty").screenshot({ path: process.env.SHOT });
   await parent.page.setViewportSize({ width: 1280, height: 900 });
   const ff = await floors(parent.page, "sg-form");
   ok("the form has no type under 12px", ff.small.length === 0, ff.small.slice(0, 4).join(" · "));
