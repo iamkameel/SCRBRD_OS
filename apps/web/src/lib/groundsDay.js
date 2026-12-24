@@ -30,12 +30,13 @@ export function onGround(ground, m) {
 
 /**
  * The fixtures at a ground, by time: still to be played or being played; with `includeComplete`, those finished
- * too (the status word needs them, "next" and the schedule do not). Called-off ones are never on the ground.
+ * too (the status word needs them, "next" and the schedule do not). Called-off ones are never on the ground, nor
+ * is a postponed one: it keeps its old day until it is given a new one (db/133).
  * @param {{name: string}} ground @param {any[]} matches @param {{ includeComplete?: boolean }} [opts]
  */
 export function fixturesAt(ground, matches, { includeComplete = false } = {}) {
   return (matches ?? [])
-    .filter((m) => onGround(ground, m) && !m.calledOff && (includeComplete || m.status !== "complete") && Number.isFinite(startMs(m)))
+    .filter((m) => onGround(ground, m) && !m.calledOff && m.status !== "postponed" && (includeComplete || m.status !== "complete") && Number.isFinite(startMs(m)))
     .sort((a, b) => startMs(a) - startMs(b));
 }
 
@@ -76,6 +77,72 @@ export function groundStatus(ground, { day, matches, closures }) {
 /** The first fixture on a ground after a day. @param {{name: string}} ground @param {any[]} matches @param {string} day */
 export function nextAfter(ground, matches, day) {
   return fixturesAt(ground, matches).find((m) => saDate(m.startsAt) > day) ?? null;
+}
+
+/** The seven days of the strip, today first. @param {string} today "YYYY-MM-DD" @returns {string[]} */
+export function weekFrom(today) {
+  const noon = Date.parse(`${today}T12:00:00${SA}`);
+  return Array.from({ length: 7 }, (_, i) => /** @type {string} */ (saDate(noon + i * 86400000)));
+}
+
+/**
+ * Every fixture down for a ground on a day, by time, the called-off and postponed ones too: a groundsman is told a
+ * match is off, not left to notice it has gone. `isOff` says which.
+ * @param {{name: string}} ground @param {any[]} matches @param {string} day
+ */
+export function downFor(ground, matches, day) {
+  return (matches ?? []).filter((m) => onGround(ground, m) && saDate(m.startsAt) === day).sort((a, b) => startMs(a) - startMs(b));
+}
+/** Is this fixture off its day? @param {any} m */
+export const isOff = (m) => m.calledOff === true || m.status === "postponed";
+
+/**
+ * What a day of the strip says: how many fixtures are on these grounds, and whether one of the grounds is closed.
+ * @param {any[]} grounds @param {any[]} matches @param {(g: any) => any[]} closuresOf @param {string} day
+ */
+export function dayLoad(grounds, matches, closuresOf, day) {
+  const on = new Set();
+  for (const g of grounds) for (const m of downFor(g, matches, day)) if (!isOff(m)) on.add(m.id);
+  return { fixtures: on.size, closed: grounds.some((g) => closuresOn(closuresOf(g), day).length > 0) };
+}
+
+/**
+ * "Can't be played on", as a closure: from this instant to the end of the SA day.
+ * @param {number} now @returns {{ from: string, to: string }}
+ */
+export function untilTonight(now) {
+  const [, end] = dayBounds(/** @type {string} */ (saDate(now)));
+  return { from: new Date(now).toISOString(), to: new Date(end).toISOString() };
+}
+
+/** Does a closure stand at this instant? @param {any} c @param {number} now */
+export const standsAt = (c, now) => Date.parse(c.from) <= now && Date.parse(c.to) > now;
+
+/** Does a closure reach past one SA day? Opening the ground removes all of it, so a long one is asked about first. @param {any} c */
+export const severalDays = (c) => saDate(c.from) !== saDate(Date.parse(c.to) - 1);
+
+/** Minutes as he would say them: "45 min", "1 h 30". @param {number} min */
+export function minutesWords(min) {
+  if (min === 0) return "straight away";
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} h${m ? ` ${m}` : ""}` : `${m} min`;
+}
+
+/**
+ * The ground now, in words, from its standing record; "" when it says nothing.
+ * @param {any} c the record @param {string} today @param {(day: string) => string} dayWords
+ */
+export function groundWords(c, today, dayWords) {
+  if (!c) return "";
+  const on = (/** @type {string} */ d) => (d === today ? "today" : dayWords(d));
+  const out = [];
+  if (c.lastRolled) out.push(`Rolled ${on(c.lastRolled)}${c.roller === "heavy" || c.roller === "light" ? `, ${c.roller} roller` : ""}.`);
+  else if (c.roller) out.push(c.roller === "none" ? "Not rolled." : `${c.roller === "heavy" ? "Heavy" : "Light"} roller.`);
+  if (c.lastMown) out.push(`Mown ${on(c.lastMown)}.`);
+  if (c.grassMm != null) out.push(`Grass ${c.grassMm} mm.`);
+  if (c.outfield) out.push(`Outfield ${c.outfield}.`);
+  if (c.drainageMin != null) out.push(`After rain, playable ${c.drainageMin === 0 ? "straight away" : `in ${minutesWords(c.drainageMin)}`}.`);
+  return out.join(" ");
 }
 
 /**
