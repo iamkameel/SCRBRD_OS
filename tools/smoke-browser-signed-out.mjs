@@ -320,7 +320,7 @@ try {
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = "http://127.0.0.1:9";`);
   await page.goto(HOME, { waitUntil: "networkidle" });
   ok("where there is no server the demo is offered", await see("login-demo", 15000));
-  await tap("login-demo"); await see("demo-banner");
+  await tap("login-demo"); ok("pressed, it opens and says it is one", await see("demo-banner")); await page.waitForTimeout(1000);
   await page.reload({ waitUntil: "networkidle" });
   ok("refreshed, still Demo, and it says so", await see("demo-banner"));
   await tap("demo-banner-signin"); ok("and out of it again", await see("login-title"));
