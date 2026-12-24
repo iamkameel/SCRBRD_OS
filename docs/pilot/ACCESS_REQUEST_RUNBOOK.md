@@ -83,6 +83,8 @@ Same sections, same order, every time. "His page" is **Team → Players → his 
 
 **From SCRBRD.** Ask Kameel in writing, by short code; give the child's name, and the asker's, by phone. He runs `tools/access-request-pack.sql` for that one child and sends the rows as §8 sends a pack. Write that read in the entry.
 
+**Where he is.** Only an asker whose link is live and verified, or the pupil himself, gets his address, school house and numbers, his emergency contacts, or anything dated from today on (a trip, a lift, a fixture). For anybody else each of those reads "on file", and the trips and lifts stop at yesterday. Say no more about it: a link may have ended because somebody must not find him.
+
 **Read every line of free text before it goes in.** An availability note, injury note or notice can name another boy, his family or his health. Take those words out and put the s63 line.
 
 **Who read his record.** Group by role, kind and month. The list stops at the newest 500; if it is full, say from which date. Leave out **every** row by the Safeguarding Officer, and end this section with one s63 line **in every pack**, whether or not you left anything out. Names stay with the office; give one in person if asked. A platform row is "the SCRBRD platform".
@@ -143,6 +145,7 @@ Answer it anyway; type the entry in afterwards, dated when it happened.
 - [ ] the decider is not the asker and was never a guardian of the child
 - [ ] every section is present, with its fixed sentence where held back
 - [ ] every free-text line read; no other child's name, health or home; no digit of the ID number; no adult's number (but the asker's own), email or reason
+- [ ] no address, number, contact or coming trip in a pack for an asker without a live, verified link
 - [ ] no Safeguarding Officer row; the s63 line closes "who read his record"
 - [ ] no child's name in the file name, subject line or message
 - [ ] the due date was kept, or extended in writing before it

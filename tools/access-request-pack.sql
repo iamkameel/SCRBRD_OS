@@ -4,6 +4,7 @@
 -- Put in the child's id, and the asker's account id ('' if he or she has no account).
 -- It leaves out, on purpose: safeguarding, coaching notes, targets, skill scores, conduct, nets load
 -- (shown only where shared), notices sent to anybody but the asker, and every recorded reason.
+-- For an asker with no live, verified link: leave out 'contact', and any line dated from today on.
 -- The free text it does return (an availability note, a notice) can name others: read each line.
 with ask as (select '<his id>'::uuid boy, '<asker''s account id, or empty>' asker)
 select x.* from ask, lateral (
