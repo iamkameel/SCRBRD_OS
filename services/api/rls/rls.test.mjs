@@ -180,14 +180,17 @@ group("B2c. The second sign-in step's lists");
   const flat = (/** @type {string} */ t) => t.replace(/\s+/g, " ");
   const sql = flat(readFileSync(join(DB, SECOND_STEP_SINCE_01), "utf8"));
   const verify = flat(readFileSync(join(DB, "99_rls_verify.sql"), "utf8"));
-  ok("everything at level 3 or more is asked for, and three acts",
-     ALL_CAPABILITIES.every((c) => SECOND_STEP.includes(c) === (LEVEL[c] >= 3 || ["user.role.assign", "user.invite", "guardian.link.manage"].includes(c))));
+  ok("everything at level 3 or more is asked for, and four acts",
+     ALL_CAPABILITIES.every((c) => SECOND_STEP.includes(c) === (LEVEL[c] >= 3 || ["user.role.assign", "user.invite", "guardian.link.manage", "guardian.signin.confirm"].includes(c))));
   ok("the acts are asked for", SECOND_STEP_ACTS.every((c) => SECOND_STEP.includes(c)));
   ok("the roles never asked are roles", SECOND_STEP_EXEMPT.every((r) => ROLES.includes(r)));
   ok("the emitted db/01 has no such column", !authz().includes("second_step"));
   ok(`${SECOND_STEP_SINCE_01} carries the generator's list`, sql.includes(flat(secondStepFlags())));
   ok("...its guard names the model's exempt roles", sql.includes(`SELECT p_role = ANY (ARRAY[${secondStepExempt()}])`));
   ok("...and the model's acts", sql.includes(`p_capability <> ALL (ARRAY[${secondStepActs()}])`));
+  const letIn = flat(readFileSync(join(DB, "215_school_lets_a_parent_in.sql"), "utf8"));
+  ok("...and db/215 adds the later act, letting a parent in, to that list",
+     SECOND_STEP_ACTS.filter((c) => afterSecondStep(c)).join() === "guardian.signin.confirm" && letIn.includes("''user.invite'', ''guardian.signin.confirm'', ''guardian.link.manage''"));
   ok("...and checks that each of the model's is asked for", sql.includes(`ANY (ARRAY[${secondStepList()}])`));
   const listed = /ASKED_CAPS constant text\[\] := ARRAY\[([^\]]*)\]/.exec(verify)?.[1].split(",").map((x) => x.trim().replaceAll("'", "")) ?? [];
   ok("db/99 §187 holds the database to the same list", listed.length === SECOND_STEP.length && SECOND_STEP.every((c) => listed.includes(c)));
