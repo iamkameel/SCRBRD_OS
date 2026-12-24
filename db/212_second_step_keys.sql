@@ -17,8 +17,9 @@
 --      ends the key it replaces. One of each a person, by two unique indexes.
 --      A confirmation is never deleted.
 --   2. Two checks learn the reason `second_step_key_ended` (auth_epoch's and
---      pad_resume_credential's). Ending a key ends every session of that person,
---      and the pad's credential.
+--      pad_resume_credential's). A key that ends as `lost` or `refused` ends every
+--      session of that person, and the pad's credential. One that ends as `replaced`
+--      signs nobody out and ends no pad: her sessions have not passed, and that is all.
 --   3. The functions. Those the API calls:
 --        second_step_challenge_start  second_step_key_mine     second_step_pass
 --        second_step_key_record       second_step_digits_renew second_step_lock
@@ -37,12 +38,16 @@
 --   superadmin                                           a second one; if none can, the owner's key secret
 --   dso, the first there ever                            the owner
 --   dso, after that                                      another confirmed DSO there
---   dso, at a school with two and no confirmed key among them   the union's confirmed DSO
+--   dso, at a school with two and neither confirmed as its DSO  the union's confirmed DSO
 --   any other role                                       nobody, until a file says who
 -- The confirmer holds that role confirmed, passed by key within 15 minutes, and is
 -- ruled out for: herself; an appointment she made or decided; a person whose sign-in
 -- code she issued, or whose sign-in she confirmed, in the last 30 days. The last three
 -- do not hold the owner while he is the only one (Kameel, 24 Dec 2026).
+--
+-- THE UNION here is the body school_union() answers: the province's, and the federation
+-- where the province has none. Neither has a principal: turning the step on there wants
+-- two confirmed DSOs and nobody else.
 --
 -- WHO SWITCHES OFF A LOST PHONE (second_step_lost_for()): whoever could confirm it
 -- today; and, for a school's DSO, the union's confirmed DSO, on a call, with both the
@@ -67,8 +72,10 @@
 -- access_log_safeguarding_hidden (db/57) and audit_log() keep to its DSOs. `fields`
 -- says what happened, then the role; never a code, a digit or a hash.
 --
--- TO PASTE: after db/209, as the schema owner, as one run (the SQL Editor's single
--- run, or psql -1 -v ON_ERROR_STOP=1 -f). Safe to paste twice. db/85 and db/209 can
+-- TO PASTE: after db/209 and db/211, as the schema owner, as one run (the SQL Editor's single
+-- run, or psql -1 -v ON_ERROR_STOP=1 -f). It locks four tables every request reads, for a
+-- moment and before it changes anything. "deadlock detected" means nothing changed:
+-- paste it again. Safe to paste twice. db/85 and db/209 can
 -- be pasted again after it. SCHEMA FIRST: services/api/expected-migrations.json lists
 -- 212. Its proof is db/99 §190.
 
@@ -80,6 +87,9 @@ BEGIN
   IF to_regclass('second_step_confirmation') IS NULL OR to_regprocedure('second_step_exempt(text)') IS NULL THEN
     RAISE EXCEPTION 'db/212 needs db/209: paste it first';
   END IF;
+  IF to_regprocedure('app_can_list(text,uuid,text,uuid,uuid)') IS NULL OR to_regprocedure('second_step_passed()') IS NULL THEN
+    RAISE EXCEPTION 'db/212 needs db/211: paste it first';
+  END IF;
   IF to_regprocedure('auth_epoch_bump(uuid,text)') IS NULL OR to_regprocedure('school_union(uuid)') IS NULL
      OR to_regprocedure('dso_people_at(uuid)') IS NULL THEN
     RAISE EXCEPTION 'db/212 needs db/57 and db/85 (school_union, dso_people_at, auth_epoch_bump): paste them first';
@@ -87,6 +97,8 @@ BEGIN
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'second_step_key'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/212: run this as the schema owner (current_user is %), not as the application', current_user;
   END IF;
+  -- In the order a request takes them.
+  LOCK TABLE auth_session, auth_epoch, pad_resume_credential, role_assignment IN ACCESS EXCLUSIVE MODE;
 END $guard$;
 
 
@@ -299,10 +311,16 @@ CREATE OR REPLACE FUNCTION second_step_ruled_out(p_confirmer uuid, p_person uuid
   END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- The safeguarding body above a school: its union, or the federation where it has none.
+CREATE OR REPLACE FUNCTION second_step_above(p_school uuid) RETURNS uuid AS $$
+  SELECT u.id FROM school s JOIN school u ON u.id = school_union(s.id) AND u.kind IN ('union', 'federation')
+   WHERE s.id = p_school AND s.kind = 'school'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- The table at the head of this file: why p_confirmer may not confirm p_person in this
 -- role at this school; null: she may, once she has passed.
 CREATE OR REPLACE FUNCTION second_step_confirm_refusal(p_confirmer uuid, p_person uuid, p_role text, p_school uuid) RETURNS text AS $$
-DECLARE v_owner boolean; v_union uuid;
+DECLARE v_owner boolean; v_union uuid := second_step_above(p_school);
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM second_step_roles(p_person) r WHERE r.role = p_role AND r.school_id IS NOT DISTINCT FROM p_school) THEN
     RETURN 'no_such_appointment';
@@ -328,11 +346,9 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM second_step_confirmation c WHERE c.role = 'dso' AND c.school_id = p_school) THEN
       IF NOT v_owner THEN RETURN 'the_owner_confirms_the_first'; END IF;
     ELSIF NOT second_step_confirmed(p_confirmer, 'dso', p_school) THEN
-      SELECT u.id INTO v_union FROM school s JOIN school u ON u.id = school_union(s.id) AND u.kind = 'union'
-       WHERE s.id = p_school AND s.kind = 'school';
       IF v_union IS NULL OR NOT second_step_confirmed(p_confirmer, 'dso', v_union) THEN RETURN 'not_yours_to_confirm'; END IF;
       IF (SELECT count(*) FROM dso_people_at(p_school)) < 2 THEN RETURN 'two_officers_first'; END IF;
-      IF EXISTS (SELECT 1 FROM dso_people_at(p_school) d WHERE second_step_standing_key(d.person_id) IS NOT NULL) THEN
+      IF EXISTS (SELECT 1 FROM dso_people_at(p_school) d WHERE second_step_confirmed(d.person_id, 'dso', p_school)) THEN
         RETURN 'one_still_has_a_key';
       END IF;
     END IF;
@@ -382,7 +398,8 @@ BEGIN
   RETURN FOUND;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- Ends a key: its confirmations, her printed codes, every session of hers, and the pad's credential.
+-- Ends a key: its confirmations, and her printed codes. Lost or refused, every session of
+-- hers and the pad's credential end with it. Replaced, they stay, and none has passed.
 CREATE OR REPLACE FUNCTION second_step_key_end(p_key uuid, p_why text) RETURNS boolean AS $$
 DECLARE v_person uuid;
 BEGIN
@@ -392,10 +409,12 @@ BEGIN
   UPDATE second_step_confirmation c SET ended_at = now() WHERE c.key_id = p_key AND c.ended_at IS NULL;
   -- Codes are printed only from a key that stands; one that never did leaves them.
   IF second_step_standing_key(v_person) IS NULL THEN DELETE FROM second_step_code c WHERE c.person_id = v_person; END IF;
-  PERFORM auth_epoch_bump(v_person, 'second_step_key_ended');
+  IF p_why = 'replaced' THEN UPDATE auth_session s SET step_at = NULL, step_by = NULL WHERE s.user_id = v_person AND s.step_at IS NOT NULL;
+  ELSE PERFORM auth_epoch_bump(v_person, 'second_step_key_ended'); END IF;
   PERFORM second_step_log(CASE p_why WHEN 'lost' THEN ARRAY['lost'] ELSE ARRAY['ended', p_why] END, v_person);
   PERFORM second_step_tell(v_person, CASE p_why WHEN 'lost' THEN 'Your phone was reported lost' ELSE 'A phone was taken off your second sign-in step' END,
-    'It no longer opens private records, and you were signed out everywhere. Any codes you printed with it have ended. If you did not expect this, ring your school''s office today.');
+    'It no longer opens private records' || CASE p_why WHEN 'replaced' THEN ', because another took its place. ' ELSE ', and you were signed out everywhere. ' END
+      || 'Any codes you printed with it have ended. If you did not expect this, ring your school''s office today.');
   RETURN true;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -493,7 +512,7 @@ COMMENT ON FUNCTION second_step_pass(uuid, text, text, bigint) IS
 
 CREATE OR REPLACE FUNCTION second_step_key_record(p_session uuid, p_challenge text, p_credential text, p_public_key bytea,
                                                   p_counter bigint, p_device_name text, p_digits text)
-RETURNS TABLE (ok boolean, reason text, key_id uuid, digits_until timestamptz, signed_out boolean) AS $$
+RETURNS TABLE (ok boolean, reason text, key_id uuid, digits_until timestamptz) AS $$
 #variable_conflict use_column
 DECLARE
   v_me uuid := app_user_id(); v_until timestamptz := now() + interval '15 minutes';
@@ -513,22 +532,22 @@ BEGIN
     ELSIF EXISTS (SELECT 1 FROM second_step_key k WHERE k.credential_id = p_credential) THEN v_no := 'key_known';
     END IF;
   END IF;
-  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::uuid, NULL::timestamptz, false; RETURN; END IF;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::uuid, NULL::timestamptz; RETURN; END IF;
 
   SELECT k.id INTO v_old FROM second_step_key k WHERE k.person_id = v_me AND k.ended_at IS NULL AND k.waiting;
   IF FOUND THEN PERFORM second_step_key_end(v_old, 'replaced'); END IF;
   INSERT INTO second_step_key (person_id, credential_id, public_key, sign_counter, device_name, waiting, made_session, digits_hash, digits_until)
   VALUES (v_me, p_credential, p_public_key, p_counter, v_device, true, p_session, p_digits, v_until)
   ON CONFLICT DO NOTHING RETURNING id INTO v_key;
-  IF v_key IS NULL THEN RETURN QUERY SELECT false, 'key_known', NULL::uuid, NULL::timestamptz, v_old IS NOT NULL; RETURN; END IF;
+  IF v_key IS NULL THEN RETURN QUERY SELECT false, 'key_known', NULL::uuid, NULL::timestamptz; RETURN; END IF;
   DELETE FROM second_step_try t WHERE t.person_id = v_me AND t.kind = 'digits';
   PERFORM second_step_log(ARRAY['set_up'], v_me);
   PERFORM second_step_tell(v_me, 'A phone was set up for your second sign-in step',
     'It opens nothing until it is confirmed on a call. If you did not set it up, sign out everywhere and ring your school''s office today.');
-  RETURN QUERY SELECT true, NULL::text, v_key, v_until, v_old IS NOT NULL;
+  RETURN QUERY SELECT true, NULL::text, v_key, v_until;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION second_step_key_record(uuid, text, text, bytea, bigint, text, text) IS
-  'Keeps a new key for the caller, waiting to be confirmed, with the hash of the six digits her screen shows for 15 minutes (db/212). THE API must first have checked the origin and the address, the challenge, and the flag that says the person was verified; made the digits itself at random and hashed them with the server''s secret; and shows them once. signed_out: it replaced one that was waiting, and every session of hers has ended.';
+  'Keeps a new key for the caller, waiting to be confirmed, with the hash of the six digits her screen shows for 15 minutes (db/212). THE API must first have checked the origin and the address, the challenge, and the flag that says the person was verified; made the digits itself at random and hashed them with the server''s secret; and shows them once. One of hers that was waiting ends, and nobody is signed out.';
 
 CREATE OR REPLACE FUNCTION second_step_digits_renew(p_session uuid, p_digits text)
 RETURNS TABLE (ok boolean, reason text, digits_until timestamptz) AS $$
@@ -608,6 +627,7 @@ CREATE OR REPLACE FUNCTION second_step_confirm(p_session uuid, p_key uuid, p_rol
 RETURNS TABLE (ok boolean, reason text, tries_left int) AS $$
 #variable_conflict use_column
 DECLARE v_me uuid := app_user_id(); v_no text; v_wrong int; v_union boolean; k second_step_key%ROWTYPE;
+  v_body text := (SELECT s.kind FROM school s WHERE s.id = second_step_above(p_school));   -- union, or federation
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in', NULL::int; RETURN; END IF;
   IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first', NULL::int; RETURN; END IF;
@@ -637,9 +657,9 @@ BEGIN
              AND EXISTS (SELECT 1 FROM second_step_confirmation c WHERE c.role = 'dso' AND c.school_id = p_school);
   IF NOT second_step_key_confirm(p_key, p_role, p_school, v_me, NULL) THEN RETURN QUERY SELECT false, 'already_confirmed', NULL::int; RETURN; END IF;
   IF v_union THEN
-    PERFORM second_step_tell(d.person_id, 'The union confirmed a safeguarding officer''s phone',
-      'The union''s safeguarding officer confirmed ' || (SELECT u.name FROM app_user u WHERE u.id = k.person_id) || second_step_school_words(p_school)
-        || ', because neither of your school''s officers had a confirmed phone. If this surprises you, ring the union today.')
+    PERFORM second_step_tell(d.person_id, 'The ' || v_body || ' confirmed a safeguarding officer''s phone',
+      'The ' || v_body || '''s safeguarding officer confirmed ' || (SELECT u.name FROM app_user u WHERE u.id = k.person_id) || second_step_school_words(p_school)
+        || ', because neither of your school''s officers had a phone confirmed for it. If this surprises you, ring the ' || v_body || ' today.')
       FROM dso_people_at(p_school) d;
   END IF;
   RETURN QUERY SELECT true, NULL::text, NULL::int;
@@ -746,7 +766,7 @@ COMMENT ON FUNCTION second_step_lost(uuid, text) IS
   'The caller says her phone is lost, with a printed code (db/212): the key ends, and every session of hers, this one too. THE API must have hashed what was typed with the server''s secret, and COMMIT an answer of no.';
 
 CREATE OR REPLACE FUNCTION second_step_lost_for(p_session uuid, p_person uuid) RETURNS TABLE (ok boolean, reason text) AS $$
-DECLARE v_key uuid; v_school uuid;
+DECLARE v_key uuid; v_school uuid; v_body text;
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in'; RETURN; END IF;
   IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
@@ -754,15 +774,16 @@ BEGIN
   v_key := second_step_standing_key(p_person);
   -- A school's DSO, by the union's: neither of the school's two may be able to.
   SELECT s.id INTO v_school FROM second_step_confirmation c
-    JOIN school s ON s.id = c.school_id AND s.kind = 'school' JOIN school u ON u.id = school_union(s.id) AND u.kind = 'union'
+    JOIN school s ON s.id = c.school_id
    WHERE c.key_id = v_key AND c.ended_at IS NULL AND c.role = 'dso' AND p_person <> app_user_id()
-     AND second_step_confirmed(p_person, 'dso', s.id) AND second_step_confirmed(app_user_id(), 'dso', u.id)
+     AND second_step_confirmed(p_person, 'dso', s.id) AND second_step_confirmed(app_user_id(), 'dso', second_step_above(s.id))
    ORDER BY s.id LIMIT 1;
   IF FOUND THEN
+    SELECT s.kind INTO v_body FROM school s WHERE s.id = second_step_above(v_school);
     PERFORM second_step_key_end(v_key, 'lost');
-    PERFORM second_step_tell(d.person_id, 'The union switched off a safeguarding officer''s phone',
-      'The union''s safeguarding officer switched off the phone ' || (SELECT u.name FROM app_user u WHERE u.id = p_person) || ' used' || second_step_school_words(v_school)
-        || ', reported lost on a call. If this surprises you, ring the union today.')
+    PERFORM second_step_tell(d.person_id, 'The ' || v_body || ' switched off a safeguarding officer''s phone',
+      'The ' || v_body || '''s safeguarding officer switched off the phone ' || (SELECT u.name FROM app_user u WHERE u.id = p_person) || ' used' || second_step_school_words(v_school)
+        || ', reported lost on a call. If this surprises you, ring the ' || v_body || ' today.')
       FROM dso_people_at(v_school) d;
     RETURN QUERY SELECT true, NULL::text; RETURN;
   END IF;
@@ -801,7 +822,9 @@ BEGIN
   IF p_school IS NOT NULL THEN
     IF NOT EXISTS (SELECT 1 FROM school s WHERE s.id = p_school AND s.archived_at IS NULL) THEN v_no := 'no_such_school';
     ELSIF NOT EXISTS (SELECT 1 FROM second_step_switch s WHERE s.school_id IS NULL) THEN v_no := 'platform_first';
-    ELSIF NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.role = 'principal' AND a.school_id = p_school AND a.active
+    -- A union and the federation have officers and no principal.
+    ELSIF NOT EXISTS (SELECT 1 FROM school s WHERE s.id = p_school AND s.kind IN ('union', 'federation'))
+      AND NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.role = 'principal' AND a.school_id = p_school AND a.active
                          AND second_step_confirmed(a.person_id, 'principal', p_school)) THEN v_no := 'no_confirmed_principal';
     ELSIF (SELECT count(*) FROM dso_people_at(p_school) d WHERE second_step_confirmed(d.person_id, 'dso', p_school)) < 2 THEN v_no := 'two_confirmed_officers';
     END IF;
@@ -815,7 +838,7 @@ BEGIN
   RETURN QUERY SELECT true, NULL::text, v_left;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION second_step_turn_on(uuid, uuid) IS
-  'The owner turns the step on: for the platform (null) first, then a school with a confirmed principal and two confirmed DSOs (db/212). Answers who there nobody has confirmed yet. No function turns it off. THE API need check nothing more than the caller''s own token.';
+  'The owner turns the step on: for the platform (null) first, then a school with a confirmed principal and two confirmed DSOs, or a union or federation with two confirmed DSOs (db/212). Answers who there nobody has confirmed yet. No function turns it off. THE API need check nothing more than the caller''s own token.';
 
 
 -- ── 8 · Who may call them, and what this file promised ─────────────
@@ -831,7 +854,7 @@ CREATE OR REPLACE FUNCTION pg_temp._v212_fns() RETURNS TABLE (fn text, app boole
                                 'second_step_codes_print', 'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on',
                                 'second_step_confirmation_kept', 'second_step_same', 'second_step_hold', 'second_step_session', 'second_step_key_passed',
                                 'second_step_roles', 'second_step_confirmed', 'second_step_standing_key', 'second_step_key_now', 'second_step_only_owner', 'second_step_ruled_out',
-                                'second_step_confirm_refusal', 'second_step_log', 'second_step_tell', 'second_step_school_words', 'second_step_challenge_take',
+                                'second_step_above', 'second_step_confirm_refusal', 'second_step_log', 'second_step_tell', 'second_step_school_words', 'second_step_challenge_take',
                                 'second_step_key_end', 'second_step_code_take', 'second_step_role_again', 'second_step_lone_owner', 'second_step_key_confirm'])
 $$ LANGUAGE sql STABLE;
 DO $grants$
@@ -849,8 +872,8 @@ END $grants$;
 DO $check$
 DECLARE f record; t text;
 BEGIN
-  IF (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns()) <> '15 of 36' THEN
-    RAISE EXCEPTION 'db/212: % functions, not 15 of 36', (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns());
+  IF (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns()) <> '15 of 37' THEN
+    RAISE EXCEPTION 'db/212: % functions, not 15 of 37', (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns());
   END IF;
   FOR f IN SELECT x.*, p.* FROM pg_temp._v212_fns() x JOIN pg_proc p ON p.oid = x.fn::regprocedure LOOP
     IF NOT coalesce('search_path=pg_catalog, public, pg_temp' = ANY (f.proconfig), false)

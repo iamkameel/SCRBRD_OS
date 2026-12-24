@@ -29926,6 +29926,11 @@ CREATE OR REPLACE FUNCTION _v209_open(p_role text, p_school uuid) RETURNS text A
    WHERE rc.role = p_role AND rc.second_step
      AND app_can(rc.capability, p_school, '*', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000')
 $$ LANGUAGE sql STABLE;
+-- Is what second_step_kept() names of the caller all her role is asked for, less these?
+CREATE OR REPLACE FUNCTION _v209_kept(p_role text, p_open text) RETURNS boolean AS $$
+  SELECT string_to_array(second_step_kept(), ',') = ARRAY(SELECT c FROM unnest(string_to_array(_v209_guarded(p_role), ' ')) c
+                                                           WHERE c <> ALL (string_to_array(p_open, ' ')) ORDER BY c)
+$$ LANGUAGE sql STABLE;
 -- What a printed code opens of them: the records, and none of the acts.
 CREATE OR REPLACE FUNCTION _v209_records(p_role text) RETURNS text AS $$
   SELECT coalesce(string_agg(rc.capability, ' ' ORDER BY rc.capability), '') FROM role_capability rc WHERE rc.role = p_role AND rc.second_step
@@ -30134,7 +30139,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'Whether the caller may read the never-public mark: asked held, so the ground screen names a side as it did. It returns what the public page has.',
      'ground_screen_names:f17caa9995ce178e7a56555fcbc9bceb'),
     ('named', 'What a safeguarding officer shared with one person by name: no capability guards it, so they ask second_step_passed().',
-     'my_safeguarding_shares:e93fd762ce0fe26d954e95a93d704ad0 safeguarding_share_open:b0b44f7880e6096fe7e2b011ffa80317'),
+     'my_safeguarding_shares:8168ec15c83a48f07b558dd6e35c2a34 safeguarding_share_open:b95d1d22dce7a5a79ee8a34ff4e238ca'),
     ('named', 'What the step hides from the caller: yes or no, and a count by kind. No title, name or id.',
      'second_step_hides_notice:9349c72c974d2bb905f3af2a85aae032 second_step_notices_waiting:da07a24a83e93b2e837894ea444386ae'),
     ('named', 'Answers yes and no, and the initials rule, for the public pages, which nobody signs in to.',
@@ -30511,7 +30516,7 @@ CREATE OR REPLACE FUNCTION _v212_set_up(p_session uuid, p_digits text, p_credent
 DECLARE c text := _v212_h(gen_random_uuid()::text);
 BEGIN
   PERFORM second_step_challenge_start(p_session, 'set_up', c);
-  RETURN (SELECT coalesce(r.reason, 'ok') || CASE WHEN r.signed_out THEN ' signed out' ELSE '' END
+  RETURN (SELECT coalesce(r.reason, 'ok')
             FROM second_step_key_record(p_session, c, coalesce(p_credential, 'cred ' || gen_random_uuid()), sha256('v212'::bytea), 0, 'V212 phone', _v212_h(p_digits)) r);
 END $$ LANGUAGE plpgsql;
 -- Signed in and passed, in one.
@@ -69919,6 +69924,8 @@ $m130$;
   --               a confirmation for another role or another school, no pass, a pass
   --               16 minutes old, no session, a pad; open when fresh; a printed code
   --               opens the records and none of the acts
+  --   (kept)      second_step_kept() names what she holds and is shut, and nothing for
+  --               somebody who has passed or is never asked
   --   (exempt)    a coach, a guardian and the rest are never asked
   --   (gates)     the other six gates close and open with it
   --   (school)    a pass opens the confirmed school alone; a question about one
@@ -69978,7 +69985,7 @@ $m130$;
     END LOOP;
     SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO got FROM pg_proc p
      WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ 'app\.(second_step|step_)';
-    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer app_session_begin second_step_hides_notice second_step_notices_waiting second_step_open second_step_passed second_step_shut',
+    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer app_session_begin second_step_hides_notice second_step_kept second_step_notices_waiting second_step_open second_step_passed second_step_shut',
       format('§187 (closed): the step''s settings are named by: %s', got));
     SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO got FROM pg_proc p
      WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~* 'set_config\s*\(\s*''app\.(second_step|step_)';
@@ -70031,6 +70038,7 @@ $m130$;
       got := _v209_begin((z->k->>'user')::uuid, (z->k->>'session')::uuid);
       PERFORM _assert(got = 'not_needed||0' AND _v209_reads(SRC) = z->k->'reads' AND current_setting('app.step_covered') = '',
         format('§187 (exempt): a %s is asked: %s, %s', k, got, current_setting('app.step_covered')));
+      PERFORM _assert(second_step_kept() = '', format('§187 (kept): of a %s: %s', k, second_step_kept()));
     END LOOP;
 
     -- (matrix)
@@ -70057,12 +70065,14 @@ $m130$;
       PERFORM _v209_stamp(s, NULL);
       got := _v209_begin(u, s);
       PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s who has not passed: %s, open %s', k, got, _v209_open(k, HIL)));
+      PERFORM _assert(_v209_kept(k, ''), format('§187 (kept): of a %s who has not passed: %s', k, second_step_kept()));
       PERFORM _v209_stamp(s, 'key', interval '16 minutes');
       got := _v209_begin(u, s);
       PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s who passed 16 minutes ago: %s, open %s', k, got, _v209_open(k, HIL)));
       PERFORM _v209_stamp(s, 'key', interval '14 minutes');
       got := _v209_begin(u, s);
       PERFORM _assert(got = 'fresh|key|1' AND _v209_open(k, HIL) = _v209_guarded(k), format('§187 (matrix): a fresh %s: %s, open %s of %s', k, got, _v209_open(k, HIL), _v209_guarded(k)));
+      PERFORM _assert(second_step_kept() = '', format('§187 (kept): of a fresh %s: %s', k, second_step_kept()));
       PERFORM _assert(_v209_reads(SRC) = z->k->'reads' AND current_setting('app.step_covered') = '', format('§187 (matrix): a fresh %s does not read what she did before the step', k));
       got := _v209_begin(u, NULL);
       PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): the server acting for a %s: %s, open %s', k, got, _v209_open(k, HIL)));
@@ -70076,6 +70086,8 @@ $m130$;
       PERFORM _v209_stamp(s, 'code');
       got := _v209_begin(u, s);
       PERFORM _assert(got = 'fresh|code|1' AND _v209_open(k, HIL) = _v209_records(k), format('§187 (matrix): a %s with a printed code: %s, open %s', k, got, _v209_open(k, HIL)));
+      -- (kept) What the API is told is shut: the rest of what she holds, whatever records there are.
+      PERFORM _assert(_v209_kept(k, _v209_records(k)), format('§187 (kept): of a %s with a printed code: %s', k, second_step_kept()));
       PERFORM _v209_unconfirm(c);
       PERFORM _v209_stamp(s, 'key');
       got := _v209_begin(u, s);
@@ -70490,12 +70502,17 @@ $m130$;
     -- (stale), (marks), (fresh)
     PERFORM _v209_switch(HIL, true);
     FOR k, want, got IN SELECT * FROM (VALUES
-        ('principal',       'my_shares role_request share_open', 'my_shares=safeguarding.concern.read role_request=user.role.assign share_open=safeguarding.concern.read'),
+        ('principal',       'my_shares role_request share_open', 'role_request=user.role.assign'),
         ('schooladmin',     'role_request',                      'role_request=user.role.assign'),
         ('directorofsport', 'role_request',                      'role_request=user.role.assign'),
         ('medical',         'injury_review_record',              'injury_review_record=medical.write'),
         ('dso',             '',                                  ''),
         ('coach',           '',                                  '')) x(a, b, c) LOOP
+      -- (shares) Asked for the step whether anything was shared with her or not: one mark, had or not.
+      IF k <> 'coach' THEN
+        got := (SELECT string_agg(m, ' ' ORDER BY split_part(m, '=', 1)) FROM unnest(string_to_array(got, ' ')
+                  || ARRAY['my_shares=safeguarding.concern.read', 'share_open=safeguarding.concern.read', 'share_open_none=safeguarding.concern.read']) m WHERE m <> '');
+      END IF;
       u := (z->k->>'user')::uuid; s := (z->k->>'session')::uuid;
       PERFORM _v209_confirm(_v209_key(u), k, HIL);
       PERFORM _v209_begin(u, s);
@@ -70511,6 +70528,11 @@ $m130$;
       PERFORM _assert(_v211_differ(z->k->'off', after) = '' AND _v211_marks(after) = '', format('§191 (fresh): a fresh %s: %s; %s', k, _v211_differ(z->k->'off', after), _v211_marks(after)));
       PERFORM _v209_stamp(s, NULL);
     END LOOP;
+
+    -- (unset) A state nobody worked out is not a pass while the step is on anywhere.
+    PERFORM _v209_begin((z->'principal'->>'user')::uuid, (z->'principal'->>'session')::uuid);
+    PERFORM set_config('app.second_step', '', true);
+    PERFORM _assert(safeguarding_share_open((j->>'share')::uuid) IS NULL AND NOT EXISTS (SELECT 1 FROM my_safeguarding_shares()), '§191 (unset): a share opens with no state worked out');
 
     -- (public)
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
@@ -70615,34 +70637,38 @@ $m130$;
   -- calls, as the application, with the step on nowhere until (on).
   --
   --   (closed)    the six tables are nobody's; 15 functions are the application's and
-  --               the 20 they share are not; no table takes a code or digits as typed;
+  --               the 22 they share are not; no table takes a code or digits as typed;
   --               a confirmation is never deleted
   --   (session)   another person's session, another device's, an old epoch's and a
   --               pad are refused by every one of them
   --   (challenge) wrong, spent, expired, another session's, or the spent one again
   --   (pass)      no key, another credential, a counter that did not go up; lock now
-  --   (set up)    a coach is not asked; a key known before; one waiting is replaced
+  --   (set up)    a coach is not asked; a key known before; one waiting is replaced, and
+  --               nobody is signed out nor any pad ended by it
   --   (who)       each refusal of the table in db/212's head, by its own word; the only
   --               owner is let off the last three, and one of two is not
   --   (digits)    four wrong tries are counted and the fifth ends the number; one
   --               that ran out; one number, one confirmation; six new ones want a pass
   --   (dso)       the first is the owner's, once ever; the next is a colleague's
-  --   (union)     refused while either officer has a confirmed key, or there is one
+  --   (union)     refused while either officer has a key confirmed as DSO, or there is one
   --               officer; then allowed, logged, and both told; then a colleague's again.
-  --               It switches off a DSO's lost phone, and nobody else's
+  --               It switches off a DSO's lost phone, and nobody else's. The federation has
+  --               its part where a province has no union, and nowhere else
   --   (codes)     eight, printed by key alone; each once; five wrong lock them; what a
   --               code cannot do
   --   (lost)      by a code, by her confirmer, never by a password or a stranger; every
   --               session and the pad end with it, for that reason
-  --   (new phone) the old one opens until the new one is confirmed, and then ends
+  --   (new phone) the old one opens until the new one is confirmed, and then ends; she
+  --               stays signed in, and has not passed
   --   (refuse)    a key nothing confirmed goes; one that stands stays
   --   (owner)     the secret: once, in the session that set the key up, and only while
-  --               no other owner can confirm
+  --               no other owner can confirm; a key left waiting by an ended session is
+  --               no obstacle
   --   (again)     a role given again starts waiting
   --   (log)       a DSO's rows reach her school's DSOs, not its principal, on the table
   --               and by audit_log(); no hash and no digits in a row or a notice
-  --   (on)        each refusal to turn it on; who is not confirmed; and then a nurse,
-  --               set up from nothing, is fresh
+  --   (on)        each refusal to turn it on; who is not confirmed; a union, with two DSOs
+  --               and no principal; and then a nurse, set up from nothing, is fresh
   --
   -- TWO AT ONCE is not shown here, in one transaction; the indexes that decide it are.
   -- Run by hand with two connections, 24 Dec 2026: one challenge, one code and one
@@ -70659,7 +70685,10 @@ $m130$;
   --   a first DSO again once confirmations end; the first by anybody -> (union), (dso)
   --   the union with one key, or one officer; any union's; not told  -> (union), (dso)
   --   any digits, endless tries, no expiry, a number used twice      -> (digits)
-  --   a key's end leaving sessions, confirmations or codes           -> (set up), (lost)
+  --   a key's end leaving sessions, confirmations or codes           -> (lost)
+  --   a replaced key signing anybody out, or leaving a session passed -> (set up), (new phone)
+  --   a union asked for a principal                                  -> (on)
+  --   a school with no union left without the federation             -> (union)
   --   a code used twice, never locked, the old eight kept, the confirmer not told -> (codes)
   --   anybody ending her key; a key added on a password              -> (union), (owner)
   --   the owner's secret for another session's key, beside another owner, or for
@@ -70669,7 +70698,7 @@ $m130$;
   --   each of the six refusals to turn it on                         -> (on)
   --   a table opened, or a code kept as typed                        -> (closed)
   DECLARE
-    SCH uuid; SC2 uuid; UNI uuid; s uuid; s2 uuid; w uuid; k text; got text; want text; r record; key uuid; pad uuid; a uuid; n int;
+    SCH uuid; SC2 uuid; UNI uuid; LON uuid; FED uuid; s uuid; s2 uuid; w uuid; k text; got text; want text; r record; key uuid; pad uuid; a uuid; n int;
     APP constant text[] := ARRAY['second_step_challenge_start', 'second_step_key_mine', 'second_step_pass', 'second_step_key_record', 'second_step_digits_renew',
       'second_step_lock', 'second_step_waiting', 'second_step_confirm', 'second_step_refuse', 'second_step_owner_confirm', 'second_step_codes_print',
       'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on'];
@@ -70679,8 +70708,8 @@ $m130$;
     PERFORM _v212_do('UPDATE second_step_confirmation SET ended_at = now() WHERE ended_at IS NULL');
     PERFORM _v212_do('UPDATE second_step_key SET ended_at = now() WHERE ended_at IS NULL');
     PERFORM _v212_do($q$INSERT INTO school (code, name, kind, province) VALUES ('v212-one', 'V212 One School', 'school', 'V212 Province'),
-      ('v212-two', 'V212 Two School', 'school', 'V212 Province'), ('v212-union', 'V212 Union', 'union', 'V212 Province')$q$);
-    SCH := _v212_school('one'); SC2 := _v212_school('two'); UNI := _v212_school('union');
+      ('v212-two', 'V212 Two School', 'school', 'V212 Province'), ('v212-union', 'V212 Union', 'union', 'V212 Province'), ('v212-lone', 'V212 Lone School', 'school', 'V212 Nowhere')$q$);
+    SCH := _v212_school('one'); SC2 := _v212_school('two'); UNI := _v212_school('union'); LON := _v212_school('lone');
     PERFORM _v212_role('owner', 'superadmin', NULL);
     PERFORM _v212_role('admin', 'platformadmin', NULL);
     PERFORM _v212_role('head', 'principal', SCH, _v212_id('admin'));
@@ -70698,7 +70727,7 @@ $m130$;
     END LOOP;
     SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO got FROM pg_proc p
      WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'second\_step\_%' AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')
-       AND p.proname NOT IN ('second_step_notices_waiting', 'second_step_hides_notice');   -- db/211's
+       AND p.proname NOT IN ('second_step_notices_waiting', 'second_step_hides_notice', 'second_step_kept');   -- db/211's, and db/209's
     PERFORM _assert(got = (SELECT string_agg(x, ' ' ORDER BY x) FROM unnest(APP) x), format('§190 (closed): the application may call: %s', got));
     PERFORM _assert(_v212_sql('SELECT count(*) FROM second_step_switch') = '0', '§190 (closed): the switch does not ship empty');
     FOR r IN SELECT * FROM (VALUES
@@ -70794,17 +70823,23 @@ $m130$;
     PERFORM _assert((SELECT reason FROM second_step_key_record(s, _v212_h('never'), 'c', sha256('x'), 0, NULL, '111111')) = 'bad_request', '§190 (set up): digits as typed');
     key := _v212_live('nurse');
     got := _v212_set_up(s, '111111');
-    PERFORM _assert(got = 'ok signed out' AND _v212_live('nurse') <> key AND _v212_sql(format('SELECT ended_why FROM second_step_key WHERE id = %L', key)) = 'replaced',
+    PERFORM _assert(got = 'ok' AND _v212_live('nurse') <> key AND _v212_sql(format('SELECT ended_why FROM second_step_key WHERE id = %L', key)) = 'replaced',
       format('§190 (set up): one that waited is not replaced: %s', got));
     BEGIN
       PERFORM app_session_begin(_v212_id('nurse'), 'v212-device', s, 0); got := 'open';
     EXCEPTION WHEN invalid_authorization_specification THEN got := 'ended';
     END;
-    PERFORM _assert(got = 'ended' AND _v85_pad_reason(pad) = 'second_step_key_ended', format('§190 (set up): a key ended, and her session is %s and the pad %s', got, _v85_pad_reason(pad)));
+    PERFORM _assert(got = 'open' AND _v85_pad_reason(pad) = 'live', format('§190 (set up): a key took another''s place, and her session is %s and the pad %s', got, _v85_pad_reason(pad)));
 
     -- (owner), so that somebody can confirm
     s := _v212_in('owner');
     PERFORM _assert((SELECT reason FROM second_step_owner_confirm(s, _v212_h('paper'))) = 'set_up_first', '§190 (owner): with no key set up');
+    -- One left waiting by a session that has ended, his or somebody else's: he sets up his
+    -- own over it, stays signed in, and finishes in that same session (below). Twice over.
+    s2 := _v212_in('owner'); PERFORM _v212_set_up(s2, '202020');
+    PERFORM _v212_do(format('UPDATE auth_session SET revoked_at = now(), revoked_reason = ''signed_out'' WHERE id = %L', s2));
+    PERFORM _v212_as('owner', s);
+    PERFORM _assert(_v212_set_up(s, '212121') = 'ok' AND _v212_as('owner', s) = 'not_needed', '§190 (owner): a key left waiting signs him out of his own');
     s2 := _v212_in('head');
     PERFORM _assert((SELECT reason FROM second_step_owner_confirm(s2, _v212_h('paper'))) = 'not_owner', '§190 (owner): the principal confirms herself by it');
     PERFORM _v212_as('owner', s);
@@ -70974,9 +71009,10 @@ $m130$;
     s := _v212_fresh('owner');
     PERFORM _assert(_v212_confirm(s, 'second', 'dso', SCH, '777777') = 'not_yours_to_confirm', '§190 (union): both locked out, and the owner confirms');
     s := _v212_fresh('regional');
-    -- One of the two still holds a key confirmed for something else: closed.
+    -- One of the two holds a key confirmed for something else, which confirms no DSO: open.
     PERFORM _v212_role('officer', 'medical', SCH); key := _v212_key('officer', 'medical', SCH);
-    PERFORM _assert(_v212_confirm(s, 'second', 'dso', SCH, '777777') = 'one_still_has_a_key', '§190 (union): one still has a confirmed key');
+    PERFORM _assert(_v212_sql(format('SELECT coalesce(second_step_confirm_refusal(%L, %L, ''dso'', %L), ''may'')', _v212_id('regional'), _v212_id('second'), SCH)) = 'may',
+      '§190 (union): a key confirmed for another role stands in the way');
     PERFORM _v212_do(format('SELECT second_step_key_end(%L, ''lost'')', key));
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''medical''', _v212_id('officer')));
     a := _v212_sql(format('INSERT INTO duty_suspension (duty_id, assignment_id, school_id, suspended_by, reason) SELECT o.id, a.id, a.school_id, a.person_id, ''Verify 212: paused for a moment.'' FROM role_assignment a, (SELECT id FROM match_official LIMIT 1) o WHERE a.person_id = %L AND a.role = ''dso'' RETURNING id', _v212_id('officer')))::uuid;
@@ -70997,6 +71033,19 @@ $m130$;
     PERFORM _assert(_v212_confirm(s, 'officer', 'dso', SCH, '666666') = 'one_still_has_a_key', '§190 (union): the union confirms the other as well');
     s := _v212_fresh('second');
     PERFORM _assert(_v212_confirm(s, 'officer', 'dso', SCH, '666666') = 'ok', '§190 (union): her colleague cannot take it from there');
+    -- A province with no union: the federation has the union's part, and no other union has.
+    PERFORM _v212_do('INSERT INTO school (code, name, kind) SELECT ''v212-fed'', ''V212 Federation'', ''federation'' WHERE school_federation() IS NULL');
+    FED := _v212_sql('SELECT school_federation()')::uuid;
+    PERFORM _v212_role('lone1', 'dso', LON); PERFORM _v212_role('lone2', 'dso', LON); PERFORM _v212_role('national', 'dso', FED);
+    PERFORM _v212_key('lone1', 'dso', LON); PERFORM _v212_key('national', 'dso', FED);
+    s := _v212_fresh('regional');
+    PERFORM _assert((SELECT reason FROM second_step_lost_for(s, _v212_id('lone1'))) = 'not_yours_to_end', '§190 (union): another province''s union switches off a phone');
+    s := _v212_fresh('national');
+    PERFORM _assert((SELECT reason FROM second_step_lost_for(s, _v212_id('second'))) = 'not_yours_to_end', '§190 (union): the federation switches off a phone where there is a union');
+    PERFORM _assert((SELECT ok FROM second_step_lost_for(s, _v212_id('lone1'))) AND _v212_told('lone2', 'The federation switched off a safeguarding officer''s phone') = 1, '§190 (union): the federation cannot switch off a lost phone');
+    w := _v212_in('lone2'); PERFORM _v212_set_up(w, '888888');
+    PERFORM _v212_as('national', s);
+    PERFORM _assert(_v212_confirm(s, 'lone2', 'dso', LON, '888888') = 'ok' AND _v212_told('lone1', 'The federation confirmed a safeguarding officer''s phone') = 1, '§190 (union): both locked out with no union, and the federation is refused');
 
     -- (codes)
     s := _v212_in('nurse');
@@ -71055,7 +71104,8 @@ $m130$;
     s2 := _v212_fresh('head');
     PERFORM _assert(_v212_confirm(s2, 'nurse', 'medical', SCH, '121212') = 'ok' AND _v212_sql(format('SELECT ended_why FROM second_step_key WHERE id = %L', key)) = 'replaced', '§190 (new phone): the old one outlives the confirmation');
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM second_step_key WHERE person_id = %L AND ended_at IS NULL', _v212_id('nurse'))) = '1'
-                    AND _v212_sql(format('SELECT count(*) FROM auth_session s WHERE s.id = %L AND s.epoch = auth_epoch_of(s.user_id)', s)) = '0', '§190 (new phone): two keys live, or her session does');
+                    AND _v212_sql(format('SELECT count(*) FROM auth_session s WHERE s.id = %L AND s.epoch = auth_epoch_of(s.user_id) AND s.step_at IS NULL', s)) = '1',
+      '§190 (new phone): two keys live, or she is signed out, or the old one''s pass still counts');
 
     -- (again)
     a := _v212_role('nurse', 'medical', SCH, _v212_id('admin'));
@@ -71114,10 +71164,14 @@ $m130$;
     PERFORM _assert((SELECT reason FROM second_step_turn_on(s, SC2)) = 'two_confirmed_officers', '§190 (on): a school with one confirmed DSO');
     SELECT o.reason || ' ' || (SELECT string_agg(e->>'name' || ' ' || (e->>'role'), ', ') FROM jsonb_array_elements(o.not_confirmed) e) INTO got FROM second_step_turn_on(s, SC2) o;
     PERFORM _assert(got = 'two_confirmed_officers V212 Second2 dso', format('§190 (on): and it does not say who is left: %s', got));
+    -- A union has officers and no principal.
+    PERFORM _assert((SELECT reason FROM second_step_turn_on(s, UNI)) = 'two_confirmed_officers', '§190 (on): a union with one confirmed DSO');
     PERFORM _assert(_v212_sql('SELECT count(*) FROM second_step_switch WHERE school_id IS NOT NULL') = '0', '§190 (on): a refusal turned one on');
     SELECT coalesce(o.reason, 'ok') || ' ' || (SELECT string_agg(e->>'name' || ' ' || (e->>'role'), ', ') FROM jsonb_array_elements(o.not_confirmed) e) INTO got FROM second_step_turn_on(s, SCH) o;
     PERFORM _assert(got = 'ok V212 Nurse medical, V212 Office schooladmin', format('§190 (on): a school that is ready: %s', got));
     PERFORM _assert(_v212_sql(format('SELECT string_agg(coalesce(l.school_id::text, ''-''), '' '' ORDER BY l.school_id NULLS FIRST) FROM access_log l WHERE l.fields = ''{turned_on}'' AND l.person_id = %L', _v212_id('owner'))) = '- ' || SCH, '§190 (on): it is not on the log');
+    PERFORM _v212_role('regional2', 'dso', UNI); PERFORM _v212_key('regional2', 'dso', UNI);
+    PERFORM _assert((SELECT ok FROM second_step_turn_on(s, UNI)), '§190 (on): a union with two confirmed DSOs and no principal');
 
     -- And a nurse, from nothing to fresh.
     PERFORM _v212_do(format('SELECT second_step_key_end(%L, ''lost'')', _v212_live('nurse')));

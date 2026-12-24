@@ -42,14 +42,18 @@
 --   5. app_can_held(): app_can() without the step. "Does she hold it, whether or not
 --      she has passed?" app_can() asks it to know what the step kept shut. No gate
 --      calls it yet, and the application may not.
+--   6. second_step_kept(): the guarded capabilities the caller holds that are shut to
+--      her at this moment, by her appointments alone. It looks at no record, so the API
+--      can say "locked" the same whether there is one behind it or not.
 --
 -- db/85 AND db/203, PASTED AGAIN AFTER THIS, put back a body without the step
 -- (app_session_begin(), account_principal_at()): paste this file again after either.
 -- db/129 and db/187 refuse a second paste from here on. db/206 and db/207 do not.
 --
 -- TO PASTE: after db/207, as the schema owner, as one run (the SQL Editor's single
--- run, or psql -1 -v ON_ERROR_STOP=1 -f). It locks role_capability and auth_session
--- for a moment. Safe to paste twice: the second run changes nothing. SCHEMA FIRST:
+-- run, or psql -1 -v ON_ERROR_STOP=1 -f). It locks auth_session and role_capability
+-- for a moment, both before it changes anything and in the order a request takes them.
+-- "deadlock detected" means nothing changed: paste it again. Safe to paste twice: the second run changes nothing. SCHEMA FIRST:
 -- services/api/expected-migrations.json lists 209. Its proof is db/99 §187.
 
 SET lock_timeout = '10s';
@@ -92,6 +96,8 @@ BEGIN
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'role_capability'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/209: run this as the schema owner (current_user is %), not as the application', current_user;
   END IF;
+  -- Every request reads auth_session first: from here none is half-way.
+  LOCK TABLE auth_session, role_capability IN ACCESS EXCLUSIVE MODE;
   FOR r IN SELECT * FROM pg_temp._v209_bodies LOOP
     SELECT pg_temp._v209_fold(p.prosrc) INTO h FROM pg_proc p WHERE p.oid = to_regprocedure(r.fn);
     IF h IS NULL OR h NOT IN (r.was, r.mine) THEN
@@ -296,6 +302,23 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 COMMENT ON FUNCTION second_step_shut(text) IS
   'Notes a capability the second step kept shut, and answers no (db/209). The gates call it, last; the application may not.';
 
+-- What is shut to the caller by the step alone, whatever records there are: her
+-- live appointments (app_session_begin()'s), each asked of second_step_open().
+CREATE OR REPLACE FUNCTION second_step_kept() RETURNS text AS $$
+BEGIN
+  IF coalesce(current_setting('app.second_step', true), '') NOT IN ('not_set_up', 'waiting', 'stale', 'fresh') THEN RETURN ''; END IF;
+  RETURN (SELECT coalesce(string_agg(DISTINCT rc.capability, ',' ORDER BY rc.capability), '')
+            FROM role_assignment a JOIN role_capability rc ON rc.role = a.role AND rc.second_step
+           WHERE a.person_id = app_user_id() AND a.active
+             AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+             AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
+             AND (a.expires_at  IS NULL OR a.expires_at  >  now())
+             AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = a.id AND d.lifted_at IS NULL)
+             AND NOT second_step_open(a.id, a.role, a.school_id, a.expires_at, rc.capability));
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+COMMENT ON FUNCTION second_step_kept() IS
+  'The guarded capabilities the caller holds that the second step keeps shut now, by commas (db/209): from her appointments, never from a record. The API asks it once a request.';
+
 
 -- ── 4 · The state, once per request ────────────────────────────────
 CREATE OR REPLACE FUNCTION app_session_begin(p_user uuid, p_device text, p_session uuid, p_epoch int, p_pad uuid DEFAULT NULL) RETURNS void AS $$
@@ -437,18 +460,20 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 
 -- ── 6 · Who may call them ──────────────────────────────────────────
--- The new four are the gates' own. The eight re-made keep the grants they had.
+-- Four of the new five are the gates' own, and second_step_kept() is the API's. The
+-- eight re-made keep the grants they had.
 DO $grants$
 DECLARE f text; r text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['second_step_exempt(text)', 'second_step_open(uuid,text,uuid,timestamptz,text)', 'second_step_shut(text)',
-                           'app_can_held(text,uuid,text,uuid,uuid)'] LOOP
+                           'app_can_held(text,uuid,text,uuid,uuid)', 'second_step_kept()'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
     END LOOP;
   END LOOP;
 END $grants$;
+GRANT EXECUTE ON FUNCTION second_step_kept() TO scrbrd_app;
 
 
 -- ── 7 · What this file promised, checked in the same paste ─────────
@@ -472,7 +497,7 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM role_capability rc WHERE rc.role = rg.granter AND rc.second_step);
   IF got IS NOT NULL THEN RAISE EXCEPTION 'db/209: % appoints, but could never pass the step', got; END IF;
   FOREACH f IN ARRAY ARRAY['second_step_open(uuid,text,uuid,timestamptz,text)', 'second_step_shut(text)', 'app_can_held(text,uuid,text,uuid,uuid)',
-                           'app_session_begin(uuid,text,uuid,integer,uuid)', 'account_principal_at(uuid)'] LOOP
+                           'app_session_begin(uuid,text,uuid,integer,uuid)', 'account_principal_at(uuid)', 'second_step_kept()'] LOOP
     IF NOT (SELECT prosecdef AND array_to_string(proconfig, ',') = 'search_path=pg_catalog, public, pg_temp'
               FROM pg_proc WHERE oid = f::regprocedure) THEN
       RAISE EXCEPTION 'db/209: % is not a definer with its search_path pinned', f;
@@ -486,7 +511,7 @@ BEGIN
     END IF;
   END LOOP;
   FOREACH f IN ARRAY ARRAY['app_can(text,uuid,text,uuid,uuid)', 'app_holds(text)', 'app_may_grant(text)', 'app_may_grant_at(text,uuid)',
-                           'app_session_begin(uuid,text,uuid,integer,uuid)'] LOOP
+                           'app_session_begin(uuid,text,uuid,integer,uuid)', 'second_step_kept()'] LOOP
     IF NOT has_function_privilege('scrbrd_app', f, 'EXECUTE') THEN RAISE EXCEPTION 'db/209: the application lost %', f; END IF;
   END LOOP;
   FOREACH f IN ARRAY ARRAY['second_step_switch', 'second_step_key', 'second_step_confirmation'] LOOP
