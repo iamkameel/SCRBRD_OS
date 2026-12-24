@@ -4870,7 +4870,7 @@ is loaded. If the answer is no: `DELETE FROM role_capability WHERE role =
 The agreement parents accept (popia-2026-01) still describes what they could read
 before. Its new text is its own part of this work.
 
-Its proof is db/99 §186.
+Its proof is db/99 §185.
 
 To paste:
 
