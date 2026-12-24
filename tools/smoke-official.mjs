@@ -193,7 +193,7 @@ try {
 
   // ── B ──────────────────────────────────────────────────────────
   group("B. A correction pending blocks it; approved, it does not");
-  const req1 = await post(`/api/matches/${M1}/amendments`, scorer, { targetKey: s1.keys[3], reason: "the fourth ball was a dot" });
+  const req1 = await post(`/api/matches/${M1}/amendments`, scorer, { targetKey: s1.keys[8], reason: "the sixth ball was a dead ball" });
   const b1 = await post(`/api/matches/${M1}/confirm`, lg);
   ok("a pending amendment: 422 amendment_pending", req1.status === 200 && b1.status === 422 && b1.body?.error === "amendment_pending", `${show(req1)} ${show(b1)}`);
   const b2 = await official(M1, lg);
@@ -263,7 +263,7 @@ try {
 
   // ── E ──────────────────────────────────────────────────────────
   group("E. Reopened by a correction, confirmed again, withdrawn");
-  const req2 = await post(`/api/matches/${M1}/amendments`, scorer, { targetKey: s1.keys[4], reason: "the fifth ball was a dot too" });
+  const req2 = await post(`/api/matches/${M1}/amendments`, scorer, { targetKey: s1.keys[7], reason: "the fifth ball was a dead ball too" });
   const dec2 = await post(`/api/amendments/${req2.body?.id}/decide`, principal, { approve: true, note: "agreed again" });
   ok("a second correction, asked and approved", req2.status === 200 && dec2.body?.ok === true, `${show(req2)} ${show(dec2)}`);
   const e1 = await official(M1, lg);
@@ -303,7 +303,7 @@ try {
     { bat: "Kearsney College", bowl: "2XI", squad: WES_XI, bowlingSquad: HIL_XI, runs: [1, 0, 0, 0, 0, 0], target: 7 },
   ]);
   await q(`update match set status = 'complete' where id = $1`, [F]);
-  const reqF = await post(`/api/matches/${F}/amendments`, scorer, { targetKey: sf.keys[6], reason: "the last ball was a dead ball" });
+  const reqF = await post(`/api/matches/${F}/amendments`, scorer, { targetKey: sf.keys[8], reason: "the last ball was a dead ball" });
   const decF = await post(`/api/amendments/${reqF.body?.id}/decide`, sarah, { approve: true, note: "agreed with the umpire" });
   ok("the friendly scored, and a correction approved by Hilton's director", sf.accepted === 20 && decF.body?.ok === true, `${JSON.stringify(sf).slice(0, 200)} ${show(decF)}`);
   const f1 = await official(F, sarah);

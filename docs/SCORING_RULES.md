@@ -308,6 +308,15 @@ the target in its innings, where it is not the pad's stamp
 `ball_event_live` reads that striker, so every career agrees with the
 scorecard. Nothing re-judges the batters event that followed a voided wicket.
 
+**A counted ball with others bowled after it is not taken out.** Until an
+amendment can carry the ball as it should have been (GA-I36 A3), removing one
+would move every later over by a ball, and the bowlers', the batters' and the
+wicket's names with it. The approval answers `{ ok: false, reason:
+"moves_the_overs", text }`, writes nothing and leaves the request pending: the
+correction is written down. A wide, a no-ball, a ball the umpire did not count,
+and the innings' last ball may still be taken out (`movesTheOvers()`,
+`services/api/write/events-api.mjs`).
+
 ### A value the record cannot hold is refused per event
 
 A contact, trajectory, placement or capture profile outside `ball_event`'s
