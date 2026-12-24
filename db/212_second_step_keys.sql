@@ -41,7 +41,12 @@
 --   any other role                                       nobody, until a file says who
 -- The confirmer holds that role confirmed, passed by key within 15 minutes, and is
 -- ruled out for: herself; an appointment she made or decided; a person whose sign-in
--- code she issued, or whose sign-in she confirmed, in the last 30 days.
+-- code she issued, or whose sign-in she confirmed, in the last 30 days. The last three
+-- do not hold the owner while he is the only one (Kameel, 24 Dec 2026).
+--
+-- WHO SWITCHES OFF A LOST PHONE (second_step_lost_for()): whoever could confirm it
+-- today; and, for a school's DSO, the union's confirmed DSO, on a call, with both the
+-- school's DSOs told each time (Kameel, 24 Dec 2026).
 --
 -- ANSWERS, NOT ERRORS. Every function answers (ok, reason, …). A wrong try is
 -- counted in the caller's transaction, so THE API MUST COMMIT an answer of ok = false.
@@ -270,10 +275,19 @@ CREATE OR REPLACE FUNCTION second_step_key_now(p_person uuid) RETURNS uuid AS $$
                   (SELECT k.id FROM second_step_key k WHERE k.person_id = p_person AND k.ended_at IS NULL ORDER BY k.waiting DESC LIMIT 1))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- Is this the only owner there is? A second one, confirmed or not, makes it no.
+CREATE OR REPLACE FUNCTION second_step_only_owner(p_person uuid) RETURNS boolean AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
+                      WHERE a.role = 'superadmin' AND a.active AND a.person_id <> p_person)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- Why this person may not confirm that one, whatever role she holds; null: nothing does.
 CREATE OR REPLACE FUNCTION second_step_ruled_out(p_confirmer uuid, p_person uuid, p_role text, p_school uuid) RETURNS text AS $$
   SELECT CASE
     WHEN p_confirmer = p_person THEN 'yourself'
+    -- While there is one owner and no other, the three below do not hold him: he
+    -- appoints a school's first people, and nobody else could confirm them.
+    WHEN second_step_confirmed(p_confirmer, 'superadmin', NULL) AND second_step_only_owner(p_confirmer) THEN NULL
     WHEN EXISTS (SELECT 1 FROM second_step_roles(p_person) r
                   WHERE r.role = p_role AND r.school_id IS NOT DISTINCT FROM p_school
                     AND (r.made_by = p_confirmer
@@ -342,7 +356,7 @@ CREATE OR REPLACE FUNCTION second_step_log(p_what text[], p_person uuid, p_role 
     SELECT DISTINCT r.school_id, 'second_step' FROM second_step_roles(p_person) r WHERE p_role IS NULL AND NOT EXISTS (SELECT 1 FROM dso)
   )
   INSERT INTO access_log (school_id, person_id, resource, record_ids, record_count, fields, device_id)
-  SELECT at.school_id, app_user_id(), at.resource, ARRAY[p_person], 1, p_what || coalesce(ARRAY[p_role], '{}'), app_device_id()
+  SELECT at.school_id, app_user_id(), at.resource, ARRAY[p_person], 1, p_what || CASE WHEN p_role IS NULL THEN '{}' ELSE ARRAY[p_role] END, app_device_id()
     FROM at WHERE app_user_id() IS NOT NULL
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -732,12 +746,26 @@ COMMENT ON FUNCTION second_step_lost(uuid, text) IS
   'The caller says her phone is lost, with a printed code (db/212): the key ends, and every session of hers, this one too. THE API must have hashed what was typed with the server''s secret, and COMMIT an answer of no.';
 
 CREATE OR REPLACE FUNCTION second_step_lost_for(p_session uuid, p_person uuid) RETURNS TABLE (ok boolean, reason text) AS $$
-DECLARE v_key uuid;
+DECLARE v_key uuid; v_school uuid;
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in'; RETURN; END IF;
   IF NOT second_step_key_passed(p_session) THEN RETURN QUERY SELECT false, 'pass_first'; RETURN; END IF;
   PERFORM second_step_hold(p_person);
   v_key := second_step_standing_key(p_person);
+  -- A school's DSO, by the union's: neither of the school's two may be able to.
+  SELECT s.id INTO v_school FROM second_step_confirmation c
+    JOIN school s ON s.id = c.school_id AND s.kind = 'school' JOIN school u ON u.id = school_union(s.id) AND u.kind = 'union'
+   WHERE c.key_id = v_key AND c.ended_at IS NULL AND c.role = 'dso' AND p_person <> app_user_id()
+     AND second_step_confirmed(p_person, 'dso', s.id) AND second_step_confirmed(app_user_id(), 'dso', u.id)
+   ORDER BY s.id LIMIT 1;
+  IF FOUND THEN
+    PERFORM second_step_key_end(v_key, 'lost');
+    PERFORM second_step_tell(d.person_id, 'The union switched off a safeguarding officer''s phone',
+      'The union''s safeguarding officer switched off the phone ' || (SELECT u.name FROM app_user u WHERE u.id = p_person) || ' used' || second_step_school_words(v_school)
+        || ', reported lost on a call. If this surprises you, ring the union today.')
+      FROM dso_people_at(v_school) d;
+    RETURN QUERY SELECT true, NULL::text; RETURN;
+  END IF;
   -- Whoever could confirm her today, for a role this key is confirmed for. Never herself.
   IF v_key IS NULL OR NOT EXISTS (SELECT 1 FROM second_step_confirmation c WHERE c.key_id = v_key AND c.ended_at IS NULL
                                      AND second_step_confirm_refusal(app_user_id(), p_person, c.role, c.school_id) IS NULL) THEN
@@ -747,7 +775,7 @@ BEGIN
   RETURN QUERY SELECT true, NULL::text;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION second_step_lost_for(uuid, uuid) IS
-  'Whoever confirms her ends her key for her, on a call (db/212): the key ends, and every session of hers. THE API need check nothing more than the caller''s own token.';
+  'Whoever confirms her, or the union''s DSO for a school''s, ends her key for her, on a call (db/212): the key ends, and every session of hers. THE API need check nothing more than the caller''s own token.';
 
 
 -- ── 7 · Turning it on ──────────────────────────────────────────────
@@ -802,7 +830,7 @@ CREATE OR REPLACE FUNCTION pg_temp._v212_fns() RETURNS TABLE (fn text, app boole
                                 'second_step_lock', 'second_step_waiting', 'second_step_confirm', 'second_step_refuse', 'second_step_owner_confirm',
                                 'second_step_codes_print', 'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on',
                                 'second_step_confirmation_kept', 'second_step_same', 'second_step_hold', 'second_step_session', 'second_step_key_passed',
-                                'second_step_roles', 'second_step_confirmed', 'second_step_standing_key', 'second_step_key_now', 'second_step_ruled_out',
+                                'second_step_roles', 'second_step_confirmed', 'second_step_standing_key', 'second_step_key_now', 'second_step_only_owner', 'second_step_ruled_out',
                                 'second_step_confirm_refusal', 'second_step_log', 'second_step_tell', 'second_step_school_words', 'second_step_challenge_take',
                                 'second_step_key_end', 'second_step_code_take', 'second_step_role_again', 'second_step_lone_owner', 'second_step_key_confirm'])
 $$ LANGUAGE sql STABLE;
@@ -821,8 +849,8 @@ END $grants$;
 DO $check$
 DECLARE f record; t text;
 BEGIN
-  IF (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns()) <> '15 of 35' THEN
-    RAISE EXCEPTION 'db/212: % functions, not 15 of 35', (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns());
+  IF (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns()) <> '15 of 36' THEN
+    RAISE EXCEPTION 'db/212: % functions, not 15 of 36', (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns());
   END IF;
   FOR f IN SELECT x.*, p.* FROM pg_temp._v212_fns() x JOIN pg_proc p ON p.oid = x.fn::regprocedure LOOP
     IF NOT coalesce('search_path=pg_catalog, public, pg_temp' = ANY (f.proconfig), false)
