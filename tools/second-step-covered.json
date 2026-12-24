@@ -38,7 +38,7 @@
     {"route":"/api/read/users","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/people.jsx#PeoplePanel"},
     {"route":"/api/register/:id","covered":["user.role.assign"],"roles":["directorofsport","platformadmin","principal","schooladmin","superadmin"],"component":"apps/web/src/views/staffRegister.jsx#RegisterList"},
     {"route":"/api/register/:id/redact","covered":["user.role.assign"],"roles":["directorofsport","platformadmin","principal","schooladmin","superadmin"],"component":"apps/web/src/views/staffRegister.jsx#RegisterList"},
-    {"route":"/api/safeguarding/concerns/:id","covered":["safeguarding.concern.manage","safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#Concern"},
+    {"route":"/api/safeguarding/concerns/:id","covered":["safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#Concern"},
     {"route":"/api/safeguarding/concerns/:id/family","covered":["safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#Family"},
     {"route":"/api/safeguarding/inbox","covered":["safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#SafeguardingLive"},
     {"route":"/api/safeguarding/shares","covered":["safeguarding.concern.read"],"roles":["competitionadmin","directorofsport","dso","medical","platformadmin","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/SafeguardingView.jsx#SafeguardingLive"},
