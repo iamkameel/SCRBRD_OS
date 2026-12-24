@@ -17,9 +17,9 @@ import { fixtureRefusal } from "./fixtures.jsx";
  * told, and that the boys already picked come off with a side that was wrong.
  */
 const FORMATS = { T20: 20, "One-Day": 50, "One-Day Declaration": 100, "Two-Day": 80 };
-const words = { fontFamily: D.body, fontSize: "13px", color: D.textPrimary, margin: 0, overflowWrap: "anywhere" };
 
 export function PutRightFixture({ match, onChanged }) {
+  const words = { fontFamily: D.body, fontSize: "13px", color: D.textPrimary, margin: 0, overflowWrap: "anywhere" };
   const [open, setOpen] = useState(false);
   const [team, setTeam] = useState(match.homeTeam);
   const [group, setGroup] = useState(ageGroupOf(match.homeTeam));
@@ -59,8 +59,8 @@ export function PutRightFixture({ match, onChanged }) {
     setBusy(true); setSaid("");
     try {
       const r = await api(`/api/fixtures/${match.id}`, { method: "POST", body });
-      setDone(`Put right, and everybody who would come is told.${r.squadCleared > 0
-        ? ` ${r.squadCleared === 1 ? "One boy" : `${r.squadCleared} boys`} picked for the wrong side came off: pick the side again.` : ""}`);
+      const boys = r.squadCleared === 1 ? "One boy" : `${r.squadCleared} boys`;
+      setDone("Put right, and everybody who would come is told." + (r.squadCleared > 0 ? ` ${boys} chosen for the wrong side came off: its coach chooses again.` : ""));
       setOpen(false); setAsking(false); setOther(false); setAway(EMPTY_SIDE);
       onChanged();
     } catch (e) {

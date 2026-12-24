@@ -5334,6 +5334,27 @@ To take the file back: paste `DROP FUNCTION safeguarding_waiting_told();` with t
 API running. The columns can stay.
 <!-- ── end db/213 ── -->
 
+#### A fixture put right, and everybody who would come told (db/219)
+
+`db/219_fixture_put_right.sql` (branch claude/wip-roles-1224). Not pasted yet.
+
+- **What it does.** The side, the opponent, the format and the overs of a
+  fixture can be corrected until the scorer's pad begins. Boys picked for a
+  side that changes come off the sheet, and answers from boys not of the new
+  side move to the history. Any change to a fixture still to be played, a new
+  time or ground included, is told to both sides that are on SCRBRD, whether
+  or not a family had answered, and to the officials by name. An official is
+  told when he is put on a match or taken off it.
+- **When.** After db/213, as the schema owner, as one run. Safe twice. It
+  locks `match`, `match_official` and `notification` for a moment to add its
+  triggers and one read policy: not during a match.
+- **Order with the code.** Paste it before the API that goes with it: without
+  it the new API would change a side and leave the wrong boys picked, and tell
+  nobody. An older API runs on it unchanged.
+- **Proof.** db/99 §199.
+
+<!-- ── end db/219 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
