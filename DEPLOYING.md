@@ -5017,9 +5017,8 @@ set up a passkey yet, and **no answer changes on the paste**.
   `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
   `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
   without them; no gate calls it yet.
-- **What it costs while off**, measured on 409 boys, 5 runs at a time: the school's
-  whole player read 156 ms against 147 for a coach, 225 against 214 for a principal; a
-  live score, no difference.
+- **What it costs while off**: about 10 ms on a school's whole player read (409 boys,
+  roughly 200 ms before), and nothing that can be measured on a live score.
 
 No route and no screen changes. Its proof is db/99 §187.
 
