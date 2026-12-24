@@ -47,7 +47,7 @@
 -- run, or psql -1 -v ON_ERROR_STOP=1 -f). It locks the nine tables whose policies
 -- it changes for a moment. Safe to paste twice: the second run changes nothing.
 -- SCHEMA FIRST: services/api/expected-migrations.json lists 211. Its proof is
--- db/99 §189.
+-- db/99 §191.
 
 SET lock_timeout = '10s';
 
@@ -197,7 +197,7 @@ END $patch$;
 -- guarded capability, with that capability asked of app_can_held(); and then
 -- app_can(), last, says whether the step alone is in the way. A notice for a whole
 -- side is asked through notice_follows_side(), as it is read, and no writer makes
--- one that needs a guarded capability. db/99 §189 holds this to the policies.
+-- one that needs a guarded capability. db/99 §191 holds this to the policies.
 CREATE OR REPLACE FUNCTION second_step_hides_notice(p_notice uuid) RETURNS boolean AS $$
   SELECT coalesce(current_setting('app.second_step', true), '') IN ('not_set_up', 'waiting', 'stale', 'fresh') AND NOT app_pad_scoped() AND EXISTS (
     SELECT 1 FROM notification n
@@ -298,7 +298,7 @@ END $grants$;
 GRANT EXECUTE ON FUNCTION app_can_list(text, uuid, text, uuid, uuid), second_step_hides_notice(uuid), second_step_notices_waiting(),
                           notice_may_reach(uuid, uuid), push_notice_plain(uuid) TO scrbrd_app;
 COMMENT ON FUNCTION app_can_held(text, uuid, text, uuid, uuid) IS
-  'app_can() but for the second step: does the caller hold it, whether or not she has passed? (db/209) Its callers are app_can() and its two copies, and db/211''s: injury_write_refusal(), ground_screen_names(), assignment_suspended(), official_conflict(), audit_log(), app_can_list(), safeguarding_authority_held(), safeguarding_upward_held() and second_step_hides_notice(). Another needs its own line, with its reason, in the proof (db/99 §189), and app_can() itself wherever a record opens.';
+  'app_can() but for the second step: does the caller hold it, whether or not she has passed? (db/209) Its callers are app_can() and its two copies, and db/211''s: injury_write_refusal(), ground_screen_names(), assignment_suspended(), official_conflict(), audit_log(), app_can_list(), safeguarding_authority_held(), safeguarding_upward_held() and second_step_hides_notice(). Another needs its own line, with its reason, in the proof (db/99 §191), and app_can() itself wherever a record opens.';
 
 
 -- ── 6 · What this file promised, checked in the same paste ─────────
