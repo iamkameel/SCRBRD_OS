@@ -12,9 +12,9 @@ Steps marked S need a fixture on a server. Production has no seed, and its roste
 
 ## 1. Wake the service (P)
 
-☐ On phone A, open `https://scrbrd.onrender.com/api/health` with a stopwatch. See `"ok":true`, `"db":"ok"`, `"auth":"token_only"`, and `"public":"on"` if you turned the public pages on (otherwise `"off"`). Time to the answer: ______ (up to a minute is expected).
+☐ On phone A, open `https://app.scrbrd.co.za/api/health` with a stopwatch. See `"ok":true`, `"db":"ok"`, `"auth":"token_only"`, and `"public":"on"` if you turned the public pages on (otherwise `"off"`). Time to the answer: ______ (up to a minute is expected).
 
-☐ Then open `https://scrbrd.onrender.com/app`. Time to the sign-in screen: ______.
+☐ Then open `https://app.scrbrd.co.za/app`. Time to the sign-in screen: ______.
 
 ## 2. Sign in (P)
 
@@ -42,7 +42,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ## 5. Phone offline for an over
 
-☐ (P) Airplane mode on. Score one over. See the pill read **On device**: that is right for a practice match. Airplane mode off. Reopen `https://scrbrd.onrender.com/app`, then on "Practice match in progress" tap Resume. The score is as you left it.
+☐ (P) Airplane mode on. Score one over. See the pill read **On device**: that is right for a practice match. Airplane mode off. Reopen `https://app.scrbrd.co.za/app`, then on "Practice match in progress" tap Resume. The score is as you left it.
 
 ☐ (S) Demonstration copy: airplane mode on, score an over. See **No signal** with a count. Airplane mode off. See the count fall, then **Sent**.
 
@@ -64,7 +64,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ## 8. Signed out, on a phone (S for the match page)
 
-☐ A phone with no session (private tab): open `https://scrbrd.onrender.com`. See the home page and its **Log in** link.
+☐ A phone with no session (private tab): open `https://app.scrbrd.co.za`. See the home page and its **Log in** link.
 
 ☐ Open the match link from step 7 (`/live/` and the match id). See the match page, not "This page is not available".
 

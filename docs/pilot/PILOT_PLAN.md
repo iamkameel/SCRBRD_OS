@@ -49,8 +49,8 @@ Before any list is loaded:
 
 - [ ] The principal's yes, in writing
 - [ ] The backup drill green
-- [ ] The database connection encrypted
-- [ ] SCRBRD on its own web address
+- [x] The database connection encrypted (24 December 2026)
+- [x] SCRBRD on its own web address: `app.scrbrd.co.za` (24 December 2026)
 - [ ] The second sign-in step live for the office, principal, director of sport, DSO and medical staff
 - [ ] The school has two DSOs
 
@@ -60,6 +60,7 @@ Before match 1:
 - [ ] Every boy playing has a parent's agreement
 - [ ] Two scorers have each scored a practice match and done one handover
 - [ ] Two people who can confirm a result, named
+- [ ] Kameel has taken one backup on his own Mac, and it restored (`BACKUP_RESTORE.md`, section 2)
 - [ ] The readiness check green (`tools/demo/matchday-check.mjs`)
 - [ ] Go or no-go, Kameel's, the day before
 

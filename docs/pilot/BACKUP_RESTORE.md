@@ -185,12 +185,14 @@ This is a summary for running the drill, not legal advice.
   writing one inside the repository.
 - Any database other than a throwaway local copy (section 4).
 
-**How long** (a proposal until you decide; see "What you must decide" below)
+**How long, and who** (Kameel, 24 December 2026)
+
+Kameel takes them, on his own Mac, encrypted, with the passphrase in his password
+manager: the evening before each pilot match, and straight after it.
 
 | Dump | Kept until |
 |---|---|
-| A match day's dump | 14 days after that day, as long as a later dump has passed the drill |
-| The pre-pilot dump (14 October) | The end of the pilot |
+| A match's dumps | The next match's backup is taken, and 30 days at the most |
 | Everything | Deleted at the end of the pilot, unless the schools' agreements say otherwise |
 | A restored copy (section 4) | **Dropped the same day.** It exists only to prove the dump. |
 

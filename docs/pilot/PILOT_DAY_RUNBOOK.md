@@ -30,7 +30,7 @@ These are roles, not names. The numbers for each role are on the printed card ea
 
 ### Check the server
 
-1. Open `https://scrbrd.onrender.com/api/health` in a browser. The free service sleeps when idle, so the first answer can take up to a minute; open it 30 minutes before the toss.
+1. Open `https://app.scrbrd.co.za/api/health` in a browser. The free service sleeps when idle, so the first answer can take up to a minute; open it 30 minutes before the toss.
 2. It must show `"ok":true` and `"db":"ok"`.
 3. It must show `"public":"on"`. If it says `off`, the pavilion screen cannot work. Public pages stay off until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing. The switch is in the app: a platform account opens `/app/platform`, the **Public pages** part, and presses **Switch the public pages on** (or **Switch the public pages off**); every change asks for a reason and lands in the **Control log** on the same page. The `PUBLIC_PAGES` environment variable is only the deploy-time guard the platform team uses as a fallback (`DEPLOYING.md`, "Turning the public pages on"); both must say on.
 4. `"auth":"token_only"` is right for the pilot. `"auth":"dev_login_enabled"` means a test server.
@@ -48,7 +48,7 @@ The evening before, Kameel takes a backup on his Mac: [MATCH_DAY_BACKUP.md](MATC
 ### Phones and accounts
 
 1. Charge both scorers' phones and restart them.
-2. Each scorer opens `https://scrbrd.onrender.com/app` on their own phone (the home page at `https://scrbrd.onrender.com` has a **Log in** link to it). They tap **Continue with Google**, or type their email and the code from Kameel in **Sign-in code** and tap **Sign In**. A code works once and expires, so phone Kameel for a fresh one on the morning if it was used.
+2. Each scorer opens `https://app.scrbrd.co.za/app` on their own phone (the home page at `https://app.scrbrd.co.za` has a **Log in** link to it). They tap **Continue with Google**, or type their email and the code from Kameel in **Sign-in code** and tap **Sign In**. A code works once and expires, so phone Kameel for a fresh one on the morning if it was used.
 3. If the screen says **Waiting for your school office**, the office has not linked that account yet. Ask the school office.
 4. Tap **Matches** (in the menu, or on the bottom bar of a phone). The fixture must be listed. While it is upcoming its button reads **Start scoring**; once live it reads **Resume scoring**. If there is no button, that account is not offered scoring: tell the school office.
 5. Rehearse on a practice match, not the real fixture: **Practice match** on Matches, then **Start practice match**. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted.
