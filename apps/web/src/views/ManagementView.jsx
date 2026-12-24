@@ -16,6 +16,8 @@ import { ColoursPanel } from "./colours.jsx";
 import { FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
 import { FormOnFileFields } from "./enrol.jsx";
 import { familyLineWords } from "../lib/familyList.js";
+import { linkNoteWords } from "../lib/parentLinks.js";
+import { LinkNote } from "./parentLinks.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
@@ -399,6 +401,8 @@ function RequestsPanel({ role, players }) {
             {roleGrants(r.role, "news.team.read")&&<div data-testid={`request-spectator-reach-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>He'll see every match and every team's posts, but no player's stats or passport.</div>}
             {/* db/174: what the family list found, for the office. Never the date she typed. */}
             {familyLineWords(r.familyLine)&&<div data-testid={`request-family-line-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{familyLineWords(r.familyLine)}</div>}
+            {/* db/216: the boy the request names is linked by the office only, or a link to him ended before. Never why. */}
+            {linkNoteWords({officeOnly:r.linkOfficeOnly,endedOn:r.linkEndedOn})&&<div data-testid={`request-link-note-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>{linkNoteWords({officeOnly:r.linkOfficeOnly,endedOn:r.linkEndedOn})}</div>}
             {/* db/196: which team link it came through (the server's own words), so the office sees the Google address, the free text and the link together. */}
             {r.viaLink&&<div data-testid={`request-via-link-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{r.viaLink}</div>}
             {r.askedUnverified&&<div data-testid={`request-unverified-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.roseText}}>Asked before the email was verified: check with them before granting.</div>}
@@ -409,6 +413,7 @@ function RequestsPanel({ role, players }) {
               {players.map((p)=><option key={p.id} value={p.id}>{p.name} · {p.team}</option>)}
             </select>
           )}
+          {r.role==="guardian"&&pick[r.id]&&<LinkNote playerId={pick[r.id]}/>}
           {isOffice&&["player","selfaccess"].includes(r.role)&&(
             <label title={FORM_ON_FILE.hint} style={{display:"flex",alignItems:"center",gap:"8px",minHeight:"44px",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>
               <input type="checkbox" checked={form[r.id]?.on===true} data-testid={`request-form-on-file-${r.id}`}

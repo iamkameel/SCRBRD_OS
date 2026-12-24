@@ -156,6 +156,7 @@ import { pilotRoutes } from "./write/pilot-api.mjs";
 import { followRoutes } from "./write/follow-api.mjs";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168).
 import { pupilClaimRoutes } from "./write/pupil-claim-api.mjs";
+import { parentLinksRoutes } from "./write/parent-links-api.mjs";
 import { teamInviteRoutes, JOIN_HEADERS } from "./write/team-invite-api.mjs";
 // "Allow his own sign-in" (SCRBRD-140 honesty model, Migration B; db/169).
 import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
@@ -647,6 +648,8 @@ const requests = requestRoutes({ pool, secret: SECRET });
 const staffRegister = registerRoutes({ pool, secret: SECRET });
 // The family list (db/174, SCRBRD-140 Migration C): the office's, read and written through db/174's functions.
 const familyList = familyRegisterRoutes({ pool, secret: SECRET });
+// Parent links the office finishes, and the week's links read by a second person (db/216).
+const parentLinks = parentLinksRoutes({ pool, secret: SECRET });
 const pupilClaims = pupilClaimRoutes({ pool, secret: SECRET });
 // Team invite links (db/196, INVITE_LINKS.md). The join read is signed out,
 // behind its own per-address limiter, and kept nowhere (JOIN_HEADERS).
@@ -780,6 +783,8 @@ NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
+NO_STORE_ROUTES.add(parentLinks.note);
+NO_STORE_ROUTES.add(parentLinks.week);
 NO_STORE_ROUTES.add(ownSignin.state);
 // Digits, codes and challenges leave in one answer and are kept nowhere.
 for (const h of Object.values(step)) NO_STORE_ROUTES.add(h);
@@ -1226,6 +1231,10 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})$/,           "GET",  invites.open],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/school$/,   "GET",  invites.join],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
+  [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
+  [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
+  [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.week],
+  [/^\/api\/parent-links\/([^/]+)\/read$/,         "POST", parentLinks.read],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "GET",  familyList.list],
   [/^\/api\/family-list\/rows\/([0-9a-f-]{36})\/withdraw$/, "POST", familyList.withdraw],
@@ -1930,6 +1939,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
   invites.list, invites.requests, invites.open, invites.join,
+  // Parent links (db/216): the school's own office, principal and DSO, a platform
+  // key only inside a support session there (pupil_claim_office()). The week's
+  // page writes its own row; the note is a mark and a date, and names nobody's parent.
+  parentLinks.note, parentLinks.week,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
 ]);

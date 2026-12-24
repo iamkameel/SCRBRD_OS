@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { WeekLinksPanel } from "./parentLinks.jsx";
 import { T, inkOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
@@ -324,6 +325,8 @@ function SafeguardingLive({ role }) {
           ))}
         </section>
       )}
+
+      {isDso && <WeekLinksPanel capability="safeguarding.concern.read"/>}
 
       {(shares.rows.length > 0 || (isCovered(shares) && !isDso)) && (
         <section style={s.card} aria-labelledby="sg-shared-h" data-testid="sg-shared">

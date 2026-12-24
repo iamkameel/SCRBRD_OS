@@ -55,6 +55,7 @@ import { WhoToRing } from "./family/childfile.jsx";
 import { PublicNameStaff } from "./publicname.jsx";
 import { GuardianLinks } from "./guardianlink.jsx";
 import { FamilyLinks, mayFamilyLinks } from "./familylinks.jsx";
+import { LinkedByOffice } from "./parentLinks.jsx";
 import { OfficeOwnSignIn } from "./ownsignin.jsx";
 import { RecordLeaving } from "./playerleave.jsx";
 import { AfterCorrectionRows } from "./afteracorrection.jsx";
@@ -116,6 +117,7 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft })
         </div>
       )}
       {mayFamilyLinks(role) && <FamilyLinks role={role} player={player}/>}
+      {(holdsCapability(role, "guardian.link.manage") || holdsCapability(role, "safeguarding.concern.read")) && <LinkedByOffice player={player}/>}
       {holdsCapability(role, "guardian.link.manage") && <GuardianLinks role={role} player={player}/>}
       {holdsCapability(role, "guardian.link.manage") && <OfficeOwnSignIn player={player}/>}
       {mayPublicName(role) && <PublicNameStaff player={player}/>}
