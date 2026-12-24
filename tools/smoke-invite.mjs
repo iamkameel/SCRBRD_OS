@@ -177,7 +177,7 @@ try {
   ok("a request through no link is the office's", noLink.status === 403 && noLink.body?.error === "not_through_link", noLink.body);
 
   group("4b. Linked by the office only, and the week's links (db/216)");
-  const head = await login("head@example.invalid");
+  const head = await login("principal@example.invalid");
   const [M] = await q(`insert into player (school_id, team_code, full_name, playing_role, born) values ($1, $2, $3, 'batter', '2014-02-03') returning id`, [HIL, SIDE, `Walk Marked ${RUN}`]);
   const mark = (/** @type {string} */ token, /** @type {boolean} */ on) => api(`/api/players/${M.id}/parent-links-mark`, { method: "POST", token, body: { on } });
   const note = (/** @type {string} */ token, id = M.id) => api(`/api/players/${id}/parent-links-note`, { token });
