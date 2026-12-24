@@ -193,5 +193,6 @@
   "201_availability_reminders.sql",
   "202_push_outbox.sql",
   "203_adult_rename.sql",
-  "204_office_followups.sql"
+  "204_office_followups.sql",
+  "207_parent_sees_child.sql"
 ]

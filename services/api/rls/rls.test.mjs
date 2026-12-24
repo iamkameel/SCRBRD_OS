@@ -11,7 +11,7 @@ import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SUBJECT_SCOPED_ROL
 import { TABLES, referencedCapabilities, isCapabilityExpression, maskedColumns } from "@scrbrd/policy/tables";
 import { ALL_CAPABILITIES, SENSITIVE, isCapability } from "@scrbrd/policy/capabilities";
 import { TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
-import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, SIDED_SINCE_39, sidedPolicies, WITHDRAWN_SINCE_01, ADDED_SINCE_01, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction } from "./generate-rls.mjs";
+import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, SIDED_SINCE_39, sidedPolicies, WITHDRAWN_SINCE_01, ADDED_SINCE_01, GRANTED_SINCE_01, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction } from "./generate-rls.mjs";
 import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -88,6 +88,8 @@ ok("rows are replaced wholesale", /DELETE FROM role_capability;/.test(SQL));
       // ...except a capability the model gained after db/01 shipped, which the
       // db/NN in ADDED_SINCE_01 grants instead. Held to that in group B2.
       if (cap in ADDED_SINCE_01) continue;
+      // ...or a row GRANTED_SINCE_01 names, granted by its own db/NN: group B2b.
+      if (cap in (GRANTED_SINCE_01[role] ?? {})) continue;
       if (!SQL.includes(`('${role}', '${cap}')`)) missing++;
     }
     // A capability the role does NOT hold must not appear for it — except a
@@ -145,6 +147,29 @@ group("B2. Capabilities added after db/01 shipped");
   ok("db/01's capability count in its header is the shipped count, not the model's",
      shipped.includes(`-- ${ALL_CAPABILITIES.length - added.length} capabilities across`));
 }
+
+// ── B2b. An old capability granted to an old role after db/01 shipped ──
+// Absent from db/01's rows for that role (and still in its catalogue), present
+// in the db/NN named, and that file grants the role nothing else.
+group("B2b. Grants made after db/01 shipped");
+{
+  const DB = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db");
+  const shipped = authz();
+  const grants = Object.entries(GRANTED_SINCE_01).flatMap(([role, caps]) => Object.entries(caps).map(([cap, file]) => ({ role, cap, file })));
+  ok("the list is in use, so this group is testing something", grants.length > 0);
+  for (const { role, cap, file } of grants) {
+    ok(`${role} holds ${cap} in the model`, roleGrants(role, cap));
+    ok(`...a capability db/01 shipped, to a role db/01 shipped`,
+       !(cap in ADDED_SINCE_01) && !(role in ROLES_ADDED_SINCE_01) && shipped.includes(`  ('${cap}')`));
+    ok(`...and the emitted db/01 does not grant it`, !shipped.includes(`('${role}', '${cap}')`));
+    const path = join(DB, file);
+    const rows = existsSync(path) ? [...readFileSync(path, "utf8").matchAll(/^\s*\('([a-z]+)',\s+'([a-z.]+)'\)/gm)].map((m) => `${m[1]} ${m[2]}`) : [];
+    ok(`...${file} does`, rows.includes(`${role} ${cap}`));
+    const extra = rows.filter((r) => !grants.some((g) => g.file === file && r === `${g.role} ${g.cap}`));
+    ok(`...and grants nothing this list does not name — extra: ${extra.join(", ") || "none"}`, extra.length === 0);
+  }
+}
+
 // ── B3. Roles added after db/01 shipped ──────────────────
 // The same property for a whole role: absent from the frozen file, present —
 // bundle, appointers and all — in the db/NN it names.
