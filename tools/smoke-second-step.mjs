@@ -263,6 +263,7 @@ try {
     ok("an error thrown by the route after it asked keeps the note", thrown.err?.message === "no_such_thing" && thrown.step.covered.join() === "discipline.read", JSON.stringify(thrown.step));
     const sql = await run(office, async (cl) => { await one(cl); await cl.query("select 1/0"); });
     ok("an error raised by the database is still itself, with the state", sql.err?.code === "22012" && sql.step.state === "stale");
+    ok("...and what was kept shut, though the transaction is gone", sql.step.covered.join() === "discipline.read", JSON.stringify(sql.step));
     const swallowed = await run(office, async (cl) => { try { await cl.query("select 1/0"); } catch { /* the route's own business */ } return "answered"; });
     ok("a route that answers over a database error answers as before", swallowed.out === "answered" && !swallowed.err, swallowed.err?.message);
     const clean = await run(coach, one);
@@ -278,6 +279,19 @@ try {
     } finally { cl.release(); }
     const both = await Promise.all(Array.from({ length: 40 }, (_, i) => api("/api/read/disciplinary_records", { token: i % 2 ? token.schooladmin : token.coach })));
     ok("forty at once, two people: each answer its own", both.every((r, i) => (i % 2 ? r.state === "stale" : r.state === null && !r.covered.length)));
+  }
+
+  group("A refusal the database raises (a row policy) says it was the step");
+  {
+    const post = () => api(`/api/players/${PILLAY}/discipline`, { method: "POST", token: token.directorofsport, body: { body: "An invented matter, for this walk alone." } });
+    const no = await post();
+    ok("a matter filed without the step: second_step_needed, and what for", no.status === 403 && no.text === `{"error":"second_step_needed"}` && no.covered.some((c) => c.startsWith("discipline.")), `${no.status} ${no.text} [${no.covered}]`);
+    const never = await api(`/api/players/${PILLAY}/discipline`, { method: "POST", token: token.coach, body: { body: "An invented matter, for this walk alone." } });
+    ok("one the step is not asked of is refused as before, or files", never.state === null && !/second_step/.test(never.text), never.text);
+    await step(people, true);
+    const yes = await post();
+    ok("passed: it is filed", yes.status === 200 || yes.status === 201, `${yes.status} ${yes.text}`);
+    await step(people, false);
   }
 
   group("A keyed write refused by the step is asked afresh once it is passed");

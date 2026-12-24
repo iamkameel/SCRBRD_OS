@@ -282,11 +282,14 @@ COMMENT ON FUNCTION second_step_open(uuid, text, uuid, timestamptz, text) IS
 
 -- The step, and nothing else, kept this capability shut: note it for the
 -- request (app.step_covered), once, and answer no. Null: nothing was asked.
+-- The notice is for the API, which reads it when the transaction is lost.
 CREATE OR REPLACE FUNCTION second_step_shut(p_capability text) RETURNS boolean AS $$
 DECLARE v_covered text := coalesce(current_setting('app.step_covered', true), '');
 BEGIN
   IF p_capability <> ALL (string_to_array(v_covered, ',')) THEN
     PERFORM set_config('app.step_covered', concat_ws(',', nullif(v_covered, ''), p_capability), true);
+    -- Said aloud too: where the refusal raises, the setting is rolled back with it.
+    RAISE NOTICE 'step_covered:%', p_capability;
   END IF;
   RETURN false;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;

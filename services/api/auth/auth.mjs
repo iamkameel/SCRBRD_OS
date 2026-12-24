@@ -229,7 +229,8 @@ export function sessionConfigStatements(principal) {
  * reading first what the second step kept shut in it: those settings end with
  * the transaction. One trip, not two; and not read at all for a principal the
  * step is not asked of. A transaction the database has already aborted answers
- * no read and has lost the note, so there only the ending runs.
+ * no read and has lost the note, so there only the ending runs, and what was
+ * kept shut is known from the database's notices (withPrincipal()).
  * @param {Db} client @param {Principal | null | undefined} principal @param {string} ending
  */
 export async function endReadingStep(client, principal, ending) {
@@ -257,13 +258,19 @@ export async function endReadingStep(client, principal, ending) {
  * @returns {Promise<T>}
  */
 export async function withPrincipal(client, principal, fn) {
+  // What the step kept shut, as the database says it aloud (db/209): the only
+  // word of it left when a refusal raises and takes the transaction with it.
+  /** @type {string[]} */
+  const said = [];
+  const hear = (/** @type {{ message?: string }} */ n) => { const m = /^step_covered:([\w.]+)$/.exec(n?.message ?? ""); if (m) said.push(m[1]); };
+  const line = /** @type {{ on?: Function, removeListener?: Function }} */ (/** @type {unknown} */ (client));
   await client.query("BEGIN");
   try {
     try {
       for (const s of sessionConfigStatements(principal)) {
         const state = (await client.query(s.text, s.params))?.rows?.[0]?.step;
         // Onto this request's own principal; ANON's statements bring none back.
-        if (principal?.userId && state && state !== "not_needed") principal.step = addStep(principal.step, { state, covered: [] });
+        if (principal?.userId && state && state !== "not_needed") { principal.step = addStep(principal.step, { state, covered: [] }); line.on?.("notice", hear); }
       }
     } catch (/** @type {any} */ e) {
       // app_session_begin() refused (db/85): signed out, signed out
@@ -277,6 +284,9 @@ export async function withPrincipal(client, principal, fn) {
   } catch (e) {
     try { await endReadingStep(client, principal, "ROLLBACK"); } catch { /* connection already broken */ }
     throw e;
+  } finally {
+    line.removeListener?.("notice", hear);
+    if (principal?.step && said.length) principal.step = addStep(principal.step, { state: principal.step.state, covered: said });
   }
 }
 

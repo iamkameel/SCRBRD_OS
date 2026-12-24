@@ -17,10 +17,9 @@
  * While the step is on nowhere, or not asked of this person, nothing is noted
  * and nothing here changes an answer.
  *
- * NOT YET SAID: a refusal the database raises as an error (42501: a row
- * policy's WITH CHECK, a RAISE). The error takes the transaction's settings
- * with it, the note among them, so it goes out as not_permitted, with the state
- * header and nothing covered. The database has to send that note another way.
+ * A refusal the database raises as an error (42501: a row policy's WITH CHECK,
+ * a RAISE) takes the transaction's settings with it, the note among them. The
+ * database says each one in a NOTICE as well, which is not taken back.
  *
  * Kept per request in an AsyncLocalStorage, never in a module variable, so two
  * people's requests side by side cannot read each other's.

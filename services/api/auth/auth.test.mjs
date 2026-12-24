@@ -216,6 +216,8 @@ group("The second sign-in step");
     /** @type {string[]} */
     const log = [];
     let covered = "", aborted = false;
+    /** @type {Set<(n: { message: string }) => void>} */
+    const ears = new Set();
     const query = async (/** @type {string} */ text, /** @type {any[]} */ params = []) => {
       const t = text.trim();
       log.push(t);
@@ -228,10 +230,10 @@ group("The second sign-in step");
       if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(t)) { covered = ""; aborted = false; return { rows: [] }; }
       if (t.includes("app_session_begin")) return { rows: [{ step: states[params[0]] ?? null }] };
       if (t === "covers") { covered = "discipline.read"; return { rows: [] }; }
-      if (t === "raises") { aborted = true; covered = ""; throw Object.assign(new Error("refused"), { code: "42501" }); }
+      if (t === "raises") { for (const hear of ears) { hear({ message: "step_covered:discipline.record" }); hear({ message: "something else" }); } aborted = true; covered = ""; throw Object.assign(new Error("refused"), { code: "42501" }); }
       return { rows: [] };
     };
-    return { log, client: /** @type {any} */ ({ query }) };
+    return { log, ears, client: /** @type {any} */ ({ query, on: (/** @type {string} */ _, /** @type {any} */ f) => ears.add(f), removeListener: (/** @type {string} */ _, /** @type {any} */ f) => ears.delete(f) }) };
   };
   const person = (/** @type {string} */ userId) => /** @type {import("./auth.mjs").Principal} */ ({ userId, deviceId: "d", sessionId: SID, epoch: 0 });
   const one = connection({ stale: "stale", other: "not_needed" });
@@ -253,6 +255,8 @@ group("The second sign-in step");
   one.log.length = 0;
   const e2 = await withPrincipal(one.client, raised, (c) => c.query("raises")).catch((e) => e);
   ok("an error the database raised: still itself, rolled back, the state known", e2.code === "42501" && one.log.at(-1) === "ROLLBACK" && raised.step?.state === "stale");
+  ok("...and what was kept shut is heard from the database's notice", raised.step?.covered.join() === "discipline.record");
+  ok("nobody is left listening on the connection", one.ears.size === 0);
 
   await withPrincipal(connection({ "": "stale" }).client, ANON, (c) => c.query("covers"));
   ok("nobody: the shared principal is never written on", !("step" in ANON));
