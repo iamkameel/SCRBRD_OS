@@ -48,7 +48,7 @@ Two to three weeks apart, so what match 1 finds is fixed before match 2.
 Before any list is loaded:
 
 - [ ] The principal's yes, in writing
-- [ ] The backup drill green
+- [x] The backup drill green (24 December 2026)
 - [x] The database connection encrypted (24 December 2026)
 - [x] SCRBRD on its own web address: `app.scrbrd.co.za` (24 December 2026)
 - [ ] The second sign-in step live for the office, principal, director of sport, DSO and medical staff

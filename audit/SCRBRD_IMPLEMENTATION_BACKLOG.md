@@ -93,6 +93,8 @@ Decisions (Kameel, 20 Nov 2026, on the board): (1) Migration B, a disable: "Drop
 
 Decided 24 Dec 2026 (Kameel): "The coach's notes remain the coach's notes. Parents and kids do not see those notes unless the coach marks that this is a note that should be seen by the parent and the kid. Otherwise, all other notes will be confidential and just be used for algorithmic purposes." Nothing built yet. Also decided 24 Dec 2026 (Kameel): a Mac mini for backups within three months.
 
+24 Dec 2026, later: four more merges recorded, from the PR bodies. #562 (merge 1acf39c9, db/205): a second scorer's check book with no ball in it no longer holds up a result, and the settling screen leaves an empty book off. #568 (merge bd6b35f1, db/206): when the office corrects a boy's date of birth his consents are read again (`docs/design/REDATING.md` slice 4); every consent door asks `adult_on()`, and nothing on record is rewritten or deleted. #573 (merge 0464e643): slice 4's screens, a parent's yes or no to the lift seat her son took himself and the office's "After a correction" list in full words. #571 (merge 5f3f133b): the match-day backup in one command, `node tools/pilot/matchday-backup.mjs`, with `docs/pilot/MATCH_DAY_BACKUP.md`, and `app.scrbrd.co.za` in the guides, the production sheet and the uptime check; backups are kept encrypted "until the next one is checked, 30 days at the most (Kameel, 24 Dec 2026)"; not tried on macOS itself, FileVault or Postgres 17. #570 (merge 389c10cd) is the earlier records pass. Entries: none in this file is closed by these merges, so none is struck through.
+
 
 ## Rules
 
