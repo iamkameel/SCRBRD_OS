@@ -4993,6 +4993,32 @@ To take it back: delete the three `guardian` rows from `role_capability`. The
 functions and the policy then answer as they do for everybody else.
 <!-- ── end db/207 ── -->
 
+<!-- ── db/208: a coach shares one note ── -->
+#### A coach shares one note with a boy and his parents (db/208)
+
+`db/208_shared_note.sql` (branch claude/wip-shared-note-1224). Not pasted yet.
+Design: docs/design/SHARED_NOTE_AND_TERMS.md. Its proof is db/99 §189.
+
+- One new table, `development_note_share`. The paste shares nothing: every note
+  stays the coaches' own until its author shares it. No role gains a permission.
+- A note's author shares its words with the boy and every parent whose link reads
+  him, and takes them back. Under 18, he reads nothing until a parent can.
+- The principal now reads the coaches' notes on the boy's page. The permission
+  was already his; the screen is new.
+- The agreement parents accept (`popia-2026-01`) is corrected in place in the same
+  PR. **Check production again before merging:** if a real family has agreed to it,
+  it needs a new version instead.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run.** It locks `notification` and
+  `development_note` for a moment. Pasting it twice changes nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 208. That API's `notes` read uses the new table, so it must not run
+  before the paste.
+<!-- ── end db/208 ── -->
+
+
 ### 5 · Cloud Run, the first time
 
 ```sh

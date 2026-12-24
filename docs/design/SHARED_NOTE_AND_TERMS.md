@@ -56,6 +56,9 @@ Also settled: an edit to the note changes nothing the family sees; sharing again
 8. Sharing and taking back change no rating, and no function but the two reads names the shared words.
 9. Both acts are logged without words; the retention list names the table; the access pack's sentence reads the same in every pack.
 
+
+**As built (db/208, 24 Dec 2026), where it adds to the above.** `note_share(note, words)` also takes the words the share step showed, and refuses if the note has changed since. The reader is `shared_notes(player)`; the coach is named to the family by his part ("your coach", "a former coach"), as his scores name him. A share that replaces another leaves no "taken back" line. The register of data events is not built (INCIDENTS A1), so "names another child" and "not for a family" send the principal a notice instead. The words offered from a refused name are the coach's own; whose name it is, is never said. A notice already on a lock screen is not recalled by a take-back: it says only that there is a notice to read, and there is then nothing to open.
+
 ---
 
 ## Part B · The agreement, sentence by sentence
