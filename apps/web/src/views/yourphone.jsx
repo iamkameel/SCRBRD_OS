@@ -131,7 +131,7 @@ export function YourPhone({ onSignOut }) {
 const cap = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Whose call one role waits for. @param {import("../lib/secondStep.js").StepRole | undefined} r */
-const waitsWords = (r) => r?.role === "superadmin" ? "Another owner confirms it. If there is none, type your secret on the Platform page." : (!r || confirmerWord(r.confirmer) ? `Waiting for ${confirmerWord(r?.confirmer) ?? "whoever confirms you"} to ring you and confirm it.`
+const waitsWords = (r) => r && isOwner([r]) ? "Another owner confirms it. If there is none, type your secret on the Platform page." : (!r || confirmerWord(r.confirmer) ? `Waiting for ${confirmerWord(r?.confirmer) ?? "whoever confirms you"} to ring you and confirm it.`
   : "Nobody can confirm it today. Tell SCRBRD's owner.");
 /** One line for each role the step asks: which, where, and confirmed or whose call it waits for. @param {{ roles: import("../lib/secondStep.js").StepRole[] }} p */
 const Roles = ({ roles }) => (
