@@ -36,15 +36,15 @@ export function padMenuGroups(s) {
     // The pad's striker is the wrong boy, or the runs were not all run (Law
     // 18.3.1, Q7 of the Laws audit): the runs are keyed, then the ends changed.
     open && s.offStrike && { id: "pad-changed-ends", label: "Batters changed ends",
-      hint: `Puts ${s.offStrike} on strike. For the wrong batter on strike, or after one short: key the runs that count, then this.` },
+      hint: `Puts ${s.offStrike} on strike. Also after one short.` },
     { id: "pad-retire-hurt", label: "Batter retired hurt", hint: "Not out, and not a wicket. He may come back later. Then choose who comes in." },
     inn && { id: "pad-keeper", label: "Change keeper",
       hint: s.keeper ? `${s.keeper} is keeping. The gloves can change hands at any time.` : "Who is keeping wicket? A stumping is his alone." },
     // The Laws audit, F7 (Kameel, 28 Oct 2026): a four or a six is a boundary.
     // Four all run, or runs with overthrows, are the runs and no boundary.
-    { id: "pad-not-boundary", label: "Runs, not a boundary", hint: "All run, or with overthrows: the runs count, but no four or six." },
+    { id: "pad-not-boundary", label: "Runs, not a boundary", hint: "All run, or with overthrows: 4 to 7." },
     { id: "pad-penalty", label: "Penalty runs", hint: "Five runs the umpires award to either side" },
-    { id: "pad-short-run", label: "Short run", hint: "Deliberate, and the umpire gave five to the fielding side. The ball counts, with no runs." },
+    { id: "pad-short-run", label: "Short run", hint: "The umpire gave five to the fielding side. The ball counts, with no runs." },
     { id: "pad-suspend", label: "Umpire suspended the bowler", hint: "He may not bowl again. Another bowler finishes the over." },
     s.suspensions > 0 && !s.demo && { id: "pad-suspend-report", label: "Umpires' report", hint: "The suspension, for the school's discipline record" },
   ];

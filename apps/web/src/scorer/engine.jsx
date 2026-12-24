@@ -513,6 +513,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // rewritten as each flash plays: a reader that announces only the latest
   // text would lose all but the last (Recognition R2 review, S2).
   const[moment,setMoment]=useState("");
+  // Who a change of ends put on strike, for a screen reader; the ball's own line stays the ball's.
+  const[strikeSaid,setStrikeSaid]=useState("");
   // Milestone queue — the board shows one at a time
   const milestoneQRef=useRef([]);
   const playMoment=(cfg)=>setEventOverlay(cfg);
@@ -2539,7 +2541,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const ev=battersEvent({striker:inn.nonStriker,nonStriker:inn.striker});
     if(asks(ev))return;
     emit(ev);
-    setMoment(`${foldName(inn,ev.striker,"The other batter")} is on strike.`);
+    setStrikeSaid(`${foldName(inn,ev.striker,"The other batter")} is on strike.`);
   };
   const markDrinks=()=>{
     const ev=drinksEvent({innings:curIn});
@@ -3433,6 +3435,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {/* The moment's words, heard and not seen: the flash is on the
                 board, the celebration on the spectators' screens. */}
             <div className="sr-only" role="status" aria-live="polite" data-testid="pad-moment">{moment}</div>
+            <div className="sr-only" role="status" aria-live="polite" data-testid="pad-strike-said">{strikeSaid}</div>
             {/* TWO_PHONES R3: the pen-holder is told his scoring stands when
                 another phone's balls were set aside here. Not pinned: it is
                 news of the other phone, not whether these balls are safe, and

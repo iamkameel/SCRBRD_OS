@@ -428,6 +428,8 @@ try {
   await tap("held-tap-count");
   const both = await agree("the second ball said to be real");
   ok("\"It was another ball\" adds it: nothing real is lost", both.inn.runs === undone.inn.runs + 2 && both.inn.balls === undone.inn.balls + 2 && !(await has("held-tap")));
+  // The second of them may be the sixth ball: the over's own sheet opens, and is closed to undo.
+  if (both.inn.balls % 6 === 0) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
   await tap("key-undo"); await tap("key-undo");
   await tap("pad-menu");
   await tap("pad-changed-ends");
@@ -543,15 +545,17 @@ try {
   const idsOf = (title) => menu.find((g) => g.title === title)?.ids.join() ?? "";
   ok("slice 22 @390: the menu's groups, by what happened", menu.map((g) => g.title).join() === "On the field,The innings,This match,This phone",
      menu.map((g) => `${g.title}: ${g.ids.join(" ")}`).join(" · "));
-  ok("...On the field: retired hurt, keeper, not a boundary, penalty, short run, suspended",
-     idsOf("On the field") === "pad-retire-hurt,pad-keeper,pad-not-boundary,pad-penalty,pad-short-run,pad-suspend", idsOf("On the field"));
+  ok("...On the field: changed ends, retired hurt, keeper, not a boundary, penalty, short run, suspended",
+     idsOf("On the field") === "pad-changed-ends,pad-retire-hurt,pad-keeper,pad-not-boundary,pad-penalty,pad-short-run,pad-suspend", idsOf("On the field"));
   ok("...The innings: play stopped, drinks, revise", idsOf("The innings") === "pad-play-stopped,pad-drinks,revise-innings", idsOf("The innings"));
   ok("...This match: the captains", idsOf("This match") === "pad-captains", idsOf("This match"));
   ok("...This phone: Basic Scoring, Pro mode, Display and feel", idsOf("This phone") === "pad-basic-scoring,pad-pro-mode,pad-display", idsOf("This phone"));
   ok("...every row 48 or more", menu.every((g) => g.short === 0), menu.map((g) => `${g.title}:${g.short}`).join());
   ok("...On the field is whole on screen without a scroll", await page.evaluate(() => {
     const p = document.querySelector('[data-testid="pad-menu-panel"]'), last = p?.querySelector('[data-testid="pad-suspend"]');
-    return !!last && p.scrollTop === 0 && last.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom; }));
+    return !!last && p.scrollTop === 0 && last.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom; }),
+     await page.evaluate(() => { const p = document.querySelector('[data-testid="pad-menu-panel"]');
+       return `panel ends ${Math.round(p?.getBoundingClientRect().bottom ?? 0)}; rows ${[...(p?.querySelectorAll("section")[0]?.querySelectorAll("button") ?? [])].map((b) => `${Math.round(b.getBoundingClientRect().height)}→${Math.round(b.getBoundingClientRect().bottom)}`).join(" ")}`; }));
   ok("...the theme, the colours and the buzz are no longer on the menu itself",
      await page.locator('[data-testid="pad-menu-panel"] [data-testid="pad-haptic"], [data-testid="pad-menu-panel"] [data-testid="pad-theme-choice"], [data-testid="pad-menu-panel"] [data-testid="pad-vision-choice"]').count() === 0);
   await tap("pad-display");
