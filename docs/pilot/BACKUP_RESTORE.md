@@ -362,7 +362,7 @@ own. This is a summary for running the drill, not legal advice.
    yourself. Every run then waits for you to press Approve.
 3. Under **Environment secrets**, add:
    - `SCRBRD_PROD_DB_PASSWORD`: production's **database** password, alone
-     (Supabase → Project Settings → Database). Not a connection string, and not
+     (Supabase → Connect → Reset database password makes a new one). Not a connection string, and not
      the `scrbrd_app` one. If you don't have it, press **Reset database
      password** there: the app signs in as `scrbrd_app`, so a reset does not
      touch it. Keep the new one in your password manager.

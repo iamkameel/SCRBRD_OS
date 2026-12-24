@@ -392,7 +392,7 @@ async function signIn(ctx, pgMajor) {
     }
     ctx.say(`✗ ${found.refused}`);
     if (found.refused !== "the password was refused" && found.refused !== "nothing was typed") throw new Stop("production could not be reached. Nothing was taken.");
-    if (i === 3) throw new Stop("three tries. It is the DATABASE password (Supabase → Project Settings → Database). Nothing was taken.");
+    if (i === 3) throw new Stop("three tries. It is the DATABASE password, in your password manager (a new one: Supabase → Connect → Reset database password). Nothing was taken.");
   }
 }
 

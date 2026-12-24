@@ -18,8 +18,10 @@ the next one is checked and 30 days at the most (your decision, 24 December
    in its folder.
 4. **Make one long passphrase** (five words or more) and save it in your
    password manager as "SCRBRD backup". Without it a backup cannot be opened,
-   by anyone. Also have the **database** password there (Supabase → Project
-   Settings → Database). Never put either in a file, an email or a chat.
+   by anyone. The **database** password is there too, from the last reset. If it is
+   lost: Supabase → the production project → Connect → Reset database password,
+   save the new one, and put it in GitHub's `backup-drill` secret as well. Never
+   put either in a file, an email or a chat.
 5. **Keep Time Machine out of it:** System Settings → General → Time Machine →
    Options, and add the folder `scrbrd-backups` (in your home folder, once it
    exists). Otherwise old copies live on past 30 days.
