@@ -71467,7 +71467,15 @@ $m130$;
   --     boy turning it on                                            -> (stop)
   --   a dead address used again; told at every bounce, or everybody  -> (bounce)
   --   a server's door open to somebody signed in                     -> (closed)
-  --   FALSIFIED_NEW
+  --   48 hours; one under way, over or live counted; one called off,
+  --     postponed or moved not, or a move counted for everybody; no gather
+  --     or an ordinary one's; twelve hours for one about a match soon; the
+  --     rest going with one she had read                             -> (soon)
+  --   proven when it was asked for; whatever the account's address is
+  --     now; a link used twice, too old, for her old address, for a boy or
+  --     for one that complained; hers left stopped; no limit by person or
+  --     by address; one that did not go counted, or still good; a
+  --     complaint about the link's own email not heard               -> (confirm)
   DECLARE
     ONE uuid; TWO uuid; n1 uuid; n2 uuid; n3 uuid; m uuid; r uuid; got text; k text; f text; t record; PL uuid; b date;
   BEGIN

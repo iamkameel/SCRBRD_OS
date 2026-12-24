@@ -2,7 +2,7 @@
  * Email's settings, words, wire and doors, with no database and no network
  * (NOTIFICATIONS.md §5.3). The rest is tools/smoke-email.mjs and db/99 §193.
  */
-import { emailFromEnv, emailFor, postmark } from "./email.mjs";
+import { confirmEmail, emailFromEnv, emailFor, postmark } from "./email.mjs";
 import { hookMay, hookSays } from "./email-api.mjs";
 
 let pass = 0, fail = 0;
@@ -35,6 +35,11 @@ ok("200: sent", await said(res(200, { ErrorCode: 0 })) === "sent");
     && b.Headers.some((/** @type {any} */ h) => h.Name === "List-Unsubscribe-Post" && h.Value === "List-Unsubscribe=One-Click"));
   ok("from SCRBRD, watched by nobody", b.From === "SCRBRD <notices@example.invalid>" && b.TrackOpens === false && b.TrackLinks === "None");
 }
+{
+  const { stopUrl: _none, ...plain } = mail;
+  calls.length = 0; await wire(res(200, {})).send(plain);
+  ok("one with nothing to stop offers no stop", JSON.parse(calls[0].init.body).Headers.length === 0);
+}
 ok("406: the address is no good", await said(res(422, { ErrorCode: 406, Message: "a@example.invalid is inactive" })) === "bad_address");
 ok("another 422: this email's own", await said(res(422, { ErrorCode: 300 })) === "refused");
 for (const [s, c] of [[401, 10], [422, 412], [422, 405], [429, undefined], [500, 500], [503, undefined]]) ok(`${s}/${c}: everybody's`, await said(res(Number(s), { ErrorCode: c })) === "unavailable");
@@ -43,7 +48,7 @@ ok("no answer in time: never twice", await said(Object.assign(new Error("x"), { 
 ok("a verdict says nothing of the address", !JSON.stringify(await wire(res(422, { ErrorCode: 406, Message: mail.to })).send(mail)).includes(mail.to));
 
 const NOTICE = "0c0c0c0c-0000-4000-8000-000000000001", STOP = "0d0d0d0d-0000-4000-8000-000000000002";
-const make = (/** @type {any} */ schools, urgent = false) => emailFor({ origin: "https://app.example.invalid", schools, urgent, latest: NOTICE, stop: STOP });
+const make = (/** @type {any} */ schools, urgent = false, soon = false) => emailFor({ origin: "https://app.example.invalid", schools, urgent, soon, latest: NOTICE, stop: STOP });
 {
   const m = make([{ name: "Hill College", notices: 1 }]);
   ok("one notice", m.subject === "You have a new notice in SCRBRD" && m.text.startsWith("You have a new notice in SCRBRD, from Hill College."), m.text);
@@ -52,7 +57,14 @@ const make = (/** @type {any} */ schools, urgent = false) => emailFor({ origin: 
   ok("three at two schools, counted", two.subject === "You have 3 new notices in SCRBRD" && two.text.includes("2 from Hill College, 1 from Dale"), two.text);
   ok("a school's name is text in the page", !two.html.includes("<b>Sons") && two.html.includes("Dale"));
   ok("urgent, as a phone says it", make([{ name: "Hill College", notices: 1 }], true).subject === "You have a notice in SCRBRD that needs you now");
-  ok("no dash for a pause, in any of them", ![m, two].some((x) => /[–—]/.test(x.text + x.html)));
+  const three = make([{ name: "Hill College", notices: 3 }], false, true), one = make([{ name: "Hill College", notices: 1 }], false, true);
+  ok("one is about a match soon", three.subject === "You have 3 new notices in SCRBRD. One is about a match soon" && three.text.startsWith("You have 3 new notices in SCRBRD, from Hill College. One is about a match soon.\n"), three.text);
+  ok("...the only one", one.subject === "You have a new notice in SCRBRD. It is about a match soon");
+  ok("urgent says it already", make([{ name: "Hill College", notices: 2 }], true, true).subject === "You have 2 notices in SCRBRD, and one needs you now");
+  const c = confirmEmail({ origin: "https://app.example.invalid", token: "T".repeat(43) }), at = `https://app.example.invalid/api/email/confirm/${"T".repeat(43)}`;
+  ok("the confirm email holds its link and no other", c.text.split("http").length === 2 && c.text.includes(at) && [...c.html.matchAll(/href="([^"]*)"/g)].map((x) => x[1]).join() === at, c.html);
+  ok("...says that it turns emails on, and how to stop them", /Confirming turns emails on/.test(c.text) && /To stop them, use the link in any of those emails, or Settings/.test(c.text) && /If it wasn't you, do nothing/.test(c.text));
+  ok("no dash for a pause, in any of them", ![m, two, three, c].some((x) => /[–—]/.test(x.text + x.html)));
 }
 
 const basic = (/** @type {string} */ s) => `Basic ${Buffer.from(s).toString("base64")}`;

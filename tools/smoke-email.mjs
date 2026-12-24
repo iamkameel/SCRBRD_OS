@@ -13,6 +13,10 @@
  *      Postmark's password is heard.
  *   7. POSTMARK DOWN loses nothing and sends nothing twice.
  *   8. SETTINGS answers a person about herself alone. OFF, there is nothing.
+ *   9. A MATCH SOON: called off, she is told within minutes, though she was
+ *      emailed an hour ago. A result waits its turn.
+ *  10. CONFIRMING an address: end to end, once, for an hour, for one account at
+ *      one address, three a day.
  *
  *   node tools/smoke-email.mjs      (a migrated, seeded database)
  */
@@ -80,11 +84,12 @@ const titles = async (mails) => (await q(`select title, kind from notification w
 const PEOPLE = ["parent@example.invalid", "coach@example.invalid", "watcher@example.invalid", "dso@example.invalid", "walk.pupil@example.invalid"];
 const clean = async () => {
   await q(`delete from notification where title like 'Walk: %' or title = 'Emails to you have stopped'`);
-  for (const t of ["email_outbox", "email_person", "email_bad_address", "notification_email_job"]) await q(`delete from ${t}`);
+  await q(`delete from match where opponent = 'Walk Visitors'`);
+  for (const t of ["email_link", "email_confirmed", "email_outbox", "email_person", "email_bad_address", "notification_email_job"]) await q(`delete from ${t}`);
   await q(`delete from notification_pref where person_id = any(select id from app_user where email = any($1))`, [PEOPLE]);
   await q(`delete from auth_identity where provider_uid like 'walk-%'`);
   await q(`delete from role_assignment where person_id in (select id from app_user where email = 'walk.pupil@example.invalid')`);
-  await q(`delete from app_user where email = 'walk.pupil@example.invalid'`);
+  await q(`delete from app_user where email in ('walk.pupil@example.invalid', 'walk.typed@example.invalid', 'walk.moved@example.invalid')`);
 };
 
 let server;
@@ -96,6 +101,7 @@ try {
   const parent = await login("parent@example.invalid");
   await notice();
   ok("nothing is queued", (await q(`select count(*)::int n from notification_email_job`))[0].n === 0);
+  ok("nor is a link sent", (await api("/api/notifications/email/link", { method: "POST", token: parent, body: {} })).status === 409 && box.length === 0);
   ok("Settings is offered nothing", (await api("/api/notifications/email", { token: parent })).body?.available === false);
   await down(server);
   server = serve({ ...SETTINGS, POSTMARK_WEBHOOK_SECRET: "" });
@@ -143,6 +149,28 @@ try {
   ok("an hour after an email, an ordinary notice waits", box.length === n);
   await notice({ urgency: "high", to: mum, kind: "system", title: "Walk: now" }); await worker.run();
   ok("an urgent one goes at once, and takes the waiting one with it", box.length === n + 1 && box[n].Subject === "You have 2 notices in SCRBRD, and one needs you now", box.slice(n).map((m) => m.Subject));
+
+  group("A match soon");
+  const match = async (hours, status = "scheduled") => (await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+    values ($1, '1XI', 'Walk Visitors', now() + make_interval(hours => $2), 'cricket', 'T20', 20, $3) returning id`, [HIL, hours, status]))[0].id;
+  /** An hour since the last email; the notices of this match written out, and `minutes` gone by. */
+  const passed = async (minutes) => {
+    await q(`update email_outbox set sent_at = now() - interval '1 hour' where sent_at is not null`); await worker.run();
+    await q(`update email_outbox set due_at = due_at - make_interval(mins => $1) where sent_at is null`, [minutes]); await worker.run();
+  };
+  await deliver();
+  const over = await match(-5, "complete"); n = box.length;
+  await q(`select result_official_notices($1, 'correction', now())`, [over]);
+  await passed(60);
+  ok("a result reopened, an hour after an email: it waits", box.length === n && (await q(`select 1 from email_outbox where person_id = $1 and sent_at is null`, [mum])).length === 1);
+  const tomorrow = await match(20);
+  await q(`update match set status = 'postponed' where id = $1`, [tomorrow]); await q(`update match set status = 'scheduled' where id = $1`, [tomorrow]); await q(`update match set status = 'abandoned' where id = $1`, [tomorrow]);
+  await passed(4);
+  ok("tomorrow's match postponed, back on and called off: gathered for five minutes", box.length === n);
+  await passed(1);
+  const hersNow = box.slice(n).filter((m) => m.To === "mum.walk@example.invalid");
+  ok("...then one email, and the result with it", hersNow.length === 1 && hersNow[0].Subject === "You have 4 new notices in SCRBRD. One is about a match soon", box.slice(n).map((m) => `${m.To} ${m.Subject}`));
+  ok("...that never says which match", !/Visitors|1XI|called off|postponed/i.test(JSON.stringify(hersNow)));
 
   group("Not sent at all");
   await deliver();
@@ -208,8 +236,55 @@ try {
   reply = () => [422, { ErrorCode: 406 }]; await deliver(); reply = () => [200, {}];
   ok("Postmark refusing one as dead says the same", (await q(`select 1 from notification where recipient_id = $1 and title = 'Emails to you have stopped'`, [watcher])).length === 1);
 
+  group("Confirm this address");
+  await deliver();
+  const [coachIn, scorerIn] = await Promise.all([login("coach@example.invalid"), login("scorer@example.invalid")]);
+  const ask = (t) => api("/api/notifications/email/link", { method: "POST", token: t, body: {} });
+  const linkIn = (m) => /Confirm this address:\n(\S+)/.exec(m.TextBody)[1];
+  const press = async (url) => { const r = await fetch(url, { method: "POST" }); return { status: r.status, page: await r.text() }; };
+  ok("signed out, none is sent", (await ask()).status === 401);
+  const none2 = await ask(await login("walk.pupil@example.invalid"));
+  ok("nor to a pupil, nor to somebody whose address is proven", none2.status === 409 && (await ask(await login("dso@example.invalid"))).status === 409);
+  await q(`update email_link set asked_at = asked_at - interval '2 days'`);
+  ok("Settings shows him his account's address, not proven", (await mine(coachIn)).toConfirm === "coach@example.invalid" && (await mine(coachIn)).askedAt === null);
+  n = box.length;
+  const asked = await ask(coachIn), first = box[n];
+  ok("a link is sent, to that address alone", asked.status === 200 && box.length === n + 1 && first.To === "coach@example.invalid" && first.Headers.length === 0 && asked.body.askedAt !== null, asked);
+  const token = linkIn(first).split("/").pop();
+  ok("the answer doesn't hold it, and the database holds only its hash", token.length === 43 && !JSON.stringify(asked.body).includes(token) && (await q(`select 1 from email_link where token_hash = sha256(convert_to($1, 'UTF8'))`, [token])).length === 1);
+  const seen2 = await fetch(linkIn(first)), seenPage = await seen2.text();
+  ok("opening it (as a mail scanner does) proves nothing", seen2.status === 200 && (seenPage.match(/<button/g) ?? []).length === 1 && seen2.headers.get("referrer-policy") === "no-referrer" && (await mine(coachIn)).state === "no_address");
+  await ask(scorerIn);
+  const his = await press(linkIn(box.at(-1)));
+  ok("another account's link proves that account's", his.status === 200 && (await mine(scorerIn)).state === "on" && (await mine(coachIn)).state === "no_address");
+  const done = await press(linkIn(first));
+  ok("the button proves it, and signs nobody in", done.status === 200 && /Address confirmed/.test(done.page) && !/coach|token/i.test(done.page) && (await mine(coachIn)).state === "on" && (await mine(coachIn)).address === "coach@example.invalid", done.page);
+  const twice = await press(linkIn(first)), nobodys = await press(`${BASE}/api/email/confirm/${"x".repeat(43)}`);
+  ok("used twice, or never one: the same answer", twice.status === 404 && twice.page === nobodys.page && nobodys.status === 404);
+  await notice({ urgency: "high", to: coach, kind: "system" }); n = box.length; await worker.run();
+  ok("emails are on from then", box.slice(n).some((m) => m.To === "coach@example.invalid" && /Stop these emails/.test(m.TextBody)));
+
+  const typed = (await q(`insert into app_user (school_id, email, name, role) values ($1, 'walk.typed@example.invalid', 'Walk Typed', 'none') returning id`, [HIL]))[0].id;
+  const typedIn = await login("walk.typed@example.invalid");
+  await ask(typedIn); const old = linkIn(box.at(-1));
+  await q(`update email_link set asked_at = now() - interval '61 minutes' where person_id = $1`, [typed]);
+  ok("an hour old: no", (await press(old)).status === 404 && (await mine(typedIn)).state === "no_address");
+  await ask(typedIn); const second = linkIn(box.at(-1));
+  await q(`update app_user set email = 'walk.moved@example.invalid' where id = $1`, [typed]);
+  ok("sent to an address that is hers no longer: no", (await press(second)).status === 404 && (await mine(typedIn)).toConfirm === "walk.moved@example.invalid" && (await mine(typedIn)).askedAt === null);
+  reply = () => [503, {}];
+  const lost2 = await ask(typedIn);
+  ok("Postmark down: said, and not one of her three", lost2.status === 503 && lost2.body.error === "not_sent" && (await q(`select 1 from email_link where person_id = $1`, [typed])).length === 2);
+  reply = () => [200, {}]; n = box.length;
+  const [t1, t2] = await Promise.all([ask(typedIn), ask(typedIn)]);
+  ok("three a day, even two at once", [t1.status, t2.status].sort().join() === "200,429" && box.length === n + 1 && [t1, t2].find((t) => t.status === 429).body.error === "too_many_links", [t1, t2]);
+  ok("...and the third works", (await press(linkIn(box.at(-1)))).status === 200 && (await mine(typedIn)).address === "walk.moved@example.invalid");
+  await hook(JSON.stringify({ RecordType: "SpamComplaint", Email: "walk.moved@example.invalid" }));
+  await q(`update email_link set asked_at = asked_at - interval '2 days'`);
+  ok("reported as spam: not used, not offered, not asked for again", (await mine(typedIn)).state === "complained" && (await mine(typedIn)).toConfirm === null && (await ask(typedIn)).status === 409);
+
   const words = logged.join("\n") + server.said;
-  ok("no address, notice or token is in a log", !/walk@|watcher@|Walk:|walk-not-a-key/.test(words), words.match(/.*(walk@|watcher@|Walk:|walk-not-a-key).*/)?.[0]);
+  ok("no address, notice or token is in a log", !/@example|Walk:|walk-not-a-key/.test(words) && !words.includes(token), words.match(/.*(@example|Walk:|walk-not-a-key).*/)?.[0]);
   group("Too many tries");
   let last = 200; for (let i = 0; i < 70 && last !== 429; i++) last = (await fetch(`${BASE}/api/email/postmark`, { method: "POST", headers: { "x-forwarded-for": "203.0.113.9" }, body: dead })).status;
   ok("the doors are limited", last === 429);
