@@ -30712,6 +30712,54 @@ CREATE OR REPLACE FUNCTION _v214_token(p_tag text) RETURNS uuid AS $$
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/214 (section 193) helpers ──────────────────────────────────────
 
+-- ┌── db/220 (section 200) helpers ──────────────────────────────────────
+-- Staying signed in. Its people are §190's kind (_v212_role(), every tag here starting
+-- y), at a school of its own. A phone's proof is checked by the API, so none is made here.
+CREATE OR REPLACE FUNCTION _v220_nobody() RETURNS void AS $$
+BEGIN PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM set_config('app.scope', '', true); END $$ LANGUAGE plpgsql;
+-- A sign-in on a phone, with a key: "session key epoch".
+CREATE OR REPLACE FUNCTION _v220_in(p_tag text, p_device text, p_kept boolean DEFAULT true, p_code boolean DEFAULT false) RETURNS text[] AS $$
+BEGIN
+  PERFORM _v220_nobody();
+  RETURN (SELECT ARRAY[o.session_id::text, o.key_id::text, o.epoch::text]
+            FROM auth_session_open_by(_v212_id(p_tag), 'v220-' || p_device, 1800, p_code, '{"kty":"EC","crv":"P-256","x":"a","y":"b"}', p_kept, 'iPhone, Safari') o);
+END $$ LANGUAGE plpgsql;
+-- One renewal, asked and answered: "same", "new", or the refusal. The session goes to app.v220.
+CREATE OR REPLACE FUNCTION _v220_renew(p_in text[], p_session text DEFAULT NULL) RETURNS text AS $$
+DECLARE h text := encode(sha256(gen_random_uuid()::text::bytea), 'hex'); r record;
+BEGIN
+  PERFORM _v220_nobody();
+  PERFORM stay_challenge_start(p_in[2]::uuid, h);
+  SELECT * INTO r FROM stay_renew(p_in[2]::uuid, h, p_session::uuid, 1800);
+  PERFORM set_config('app.v220', coalesce(r.session_id::text, ''), true);
+  RETURN CASE WHEN NOT r.ok THEN r.reason WHEN r.resumed THEN 'new' ELSE 'same' END;
+END $$ LANGUAGE plpgsql;
+-- Is that session one a request may stand on?
+CREATE OR REPLACE FUNCTION _v220_works(p_tag text, p_device text, p_session text) RETURNS boolean AS $$
+BEGIN
+  PERFORM app_session_begin(_v212_id(p_tag), 'v220-' || p_device, p_session::uuid, auth_epoch_now_v220(p_tag));
+  PERFORM _v220_nobody();
+  RETURN true;
+EXCEPTION WHEN invalid_authorization_specification THEN PERFORM _v220_nobody(); RETURN false;
+END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION auth_epoch_now_v220(p_tag text) RETURNS int AS $$ SELECT auth_epoch_of(_v212_id(p_tag)) $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Time goes by for one phone: since it was last opened, and since the sign-in.
+CREATE OR REPLACE FUNCTION _v220_age(p_in text[], p_used interval, p_made interval DEFAULT NULL) RETURNS void AS $$
+  UPDATE auth_device_key SET used_at = now() - p_used, made_at = now() - coalesce(p_made, p_used) WHERE id = p_in[2]::uuid;
+  UPDATE auth_session SET issued_at = now() - p_used - interval '30 minutes', expires_at = now() - p_used WHERE device_key_id = p_in[2]::uuid AND revoked_at IS NULL;
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v220_limits(p_tag text, p_kept boolean DEFAULT true) RETURNS text AS $$
+  SELECT CASE WHEN l.page_only THEN 'page ' ELSE '' END || extract(epoch FROM l.since_opened)::int / 3600 || '/' || extract(epoch FROM l.at_most)::int / 3600 FROM stay_limits(_v212_id(p_tag), p_kept) l
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v220_turn(p_tag text, p_on boolean) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _v220_nobody(); PERFORM set_config('app.user_id', _v212_id(p_tag)::text, true); PERFORM set_config('app.second_step', 'not_needed', true);
+  SELECT coalesce(t.reason, 'done') INTO v FROM stay_turn(p_on) t;
+  PERFORM _v220_nobody(); RETURN v;
+END $$ LANGUAGE plpgsql;
+-- └── db/220 (section 200) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -71888,6 +71936,133 @@ $m130$;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   PERFORM set_config('app.scope', '', true);
   -- └── db/214 (section 193) ─────────────────────────────────────────
+
+  -- ┌── db/220 (section 200) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§200 Staying signed in: a phone''s own key (db/220)');
+  DECLARE
+    sch uuid; a text[]; b text[]; c text[]; h text; v text; n int; r record;
+  BEGIN
+    PERFORM _v220_nobody();
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V220 School', 'v212-y')$q$);
+    sch := _v212_school('y');
+    PERFORM _v212_role('ymum', 'guardian', sch); PERFORM _v212_role('yboy', 'player', sch); PERFORM _v212_role('ycoach', 'coach', sch);
+    PERFORM _v212_role('yscorer', 'scorer', sch); PERFORM _v212_role('yhead', 'principal', sch); PERFORM _v212_role('yowner', 'superadmin', NULL);
+    PERFORM _v212_role('yboth', 'player', sch); PERFORM _v212_role('yboth', 'scorer', sch);
+    PERFORM _v212_role('ynone', 'guardian', sch); PERFORM _v212_do('UPDATE role_assignment SET active = false WHERE person_id = ' || quote_literal(_v212_id('ynone')));
+
+    -- (off) as it was: a session, and no key; a second device lives through a code; adding a sign-in asks nothing new.
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM stay_switch') = '0', '§200 (off): it ships on');
+    a := _v220_in('ymum', 'phone'); b := _v220_in('ymum', 'tablet', true, true);
+    PERFORM _assert(a[1] IS NOT NULL AND a[2] IS NULL AND b[2] IS NULL, '§200 (off): a key was made');
+    PERFORM _assert(_v220_works('ymum', 'phone', a[1]), '§200 (off): a code ended another device');
+    PERFORM set_config('app.user_id', _v212_id('ymum')::text, true);
+    PERFORM _assert(stay_real_sign_in(NULL), '§200 (off): adding a sign-in is refused');
+    PERFORM _v220_nobody();
+
+    -- (switch) the owner's, and nobody else's.
+    PERFORM _assert(_v220_turn('yhead', true) = 'not_owner' AND _v220_turn('ymum', true) = 'not_owner', '§200 (switch): somebody else turned it on');
+    PERFORM _assert(_v220_turn('yowner', true) = 'done' AND _v220_turn('yowner', true) = 'already_on', '§200 (switch): the owner could not');
+    PERFORM set_config('app.user_id', _v212_id('yhead')::text, true);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM stay_state()), '§200 (switch): a principal reads its state');
+
+    -- (closed) none of it is the application's to read or write.
+    FOREACH v IN ARRAY ARRAY['stay_switch', 'auth_device_key', 'stay_challenge', 'auth_session'] LOOP
+      PERFORM _assert(NOT has_table_privilege('scrbrd_app', v, 'SELECT, INSERT, UPDATE, DELETE'), format('§200 (closed): %s', v));
+    END LOOP;
+
+    -- (made) only inside a sign-in: a token adds no key, for its own holder or another.
+    PERFORM set_config('app.user_id', _v212_id('ymum')::text, true);
+    SELECT count(*) INTO n FROM auth_session_open_by(_v212_id('ymum'), 'v220-x', 1800, false, '{"kty":"EC","crv":"P-256","x":"a","y":"b"}', true, 'x');
+    PERFORM _assert(n = 0, '§200 (made): somebody signed in added a key');
+    PERFORM _v220_nobody();
+
+    -- (limits) every row of the table, in hours; the strictest role counts.
+    v := concat_ws(' | ', _v220_limits('ymum'), _v220_limits('yboy'), _v220_limits('ynone'), _v220_limits('ycoach'), _v220_limits('yscorer'), _v220_limits('yboth'), _v220_limits('yhead'), _v220_limits('ymum', false));
+    PERFORM _assert(v = '720/4320 | 720/4320 | 720/4320 | 336/2160 | 336/2160 | 336/2160 | page 12/12 | page 12/12', format('§200 (limits): %s', v));
+    PERFORM _v209_switch(sch, true);
+    PERFORM _assert(_v220_limits('yhead') = '12/12' AND _v220_limits('ymum') = '720/4320', '§200 (limits): the step on');
+    PERFORM _v212_role('yhead', 'principal', _v212_school('a'));
+    PERFORM _assert(_v220_limits('yhead') = 'page 12/12', '§200 (limits): on at one of her schools and off at the other');
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND school_id <> %L', _v212_id('yhead'), sch));
+
+    -- (renew) the same session, its stamp neither longer nor lost; after a refresh a new one, with none.
+    a := _v220_in('yhead', 'desk');
+    PERFORM _v212_do(format($q$UPDATE auth_session SET step_at = now() - interval '9 minutes', step_by = 'key' WHERE id = %L$q$, a[1]));
+    PERFORM _assert(_v220_renew(a, a[1]) = 'same' AND _v212_sql(format('SELECT now() - step_at FROM auth_session WHERE id = %L', a[1])) = '00:09:00', '§200 (renew): the step''s fifteen minutes moved');
+    PERFORM _assert(_v220_renew(a) = 'new' AND _v212_sql(format('SELECT step_at IS NULL AND resumed FROM auth_session WHERE id = %L', current_setting('app.v220'))) = 'true', '§200 (renew): a refresh kept the step');
+    PERFORM _assert(_v220_works('yhead', 'desk', current_setting('app.v220')), '§200 (renew): the new session opens nothing');
+    PERFORM _v209_switch(sch, false);
+    PERFORM _assert(_v220_renew(a) = 'stay_over' AND _v220_renew(a, a[1]) = 'same', '§200 (renew): with the step off, a refresh asks again and an open page goes on');
+
+    -- (time) the last moment, and the one after it. Four hours of a match, twenty minutes at a time.
+    a := _v220_in('ymum', 'phone');
+    PERFORM _v220_age(a, '29 days 23 hours');  PERFORM _assert(_v220_renew(a) = 'new', '§200 (time): a mother, 29 days');
+    PERFORM _v220_age(a, '1 day', '180 days'); PERFORM _assert(_v220_renew(a) = 'stay_over', '§200 (time): a mother, 180 days in all');
+    a := _v220_in('ymum', 'phone'); PERFORM _v220_age(a, '30 days'); PERFORM _assert(_v220_renew(a) = 'stay_over', '§200 (time): a mother, 30 days');
+    PERFORM _v220_age(a, '1 minute');          PERFORM _assert(_v220_renew(a) = 'stay_over', '§200 (time): a key whose time was up came back');
+    a := _v220_in('ycoach', 'phone'); PERFORM _v220_age(a, '13 days 23 hours'); PERFORM _assert(_v220_renew(a) = 'new', '§200 (time): a coach, 13 days');
+    PERFORM _v220_age(a, '14 days');           PERFORM _assert(_v220_renew(a) = 'stay_over', '§200 (time): a coach, 14 days');
+    a := _v220_in('yscorer', 'borrowed', false);
+    FOR n IN 1..12 LOOP
+      PERFORM _v212_do(format('UPDATE auth_session SET issued_at = issued_at - interval ''20 minutes'', expires_at = expires_at - interval ''20 minutes'' WHERE id = %L', a[1]));
+      PERFORM _v212_do(format('UPDATE auth_device_key SET used_at = used_at - interval ''20 minutes'', made_at = made_at - interval ''20 minutes'' WHERE id = %L', a[2]));
+      PERFORM _assert(_v220_renew(a, a[1]) = 'same' AND _v220_works('yscorer', 'borrowed', a[1]), format('§200 (time): a scorer signed out %s minutes into a match', n * 20));
+    END LOOP;
+    PERFORM _assert(_v220_renew(a) = 'stay_over', '§200 (time): a device not kept was kept');
+    PERFORM _v212_do(format('UPDATE auth_session SET expires_at = now() - interval ''4 minutes'' WHERE id = %L', a[1])); PERFORM _assert(_v220_renew(a, a[1]) = 'same', '§200 (time): four minutes late');
+    PERFORM _v212_do(format('UPDATE auth_session SET expires_at = now() - interval ''5 minutes'' WHERE id = %L', a[1])); PERFORM _assert(_v220_renew(a, a[1]) = 'stay_over', '§200 (time): five minutes late');
+    a := _v220_in('yscorer', 'borrowed', false); PERFORM _v212_do(format('UPDATE auth_device_key SET made_at = now() - interval ''12 hours'' WHERE id = %L', a[2]));
+    PERFORM _assert(_v220_renew(a, a[1]) = 'stay_over', '§200 (time): not kept, twelve hours');
+
+    -- (proof) a challenge is one key's, once, for two minutes; two tabs each hold their own.
+    a := _v220_in('ymum', 'phone'); b := _v220_in('ycoach', 'phone'); h := _v212_h('220 one');
+    PERFORM _assert(stay_challenge_start(a[2]::uuid, h) AND stay_challenge_start(a[2]::uuid, _v212_h('220 two')), '§200 (proof): two tabs');
+    PERFORM _assert((SELECT x.reason FROM stay_renew(b[2]::uuid, h, NULL, 1800) x) = 'stay_proof', '§200 (proof): another key''s challenge');
+    PERFORM _assert((SELECT x.ok FROM stay_renew(a[2]::uuid, h, a[1]::uuid, 1800) x) AND (SELECT x.reason FROM stay_renew(a[2]::uuid, h, a[1]::uuid, 1800) x) = 'stay_proof', '§200 (proof): one challenge, twice');
+    PERFORM _assert((SELECT x.ok FROM stay_renew(a[2]::uuid, _v212_h('220 two'), a[1]::uuid, 1800) x), '§200 (proof): the second tab');
+    PERFORM stay_challenge_start(a[2]::uuid, _v212_h('220 old')); PERFORM _v212_do('UPDATE stay_challenge SET expires_at = now()');
+    PERFORM _assert((SELECT x.reason FROM stay_renew(a[2]::uuid, _v212_h('220 old'), a[1]::uuid, 1800) x) = 'stay_proof', '§200 (proof): an old challenge');
+    PERFORM _assert(NOT stay_challenge_start(gen_random_uuid(), _v212_h('220 none')) AND _v220_renew(ARRAY[NULL, gen_random_uuid()::text]) = 'stay_over', '§200 (proof): a key nobody has');
+    PERFORM _assert(_v220_renew(a, b[1]) = 'session_revoked', '§200 (proof): another''s session was renewed');
+
+    -- (ends) signing out here, and only here.
+    a := _v220_in('ymum', 'phone'); b := _v220_in('ymum', 'tablet'); PERFORM _v220_age(a, '3 days');
+    PERFORM _assert(_v220_renew(a) = 'new', '§200 (ends): nothing to end');
+    PERFORM app_session_begin(_v212_id('ymum'), 'v220-phone', current_setting('app.v220')::uuid, a[3]::int); PERFORM auth_sign_out(); PERFORM _v220_nobody();
+    PERFORM _assert(_v220_renew(a) = 'session_revoked' AND _v220_renew(b) = 'new', '§200 (ends): signing out here');
+    -- A code ends her other phones, and leaves the one it was used on.
+    c := _v220_in('ymum', 'new', true, true);
+    PERFORM _assert(_v220_renew(b) = 'session_revoked' AND NOT _v220_works('ymum', 'tablet', b[1]) AND _v220_renew(c) = 'new', '§200 (ends): a new code');
+    -- Everywhere: a key of the epoch before.
+    PERFORM set_config('app.user_id', _v212_id('ymum')::text, true); PERFORM auth_sign_out_everywhere(); PERFORM _v220_nobody();
+    PERFORM _assert(_v220_renew(c) = 'session_revoked', '§200 (ends): everywhere');
+    a := _v220_in('ymum', 'phone'); PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('ymum')));
+    PERFORM _assert(_v220_renew(a) = 'session_revoked', '§200 (ends): a disabled account');
+    PERFORM _v212_do(format('UPDATE app_user SET active = true WHERE id = %L', _v212_id('ymum')));
+    PERFORM _assert(_v220_renew(a) = 'session_revoked', '§200 (ends): enabling it brought the phone back');
+    -- An office's code, and then a guardian's role (db/198): the phone is out though its half hour was long up.
+    a := _v220_in('yboy', 'phone', true, true); PERFORM _v220_age(a, '2 days');
+    PERFORM _v212_do(format($q$INSERT INTO login_code (user_id, code_hash, expires_at, used_at, issued_by) VALUES (%L, 'v220 code', now(), now() - interval '4 days', %L)$q$, _v212_id('yboy'), _v212_id('yhead')));
+    PERFORM _v212_role('yboy', 'guardian', sch);
+    PERFORM _assert(_v220_renew(a) = 'session_revoked', '§200 (ends): a code''s phone outlived the guardian''s role');
+
+    -- (adding) a way to sign in wants a sign-in just made: not a refresh, and not an old one.
+    a := _v220_in('ycoach', 'phone'); PERFORM set_config('app.user_id', _v212_id('ycoach')::text, true);
+    PERFORM _assert(stay_real_sign_in(a[1]::uuid) AND NOT stay_real_sign_in(b[1]::uuid), '§200 (adding): just signed in');
+    SELECT * INTO r FROM auth_session_open(_v212_id('ycoach'), 'v220-phone', 1800);
+    PERFORM _assert(NOT stay_real_sign_in(r.session_id), '§200 (adding): a session he opened for himself');
+    PERFORM _v212_do(format('UPDATE auth_session SET issued_at = now() - interval ''31 minutes'' WHERE id = %L', a[1]));
+    PERFORM _assert(NOT stay_real_sign_in(a[1]::uuid), '§200 (adding): 31 minutes');
+    PERFORM _assert(_v220_renew(a) = 'new', '§200 (adding): a refresh'); v := current_setting('app.v220');
+    PERFORM set_config('app.user_id', _v212_id('ycoach')::text, true); PERFORM _assert(NOT stay_real_sign_in(v::uuid), '§200 (adding): after a refresh');
+
+    -- (back) off: every key ends, the tokens out run on, and on again brings none back.
+    PERFORM _assert(_v220_turn('ycoach', false) = 'not_owner' AND _v220_turn('yowner', false) = 'done' AND _v220_renew(a) = 'stay_over' AND _v220_works('ycoach', 'phone', v), '§200 (back): off');
+    PERFORM _assert(_v220_turn('yowner', true) = 'done' AND _v220_renew(a) = 'stay_over' AND _v220_turn('yowner', false) = 'done', '§200 (back): on again');
+  END;
+  PERFORM _v220_nobody();
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/220 (section 200) ─────────────────────────────────────────
 
 
   RAISE NOTICE '%', pg_temp._v_section_summary();

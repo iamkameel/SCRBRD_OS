@@ -203,5 +203,6 @@
   "211_second_step_gates.sql",
   "212_second_step_keys.sql",
   "213_concern_not_quietly.sql",
-  "214_email_outbox.sql"
+  "214_email_outbox.sql",
+  "220_staying_signed_in.sql"
 ]

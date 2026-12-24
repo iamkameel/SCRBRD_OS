@@ -83,12 +83,13 @@ import pg from "pg";
 import { setSecurityHeaders } from "./security-headers.mjs";
 import { askStatsMagic, describeDelivery, statsMagicContext, aiConfigured } from "./ai/ai-service.mjs";
 import { readerConfig } from "./ai/scorebook-reader.mjs";
-import { sessionProfile, runAsPrincipal, issueLoginCode, mintToken, afterCommit } from "./auth/auth-db.mjs";
+import { sessionProfile, runAsPrincipal, issueLoginCode, afterCommit } from "./auth/auth-db.mjs";
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
 import { AuthError, verifyToken } from "./auth/auth.mjs";
 import { stepAnswer, withStepHeaders } from "./auth/second-step.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
 import { secondStepRoutes } from "./auth/second-step-api.mjs";
+import { signInToken, stayRoutes } from "./auth/stay.mjs";
 import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
@@ -677,6 +678,7 @@ const step = stepKeys.routes;
 // (signin-api.mjs); the pads' signed requests', per address
 // (auth/pad-resume.mjs); and the AI routes', per address and per account
 // (ai/ai-limits.mjs). Each is this process's memory, kept across requests.
+const stay = stayRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
 const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
@@ -810,23 +812,23 @@ const weather = weatherRoutes({ secret: SECRET, ...weatherConfig(process.env),
  * needs the login_code table before it can be turned on.
  * @param {any} body  the request body as sent
  */
-async function devLogin(body) {
+async function devLogin(body, agent) {
   if (!DEV || process.env.ALLOW_DEV_LOGIN !== "1")
     throw Object.assign(new AuthError("dev_login_disabled"), { status: 403 });
-  const { email, deviceId } = body;
+  const { email, deviceId, stay } = body;
   if (!email || !deviceId) throw new AuthError("email_and_device_required");
   // Same narrow lookup the real login path uses — the application role cannot
   // read app_user without an identity, and this route is not an exception.
   const { rows } = await pool.query(`select auth_account_for_email($1) as id`, [email]);
   if (!rows[0]?.id) throw new AuthError("no_such_user");
-  return { token: await mintToken(pool, SECRET, { userId: rows[0].id, deviceId }) };
+  return signInToken(pool, SECRET, { userId: rows[0].id, deviceId, stay, agent });
 }
 
 // Exact paths, then one pattern for the per-match routes. Kept as a table so
 // the mounted surface is readable at a glance.
 /** @type {Record<string, ExactHandler>} */
 const EXACT = {
-  "POST /api/auth/dev-login": async (body) => devLogin(body),
+  "POST /api/auth/dev-login": async (body, req) => devLogin(body, req.headers?.["user-agent"]),
 
   // The owner's own way back in — see owner-recovery-api.mjs. Off by
   // default (501) until OWNER_RECOVERY_SECRET is set on this server.
@@ -848,6 +850,9 @@ const EXACT = {
   // Limited per address before the code is looked at, and per email once one
   // was wrong (429); a right code is never refused by the email's limit.
   "POST /api/auth/redeem": redeem,
+  // A phone's own key gets its next token (db/220, auth/stay.mjs).
+  "POST /api/auth/stay/challenge": stay.challenge,
+  "POST /api/auth/stay/renew": stay.renew,
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -1167,6 +1172,8 @@ const PLAYER_ROUTES = [
   // The ways a person signs in (SCRBRD-140, db/81): their own, and the
   // office's claims list and revocations. Every decision is a db/81 function.
   [/^\/api\/auth\/sign-ins$/,                        "POST", signIn.link],
+  [/^\/api\/stay-signed-in$/,                       "GET",  signIn.stayState],
+  [/^\/api\/stay-signed-in$/,                       "POST", signIn.stayTurn],
   [/^\/api\/auth\/sign-ins\/([^/]+)\/revoke$/,       "POST", signIn.revokeOwn],
   [/^\/api\/auth\/users\/([^/]+)\/sign-ins$/,        "GET",  signIn.accountSignIns],
   [/^\/api\/auth\/office\/sign-ins\/([^/]+)\/revoke$/, "POST", signIn.revokeOffice],

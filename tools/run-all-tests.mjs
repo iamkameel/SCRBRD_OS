@@ -579,6 +579,7 @@ const SUITES = [
   // The pad's resume credential (SCRBRD-078): the device signs, the server
   // verifies, and a signed request reaches five routes and nothing else.
   ["pad-resume", "services/api/auth/pad-resume.test.mjs"],
+  ["stay", "services/api/auth/stay.test.mjs"],
   ["read",     "services/api/read/read.test.mjs"],
   // The signed-out read path (SCRBRD-083): the projection, the router, the shell.
   ["public-api", "services/api/public/public.test.mjs"],
