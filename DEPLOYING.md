@@ -4791,7 +4791,8 @@ To paste:
 <!-- ── db/204: held limits, the recovery route, disabling an account ── -->
 #### Held bowling limits, the recovery route, and disabling an account (db/204)
 
-`db/204_office_followups.sql` (branch claude/wip-followups-204-1223). Not pasted yet.
+`db/204_office_followups.sql` (branch claude/wip-followups-204-1223).
+Pasted on the demo, then production, 24 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 Functions only: no table, policy, role or capability changes, and no row is written.
 
