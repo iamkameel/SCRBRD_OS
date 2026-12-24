@@ -317,6 +317,7 @@ In Secret Manager, on the project:
 |---|---|
 | `DATABASE_URL` | `postgres://scrbrd_app:<app secret>@/scrbrd?host=/cloudsql/scrbrd-os:africa-south1:<instance>` |
 | `SESSION_SECRET` | 32+ random bytes; the API refuses to start without it outside development |
+| `DB_CERTIFICATE_CHECK` | **leave unset.** The emergency way out when the database's certificate can't be checked: `off`, and only that word, lets the API start without the check, still encrypted. See "The database connection" below |
 | `WEB_ORIGIN` | only when the client is served from another origin (Firebase Hosting: `https://scrbrd-os.web.app`). Unset on Render, where the API serves the client itself |
 | `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null. They run on Claude Opus 5.6, whose requests Anthropic keeps for 30 days; children's names are masked before anything is sent |
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
@@ -332,6 +333,62 @@ In Secret Manager, on the project:
 | `SCOREBOOK_BUCKET` | optional, default `scorebook-pages`: the private bucket's name |
 | `GOOGLE_WEATHER_API_KEY` | optional. The Practice Match weather hint (`GET /api/weather/hint`) asks Google's Weather API with it; unset, the hint answers 503 `weather_unavailable` and the scorer picks the weather from the buttons as before. A secret: it stays in the API's environment, goes only in the request header to Google, and is never logged or sent to a browser. Restrict it as below ("The weather hint") |
 | `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
+
+#### The database connection
+
+The connection to a remote database is encrypted and the server's certificate
+checked: who signed it, and that it is for the host asked for
+(`services/api/db-tls.mjs`). Supabase's hosts are held to Supabase's own
+authority, `services/api/certs/supabase-ca-2021.crt` (public, valid to 26 April
+2031); any other host to Node's root certificates and Supabase's. Nothing in
+`DATABASE_URL` changes this: an `sslmode=` or `sslrootcert=` in it is ignored
+for a remote host. A database on this machine (`localhost`, `127.0.0.1`, `::1`,
+the compose service `db`, or a unix socket such as Cloud SQL's) is reached as
+its string says.
+
+The API says which it is when it starts, read from the open connection, and on
+`GET /api/health` as `db_connection`:
+
+```
+  db:   <host>/<database>, encrypted, certificate checked (row-level security applies)
+```
+
+If the certificate doesn't check, or the server offers no encryption, the API
+stops with one line, `Refusing to start: the database at <host> was not
+accepted, because …`. It never prints the string, the user or the password.
+Render keeps the old version running when a new one fails to start, so a
+deploy that stops here takes nothing down.
+
+**Rolling it out**
+
+1. Deploy the demo service. In Render → the service → **Logs**, find the `db:`
+   line and read `encrypted, certificate checked`. `/api/health` says the same.
+2. If it reads `Refusing to start` instead, stop there: the demo's old version
+   is still serving. Send the line on; don't deploy production.
+3. Deploy production, and read the same line in its log.
+
+**When to use `DB_CERTIFICATE_CHECK=off`.** Only when the API can't start
+because of the certificate, a school needs it now, and Supabase itself has said
+the certificate changed (its status page or an email, not a guess). While it is
+set, the connection is encrypted but nothing proves who is at the other end.
+Set it in Render → **Environment** and deploy; every start logs a `WARNING`
+line and `/api/health` reads `encrypted, certificate NOT checked`. Put the new
+certificate in (next), remove the variable, deploy, and read the `db:` line
+again. It never turns encryption off: a server that offers none is still
+refused.
+
+**If Supabase replaces its certificate.** A running API can't open new
+connections (`/api/health` says `"db": "unreachable"`), and a restart or a
+sleeping instance waking stops at the line above.
+
+1. In Supabase: **Project Settings → Database → SSL Configuration → Download
+   certificate**.
+2. Add it to `services/api/certs/supabase-ca-2021.crt`, beneath the one already
+   there: every certificate in the file is accepted, so the change works
+   whichever the server presents. `tools/backup-verify.mjs` reads the same file.
+3. Merge, deploy the demo, read its `db:` line, then production. Take the old
+   certificate out once both have run on the new one, and update the
+   fingerprint in `services/api/db-tls.test.mjs`.
 
 #### Turning the public pages on (SCRBRD-083)
 

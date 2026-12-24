@@ -51,21 +51,14 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerUrl } from "./db-url.mjs";
 import { PRODUCTION_REF } from "../services/api/dev-login-guard.mjs";
+// The server's own rule for a remote connection (services/api/db-tls.mjs): this
+// tool carries a whole database of children's records, so it is always
+// encrypted AND checked, here against Supabase's authority alone.
+import { LOCAL_HOSTS, SUPABASE_CA_FILE, supabaseTls, withoutTlsParams } from "../services/api/db-tls.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/**
- * Supabase's own certificate authority, public, from its documentation
- * (sha256 80:70:25:AD…CA:FA, valid to 26 April 2031). A remote connection here
- * is always encrypted AND checked against it: this tool carries a whole
- * database of children's records, so "encrypted to somebody" is not enough.
- */
-const SUPABASE_CA = join(ROOT, "tools", "certs", "supabase-ca-2021.crt");
-
 // ── Pure parts (tools/backup-verify.test.mjs) ─────────────────────
-
-/** The hosts tools/migrate.mjs's --reset guard treats as this machine. */
-export const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "db"]);
 
 /**
  * Is this connection string a database on this machine? A TCP host from
@@ -150,11 +143,8 @@ export const productionUrls = (password) => ["aws-1", "aws-0"].map((h) =>
  * @param {string} url
  */
 export function withoutTlsSettings(url) {
-  if (isLocalUrl(url)) return url;
-  let u;
-  try { u = new URL(url); } catch { return url; }
-  for (const k of [...u.searchParams.keys()]) if (/^(ssl|gssenc|uselibpqcompat|channel_binding)/i.test(k)) u.searchParams.delete(k);
-  return u.toString();
+  // A string URL cannot read goes on as it is, for shapeProblems() to name.
+  return isLocalUrl(url) || !URL.canParse(url) ? url : withoutTlsParams(url);
 }
 
 /**
@@ -496,7 +486,7 @@ const sha256File = (file) => new Promise((resolve, reject) => {
 let shapeShown = false;
 
 /** libpq's half of the same rule (pg_dump): encrypted, and the certificate checked. @param {string} url */
-const childTls = (url) => (isLocalUrl(url) ? {} : { PGSSLMODE: "verify-full", PGSSLROOTCERT: SUPABASE_CA });
+const childTls = (url) => (isLocalUrl(url) ? {} : { PGSSLMODE: "verify-full", PGSSLROOTCERT: SUPABASE_CA_FILE });
 
 /** What a refused sign-in means, in words the owner can act on. @param {string | undefined} code */
 const CONNECT_WORDS = (code) => (code === "28P01" ? "the password was refused"
@@ -513,7 +503,7 @@ async function connectSource(urls) {
   const why = [];
   for (const [i, url] of urls.entries()) {
     const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify", connectionTimeoutMillis: 20_000,
-      ssl: { ca: readFileSync(SUPABASE_CA, "utf8"), rejectUnauthorized: true } });
+      ssl: supabaseTls() });
     try { await client.connect(); console.log("✓ connected to production, encrypted, the certificate checked"); return { url, client }; }
     catch (e) {
       const code = /** @type {{code?: string}} */ (e).code;
@@ -531,7 +521,7 @@ async function connectSource(urls) {
 async function connect(url) {
   const { default: pg } = await import("pg");
   const client = new pg.Client({ connectionString: url, application_name: "scrbrd-backup-verify",
-    ...(isLocalUrl(url) ? {} : { ssl: { ca: readFileSync(SUPABASE_CA, "utf8"), rejectUnauthorized: true } }) });
+    ...(isLocalUrl(url) ? {} : { ssl: supabaseTls() }) });
   try { await client.connect(); }
   catch (e) {
     // The driver's message can carry the host; say only what kind of failure it was.

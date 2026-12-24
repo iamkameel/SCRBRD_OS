@@ -324,7 +324,7 @@ console.log("\n── Asked again before the log and the shells (F11) ──");
   const { readFileSync } = await import("node:fs");
   const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
   ok("the server reads the switch on a pool of its own, one connection",
-     /const switchPool = PUBLIC_ON \? new pg\.Pool\(\{ connectionString: DATABASE_URL, max: 1/.test(server)
+     /const switchPool = PUBLIC_ON \? new pg\.Pool\(\{ \.\.\.dbConfig\(DATABASE_URL\), max: 1/.test(server)
      && /inApp: \(\) => readPlatformPublicOn\(switchPool \?\? pool\)/.test(server)
      && !/inApp: \(\) => readPlatformPublicOn\(pool\)/.test(server));
   ok("...which logs a dropped connection rather than crashing, and gives up in two seconds",
