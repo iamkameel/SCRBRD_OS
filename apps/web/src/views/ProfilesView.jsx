@@ -8,7 +8,7 @@ import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader, Select } fro
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { ShotHeatMap, ShotSpider, ShotWheel } from "../scorer/charts.jsx";
 import { WagonAnalysisPanel } from "../scorer/wagonAnalysisPanel.jsx";
-import { useLive, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
+import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
 import { holdsForPlayer } from "../lib/held.js";
 import { ConductTab } from "./discipline.jsx";
@@ -142,8 +142,11 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
     const skillsSaid = readStateFor(skillsRead, skills ? [skills] : [], { what: "skills assessments", mayRead: mayReadSkills });
     const inj = INJURIES.find(i=>i.player===p.id);
     const rCol = p.role==="BAT"?D.sky:p.role==="BOWL"?D.violet:p.role==="ALL"?D.emerald:D.amber;
+    // The coaches' notes, for a reader of them who has no Skills screen to read them on: the principal
+    // (Kameel, 24 Dec 2026). Everybody else who may read one reads it there.
+    const readsNotes = !mayReadSkills && holdsForPlayer(role, "player.note.read", p.id);
     // "conduct" is staff-only by product decision; see rbac/conduct.js.
-    const tabs = ["journey","overview","career","form","vs opponents","development",...(readsConduct(role)?["conduct"]:[])];
+    const tabs = ["journey","overview","career","form","vs opponents","development",...(readsNotes?["coaches' notes"]:[]),...(readsConduct(role)?["conduct"]:[])];
 
     return (
       <div style={{flex:1,minWidth:0,display:"grid",gridTemplateColumns:desk?"320px minmax(0,1fr)":"minmax(0,1fr)",gap:"16px",alignItems:"start"}}>
@@ -168,7 +171,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
         {/* Tab nav */}
         <div style={{display:"flex",gap:"4px",padding:"10px 16px",borderBottom:`1px solid ${D.border}`,overflowX:"auto"}}>
           {tabs.map(t=>(
-            <button key={t} onClick={()=>setTab(t)} className="pressBtn" data-testid={`profile-tab-${t.replace(/ /g,"-")}`} style={{
+            <button key={t} onClick={()=>setTab(t)} className="pressBtn" data-testid={`profile-tab-${t.replace(/'/g,"").replace(/ /g,"-")}`} style={{
               padding:"0 14px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",textTransform:"capitalize",flexShrink:0,
               border:`1px solid ${tab===t?rCol+"55":D.border}`,background:tab===t?rCol+"12":"transparent",
               fontFamily:D.body,fontSize:"12px",fontWeight:tab===t?600:400,color:tab===t?rCol:D.textMuted,
@@ -450,6 +453,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
 
           {/* CONDUCT TAB — staff only; RLS is the real guard */}
           {tab==="conduct"&&readsConduct(role)&&<ConductTab player={p} role={role}/>}
+
+          {tab==="coaches' notes"&&readsNotes&&<CoachNotesTab key={p.id} player={p} role={role}/>}
 
           {/* DEVELOPMENT TAB */}
           {tab==="development"&&(
@@ -827,6 +832,25 @@ function PassportCard({ playerId, role }) {
  * school named, his own coach), as it always was.
  */
 const PassportTab = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.PassportTab })));
+/**
+ * What his coaches have written about him, to read and nothing else: the words, the day, the subject, the coach,
+ * what it did to a rating, and whether it was shared or withdrawn. Read only when the tab is open, and logged as
+ * every read of a note is.
+ */
+function CoachNotesTab({ player, role }) {
+  const [nonce, setNonce] = useState(0);
+  const read = useNotes(role, player.id, nonce);
+  const said = readStateFor(read, read.notes, { what: "the coaches' notes" });
+  return (
+    <Card sx={{padding:"16px"}} data-testid="profile-coach-notes">
+      {read.notes.length ? <Suspense fallback={null}><CoachNotes notes={read.notes}/></Suspense>
+        : said.state==="empty" ? <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted}}>No coach has written a note about him.</div>
+        : <ReadState testId="profile-notes-read-state" read={said} onRetry={()=>setNonce(n=>n+1)} compact/>}
+    </Card>
+  );
+}
+const CoachNotes = lazy(() => import("./skills/CoachNotes.jsx").then((m) => ({ default: m.CoachNotes })));
+
 // A boy's Journey tab (3 Dec 2026): its own chunk, read only when the tab is open.
 const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
 // A coach's profile (3 Dec 2026): his side's results, who came through it, the sessions he led.

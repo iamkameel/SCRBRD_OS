@@ -4,6 +4,8 @@ import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/hel
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
 import { D, T } from "../design/tokens.js";
 import { Avatar, Badge, Btn, Card, EmptyState, Modal, RadarChart, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { CoachNotes } from "./skills/CoachNotes.jsx";
+import { WHO_READS_A_NOTE } from "../lib/coachNotes.js";
 import { useLive, useNotes, useRatings, useSkills, useBoyRead } from "../lib/live.js";
 import { recordAssessment, writeNote, writeWords, NOTE_ADJUSTMENT_LIMIT } from "../lib/development.js";
 import { TREE, DISCIPLINES, ANCHOR_POINTS, anchorFor, SCALE_MIN, SCALE_MAX } from "@scrbrd/scoring";
@@ -150,7 +152,7 @@ function EveryPlayer({ players, matrix, selId, onPick }) {
 // ══════════════════════════════════════════════════════
 //  SKILLS MATRIX VIEW
 // ══════════════════════════════════════════════════════
-function SkillsView({ role }) {
+function SkillsView({ role, onNav = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
   // Bumped after a write so the numbers on screen catch up. A save that leaves
@@ -431,33 +433,11 @@ function SkillsView({ role }) {
             <Card sx={{padding:"16px",marginBottom:"14px"}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"12px"}}>
                 <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em"}}>
-                  DEVELOPMENT NOTES · COACHING STAFF ONLY
+                  DEVELOPMENT NOTES
                 </div>
                 {canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setNoting(true);}}>Add a note</Btn>}
               </div>
-              <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-                {notes.map(n=>(
-                  <div key={n.id} style={{borderLeft:`2px solid ${n.adjustment?(n.adjustment>0?D.emerald:D.rose):D.border}`,paddingLeft:"12px"}}>
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5}}>{n.body}</div>
-                    <div style={{display:"flex",alignItems:"center",gap:"8px",marginTop:"5px"}}>
-                      <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>
-                        {n.author||"—"} · {n.observedOn}{n.revised?" · REVISED":""}
-                      </span>
-                      {/* The signal, stated. The prose is never parsed: if a
-                          note moved a rating, it says so here because the
-                          coach said so, not because anything read the words. */}
-                      {n.adjustment!=null&&(
-                        <Badge color={n.adjustment>0?D.emerald:D.rose}>
-                          {n.discipline} {n.adjustment>0?"+":""}{n.adjustment}
-                        </Badge>
-                      )}
-                      {n.adjustment==null&&n.discipline&&(
-                        <Badge color={D.textMuted}>{n.discipline}</Badge>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <CoachNotes key={selPlayer.id} notes={notes} onChanged={signedIn()?()=>setNonce(n=>n+1):null} onRaise={onNav?()=>onNav("safeguarding"):null}/>
             </Card>
           )}
 
@@ -511,7 +491,7 @@ function SkillsView({ role }) {
             <Modal title={`Development note — ${selPlayer.name}`}
                    onClose={()=>{setNoting(false);setNoteText("");setNoteDisc("");setNoteAdj("");}}>
               <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"12px",lineHeight:1.5}}>
-                Coaching staff and leadership only. Not visible to the player or their parent.
+                {WHO_READS_A_NOTE}
               </div>
               <textarea value={noteText} onChange={(e)=>setNoteText(e.target.value)} rows={5}
                 aria-label="Note"

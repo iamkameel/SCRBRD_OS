@@ -1261,17 +1261,42 @@ export const READ_QUERIES = {
   //
   // A withdrawn note is still a note (db/104): it comes back struck, with who
   // withdrew it. `is_point` marks a coaching point; its pointer is read
-  // through `coaching_points`.
+  // through `coaching_points`. The share_* columns are its latest share with
+  // the boy and his parents (db/208), under the same capability: the words as
+  // shared, which an edit since does not change, or when it was taken back.
   notes: {
     text: `select n.id, n.player_id, n.school_id, n.body, n.about_discipline,
                   n.adjustment, n.observed_on, n.created_at, n.updated_at,
                   n.author_id, a.name as author_name,
                   p.full_name, p.team_code,
-                  n.withdrawn_at, n.withdrawn_by, n.evidence_read is not null as is_point
+                  n.withdrawn_at, n.withdrawn_by, n.evidence_read is not null as is_point,
+                  n.author_id = app_user_id() as mine,
+                  sa_date(n.withdrawn_at)::text as withdrawn_on,
+                  sh.id as share_id, sh.body as share_body, sa_date(sh.shared_at)::text as shared_on,
+                  sa_date(sh.taken_back_at)::text as taken_back_on, sh.taken_back_reason,
+                  sh.taken_back_at is null and note_share_may_take_back(sh.id) as may_take_back
              from development_note n
              join player p on p.id = n.player_id
              left join app_user a on a.id = n.author_id
+             left join lateral (
+               select s.id, s.body, s.shared_at, s.taken_back_at, s.taken_back_reason
+                 from development_note_share s
+                where s.note_id = n.id and s.taken_back_reason is distinct from 'replaced'
+                order by s.shared_at desc, s.taken_back_at desc nulls first limit 1) sh on true
             order by n.observed_on desc, n.created_at desc`,
+  },
+
+  /**
+   * The notes a coach shared with one boy and his parents (db/208): to him and
+   * to them alone, through shared_notes(), which decides. The words as shared,
+   * or a line with two dates once taken back; `coach` null is a former coach.
+   * NOT in RESTRICTED_FIELDS on purpose: nobody sees whether a family read it
+   * (SHARED_NOTE_AND_TERMS, Part A).
+   */
+  shared_notes: {
+    text: `select player_id, body, about_discipline, observed_on, coach, shared_on, taken_back_on
+             from shared_notes($1::uuid)`,
+    params: (q) => [UUID_RE.test(String(q?.playerId ?? "")) ? q.playerId : null],
   },
 
   /**

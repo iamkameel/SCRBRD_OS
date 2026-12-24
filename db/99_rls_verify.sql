@@ -68876,7 +68876,7 @@ $m130$;
       PERFORM _assert(false, '§189 (words): the application wrote a share past its door');
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     got := _v208_readers();
-    PERFORM _assert(got = 'note_share note_share_follows_note note_share_notice_reach note_share_take_back shared_notes', format('§189 (words): the shares are read by %s', got));
+    PERFORM _assert(got = 'note_share note_share_follows_note note_share_may_take_back note_share_notice_reach note_share_take_back shared_notes', format('§189 (words): the shares are read by %s', got));
     got := _v208_logged(BOY);
     PERFORM _assert(got = 'shared:3 taken_back:2', format('§189 (words): the log reads %s', got));
 

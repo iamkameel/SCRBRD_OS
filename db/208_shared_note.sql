@@ -3,7 +3,7 @@
 -- ══════════════════════════════════════════════════════════════════
 --
 -- HAND-WRITTEN. One table, its policies, one trigger on development_note, one
--- RESTRICTIVE policy on notification and seven functions. No role gains a
+-- RESTRICTIVE policy on notification and ten functions. No role gains a
 -- capability, and no policy on development_note changes.
 --
 -- Kameel, 24 Dec 2026: "The coach's notes remain the coach's notes. Parents and
@@ -249,8 +249,20 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /**
- * Take a share back, with a reason staff alone read. The author does it; once
- * he no longer writes notes for the boy's side, any coach who does may.
+ * Is a live share the caller's to take back? The author's; once he no longer
+ * writes notes for the boy's side, any coach's who does.
+ */
+CREATE OR REPLACE FUNCTION note_share_may_take_back(p_share uuid) RETURNS boolean AS $$
+  SELECT coalesce((
+    SELECT app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND app_support_access_id(s.school_id) IS NULL AND NOT app_is_platform_wide()
+       AND app_can('player.note.write', s.school_id, player_team(s.player_id), s.player_id, '00000000-0000-0000-0000-000000000000'::uuid)
+       AND (s.shared_by = app_user_id() OR NOT note_writer_holds(s.shared_by, s.school_id, player_team(s.player_id)))
+      FROM development_note_share s WHERE s.id = p_share), false)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/**
+ * Take a share back, with a reason staff alone read, where it is the caller's
+ * to take back (above).
  * Refuses: reason_required, no_such_share (none, or not his to take back),
  * already_taken_back.
  */
@@ -259,17 +271,12 @@ RETURNS TABLE (ok boolean, reason text) AS $$
 DECLARE
   v_me   uuid := app_user_id();
   s      development_note_share%ROWTYPE;
-  v_team text;
 BEGIN
   IF p_reason IS NULL OR p_reason NOT IN ('wrong_words', 'names_another_child', 'not_for_family', 'other') THEN
     RETURN QUERY SELECT false, 'reason_required'::text; RETURN;
   END IF;
   SELECT * INTO s FROM development_note_share WHERE development_note_share.id = p_share FOR UPDATE;
-  IF s.id IS NOT NULL THEN v_team := player_team(s.player_id); END IF;
-  IF v_me IS NULL OR s.id IS NULL
-     OR app_pad_scoped() OR app_support_access_id(s.school_id) IS NOT NULL OR app_is_platform_wide()
-     OR NOT app_can('player.note.write', s.school_id, v_team, s.player_id, '00000000-0000-0000-0000-000000000000'::uuid)
-     OR (s.shared_by <> v_me AND note_writer_holds(s.shared_by, s.school_id, v_team)) THEN
+  IF NOT note_share_may_take_back(p_share) THEN
     RETURN QUERY SELECT false, 'no_such_share'::text; RETURN;
   END IF;
   IF s.taken_back_at IS NOT NULL THEN
@@ -353,14 +360,14 @@ BEGIN
   END LOOP;
   FOREACH f IN ARRAY ARRAY['note_writer_holds(uuid,uuid,text)', 'note_share_parent_reads(uuid,uuid)', 'note_share_family_reads(uuid,uuid)',
                            'note_share_other_name(uuid,uuid,text)', 'note_share_follows_note()', 'note_share(uuid,text)',
-                           'note_share_take_back(uuid,text)', 'shared_notes(uuid)', 'note_share_notice_reach(uuid,uuid)'] LOOP
+                           'note_share_take_back(uuid,text)', 'note_share_may_take_back(uuid)', 'shared_notes(uuid)', 'note_share_notice_reach(uuid,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
     END LOOP;
   END LOOP;
   GRANT EXECUTE ON FUNCTION note_share(uuid, text), note_share_take_back(uuid, text), shared_notes(uuid),
-                            note_share_notice_reach(uuid, uuid) TO scrbrd_app;
+                            note_share_may_take_back(uuid), note_share_notice_reach(uuid, uuid) TO scrbrd_app;
 END $grants$;
 
 
@@ -375,7 +382,7 @@ BEGIN
    WHERE p.pronamespace = 'public'::regnamespace AND (p.proname ~ '^note_(share|writer)' OR p.proname = 'shared_notes')
      AND (NOT p.prosecdef OR array_to_string(p.proconfig, ',') <> 'search_path=pg_catalog, public, pg_temp'
           OR has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')
-             <> (p.proname IN ('note_share', 'note_share_take_back', 'shared_notes', 'note_share_notice_reach'))
+             <> (p.proname IN ('note_share', 'note_share_take_back', 'note_share_may_take_back', 'shared_notes', 'note_share_notice_reach'))
           OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) x WHERE x.grantee = 0));
   IF got IS NOT NULL THEN RAISE EXCEPTION 'db/208: not a pinned definer with the caller it should have: %', got; END IF;
   SELECT string_agg(role, ', ') INTO got FROM role_capability

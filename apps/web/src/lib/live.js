@@ -1623,6 +1623,12 @@ function asNote(r) {
     observedOn: r.observed_on ? String(r.observed_on).slice(0, 10) : null,
     author: r.author_name || null, authorId: r.author_id,
     revised: !!r.updated_at,
+    mine: r.mine === true, isPoint: r.is_point === true,
+    withdrawnOn: r.withdrawn_on ?? null,
+    // Its latest share with the boy and his parents (db/208): lib/coachNotes.js says it.
+    shareId: r.share_id ?? null, shareBody: r.share_body ?? null, mayTakeBack: r.may_take_back === true,
+    sharedOn: r.shared_on ?? null,
+    takenBackOn: r.taken_back_on ?? null, takenBackReason: r.taken_back_reason ?? null,
   };
 }
 
