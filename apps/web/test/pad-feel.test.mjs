@@ -40,6 +40,9 @@ import {
 } from "@scrbrd/scoring";
 import { shortRunEvents } from "../src/scorer/penalty.js";
 import { deliveryEvents, noBallEvent, extraWicketEvent } from "../src/scorer/delivery.js";
+import { winsOnCall } from "../src/scorer/extras.js";
+import { chaseOvers } from "../src/scorer/opening.js";
+import { deriveInnings as foldInnings, inningsStart as startOf, revision as revise } from "@scrbrd/scoring";
 import { TAP_GAP_MS, isSecondTap } from "../src/scorer/tapGuard.js";
 import { EXTRAS, extraCall, NB_TYPES, NB_FROM } from "../src/scorer/extras.js";
 import { bowlerChoices, batterChoices, undoWords, unavailableWords, noClause } from "../src/scorer/prompts.js";
@@ -483,6 +486,33 @@ Date.now = realNow;
     const call = extraCall(k, 5, { basic: true, shot: null, area: null, nb: null });
     ok(`${k}: five is offered, last, and is one ball of five`, EXTRAS.find((x) => x.kind === k)?.runs.at(-1) === 5 && call?.to === "commit" && call.args[0] === k && call.args[1] === 5, call);
   }
+}
+
+{
+  console.log("\nA wide or a no-ball that wins it offers nothing after the call (Law 16.5.1)");
+  const at = (/** @type {number} */ runs, over = {}) => ({ runs, target: 7, complete: false, ...over });
+  ok("one to win: the penalty is enough", winsOnCall(at(6)) === true);
+  ok("...two to win: it is not, and the runs are asked", winsOnCall(at(5)) === false);
+  ok("...no target, or the match over: never", winsOnCall(at(6, { target: null })) === false && winsOnCall(at(7, { complete: true })) === false);
+  const Panel = (/** @type {any} */ inn) => renderToStaticMarkup(h(Pad, { inn, basic: true, preset: { extra: "Nb" }, onCommitDetailed() {}, onWicketCtx() {}, onWide() {}, onNoBall() {}, onExtraWicket() {}, onUndo() {}, guard: () => true }));
+  const won = Panel(at(6)), more = Panel(at(5));
+  ok("the no-ball panel then offers 0 alone, no wicket, and says why", /extra-run-0/.test(won) && !/extra-run-1|extra-wicket/.test(won) && /wins it/.test(won), won.length);
+  ok("...and every run and the wicket when it is not enough", /extra-run-6/.test(more) && /extra-wicket/.test(more) && !/extra-wins/.test(more));
+}
+
+{
+  console.log("\nThe chase after a cut first innings starts from its overs");
+  const start = startOf({ innings: 0, battingTeam: "A", bowlingTeam: "B", overs: 50 });
+  const cut = foldInnings([start, revise({ innings: 0, overs: 30, reason: "rain" })]);
+  ok("cut from 50 to 30: the chase opens at 30, and says from what", JSON.stringify(chaseOvers(cut, 50)) === JSON.stringify({ overs: 30, cutFrom: 50 }), chaseOvers(cut, 50));
+  ok("not cut: the match's overs, and nothing said", JSON.stringify(chaseOvers(foldInnings([start]), 50)) === JSON.stringify({ overs: 50, cutFrom: null }));
+  ok("a chase already shorter keeps its own", chaseOvers(cut, 20).overs === 20);
+}
+
+{
+  console.log("\nThe free-hit banner reads the fold");
+  const src = readFileSync(new URL("../src/scorer/engine.jsx", import.meta.url), "utf8");
+  ok("no second copy of the free hit is kept", !/setFreeHit\(/.test(src) && /const freeHit=!!inn\?\.freeHit&&!inn\.complete;/.test(src));
 }
 
 console.log(`\nPAD FEEL: ${pass} passed, ${fail} failed`);

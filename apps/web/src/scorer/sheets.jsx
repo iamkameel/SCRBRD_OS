@@ -12,7 +12,7 @@ import { batterChoices, bowlerChoices, unavailableWords } from "./prompts.js";
 import { KeeperRow } from "./keeperSheet.jsx";
 import { OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, offSide } from "./side.js";
 import { Proposal, useProposal } from "./rainSheet.jsx";
-import { extraOf, NB_FROM, nbFreeHit, nbNotBoundary } from "./extras.js";
+import { extraOf, NB_FROM, nbFreeHit, nbNotBoundary, winsOnCallWords } from "./extras.js";
 import { wicketAsks, wicketDetail, fielderRefs } from "./wicketAsks.js";
 
 /** A choice that is on, the way the pad marks one: the primary ink's ring on the interactive surface. Never a state hue. */
@@ -62,7 +62,12 @@ function ShotSelectorSheet({onSelect,onSkip,onClose}){
 /* ═══════════════════════════════════════════════════════
    NO BALL SHEET — different rules for front foot vs height
 ═══════════════════════════════════════════════════════ */
-function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true}){
+/** The call that wins it: no more runs to offer (Law 16.5.1, extras.js winsOnCall). */
+const WinsOnCall=({kind})=>(
+  <p data-testid="extra-wins" style={{fontFamily:T.type.body,fontSize:"14px",lineHeight:1.4,color:T.content.primary,margin:"0 0 8px"}}>{winsOnCallWords(kind)}</p>
+);
+
+function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true,wins=false}){
   const[nbType,setNbType]=useState("front_foot");
   const[runs,setRuns]=useState(0);
   // Whose the runs are (SCRBRD-068): off the bat they are the striker's, and
@@ -133,8 +138,9 @@ function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true}){
         {/* Runs off the no ball */}
         <div>
           <Lbl sx={{marginBottom:"8px"}}>Runs Completed Off This Ball</Lbl>
+          {wins&&<WinsOnCall kind="Nb"/>}
           <div style={{display:"flex",gap:"6px"}}>
-            {[0,1,2,3,4,5,6].map(r=>(
+            {(wins?[0]:[0,1,2,3,4,5,6]).map(r=>(
               <button key={r} data-testid={`nb-run-${r}`} onClick={()=>setRuns(r)} className="pressBtn" style={{
                 flex:1,minHeight:"44px",padding:"11px 0",borderRadius:D.md,cursor:"pointer",
                 fontFamily:D.mono,fontSize:"15px",fontWeight:500,
@@ -185,7 +191,7 @@ function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true}){
             ball twice or obstructing the field. Yes moves on to the wicket
             sheet, which offers just those; nothing is recorded until it
             confirms. */}
-        <div data-testid="nb-wicket">
+        <div data-testid="nb-wicket" hidden={wins}>
           <Lbl sx={{marginBottom:"8px"}}>And a wicket?</Lbl>
           <div style={{display:"flex",gap:"6px"}}>
             {[[false,"No"],[true,"Yes"]].map(([on,label])=>(
@@ -218,7 +224,7 @@ function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true}){
 // a wicket?" — and the engine records the answer through the same calls the
 // pad makes: recordWide(runs), or openExtraWicket("Wd", runs), whose sheet
 // offers only Law 22.9's ways out. Same answers, same event, either mode.
-function WideSheet({onConfirm,onClose,edition=3}){
+function WideSheet({onConfirm,onClose,edition=3,wins=false}){
   const x=extraOf("Wd");
   const[runs,setRuns]=useState(x.likely);
   const[wicket,setWicket]=useState(false);
@@ -232,8 +238,9 @@ function WideSheet({onConfirm,onClose,edition=3}){
         )}
         <div>
           <Lbl sx={{marginBottom:"8px"}}>Runs Taken Off This Wide</Lbl>
+          {wins&&<WinsOnCall kind="Wd"/>}
           <div style={{display:"flex",gap:"6px"}}>
-            {x.runs.map(r=>(
+            {(wins?[0]:x.runs).map(r=>(
               <button key={r} type="button" data-testid={`wd-run-${r}`} aria-pressed={runs===r} onClick={()=>setRuns(r)} className="pressBtn" style={{
                 flex:1,minHeight:"44px",padding:"11px 0",borderRadius:D.md,cursor:"pointer",
                 fontFamily:D.mono,fontSize:"15px",fontWeight:500,
@@ -250,7 +257,7 @@ function WideSheet({onConfirm,onClose,edition=3}){
         {/* And a wicket? (Law 22.9): off a wide only run out, stumped, hit
             wicket or obstructing the field. Yes moves on to the wicket sheet,
             which offers just those; nothing is recorded until it confirms. */}
-        <div data-testid="wd-wicket">
+        <div data-testid="wd-wicket" hidden={wins}>
           <Lbl sx={{marginBottom:"8px"}}>And a wicket?</Lbl>
           <div style={{display:"flex",gap:"6px"}}>
             {[[false,"No"],[true,"Yes"]].map(([on,label])=>(
@@ -1312,7 +1319,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
  * and from nothing when nothing was, so a scorer who presses Start without
  * touching it changes nothing about how the match reads.
  */
-function Innings2Sheet({target,teamName,overs,declared=null,note=null,rain=false,propose=null,why="offline",onClose,onStart,title="Innings break",startLabel="Start 2nd Innings →",lead=null}){
+function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=null,rain=false,propose=null,why="offline",onClose,onStart,title="Innings break",startLabel="Start 2nd Innings →",lead=null}){
   const[profile,setProfile]=useState(declared);
   // ── SCRBRD-130 R1: the umpires' figures for the chase (design §1, §2.2) ──
   // After rain cut the first innings, or when the interval was lost, the
@@ -1343,6 +1350,11 @@ function Innings2Sheet({target,teamName,overs,declared=null,note=null,rain=false
           background:D.grad,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",backgroundClip:"text",
           lineHeight:1,letterSpacing:"-0.02em",marginBottom:"6px"}}>{shownTarget}</div>
         <div style={{fontFamily:D.body,fontSize:"14px",color:D.textMuted,marginBottom:note?"12px":"24px"}}>runs to win in {shownOvers} {shownOvers===1?"over":"overs"}</div>
+        {cutFrom!=null&&(
+          <p data-testid="innings2-cut" style={{fontFamily:T.type.body,fontSize:"14px",lineHeight:1.4,color:T.content.primary,margin:"0 auto 16px",maxWidth:"360px"}}>
+            The first innings was cut from {cutFrom} overs to {overs}, so the chase starts at {overs}. Change it if the umpires say otherwise.
+          </p>
+        )}
         <div style={{textAlign:"left",maxWidth:"360px",margin:"0 auto 16px"}}>
           {!umpires&&!superOver&&(
             <button type="button" data-testid="innings2-umpires-open" onClick={()=>setUmpires(true)} className="pressBtn"

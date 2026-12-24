@@ -9,7 +9,7 @@ import { boardFromInnings } from "./boardData.js";
 import { useSideName } from "./sideNames.js";
 import { WagonWheel } from "./panels.jsx";
 import { ALL_SHOTS_FLAT, SHOT_CATS } from "./shots.js";
-import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords } from "./extras.js";
+import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords, winsOnCall, winsOnCallWords } from "./extras.js";
 import { isSecondTap } from "./tapGuard.js";
 
 /**
@@ -453,14 +453,15 @@ const segment = (on) => ({ minHeight: px(T.floor.target), padding: `0 ${T.space.
  * asks its type — a front-foot no-ball is a free hit (the fold's rule) — and whose the
  * runs are, each already on its commonest answer, as the no-ball sheet asked.
  */
-function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wicketable = false }) {
+function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wicketable = false, wins = false }) {
   const x = extraOf(kind);
   const [nb, setNb] = useState(NB_DEFAULT);
   // And a wicket? (Law 22.9, 21.17): off by default, so a runs key records
   // in one tap as it always did; on, the runs key moves on to the wicket
   // sheet, which offers only the ways out the Law allows off this extra.
   const [wicket, setWicket] = useState(false);
-  const canWicket = wicketable && (kind === "Wd" || kind === "Nb");
+  const over = wins && (kind === "Wd" || kind === "Nb");   // the call itself wins it
+  const canWicket = wicketable && !over && (kind === "Wd" || kind === "Nb");
   const likelyRef = useRef(null);
   useEffect(() => { try { likelyRef.current?.focus({ preventScroll: true }); } catch { /* focus is a courtesy */ } }, [kind]);
   if (!x) return null;
@@ -529,12 +530,13 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
           A bouncer over head height is a wide.
         </p>
       )}
+      {over && <p data-testid="extra-wins" style={{ ...T.role.body, fontSize: "14px", lineHeight: 1.3, margin: 0, color: T.content.primary }}>{winsOnCallWords(kind)}</p>}
       {/* The no-ball's seven keys (0–6) on one row on a 360px phone: at the
           usual gap they wrap to two, and with the 4th Edition's line above
           them the panel rose over the board. Each key keeps its 44px. */}
       <div data-testid="extra-runs" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit,minmax(${px(T.floor.target)},1fr))`,
         gap: x.runs.length > 6 ? "2px" : T.space.xs }}>
-        {x.runs.map((n) => {
+        {(over ? [0] : x.runs).map((n) => {
           const likely = n === x.likely;
           return (
             <button key={n} ref={likely ? likelyRef : undefined} type="button" data-testid={`extra-run-${n}`} data-likely={likely || undefined}
@@ -846,7 +848,7 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   const [shot, setShot] = useState(preset?.shot ?? null);
   const [area, setArea] = useState(preset?.area ?? null);     // a placement: the point tapped, or didNotTravel() | null (not asked yet)
   const [runsOnly, setRunsOnly] = useState(preset?.runsOnly === true);   // "Runs only": this ball skipped the shot and the area
-  const [extra, setExtra] = useState(null);   // the kind whose runs are being asked
+  const [extra, setExtra] = useState(preset?.extra ?? null);   // the kind whose runs are being asked
   const stripRef = useRef(null), blockRef = useRef(null), stepperRef = useRef(null);
   const fit = useClearOfStrip({ active: !!inn && !basic, phase, stripRef, blockRef, stepperRef });
   useFocusClearOfStrip(stripRef);
@@ -923,7 +925,7 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
     : shot === "missed" ? "Runs after a miss are recorded as byes." : null;
 
   const runs = extra && <ExtraRuns key={extra} kind={extra} onRuns={recordExtra} onCancel={() => setExtra(null)}
-    fourth={inn?.lawsEdition === 4} freeHits={inn?.freeHits !== false} wicketable={!!onExtraWicket}/>;
+    fourth={inn?.lawsEdition === 4} freeHits={inn?.freeHits !== false} wicketable={!!onExtraWicket} wins={winsOnCall(inn)}/>;
   const strip = (
     <Strip extra={extra} onExtra={openExtra} undoWhat={undoWhat} midBall={extra != null || (!basic && phase > 1)} panel={runs}
       stripRef={stripRef} free={!basic && fit.free}

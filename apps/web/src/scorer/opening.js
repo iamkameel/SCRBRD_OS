@@ -16,6 +16,20 @@
  * The capture profile chosen at setup is declared on BOTH innings, for the
  * same reason (SCRBRD-039); the innings break may change the second's.
  */
+/**
+ * The overs a chase opens with. A first innings the umpires cut keeps what it
+ * was cut to, and the chase starts from that, not from the match's full overs;
+ * `cutFrom` is the overs it had, so the break can say why. Never more than the
+ * chase was already going to have. The umpires' own figure still replaces it.
+ * @param {{overs?: number|null, startOvers?: number|null} | null | undefined} first  the innings before it, folded
+ * @param {number} planned  the overs the chase had before any rain
+ * @returns {{overs: number, cutFrom: number | null}}
+ */
+export function chaseOvers(first, planned) {
+  const had = first?.startOvers, kept = first?.overs;
+  return had != null && kept != null && kept < had && kept < planned ? { overs: kept, cutFrom: had } : { overs: planned, cutFrom: null };
+}
+
 import { inningsStart, batters as battersEvent, bowler as bowlerEvent } from "@scrbrd/scoring";
 
 /**
