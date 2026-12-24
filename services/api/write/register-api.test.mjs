@@ -49,6 +49,9 @@ group("B. staff.csv, as the office's spreadsheet writes it");
   ok("a blank side is left out", !("team_code" in rows[0]) && rows[2].team_code === "U14A");
   const odd = registerRowsFromCsv("﻿Email,Name,ROLE,extra\r\nA@B.CO,A Person,coach,x\r\n\r\n");
   ok("a BOM, CRLF, any column order and case, and a blank line", odd.length === 1 && odd[0].email === "A@B.CO" && odd[0].name === "A Person" && odd[0].role === "coach");
+  const za = registerRowsFromCsv("\uFEFFname;email;role;team_code;valid_until\r\nA Person;a@b.co;scorer;;2026/12/31\r\nB Person;b@b.co;scorer;;46387\r\n");
+  ok("a South African Excel's semicolons and dates", za.length === 2 && za[0].valid_until === "2026-12-31" && za[0].role === "scorer");
+  ok("...and a date it saved as a number is told so", /^the claim-by date is 46387, which is a date Excel saved as a number/.test(PROBLEM_WORDS.valid_until_invalid(za[1], null)));
   let thrown = null;
   try { registerRowsFromCsv("name,role\nA,coach\n"); } catch (/** @type {any} */ e) { thrown = e; }
   ok("a file with no email column is refused in words", thrown?.message === "csv_columns" && /no email column/.test(thrown?.detail ?? ""));

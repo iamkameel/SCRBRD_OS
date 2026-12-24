@@ -22,7 +22,7 @@
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { createHash } from "node:crypto";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_REFUSED_BY_DB, isEighteenOn, majorityOn } from "@scrbrd/policy/date-of-birth";
-import { parseCsv, mapRows, asText, asDate, asInt, asOneOf, asEmail, asPhone } from "./csv.mjs";
+import { EXCEL_SEP, parseCsv, mapRows, asText, asDate, asInt, asOneOf, asEmail, asPhone } from "./csv.mjs";
 /** @import { Pool, Db, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
 /** @import { ColumnSpec, RowError } from "./csv.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
@@ -771,7 +771,9 @@ export function importRoutes({ pool, secret }) {
       });
       // A header and one example row. An empty template teaches nothing about
       // the date format, which is the field schools get wrong.
-      res.end("﻿" + def.template.join(",") + "\r\n" +
+      // Which mark the file uses comes first, so it opens in columns in an Excel
+      // set to South Africa too.
+      res.end(EXCEL_SEP + def.template.join(",") + "\r\n" +
               (def.example ?? "") + "\r\n");
     },
   };

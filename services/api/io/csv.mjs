@@ -38,18 +38,26 @@
  *   - CRLF, LF and lone CR line endings, sometimes in one file
  *   - quoted fields containing commas, quotes ("" escapes one) and newlines
  *   - a trailing newline, which must not produce a final empty row
+ *   - semicolons instead of commas, which is what an Excel set to South Africa
+ *     writes, because its decimal mark is a comma (separatorOf(), below)
+ *   - a first line "sep=,", which our own templates carry (EXCEL_SEP)
  *
  * Whitespace is NOT trimmed here and nothing is coerced. A parser that
  * silently tidied its input would be making decisions the caller cannot see;
  * the field mappers below trim, because trimming a name is a decision about
  * names.
+ * `skipped` is 1 when a "sep=" line stood above the header, so a line number
+ * can still be the one in the left margin.
  * @param {unknown} text
- * @returns {{ header: string[], rows: string[][] }}
+ * @returns {{ header: string[], rows: string[][], skipped?: number }}
  */
 export function parseCsv(text) {
   if (typeof text !== "string") return { header: [], rows: [] };
   // The BOM, removed once, at the front, before anything looks at a header.
-  const s = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const whole = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const s = whole.replace(SEP_LINE, "");
+  const skipped = s.length === whole.length ? 0 : 1;
+  const sep = separatorOf(s);
 
   /** @type {string[][]} */
   const rows = [];
@@ -74,7 +82,7 @@ export function parseCsv(text) {
       field += c; i += 1; continue;
     }
     if (c === '"') { quoted = true; i += 1; continue; }
-    if (c === ",") { endField(); i += 1; continue; }
+    if (c === sep) { endField(); i += 1; continue; }
     if (c === "\n") { endRow(); i += 1; continue; }
     if (c === "\r") {
       // CRLF and a lone CR both end the row. A file with mixed endings is
@@ -90,7 +98,36 @@ export function parseCsv(text) {
   // Wholly blank lines are dropped: spreadsheets leave them behind constantly
   // and a school should not have to hunt for row 402 to be told it is empty.
   const body = rows.filter((r) => r.some((c) => c.trim() !== ""));
-  return { header, rows: body };
+  return { header, rows: body, skipped };
+}
+
+/**
+ * The line a template opens with. A comma file opens in one column in an Excel
+ * whose list separator is a semicolon; this line tells Excel which mark the
+ * file uses, whatever the computer is set to. Excel takes the line away when
+ * it opens the file. Google Sheets keeps it as a row, so parseCsv() reads past
+ * it. Excel ignores a byte-order mark beside it, so it is only for a file of
+ * plain letters, which a template is and an export is not.
+ */
+export const EXCEL_SEP = "sep=,\r\n";
+const SEP_LINE = /^"?sep=[^\r\n]?"?[,;]*(?:\r\n|\r|\n)/i;
+
+/**
+ * Comma or semicolon, read from the header line alone, outside its quotes: the
+ * header is ours and holds neither mark, where a hometown further down may hold
+ * either. A tie is a comma.
+ * @param {string} s
+ */
+function separatorOf(s) {
+  let quoted = false, commas = 0, semis = 0;
+  for (const c of s) {
+    if (c === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (c === "\n" || c === "\r") break;
+    else if (c === ",") commas += 1;
+    else if (c === ";") semis += 1;
+  }
+  return semis > commas ? ";" : ",";
 }
 
 /**
@@ -101,6 +138,10 @@ export function parseCsv(text) {
  * and carriage-return forms, which some versions treat as a formula lead-in
  * too.
  *
+ * The same after a semicolon inside the cell: an Excel whose separator is the
+ * semicolon splits an exported cell there, and what follows starts a cell of
+ * its own.
+ *
  * A number is left alone — it is serialised from a real number, not from user
  * input, so it cannot carry a formula, and prefixing it would make every
  * exported figure a string that no spreadsheet will sum.
@@ -109,7 +150,7 @@ export function parseCsv(text) {
 export function neutralise(value) {
   if (value === null || value === undefined) return "";
   if (typeof value === "number" || typeof value === "boolean") return String(value);
-  const str = String(value);
+  const str = String(value).replace(/;(?=["\s]*[=+\-@])/g, ";'");
   return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
 }
 
@@ -184,11 +225,11 @@ function pick(row, col) {
  *
  * @typedef {{ line: number, column: string | null, message: string, value?: string }} RowError
  *
- * @param {{ header: string[], rows: string[][] }} parsed
+ * @param {{ header: string[], rows: string[][], skipped?: number }} parsed
  * @param {Record<string, ColumnSpec>} spec
  * @returns {{ rows: { line: number, values: Record<string, unknown> }[], errors: RowError[], unknown: string[] }}
  */
-export function mapRows({ header, rows }, spec) {
+export function mapRows({ header, rows, skipped = 0 }, spec) {
   /** @type {RowError[]} */
   const errors = [];
   /** @type {{ line: number, values: Record<string, unknown> }[]} */
@@ -201,12 +242,12 @@ export function mapRows({ header, rows }, spec) {
     .filter(([col, def]) => def.required && !index.has(col))
     .map(([col]) => col);
   if (missing.length) {
-    return { rows: [], errors: [{ line: 1, column: null,
+    return { rows: [], errors: [{ line: 1 + skipped, column: null,
       message: `the file has no ${missing.join(", ")} column` }], unknown };
   }
 
   rows.forEach((cells, n) => {
-    const line = n + 2;              // +1 for zero-based, +1 for the header
+    const line = n + 2 + skipped;    // +1 for zero-based, +1 for the header
     /** @type {Record<string, unknown>} */
     const obj = {};
     let bad = false;
@@ -248,7 +289,24 @@ export const asText = (/** @type {number | undefined} */ max) => (/** @type {str
 };
 
 /**
- * A date, and ONLY in ISO form.
+ * 2011/04/07 as 2011-04-07; anything else as it came. Year first is read one
+ * way only, and it is how an Excel set to South Africa saves every date.
+ * @param {string} v
+ */
+export const yearFirst = (v) => v.replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, "$1-$2-$3");
+
+/**
+ * What to say when a date column holds Excel's own count of days (40640), or
+ * null when it does not. Refused, not converted: a workbook may count from 1900
+ * or from 1904, and the file does not say which.
+ * @param {string} v
+ */
+export const excelNumberWords = (v) => /^\d{5}(?:[.,]\d+)?$/.test(v)
+  ? `is ${v}, which is a date Excel saved as a number. In Excel, format the column as a date, check it reads like 2011-04-07, and save again`
+  : null;
+
+/**
+ * A date, YEAR FIRST, with dashes or slashes.
  *
  * 07/04/2011 is deliberately refused rather than interpreted. It means 7 April
  * in South Africa and 4 July in the United States, both readings are common in
@@ -256,7 +314,10 @@ export const asText = (/** @type {number | undefined} */ max) => (/** @type {str
  * group — which is the exact failure the squad-eligibility trigger exists to
  * prevent, arriving through a side door.
  */
-export const asDate = (/** @type {string} */ v) => {
+export const asDate = (/** @type {string} */ raw) => {
+  const v = yearFirst(raw);
+  const number = excelNumberWords(v);
+  if (number) throw new Error(number);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
     throw new Error("must be a date like 2011-04-07 (day/month order is ambiguous and is not guessed)");
   }

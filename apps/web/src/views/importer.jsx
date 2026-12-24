@@ -124,8 +124,7 @@ function ImportLive({ role }) {
       <div style={{ ...SUB(), marginTop: "4px", marginBottom: "16px", maxWidth: "70ch" }}>
         Download the template, fill one row per line, and save it as a CSV. Check reads the file and writes nothing: it
         tells you every line to fix. Import is offered once the same file checks clean. Rows already at the school are updated, not duplicated.
-        {" "}Write every date like 2011-04-07. Excel often changes dates when it saves, so format those columns as Text first.
-        If Check cannot find a column, save as CSV with commas, not semicolons.
+        {" "}Write every date with the year first, like 2011-04-07 or 2011/04/07. A date like 07/04/2011 can be read two ways, so Check sends it back.
       </div>
 
       <div style={{ display: "grid", gap: "16px", maxWidth: "620px" }}>

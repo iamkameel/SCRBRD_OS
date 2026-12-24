@@ -223,10 +223,11 @@ try {
   group("The template downloads");
   {
     const [dl] = await Promise.all([off.page.waitForEvent("download", { timeout: 8000 }), tid(off.page, "import-template").click()]);
-    const body = (await readFile(await dl.path(), "utf8")).replace(/^﻿/, "");
+    const body = await readFile(await dl.path(), "utf8");
+    ok("it opens in columns in any Excel: its first line names its mark", body.startsWith("sep=,\r\n"), body.slice(0, 20));
     ok("it is named for the kind", dl.suggestedFilename() === "scrbrd-players-template.csv", dl.suggestedFilename());
-    ok("its header is the importer's own columns, in order", body.split(/\r?\n/)[0] === HEADER, body.split(/\r?\n/)[0]);
-    ok("...and it carries the example row", body.split(/\r?\n/)[1] === IMPORTS.players.example, body.split(/\r?\n/)[1]);
+    ok("its header is the importer's own columns, in order", body.split(/\r?\n/)[1] === HEADER, body.split(/\r?\n/)[1]);
+    ok("...and it carries the example row", body.split(/\r?\n/)[2] === IMPORTS.players.example, body.split(/\r?\n/)[2]);
   }
 
   // ── 3. One bad line ──────────────────────────────────────────────
