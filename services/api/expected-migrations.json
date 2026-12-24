@@ -197,5 +197,6 @@
   "205_empty_check_book.sql",
   "206_redating_consents.sql",
   "207_parent_sees_child.sql",
-  "209_second_step_state.sql"
+  "209_second_step_state.sql",
+  "211_second_step_gates.sql"
 ]
