@@ -15,7 +15,8 @@
  *   POST codes                                  eight printed codes, once, in place of the old
  *   POST code { code }                          pass with a printed code
  *   POST lost { code } · POST lost-for { personId }
- *   POST turn-on { schoolId }                   null is the platform, and has to be said
+ *   POST turn-on { schoolId, look? }            null is the platform, and has to be said; `look`
+ *                                               answers the same and turns nothing on
  *
  * WHO DECIDES. The database, under the caller's own verified session. The
  * session's id is read from her signed token and from nowhere else; a pad's
@@ -355,9 +356,13 @@ export function secondStepRoutes({ pool, secret, env = process.env, trustProxyHo
 
       turnOn: signedIn(async ({ client, session, body }) => {
         if (!isPlace(body.schoolId)) return no("bad_request");
+        if (body.look !== undefined && typeof body.look !== "boolean") return no("bad_request");
+        // A look asks the same question of the same function and undoes it: nothing is on, and nothing is logged.
+        if (body.look) await client.query("savepoint step_look");
         const r = await one(client, "second_step_turn_on($1, $2)", [session, body.schoolId]);
+        if (body.look) await client.query("rollback to savepoint step_look");
         // Yes or no, the owner is told who there has no confirmed phone yet.
-        return { ...(r.ok ? { ok: true, on: true } : no(r.reason)), ...(r.not_confirmed ? { notConfirmed: r.not_confirmed } : {}) };
+        return { ...(r.ok ? { ok: true, ...(body.look ? { ready: true } : { on: true }) } : no(r.reason)), ...(r.not_confirmed ? { notConfirmed: r.not_confirmed } : {}) };
       }),
     },
   };

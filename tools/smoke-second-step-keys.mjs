@@ -242,6 +242,12 @@ try {
     ok("left out, a school is not the platform", (await step("turn-on", boss.token, {})).status === 400);
     const notHis = await step("turn-on", head.token, { schoolId: null });
     ok("the principal cannot", notHis.status === 403 && notHis.body.error === "not_permitted", notHis);
+    const logged = async () => (await q("select count(*)::int as n from access_log where resource = 'second_step' and 'turned_on' = any(fields)"))[0].n;
+    const before = await logged(), look = await step("turn-on", boss.token, { schoolId: null, look: true });
+    ok("a look says it could be turned on, and who would be shut out", look.status === 200 && look.body.ready === true && look.body.on === undefined && Array.isArray(look.body.notConfirmed), look);
+    ok("...and turns nothing on, and logs nothing", !(await q("select 1 from second_step_switch")).length && (await logged()) === before);
+    ok("a look is for the owner alone", (await step("turn-on", head.token, { schoolId: null, look: true })).status === 403);
+    ok("...and is yes or no", (await step("turn-on", boss.token, { schoolId: null, look: "yes" })).status === 400);
     ok("the platform is on", (await step("turn-on", boss.token, { schoolId: null })).body.on === true);
     ok("...and the school is not yet", (await read(medic)).state === null);
     const officers = await step("turn-on", boss.token, { schoolId: HIL });
@@ -250,6 +256,9 @@ try {
     await dso.pass();
     ok("the second, by the first", (await throughCall(dso2, dso)).body.confirmed === true);
     await medic.pass();
+    const ready = await step("turn-on", boss.token, { schoolId: HIL, look: true });
+    ok("a look at a ready school names who would be shut out, and it is still off", ready.body.ready === true && ready.body.notConfirmed.some((n) => n.personId === office.id)
+      && !(await q("select 1 from second_step_switch where school_id = $1", [HIL])).length, ready);
     const on = await step("turn-on", boss.token, { schoolId: HIL });
     ok("the school is on, with who is shut out until confirmed", on.body.on === true && on.body.notConfirmed.some((n) => n.personId === office.id), on);
     ok("once", (await step("turn-on", boss.token, { schoolId: HIL })).body.error === "already_on");
