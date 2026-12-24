@@ -34,7 +34,7 @@ import { rejudgeAfterAmendment } from "./rejudge.mjs";
 // fold; the release route here asks it where a held ball would go. Neither
 // uses the other at import time.
 import { readAccounts, rowOf, releaseRefusal } from "./second-account.mjs";
-/** @import { Pool, ApiRequest, ApiResponse, Handler, IdHandler, IdRequest, RouteDeps, DressedError } from "../api-types.mjs" */
+/** @import { Pool, Db, ApiRequest, ApiResponse, Handler, IdHandler, IdRequest, RouteDeps, DressedError } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs): pg's
 // carry a SQLSTATE `code` (and `table`, `constraint`, `detail`), this
 // module's own carry an HTTP `status`.
@@ -1395,6 +1395,23 @@ export function squadRefusal(e) {
   return { status, body: { error: e?.code === "42501" ? "not_permitted" : (e?.message || "error") } };
 }
 
+/** The most boys one check asks about: a school's whole side and those beside it. */
+const CHECK_LIMIT = 100;
+
+/**
+ * Why a boy cannot be picked, as one word, from the trigger that refused him.
+ * The screen has the sentence (apps/web/src/lib/pickSide.js CANT_WORDS).
+ * @param {{ constraint?: string, message?: string }} e
+ */
+export function whyNot(e) {
+  const said = String(e.message ?? "");
+  if (e.constraint === "player_departed") return "left";
+  if (/: not registered to play/.test(said)) return "terms";
+  if (/: no date of birth on record/.test(said)) return "no_birthday";
+  if (/ on 1 January and cannot play /.test(said)) return "too_old";
+  return "other";
+}
+
 /**
  * Naming the side, which is where the safeguarding checks actually live.
  *
@@ -1419,7 +1436,71 @@ export function squadRefusal(e) {
  */
 export function squadRoutes({ pool, secret }) {
   const err = (/** @type {string} */ code, status = 400) => Object.assign(new Error(code), { status });
+  /**
+   * The gate before anything names a boy: this caller may name this side, and
+   * every boy is that side's own school's. Why, where the save calls it below.
+   * @param {Db} client @param {string} matchId @param {"home" | "away"} side @param {string[]} ids
+   */
+  const mayName = async (client, matchId, side, ids) => {
+    const gate = (await client.query(
+      `select bool_and(pl.id is not null
+                and pl.school_id = case when $2 = 'away' then m.away_school_id else m.school_id end
+                and app_can('team.select',
+                case when $2 = 'away' then m.away_school_id else m.school_id end,
+                case when $2 = 'away' then m.away_team_code else m.team_code end,
+                p.id, m.id)) as ok,
+              bool_or($2 = 'away' and m.away_school_id is null) as no_away
+         from match m
+         cross join unnest($3::uuid[]) as p(id)
+         left join player pl on pl.id = p.id
+        where m.id = $1`, [matchId, side, ids])).rows[0];
+    if (gate?.no_away === true) {
+      throw Object.assign(new Error("this fixture's away side is not a school on SCRBRD, so its team sheet is not ours to name"),
+                          { code: "23514" });
+    }
+    if (gate?.ok !== true) throw err("not_permitted", 403);
+  };
   return {
+    // POST /matches/:id/squad/check { side, playerIds } → { cannot: [{ playerId, why }] }
+    //
+    // Who the save would refuse, before the coach picks him. The answer is the
+    // save's own: each boy is put on the sheet alone and taken off again, so
+    // the triggers that decide a save decide this, and there is no second copy
+    // of their rules to drift. Nothing is kept. Behind the save's own gate, and
+    // it says less than the save's refusal does: a word for the reason, never
+    // an age, a date or which part of the family's record is missing.
+    check: async (req, res) => {
+      try {
+        const side = req.body?.side, ids = req.body?.playerIds;
+        const refused = checkSquadBody(side, Array.isArray(ids) ? ids.map((playerId) => ({ playerId })) : ids);
+        if (refused) throw err(refused);
+        if (ids.length > CHECK_LIMIT || !ids.every((/** @type {unknown} */ id) => UUID_RE.test(String(id)))) throw err("player_id_required");
+        const cannot = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          await mayName(client, req.params.id, side, ids);
+          /** @type {{ playerId: string, why: string }[]} */
+          const out = [];
+          await client.query("savepoint one_boy");
+          for (const playerId of ids) {
+            try {
+              await client.query(
+                `insert into match_squad (match_id, player_id, side, withdrawn, selected_by, selected_at)
+                 values ($1, $2, $3, false, app_user_id(), now()) on conflict (match_id, player_id) do nothing`,
+                [req.params.id, playerId, side]);
+            } catch (/** @type {any} */ e) {
+              if (e.code !== "23514") throw e;
+              out.push({ playerId, why: whyNot(e) });
+            }
+            await client.query("rollback to savepoint one_boy");
+          }
+          return out;
+        });
+        res.json({ cannot });
+      } catch (/** @type {any} */ e) {
+        const r = squadRefusal(e);
+        res.status(r.status).json(r.body);
+      }
+    },
+
     // POST /matches/:id/squad { side, players: [{ playerId, battingNo?, twelfth?, captain?, keeper? }] }
     select: async (req, res) => {
       try {
@@ -1451,23 +1532,7 @@ export function squadRoutes({ pool, secret }) {
           // policy: every holder of team.select reads his own school's roll
           // (player.roster.read), and a boy he cannot read is refused the
           // same way as one at another school.
-          const gate = (await client.query(
-            `select bool_and(pl.id is not null
-                      and pl.school_id = case when $2 = 'away' then m.away_school_id else m.school_id end
-                      and app_can('team.select',
-                      case when $2 = 'away' then m.away_school_id else m.school_id end,
-                      case when $2 = 'away' then m.away_team_code else m.team_code end,
-                      p.id, m.id)) as ok,
-                    bool_or($2 = 'away' and m.away_school_id is null) as no_away
-               from match m
-               cross join unnest($3::uuid[]) as p(id)
-               left join player pl on pl.id = p.id
-              where m.id = $1`, [req.params.id, side, ids])).rows[0];
-          if (gate?.no_away === true) {
-            throw Object.assign(new Error("this fixture's away side is not a school on SCRBRD, so its team sheet is not ours to name"),
-                                { code: "23514" });
-          }
-          if (gate?.ok !== true) throw err("not_permitted", 403);
+          await mayName(client, req.params.id, side, ids);
 
           // One save of one side at a time. Two coaches saving the same side at
           // once each withdrew the side and wrote their own, and the two sheets

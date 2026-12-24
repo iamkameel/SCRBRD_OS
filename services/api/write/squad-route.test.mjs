@@ -4,7 +4,8 @@
  * db/192's captain and keeper among them. No database: the errors are made
  * here in pg's own shape (code, constraint, message). Invented ids only.
  */
-import { CAPTAIN_STATUS, checkCaptainBody, checkSquadBody, squadRefusal } from "./events-api.mjs";
+import { CAPTAIN_STATUS, checkCaptainBody, checkSquadBody, squadRefusal, whyNot } from "./events-api.mjs";
+import { CANT_WORDS, cannotPick } from "../../../apps/web/src/lib/pickSide.js";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = "") => {
@@ -57,6 +58,14 @@ ok("a lock_timeout on the side's save lock is the race, 409", is(squadRefusal(pg
 ok("42501 is not_permitted, 403, and says nothing else", is(squadRefusal(pgErr("42501", undefined, "new row violates row-level security policy")), { status: 403, body: { error: "not_permitted" } }));
 ok("the route's own refusal keeps its status and code", is(squadRefusal(Object.assign(new Error("one_captain"), { status: 400 })), { status: 400, body: { error: "one_captain" } }));
 ok("anything else is a 500", squadRefusal(new Error("boom")).status === 500);
+
+ok("each trigger's refusal is one word for the picker", whyNot(pgErr("23514", undefined, age)) === "too_old"
+  && whyNot(pgErr("23514", undefined, "cannot select B Dummy: not registered to play (unlinked). A minor needs")) === "terms"
+  && whyNot(pgErr("23514", undefined, "cannot select B Dummy for a U13A match: no date of birth on record, so")) === "no_birthday"
+  && whyNot(pgErr("23514", "player_departed", "B Dummy left the school on 3 May")) === "left"
+  && whyNot(pgErr("23514", undefined, "cannot check eligibility for a U17 fixture")) === "other");
+ok("...and the screen has words for each, with no code in them", Object.keys(CANT_WORDS).sort().join() === "left,no_birthday,other,terms,too_old" && Object.values(CANT_WORDS).every((w) => /^Can't be picked/.test(w) && !/_/.test(w)));
+ok("an answer the screen did not get marks nobody", cannotPick(null).size === 0 && cannotPick({ cannot: [{ playerId: "a", why: "new" }] }).get("a") === CANT_WORDS.other);
 
 group("The pad's one tap (POST /matches/:id/captain, db/194): the body, before the door");
 {

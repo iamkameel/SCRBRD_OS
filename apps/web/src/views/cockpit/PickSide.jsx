@@ -10,7 +10,7 @@ import { takenOffWords } from "@scrbrd/policy/date-of-birth";
 import { LOAD_NEEDS_STATUS, mayReadStatus, restrictedWords, sideLoadMarks, statusOfRows } from "../../lib/loadChip.js";
 import { humanDay } from "../../lib/format.js";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
-import { SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, candidates, checkDraft, draftFrom, drop, emptyDraft, findOthers,
+import { SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, CHECK_LIMIT, balanceWords, bowlingBalance, candidates, cannotPick, checkDraft, draftFrom, drop, emptyDraft, findOthers,
   move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth } from "../../lib/pickSide.js";
 
 /**
@@ -130,6 +130,26 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     return () => { cancelled = true; };
   }, [loadAgain, wantsLoad, teamCode]);
 
+  // Who the save would refuse, and why in a few words, asked once the list is known and again for a boy added to
+  // it (POST …/squad/check: the save's own rules, nothing kept). An answer that does not come marks nobody.
+  const [cannot, setCannot] = useState(/** @type {Map<string, string>} */ (new Map()));
+  const askCannot = async (/** @type {string[]} */ ids) => {
+    if (!ids.length) return new Map();
+    try {
+      return cannotPick(await api(`/api/matches/${encodeURIComponent(match.id)}/squad/check`,
+        { method: "POST", body: { side: gate.end, playerIds: ids.slice(0, CHECK_LIMIT) } }));
+    } catch { return new Map(); }
+  };
+  const ask = useRef(askCannot);
+  useEffect(() => { ask.current = askCannot; });
+  useEffect(() => {
+    if (!read?.players) return undefined;
+    let live = true;
+    const list = candidates(read.players, null, read.squad, { school: gate.school, teamCode: gate.teamCode, end: gate.end, may: { status: false } });
+    ask.current(list.map((b) => b.id)).then((m) => { if (live) setCannot((had) => new Map([...had, ...m])); });
+    return () => { live = false; };
+  }, [read?.players, read?.squad, gate.school, gate.teamCode, gate.end]);
+
   useEffect(() => {
     if (!focusTo) return;
     /** @type {HTMLElement | null | undefined} */ (panel.current?.querySelector(`[data-testid="${focusTo}"]`))?.focus();
@@ -179,10 +199,13 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   const nameOf = (/** @type {string} */ id) => byId.get(id)?.name ?? "a boy";
   const edit = (/** @type {(d: typeof draft) => typeof draft} */ f) => { setSaid(null); setDraft(f); };
   /** Adds a boy from another team to the list, and to the XI if there is room. The database still decides whether he may play. */
-  const addOther = (/** @type {string} */ id) => {
+  const addOther = async (/** @type {string} */ id) => {
+    setFinding(false); setQuery("");
+    const no = await askCannot([id]);
     setAdded((a) => (a.includes(id) ? a : [...a, id]));
-    edit((d) => pick(d, id));
-    setFinding(false); setQuery(""); setFocusId(id);
+    if (no.size) setCannot((had) => new Map([...had, ...no]));
+    else edit((d) => pick(d, id));
+    setFocusId(id);
   };
 
   // The drag. Its moves, its release and its cancel are heard on the window
@@ -286,6 +309,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
       {b.from && wantsReadiness && !b.words && <span data-testid={`pick-nostate-${b.id}`} style={quiet()}>availability not shown</span>}
       {b.words && <span data-testid={`pick-state-${b.id}`} style={quiet()}>{b.words}{b.back ? ` · back ${shortDate(b.back)}` : ""}</span>}
       {b.state !== "restricted" && markLine(b.id)}
+      {cannot.has(b.id) && <span id={`pick-cannot-${b.id}`} data-testid={`pick-cannot-${b.id}`} style={{ ...quiet(), color: T.content.primary, fontWeight: 600 }}>{cannot.get(b.id)}</span>}
     </div>
   );
   const note = (/** @type {string} */ id) => {
@@ -382,7 +406,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
                         {nameLine(twelfth)}
                       </div>
                       <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
-                        <button type="button" data-testid={`pick-xi-${twelfth.id}`} className="os-state" aria-pressed={false} disabled={full}
+                        <button type="button" data-testid={`pick-xi-${twelfth.id}`} className="os-state" aria-pressed={false} disabled={full || cannot.has(twelfth.id)}
                           onClick={() => edit((d) => pick(d, twelfth.id))} style={btn()}>Pick for the XI</button>
                         <button type="button" data-testid={`pick-twelfth-${twelfth.id}`} className="os-state" aria-pressed={true}
                           onClick={() => edit((d) => setTwelfth(d, null))} style={toggle(true)}>Twelfth man</button>
@@ -432,9 +456,9 @@ export function PickSide({ match, gate, onClose, onSaved }) {
                           <li key={b.id} data-testid={`pick-${b.id}`} data-picked="no" data-state={b.state ?? "unknown"} style={rowStyle(false, !!noteOf(b.id))}>
                             {nameLine(b)}
                             <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
-                              <button type="button" data-testid={`pick-xi-${b.id}`} className="os-state" aria-pressed={false} disabled={full}
+                              <button type="button" data-testid={`pick-xi-${b.id}`} className="os-state" aria-pressed={false} disabled={full || cannot.has(b.id)}
                                 onClick={() => edit((d) => pick(d, b.id))} style={btn()}>Pick</button>
-                              <button type="button" data-testid={`pick-twelfth-${b.id}`} className="os-state" aria-pressed={false}
+                              <button type="button" data-testid={`pick-twelfth-${b.id}`} className="os-state" aria-pressed={false} disabled={cannot.has(b.id)}
                                 onClick={() => edit((d) => setTwelfth(d, b.id))} style={toggle(false)}>Twelfth man</button>
                             </div>
                             {note(b.id)}
