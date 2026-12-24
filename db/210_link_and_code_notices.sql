@@ -3,7 +3,7 @@
 --        who sees a safeguarding officer's reads of the log
 -- ══════════════════════════════════════════════════════════════════
 --
--- HAND-WRITTEN. Five functions and three triggers: no table, column, policy,
+-- HAND-WRITTEN. Six functions and three triggers: no table, column, policy,
 -- role or capability changes, and no function that exists is replaced.
 --
 -- WHAT THIS CHANGES
@@ -26,6 +26,12 @@
 --        + login_code_told                      AFTER INSERT
 --        + school_head_told(uuid, text, uuid[]) which of the two is told
 --        + actor_words(uuid)                    a person's name, or the platform
+--      THE FIRST THREE OF A DAY, THEN A COUNT. A family list is claimed parent by
+--      parent, and an office may hand out codes to a whole staff in a morning. The
+--      principal and the director are sent the first three of each in a day at the
+--      school by name, and after that one notice for the day that counts them all.
+--      The other guardians and the account's owner are always sent their own.
+--        + school_head_counted(uuid, uuid, text, text)
 --   3. A SAFEGUARDING OFFICER'S READS OF THE LOG ARE SAFEGUARDING'S. When a
 --      person who is a Designated Safeguarding Officer at a school opens its
 --      reading log or its audit log, the row that records it is filed under
@@ -101,12 +107,25 @@ CREATE OR REPLACE FUNCTION actor_words(p_person uuid) RETURNS text AS $$
               ELSE coalesce((SELECT u.name FROM app_user u WHERE u.id = p_person), 'the school office') END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- The day's one running notice to a head of the school: its words are written
+-- again at each new one. It names nobody, and is about nobody.
+CREATE OR REPLACE FUNCTION school_head_counted(p_school uuid, p_head uuid, p_title text, p_body text) RETURNS void AS $$
+BEGIN
+  UPDATE notification n SET body = p_body
+   WHERE n.recipient_id = p_head AND n.school_id = p_school AND n.kind = 'system' AND n.subject_kind = 'system'
+     AND n.subject_id = p_school AND n.title = p_title AND sa_date(n.published_at) = sa_today();
+  IF FOUND THEN RETURN; END IF;
+  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                            required_capability, is_public, subject_kind, subject_id, recipient_id)
+  VALUES (p_school, NULL, 'school', 'system', 'medium', p_title, p_body, 'news.read', false, 'system', p_school, p_head);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 
 -- ── 2 · A new verified parent link ─────────────────────────────────
 CREATE OR REPLACE FUNCTION guardian_link_told() RETURNS trigger AS $$
 DECLARE
   v_who uuid; v_child text; v_school uuid; v_by uuid := coalesce(NEW.verified_by, NEW.created_by);
-  v_said text; v_heads uuid[]; r uuid;
+  v_said text; v_heads uuid[]; r uuid; v_today int;
 BEGIN
   IF app_user_id() IS NULL OR (TG_OP = 'UPDATE' AND OLD.verification_state = 'verified')
      OR NEW.valid_until <= sa_today() THEN
@@ -124,7 +143,16 @@ BEGIN
             || coalesce(' at ' || (SELECT s.name FROM school s WHERE s.id = v_school), '')
             || ' as a parent or guardian on ' || to_char(sa_today(), 'FMDD FMMonth YYYY') || ', by ' || actor_words(v_by) || '. ';
   v_heads := school_head_told(v_school, 'principal', ARRAY[v_who, v_by]);
+  SELECT count(*) INTO v_today FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.role = 'guardian'
+    JOIN player p ON p.id = g.player_id
+   WHERE p.school_id = v_school AND g.verification_state = 'verified' AND sa_date(coalesce(g.verified_at, g.created_at)) = sa_today();
   FOREACH r IN ARRAY v_heads LOOP
+    IF v_today > 3 THEN
+      PERFORM school_head_counted(v_school, r, 'Parents and guardians were linked today',
+        v_today || ' parents and guardians were linked to children at the school on ' || to_char(sa_today(), 'FMDD FMMonth YYYY')
+        || '. After the first three in a day they are counted here, and not sent one by one. If that is more than the school expected, ring the school office.');
+      CONTINUE;
+    END IF;
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
     VALUES (v_school, NULL, 'school', 'system', 'medium', 'A parent or guardian was linked',
@@ -145,7 +173,7 @@ CREATE OR REPLACE TRIGGER assignment_subject_link_told AFTER INSERT OR UPDATE OF
 
 -- ── 3 · A sign-in code ─────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION login_code_told() RETURNS trigger AS $$
-DECLARE v_name text; v_boy uuid; v_school uuid; v_said text; r uuid;
+DECLARE v_name text; v_boy uuid; v_school uuid; v_said text; r uuid; v_today int;
 BEGIN
   IF app_user_id() IS NULL THEN RETURN NULL; END IF;
   -- A pupil's account is about him, so the notice is; one not yet tied to his
@@ -162,7 +190,16 @@ BEGIN
   VALUES (v_school, NULL, 'school', 'system', 'medium', 'A sign-in code was issued for your account',
           'A sign-in code for your SCRBRD account' || v_said || 'If you did not ask for it, tell the school office.',
           'news.read', false, 'system', NEW.id, NEW.user_id);
+  SELECT count(*) INTO v_today FROM login_code c JOIN app_user u ON u.id = c.user_id
+   WHERE sa_date(c.issued_at) = sa_today() AND c.issued_by <> c.user_id
+     AND (u.school_id = v_school OR EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = u.id AND a.school_id = v_school AND a.active));
   FOREACH r IN ARRAY school_head_told(v_school, 'directorofsport', ARRAY[NEW.user_id, NEW.issued_by]) LOOP
+    IF v_today > 3 THEN
+      PERFORM school_head_counted(v_school, r, 'Sign-in codes were issued today',
+        v_today || ' sign-in codes were issued for people at the school on ' || to_char(sa_today(), 'FMDD FMMonth YYYY')
+        || '. After the first three in a day they are counted here, and not sent one by one. If that is more than the school expected, ring the school office.');
+      CONTINUE;
+    END IF;
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
     VALUES (v_school, NULL, 'school', 'system', 'medium', 'A sign-in code was issued',
@@ -196,7 +233,7 @@ CREATE OR REPLACE TRIGGER access_log_dso_filed BEFORE INSERT ON access_log
 DO $grants$
 DECLARE f text; r text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['school_head_told(uuid,text,uuid[])', 'actor_words(uuid)', 'guardian_link_told()',
+  FOREACH f IN ARRAY ARRAY['school_head_told(uuid,text,uuid[])', 'actor_words(uuid)', 'school_head_counted(uuid,uuid,text,text)', 'guardian_link_told()',
                            'login_code_told()', 'access_log_dso_filed()'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -210,7 +247,7 @@ END $grants$;
 DO $check$
 DECLARE f text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['school_head_told(uuid,text,uuid[])', 'actor_words(uuid)', 'guardian_link_told()',
+  FOREACH f IN ARRAY ARRAY['school_head_told(uuid,text,uuid[])', 'actor_words(uuid)', 'school_head_counted(uuid,uuid,text,text)', 'guardian_link_told()',
                            'login_code_told()', 'access_log_dso_filed()'] LOOP
     IF NOT (SELECT prosecdef AND array_to_string(proconfig, ',') = 'search_path=pg_catalog, public, pg_temp'
               FROM pg_proc WHERE oid = f::regprocedure) THEN

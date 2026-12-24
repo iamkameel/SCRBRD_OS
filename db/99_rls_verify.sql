@@ -29693,6 +29693,23 @@ CREATE OR REPLACE FUNCTION _v210_dso_ends(z jsonb, p_who text) RETURNS void AS $
   UPDATE role_assignment SET active = false, revoked_at = now()
    WHERE person_id = (z->>p_who)::uuid AND role = 'dso'
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The stage's own links, verified as if on an earlier day.
+CREATE OR REPLACE FUNCTION _v210_yesterday(z jsonb) RETURNS void AS $$
+  UPDATE assignment_subject g SET verified_at = now() - interval '2 days', created_at = now() - interval '2 days' FROM player p
+   WHERE p.id = g.player_id AND p.school_id = (z->>'school')::uuid;
+  UPDATE login_code c SET issued_at = c.issued_at - interval '2 days' FROM app_user u
+   WHERE u.id = c.user_id AND u.school_id = (z->>'school')::uuid
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- p_n more accounts to be linked, family1 on, and p_n new coaches, staff1 on.
+CREATE OR REPLACE FUNCTION _v210_family(z jsonb, p_n int) RETURNS void AS $$
+  INSERT INTO app_user (school_id, email, name, role)
+  SELECT (z->>'school')::uuid, 'v210.family' || i || '@example.invalid', 'V210 Family ' || i, 'guardian' FROM generate_series(1, p_n) i;
+  WITH u AS (INSERT INTO app_user (school_id, email, name, role)
+    SELECT (z->>'school')::uuid, 'v210.staff' || i || '@example.invalid', 'V210 Staff ' || i, 'coach' FROM generate_series(1, p_n) i RETURNING id)
+  INSERT INTO role_assignment (person_id, role, school_id, team_code) SELECT u.id, 'coach', (z->>'school')::uuid, 'U13A' FROM u
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v210_person(p_email text) RETURNS uuid AS $$ SELECT id FROM app_user WHERE email = p_email $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The stage's sign-in-code notices, set aside between cases; and every notice there is.
 CREATE OR REPLACE FUNCTION _v210_clear(z jsonb) RETURNS void AS $$
   DELETE FROM notification WHERE school_id = (z->>'school')::uuid AND title LIKE 'A sign-in code was issued%'
@@ -68779,6 +68796,9 @@ $m130$;
   --              owner's key, the platform is named. Its owner reads it after he
   --              has redeemed it. A pupil's is written about him, and names him
   --              only so
+  --   (many)     five links and five codes in a day: the principal and the
+  --              director are sent three each by name and one notice that counts
+  --              five; the boy's mother is sent all five links
   --   (nobody)   the owner's key's own recovery code tells nobody
   --   (log)      a DSO's reads of the two logs are read by the school's DSOs and
   --              by nobody else, and are in nobody's audit tab; so are those of
@@ -68794,6 +68814,7 @@ $m130$;
   --   the principal told whoever made the link                      → (head)
   --   the director told whoever issued the code; its owner not told → (code)
   --   the code's hash in the words; the platform by a person's name → (code)
+  --   every one sent by name; the day's notice sent anew each time  → (many)
   --   a code its owner issued to himself, with nobody signed in     → (nobody)
   --   a DSO's read filed as anybody's, or his of the audit log      → (log)
   --   every read of a DSO's, or everybody's read of the log         → (log)
@@ -68805,6 +68826,7 @@ $m130$;
     PERFORM set_config('app.scope', '', true);
     z := _v210_stage(); BOY := (z->>'boy')::uuid; SCH := (z->>'school')::uuid;
     PERFORM _assert(_v210_sent(z, '%', '%') = '', format('§188: staging it told %s', _v210_sent(z, '%', '%')));
+    PERFORM _v210_yesterday(z);
 
     -- (link)
     PERFORM _as((z->>'office')::uuid);
@@ -68864,24 +68886,45 @@ $m130$;
                         || CASE k WHEN 'owner' THEN 'the SCRBRD platform' ELSE 'V210 ' || initcap(k) END || '. %') = btrim(replace(' ' || got || ' ', ' ' || why || ' ', ' ')),
         format('§188 (code): by %s for %s, the words are not its', k, why));
       PERFORM _assert(_v210_sent(z, '%', '%v210-hash%') = '', '§188 (code): a notice carries the code');
-      PERFORM _v210_clear(z);
+      PERFORM _v210_clear(z); PERFORM _v210_yesterday(z);
     END LOOP;
     -- A pupil's own: about him where it names him, and unnamed where his account is tied to no record.
     PERFORM _as((z->>'office')::uuid);
     SELECT i.ok, i.reason INTO ok_, why FROM login_code_issue('v210.kid@example.invalid', 'v210-hash-kid', 900) i;
     PERFORM _assert(ok_ AND _v210_sent(z, ISSUED, '%') = 'dos kid' AND _v210_about(z, ISSUED, '%V210 Kid%') = 'the boy' AND _v210_read(z, 'A sign-in code was issued', '%') = 'dos',
       format('§188 (code): for a pupil (%s): sent to "%s", about %s', why, _v210_sent(z, ISSUED, '%'), _v210_about(z, ISSUED, '%V210 Kid%')));
-    PERFORM _v210_clear(z);
+    PERFORM _v210_clear(z); PERFORM _v210_yesterday(z);
     PERFORM _as((z->>'office')::uuid);
     SELECT i.ok, i.reason INTO ok_, why FROM login_code_issue('v210.claims@example.invalid', 'v210-hash-claims', 900) i;
     PERFORM _assert(ok_ AND _v210_sent(z, 'A sign-in code was issued', 'A sign-in code for a pupil''s account was %') = 'dos' AND _v210_sent(z, ISSUED, '%V210 Claims%') = '',
       format('§188 (code): for an account that says it is a pupil''s (%s): "%s"', why, _v210_sent(z, ISSUED, '%')));
-    PERFORM _v210_clear(z);
+    PERFORM _v210_clear(z); PERFORM _v210_yesterday(z);
     PERFORM _as((z->>'office')::uuid);
     SELECT i.ok INTO ok_ FROM login_code_issue('v210.coach@example.invalid', 'v210-hash-again', 900) i;
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(login_code_redeem('v210.coach@example.invalid', 'v210-hash-again') = (z->>'coach')::uuid, '§188 (code): not redeemed');
     PERFORM _assert(_v210_read(z, ISSUED, '%') = 'coach dos', format('§188 (code): once redeemed, read by "%s"', _v210_read(z, ISSUED, '%')));
+
+    -- (many) a day of five links and five codes: three each by name to the head, then one that counts; the
+    -- mother and each account's owner are sent every one of theirs.
+    PERFORM _v210_clear(z); PERFORM _v210_yesterday(z); PERFORM _v210_family(z, 5);
+    PERFORM _as((z->>'office')::uuid);
+    FOR n IN 1..5 LOOP
+      PERFORM guardian_link_establish(_v210_person('v210.family' || n || '@example.invalid'), BOY, 'parent');
+      SELECT v.ok INTO ok_ FROM guardian_link_verify(_v210_person('v210.family' || n || '@example.invalid'), BOY, NULL, NULL) v;
+      PERFORM _assert(ok_, format('§188 (many): family %s was not linked', n));
+      SELECT i.ok, i.reason INTO ok_, why FROM login_code_issue('v210.staff' || n || '@example.invalid', 'v210-hash-staff' || n, 900) i;
+      PERFORM _assert(ok_, format('§188 (many): no code for staff %s: %s', n, why));
+    END LOOP;
+    -- The earlier days' links and codes at the school are not counted.
+    FOREACH k IN ARRAY ARRAY['Parents and guardians were linked today|5 parents and guardians were linked to children at the school on ', 'Sign-in codes were issued today|5 sign-in codes were issued for people at the school on '] LOOP
+      got := split_part(k, '|', 2) || to_char(sa_today(), 'FMDD FMMonth YYYY') || '. After %';
+      why := CASE WHEN k LIKE 'Parents%' THEN 'head' ELSE 'dos' END;
+      PERFORM _assert(_v210_sent(z, split_part(k, '|', 1), '%') = why AND _v210_read(z, split_part(k, '|', 1), got) = why AND _v210_about(z, split_part(k, '|', 1), '%') = 'nobody',
+        format('§188 (many): "%s" sent to "%s", read by "%s"', split_part(k, '|', 1), _v210_sent(z, split_part(k, '|', 1), '%'), _v210_read(z, split_part(k, '|', 1), got)));
+    END LOOP;
+    PERFORM _assert(_v210_read(z, LINKED, 'V210 Family %') LIKE '%headx3 mumx5%', format('§188 (many): the five links, by name, read by "%s"', _v210_read(z, LINKED, 'V210 Family %')));
+    PERFORM _assert(_v210_read(z, 'A sign-in code was issued', 'A sign-in code for V210 Staff %') = 'dosx3', format('§188 (many): the five codes, by name, read by "%s"', _v210_read(z, 'A sign-in code was issued', 'A sign-in code for V210 Staff %')));
 
     -- (nobody)
     PERFORM set_config('app.user_id', '', true);
@@ -68918,8 +68961,8 @@ $m130$;
     PERFORM _assert(_v210_log(z, 'both', 'access_log') = 'both dos dso dsotwo head office owner' AND _v210_log(z, 'both', 'safeguarding.%') = 'dso dsotwo',
       format('§188 (log): his appointment ended, his next read is seen by "%s", the ones before by "%s"', _v210_log(z, 'both', 'access_log'), _v210_log(z, 'both', 'safeguarding.%')));
 
-    -- (own) the application calls none of the five.
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['school_head_told(uuid,text,uuid[])', 'actor_words(uuid)', 'guardian_link_told()',
+    -- (own) the application calls none of the six.
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['school_head_told(uuid,text,uuid[])', 'actor_words(uuid)', 'school_head_counted(uuid,uuid,text,text)', 'guardian_link_told()',
                                                           'login_code_told()', 'access_log_dso_filed()']) f(fn)
                                  WHERE has_function_privilege('scrbrd_app', f.fn, 'EXECUTE')), '§188 (own): the application may call one of db/210''s functions');
   END;

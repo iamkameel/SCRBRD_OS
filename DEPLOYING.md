@@ -5016,8 +5016,11 @@ functions and the policy then answer as they do for everybody else.
   does, whatever else that person is at the school. Everybody else's reads, and a
   DSO's reads of anything else, are filed as before.
 - **No new screen and no API change.** A phone's lock screen shows no word of a notice.
-- **A family list tells the principal once for every parent it links**, on the day
-  that parent claims her place. Say so to the principal before the list is loaded.
+- **The first three of a day, then a count.** The principal and the director of sport
+  are sent the first three links, and the first three codes, of each day at the
+  school by name. After that one notice for the day counts them all, so a family
+  list or a morning of setting up staff does not fill anybody's notices. The other
+  parents, and each account's owner, are always sent their own.
 
 Its proof is db/99 §188.
 
