@@ -272,6 +272,8 @@ export function followupWords(r, today, fmt = (d) => d) {
   const day = (/** @type {string | null | undefined} */ d) => (d ? fmt(d) : "");
   switch (r.what) {
     case "link_moved":
+      // db/206: a leaver's link had no end until the office's date gave it one.
+      if (!r.beforeOn) return { line: `${her} to ${r.fullName} ends on ${day(r.afterOn)}, by the date the office has confirmed.`, act: "seen" };
       return { line: `${her} to ${r.fullName} now ends on ${day(r.afterOn)}, not ${day(r.beforeOn)}: the corrected date makes him 18 sooner.`,
                act: "seen" };
     case "link_to_reopen":

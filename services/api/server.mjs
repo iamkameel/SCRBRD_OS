@@ -1521,6 +1521,7 @@ const LIFT_ROUTES = [
   [/^\/api\/lift-seats\/([0-9a-f-]{36})\/decline$/,     "POST", lifts.decline, "lift_club"],
   [/^\/api\/lift-seats\/([0-9a-f-]{36})\/withdraw$/,    "POST", lifts.withdraw],
   [/^\/api\/lift-seats\/([0-9a-f-]{36})\/reconfirm$/,   "POST", lifts.reconfirm, "lift_club"],
+  [/^\/api\/lift-seats\/([0-9a-f-]{36})\/guardian-yes$/,"POST", lifts.guardianYes, "lift_club"],
   // Phase 2, the day (db/76): never module-gated — a lift on the road is
   // seen through, and the platform's watch belongs to no school.
   [/^\/api\/lifts\/([0-9a-f-]{36})\/mark$/,             "POST", lifts.mark],

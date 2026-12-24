@@ -4930,6 +4930,22 @@ To paste:
 `sha256 87380d639e9ea96bc220f90027210577f9a407c818a6e6e7bd8e0c433af05e94`.
 <!-- ── end db/205 ── -->
 
+#### A boy's consents, read again when his date of birth is corrected (db/206)
+
+`db/206_redating_consents.sql` (#568). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row; the after-step ran for no boy on either.
+
+It goes after db/204 (it does not depend on db/205), as one run, before the API built with it. Safe to paste twice.
+
+- Every consent door reads 18 through `adult_on()`. At a school that asks for no confirmed date, nothing answers differently. Where it does ask, an unconfirmed date makes nobody 18 and ends no parent's link.
+- After a correction: his own link's stamp waits, the lift seat he took himself waits for a parent's yes until the meeting time, and each yes that no longer counts is one line on the office's "After a correction" list. No consent on record is rewritten or deleted.
+- One adult with one child is counted again when a correction moves a boy across 18: a child left alone in a car, he or another, is no longer confirmed, and his family and the driver are told. A seat that waits for a parent's yes never counts as the second child, so the boy beside it is told at once; when the yes comes, the driver accepts the two together.
+- A boy put right to 18 has his own stamp back, with the day he gave it.
+- A link of a boy who has left, with no end because his date was unconfirmed, gets its end when the office confirms or corrects the date. If that ends it at once, the parent is told.
+- A parent's yes to health monitoring given after the correction counts, and he is told.
+- **Before switching `born_confirm_only` on at a school with boys on record: confirm the dates first, then turn the switch on.** From that moment every boy whose date is not confirmed is under 18 at every door, and nobody is told: his own yeses stop counting and a lift seat he took himself ends at the meeting time.
+- At its end the paste runs the same step, once, for each boy already corrected from 18 to under 18, and says for how many in its last notice. It expects 0 today; if it says more, those boys' parents and the office have just been told. A second paste tells nobody again. No other row changes.
+- The paste adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
+
 ### 5 · Cloud Run, the first time
 
 ```sh
