@@ -178,7 +178,7 @@ const NOW = await nowMs();
 // LATE: after 23:33 no start 22 minutes ahead is left today, so the fixture is tomorrow at 01:00 and every browser's
 // clock reads 00:05 that day (as smoke-browser-cockpit.mjs does). The server keeps its clock and its day, and the
 // check book is a fixture's only on its own day until play (db/183 check_book_may): in the late window the walk skips
-// Keep the check book and the umpire's settling of it, and says so. That also changes the pad: without the check book's
+// Keep the check book and the check that an empty one asks nothing (db/205), and says so. That also changes the pad: without the check book's
 // sides it cannot read Kearsney's eleven (the away side's names reach the pen only through them), so the scorer types
 // Kearsney's bowler ("K Bowler") and batters ("K Batter 1", "K Batter 2") as they come in, and the scorecard names
 // them so. Every other act and check is the same.
@@ -648,7 +648,7 @@ try {
     await tid(checker.page, "mc-keep-check-book").click({ timeout: 4000 });
     const kea = await userId(em("scorer1.kea"));
     ok("...the check book is open, kept by him", await until(async () => (await q(`select 1 from match_check_book where match_id = $1 and keeper_id = $2 and closed_at is null`, [M, kea])).length === 1));
-    // His pad opens its own book (its innings_start) at once; waited for here, so the umpire always has it to settle.
+    // His pad opens its own book (its innings_start) at once; waited for here, so the book is there, and empty, for step 12.
     ok("...his pad's first entry is held in the check book, never the log", await until(async () =>
       (await q(`select 1 from ball_event_quarantine where match_id = $1 and kind = 'check' and scorer_user_id = $2`, [M, kea])).length > 0, 15000));
   });
@@ -744,14 +744,11 @@ try {
   });
   await act("the umpire confirms the official result", umpire, async () => {
     await openMatch(umpire);
-    // The check book (scorer1.kea kept it) holds its balls until the umpire settles them (db/183, "The umpire settles").
-    const books = async () => inner(umpire.page, "mc-books-line");
-    if (LATE) console.log("  · the umpire's settling of the check book: skipped, a late run kept none");
-    else {
-      if (!(await seen(umpire.page, "mc-books-agree"))) throw new Error(`no Pen stands: ${await books()}`);
-      await tid(umpire.page, "mc-books-agree").first().click({ timeout: 4000 });
-      ok(`official.wes: Pen stands for what agrees: "${await books()}"`, await until(async () => /Scorers' books: settled/.test(await books())), await books());
-    }
+    // scorer1.kea opened a check book and scored no ball in it, so there is nothing to settle (db/205): the umpire is
+    // asked for no decision on it. The settling of a book with balls is smoke-browser-check-book.mjs's to prove.
+    if (LATE) console.log("  · the empty check book: skipped, a late run kept none");
+    else ok("the check book with no ball asks official.wes to settle nothing", (await seen(umpire.page, "mc-official-confirm"))
+      && (await tid(umpire.page, "mc-books-agree").count()) === 0, await inner(umpire.page, "mc-books-line"));
     if (!(await seen(umpire.page, "mc-official-confirm"))) throw new Error(`no Confirm result: ${await inner(umpire.page, "mc-official")}`);
     await tid(umpire.page, "mc-official-confirm").first().click({ timeout: 4000 });
     await tid(umpire.page, "mc-official-confirm-go").first().click({ timeout: 4000 });

@@ -28680,6 +28680,72 @@ CREATE OR REPLACE FUNCTION _v204_codes() RETURNS integer AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/204 (section 183) helpers ──────────────────────────────────────
 
+-- ┌── db/205 (section 184) helpers ──────────────────────────────────────
+-- Everything invented, written as the owner. One friendly at Hilton against
+-- Westville, finished today with both innings sealed, its umpire appointed; the
+-- away scorer ('away') and the home standby ('home') may each have kept a check
+-- book of it; 'dos' is Hilton's director of sport.
+CREATE OR REPLACE FUNCTION _v205_stage() RETURNS jsonb AS $$
+DECLARE
+  HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+  WES constant uuid := '22222222-2222-2222-2222-222222222222';
+  ids jsonb; m uuid;
+BEGIN
+  ids := _v71_people('v205', ARRAY[
+    ARRAY['pen',  'scorer',          HIL::text, '',    ''],
+    ARRAY['home', 'scorer',          HIL::text, '',    ''],
+    ARRAY['away', 'scorer',          WES::text, '1XI', ''],
+    ARRAY['dos',  'directorofsport', HIL::text, '',    ''],
+    ARRAY['ump',  'official',        HIL::text, '',    '']]);
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '1XI', WES, '1XI', 'x', (sa_today()::timestamp + time '09:00') AT TIME ZONE 'Africa/Johannesburg', 'cricket', 'T20', 1, 'live')
+  RETURNING id INTO m;
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (m, HIL, 'umpire', 'V205 Ump', (ids->>'ump')::uuid);
+  PERFORM _v114_innings(m, 0::smallint, 'HIL', 'WES', ARRAY[1, 0, 0, 0, 0, 0], NULL, (ids->>'pen')::uuid, true);
+  PERFORM _v114_innings(m, 1::smallint, 'WES', 'HIL', ARRAY[0, 0, 0, 0, 0, 0], 2, (ids->>'pen')::uuid, true);
+  UPDATE match SET status = 'complete' WHERE id = m;
+  RETURN ids || jsonb_build_object('M', m);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What is held for the match, made afresh: one row for each of p_rows, "who kind
+-- of-row event [decided]", its phone "v205-<who>" ("who2": the same person's second).
+CREATE OR REPLACE FUNCTION _v205_hold(z jsonb, p_rows text[]) RETURNS void AS $$
+DECLARE i integer; w text[]; who text;
+BEGIN
+  DELETE FROM ball_event_quarantine WHERE match_id = (z->>'M')::uuid;
+  FOR i IN 1..coalesce(cardinality(p_rows), 0) LOOP
+    w := string_to_array(p_rows[i], ' '); who := rtrim(w[1], '2');
+    INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, current_epoch, scorer_user_id, device_id, idempotency_key,
+                                       body, fingerprint, kind, resolved_at, resolution, resolved_by)
+    VALUES ((z->>'M')::uuid, '11111111-1111-1111-1111-111111111111', 0, NULL, (z->>who)::uuid, 'v205-' || w[1],
+            CASE w[2] WHEN 'check' THEN 'check:' ELSE '' END || 'v205-' || w[1] || ':' || i,
+            CASE w[3] WHEN 'nothing' THEN '{}'::jsonb WHEN 'nokind' THEN '{"payload":{"innings":0}}' WHEN 'text' THEN '{"payload":"batters"}'
+                      ELSE jsonb_build_object('innings', 0, 'payload', jsonb_build_object('kind', w[3])) END,
+            md5('v205' || i), w[2],
+            CASE WHEN w[4] = 'decided' THEN now() END, CASE WHEN w[4] = 'decided' THEN 'rejected' END,
+            CASE WHEN w[4] = 'decided' THEN (z->>'ump')::uuid END);
+  END LOOP;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v205_blocker(p_match uuid) RETURNS text AS $$ SELECT coalesce(result_confirm_blocker(p_match), 'none') $$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the reader's own list says of the match: "kind blocked_by", or "not listed".
+CREATE OR REPLACE FUNCTION _v205_listed(p_match uuid) RETURNS text AS $$
+  SELECT coalesce((SELECT concat_ws(' ', r.kind, r.blocked_by) FROM results_to_confirm() r WHERE r.match_id = p_match), 'not listed')
+$$ LANGUAGE sql STABLE;
+-- What the caller is told when he asks to confirm it: "confirm", or why not.
+CREATE OR REPLACE FUNCTION _v205_may(p_match uuid) RETURNS text AS $$
+  SELECT CASE WHEN c.ok THEN 'confirm' ELSE c.reason END FROM match_confirmable(p_match) c
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION _v205_rows(p_match uuid) RETURNS text AS $$
+  SELECT count(*) || '/' || count(*) FILTER (WHERE resolved_at IS NULL) FROM ball_event_quarantine WHERE match_id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Every match with a row held, where the two places could part: the blocker's
+-- question asked of the table as it was before db/205, and as it is now.
+CREATE OR REPLACE FUNCTION _v205_loosened() RETURNS uuid[] AS $$
+  SELECT coalesce(array_agg(m.id), '{}') FROM match m
+   WHERE EXISTS (SELECT 1 FROM ball_event_quarantine q WHERE q.match_id = m.id AND q.resolved_at IS NULL) AND NOT match_ball_held(m.id)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/205 (section 184) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -67394,6 +67460,95 @@ $m130$;
   PERFORM set_config('app.scope', '', true);
   PERFORM set_config('app.user_id', '', true);
   -- └── db/204 (section 183) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§184 A check book with no ball does not hold up a result (db/205)');
+  -- ┌── db/205 (section 184) ─────────────────────────────────────────
+  -- ── 184. A check book with no ball does not hold up a result (db/205, 24 Dec 2026) ──
+  -- One finished match, its held rows made afresh for each case (_v205_hold()),
+  -- read three ways each time: result_confirm_blocker(), what the umpire is told
+  -- when he asks to confirm, and the director's list of results to confirm. Labels:
+  --   (empty)  a book, or two, of nothing but the innings opened, batters, bowler,
+  --            keeper and drinks: nothing blocks, and both are offered Confirm
+  --   (hold)   anything else in the book, a row that says no kind, a ball on the
+  --            keeper's second phone, one already decided, another keeper's ball, or a
+  --            'late' row of any kind: ball_held, in all three
+  --   (reads)  check_book_empty() answers a decider and the keeper; the pen, who may
+  --            read none of it, is told nothing
+  --   (act)    a ball that arrives later holds the result again; with the book empty the
+  --            umpire confirms; the rows stay as they were, undecided
+  --   (every)  over every match this file left, only §184's stops being held
+  --   (doors)  the two bodies ask match_ball_held() once and read the table for nothing
+  --            else that is undecided; nobody but the owner may call it
+  -- Hand-break (24 Dec 2026, each put back): db/114's own line in the blocker,
+  -- or db/185's in the list → (empty) red; every check book taken as empty,
+  -- check_book_empty() reading only undecided rows, or letting a row with no kind
+  -- by, or a 'late' row asked about as a check book → (hold) red;
+  -- check_book_empty() made a definer → (reads) red.
+  DECLARE
+    z jsonb := _v205_stage(); M uuid := (z->>'M')::uuid; c text[]; r record; got text; b text; k text;
+    OPENED constant text[] := ARRAY['away check innings_start', 'away check batters', 'away check bowler'];
+  BEGIN
+    FOR k, c IN SELECT * FROM (VALUES
+        ('nothing held', '{}'::text[]),
+        ('one opened',   OPENED),
+        ('and more',     OPENED || ARRAY['away check batters', 'away check keeper', 'away check drinks']),
+        ('two books',    OPENED || ARRAY['home check innings_start', 'home check bowler'])) t(k, c) LOOP
+      PERFORM _v205_hold(z, c);
+      got := _v205_blocker(M);
+      PERFORM _as((z->>'ump')::uuid); got := got || '|' || _v205_may(M);
+      PERFORM _as((z->>'dos')::uuid); got := got || '|' || _v205_listed(M);
+      PERFORM _assert(got = 'none|confirm|confirm', format('§184 (empty): %s reads %s', k, got));
+      PERFORM _assert(_v205_rows(M) = cardinality(c) || '/' || cardinality(c), format('§184 (empty): %s: rows held/undecided %s', k, _v205_rows(M)));
+    END LOOP;
+
+    FOREACH b IN ARRAY ARRAY['away check ball', 'away check void', 'away check penalty', 'away check retire', 'away check innings_end',
+                             'away check innings_summary', 'away check revision', 'away check play_stopped', 'away check bowler_suspended',
+                             'away check something_new', 'away check nokind', 'away check nothing', 'away check text',
+                             'away2 check ball', 'away check ball decided', 'home check ball',
+                             'away late ball', 'away late bowler', 'home late batters'] LOOP
+      PERFORM _v205_hold(z, OPENED || b);
+      got := _v205_blocker(M);
+      PERFORM _as((z->>'ump')::uuid); got := got || '|' || _v205_may(M);
+      PERFORM _as((z->>'dos')::uuid); got := got || '|' || _v205_listed(M);
+      PERFORM _assert(got = 'ball_held|ball_held|blocked ball_held', format('§184 (hold): with "%s" it reads %s', b, got));
+    END LOOP;
+    -- Another keeper's ball, once decided, leaves this one's empty book: nothing to hold.
+    PERFORM _v205_hold(z, OPENED || 'home check ball decided'::text);
+    PERFORM _assert(_v205_blocker(M) = 'none', format('§184 (hold): the other book settled, the empty one reads %s', _v205_blocker(M)));
+
+    PERFORM _v205_hold(z, OPENED);
+    PERFORM _as((z->>'ump')::uuid);
+    PERFORM _assert(check_book_empty(M, (z->>'away')::uuid), '§184 (reads): the umpire is not told the book is empty');
+    PERFORM _assert(NOT check_book_empty(M, (z->>'home')::uuid) AND NOT coalesce(check_book_empty(M, NULL), false), '§184 (reads): a book nobody kept is an empty book');
+    PERFORM _as((z->>'away')::uuid);
+    PERFORM _assert(check_book_empty(M, (z->>'away')::uuid), '§184 (reads): its keeper is not told his book is empty');
+    PERFORM _as((z->>'pen')::uuid);
+    PERFORM _assert(NOT check_book_empty(M, (z->>'away')::uuid), '§184 (reads): the pen, who reads no check row, was told of one');
+
+    -- (every): asked before the match below is confirmed.
+    PERFORM _assert(_v205_loosened() = ARRAY[M], format('§184 (every): no longer held: %s', _v205_loosened()));
+
+    PERFORM _v205_hold(z, OPENED || 'away check ball'::text);
+    PERFORM _as((z->>'ump')::uuid);
+    SELECT * INTO r FROM match_result_confirm(M);
+    PERFORM _assert(NOT r.ok AND r.reason = 'ball_held', format('§184 (act): with a ball in the book the confirm answered %s', r.reason));
+    PERFORM _v205_hold(z, OPENED);
+    SELECT * INTO r FROM match_result_confirm(M);
+    PERFORM _assert(r.ok, format('§184 (act): with the book empty the confirm answered %s', r.reason));
+    PERFORM _assert(_v205_rows(M) = '3/3', format('§184 (act): confirming decided or removed a row: %s', _v205_rows(M)));
+
+    FOR r IN SELECT p.proname, p.prosrc FROM pg_proc p
+              WHERE p.oid IN ('result_confirm_blocker(uuid)'::regprocedure, 'results_to_confirm()'::regprocedure) LOOP
+      PERFORM _assert((length(r.prosrc) - length(replace(r.prosrc, 'match_ball_held(', ''))) / length('match_ball_held(') = 1
+                      AND position('resolved_at IS NULL' IN r.prosrc) = 0, format('§184 (doors): %s asks another way whether a ball is held', r.proname));
+    END LOOP;
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'match_ball_held(uuid)', 'EXECUTE')
+                    AND NOT has_function_privilege('scrbrd_app', 'result_confirm_blocker(uuid)', 'EXECUTE')
+                    AND NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = 'check_book_empty(uuid,uuid)'::regprocedure),
+      '§184 (doors): the application may ask past its own reads');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/205 (section 184) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

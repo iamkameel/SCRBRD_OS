@@ -165,6 +165,7 @@ What that means, school by school:
 
 **Changed 23 Dec 2026 (Kameel):** a principal may switch off a schooladmin's or director of sport's account,
 as well as the owner: "The school's principal, as well as you". It is being built in db/204.
+Built 24 Dec 2026 (#561, merge 507fd935).
 
 **`platformadmin` cannot disable a school's account.** It holds `user.role.assign` platform-wide and no
 `user.invite`. That is right: disabling is the school's act on its own people. The platform's way in, when a
@@ -859,6 +860,8 @@ tombstone is how an erased person stays referable.
 | **Q11** | The retention periods in §6.2 | **Confirm or change each**; the shape (a signed schedule, dates enforced, nothing on a clock) stands either way. Health follows SCRBRD-110 §7.5; safeguarding follows CSA's floor |
 | **Q12** | A guardian's access to the coach's notes (reconciliation D1), raised again because minimisation would delete notes nobody was ever shown | **Take the position before the first minimisation**: either a guardian may request them through the office, logged, or the school states in its notice that they are not disclosed. The platform should not choose |
 | **Q13** | Should a disabled parent still count as a verified guardian for selection (`player_guardian_status`)? | **Yes.** Disabling is about her sign-in; the relationship is intact. If it is not, the act is a revocation, which asks for a reason |
+
+**Q12, decided 24 Dec 2026 (Kameel):** "The coach's notes remain the coach's notes. Parents and kids do not see those notes unless the coach marks that this is a note that should be seen by the parent and the kid. Otherwise, all other notes will be confidential and just be used for algorithmic purposes." Nothing built yet.
 
 ## 11 · Assumptions
 
