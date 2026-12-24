@@ -24,7 +24,7 @@ import { COOLDOWN_WORDS, PUPIL_WAITING_WORDS } from "./register-api.mjs";
 import { formOf, recordFormOnFile } from "./pupil-signin-api.mjs";
 import { bornOf, familyClaim } from "./family-register-api.mjs";
 import { inviteTag } from "./team-invite-api.mjs";
-import { NO_CODE_ROLES } from "@scrbrd/policy/roles";
+import { NO_CODE_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -34,6 +34,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clean = (/** @type {unknown} */ v, /** @type {number} */ max) => (v == null || String(v).trim() === "" ? null : String(v).trim().slice(0, max));
 // The roles that belong to no school (db/86). Not asked for; assigned.
 const PLATFORM_ROLES = Object.freeze(["superadmin", "platformadmin"]);
+/** Who is of a side and may be given several at once: never a pupil, who has one. */
+const SIDE_STAFF = TEAM_SCOPED_ROLES.filter((r) => r !== "player");
+/** More sides than a school plays. */
+const SIDES_MAX = 60;
 // The roles that make an account a pupil's: app_user_email_seen() (db/118)
 // counts an account holding either as a boy's, whose address and sign-in code
 // are the office's (db/122 §1d).
@@ -361,20 +365,43 @@ export function requestRoutes({ pool, secret }) {
       }
     },
 
-    // POST /api/requests/:id/decide { grant: boolean, note?, playerId?, teamCode?, formOnFile?, formSignedBy?, formSignedOn? }
+    // POST /api/requests/:id/decide { grant: boolean, note?, playerId?, teamCode?, teamCodes?, formOnFile?, formSignedBy?, formSignedOn? }
+    //
+    // A COACH'S SIDES. A coach, an assistant or a team manager is of a side:
+    // where the request names none, the office names it, or it is refused
+    // (team_required, role_request_grant_as()). `teamCodes` names several, the
+    // whole school's only by naming each: the first answers the request, and
+    // each other is an appointment of its own through enrol_person(), with its
+    // own granted request, so each is on the record and is ended by itself. All
+    // or none: one refused rolls back the rest.
     decide: handle(async (req) => {
       const b = req.body || {};
       if (typeof b.grant !== "boolean") throw err("grant_required");
       const player = b.playerId == null ? null : String(b.playerId);
       if (player && !UUID.test(player)) throw err("player_invalid");
       const team = clean(b.teamCode, 8);
-      if (team && !/^[A-Z0-9]{2,8}$/.test(team)) throw err("team_code_invalid");
+      if (b.teamCodes != null && !Array.isArray(b.teamCodes)) throw err("team_code_invalid");
+      /** @type {(string | null)[]} */
+      const teams = b.teamCodes == null ? [team] : [...new Set(/** @type {unknown[]} */ (b.teamCodes).map((t) => clean(t, 8)))];
+      if (b.teamCodes != null && !teams.length && b.grant) throw err("team_required");
+      if (teams.length > SIDES_MAX || teams.some((t) => (t || b.teamCodes != null) && !/^[A-Z0-9]{2,8}$/.test(t ?? ""))) throw err("team_code_invalid");
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const more = b.grant ? teams.slice(1) : [];
+        // Who asked, read before the answer: only somebody who may grant it is told.
+        const asked = more.length ? (await client.query(
+          `select r.role, r.school_id, q.name, q.email from role_request r cross join lateral role_requester(r.id) q where r.id = $1`,
+          [req.params.id])).rows[0] : null;
+        if (asked && (!SIDE_STAFF.includes(asked.role) || !asked.email)) throw err("one_side_only");
         const { rows } = await client.query(`select * from decide_role_request($1, $2, $3, $4, $5)`,
-                                            [req.params.id, b.grant, clean(b.note, 300), player, team]);
+                                            [req.params.id, b.grant, clean(b.note, 300), player, teams[0] ?? null]);
         const r = rows[0] ?? { ok: false, reason: "no_result" };
         if (r.ok === false) throw err(r.reason || "refused",
           r.reason === "no_such_request" ? 404 : r.reason === "not_permitted" || r.reason === "own_request" ? 403 : 422);
+        for (const t of more) {
+          const { rows: [e] } = await client.query(`select * from enrol_person($1, $2, $3, $4, $5, null, $6)`,
+                                                   [asked?.email, asked?.name, asked?.role, asked?.school_id, t, clean(b.note, 300)]);
+          if (!e?.ok) throw err(e?.reason || "refused", e?.reason === "not_permitted" ? 403 : 422);
+        }
         // db/169 (Q12): the office's tick, recorded after the grant, in this
         // transaction (as the enrol route above, and for the same reason). A
         // refusal of the tick rolls the grant back with it. N12: for a

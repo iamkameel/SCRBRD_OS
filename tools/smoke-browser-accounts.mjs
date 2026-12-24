@@ -174,6 +174,8 @@ const OFFICE = "registrar@example.invalid";
 const COACH = "coach@example.invalid";          // C Hendricks, 1XI coach
 const PRINCIPAL = "principal@example.invalid";
 const DSO = "dso@example.invalid";
+const SECOND = "second.office@example.invalid";
+const LONE = "lone.parent@example.invalid";
 const TWO = "two.schools@example.invalid";      // invented for this walk: a coach here, a parent at Westville
 const PARENT = "parent.whitfield@example.invalid";
 const PUPIL = "pillay@example.invalid";
@@ -191,6 +193,14 @@ try {
   await q(`with u as (insert into app_user (school_id, email, name, role) values ($1, $3, 'Two Schools', 'coach') returning id)
            insert into role_assignment (person_id, role, school_id, team_code)
            select id, 'coach', $1, 'U15A' from u union all select id, 'guardian', $2, null from u`, [HILTON, WESTVILLE, TWO]);
+  // db/204: a second office account, for the principal to disable; and a parent who is a boy's only one.
+  await q(`with u as (insert into app_user (school_id, email, name, role) values ($1, $2, 'T Mabuza', 'schooladmin') returning id)
+           insert into role_assignment (person_id, role, school_id) select id, 'schooladmin', $1 from u`, [HILTON, SECOND]);
+  await q(`with u as (insert into app_user (school_id, email, name, role) values ($1, $2, 'N Mabuza', 'guardian') returning id),
+                a as (insert into role_assignment (person_id, role, school_id) select id, 'guardian', $1 from u returning id),
+                b as (insert into player (school_id, team_code, full_name, born) values ($1, 'U13A', 'Themba Mabuza', sa_today() - 4600) returning id)
+           insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at)
+           select a.id, b.id, 'parent', 'verified', (select id from app_user where email = $3), now() from a, b`, [HILTON, LONE, OFFICE]);
 
   // The coach, signed in on a phone before anything happens.
   const coachToken = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
@@ -256,7 +266,7 @@ try {
   ok("...marked Disabled in words", (await rowOf(off.page, COACH).getAttribute("data-status")) === "inactive"
      && (await rowOf(off.page, COACH).locator('[data-testid="account-disabled"]').innerText()).trim() === "Disabled");
   const said1 = await rowOf(off.page, COACH).locator('[data-testid="account-disabled-on"]').innerText().catch(() => "");
-  ok("...with the day, by the office", /^\s*\w{3} \d{1,2} \w{3}, by the office$/.test(said1), said1);
+  ok("...with the day, by the school", /^\s*\w{3} \d{1,2} \w{3}, by the school$/.test(said1), said1);
   const ch1 = await changesOf(COACH);
   ok("Postgres has the reason on the record, and no notice", ch1.length === changes0 + 1 && ch1.at(-1)?.active === false
      && ch1.at(-1)?.reason === "Phone lost at the away fixture" && ch1.at(-1)?.notice_id === null, JSON.stringify(ch1));
@@ -425,6 +435,25 @@ try {
   await tid(hd.page, "people-notice").waitFor({ timeout: 10000 }).catch(() => {});
   ok("he corrects the DSO's, and the screen says so", (await tid(hd.page, "people-notice").innerText().catch(() => "")).includes(`Changed ${dsoWas} to Dorothy Verify. They have been told.`)
      && (await nameOf(DSO)) === "Dorothy Verify");
+  group("Disable account, for the principal: his office and his director of sport (db/204)");
+  for (const [who, email, n] of [["the second office account", SECOND, 1], ["the DSO", DSO, 0], ["the coach", COACH, 0], ["a parent", PARENT, 0], ["himself", PRINCIPAL, 0]]) {
+    ok(`Disable account is ${n ? "" : "not "}offered beside ${who}`, await tid(hd.page, `account-disable-${await idOf(hd.page, email)}`).count() === n);
+  }
+  const secondId = await idOf(hd.page, SECOND);
+  await tid(hd.page, `account-disable-${secondId}`).click({ timeout: 5000 });
+  await tid(hd.page, "account-preview").waitFor({ timeout: 8000 }).catch(() => {});
+  ok("the sheet says who switches it back on, and what it has open", /Only SCRBRD can switch this account back on\./.test(await tid(hd.page, "account-disable-warning").innerText().catch(() => ""))
+     && await tid(hd.page, "account-preview").count() === 1);
+  await tid(hd.page, "account-reason").fill("Left the school today");
+  const pdf = await floors(hd.page, '[data-testid="account-disable-form"]');
+  ok("...on the 12px and 44px floors", pdf.small.length === 0 && pdf.taps.length === 0, pdf.small.concat(pdf.taps).join(" | "));
+  await tid(hd.page, "account-disable-confirm").click({ timeout: 5000 });
+  await hd.page.locator('[data-testid="people-notice"]', { hasText: "Disabled T Mabuza" }).waitFor({ timeout: 10000 }).catch(() => {});
+  ok("it is off, and he is told only SCRBRD can switch it back on", (await activeOf(SECOND)) === false
+     && /Only SCRBRD can switch it back on\./.test(await tid(hd.page, "people-notice").innerText().catch(() => "")));
+  await rowOf(hd.page, SECOND).locator('[data-testid="account-disabled"]').waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...the row reads Disabled, and he is offered no Enable", (await rowOf(hd.page, SECOND).getAttribute("data-status")) !== "active"
+     && await tid(hd.page, `account-enable-${secondId}`).count() === 0 && await tid(hd.page, `account-disable-${secondId}`).count() === 0);
   ok("no console errors on the principal's session", hd.errors.length === 0, hd.errors.join(" | "));
   await hd.ctx.close();
 
@@ -437,6 +466,13 @@ try {
   ok("the office signs in", await signIn(ph.page, OFFICE) && await toUsers(ph.page));
   await ph.page.setViewportSize({ width: 390, height: 844 });
   await afterReads(ph.page, 800);
+  const loneId = await idOf(ph.page, LONE);
+  await tid(ph.page, `account-disable-${loneId}`).click({ timeout: 5000 });
+  await tid(ph.page, "account-preview").waitFor({ timeout: 8000 }).catch(() => {});
+  ok("a boy's only parent: the sheet says so first, by name, and the act is still offered",
+     (await tid(ph.page, "account-preview").locator("li").first().innerText().catch(() => "")) === "N Mabuza is the only parent linked to Themba Mabuza. While this account is off, nobody can answer for him."
+     && await tid(ph.page, "account-disable-confirm").count() === 1, await tid(ph.page, "account-preview").innerText().catch(() => "∅"));
+  await tid(ph.page, "account-disable-cancel").click();
   const pid = await idOf(ph.page, COACH);
   await tid(ph.page, `account-disable-${pid}`).click({ timeout: 5000 });
   await ph.page.waitForTimeout(300);
@@ -482,7 +518,7 @@ try {
   await demo.ctx.close();
 } catch (e) {
   fail++;
-  console.log("\n  ✗ the walk threw:", e.message);
+  console.log("\n  ✗ the walk threw:", e.message, e.stack?.match(/smoke-browser-accounts\.mjs:\d+/)?.[0] ?? "");
 } finally {
   await browser.close().catch(() => {});
   web.close();

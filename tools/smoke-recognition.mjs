@@ -658,6 +658,11 @@ try {
     ok("...nor on an older reading of the log", (await pickOne(M, pupil, BEKKER, hs - 1)).body?.error === "stale");
     ok("the coach is not the captain", (await pickOne(M, coach, BEKKER, hs)).status === 403);
     ok("...nor is his father", (await pickOne(M, parent, BEKKER, hs)).status === 403);
+    // The scorer marked him on the pad after the second ball (db/194's audit row, at that moment).
+    await q(`insert into scoring_audit (match_id, school_id, event, actor_id, detail, at)
+             select e.match_id, e.school_id, 'sheet_captain_set', e.scorer_user_id, jsonb_build_object('side', 'home', 'from', null, 'to', $2::text, 'as', 'scorer'),
+                    least(e.client_ts, e.server_ts)
+               from ball_event e where e.match_id = $1 and e.kind = 'ball' order by e.seq offset 1 limit 1`, [M, PILLAY]);
     const p1 = await pickOne(M, pupil, BEKKER, hs);
     ok("R Pillay nominates T Bekker", p1.status === 200 && p1.body?.ok === true && !!p1.body.nominationId, JSON.stringify(p1.body));
     const row = (await q(`select * from recognition_nomination where id = $1`, [p1.body?.nominationId]))[0];
@@ -676,6 +681,8 @@ try {
     const cs = (await nom(M, coach)).body?.staff;
     ok("the coach's sheet reads the captain's nomination, his to decide",
        cs?.length === 1 && cs[0].nomineeId === BEKKER && cs[0].nominatedAs === "captain" && cs[0].status === "open" && cs[0].mayDecide === true, JSON.stringify(cs));
+    ok("...with the over the scorer marked the captain at", JSON.stringify(cs?.[0]?.captainMark) === JSON.stringify({ innings: 0, over: 1 }), JSON.stringify(cs?.[0]?.captainMark));
+    ok("...which the captain himself is not sent", !JSON.stringify((await nom(M, pupil)).body ?? {}).includes("captainMark"));
     const td = (await toDecide(coach)).body?.rows;
     ok("...and his To-resolve list has it, the name by initial and surname", td?.length === 1 && td[0].matchId === M && td[0].nomineeName === "T Bekker"
        && td[0].nominatedAs === "captain", JSON.stringify(td));

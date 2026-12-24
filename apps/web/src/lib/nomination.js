@@ -110,6 +110,18 @@ export function staffLine(n, now) {
   return `${who[0].toUpperCase()}${who.slice(1)} nominated ${potmShortName(n.nomineeName)}${by ? ` · decide by ${by}` : ""}`;
 }
 
+/**
+ * When the scorer marked the captain, beside his nomination, for whoever
+ * decides it (db/204): "Captain marked by the scorer at over 7", "… before the
+ * first ball". Nothing where the coach named him on the sheet.
+ * @param {{innings: number, over: number | null} | null | undefined} m
+ */
+export function captainMarkWords(m) {
+  if (!m) return null;
+  const second = m.innings > 0 ? " of the second innings" : "";
+  return `Captain marked by the scorer ${m.over == null ? "before the first ball" : `at over ${m.over}`}${second}`;
+}
+
 /** The no-award confirm sheet's sentence. */
 export const NO_AWARD_WORDS = "This records no Player of the Match for this side. The side is not told; the captain's tab says there is no award.";
 

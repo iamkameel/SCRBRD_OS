@@ -4788,6 +4788,54 @@ To paste:
 `sha256 b9345a577436d8334e4b2e67a3e99187105c45a471b9841953b13212906ecc75`.
 <!-- ── end db/203 ── -->
 
+<!-- ── db/204: held limits, the recovery route, disabling an account ── -->
+#### Held bowling limits, the recovery route, and disabling an account (db/204)
+
+`db/204_office_followups.sql` (branch claude/wip-followups-204-1223).
+Pasted on the demo, then production, 24 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Functions only: no table, policy, role or capability changes, and no row is written.
+
+- **A held bowling limit, on the match's day.** While a corrected date of birth's
+  looser limits wait for the office (db/190), the limit held is read as of the
+  match's day, as db/202 reads the ordinary one. Where the two dates of birth
+  give different limits that day, the lower overs a spell and the lower overs a
+  day hold: it is a child's limit, so the stricter answer when in doubt.
+- **The owner's way back in** (§3b). Only the recovery route may call
+  `owner_recovery_issue()`: with nobody signed in, in a transaction the route has
+  marked. Wrong keys are limited to ten at once from one address, then one every
+  twelve seconds; the right key is always answered. Behind a proxy that needs
+  `PUBLIC_TRUST_PROXY_HOPS`, as the other address limits do.
+- **Who disables an account** (Kameel, 23 Dec 2026: "The school's principal, as
+  well as you"). A principal may disable the account of his own school's office
+  or director of sport, with a reason, on the same record as every other; it is
+  signed out everywhere. Switching it back on stays the owner's.
+  **A principal's account is the owner's to disable**, and so are the DSO's, an
+  account with a role at a second school, and one holding a role the principal
+  could not end. `auth_office_refusal()` is not touched, so a sign-in code, an
+  account's sign-ins and claims, a rename and an enable answer as before.
+- **A boy's only parent.** Before a parent's account is disabled, the office reads
+  by name each minor nobody else could answer for while it is off. It warns and
+  stops nothing.
+- **Player of the Match.** Whoever decides the captain's nomination reads when the
+  scorer marked that boy captain. The audit already had it.
+
+Its proof is db/99 §183.
+
+To paste:
+
+- **After db/203, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks no table. It can be pasted again, and
+  the second run changes nothing. Pasting db/18, db/90, db/190 or db/202 again
+  afterwards would undo its part: paste db/204 after them.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 204. Until that API is up, the recovery page can't issue a code, and
+  nothing else changes. If the owner is locked out in between, finish the deploy;
+  §3a's SQL works throughout.
+
+`sha256 66670e1839b1a7fd7f82a6edc7df48ffde4296ea9412ce35e499f0c3dc3461b9`.
+<!-- ── end db/204 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

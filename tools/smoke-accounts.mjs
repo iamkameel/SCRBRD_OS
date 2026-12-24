@@ -240,7 +240,7 @@ try {
   group("The office is refused for the principal and the DSO");
   r = await disable(office, U_PRINCIPAL);
   ok("the office may not disable the principal: not_permitted, in words",
-     r.status === 403 && r.body?.error === "not_permitted" && /school office that enrolled them/.test(r.body?.detail ?? ""), JSON.stringify(r.body));
+     r.status === 403 && r.body?.error === "not_permitted" && /SCRBRD disables a principal's/.test(r.body?.detail ?? ""), JSON.stringify(r.body));
   ok("...nor enable the principal's account", (await enable(office, U_PRINCIPAL)).body?.error === "not_permitted");
   ok("...nor disable the DSO", (await disable(office, U_DSO)).body?.error === "not_permitted");
   ok("...and both are still active", (await activeOf(U_PRINCIPAL)) === true && (await activeOf(U_DSO)) === true);
@@ -265,6 +265,33 @@ try {
      pr.status === 403 && pr.body?.error === "other_school" && /another school/.test(pr.body?.detail ?? "") && noCounts(pr.body), JSON.stringify(pr.body));
   ok("signed out, the preview is refused", (await api(`/api/auth/users/${U_COACH}/preview`)).status === 401);
   ok("an id that is not one: 404", (await preview(office, "not-a-uuid")).status === 404);
+
+  // ── 4c. The principal, and only-parent (db/204) ─────────────────
+  group("A principal disables his school's office account; only the owner switches it back on");
+  const U_SECOND = (await q(`insert into app_user (school_id, email, name, role) values ($1, 'second.office@example.invalid', 'T Mabuza', 'schooladmin') returning id`, [HILTON]))[0].id;
+  await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'schooladmin', $2)`, [U_SECOND, HILTON]);
+  const second = await tokenFor("second.office@example.invalid");
+  ok("a second office account is signed in", (await who(second)) === U_SECOND);
+  pr = await preview(principal, U_SECOND);
+  ok("the principal's preview answers", pr.status === 200 && pr.body?.sessions === 1 && Array.isArray(pr.body?.onlyParentFor), JSON.stringify(pr.body));
+  ok("...with no reason, nothing moves", (await disable(principal, U_SECOND, "")).body?.error === "reason_required" && (await activeOf(U_SECOND)) === true);
+  r = await disable(principal, U_SECOND, "Left the school today");
+  ok("he disables it, saying why, and it is signed out", r.status === 200 && (await activeOf(U_SECOND)) === false && (await revoked(second)), JSON.stringify(r.body));
+  ok("...on the record as his", (await q(`select changed_by, reason from account_status_change where user_id = $1`, [U_SECOND])).map((x) => `${x.changed_by}:${x.reason}`).join() === `${U_PRINCIPAL}:Left the school today`);
+  ok("neither he nor the office switches it back on", (await enable(principal, U_SECOND)).body?.error === "not_permitted"
+     && (await enable(office, U_SECOND)).body?.error === "not_permitted" && (await activeOf(U_SECOND)) === false);
+  ok("...the owner does", (await enable(owner, U_SECOND)).status === 200 && (await activeOf(U_SECOND)) === true);
+  ok("he still may not disable a coach or the DSO", (await disable(principal, U_COACH)).body?.error === "not_permitted" && (await disable(principal, U_DSO)).body?.error === "not_permitted");
+
+  group("Before a parent's account goes off, the office reads whose only parent she is");
+  const lone = (await q(`insert into app_user (school_id, email, name, role) values ($1, 'lone.parent@example.invalid', 'N Mabuza', 'guardian') returning id`, [HILTON]))[0].id;
+  await q(`with b as (insert into player (school_id, team_code, full_name, born) values ($1, 'U13A', 'Themba Mabuza', sa_today() - 4600) returning id),
+                a as (insert into role_assignment (person_id, role, school_id) values ($2, 'guardian', $1) returning id)
+           insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at)
+           select a.id, b.id, 'parent', 'verified', $3, now() from a, b`, [HILTON, lone, U_REG]);
+  pr = await preview(office, lone);
+  ok("she is the only parent linked to him: named, before the tap", JSON.stringify(pr.body?.onlyParentFor) === JSON.stringify([{ name: "Themba Mabuza", otherOff: false }]), JSON.stringify(pr.body));
+  ok("...and it stops nothing", (await disable(office, lone)).status === 200 && (await activeOf(lone)) === false);
 
   // ── 5. Never yourself ──────────────────────────────────────────
   group("Nobody can disable or enable themselves");

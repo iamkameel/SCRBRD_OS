@@ -24974,7 +24974,7 @@ BEGIN
       PERFORM _as(who);
       PERFORM _assert((SELECT d.age_band FROM bowling_directive_for(B) d) = age_band(D14),
                       format('§169 (limits): %s reads %s, not the held band', who, (SELECT d.age_band FROM bowling_directive_for(B) d)));
-      PERFORM _assert((SELECT d.age_band FROM bowling_directive_for(B, sa_today() - 30) d) = age_band(D14),
+      PERFORM _assert((SELECT d.age_band FROM bowling_directive_for(B, sa_today() - 30) d) = age_band(D14, sa_today() - 30),   -- db/204: his age that day
                       format('§169 (limits): on a day (db/202), %s does not read the held band', who));
     END LOOP;
     PERFORM _as(WESOFF);
@@ -28527,6 +28527,159 @@ EXCEPTION WHEN OTHERS THEN RETURN SQLSTATE;
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- └── db/203 (section 182) ────────────────────────────────────────────
 
+-- ┌── db/204 (section 183) helpers ──────────────────────────────────────
+-- Everything invented, written as the owner, on days counted from today.
+-- §183's staff: at Hilton an office account ('adm') and a director of sport
+-- ('dos'), each signed in; office accounts that also coach here ('admCoach'),
+-- are also a parent, a scorer, the DSO or a principal here, or coach at
+-- Westville ('admParent', 'admScorer', 'admDso', 'admHead', 'admTwo'); a second
+-- principal, a DSO, a finance officer, a coach; a support hour's principal and
+-- one who is the platform's too, and one who is Westville's too; Westville's principal and its office.
+CREATE OR REPLACE FUNCTION _v204_staff() RETURNS jsonb AS $$
+DECLARE
+  HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+  WES constant uuid := '22222222-2222-2222-2222-222222222222';
+  z jsonb := '{}'; r record; o uuid; a uuid;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+      ('adm', 'schooladmin', HIL), ('dos', 'directorofsport', HIL),
+      ('admCoach', 'schooladmin', HIL), ('admCoach', 'coach', HIL), ('admParent', 'schooladmin', HIL), ('admParent', 'guardian', HIL),
+      ('admScorer', 'schooladmin', HIL), ('admScorer', 'scorer', HIL), ('admDso', 'schooladmin', HIL), ('admDso', 'dso', HIL),
+      ('admHead', 'schooladmin', HIL), ('admHead', 'principal', HIL), ('admTwo', 'schooladmin', HIL), ('admTwo', 'coach', WES),
+      ('head2', 'principal', HIL), ('dso', 'dso', HIL), ('fin', 'finance', HIL), ('coach', 'coach', HIL),
+      ('stand', 'principal', HIL), ('platHead', 'principal', HIL), ('platHead', 'platformadmin', NULL),
+      ('twoHead', 'principal', HIL), ('twoHead', 'principal', WES), ('wesHead', 'principal', WES), ('wesAdm', 'schooladmin', WES)) AS t(k, rl, sch) LOOP
+    IF NOT z ? r.k THEN
+      INSERT INTO app_user (school_id, email, name, role)
+      VALUES (r.sch, 'v204.' || lower(r.k) || '@example.invalid', 'V204 ' || r.k, r.rl) RETURNING id INTO o;
+      z := z || jsonb_build_object(r.k, o);
+    END IF;
+    INSERT INTO role_assignment (person_id, role, school_id, team_code, expires_at)
+    VALUES ((z->>r.k)::uuid, r.rl, r.sch, CASE WHEN r.rl = 'coach' THEN 'U15A' END, CASE WHEN r.k = 'stand' THEN now() + interval '1 hour' END)
+    RETURNING id INTO a;
+    IF r.k = 'stand' THEN
+      INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at)
+      VALUES (o, HIL, 'principal', 'Verify: a support hour', a, now() + interval '1 hour');
+    END IF;
+  END LOOP;
+  FOR r IN SELECT * FROM (VALUES ('adm'), ('dos')) AS t(k) LOOP
+    INSERT INTO auth_session (user_id, epoch, device_id, expires_at) VALUES ((z->>r.k)::uuid, auth_epoch_of((z->>r.k)::uuid), 'v204-' || r.k, now() + interval '1 day');
+  END LOOP;
+  INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how)
+  VALUES ((z->>'dos')::uuid, 'google.com', 'v204-dos', 'v204.dos@example.invalid', 'self_added') RETURNING id INTO o;
+  INSERT INTO pending_claim (provider, provider_uid, email, user_id) VALUES ('google.com', 'v204-dos-2', 'v204.dos@example.invalid', (z->>'dos')::uuid) RETURNING id INTO a;
+  RETURN z || jsonb_build_object('signIn', o, 'claim', a);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- §183's families, at Hilton: a parent ('mum') of five boys. 'only' has nobody
+-- else; 'two' has a father too; 'off' has a father whose account is disabled;
+-- 'grown' is nineteen; 'pend' has a father whose link nobody has verified; and
+-- a boy whose link to her has ended ('ended').
+CREATE OR REPLACE FUNCTION _v204_family() RETURNS jsonb AS $$
+DECLARE HIL constant uuid := '11111111-1111-1111-1111-111111111111'; z jsonb := '{}'; k text; o uuid;
+BEGIN
+  FOREACH k IN ARRAY ARRAY['only', 'two', 'off', 'grown', 'pend', 'ended'] LOOP
+    INSERT INTO player (school_id, team_code, full_name, born)
+    VALUES (HIL, 'U15A', 'Boy ' || initcap(k) || ' Verify', sa_today() - CASE WHEN k = 'grown' THEN 7000 ELSE 5300 END) RETURNING id INTO o;
+    z := z || jsonb_build_object(k, o);
+  END LOOP;
+  FOREACH k IN ARRAY ARRAY['mum', 'dadTwo', 'dadOff', 'dadPend'] LOOP
+    INSERT INTO app_user (school_id, email, name, role, active)
+    VALUES (HIL, 'v204.' || lower(k) || '@example.invalid', 'V204 ' || k, 'guardian', k <> 'dadOff') RETURNING id INTO o;
+    z := z || jsonb_build_object(k, o);
+    INSERT INTO role_assignment (person_id, role, school_id) VALUES (o, 'guardian', HIL) RETURNING id INTO o;
+    INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
+                                    consent_state, consent_version, consent_at, valid_from, valid_until)
+    SELECT o, (z->>b)::uuid, 'parent', CASE WHEN k = 'dadPend' THEN 'pending' ELSE 'verified' END,
+           CASE WHEN k <> 'dadPend' THEN '88888888-0000-0000-0000-00000000000c'::uuid END, CASE WHEN k <> 'dadPend' THEN now() END,
+           CASE WHEN k = 'dadPend' THEN 'pending' ELSE 'granted' END, CASE WHEN k <> 'dadPend' THEN 'popia-2026-01' END, CASE WHEN k <> 'dadPend' THEN now() END,
+           sa_today() - 100, CASE WHEN b = 'ended' THEN sa_today() - 1 END
+      FROM unnest(CASE k WHEN 'mum' THEN ARRAY['only', 'two', 'off', 'grown', 'pend', 'ended'] WHEN 'dadTwo' THEN ARRAY['two']
+                         WHEN 'dadOff' THEN ARRAY['off'] ELSE ARRAY['pend'] END) b;
+  END LOOP;
+  RETURN z;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the CALLER is told of an account, "name:off;name:on". Not a definer.
+CREATE OR REPLACE FUNCTION _v204_only(p_user uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(coalesce(o.player_name, '-') || ':' || CASE WHEN o.other_off THEN 'off' ELSE 'none' END, ';'), '')
+    FROM account_only_parent_for(p_user) o
+$$ LANGUAGE sql SET search_path = pg_catalog, public, pg_temp;
+
+-- §183's match: Hilton's 9XI and Westville's 9XI, finished today, both innings of
+-- six balls sealed. The home captain ('c') nominated a team-mate ('n') two hours
+-- after the first ball. The events are a minute apart from 9:00 of an hour ago's
+-- clock ('t0'); the fourth ball reached the server an hour late.
+CREATE OR REPLACE FUNCTION _v204_match() RETURNS jsonb AS $$
+DECLARE
+  HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+  WES constant uuid := '22222222-2222-2222-2222-222222222222';
+  t0 constant timestamptz := now() - interval '3 hours';
+  ids jsonb := '{}'; k text; p uuid; m uuid;
+BEGIN
+  FOREACH k IN ARRAY ARRAY['c', 'n', 'v'] LOOP
+    INSERT INTO player (school_id, team_code, full_name, playing_role, born)
+    VALUES (HIL, '9XI', 'Verify TwoOhFour ' || upper(k), 'batter', make_date(extract(year FROM sa_today())::int - 19, 2, 1)) RETURNING id INTO p;
+    ids := ids || jsonb_build_object(k, p);
+  END LOOP;
+  ids := ids || _v71_people('v204m', ARRAY[
+    ARRAY['coach',  'coach',           HIL::text, '9XI', ''],
+    ARRAY['dos',    'directorofsport', HIL::text, '',    ''],
+    ARRAY['tm',     'teammanager',     HIL::text, '9XI', ''],
+    ARRAY['other',  'coach',           HIL::text, '8XI', ''],
+    ARRAY['wes',    'coach',           WES::text, '9XI', ''],
+    ARRAY['scorer', 'scorer',          HIL::text, '',    '']]);
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (HIL, '9XI', WES, '9XI', 'x', t0, 'cricket', 'T20', 1, 'live') RETURNING id INTO m;
+  INSERT INTO match_squad (match_id, player_id, side) SELECT m, (ids->>x)::uuid, 'home' FROM unnest(ARRAY['c', 'n', 'v']) x;
+  PERFORM _v114_innings(m, 0::smallint, '9XI', 'V204 Westville', ARRAY[1, 1, 1, 1, 1, 1], NULL, (ids->>'scorer')::uuid);
+  PERFORM _v114_innings(m, 1::smallint, 'V204 Westville', '9XI', ARRAY[0, 0, 0, 0, 0, 0], 7, (ids->>'scorer')::uuid);
+  UPDATE match SET status = 'complete' WHERE id = m;
+  ALTER TABLE ball_event DISABLE TRIGGER ball_event_no_update;
+  UPDATE ball_event SET client_ts = t0 + seq * interval '1 minute',
+                        server_ts = t0 + seq * interval '1 minute' + CASE WHEN seq = 5 THEN interval '1 hour' ELSE interval '1 second' END
+   WHERE match_id = m;
+  ALTER TABLE ball_event ENABLE ALWAYS TRIGGER ball_event_no_update;  -- db/200: always, as it stands
+  INSERT INTO recognition_nomination (kind, match_id, season_id, school_id, team_code, nominee_player_id, nominated_by_player_id, nominated_as, derived_from, created_at, closes_at)
+  VALUES ('player_of_match', m, potm_season_of(m), HIL, '9XI', (ids->>'n')::uuid, (ids->>'c')::uuid, 'captain', '{}'::jsonb, t0 + interval '2 hours', now() + interval '40 hours');
+  RETURN ids || jsonb_build_object('match', m, 't0', t0);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- One more mark in the audit, so many seconds after t0.
+CREATE OR REPLACE FUNCTION _v204_mark(z jsonb, p_secs integer, p_side text, p_to text, p_as text) RETURNS void AS $$
+  INSERT INTO scoring_audit (match_id, school_id, event, actor_id, detail, at)
+  VALUES ((z->>'match')::uuid, '11111111-1111-1111-1111-111111111111', 'sheet_captain_set', (z->>'scorer')::uuid,
+          jsonb_build_object('side', p_side, 'from', NULL, 'to', z->>p_to, 'as', p_as), (z->>'t0')::timestamptz + p_secs * interval '1 second')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the CALLER reads of it: "side:seq", '' for no row. Not a definer.
+CREATE OR REPLACE FUNCTION _v204_seen(p_match uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(k.side || ':' || k.up_to_seq, ','), '') FROM match_nomination_captain_mark(p_match) k
+$$ LANGUAGE sql SET search_path = pg_catalog, public, pg_temp;
+
+-- His directive on a day, nobody signed in: "band|spell|day".
+CREATE OR REPLACE FUNCTION _v204_directive(p_boy uuid, p_on date) RETURNS text AS $$
+  SELECT d.age_band || '|' || coalesce(d.max_overs_per_spell::text, '-') || '|' || coalesce(d.max_overs_per_day::text, '-')
+    FROM bowling_directive_for(p_boy, p_on) d
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Hilton's own Open ceiling, set (NULL: taken away).
+CREATE OR REPLACE FUNCTION _v204_ceiling(p_spell integer, p_day integer) RETURNS void AS $$
+BEGIN
+  DELETE FROM bowling_ceiling_open WHERE school_id = '11111111-1111-1111-1111-111111111111';
+  IF p_spell IS NOT NULL THEN
+    INSERT INTO bowling_ceiling_open (school_id, max_overs_per_spell, max_overs_per_day) VALUES ('11111111-1111-1111-1111-111111111111', p_spell, p_day);
+  END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- owner_recovery_issue() as the CALLER: 'issued', its refusal, or the SQLSTATE.
+CREATE OR REPLACE FUNCTION _v204_recover(p_email text) RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  SELECT * INTO r FROM owner_recovery_issue(p_email, 'verify-204', 3600);
+  RETURN CASE WHEN r.ok THEN 'issued' ELSE r.reason END;
+EXCEPTION WHEN insufficient_privilege THEN RETURN SQLSTATE;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v204_codes() RETURNS integer AS $$
+  SELECT count(*)::int FROM login_code WHERE code_hash = 'verify-204'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/204 (section 183) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -29482,9 +29635,14 @@ BEGIN
     r_notowner record;
     r_nobody   record;
   BEGIN
+    -- As the recovery route calls it (db/204; who else may not is §183).
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM set_config('app.owner_recovery', 'on', true);
     SELECT * INTO r_owner    FROM owner_recovery_issue('owner@example.invalid', 'verify-hash-owner', 3600);
     SELECT * INTO r_notowner FROM owner_recovery_issue('coach@example.invalid', 'verify-hash-notowner', 3600);
     SELECT * INTO r_nobody   FROM owner_recovery_issue('nobody-at-all@example.invalid', 'verify-hash-nobody', 3600);
+    PERFORM set_config('app.owner_recovery', '', true);
+    PERFORM _as(U_COACH);
     PERFORM _assert(r_owner.ok = true, 'the seeded owner cannot recover their own key');
     PERFORM _assert(r_notowner.ok = false AND r_notowner.reason = 'not_owner',
       'a real account with no platform-wide superadmin was handed a recovery code');
@@ -66883,8 +67041,8 @@ $m130$;
         format('§182 (principal): the principal renaming %s was answered %s', r.about, got));
     END LOOP;
     PERFORM _assert(_v203_sheet(y, 'dso') = 'Senior Verify', '§182 (principal): the DSO''s sheet still to be played keeps the wrong name');
-    -- (disable)
-    FOR r IN SELECT * FROM (VALUES ((y->>'dso')::uuid), (V_OFFICE), ((y->>'bursar')::uuid)) AS t(about) LOOP
+    -- (disable) A rename opened no other door. The office's account and the director of sport's are db/204's: §183.
+    FOR r IN SELECT * FROM (VALUES ((y->>'dso')::uuid), ((y->>'bursar')::uuid)) AS t(about) LOOP
       SELECT coalesce(a.reason, 'ok') INTO got FROM account_set_active(r.about, false, 'Verify: no right to do this') a;
       PERFORM _assert(got = 'not_permitted', format('§182 (disable): the principal disabling %s was answered %s', r.about, got));
     END LOOP;
@@ -66972,6 +67130,270 @@ $m130$;
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/203 (section 182) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§183 Follow-ups: held limits on the day, the recovery route, disabling an account, the captain''s mark (db/204)');
+  -- ┌── db/204 (section 183) ─────────────────────────────────────────
+  -- ── 183. Five rules of db/204 ──────────────────────────────────────
+  --   (held)      while a corrected date's looser limits wait for the office, the
+  --               limit held is read on the match's day: last year's match by the
+  --               age he was then, a later one by the age he will be, today and a
+  --               day unknown as today. Every reader of him reads it
+  --   (stricter)  where the two dates of birth give two limits that day, the lower
+  --               overs a spell and the lower overs a day; no limit beats none
+  --   (tap)       once the office says his limits follow the corrected date, they do,
+  --               on every day; a boy with nothing held reads as before
+  --   (recovery)  only the recovery route may call it: refused with nobody signed in
+  --               and no mark, refused to anybody signed in, the owner included,
+  --               marked or not; the route's own call issues a code to the owner
+  --               alone; no API role of a managed host may execute it
+  --   (principal) he disables his own school's office account and director of sport,
+  --               one who also coaches here among them, with a reason, on the record,
+  --               every device signed out; the preview answers him alike
+  --   (not him)   not himself, another principal, another school's, the DSO, finance,
+  --               a coach, a parent, the platform's, nor an office account that is
+  --               also a parent, scorer, DSO or principal here, or holds a role at
+  --               another school, one he is the principal of too; not to enable; and nobody new besides him: a
+  --               support hour's principal, one who is the platform's too, another
+  --               school's, the office, a director of sport, finance, a coach, a pad
+  --   (enable)    the owner's, and it works
+  --   (others)    every other door that asks auth_office_refusal() answers him as it
+  --               did: a code, the sign-ins of an account and their removal, its
+  --               claims, confirmed or declined, a rename
+  --   (only)      before a parent's account is disabled, the office reads the minors
+  --               nobody else could answer for, by name, and whether another parent's
+  --               account is off; not a boy with another parent, a grown one, or one
+  --               whose link has ended. A link nobody has verified is no parent. It
+  --               is read by whoever may disable her, and it stops nothing
+  --   (mark)      whoever decides the captain's nomination reads when the scorer
+  --               marked him, to the ball, one that arrived late counted when it was
+  --               bowled; not where the coach marked him, or the mark moved to
+  --               another boy, or was made after he nominated; and nobody else
+  --
+  -- Falsified, each red at its label with the one line broken inside this section's
+  -- transaction, and green again (23 Dec 2026):
+  --   born_limits_band() on today; the directive without it   → (held)
+  --   the held figures alone, not the lower of each           → (stricter)
+  --   owner_recovery_issue() without the mark, or with any
+  --     mark; without the signed-in test; granted to PUBLIC   → (recovery)
+  --   account_set_active() on auth_office_refusal() alone,
+  --     the preview on it alone                               → (principal)
+  --   ...enabling asked of the principal too                  → (enable)
+  --   account_disable_refusal() without account_principal_at(),
+  --     or with any principal; any role; the DSO; a role he
+  --     could not end; a role at another school               → (not him)
+  --   auth_office_refusal() itself open to the principal      → (not him)
+  --   account_only_parent_for() counting a disabled father, a
+  --     grown boy, an ended or an unverified link; open to
+  --     anybody                                               → (only)
+  --   match_nomination_captain_mark() without may_decide, the
+  --     coach's marks, whose it is, the side, or the moment
+  --     he nominated; a late ball by its arrival              → (mark)
+  DECLARE
+    HIL       constant uuid := '11111111-1111-1111-1111-111111111111';
+    V_OFFICE  constant uuid := '88888888-0000-0000-0000-00000000000c';  -- schooladmin, Hilton
+    V_HEAD    constant uuid := '88888888-0000-0000-0000-000000000016';  -- principal, Hilton: no user.invite
+    V_DOS     constant uuid := '88888888-0000-0000-0000-000000000007';
+    V_SCORER  constant uuid := '88888888-0000-0000-0000-000000000006';
+    V_PLAT    constant uuid := '88888888-0000-0000-0000-000000000014';
+    V_OWN     constant uuid := '88888888-0000-0000-0000-000000000022';
+    y0        constant int  := extract(year FROM sa_today())::int;
+    LASTYEAR  constant date := make_date(y0 - 1, 12, 5);
+    NEXTYEAR  constant date := make_date(y0 + 1, 2, 5);
+    z jsonb; f jsonb; g jsonb; B uuid; K uuid; who uuid; got text; why text; ok_ boolean; r record; p record; j jsonb; n int;
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+
+    -- (held) Thirteen or under last season by the date held, fourteen this one, fifteen next; nineteen by the corrected one.
+    B := _v188_boy('v204held', make_date(y0 - 15, 6, 1), 'U14A');
+    K := _v188_boy('v204plain', make_date(y0 - 15, 6, 1), 'U14A');
+    PERFORM _as(V_OFFICE);
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, make_date(y0 - 20, 6, 1), 'Verify 204: passport seen', 'passport') x;
+    PERFORM _assert(ok_ AND _v190_holds(B) LIKE 'limits_held:%', format('§183 (held): the correction answered %s, the holds %s', why, _v190_holds(B)));
+    PERFORM _assert(_v204_directive(B, sa_today()) = 'U14|6|12' AND _v204_directive(B, NULL) = 'U14|6|12' AND _v190_directive(B) = 'U14|6|12',
+      format('§183 (held): today he reads %s, so this proves nothing', _v204_directive(B, sa_today())));
+    FOREACH who IN ARRAY ARRAY[V_OFFICE, V_DOS, V_SCORER] LOOP
+      PERFORM _as(who);
+      SELECT d.age_band || '|' || d.max_overs_per_spell || '|' || d.max_overs_per_day INTO got FROM bowling_directive_for(B, LASTYEAR) d;
+      PERFORM _assert(got = 'U13|5|10', format('§183 (held): for last season''s match %s reads %s, not the limit he had that day', who, got));
+      SELECT d.age_band || '|' || d.max_overs_per_spell || '|' || d.max_overs_per_day INTO got FROM bowling_directive_for(B, NEXTYEAR) d;
+      PERFORM _assert(got = 'U15|6|12', format('§183 (held): for next season''s match %s reads %s', who, got));
+    END LOOP;
+
+    -- (stricter) The school's own Open ceiling, under the limit held.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v204_ceiling(4, 9);
+    PERFORM _assert(_v204_directive(B, LASTYEAR) = 'open|4|9' AND _v204_directive(B, sa_today()) = 'open|4|9',
+      format('§183 (stricter): with a tighter Open ceiling he reads %s', _v204_directive(B, LASTYEAR)));
+    PERFORM _v204_ceiling(4, 30);
+    PERFORM _assert(_v204_directive(B, LASTYEAR) = 'U13|4|10', format('§183 (stricter): the lower of each figure reads %s', _v204_directive(B, LASTYEAR)));
+    PERFORM _v204_ceiling(NULL, NULL);
+    PERFORM _assert(_v204_directive(B, LASTYEAR) = 'U13|5|10', format('§183 (stricter): no limit beat a limit: %s', _v204_directive(B, LASTYEAR)));
+
+    -- (tap)
+    PERFORM _as(V_OFFICE);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(B, 'limits_held'), 'seen') x;
+    PERFORM _assert(ok_ AND _v204_directive(B, sa_today()) = 'open|-|-' AND _v204_directive(B, LASTYEAR) = 'open|-|-',
+      format('§183 (tap): the tap answered %s, and he reads %s', why, _v204_directive(B, LASTYEAR)));
+    PERFORM _assert(_v204_directive(K, sa_today()) = 'U14|6|12' AND _v204_directive(K, LASTYEAR) = 'U13|5|10',
+      format('§183 (tap): a boy with nothing held reads %s and %s', _v204_directive(K, sa_today()), _v204_directive(K, LASTYEAR)));
+
+    -- (recovery)
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v204_recover('owner@example.invalid') = '42501', '§183 (recovery): a session with nobody signed in, that the route has not marked, was answered');
+    FOREACH got IN ARRAY ARRAY['on', ''] LOOP
+      FOREACH who IN ARRAY ARRAY[V_OWN, V_OFFICE, V_PLAT, V_SCORER] LOOP
+        PERFORM _as(who);
+        PERFORM set_config('app.owner_recovery', got, true);
+        PERFORM _assert(_v204_recover('owner@example.invalid') = '42501', format('§183 (recovery): %s, signed in, was answered', who));
+      END LOOP;
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM set_config('app.owner_recovery', 'true', true);
+    PERFORM _assert(_v204_recover('owner@example.invalid') = '42501' AND _v204_codes() = 0, '§183 (recovery): another mark was taken, or a refused call wrote a code');
+    PERFORM set_config('app.owner_recovery', 'on', true);
+    PERFORM _assert(_v204_recover('coach@example.invalid') = 'not_owner' AND _v204_recover('owner@example.invalid') = 'issued',
+      '§183 (recovery): the route''s own call is not answered as db/18 answers it');
+    PERFORM _assert(_v204_codes() = 1, '§183 (recovery): the owner''s code was not written');
+    PERFORM set_config('app.owner_recovery', '', true);
+    FOREACH got IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role'] LOOP
+      PERFORM _assert(got <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = got)
+                      OR NOT has_function_privilege(got, 'owner_recovery_issue(text,text,integer)', 'EXECUTE'),
+        format('§183 (recovery): %s may execute it', got));
+    END LOOP;
+
+    -- (not him)
+    z := _v204_staff();
+    FOR r IN SELECT * FROM (VALUES
+        ('head', V_HEAD::text, 'cannot_disable_yourself'), ('head', 'head2', 'not_permitted'), ('head', 'admHead', 'not_permitted'),
+        ('head', 'wesAdm', 'not_permitted'), ('head', 'wesHead', 'not_permitted'), ('head', 'dso', 'not_permitted'), ('head', 'admDso', 'not_permitted'),
+        ('head', 'fin', 'not_permitted'), ('head', 'coach', 'not_permitted'), ('head', 'admParent', 'not_permitted'),
+        ('head', 'admScorer', 'not_permitted'), ('head', 'admTwo', 'not_permitted'), ('head', 'platHead', 'not_permitted'),
+        ('head', V_PLAT::text, 'not_permitted'), ('head', V_OWN::text, 'not_permitted'), ('head', gen_random_uuid()::text, 'not_permitted'),
+        ('stand', 'adm', 'not_permitted'), ('platHead', 'adm', 'not_permitted'), ('wesHead', 'adm', 'not_permitted'), ('wesHead', 'dos', 'not_permitted'), ('twoHead', 'admTwo', 'not_permitted'),
+        ('wesAdm', 'adm', 'not_permitted'), ('office', 'adm', 'not_permitted'), ('office', 'dos', 'not_permitted'),
+        ('dos', 'adm', 'not_permitted'), ('dos', 'dos', 'cannot_disable_yourself'), ('adm', 'dos', 'not_permitted'),
+        ('fin', 'adm', 'not_permitted'), ('coach', 'dos', 'not_permitted'), ('dso', 'adm', 'not_permitted')) AS t(caller, about, says) LOOP
+      PERFORM _as(CASE r.caller WHEN 'head' THEN V_HEAD WHEN 'office' THEN V_OFFICE ELSE (z->>r.caller)::uuid END);
+      who := coalesce((z->>r.about), r.about)::uuid;
+      got := _v90_set(who, false, 'Verify 204: no right to do this');
+      SELECT * INTO p FROM account_offboard_preview(who);
+      PERFORM _assert(got = r.says AND NOT p.ok AND p.sessions IS NULL
+                      AND p.reason = CASE WHEN r.caller IN ('office', 'dos') AND r.about = 'admTwo' THEN 'other_school' ELSE r.says END,
+        format('§183 (not him): %s disabling %s was answered %s, and the preview %s, not %s', r.caller, r.about, got, p.reason, r.says));
+    END LOOP;
+    PERFORM _as(V_HEAD);
+    PERFORM set_config('app.scope', 'pad', true);
+    got := _v90_set((z->>'adm')::uuid, false, 'Verify 204: from a pad');
+    PERFORM set_config('app.scope', '', true);
+    PERFORM _assert(got = 'not_permitted', format('§183 (not him): a pad''s request was answered %s', got));
+    PERFORM _assert((_v85_state((z->>'adm')::uuid)->>'active')::boolean AND (_v85_state((z->>'dos')::uuid)->>'active')::boolean
+                    AND _v90_changes((z->>'adm')::uuid) + _v90_changes((z->>'dos')::uuid) + _v90_changes((z->>'admTwo')::uuid) = 0,
+      '§183 (not him): a refused disable disabled an account, or wrote a row');
+
+    -- (others)
+    PERFORM _as(V_HEAD);
+    FOREACH got IN ARRAY ARRAY['adm', 'dos', 'admCoach'] LOOP
+      SELECT i.reason INTO why FROM login_code_issue('v204.' || lower(got) || '@example.invalid', 'verify-204-code', 3600) i;
+      PERFORM _assert(why = 'not_permitted', format('§183 (others): a code for %s was answered %s', got, why));
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM account_sign_ins((z->>got)::uuid)), format('§183 (others): the principal read how %s signs in', got));
+    END LOOP;
+    SELECT x.reason INTO why FROM auth_identity_revoke((z->>'signIn')::uuid) x;
+    PERFORM _assert(why = 'not_permitted', format('§183 (others): removing a sign-in was answered %s', why));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pending_claims() c WHERE c.id = (z->>'claim')::uuid), '§183 (others): the principal read a sign-in claim');
+    SELECT x.reason INTO why FROM pending_claim_confirm((z->>'claim')::uuid) x;
+    PERFORM _assert(why = 'not_permitted', format('§183 (others): confirming a claim was answered %s', why));
+    SELECT x.reason INTO why FROM pending_claim_decline((z->>'claim')::uuid) x;
+    PERFORM _assert(why = 'not_permitted', format('§183 (others): declining a claim was answered %s', why));
+    PERFORM _assert(_v203_try((z->>'admTwo')::uuid, 'Z Renamed') = 'other_school' AND _v203_try((z->>'head2')::uuid, 'Z Renamed') = 'not_permitted'
+                    AND _v203_try((z->>'coach')::uuid, 'Z Renamed') = 'not_permitted' AND _v203_try((z->>'dso')::uuid, 'Dee Verify') = 'ok',
+      '§183 (others): a rename is not answered as db/203 answers it');
+    -- (principal)
+    FOREACH got IN ARRAY ARRAY['adm', 'dos', 'admCoach'] LOOP
+      who := (z->>got)::uuid;
+      PERFORM _as(V_HEAD);
+      SELECT * INTO p FROM account_offboard_preview(who);
+      PERFORM _assert(p.ok AND p.active AND p.sessions = CASE WHEN got = 'admCoach' THEN 0 ELSE 1 END, format('§183 (principal): his preview of %s reads %s', got, row_to_json(p)));
+      why := _v90_set(who, false, 'too short');
+      PERFORM _assert(why = 'reason_required' AND (_v85_state(who)->>'active')::boolean, format('§183 (principal): %s went off with no reason', got));
+      why := _v90_set(who, false, 'Verify 204: left at once, ' || got);
+      PERFORM _assert(why = 'ok' AND NOT (_v85_state(who)->>'active')::boolean AND _v85_state(who)->>'reason' = 'account_disabled'
+                      AND (_v85_state(who)->>'by')::uuid = V_HEAD,
+        format('§183 (principal): disabling %s was answered %s, and it stands %s', got, why, _v85_state(who)));
+      j := _v90_row(who, 'Verify 204: left at once, ' || got);
+      PERFORM _assert((j->>'changed_by')::uuid = V_HEAD AND (j->>'school_id')::uuid = HIL AND NOT (j->>'active')::boolean, format('§183 (principal): the row reads %s', j));
+      -- (enable)
+      why := _v90_set(who, true, 'Verify 204: back again');
+      PERFORM _assert(why = 'not_permitted' AND NOT (_v85_state(who)->>'active')::boolean,
+        format('§183 (enable): the principal enabled %s', got));
+      PERFORM _as(V_OFFICE);
+      PERFORM _assert(_v90_set(who, true, 'Verify 204: back again') = 'not_permitted', format('§183 (enable): the office enabled %s', got));
+      PERFORM _as(V_OWN);
+      why := _v90_set(who, true, 'Verify 204: back again');
+      PERFORM _assert(why = 'ok' AND (_v85_state(who)->>'active')::boolean, format('§183 (enable): the owner could not enable %s', got));
+    END LOOP;
+
+    -- (only)
+    f := _v204_family();
+    PERFORM _as(V_OFFICE);
+    got := _v204_only((f->>'mum')::uuid);
+    PERFORM _assert(got = 'Boy Off Verify:off;Boy Only Verify:none;Boy Pend Verify:none', format('§183 (only): the office reads %s', got));
+    PERFORM _assert(_v204_only((f->>'dadTwo')::uuid) = '' AND _v204_only((f->>'dadPend')::uuid) = '', '§183 (only): a father is named the only parent of a boy with a mother');
+    FOREACH who IN ARRAY ARRAY[V_HEAD, (z->>'coach')::uuid, (z->>'wesAdm')::uuid, (f->>'mum')::uuid, (f->>'dadTwo')::uuid, V_PLAT] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(_v204_only((f->>'mum')::uuid) = '', format('§183 (only): %s, who may not disable her, reads %s', who, _v204_only((f->>'mum')::uuid)));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(_v204_only((f->>'mum')::uuid) = '', '§183 (only): nobody signed in was answered');
+    PERFORM _as(V_OFFICE);
+    PERFORM _assert(_v90_set((f->>'dadTwo')::uuid, false, 'Verify 204: a father off') = 'ok', '§183 (only): a father''s account was not disabled');
+    got := _v204_only((f->>'mum')::uuid);
+    PERFORM _assert(got LIKE '%;Boy Two Verify:off', format('§183 (only): with his father off, the office reads %s', got));
+    PERFORM _assert(_v90_set((f->>'mum')::uuid, false, 'Verify 204: at once') = 'ok', '§183 (only): the warning stopped a disable');
+
+    -- (mark)
+    g := _v204_match();
+    B := (g->>'match')::uuid;
+    PERFORM _as((g->>'coach')::uuid);
+    PERFORM _assert((SELECT s.may_decide FROM match_nomination_state(B) s) AND _v204_seen(B) = '', format('§183 (mark): with no mark the coach reads %s', _v204_seen(B)));
+    PERFORM _v204_mark(g, 30, 'home', 'c', 'scorer');
+    PERFORM _assert(_v204_seen(B) = 'home:0', format('§183 (mark): marked before the first event, the coach reads %s', _v204_seen(B)));
+    PERFORM _v204_mark(g, 330, 'home', 'c', 'scorer');   -- after the fifth event, which arrived an hour late
+    FOREACH who IN ARRAY ARRAY[(g->>'coach')::uuid, (g->>'dos')::uuid] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(_v204_seen(B) = 'home:5', format('§183 (mark): %s reads %s', who, _v204_seen(B)));
+    END LOOP;
+    FOREACH who IN ARRAY ARRAY[(g->>'tm')::uuid, (g->>'other')::uuid, (g->>'wes')::uuid, (g->>'scorer')::uuid, V_OFFICE, V_OWN] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(_v204_seen(B) = '', format('§183 (mark): %s, who does not decide, reads %s', who, _v204_seen(B)));
+    END LOOP;
+    PERFORM _as((g->>'coach')::uuid);
+    PERFORM _v204_mark(g, 8000, 'home', 'v', 'scorer');  -- after he nominated
+    PERFORM _v204_mark(g, 400, 'away', 'v', 'scorer');
+    PERFORM _assert(_v204_seen(B) = 'home:5', format('§183 (mark): a later mark, or the other side''s, moved it: %s', _v204_seen(B)));
+    PERFORM _v204_mark(g, 500, 'home', 'c', 'coach');
+    PERFORM _assert(_v204_seen(B) = '', format('§183 (mark): marked by the coach, he reads %s', _v204_seen(B)));
+    PERFORM _v204_mark(g, 600, 'home', 'v', 'scorer');
+    PERFORM _assert(_v204_seen(B) = '', format('§183 (mark): marked away from him, the coach reads %s', _v204_seen(B)));
+
+    -- (others), read from the bodies. The rule those doors share is db/81's own body, and the disabling's is read by the disabling alone.
+    PERFORM _assert(md5(regexp_replace(btrim((SELECT x.prosrc FROM pg_proc x WHERE x.oid = 'auth_office_refusal(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+                      = 'e0962675e2bb94ee9f4605713674b60f', '§183 (others): auth_office_refusal() is not what it was');
+    SELECT string_agg(x.proname, ',' ORDER BY x.proname) INTO got FROM pg_proc x
+     WHERE x.pronamespace = 'public'::regnamespace AND x.proname NOT LIKE '\_v%' AND position('account_disable_refusal(' IN x.prosrc) > 0;
+    PERFORM _assert(got = 'account_offboard_preview,account_only_parent_for,account_set_active', format('§183 (others): the disabling''s rule is asked by %s', got));
+    SELECT string_agg(x.proname, ',' ORDER BY x.proname) INTO got FROM pg_proc x
+     WHERE x.pronamespace = 'public'::regnamespace AND x.proname NOT LIKE '\_v%' AND position('auth_office_refusal(' IN x.prosrc) > 0;
+    PERFORM _assert(got = 'account_disable_refusal,account_rename_refusal,account_set_active,account_sign_ins,auth_identity_revoke,login_code_issue,'
+                       || 'pending_claim_confirm,pending_claim_decline,pending_claims', format('§183 (others): db/81''s rule is asked by %s; prove the new one here', got));
+
+    -- (doors)
+    FOREACH got IN ARRAY ARRAY['account_disable_refusal(uuid)', 'born_limits_held(uuid)'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', got, 'EXECUTE'), format('§183 (doors): the application may call %s', got));
+    END LOOP;
+  END;
+  PERFORM set_config('app.scope', '', true);
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/204 (section 183) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
