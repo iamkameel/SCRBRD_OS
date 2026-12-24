@@ -70734,6 +70734,12 @@ $m130$;
   --   a role given again left confirmed                              -> (again)
   --   a DSO's rows filed as anybody's                                -> (union), (log)
   --   each of the six refusals to turn it on                         -> (on)
+  --   the only owner let off a code he issued, or not shown why      -> (only owner)
+  --   no principal, and nobody; a suspended one read as none         -> (two roles), (no principal)
+  --   a union's officer by the owner though a colleague can; a school's; its office not told -> (body), (union)
+  --   whose call it is, said by role alone, or of somebody ruled out -> (whose), (only owner)
+  --   a spent number, or one that ran out, shown as good; the school's first officer not said;
+  --     a confirmed role shown as waiting                            -> (two roles)
   --   a table opened, or a code kept as typed                        -> (closed)
   DECLARE
     SCH uuid; SC2 uuid; UNI uuid; LON uuid; FED uuid; s uuid; s2 uuid; w uuid; k text; got text; want text; r record; key uuid; pad uuid; a uuid; n int;
@@ -71112,6 +71118,9 @@ $m130$;
     PERFORM _assert(got = 'dso f', format('§190 (two roles): with one confirmed, the owner is shown %s', got));
     w := _v212_fresh('both');
     PERFORM _assert(_v212_mine() = 'dso superadmin' AND (SELECT digits_until IS NULL AND NOT waiting FROM second_step_key_mine()), format('§190 (two roles): with one confirmed, she waits for %s', _v212_mine()));
+    PERFORM _assert((SELECT ok FROM second_step_digits_renew(w, _v212_h('111000'))), '§190 (two roles): no new number for the second');
+    PERFORM _v212_do(format('UPDATE second_step_key SET digits_until = now() - interval ''1 second'' WHERE id = %L', _v212_live('both')));
+    PERFORM _assert((SELECT digits_until FROM second_step_key_mine()) IS NULL, '§190 (two roles): a number that ran out is said to be good');
     PERFORM _assert((SELECT ok FROM second_step_digits_renew(w, _v212_h('131313'))), '§190 (two roles): no new number for the second');
     s := _v212_fresh('owner');
     PERFORM _assert(_v212_confirm(s, 'both', 'dso', SC3, '131313') = 'ok', '§190 (two roles): the second is refused');

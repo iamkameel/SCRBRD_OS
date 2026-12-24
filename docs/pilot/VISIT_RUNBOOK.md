@@ -220,7 +220,7 @@ Meanwhile, by hand. Emergency contacts, who is out, recording an injury and rais
 
 The one thing only SCRBRD can do is turn it off again. Kameel does it directly on the database (`DEPLOYING.md`, db/212, "To turn it off"). It takes him a few minutes. Phones and codes stay set up. Ask for it if more than one person is locked out and the reason isn't plain.
 
-A person can't use Google that day. Only Kameel can give a sign-in code: **School**, **People**, find the person, **Sign-in code**. If it is refused, the box is headed "Account opened", which is wrong: press **Done**, then **Touch your phone**, then **Sign-in code** again. He reads the code out on a call. It works once.
+A person can't use Google that day. Only Kameel can give a sign-in code: **School**, **People**, find the person, **Sign-in code**. If it is refused, the box is headed "Account opened", which is wrong: press **Done**, then **Touch your phone**, then **Sign-in code** again. He reads the code out on a call. It works once. It also stops him confirming that person's phone for 30 days, so don't use it for somebody whose phone he still has to confirm.
 
 ---
 
