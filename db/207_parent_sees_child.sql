@@ -21,9 +21,13 @@
 --      Every read these open asks app_can() about ONE boy, so a parent reaches
 --      the boys her links name and nobody else, and only through a link that is
 --      verified, agreed (db/175), started and not ended (db/187 among it).
---      She writes none of it. NOT hers: wellness.read (a check-in is shared by
---      an act of his), player.workload.write (the nets band is his own answer),
---      player.note.read (coaches' notes and points, which no family reads).
+--      A link agreed once and later withdrawn still reads, as db/175 has it for
+--      everything a parent reads; and she reads past his eighteenth birthday
+--      while he is at the school (READERS Q1). His leaving ends it (db/187).
+--      She writes none of it. NOT hers: wellness.read (his check-ins; sharing
+--      one with her is designed and not built), player.workload.write (the nets
+--      band is his own answer), player.note.read (coaches' notes and points: no
+--      family reads one through this capability).
 --   2. WHETHER A REGISTER WAS TAKEN. "Since the last look" (GA-I26a §4.2) counts
 --      the sessions that took a register. A boy reads his side's register; his
 --      parent reads his row of it alone, so on a day he was left off it she

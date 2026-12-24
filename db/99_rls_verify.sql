@@ -28940,7 +28940,8 @@ CREATE OR REPLACE FUNCTION _v206_grants() RETURNS text AS $$
   SELECT coalesce(string_agg(p.oid::regprocedure::text, ' ' ORDER BY p.proname), '') FROM pg_proc p
    WHERE p.proname IN ('adult_by', 'lift_is_minor', 'lift_seat_waits', 'lift_seat_void', 'lift_self_settle', 'lift_seats_lapse', 'lift_seat_guardian_yes',
                        'health_own_set_aside', 'health_consent_governing', 'health_consent_live', 'health_yes_told', 'born_yeses', 'born_adult_before',
-                       'born_reread', 'player_born_reread', 'born_item_superseded', 'born_followups', 'lift_notify_family',
+                       'born_reread', 'born_reread_earlier', 'player_born_reread', 'born_item_superseded', 'born_followups', 'lift_notify_family',
+                       'lift_not_past', 'lift_lone_fallback',
                        'auth_identity_pupil_consent', 'pupil_signin_child_account')
      AND (has_function_privilege('scrbrd_app', p.oid, 'EXECUTE') OR has_function_privilege('public', p.oid, 'EXECUTE'))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -28960,6 +28961,28 @@ BEGIN
   PERFORM set_config('app.user_id', coalesce(was, ''), true);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- A correction as it was before db/206: the change on record, and no step after it.
+CREATE OR REPLACE FUNCTION _v206_before_paste(p_boy uuid, p_born date) RETURNS void AS $$
+BEGIN
+  ALTER TABLE player DISABLE TRIGGER player_born_changes_reread;
+  PERFORM _v188_owner_born(p_boy, p_born);
+  ALTER TABLE player ENABLE TRIGGER player_born_changes_reread;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The step the paste runs for him and every boy like him.
+CREATE OR REPLACE FUNCTION _v206_earlier() RETURNS integer AS $$ BEGIN RETURN born_reread_earlier(); END $$
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- His own link, ended, and db/70's deferred trigger answered now, as at a commit.
+CREATE OR REPLACE FUNCTION _v206_end_own(p_boy uuid) RETURNS void AS $$
+BEGIN
+  UPDATE assignment_subject s SET verification_state = 'revoked', valid_until = greatest(sa_today(), s.valid_from)
+   WHERE s.player_id = p_boy AND s.relationship = 'self';
+  SET CONSTRAINTS lift_link_changed IMMEDIATE;
+  SET CONSTRAINTS lift_link_changed DEFERRED;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The day he gave his stamp.
+CREATE OR REPLACE FUNCTION _v206_stamped(p_boy uuid) RETURNS timestamptz AS $$
+  SELECT g.consent_at FROM assignment_subject g WHERE g.player_id = p_boy AND g.relationship = 'self'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- One case of §186, run as the caller (scrbrd_app, under each person's session).
 CREATE OR REPLACE FUNCTION _v206_case(p_case text) RETURNS void AS $$
 DECLARE
@@ -28974,19 +28997,21 @@ DECLARE
   D18 date := (sa_today() - make_interval(years => 18, months => 6))::date;
   D19 date := (sa_today() - make_interval(years => 19, months => 6))::date;
   B uuid; U uuid; M uuid; M2 uuid; C uuid; CM uuid; DV uuid; DB uuid; O uuid; O2 uuid; SB uuid; SC uuid; S2 uuid; L uuid;
+  D uuid; DM uuid; SD uuid; at_ timestamptz;
   v text; n int; ok_ boolean; why text; r record;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
-  -- The driver, a mother of another boy; and Carl, a child of the side, with his.
+  -- The driver, a mother of another boy; and Carl and Dan, children of the side, with theirs.
   DB := _v188_boy(p_case || 'drv', D15, 'U16A');  DV := _v206_mum(DB, p_case || 'drv');
   C  := _v188_boy(p_case || 'carl', D15, 'U16A'); CM := _v206_mum(C, p_case || 'carl');
+  D  := _v188_boy(p_case || 'dan', D15, 'U16A');  DM := _v206_mum(D, p_case || 'dan');
 
   IF p_case = 'younger' THEN
     -- The nine counts of 26 Nov: Rohan, 18 on the record, is 16.
     B := _v188_boy('y206', D18, 'U16A'); U := _v206_self(B, 'y206'); M := _v206_mum(B, 'y206');
     PERFORM _v206_policy(false);
     O := _v206_lift(DV, now() + interval '5 days');
-    SC := _v206_seat(O, C, CM, NULL);
+    SC := _v206_seat(O, C, CM, NULL); PERFORM _v206_seat(O, D, DM, NULL);
     SB := _v206_seat(O, B, NULL, U);
     PERFORM _as(U);
     SELECT x.ok, x.reason INTO ok_, why FROM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live') x;
@@ -29097,9 +29122,11 @@ BEGIN
     END LOOP;
 
   ELSIF p_case = 'alone' THEN
-    -- One adult and one child. His is the only seat: her yes is refused, and
-    -- it goes. A waiting seat is no second child when the driver accepts
-    -- Carl. Where the policy allows it, her yes keeps it.
+    -- One adult and one child. A waiting seat is no second child when the
+    -- driver accepts Carl. With Carl asking beside him her yes is kept, but
+    -- seats nobody alone: the driver takes the two, or neither. His the only
+    -- seat, her yes is refused, and it goes. Where the policy allows it, her
+    -- yes keeps it.
     B := _v188_boy('a206', D18, 'U16A'); U := _v206_self(B, 'a206'); M := _v206_mum(B, 'a206');
     PERFORM _v206_policy(false);
     O := _v206_lift(DV, now() + interval '5 days');
@@ -29112,8 +29139,13 @@ BEGIN
     PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed', format('§186 (alone): Carl beside a seat that waits: %s', coalesce(why, 'accepted')));
     PERFORM _as(M);
     SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
-    PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed' AND _v206_seated(SB) = 'void/void|self',
-      format('§186 (alone): her yes answered %s and the seat reads %s', why, _v206_seated(SB)));
+    PERFORM _assert(ok_ AND _v206_seated(SB) = 'requested/requested|guardian',
+      format('§186 (alone): beside a boy who asks, her yes answered %s and the seat reads %s', why, _v206_seated(SB)));
+    PERFORM _as(DV);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_accept(ARRAY[SB]) x;
+    PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed', format('§186 (alone): the driver took him alone: %s', coalesce(why, 'accepted')));
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_accept(ARRAY[SB, SC]) x;
+    PERFORM _assert(ok_ AND _v206_seated(SB) = 'confirmed/confirmed|guardian', format('§186 (alone): the two together answered %s', why));
     -- The other door a family says yes at gives the same answer.
     B := _v188_boy('a2062', D18, 'U16A'); U := _v206_self(B, 'a2062'); M := _v206_mum(B, 'a2062');
     O := _v206_lift(DV, now() + interval '6 days');
@@ -29122,7 +29154,8 @@ BEGIN
     PERFORM player_born_correct(B, D16, RS, NULL);
     PERFORM _as(M);
     SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_reconfirm(SB) x;
-    PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed', format('§186 (alone): the Reconfirm door answered %s', coalesce(why, 'ok')));
+    PERFORM _assert(NOT ok_ AND why = 'one_to_one_not_allowed' AND _v206_seated(SB) = 'void/void|self',
+      format('§186 (alone): the Reconfirm door answered %s and the seat reads %s', coalesce(why, 'ok'), _v206_seated(SB)));
     PERFORM _v206_policy(true);
     B := _v188_boy('a2063', D18, 'U16A'); U := _v206_self(B, 'a2063'); M := _v206_mum(B, 'a2063');
     O := _v206_lift(DV, now() + interval '7 days');
@@ -29132,6 +29165,150 @@ BEGIN
     PERFORM _as(M);
     SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
     PERFORM _assert(ok_ AND _v206_seated(SB) = 'confirmed/confirmed|guardian', format('§186 (alone): where the policy allows it: %s', why));
+
+  ELSIF p_case = 'second' THEN
+    -- A seat that waits is no second child. Carl, Dan and him: nobody is told
+    -- when his date is corrected. Dan withdraws: Carl is the one child, and
+    -- his mother and the driver hear then, not as the car leaves.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('n206', D18, 'U16A'); U := _v206_self(B, 'n206'); M := _v206_mum(B, 'n206');
+    O := _v206_lift(DV, now() + interval '5 days');
+    SC := _v206_seat(O, C, CM, NULL); SD := _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _assert((_v70_seat(SC)).state = 'confirmed' AND _v206_told(O, jsonb_build_object('cmum', CM, 'dmum', DM, 'driver', DV)) = '',
+      format('§186 (second): with two others, Carl reads %s', (_v70_seat(SC)).state));
+    PERFORM _as(DM);
+    PERFORM lift_seat_withdraw(SD);
+    PERFORM _assert((_v70_seat(SC)).state = 'requested' AND _v206_seated(SB) = 'confirmed/awaiting_guardian|self',
+      format('§186 (second): Dan gone, Carl reads %s and he %s', (_v70_seat(SC)).state, _v206_seated(SB)));
+    v := _v206_told(O, jsonb_build_object('cmum', CM, 'driver', DV));
+    PERFORM _assert(v = 'A seat on a lift is no longer confirmed>cmum;A seat was withdrawn>driver;One boy is left on your lift>driver', format('§186 (second): Dan gone, told: %s', v));
+    -- Carl and him alone: told as his date is corrected. Her yes is kept, and
+    -- the driver takes the two again.
+    B := _v188_boy('n2062', D18, 'U16A'); U := _v206_self(B, 'n2062'); M := _v206_mum(B, 'n2062');
+    O := _v206_lift(DV, now() + interval '6 days');
+    SC := _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    v := _v206_told(O, jsonb_build_object('mum', M, 'cmum', CM, 'driver', DV));
+    PERFORM _assert((_v70_seat(SC)).state = 'requested' AND v = 'A seat on a lift is no longer confirmed>cmum;A seat on a lift waits for your yes>mum;One boy is left on your lift>driver',
+      format('§186 (second): beside a seat that waits, Carl reads %s, told: %s', (_v70_seat(SC)).state, v));
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(ok_ AND _v206_seated(SB) = 'requested/requested|guardian', format('§186 (second): her yes answered %s, %s', why, _v206_seated(SB)));
+    PERFORM _as(DV);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_accept(ARRAY[SC, SB]) x;
+    PERFORM _assert(ok_ AND (_v70_seat(SC)).state = 'confirmed' AND _v206_seated(SB) = 'confirmed/confirmed|guardian', format('§186 (second): the two together answered %s', why));
+
+  ELSIF p_case = 'leaves' THEN
+    -- His seat ends as the car leaves, and Carl is alone in it: a lift on the
+    -- road, so Carl's seat stands and both sides are told to ring.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('l206', D18, 'U16A'); U := _v206_self(B, 'l206'); M := _v206_mum(B, 'l206');
+    O := _v206_lift(DV, now() + interval '3 hours');
+    SC := _v206_seat(O, C, CM, NULL); SD := _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _v206_clock(O, now() - interval '1 minute');
+    PERFORM _as(DM);
+    PERFORM lift_seat_withdraw(SD);
+    PERFORM _as(DV);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_mark(O, 'departed') x;
+    v := _v206_told(O, jsonb_build_object('cmum', CM, 'driver', DV));
+    PERFORM _assert(ok_ AND (_v70_seat(SB)).state = 'void' AND (_v70_seat(SC)).state = 'confirmed',
+      format('§186 (leaves): the driver left (%s): Carl reads %s, he %s', why, (_v70_seat(SC)).state, (_v70_seat(SB)).state));
+    PERFORM _assert(v LIKE '%One boy is left on a lift>cmum%' AND v LIKE '%One boy is left on your lift>driver%', format('§186 (leaves): told: %s', v));
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_mark(SC, 'boarded') x;
+    PERFORM _assert(ok_, format('§186 (leaves): Carl cannot be marked in the car (%s)', why));
+
+  ELSIF p_case = 'past' THEN
+    -- A lift of three weeks ago that nobody marked: his own seat on it is
+    -- history. Neither his correction nor the watch ends it, or tells anyone.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('t206', D18, 'U16A'); U := _v206_self(B, 't206'); M := _v206_mum(B, 't206');
+    O := _v206_lift(DV, now() + interval '5 days');
+    SC := _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _v206_clock(O, now() - interval '21 days');
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    v := _v206_told(O, jsonb_build_object('mum', M, 'cmum', CM, 'driver', DV, 'own', U));
+    PERFORM _assert((_v70_seat(SB)).state = 'confirmed' AND (_v70_seat(SC)).state = 'confirmed' AND v = '',
+      format('§186 (past): his correction reached a lift long past: %s, %s, told: %s', (_v70_seat(SB)).state, (_v70_seat(SC)).state, v));
+    PERFORM _as(PLAT);
+    PERFORM lift_missed_watch();
+    v := _v206_told(O, jsonb_build_object('mum', M, 'cmum', CM, 'driver', DV, 'own', U));
+    PERFORM _assert((_v70_seat(SB)).state = 'confirmed' AND v = '', format('§186 (past): the watch reached a lift long past: %s, told: %s', (_v70_seat(SB)).state, v));
+
+  ELSIF p_case = 'putright' THEN
+    -- Corrected to 16 by mistake, then put right: his stamp is his again, with
+    -- the day he gave it, though the office had pressed "Seen"; and his seat
+    -- stands on his own word.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('r206', D18, 'U16A'); U := _v206_self(B, 'r206'); M := _v206_mum(B, 'r206');
+    at_ := _v206_stamped(B);
+    O := _v206_lift(DV, now() + interval '5 days');
+    PERFORM _v206_seat(O, C, CM, NULL); PERFORM _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM _assert(_v206_stamp(B) = 'pending|verified', format('§186 (putright): at 16 his stamp reads %s', _v206_stamp(B)));
+    PERFORM player_born_correct(B, D18, RS, 'birth_certificate');
+    PERFORM _assert(_v206_stamp(B) = 'granted|verified' AND _v206_stamped(B) = at_ AND _v206_seated(SB) = 'confirmed/confirmed|self' AND _v206_list(B) = '',
+      format('§186 (putright): at 18 again his stamp reads %s, his seat %s, listed %s', _v206_stamp(B), _v206_seated(SB), _v206_list(B)));
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    SELECT x.ok, x.reason INTO ok_, why FROM born_item_settle(_v188_item(B, 'own_stamp_pending'), 'seen') x;
+    PERFORM _assert(ok_, format('§186 (putright): the office''s "Seen" answered %s', why));
+    PERFORM player_born_correct(B, D18, RS, 'birth_certificate');
+    PERFORM _assert(_v206_stamp(B) = 'granted|verified', format('§186 (putright): seen by the office, his stamp reads %s', _v206_stamp(B)));
+    -- Eighteen, his own link ends: his seat goes, and he is told himself.
+    PERFORM _v206_end_own(B);
+    PERFORM _assert((_v70_seat(SB)).state = 'void' AND _v206_told(O, jsonb_build_object('own', U)) = 'A seat on a lift has ended>own',
+      format('§186 (putright): his seat reads %s, told: %s', (_v70_seat(SB)).state, _v206_told(O, jsonb_build_object('own', U))));
+    PERFORM _as(U);
+    SELECT count(*) INTO n FROM notification x WHERE x.title = 'A seat on a lift has ended' AND x.recipient_id = U;
+    PERFORM _assert(n = 1, '§186 (putright): he cannot read that his seat has ended');
+
+  ELSIF p_case = 'two' THEN
+    -- Two boys corrected, each on a seat he took himself: neither mother's
+    -- yes is refused for the other's, and nobody is seated alone meanwhile.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('b206', D18, 'U16A'); U := _v206_self(B, 'b206'); M := _v206_mum(B, 'b206');
+    L := _v188_boy('b2062', D18, 'U16A'); DB := _v206_self(L, 'b2062'); M2 := _v206_mum(L, 'b2062');
+    O := _v206_lift(DV, now() + interval '5 days');
+    SB := _v206_seat(O, B, NULL, U); S2 := _v206_seat(O, L, NULL, DB);
+    PERFORM _as(REG);
+    PERFORM player_born_correct(B, D16, RS, NULL);
+    PERFORM player_born_correct(L, D16, RS, NULL);
+    PERFORM _as(M);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(SB) x;
+    PERFORM _assert(ok_ AND _v206_seated(SB) = 'requested/requested|guardian' AND _v206_seated(S2) = 'confirmed/awaiting_guardian|self',
+      format('§186 (two): the first yes answered %s: %s and %s', why, _v206_seated(SB), _v206_seated(S2)));
+    PERFORM _as(M2);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_guardian_yes(S2) x;
+    PERFORM _assert(ok_ AND _v206_seated(S2) = 'requested/requested|guardian', format('§186 (two): the second yes answered %s, %s', why, _v206_seated(S2)));
+    PERFORM _as(DV);
+    SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_accept(ARRAY[SB, S2]) x;
+    PERFORM _assert(ok_, format('§186 (two): the driver took the two: %s', why));
+
+  ELSIF p_case = 'earlier' THEN
+    -- Corrected before db/206 was pasted: the paste asks for him, once.
+    PERFORM _v206_policy(false);
+    B := _v188_boy('e206', D18, 'U16A'); U := _v206_self(B, 'e206'); M := _v206_mum(B, 'e206');
+    O := _v206_lift(DV, now() + interval '5 days');
+    PERFORM _v206_seat(O, C, CM, NULL); PERFORM _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _as(U);
+    PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
+    PERFORM _v206_before_paste(B, D16);
+    PERFORM _assert(_v206_items(B) = '' AND _v206_stamp(B) = 'granted|verified', format('§186 (earlier): staged, %s, %s', _v206_items(B), _v206_stamp(B)));
+    PERFORM _assert(_v206_earlier() >= 1, '§186 (earlier): the paste found no boy corrected before it');
+    PERFORM _assert(_v206_items(B) = 'consent_fell x1 own_stamp_pending x1 seat_waits x1' AND _v206_stamp(B) = 'pending|verified'
+                AND _v206_told(O, jsonb_build_object('mum', M)) = 'A seat on a lift waits for your yes>mum',
+      format('§186 (earlier): after the paste, %s, %s, told: %s', _v206_items(B), _v206_stamp(B), _v206_told(O, jsonb_build_object('mum', M))));
+    PERFORM _as(REG);
+    PERFORM born_item_settle(_v188_item(B, 'consent_fell'), 'seen');
+    PERFORM _v206_earlier();
+    PERFORM _assert(_v206_items(B) = 'consent_fell x1 own_stamp_pending x1 seat_waits x1' AND _v206_told(O, jsonb_build_object('mum', M)) = 'A seat on a lift waits for your yes>mum',
+      format('§186 (earlier): pasted twice, %s, told: %s', _v206_items(B), _v206_told(O, jsonb_build_object('mum', M))));
 
   ELSIF p_case = 'soon' THEN
     -- A seat inside 24 hours is first on the office's list; one beyond is not.
@@ -29250,6 +29427,7 @@ BEGIN
     PERFORM health_monitoring_consent_set(B, true, VER);
     PERFORM _v206_health_now(B);
     PERFORM _assert(_v206_doors(B, M) LIKE '%|true|%', '§186 (health): his father''s later yes does not count');
+    PERFORM _assert(_v206_notices(U, 'Health monitoring') = 1, format('§186 (health): after a second yes he has %s notices', _v206_notices(U, 'Health monitoring')));
     PERFORM _v70_end_link(B, M2);
     PERFORM _assert(_v206_doors(B, M) LIKE '%|false|%', '§186 (health): a yes on a link since revoked counts');
     -- Eighteen again by the record: his own no governs, not hers given since.
@@ -29291,7 +29469,7 @@ BEGIN
     B := _v188_boy('p2062', D18, 'U16A'); U := _v206_self(B, 'p2062'); M := _v206_mum(B, 'p2062');
     PERFORM _v206_office(M);
     O := _v206_lift(DV, now() + interval '6 days');
-    PERFORM _v206_seat(O, C, CM, NULL); SB := _v206_seat(O, B, NULL, U);
+    PERFORM _v206_seat(O, C, CM, NULL); PERFORM _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
     PERFORM _as(U);
     PERFORM public_name_consent_set(B, true, VER, NULL, NULL, NULL, 'live');
     PERFORM _as(M);
@@ -65767,6 +65945,8 @@ $m130$;
   --              session read, nor the line's "yours"
   --   (release)  C5 (decided by Kameel, 16 Dec): he puts M5's pen down himself,
   --              nobody taking it: handed back, and he may not take it again
+  --   (postponed) the host postpones M5 while he holds its pen, no ball yet:
+  --              not handed back, but nobody's pen, no session, no line
   --   (over)     M1 finished or called off: he is not the away pen,
   --              and reads no session of it (each status undone after)
   --   (ended)    his scorer appointment ended: the pen's doors close to him
@@ -65784,6 +65964,7 @@ $m130$;
   --   pad_resume_issue() asking scoring_pen_can()           → (keeps) red: the away pen was given a pad credential
   --   scoring_away_pen_mine() without handed_back_at IS NULL → (handback) red: handed back, he is still the away pen of M6 (11 Dec)
   --   scoring_away_pen_mine() without the status test       → (over) red: M1 complete, he is still the away pen (16 Dec)
+  --   scoring_away_pen_mine() with 'postponed' in the test   → (postponed) red: M5 postponed, he is still the away pen (24 Dec)
   DECLARE
     y     jsonb := _v195_stage();
     M1    uuid := (y->>'M1')::uuid;
@@ -66008,6 +66189,28 @@ $m130$;
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
     SELECT * INTO r FROM scoring_claim(M5, 'v195-away');
     PERFORM _assert(r.ok AND scoring_away_pen_mine(M5), format('§172 (release): the away scorer did not take M5''s pen: %s %s', r.ok, r.reason));
+    -- (postponed) His pen held and no ball yet, the host postpones M5. The session ends; the pen is not handed
+    -- back (that was no act of his), so the status alone keeps him out: nobody's pen, no session, no Scorers
+    -- line, and nothing to take. Back on (undone here), it is his again.
+    BEGIN
+      PERFORM _as(HC);
+      PERFORM _v195_status(M5, 'postponed');
+      PERFORM _as(AW);
+      j := _v195_seen(M5);
+      ok := scoring_away_pen_mine(M5) OR scoring_away_pen_may(M5) OR scoring_pen_can('scoring.start', M5)
+            OR scoring_pen_can('scoring.edit', M5);
+      SELECT count(*) INTO n FROM scoring_session WHERE match_id = M5;
+      SELECT x.line INTO t FROM match_scorers(M5) x;
+      RAISE EXCEPTION 'v195 postponed: undo' USING ERRCODE = 'P0195';
+    EXCEPTION WHEN SQLSTATE 'P0195' THEN NULL;
+    END;
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
+    PERFORM _assert((j->>'pen')::uuid = AW AND j->>'handed_back' IS NULL AND j->>'holder' IS NULL,
+      format('§172 (postponed): the host postponed M5, and its pen reads %s', j));
+    PERFORM _assert(NOT ok, '§172 (postponed): M5 postponed, he is still the away pen, or may take it');
+    PERFORM _assert(n = 0, format('§172 (postponed): M5 postponed, he reads its session (%s)', n));
+    PERFORM _assert(t IS NULL, format('§172 (postponed): M5 postponed, its Scorers line reads %s', t));
+    PERFORM _assert(scoring_away_pen_mine(M5), '§172 (postponed): M5 back on, the pen is not his');
     SELECT * INTO r FROM scoring_release(M5, 'v195-away', r.epoch, 0);
     PERFORM _assert(r.ok, format('§172 (release): he could not put M5''s pen down: %s %s', r.ok, r.reason));
     j := _v195_seen(M5);
@@ -68502,7 +68705,17 @@ $m130$;
   --                 void, his mother and the driver told, the only child left
   --                 unseated by db/70's path
   --   (alone)       her yes to one adult and one child refused, and the seat
-  --                 gone, at both doors; a waiting seat is no second child
+  --                 gone; beside a boy who asks it is kept, and the driver takes
+  --                 the two or neither; a waiting seat is no second child
+  --   (second)      ...nor when another boy leaves: the one left, his mother
+  --                 and the driver hear then; with no other, at the correction
+  --   (leaves)      his seat ends as the car leaves: the one left keeps his, can
+  --                 be marked in the car, and both sides are told to ring
+  --   (past)        a lift of weeks ago: not touched by the correction or watch
+  --   (putright)    18 again: his stamp is back with its day, his seat stands;
+  --                 when his own link ends he is told, and can read it
+  --   (two)         two boys whose seats wait: neither yes refuses the other
+  --   (earlier)     corrected before the paste: asked for by it, and only once
   --   (soon)        a seat inside 24 hours first on the list
   --   (older)       16 to 18: another boy left the only child is unseated, his
   --                 mother and the driver told; on the road he stands and they
@@ -68542,10 +68755,29 @@ $m130$;
   --     a sign-in linked by the raw date; a child's account by the raw date;
   --     18 by the raw date at every door
   --   (body) no cache cleared by a confirmation
+  --   (second) a waiting seat counted; nobody asked again at the correction
+  --   (leaves) his seat ended before the lift is marked as left
+  --   (past) the correction, and the watch, without the day test
+  --   (putright) only an item not yet "Seen"; his seat still said to wait; an
+  --     adult not told
+  --   (two) her yes seating him alone; and refused for the other's
+  --   (earlier) the paste's step a second time
+  -- It leans on no section and leaves nothing for one: the older sections'
+  -- fixture triggers, which give every pupil's account a yes for his sign-in and
+  -- would answer for the boys here, are dropped for it (§141 does so too), and
+  -- all it did, that included, is undone at its end.
+  BEGIN
+  PERFORM _v169_legacy_drop();
   PERFORM _v206_case('younger');
   PERFORM _v206_case('open');
   PERFORM _v206_case('unanswered');
   PERFORM _v206_case('alone');
+  PERFORM _v206_case('second');
+  PERFORM _v206_case('leaves');
+  PERFORM _v206_case('past');
+  PERFORM _v206_case('putright');
+  PERFORM _v206_case('two');
+  PERFORM _v206_case('earlier');
   PERFORM _v206_case('soon');
   PERFORM _v206_case('older');
   PERFORM _v206_case('withdrawn');
@@ -68554,6 +68786,9 @@ $m130$;
   PERFORM _v206_case('again');
   PERFORM _v206_case('confirmonly');
   PERFORM _v206_case('body');
+  RAISE EXCEPTION 'undo' USING ERRCODE = 'RD206';
+  EXCEPTION WHEN SQLSTATE 'RD206' THEN NULL;
+  END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/206 (section 186) ─────────────────────────────────────────
 

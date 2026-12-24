@@ -471,7 +471,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                           return (
                             <div key={skill} style={{display:"flex",alignItems:"center",gap:"10px"}}>
                               <div style={{width:"90px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,textTransform:"capitalize"}}>{skill}</div>
-                              <div style={{flex:1,height:"6px",borderRadius:"3px",background:D.surf3,overflow:"hidden"}}>
+                              <div style={{flex:1,height:"6px",borderRadius:"3px",background:T.fill.track,overflow:"hidden"}}>
                                 <div style={{height:"100%",width:`${score}%`,borderRadius:"3px",background:sc,transition:"width .6s"}}/>
                               </div>
                               <div style={{fontFamily:D.mono,fontSize:"12px",fontWeight:600,color:sc,width:"28px",textAlign:"right"}}>{score}</div>

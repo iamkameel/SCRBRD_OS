@@ -19,7 +19,8 @@
 --      confirmation, in the same transaction (so the office's preview runs it):
 --        own_stamp_pending  his own link's stamp from while the record read 18
 --                           back to pending, unless a guardian's or the office's
---                           yes for his sign-in stands
+--                           yes for his sign-in stands; put right to 18, the
+--                           stamp set back is his again (no door gives it to an adult)
 --        seat_waits         the lift seat he took himself waits; each guardian told
 --        consent_fell       one per yes that counted by the old date and does not
 --                           now; listed until it ends or counts again
@@ -27,10 +28,16 @@
 --                           guardian whose link it ends is told
 --      and one adult with one child is counted again on his coming lifts: older,
 --      another boy may be left the only child; younger, he may. db/70's fallback
---      unseats the one left and tells his family and the driver.
---   3. lift_seat_guardian_yes(seat): her one tap keeps it, naming her link. If it
---      would leave him the one child on a lift whose school allows no such lift,
---      it is refused and the seat goes; so too when the driver is his guardian
+--      unseats the one left and tells his family and the driver. A seat that
+--      waits is no second child: the boy beside it is unseated, and his family
+--      and the driver told, when it starts to wait. A lift of a past day is
+--      left as it stands.
+--      At the end of the paste it runs for each boy already corrected to under 18.
+--   3. lift_seat_guardian_yes(seat): her one tap keeps it, naming her link. If he
+--      is the one child on a lift whose school allows no such lift, it is refused
+--      and the seat goes. If another child asks for a seat there, or waits for a
+--      yes of his own, her yes is kept and the seat asks the driver again, who
+--      takes the two together. It goes too when the driver is his guardian
 --      (db/70 gives a driver's own child no seat). Unanswered at the meeting
 --      time, or when the lift leaves, it is void. The Reconfirm door sends a
 --      waiting seat here. A waiting seat never makes up the second child when a
@@ -67,14 +74,15 @@ INSERT INTO _v206_bodies VALUES
   ('health_monitoring_consent_set(uuid,boolean,text,uuid,text,date)', '267c4405c1abb43e810d37756e9bf78f', 'b3b875ce9576722f88e25c0de323ff7c'),
   ('lift_acting_for(uuid)', 'c006897a7c60d1974c5bbb3a2d40411c', 'e108c920ad314e620fe71692a4eec0e2'),
   ('lift_is_minor(uuid)', 'cda5d585d8f4380f8a4d185fe28b239a', '7f4912751e79e6405dca70567466fc8d'),
-  ('lift_mark(uuid,text)', 'b4e442c77999715064c8cfb84856ce24', 'c17135e745b4f703754e174b02cf44ae'),
+  ('lift_lone_fallback(uuid)', 'b2c31b88ede2228e9833d5b95aa3b78f', '0b56421c9ab7196d8fe786bcd67a4524'),
+  ('lift_mark(uuid,text)', 'b4e442c77999715064c8cfb84856ce24', 'c3f1d7edb3ee266534cfc7e13665baf1'),
   ('lift_missed_watch()', '0f2f2bc2a2ec2895ce8750891affbee6', '95891209ee6e4169b900c0c585c54c81'),
   ('auth_identity_pupil_consent()', '5f18576e683d7e2187cfe4b54785df69', '47c2f6996886870b1477eee3dd4342ac'),
   ('lift_notify_family(uuid,uuid,text,text)', '0fe131acda900b9a4df49e615f42486f', '9f1abf3498d85917fd5b6668dcfa8509'),
   ('lift_seat_accept(uuid[])', 'd460fca7cd04263805103cce8065832f', '7272144c8620dbb029321e23e3e85699'),
   ('lift_seat_reconfirm(uuid)', '18be4a70c60dded24a657b0c41b872eb', 'afbd56c774620dbce3b653ffb2886fd8'),
   ('lift_seat_status(lift_seat)', 'f087a75835a69ccb5d9303f39a2aed81', '4093b44a874e10d7f71b10a1292be73d'),
-  ('lift_self_settle(uuid)', '08607ad2a2749ee0ca03609c873ca105', 'ad5cdeb7dbe2812cc5c812a3136a1026'),
+  ('lift_self_settle(uuid)', '08607ad2a2749ee0ca03609c873ca105', '98e5f02a6359c89559119c6dad073ba1'),
   ('my_health_consents()', 'c803383d0409bd2985f6d7206eaa97e1', '564a2f46a1b0289c6a987d45651c2058'),
   ('passport_consent_writer_ok(uuid)', 'caf5c16437ea6d8d90308dd344000d2f', '3fd919df38da0e8279ff950a5e8700ea'),
   ('player_born_correct_preview(uuid,date)', '0f338f4db8b1917397ffb27d4a4fd1a4', 'ee8405bbee0b177e11f25bf61a721180'),
@@ -128,26 +136,41 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 -- db/70's void path, for one seat.
 CREATE OR REPLACE FUNCTION lift_seat_void(p_seat uuid) RETURNS void AS $$
-DECLARE v_offer uuid;
+DECLARE v_offer uuid; v_player uuid;
 BEGIN
   UPDATE lift_seat SET state = 'void', ended_at = now()
-   WHERE id = p_seat AND state IN ('requested', 'invited', 'confirmed') AND boarded_at IS NULL RETURNING offer_id INTO v_offer;
+   WHERE id = p_seat AND state IN ('requested', 'invited', 'confirmed') AND boarded_at IS NULL RETURNING offer_id, player_id INTO v_offer, v_player;
   IF v_offer IS NULL THEN RETURN; END IF;
   PERFORM lift_notify(v_offer, (SELECT x.driver_id FROM lift_offer x WHERE x.id = v_offer), NULL,
     'A seat was withdrawn', lift_offer_words(v_offer) || ': a seat is no longer confirmed and has been withdrawn.');
-  -- A child who was to be in that car: his guardians are told he is not.
-  IF (SELECT lift_is_minor(ls.player_id) FROM lift_seat ls WHERE ls.id = p_seat) THEN
-    PERFORM lift_notify_family(v_offer, (SELECT ls.player_id FROM lift_seat ls WHERE ls.id = p_seat), 'A seat on a lift has ended',
+  -- A child who was to be in that car: his guardians are told he is not. An
+  -- adult is told himself; not by lift_notify(), which asks that his own link
+  -- still stands, and it is why the seat ended.
+  IF lift_is_minor(v_player) THEN
+    PERFORM lift_notify_family(v_offer, v_player, 'A seat on a lift has ended',
       lift_offer_words(v_offer) || ': the seat he took himself has ended without a yes. Please make other arrangements.');
+  ELSE
+    INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public,
+                              subject_kind, subject_id, subject_person_id, recipient_id)
+    SELECT o.school_id, 'school', 'system', 'medium', 'A seat on a lift has ended',
+           lift_offer_words(o.id) || ': the seat you took yourself has ended. Please make other arrangements.',
+           'news.read', false, 'match', o.match_id, v_player, x
+      FROM lift_offer o, player_own_accounts(v_player) x WHERE o.id = v_offer;
   END IF;
   PERFORM lift_lone_fallback(v_offer);
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- A lift still ahead today or later, or on the road; never one of a past day,
+-- which nobody may ever have marked as arrived.
+CREATE OR REPLACE FUNCTION lift_not_past(o lift_offer) RETURNS boolean AS $$
+  SELECT sa_date(o.meet_at) >= sa_today() OR (o.departed_at IS NOT NULL AND lift_in_day(o.meet_at))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 CREATE OR REPLACE FUNCTION lift_self_settle(p_player uuid) RETURNS void AS $$
 BEGIN
   IF p_player IS NULL OR EXISTS (SELECT 1 FROM lift_self_accounts(p_player)) THEN RETURN; END IF;
-  PERFORM lift_seat_void(ls.id) FROM lift_seat ls
-    WHERE ls.player_id = p_player AND ls.consent_by = 'self'
+  PERFORM lift_seat_void(ls.id) FROM lift_seat ls JOIN lift_offer o ON o.id = ls.offer_id
+    WHERE ls.player_id = p_player AND ls.consent_by = 'self' AND lift_not_past(o)
       AND ls.state IN ('requested', 'invited', 'confirmed') AND ls.boarded_at IS NULL
       -- db/206: his guardian's to answer until the meeting time.
       AND NOT lift_seat_waits(ls);
@@ -158,16 +181,15 @@ CREATE OR REPLACE FUNCTION lift_seats_lapse(p_offer uuid) RETURNS void AS $$
   SELECT lift_seat_void(ls.id) FROM lift_seat ls JOIN lift_offer o ON o.id = ls.offer_id
    WHERE (p_offer IS NULL OR o.id = p_offer) AND o.state IN ('open', 'closed') AND ls.consent_by = 'self'
      AND ls.state IN ('requested', 'invited', 'confirmed') AND ls.boarded_at IS NULL
-     AND NOT lift_seat_consent_live(ls) AND (p_offer IS NOT NULL OR o.meet_at <= now())
+     AND NOT lift_seat_consent_live(ls) AND (p_offer IS NOT NULL OR (o.meet_at <= now() AND lift_not_past(o)))
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 CREATE OR REPLACE FUNCTION lift_seat_guardian_yes(p_seat uuid) RETURNS TABLE (ok boolean, reason text) AS $$
 #variable_conflict use_column
-DECLARE v_offer uuid; o lift_offer%ROWTYPE; s lift_seat%ROWTYPE; a record;
+DECLARE o lift_offer%ROWTYPE; s lift_seat%ROWTYPE; a record; v_alone boolean;
 BEGIN
-  SELECT ls.offer_id INTO v_offer FROM lift_seat ls WHERE ls.id = p_seat;
-  SELECT * INTO o FROM lift_offer WHERE id = v_offer FOR UPDATE;
-  SELECT * INTO s FROM lift_seat WHERE id = p_seat FOR UPDATE;
+  -- Who asks, before any row is held.
+  SELECT * INTO s FROM lift_seat WHERE id = p_seat;
   IF NOT FOUND OR app_user_id() IS NULL OR lift_is_pupil(app_user_id()) OR NOT lift_uncut_for(s.school_id, s.player_id) THEN
     RETURN QUERY SELECT false, 'not_permitted'; RETURN;
   END IF;
@@ -177,9 +199,10 @@ BEGIN
      OR NOT app_can('transport.lift.arrange', s.school_id, s.team_code, s.player_id, s.match_id) THEN
     RETURN QUERY SELECT false, 'not_permitted'; RETURN;
   END IF;
+  SELECT * INTO o FROM lift_offer WHERE id = s.offer_id FOR UPDATE;
+  SELECT * INTO s FROM lift_seat WHERE id = p_seat FOR UPDATE;
   IF NOT lift_module_live(o.school_id) THEN RETURN QUERY SELECT false, 'module_disabled'; RETURN; END IF;
   IF NOT lift_seat_waits(s) THEN
-    PERFORM lift_seats_lapse(NULL);
     RETURN QUERY SELECT false, CASE WHEN s.consent_by = 'guardian' AND s.state IN ('requested', 'invited', 'confirmed') THEN 'not_waiting' ELSE 'seat_ended' END;
     RETURN;
   END IF;
@@ -190,16 +213,21 @@ BEGIN
     PERFORM lift_seat_void(s.id);
     RETURN QUERY SELECT false, 'driver_own_child'; RETURN;
   END IF;
-  -- One adult and one child: her yes would seat him alone. Refused, and it goes.
-  IF s.state = 'confirmed' AND lift_is_minor(s.player_id)
+  -- One adult and one child: is he the only child seated?
+  v_alone := s.state = 'confirmed' AND lift_is_minor(s.player_id)
      AND NOT coalesce((SELECT p.allow_one_to_one FROM lift_policy_live(o.school_id) p), true)
      AND NOT EXISTS (SELECT 1 FROM lift_seat x WHERE x.offer_id = o.id AND x.id <> s.id AND x.state = 'confirmed'
-                        AND lift_is_minor(x.player_id) AND NOT lift_seat_waits(x)) THEN
+                        AND lift_is_minor(x.player_id) AND NOT lift_seat_waits(x));
+  -- With no other child asking, or waiting as he does: refused, and it goes.
+  IF v_alone AND NOT EXISTS (SELECT 1 FROM lift_seat x WHERE x.offer_id = o.id AND x.id <> s.id AND x.state IN ('requested', 'invited', 'confirmed')
+                                AND lift_is_minor(x.player_id) AND (lift_seat_consent_live(x) OR lift_seat_waits(x))) THEN
     PERFORM lift_seat_void(s.id);
     RETURN QUERY SELECT false, 'one_to_one_not_allowed'; RETURN;
   END IF;
   UPDATE lift_seat SET consent_by = 'guardian', guardian_assignment_id = a.assignment_id, guardian_link_id = a.link_id,
                        guardian_ok_version = o.version WHERE id = s.id;
+  -- With one: her yes is kept, and db/70's fallback has him ask the driver again.
+  IF v_alone THEN PERFORM lift_lone_fallback(o.id); END IF;
   RETURN QUERY SELECT true, NULL::text;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -240,14 +268,17 @@ CREATE OR REPLACE FUNCTION health_consent_live(p_player uuid) RETURNS boolean AS
       JOIN player p ON p.id = g.player_id), false)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- He is told that a guardian's yes now stands where his own answer did.
+-- He is told that a guardian's yes now stands where his own answer did: once
+-- for each correction, whoever says yes, and however often.
 CREATE OR REPLACE FUNCTION health_yes_told(p_player uuid) RETURNS void AS $$
-DECLARE u uuid; v_change uuid; v_notice uuid;
+DECLARE u uuid; v_change uuid; v_notice uuid; v_aside timestamptz := health_own_set_aside(p_player);
 BEGIN
-  IF health_own_set_aside(p_player) IS NULL
+  IF v_aside IS NULL
      OR NOT EXISTS (SELECT 1 FROM health_monitoring_consent c WHERE c.player_id = p_player AND c.given_by = 'self') THEN RETURN; END IF;
-  SELECT c.id INTO v_change FROM player_born_change c WHERE c.player_id = p_player AND c.how <> 'confirmed' ORDER BY c.at DESC, c.id LIMIT 1;
-  FOR u IN SELECT x FROM player_own_accounts(p_player) x ORDER BY 1 LOOP
+  SELECT c.id INTO v_change FROM player_born_change c WHERE c.player_id = p_player AND c.how <> 'confirmed' AND c.at = v_aside ORDER BY c.id LIMIT 1;
+  FOR u IN SELECT x FROM player_own_accounts(p_player) x
+            WHERE NOT EXISTS (SELECT 1 FROM player_born_notice b JOIN notification n ON n.id = b.notice_id
+                               WHERE b.change_id = v_change AND b.recipient_id = x AND n.title = 'Health monitoring') ORDER BY 1 LOOP
     INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public,
                               subject_kind, subject_id, recipient_id, subject_person_id)
     SELECT p.school_id, 'school', 'system', 'medium', 'Health monitoring', 'Your parent has said yes to health monitoring. Check-ins start again.',
@@ -301,6 +332,8 @@ BEGIN
           -- Names nobody: a lift notice never does (db/70, db/99's privacy proof).
           lift_offer_words(r.offer_id) || ' has a seat he took himself. Say yes to keep it.');
       END LOOP;
+      -- He is no second child until she answers: the boy beside him hears now.
+      PERFORM lift_lone_fallback(r.offer_id);
     END LOOP;
     PERFORM lift_self_settle(c.player_id);
     -- His own link's stamp from while the record read 18, unless a guardian's
@@ -312,6 +345,22 @@ BEGIN
         VALUES (c.id, c.player_id, c.school_id, 'own_stamp_pending', r.id, sa_date(r.consent_at));
       END LOOP;
     END IF;
+  ELSE
+    -- Eighteen again: the stamp this step set back is his own once more, with
+    -- the day he gave it. No door gives it to an adult: a guardian's and the
+    -- office's yes are for a child. Once for each time it was set back.
+    UPDATE assignment_subject s SET consent_state = 'granted'
+     WHERE s.player_id = c.player_id AND s.relationship = 'self' AND s.consent_state = 'pending'
+       AND EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.thing_id = s.id AND i.what = 'own_stamp_pending'
+                      AND i.settled_how IS DISTINCT FROM 'reopened' AND i.before_on IS NOT DISTINCT FROM sa_date(s.consent_at))
+       -- db/173: while a claim to be him is held, his stamp does not move.
+       AND NOT EXISTS (SELECT 1 FROM pupil_claim x WHERE x.player_id = c.player_id AND x.state = 'recognised' AND pupil_claim_held(x.user_id));
+    UPDATE player_born_change_item i SET settled_at = clock_timestamp(), settled_how = 'reopened',
+           settled_by = coalesce(c.by_id, '00000000-0000-0000-0000-000000000000')
+     WHERE i.player_id = c.player_id AND i.settled_how IS DISTINCT FROM 'reopened'
+       AND ((i.what = 'own_stamp_pending' AND EXISTS (SELECT 1 FROM assignment_subject s WHERE s.id = i.thing_id AND s.consent_state = 'granted'))
+            -- His seat stands on his own word again: it waits for no one's.
+            OR (i.what = 'seat_waits' AND EXISTS (SELECT 1 FROM lift_self_accounts(c.player_id))));
   END IF;
   -- One adult and one child, counted again across 18: older, another boy may be
   -- left the only child in a car he is in; younger, he may be, on a seat a
@@ -320,8 +369,7 @@ BEGIN
     PERFORM lift_lone_fallback(x.offer_id) FROM (
       SELECT DISTINCT ls.offer_id FROM lift_seat ls JOIN lift_offer o ON o.id = ls.offer_id
        WHERE ls.player_id = c.player_id AND ls.state = 'confirmed' AND NOT lift_seat_waits(ls)
-         AND o.state IN ('open', 'closed') AND o.arrived_at IS NULL
-         AND (sa_date(o.meet_at) >= sa_today() OR (o.departed_at IS NOT NULL AND lift_in_day(o.meet_at)))) x;
+         AND o.state IN ('open', 'closed') AND o.arrived_at IS NULL AND lift_not_past(o)) x;
   END IF;
 
   -- One item for each yes that counted by the date before and does not now.
@@ -357,6 +405,24 @@ BEGIN
       END IF;
     END LOOP;
   END IF;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The boys corrected from 18 to under 18 before this file, whose correction had
+-- no after-step: each one's now. A boy it has written an item for is left, so a
+-- second run asks and tells nobody again. How many it ran for.
+CREATE OR REPLACE FUNCTION born_reread_earlier() RETURNS integer AS $$
+DECLARE r record; n integer := 0;
+BEGIN
+  FOR r IN SELECT DISTINCT ON (c.player_id) c.player_id, c.id FROM player_born_change c
+            WHERE c.how <> 'confirmed' AND majority_on(c.was) <= sa_date(c.at) AND majority_on(c.became) > sa_date(c.at)
+              AND NOT adult_by(c.player_id, sa_today())
+              AND NOT EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.player_id = c.player_id
+                                 AND i.what IN ('own_stamp_pending', 'seat_waits', 'consent_fell'))
+            ORDER BY c.player_id, c.at DESC, c.id LOOP
+    PERFORM born_reread(r.id);
+    n := n + 1;
+  END LOOP;
+  RETURN n;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 CREATE OR REPLACE FUNCTION player_born_reread() RETURNS trigger AS $$
@@ -441,7 +507,8 @@ BEGIN
     (4, 'lift_seat_reconfirm(uuid)', 'SELECT * INTO s FROM lift_seat WHERE id = p_seat FOR UPDATE;',
         'IF EXISTS (SELECT 1 FROM lift_seat x WHERE x.id = p_seat AND lift_seat_waits(x)) THEN RETURN QUERY SELECT y.ok, y.reason FROM lift_seat_guardian_yes(p_seat) y; RETURN; END IF; SELECT * INTO s FROM lift_seat WHERE id = p_seat FOR UPDATE;', 1),
     (5, 'lift_mark(uuid,text)', 'UPDATE lift_offer SET departed_at = now(), state = ''closed'' WHERE id = o.id;',
-        'PERFORM lift_seats_lapse(o.id); UPDATE lift_offer SET departed_at = now(), state = ''closed'' WHERE id = o.id;', 1),
+        -- Once it has left: a boy then alone in the car keeps his seat, and both sides are told to ring.
+        'UPDATE lift_offer SET departed_at = now(), state = ''closed'' WHERE id = o.id; PERFORM lift_seats_lapse(o.id);', 1),
     (6, 'lift_missed_watch()', 'FOR s IN SELECT ls.id, ls.player_id, o.id AS offer_id, o.driver_id',
         'PERFORM lift_seats_lapse(NULL); FOR s IN SELECT ls.id, ls.player_id, o.id AS offer_id, o.driver_id', 1),
     (7, 'consent_giver_live(uuid,uuid,timestamptz)', 'p.born IS NOT NULL AND majority_on(p.born) <= sa_date(p_given_at)', 'adult_by(p.id, sa_date(p_given_at))', 2),
@@ -482,6 +549,9 @@ BEGIN
     -- A child's own seat that waits: its news goes to his guardians.
     (36, 'lift_notify_family(uuid,uuid,text,text)', 'FOR r IN SELECT lift_self_accounts(p_player) LOOP',
          'FOR r IN SELECT x FROM lift_self_accounts(p_player) x UNION SELECT y FROM lift_guardians_of(p_player) y WHERE lift_is_minor(p_player) LOOP', 1),
+    -- A seat that waits is no second child, and is not the one left either.
+    (40, 'lift_lone_fallback(uuid)', 'WHERE ls.offer_id = p_offer AND ls.state = ''confirmed'' AND lift_is_minor(ls.player_id)',
+         'WHERE ls.offer_id = p_offer AND ls.state = ''confirmed'' AND lift_is_minor(ls.player_id) AND NOT lift_seat_waits(ls)', 2),
     -- The preview names a link that had no end until this date, as one that ends.
     (39, 'player_born_correct_preview(uuid,date)', 'AND i.before_on > sa_today())', 'AND (i.before_on IS NULL OR i.before_on > sa_today()))', 1),
     -- A sign-in linked to a pupil's account, and whose account is a child's.
@@ -502,9 +572,9 @@ END $doors$;
 DO $grants$
 DECLARE f text; r text; v_app boolean;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['adult_by(uuid,date)', 'lift_is_minor(uuid)', 'lift_seat_waits(lift_seat)', 'lift_seat_void(uuid)', 'lift_self_settle(uuid)',
+  FOREACH f IN ARRAY ARRAY['adult_by(uuid,date)', 'lift_is_minor(uuid)', 'lift_seat_waits(lift_seat)', 'lift_seat_void(uuid)', 'lift_not_past(lift_offer)', 'lift_self_settle(uuid)',
       'lift_seats_lapse(uuid)', 'lift_seat_guardian_yes(uuid)', 'health_own_set_aside(uuid)', 'health_consent_governing(uuid)', 'health_consent_live(uuid)',
-      'health_yes_told(uuid)', 'born_yeses(uuid)', 'born_adult_before(uuid)', 'born_reread(uuid)', 'player_born_reread()', 'born_item_superseded(uuid)', 'born_followups(uuid,uuid)'] LOOP
+      'health_yes_told(uuid)', 'born_yeses(uuid)', 'born_adult_before(uuid)', 'born_reread(uuid)', 'born_reread_earlier()', 'player_born_reread()', 'born_item_superseded(uuid)', 'born_followups(uuid,uuid)'] LOOP
     v_app := f IN ('lift_seat_guardian_yes(uuid)', 'born_followups(uuid,uuid)');
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -532,6 +602,12 @@ BEGIN
     RAISE EXCEPTION 'db/206: the steps after a change are missing';
   END IF;
 END $check$;
+
+-- ── 7 · The boys corrected before this file ────────────────────────
+DO $earlier$
+BEGIN
+  RAISE NOTICE 'db/206: the step after a correction ran for % boy(s) corrected to under 18 earlier', born_reread_earlier();
+END $earlier$;
 
 DROP TABLE pg_temp._v206_bodies;
 RESET lock_timeout;

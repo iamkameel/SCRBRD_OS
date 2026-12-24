@@ -4896,8 +4896,8 @@ To paste:
 <!-- ── db/205: a check book with no ball ── -->
 #### A check book with no ball does not hold up a result (db/205)
 
-`db/205_empty_check_book.sql` (branch claude/wip-empty-book-1224).
-Not pasted yet.
+`db/205_empty_check_book.sql` (#562).
+Pasted on the demo, then production, 24 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 Functions only: no table, policy, role or capability changes, and no row is
 written, decided or deleted.
@@ -4936,10 +4936,13 @@ To paste:
 
 - Every consent door reads 18 through `adult_on()`. At a school that asks for no confirmed date, nothing answers differently. Where it does ask, an unconfirmed date makes nobody 18 and ends no parent's link.
 - After a correction: his own link's stamp waits, the lift seat he took himself waits for a parent's yes until the meeting time, and each yes that no longer counts is one line on the office's "After a correction" list. No consent on record is rewritten or deleted.
-- One adult with one child is counted again when a correction moves a boy across 18: a child left alone in a car, he or another, is no longer confirmed, and his family and the driver are told.
+- One adult with one child is counted again when a correction moves a boy across 18: a child left alone in a car, he or another, is no longer confirmed, and his family and the driver are told. A seat that waits for a parent's yes never counts as the second child, so the boy beside it is told at once; when the yes comes, the driver accepts the two together.
+- A boy put right to 18 has his own stamp back, with the day he gave it.
 - A link of a boy who has left, with no end because his date was unconfirmed, gets its end when the office confirms or corrects the date. If that ends it at once, the parent is told.
 - A parent's yes to health monitoring given after the correction counts, and he is told.
-- The paste changes no row. It adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
+- **Before switching `born_confirm_only` on at a school with boys on record: confirm the dates first, then turn the switch on.** From that moment every boy whose date is not confirmed is under 18 at every door, and nobody is told: his own yeses stop counting and a lift seat he took himself ends at the meeting time.
+- At its end the paste runs the same step, once, for each boy already corrected from 18 to under 18, and says for how many in its last notice. It expects 0 today; if it says more, those boys' parents and the office have just been told. A second paste tells nobody again. No other row changes.
+- The paste adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
 
 <!-- ── db/207: a parent sees what her child sees ── -->
 #### A parent sees what her child sees (db/207)
