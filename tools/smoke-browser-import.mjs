@@ -248,6 +248,21 @@ try {
   ok("the panel with an error is on the 12px floor", badFloors.small.length === 0, badFloors.small.join(" | "));
   ok("...and the 44px floor", badFloors.taps.length === 0, badFloors.taps.join(" | "));
 
+  // ── 3b. The file a South African Excel saves ─────────────────────
+  group("Semicolons and slashes, with a birth year that does not fit the side: clean, and said");
+  await tid(off.page, "import-file").setInputFiles(file("excel.csv", "\uFEFF" + [HEADER, rowFor(NAMES[0], "2021/05/05"), rowFor(NAMES[1], "2012/08/09")].map((l) => l.replaceAll(",", ";")).join("\r\n") + "\r\n"));
+  await tid(off.page, "import-check").click();
+  await tid(off.page, "import-clean").waitFor({ timeout: 10000 }).catch(() => {});
+  ok("it says 2 rows clean", /^2 rows clean \(2 new\)\./.test((await tid(off.page, "import-clean").innerText().catch(() => "")).trim()));
+  const oddWords = (await tid(off.page, "import-warnings").innerText().catch(() => "")).trim();
+  ok("...one line worth a second look, with his age, and Import is offered", /^Line 2, born: 2021-05-05 makes him \d+ on 1 January \d{4}, which is young for the /.test(oddWords) && !/Line 3/.test(oddWords) && await tid(off.page, "import-run").isEnabled(), oddWords);
+  if (process.env.SHOTS) {
+    const was = off.page.viewportSize();
+    await off.page.setViewportSize({ width: 390, height: 844 });
+    for (const scheme of ["light", "dark"]) { await off.page.emulateMedia({ colorScheme: scheme }); await tid(off.page, "import-panel").scrollIntoViewIfNeeded(); await off.page.waitForTimeout(400); await tid(off.page, "import-panel").screenshot({ path: `${process.env.SHOTS}/import-390-${scheme}.png` }); }
+    if (was) await off.page.setViewportSize(was);
+  }
+
   // ── 4. A clean file ──────────────────────────────────────────────
   group("A clean file: Check, then Import, and the boys are on Squad");
   await tid(off.page, "import-file").setInputFiles(file("boys.csv", CLEAN));
