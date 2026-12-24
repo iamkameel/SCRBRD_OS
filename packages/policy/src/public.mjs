@@ -299,6 +299,8 @@ export const NEVER_PUBLIC = Object.freeze({
   // N5. A target is a coach's judgement of where a named child should be,
   // and the score it stood on: the whole table.
   development_target: "N5",
+  // N5. The words a coach chose to show one boy and his parents (db/208).
+  development_note_share: "N5",
 
   // ── db/70, SCRBRD-124 phase 1: parent lift clubs ──
   // N4. Who travels with whom, when, and with which adult: a child's
