@@ -5,6 +5,7 @@ import { D, T } from "../design/tokens.js";
 import { useDock, useMenuItems } from "../lib/homeNav.js";
 import { useNotifications } from "../lib/notifications.js";
 import { Icon } from "../ui/icons.jsx";
+import { LockNow } from "../ui/lockNow.jsx";
 
 // Opened by a tap, so it is not in the first download (the entry chunk is held to a ceiling, tools/check-bundle.mjs).
 const GlobalSearch = lazy(() => import("./GlobalSearch.jsx").then((m) => ({ default: m.GlobalSearch })));
@@ -259,6 +260,7 @@ function AccountMenu({ name, demo, role, active, onNav, onSignOut, onRoleChange,
               <span aria-hidden="true" style={{ display: "flex", color: T.content.secondary }}><Icon name={e.icon}/></span>{e.word}
             </button>
           ))}
+          <LockNow menu style={itemStyle()} onDone={() => { setOpen(false); btn.current?.focus(); }}/>
           {onSignOut && (
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => go(onSignOut)} className="pressBtn os-state" data-testid="header-signout" style={itemStyle()}>
               <span aria-hidden="true" style={{ display: "flex", color: T.content.secondary }}><Icon name="log-out"/></span>Sign out

@@ -17,7 +17,8 @@ import { forgetAllPadCredentials } from "./padKey.js";
 import { leavePush } from "./pushLeave.js";
 import { resetFeatures, resetSports } from "./features.js";
 import { resetNotifications } from "./notifications.js";
-import { roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
+import { SECOND_STEP } from "@scrbrd/policy/capabilities";
+import { SECOND_STEP_EXEMPT, roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
 import { deviceId } from "./device.js";
 
 let _profile = null;
@@ -132,7 +133,9 @@ export function profile() { return _profile; }
 // Whose phone the second sign-in step asks for (lib/secondStep.js), for its words alone.
 setWho(() => {
   const assignments = _profile?.assignments ?? [];
-  return { assignments, officer: assignments.some((/** @type {any} */ a) => roleGrants(a.role, "safeguarding.concern.read")) };
+  return { assignments, officer: assignments.some((/** @type {any} */ a) => roleGrants(a.role, "safeguarding.concern.read")),
+    // Never a support hour's borrowed role (expiresAt): the server asks nobody to set up for one.
+    asked: assignments.some((/** @type {any} */ a) => !a.expiresAt && !SECOND_STEP_EXEMPT.includes(a.role) && SECOND_STEP.some((c) => roleGrants(a.role, c))) };
 });
 
 /**

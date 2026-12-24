@@ -1,10 +1,11 @@
-import { useEffect, useId, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { ROLES } from "../design/roles.js";
 import { SectionHeader } from "../ui/primitives.jsx";
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { useNav } from "../lib/features.js";
+import { whoIsAsked } from "../lib/secondStep.js";
 import { saClock } from "../lib/saTime.js";
 import { STATUS_LABEL, UPGRADES } from "../data/roadmap.js";
 import { SchoolRequestsPanel } from "./schoolRequests.jsx";
@@ -44,6 +45,9 @@ import {
 // Said when nobody is waiting (the requests panel's own words as a section, SchoolRequestsView). A binding of the
 // prop's own name, so the import check reads the attribute as the name it is.
 const emptyWords = "Nobody is waiting for a school to be added.";
+
+// The owner's second sign-in step: turning it on, and his own phone's secret.
+const OwnerStep = lazy(() => import("./ownerstep.jsx").then((m) => ({ default: m.OwnerStep })));
 
 const SUB = () => ({ fontFamily: D.body, fontSize: "12px", color: D.textMuted, lineHeight: 1.5 });
 const TONE = () => ({ good: textOn(D.emerald), bad: textOn(D.rose), quiet: D.textSecondary });
@@ -386,7 +390,9 @@ export function PlatformHome({ role, onNav }) {
   return (
     <div className="os-page" data-testid="platform-home">
       <SectionHeader title="Platform" sub="What SCRBRD holds and no school does, the most urgent first." color={D.indigo}/>
-      <div style={{ display: "grid", gap: "10px" }}>{parts.map(body)}</div>
+      <div style={{ display: "grid", gap: "10px" }}>{parts.map(body)}
+        {signedIn() && whoIsAsked().asked && <Suspense fallback={null}><OwnerStep/></Suspense>}
+      </div>
       {reach.includes("pitchdeck") && (
         <div style={{ marginTop: "16px" }} data-testid="platform-deck">
           <Go onClick={() => onNav("pitchdeck")} testid="platform-go-pitchdeck">The pitch deck</Go>

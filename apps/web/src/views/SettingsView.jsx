@@ -1,6 +1,6 @@
 import { CoveredWhere } from "../ui/covered.jsx";
 import { isCovered } from "../lib/secondStep.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import pkg from "../../package.json";
 import { ROLES, ROLE_FAMILIES, ROLE_IDENTITY } from "../design/roles.js";
 import { boundaries, ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
@@ -9,6 +9,7 @@ import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, SectionHeader, Sele
 import { Metric, MetricGroup } from "../ui/data.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { profile, schoolsWhere } from "../lib/session.js";
+import { phoneIsNext, phoneOpened, whoIsAsked } from "../lib/secondStep.js";
 import { personaOf, sportsOn, useSports } from "../lib/features.js";
 import { keepsConsentInSettings } from "../lib/family.js";
 import { EighteenCard, HealthConsentSection } from "./healthconsent.jsx";
@@ -51,6 +52,7 @@ import { LiftClubMoved, LiftPolicyPanel, LiftPurgePanel } from "./lifts.jsx";
 import { ThemeChoice, VisionChoice } from "../ui/ThemeChoice.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
+const YourPhone = lazy(() => import("./yourphone.jsx").then((m) => ({ default: m.YourPhone })));
 
 // ══════════════════════════════════════════════════════
 //  SETTINGS, TAKEN APART  (EXPERIENCE_PASS §1.6, Slice 6)
@@ -874,7 +876,16 @@ function StaffMe({ role, onSignOut, onNav }) {
   const live = signedIn();
   const assignments = me?.assignments ?? [];
   // The row whose page is open, and the row to give focus back to on Back.
-  const [open, setOpen] = useState(/** @type {string | null} */ (null));
+  const [open, setOpen] = useState(/** @type {string | null} */ (() => (phoneIsNext() ? "phone" : null)));
+  useEffect(phoneOpened, []);
+  // The second sign-in step's row: for a role it is for, once the server has an address set.
+  const asked = live && !!whoIsAsked().asked;
+  const [phones, setPhones] = useState(false);
+  useEffect(() => {
+    let off = false;
+    if (asked) import("../lib/phoneStep.js").then((m) => m.addressSet()).then((on) => { if (!off) setPhones(on); }, () => {});
+    return () => { off = true; };
+  }, [asked]);
   const [cameFrom, setCameFrom] = useState(/** @type {string | null} */ (null));
   useEffect(() => {
     if (open) document.getElementById("settings-page-title")?.focus();
@@ -899,6 +910,8 @@ function StaffMe({ role, onSignOut, onNav }) {
     // SCRBRD-140: the Google accounts on this account, and adding another.
     live && { id: "sign-in", title: "Ways to sign in", sub: "The code from your school office, and Google.",
       page: <Panel><WaysToSignIn/></Panel> },
+    phones && { id: "phone", title: "Your phone", sub: "The touch that opens children's private records.",
+      page: <Suspense fallback={null}><YourPhone onSignOut={onSignOut}/></Suspense> },
     // GA-I03: every sign-in this person holds, ended in one act.
     live && onSignOut && { id: "sign-out", title: "Sign out everywhere", sub: "Every phone, tablet and computer, at once.",
       page: <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel> },

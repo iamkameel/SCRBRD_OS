@@ -5,7 +5,7 @@
  */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { LOCKED_ACT, NEEDED, actWords, confirmerWords, coveredWords, getAsk, isCovered, keptError, noteStep, noticesWords, stepFrom, stepNeeded, stepOf } from "../src/lib/secondStep.js";
+import { LOCKED_ACT, NEEDED, actWords, confirmerWords, coveredWords, getAsk, isCovered, keptError, leftWords, noteStep, noticesWords, onStep, passedUntil, stepFrom, stepNeeded, stepOf, stepPassed, stepRefusedAct, stepShut } from "../src/lib/secondStep.js";
 import { keptWords, readState, combineReads } from "../src/lib/readState.js";
 import { api, readShared, setToken } from "../src/lib/api.js";
 import { readOnce } from "../src/lib/live.js";
@@ -24,6 +24,23 @@ ok("...the principal's is the owner", confirmerWords([], [{ role: "principal" }]
 ok("...an officer's is another officer or the owner", /safeguarding officer/.test(confirmerWords(["safeguarding.concern.read"], [{ role: "dso" }])));
 ok("notices are counted, and none is not said", noticesWords(2) === "2 safeguarding notices are waiting." && noticesWords(1) === "1 safeguarding notice is waiting." && noticesWords(0) === null);
 ok("no button until something fills the ask", getAsk() === null);
+
+// Passed, for as long as the server said and no longer.
+ok("the time left is in words", leftWords(720_000, 0) === "about 12 minutes left" && leftWords(60_000, 0) === "about 1 minute left" && leftWords(20_000, 0) === "less than a minute left");
+{
+  const heard = [];
+  const off = onStep((n) => heard.push(n));
+  const soon = () => new Date(Date.now() + 60_000).toISOString();
+  setToken("walk-one"); stepPassed(soon());
+  ok("passed until then", passedUntil() > Date.now());
+  setToken("walk-two");
+  ok("another sign-in has passed nothing", passedUntil() === 0);
+  stepPassed(soon()); stepRefusedAct();
+  ok("an act refused means it had ended", passedUntil() === 0);
+  stepShut("locked"); off(); stepPassed(soon()); stepShut("ended");
+  ok("each is told to whoever draws it, until they stop", heard.join() === "passed,ended,passed,ended,refused,locked", heard);
+  setToken(null);
+}
 
 // The state.
 ok("an answered read with a covered mark is covered, never empty", readState(read({ step: stale }), { what: "the record" }).state === "covered");
