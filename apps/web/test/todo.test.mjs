@@ -245,6 +245,10 @@ group("R3: a seat to confirm again, his and nobody else's");
      r.fact === "Rohan's seat with H Whitfield there for Sat v Kearsney College 1st XI: confirm again", r.fact);
   ok("...owned by either parent, by the meeting time (Sat 07:15), with the fixture's lifts as its door",
      r.owner === "you or Rohan's other parent" && r.byWhenText === "by Sat 07:15" && r.door.kind === "fixture" && r.door.label === "Lifts" && r.door.matchId === "sat", r);
+  const own = todoOf(quiet({ lifts: { sat: [offer({ mySeats: [{ ...seat("p-rohan", "awaiting_guardian"), needsYes: true }] })] } })).rows.find((x) => x.rule === "R3");
+  ok("a seat he took himself, waiting for her yes, says so, by the meeting time, with the same door",
+     own?.fact === "Rohan took his seat with H Whitfield there for Sat v Kearsney College 1st XI himself: it needs your yes" && own.byWhenText === "by Sat 07:15"
+     && own.door.kind === "fixture" && own.door.label === "Lifts", own?.fact);
   ok("a sibling's seat on the same read is never on Rohan's list", !JSON.stringify(t).includes("p-sibling"));
   for (const st of ["confirmed", "requested", "declined", "awaiting_driver"]) {
     ok(`a seat '${st}' (far from meeting) is no R3`, !todoOf(quiet({ lifts: { sat: [offer({ mySeats: [seat("p-rohan", st)] })] } })).rows.some((x) => x.rule === "R3"));
