@@ -97,6 +97,8 @@ const hearing = new Set();
 export function onStep(fn) { hearing.add(fn); return () => { hearing.delete(fn); }; }
 const tell = (/** @type {StepNews} */ news) => { for (const fn of [...hearing]) fn(news); };
 
+/** Has this sign-in passed the step at all: something private may be open on the page. */
+let opened = false;
 /** When this session's step runs out, in ms; 0 while it is not passed. In this page's memory alone. */
 let until = 0;
 /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -105,6 +107,7 @@ export const passedUntil = () => until;
 /** Passed, and until when (the server's own time). @param {string} iso */
 export function stepPassed(iso) {
   clearTimeout(timer);
+  opened = true;
   until = Date.parse(iso) || 0;
   timer = setTimeout(() => stepShut("ended"), Math.max(0, until - Date.now()));
   tell("passed");
@@ -112,7 +115,9 @@ export function stepPassed(iso) {
 /** No longer passed. @param {"locked" | "away" | "ended"} why */
 export function stepShut(why) { clearTimeout(timer); until = 0; tell(why); }
 /** Another sign-in, or none: what one session passed is never another's. */
-export function stepForget() { if (until) stepShut("ended"); }
+export function stepForget() { opened = false; if (until) stepShut("ended"); }
+/** The sign-in ran out over a page that may hold what the step opened: it is locked, and the next sign-in starts the step again. */
+export function stepSignedOut() { if (opened) { opened = false; stepShut("away"); } }
 /** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. */
 export function stepRefusedAct() { if (until) stepShut("ended"); tell("refused"); }
 

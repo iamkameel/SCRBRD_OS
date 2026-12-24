@@ -16,22 +16,24 @@ import { THING_PAGE, teamId, thingOf, thingPath } from "./lib/things.js";
 import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, scoped } from "./rbac/index.js";
-import { api, forgetReads, signedIn } from "./lib/api.js";
+import { api, forgetReads, signedIn, timeIsUp } from "./lib/api.js";
+import { carryOn, choseDemo, drop, inDemo, keepPage, onStanding, ranOut } from "./lib/standing.js";
+import { SignInCover, SignalLine } from "./shell/SignInCover.jsx";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useLive } from "./lib/live.js";
-import { SIGN_IN_TO_READ, dropNoticeFromAddress, noticeInAddress, useNotifications } from "./lib/notifications.js";
+import { SIGN_IN_TO_READ, dropNoticeFromAddress, noticeInAddress, resetNotifications, useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
 import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
 import { Sidebar } from "./shell/Sidebar.jsx";
 import { AppHeader } from "./shell/AppHeader.jsx";
-import { navOff, personaOf, useFeatures, useNav } from "./lib/features.js";
+import { navOff, personaOf, resetFeatures, resetSports, useFeatures, useNav } from "./lib/features.js";
 import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
 import { padOpenOf } from "./lib/padOpen.js";
 import { clearSession, loadSession, saveSession } from "./lib/persist.js";
-import { signOut, refreshProfile } from "./lib/session.js";
-import { openPhoneNext, whoIsAsked } from "./lib/secondStep.js";
+import { forgetPerson, profile, signOut, refreshProfile } from "./lib/session.js";
+import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
 import { BackContext, openedInside, pageName, startTrail, trailStep } from "./lib/backStack.js";
@@ -304,6 +306,13 @@ export default function SCRBRD_OS() {
   // The state to go back to ("app", or "pending" for the no-school pad), or false.
   const [loginForPad, setLoginForPad] = useState(/** @type {false | "app" | "pending"} */ (false));
   const restoredRef = useRef(false);
+  // The sign-in (lib/standing.js). `covered`: its time ran out, and the page is kept behind the sign-in for `coverFor`,
+  // the person it is of. `ended`: it was ended on purpose, and the sign-in page says so. `sitting` is the key the
+  // screens are drawn under: another number is another page, with nothing of the last one's in it.
+  const [covered, setCovered] = useState(ranOut);
+  const [ended, setEnded] = useState(false);
+  const [sitting, setSitting] = useState(0);
+  const coverFor = useRef(/** @type {string | null} */ (null));
   // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
   const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
@@ -330,8 +339,24 @@ export default function SCRBRD_OS() {
     } catch { /* the address stays as it was */ }
   };
 
+  /** Nothing the last person left on the screens, or in them, is there for the next. */
+  const throwPageAway = () => {
+    drop(); forgetSetup();
+    setUsers([]); setUserEdits(false); setProfileTarget(null); setThing(null);
+    setSitting((k) => k + 1);
+  };
+
   // Auth handlers
   const handleLogin = (r, n, p) => {
+    // Signed in again over a page whose time ran out: the same person's is as he left it. Anybody else's never is.
+    const kept = coverFor.current;
+    coverFor.current = null; setEnded(false);
+    if (kept && p?.user?.id === kept) {
+      setCovered(false); carryOn();
+      const held = (p.assignments ?? []).map((/** @type {any} */ a) => a.role);
+      if (!loginForPad && (appState === "pending" ? !held.length : held.includes(role))) { setUserName(n || userName); return; }
+    } else if (kept) { setCovered(false); throwPageAway(); resetFeatures(); resetSports(); resetNotifications(); }
+    if (!signedIn()) choseDemo();
     if (followAsk && signedIn()) askFollow(followAsk);
     setFollowAsk(null); dropFollowAsk();
     // Signed in with nothing: an account whose requests are still with the
@@ -397,13 +422,17 @@ export default function SCRBRD_OS() {
   // person carrying on, so the home page's door (?door=parent) still applies.
   const handleSignOut = ({ keepDoor = false } = {}) => {
     signOut();
-    clearSession();
-    // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
-    forgetSetup();
-    setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null);
-    setUsers([]); setUserEdits(false);
-    setRole("superadmin"); setUserName("Super Admin"); moveTo({ type: "forget" }); replacePage("dashboard");
+    leaveShell();
     if (!keepDoor) { setDoor(null); setFollowAsk(null); }
+  };
+  /** The shell as it is before anybody signs in: the saved session, and everything App holds of a person. */
+  const leaveShell = () => {
+    clearSession();
+    coverFor.current = null; setCovered(false);
+    // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
+    throwPageAway();
+    setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null);
+    setRole("superadmin"); setUserName("Super Admin"); moveTo({ type: "forget" }); replacePage("dashboard");
     setAppState("login");
   };
 
@@ -494,6 +523,9 @@ export default function SCRBRD_OS() {
     setScorerOpen(true);
   };
   const closePad = () => {
+    // Nobody signed in under it (a refresh, or the time ran out): the sign-in page, with the way back to scoring on
+    // it, so that a pad with no signal is never closed for good.
+    if (!inDemo() && (!signedIn() || ranOut())) { setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
     // A pad reopened by the restore goes to the page its Back named: Home.
     if (padDirect && appState === "app") replacePage(homeFor(role));
     setPadDirect(false);
@@ -501,6 +533,32 @@ export default function SCRBRD_OS() {
   };
   // Where the pad's Back goes, by the menu's word for it: the page under the pad, or Home for one the restore reopened.
   const padBackTo = pageName(padDirect ? homeFor(role) : page) ?? pageName(homeFor(role)) ?? "Today";
+
+  // ── The sign-in ending while the page is open (lib/standing.js) ──
+  // The pad waits for none of it: it scores into the phone, sends by its own key, and asks for a sign-in in its own
+  // banner. Its key and its log are not touched here, and it is never covered; the shell under it is, once it closes.
+  const padUp = scorerOpen && (scorerEntry?.homeOnly ? appState === "pending" : appState === "app" && canScore(role));
+  const onEnding = useRef(/** @type {(news: "ranOut" | "ended") => void} */ (() => {}));
+  onEnding.current = (news) => {
+    if (news === "ranOut") { coverFor.current = profile()?.user?.id ?? null; stepSignedOut(); setCovered(true); return; }
+    // Ended on purpose: whoever holds this phone may not be its owner, so the page goes at once.
+    forgetPerson(); setEnded(true);
+    if (padUp) { coverFor.current = null; setCovered(false); throwPageAway(); } else leaveShell();
+  };
+  useEffect(() => onStanding((news) => { if (news !== "signal") onEnding.current(news); }), []);
+  useEffect(() => { keepPage(!padUp && appState !== "login"); }, [padUp, appState]);
+  // A page nobody touches asks nothing, so it asks once its half hour is up, and again when it comes back to the
+  // front or finds a signal: the server's answer is what covers it.
+  useEffect(() => {
+    const ask = () => { if (timeIsUp() && !ranOut() && document.visibilityState !== "hidden") api("/api/session").catch(() => {}); };
+    const every = setInterval(ask, 60_000);
+    document.addEventListener("visibilitychange", ask); window.addEventListener("online", ask);
+    return () => { clearInterval(every); document.removeEventListener("visibilitychange", ask); window.removeEventListener("online", ask); };
+  }, []);
+  // Nobody is signed in, and nobody chose the demo: a refresh, a pad closed after one, a session from before this was
+  // kept. It is the sign-in page, never made-up people.
+  const nobody = appState !== "login" && !padUp && !signedIn() && !inDemo();
+  useEffect(() => { if (nobody) setAppState("login"); }, [nobody]);
 
   // ── Session durability ──────────────────────────────────
   // A reload mid-over must not drop the scorer back to the login screen. The
@@ -760,17 +818,17 @@ export default function SCRBRD_OS() {
   }, [appState, role]);
 
   // ── Auth screens ──
-  if (appState === "login" && onJoinLink) return (
+  if ((appState === "login" || nobody) && onJoinLink) return (
     <><style>{GLOBAL_CSS}</style>
       <Suspense fallback={<Loading what="the link"/>}><JoinLink onLogin={handleLogin} onLeave={() => setOnJoinLink(false)}/></Suspense>
     </>
   );
-  if (appState === "login") return (
+  if (appState === "login" || nobody) return (
     <><style>{GLOBAL_CSS}</style>
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
-      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null}
+      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null}
         onBack={loginForPad ? () => { const back = loginForPad; setLoginForPad(false); setAppState(back); } : undefined}/>
     </>
   );
@@ -834,8 +892,9 @@ export default function SCRBRD_OS() {
             left the persisted session behind, so a reload put the next person
             back where the last one stood. */}
         <Suspense fallback={<Loading what="your account"/>}>
-          <NoSchool name={userName} onSignOut={() => handleSignOut()} onSignInAgain={() => handleSignOut({ keepDoor: true })} onJoined={handleJoined} onOpenPad={openPadNoSchool} joinFirst={joinFirst} kindFirst={door}/>
+          <NoSchool key={sitting} name={userName} onSignOut={() => handleSignOut()} onSignInAgain={() => handleSignOut({ keepDoor: true })} onJoined={handleJoined} onOpenPad={openPadNoSchool} joinFirst={joinFirst} kindFirst={door}/>
         </Suspense>
+        {covered && signedIn() && <SignInCover onLogin={handleLogin}/>}
       </>
     );
   }
@@ -949,7 +1008,7 @@ export default function SCRBRD_OS() {
   return (
     <>
       <style>{GLOBAL_CSS}</style>
-      <div className="os-shell" data-dock={dock ? "true" : undefined} style={{display:"flex",minHeight:"100vh",background:D.bg}}>
+      <div key={sitting} className="os-shell" data-dock={dock ? "true" : undefined} style={{display:"flex",minHeight:"100vh",background:D.bg}}>
         {/* First in the document, so it is the first thing a keyboard reaches.
             Without it, getting to the content means tabbing past every
             navigation entry on every single page change — and the nav is up to
@@ -969,6 +1028,7 @@ export default function SCRBRD_OS() {
               <button onClick={()=>setAppState("login")} className="pressBtn" data-testid="demo-banner-signin" style={{padding:"3px 10px",minHeight:"44px",borderRadius:D.pill,border:`1px solid ${D.amber}`,background:"transparent",color:D.textPrimary,fontFamily:D.head,fontSize:"12px",fontWeight:700,cursor:"pointer"}}>Sign in</button>
             </div>
           )}
+          <SignalLine/>
           <AppHeader role={role} persona={personaHeader ? persona : null} wide={!isMobile} demo={!signedIn()} home={home}
             onNav={navTo} onRoleChange={handleRoleChange} userName={userName} active={page} onSignOut={handleSignOut} onOpen={openFound}/>
           <main id="os-content" tabIndex={-1} className="os-main" data-testid="os-main" data-page={shown} data-persona={persona ?? undefined} style={{flex:1,overflowY:"auto",outline:"none"}}>
@@ -997,8 +1057,9 @@ export default function SCRBRD_OS() {
             pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
         {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
         {push}
-        {stepAsked && <Suspense fallback={null}><StepHost role={role} onLocked={() => { forgetReads(); setLocks((n) => n + 1); }}/></Suspense>}
+        {stepAsked && <Suspense fallback={null}><StepHost role={role} covered={covered} onLocked={() => { forgetReads(); setLocks((n) => n + 1); }}/></Suspense>}
       </div>
+      {covered && signedIn() && <SignInCover onLogin={handleLogin}/>}
     </>
   );
 }

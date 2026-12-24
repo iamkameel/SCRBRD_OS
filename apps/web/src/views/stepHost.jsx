@@ -11,9 +11,12 @@ import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
  * act was refused, with nothing typed touched and the act left for the person
  * to press again; and covers a page that came back after two minutes hidden.
  * `onLocked` draws the page afresh, so that what was open on it is shut.
- * @param {{ role: string, onLocked: () => void }} p
+ * `covered`: the sign-in
+ * is over the page (shell/SignInCover.jsx), and the two never show at once;
+ * what was locked before it is locked after it.
+ * @param {{ role: string, covered?: boolean, onLocked: () => void }} p
  */
-export function StepHost({ role, onLocked }) {
+export function StepHost({ role, covered = false, onLocked }) {
   const [act, setAct] = useState(false), [away, setAway] = useState(false), [ready, setReady] = useState(false);
   const from = useRef(/** @type {HTMLElement | null} */ (null)), curtain = useRef(/** @type {HTMLDivElement | null} */ (null));
   const locked = useRef(onLocked);
@@ -32,7 +35,7 @@ export function StepHost({ role, onLocked }) {
   }, [role]);
   // The page under the curtain keeps what was typed on it, and can be neither read nor reached.
   useEffect(() => {
-    if (!away) return undefined;
+    if (!away || covered) return undefined;
     const others = [...(curtain.current?.parentElement?.children ?? [])].filter((el) => el !== curtain.current);
     for (const el of others) { /** @type {any} */ (el).inert = true; /** @type {HTMLElement} */ (el).style.visibility = "hidden"; }
     curtain.current?.focus();
@@ -40,14 +43,15 @@ export function StepHost({ role, onLocked }) {
       for (const el of others) { /** @type {any} */ (el).inert = false; /** @type {HTMLElement} */ (el).style.visibility = ""; }
       if (from.current?.isConnected) from.current.focus();
     };
-  }, [away]);
+  }, [away, covered]);
   const back = () => { if (from.current?.isConnected) from.current.focus(); };
+  if (covered) return null;
   if (away) return (
     <div ref={curtain} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="step-away" data-testid="step-away"
       style={{ position: "fixed", inset: 0, zIndex: 400, background: D.bg, display: "grid", placeContent: "center", gap: "14px", padding: "16px", outline: "none" }}>
       <h2 id="step-away" style={{ margin: 0, fontFamily: D.head, fontSize: "18px", color: D.textPrimary }}>Locked while you were away</h2>
       <p style={{ margin: 0, maxWidth: "420px", fontFamily: D.body, fontSize: "14px", lineHeight: 1.5, color: D.textPrimary }}>
-        This page was hidden for two minutes. Touch your phone to go on where you were. If you carry on locked, anything typed and not saved is lost.</p>
+        This page was hidden for two minutes, or your sign-in ran out. Touch your phone to go on where you were. If you carry on locked, anything typed and not saved is lost.</p>
       <StepAsk testId="step-away"/>
       <span><StepButton testId="step-away-carry-on" onClick={() => { setAway(false); locked.current(); }}>Carry on locked</StepButton></span>
     </div>
