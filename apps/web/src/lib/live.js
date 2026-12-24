@@ -1991,10 +1991,11 @@ export function useRatings(role, nonce = 0) {
  *
  * No mock fallback: a development note is a named coach's writing about a named
  * child, and a fabricated one on a demo screen would read exactly like a real
- * one. Signed out this is empty.
+ * one. Signed out this is empty. `ask` false: never asked for (a parent's
+ * view of her child, whatever else she holds).
  */
-export function useNotes(role, playerId, nonce = 0) {
-  const { rows, live, loading, error, status, disabled } = useLive("notes", role, nonce);
+export function useNotes(role, playerId, nonce = 0, ask = true) {
+  const { rows, live, loading, error, status, disabled } = useLive(ask ? "notes" : null, role, nonce);
   return { notes: rows.filter((n) => !playerId || n.playerId === playerId), rows, live, loading, error, status, disabled: disabled ?? null };
 }
 

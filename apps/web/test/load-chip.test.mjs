@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, LOAD_NEEDS_STATUS, mayReadLoad, mayReadStatus, loadMarks, trainingLoadOrder, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, LOAD_NEEDS_STATUS, NO_BOWLING_LOAD, ownDayWords, mayReadLoad, mayReadStatus, loadMarks, trainingLoadOrder, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
 import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -25,6 +25,17 @@ group("The seven words, one source");
   ok("the cockpit's words and sentence are the chip's, the same objects", COCKPIT_WORDS === LOAD_WORDS && COCKPIT_SENTENCE === LOAD_SENTENCE);
   ok("the chip table has one row per word and no other", JSON.stringify(Object.keys(LOAD_CHIP)) === JSON.stringify(LOAD_WORDS));
   ok("the decided sentence, word for word", LOAD_SENTENCE === "A guide to a conversation, not a diagnosis.");
+}
+
+group("His own day, to him and to his parent (Kameel, 24 Dec 2026)");
+{
+  const his = (n, m) => ownDayWords(n, m, true), hers = (n, m) => ownDayWords(n, m, false);
+  ok("under the limit: the count and the limit, no chip", hers(3, 12).line === "Today: 3 overs. The limit for his age group is 12 in a day." && hers(3, 12).chip === null);
+  ok("...to him, 'your'", his(1, 12).line === "Today: 1 over. The limit for your age group is 12 in a day.");
+  ok("at it and past it: the coaches' own chip, in the warning tone", JSON.stringify(hers(12, 12).chip) === JSON.stringify(dayChip({ overs: 12, max: 12 })) && hers(13, 12).chip?.text === "Past his limit · 13 of 12");
+  ok("...to him, 'At your limit for today' and 'Past your limit'", his(12, 12).chip?.text === "At your limit for today" && his(13, 12).chip?.text === "Past your limit · 13 of 12");
+  ok("no limit on record: the count alone", hers(2, null).line === "Today: 2 overs." && hers(2, null).chip === null);
+  ok("no ratio, percentage or score in any of it", ![his(3, 12), hers(13, 12)].some((x) => /%|ratio|risk|score/i.test(JSON.stringify(x))) && !/%|ratio|risk|score/i.test(NO_BOWLING_LOAD));
 }
 
 group("Every word to its label, tone and mark");

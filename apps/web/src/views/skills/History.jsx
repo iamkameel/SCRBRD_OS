@@ -11,7 +11,8 @@
  *
  * Who sees what is the server's: this draws the rows it was sent. The one
  * choice it makes is words ("R Pillay, coach" to staff, "your coach" to the
- * boy), and the "Why" field exists only for a reader who may write one.
+ * boy, "his coach" to his parent: `self` false), and the "Why" field exists
+ * only for a reader who may write one.
  */
 import { useEffect, useState } from "react";
 import { D, T } from "../../design/tokens.js";
@@ -47,7 +48,7 @@ const labelStyle = () => ({ display: "block", fontFamily: D.body, fontSize: "12p
  * standing dot carries the bar's colour, the rest are grey, and a withdrawn
  * score is a hollow dot with a strike through it.
  */
-export function Strip({ points, staff, color, label, target, onOpen }) {
+export function Strip({ points, staff, self = true, color, label, target, onOpen }) {
   const g = stripLayout(points);
   return (
     <div data-testid="history-strip" role="group"
@@ -75,7 +76,7 @@ export function Strip({ points, staff, color, label, target, onOpen }) {
             const dotColor = newest ? color : D.textMuted;
             return (
               <button key={d.id} type="button" data-testid={`history-dot-${d.id}`} data-withdrawn={d.withdrawn ? "1" : "0"}
-                aria-label={dotWords(d, staff)} onClick={() => onOpen(d)} className="pressBtn"
+                aria-label={dotWords(d, staff, self)} onClick={() => onOpen(d)} className="pressBtn"
                 style={{ position: "absolute", left: `${d.x - CELL / 2}px`, top: `${d.y - CELL / 2}px`, width: `${CELL}px`, height: `${CELL}px`,
                          background: "none", border: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <span aria-hidden="true" style={{
@@ -116,7 +117,7 @@ export function TargetLine({ target }) {
  * may read them, the coaching points that stood on this row. A coach may take
  * a score back here, with a reason; the row stays, struck.
  */
-export function DotSheet({ point, staff, canWrite, points, onClose, onDone, onMakePoint = null }) {
+export function DotSheet({ point, staff, self = true, canWrite, points, onClose, onDone, onMakePoint = null }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
@@ -125,11 +126,11 @@ export function DotSheet({ point, staff, canWrite, points, onClose, onDone, onMa
     <Modal title={`${metricWords(point.metric)} · ${point.score} on ${shortDate(point.assessedOn)}`} width="460px" onClose={onClose}>
       <div data-testid="dot-sheet">
         <div style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary, lineHeight: 1.5 }}>
-          Rated {point.score} on {shortDate(point.assessedOn)} by {byWords(point.by, staff)}.
+          Rated {point.score} on {shortDate(point.assessedOn)} by {byWords(point.by, staff, self)}.
         </div>
         {point.withdrawn && (
           <div data-testid="dot-withdrawn" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px", lineHeight: 1.5 }}>
-            Withdrawn{point.withdrawnBy ? ` by ${staff ? point.withdrawnBy : "your coach"}` : ""}{point.reason ? `: ${point.reason}` : ""}. It no longer counts toward where {staff ? "he stands" : "you stand"}.
+            Withdrawn{point.withdrawnBy ? ` by ${staff ? point.withdrawnBy : byWords(null, false, self)}` : ""}{point.reason ? `: ${point.reason}` : ""}. It no longer counts toward where {staff || !self ? "he stands" : "you stand"}.
           </div>
         )}
         {staff && stood.length > 0 && (
@@ -283,7 +284,7 @@ export function SincePanel({ rows, history, player, staff, self }) {
         {rows.map((r) => {
           const w = sinceWords(r, {
             name: player.name, team: player.team, self,
-            author: r.anchor ? byWords(lastLookBy(history, r.discipline), staff) : null,
+            author: r.anchor ? byWords(lastLookBy(history, r.discipline), staff, self) : null,
           });
           return (
             <div key={r.discipline} data-testid={`since-${r.discipline}`} style={{ border: `1px solid ${D.border}`, borderRadius: D.md, padding: "12px" }}>
