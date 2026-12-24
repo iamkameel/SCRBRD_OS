@@ -4,27 +4,30 @@ import { signInToken, stayRoutes, stayWords, phoneName, STAY_KEY_RATE } from "./
 import { verifyToken } from "./auth.mjs";
 
 let n = 0;
-const it = async (name, fn) => { await fn(); n++; console.log(`  ✓ ${name}`); };
-const refused = (p, code) => assert.rejects(p, (e) => e.code === code);
+const it = async (/** @type {string} */ name, /** @type {() => unknown} */ fn) => { await fn(); n++; console.log(`  ✓ ${name}`); };
+const refused = (/** @type {Promise<unknown>} */ p, /** @type {string} */ code) => assert.rejects(p, (/** @type {any} */ e) => e.code === code);
 const APP = "walk-not-a-key", KEY = "11111111-1111-4111-8111-111111111111", SESSION = "22222222-2222-4222-8222-222222222222", USER = "33333333-3333-4333-8333-333333333333";
 const pairOf = () => crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
-const jwkOf = async (p) => { const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", p.publicKey); return { kty, crv, x, y }; };
-const sign = async (p, words) => Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, p.privateKey, new TextEncoder().encode(words))).toString("base64url");
+const jwkOf = async (/** @type {any} */ p) => { const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", p.publicKey); return { kty, crv, x, y }; };
+const sign = async (/** @type {any} */ p, /** @type {string} */ words) => Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, p.privateKey, new TextEncoder().encode(words))).toString("base64url");
 
 const mine = await pairOf(), other = await pairOf();
+/** @type {any[]} */
 const asked = [];
+/** @type {any} */
 let answer = { ok: true, user_id: USER, device_id: "dev-a", session_id: SESSION, epoch: 2, resumed: false };
 const jwk = await jwkOf(mine);
-const pool = { query: async (sql, params) => {
+const pool = /** @type {any} */ ({ query: async (/** @type {string} */ sql, /** @type {any[]} */ params) => {
   asked.push([sql, params]);
   if (sql.includes("auth_session_open_by")) return { rows: [{ session_id: SESSION, epoch: 0, key_id: params[4] ? KEY : null }] };
   if (sql.includes("stay_challenge_start")) return { rows: [{ ok: params[0] === KEY }] };
   if (sql.includes("stay_key_public")) return { rows: [{ jwk: params[0] === KEY ? jwk : null }] };
   return { rows: [answer] };
-} };
+} });
 let clock = 0;
+/** @returns {any} */
 const routes = () => stayRoutes({ pool, secret: APP, now: () => clock, production: false });
-const req = { headers: {}, socket: {} };
+const req = /** @type {any} */ ({ headers: {}, socket: {} });
 const sent = () => asked.filter(([s]) => s.includes("stay_renew(")).length;
 
 await it("a sign-in keeps the phone's public half, and calls the phone by a plain name", async () => {
@@ -66,7 +69,7 @@ await it("the database's refusal is the phone's, by name", async () => {
 await it("too many is 429, for one phone, and passes", async () => {
   const s = routes();
   for (let i = 0; i < STAY_KEY_RATE.burst; i++) await s.challenge({ key: KEY }, req);
-  await assert.rejects(s.challenge({ key: KEY }, req), (e) => e.status === 429);
+  await assert.rejects(s.challenge({ key: KEY }, req), (/** @type {any} */ e) => e.status === 429);
   clock += 60_000; await s.challenge({ key: KEY }, req);
 });
 await it("a phone's name is plain, and never the browser's own words", () => {

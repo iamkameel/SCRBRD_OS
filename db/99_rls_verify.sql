@@ -30717,6 +30717,11 @@ $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, 
 -- y), at a school of its own. A phone's proof is checked by the API, so none is made here.
 CREATE OR REPLACE FUNCTION _v220_nobody() RETURNS void AS $$
 BEGIN PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM set_config('app.scope', '', true); END $$ LANGUAGE plpgsql;
+-- A pupil, with his side: _v212_role() gives one to a coach alone.
+CREATE OR REPLACE FUNCTION _v220_player(p_tag text, p_school uuid) RETURNS void AS $$
+  INSERT INTO app_user (school_id, email, name, role, active) VALUES (p_school, 'v212.' || p_tag || '@example.invalid', 'V212 ' || initcap(p_tag), 'none', true);
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) SELECT u.id, 'player', p_school, '1XI', sa_today() - 30 FROM app_user u WHERE u.email = 'v212.' || p_tag || '@example.invalid';
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A sign-in on a phone, with a key: "session key epoch".
 CREATE OR REPLACE FUNCTION _v220_in(p_tag text, p_device text, p_kept boolean DEFAULT true, p_code boolean DEFAULT false) RETURNS text[] AS $$
 BEGIN
@@ -68011,7 +68016,8 @@ $m130$;
     PERFORM _assert(_v198_self_added_count() >= 1, '§177 (sweep): a guardian holding a sign-in she added is not counted');
 
     -- (body)
-    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(p.prosrc), ',' ORDER BY f.fn)
+    -- db/220 adds one thing to one of them, taken off again here: a session with a phone's key is not passed over.
+    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(replace(p.prosrc, '(s.expires_at > now() OR s.device_key_id IS NOT NULL)', 's.expires_at > now()')), ',' ORDER BY f.fn)
                        FROM unnest(ARRAY['enrol_person(text,text,text,uuid,text,uuid,text)', 'login_code_issue(text,text,integer)',
                                          'role_assignment_ends_code_sessions()', 'pending_claim_confirm(uuid)',
                                          'login_code_redeem(text,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
@@ -68027,8 +68033,8 @@ $m130$;
       '§177 (body): the guardian trigger is not db/198''s');
     PERFORM _assert((SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
                       WHERE c.conrelid = 'auth_session'::regclass AND c.conname = 'auth_session_revoked_reason_check')
-                    = 'CHECK ((revoked_reason = ANY (ARRAY[''signed_out''::text, ''role_elsewhere''::text, ''guardian_role''::text])))',
-      '§177 (body): auth_session''s reason CHECK is not db/198''s');
+                    = 'CHECK ((revoked_reason = ANY (ARRAY[''signed_out''::text, ''role_elsewhere''::text, ''guardian_role''::text, ''new_code''::text])))',
+      '§177 (body): auth_session''s reason CHECK is not db/198''s and new_code (db/220)');
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM unnest(ARRAY['login_code_guardian_withdraw()', 'role_assignment_guardian_no_code()',
                                                          'auth_guardian_account(uuid)', 'guardian_link_made_by(uuid,uuid)',
                                                          'guardian_code_since(uuid)', 'guardian_code_sessions_end(uuid)',
@@ -71943,11 +71949,11 @@ $m130$;
     sch uuid; a text[]; b text[]; c text[]; h text; v text; n int; r record;
   BEGIN
     PERFORM _v220_nobody();
-    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V220 School', 'v212-y')$q$);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V220 School', 'v212-y'), (gen_random_uuid(), 'V220 Other', 'v212-yy')$q$);
     sch := _v212_school('y');
-    PERFORM _v212_role('ymum', 'guardian', sch); PERFORM _v212_role('yboy', 'player', sch); PERFORM _v212_role('ycoach', 'coach', sch);
+    PERFORM _v212_role('ymum', 'guardian', sch); PERFORM _v220_player('yboy', sch); PERFORM _v212_role('ycoach', 'coach', sch);
     PERFORM _v212_role('yscorer', 'scorer', sch); PERFORM _v212_role('yhead', 'principal', sch); PERFORM _v212_role('yowner', 'superadmin', NULL);
-    PERFORM _v212_role('yboth', 'player', sch); PERFORM _v212_role('yboth', 'scorer', sch);
+    PERFORM _v220_player('yboth', sch); PERFORM _v212_role('yboth', 'scorer', sch);
     PERFORM _v212_role('ynone', 'guardian', sch); PERFORM _v212_do('UPDATE role_assignment SET active = false WHERE person_id = ' || quote_literal(_v212_id('ynone')));
 
     -- (off) as it was: a session, and no key; a second device lives through a code; adding a sign-in asks nothing new.
@@ -71981,7 +71987,7 @@ $m130$;
     PERFORM _assert(v = '720/4320 | 720/4320 | 720/4320 | 336/2160 | 336/2160 | 336/2160 | page 12/12 | page 12/12', format('§200 (limits): %s', v));
     PERFORM _v209_switch(sch, true);
     PERFORM _assert(_v220_limits('yhead') = '12/12' AND _v220_limits('ymum') = '720/4320', '§200 (limits): the step on');
-    PERFORM _v212_role('yhead', 'principal', _v212_school('a'));
+    PERFORM _v212_role('yhead', 'principal', _v212_school('yy'));
     PERFORM _assert(_v220_limits('yhead') = 'page 12/12', '§200 (limits): on at one of her schools and off at the other');
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND school_id <> %L', _v212_id('yhead'), sch));
 

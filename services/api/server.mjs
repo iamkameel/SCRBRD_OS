@@ -811,6 +811,7 @@ const weather = weatherRoutes({ secret: SECRET, ...weatherConfig(process.env),
  * The real path is requestMagicLink/redeemMagicLink in auth/auth-db.mjs, which
  * needs the login_code table before it can be turned on.
  * @param {any} body  the request body as sent
+ * @param {unknown} [agent]  what the browser says it is
  */
 async function devLogin(body, agent) {
   if (!DEV || process.env.ALLOW_DEV_LOGIN !== "1")
