@@ -569,6 +569,8 @@ const SUITES = [
   // The exchange's rate limits, sized for a school behind one address, and
   // the walk's signing key never the default.
   ["signin-api", "services/api/auth/signin-api.test.mjs"],
+  // The second sign-in step's passkeys: real signatures, good and bad, and its routes.
+  ["second-step-api", "services/api/auth/second-step-api.test.mjs"],
   // The pad's resume credential (SCRBRD-078): the device signs, the server
   // verifies, and a signed request reaches five routes and nothing else.
   ["pad-resume", "services/api/auth/pad-resume.test.mjs"],
