@@ -29,8 +29,8 @@ import { givesFreeHit } from "@scrbrd/scoring";
 export const EXTRAS = Object.freeze([
   { kind: "Wd", label: "Wide", runs: [0, 1, 2, 3, 4], likely: 0 },
   { kind: "Nb", label: "No ball", runs: [0, 1, 2, 3, 4, 5, 6], likely: 0 },
-  { kind: "B", label: "Bye", runs: [1, 2, 3, 4], likely: 1 },
-  { kind: "LB", label: "Leg bye", runs: [1, 2, 3, 4], likely: 1 },
+  { kind: "B", label: "Bye", runs: [1, 2, 3, 4, 5], likely: 1 },
+  { kind: "LB", label: "Leg bye", runs: [1, 2, 3, 4, 5], likely: 1 },
 ]);
 export const extraOf = (kind) => EXTRAS.find((e) => e.kind === kind) ?? null;
 

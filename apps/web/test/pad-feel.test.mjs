@@ -477,5 +477,13 @@ Date.now = realNow;
   ok("a clock put back holds nothing", isSecondTap(1000, 900, finger) === false);
 }
 
+{
+  console.log("\nFive byes and five leg byes (one run and four overthrows)");
+  for (const k of ["B", "LB"]) {
+    const call = extraCall(k, 5, { basic: true, shot: null, area: null, nb: null });
+    ok(`${k}: five is offered, last, and is one ball of five`, EXTRAS.find((x) => x.kind === k)?.runs.at(-1) === 5 && call?.to === "commit" && call.args[0] === k && call.args[1] === 5, call);
+  }
+}
+
 console.log(`\nPAD FEEL: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
