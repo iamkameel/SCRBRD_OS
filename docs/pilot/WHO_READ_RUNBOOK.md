@@ -16,7 +16,7 @@ Before anyone opens the child's record, check that the asker may ask: step 2 of 
 |---|---|---|
 | 1 | Check standing (above). Note the child's roster entry. | 1 min |
 | 2 | Sign in as the office. Open **School**, then **Record**. Scroll to **On the record: who read what**. | 30 s |
-| 3 | Ask for the reads about **that one child**: the log's per-child question, `GET /api/read/access_log?playerId=<the child's id>`, signed in as the office. | 1 min |
+| 3 | Find **that one child**: type two letters or more of his name in the box above the list and pick him. The card then says his name and his side, and lists only the reads of his record. **Back to the whole school** undoes it. | 1 min |
 | 4 | Read the list from the top. Each row is one read: **who**, **what** kind of record, which **fields**, **when**, and **how** (own school, platform, or a support session). | 1 min |
 | 5 | Write the answer for the parent, by role, school and kind of record (below). | 1 to 2 min |
 
@@ -39,7 +39,3 @@ The reading of your own question is on the record too: it names the child in the
 ## What you tell the parent
 
 By **role, school and kind of record**: "In the last term, the school's physio and the U15A coach read his injury record on [dates]." The names of staff stay with the office; give one in person only if the parent asks. A **SCRBRD platform** row is told as it reads: "the SCRBRD platform opened his public-name page on [date]"; it has no person's name to give. This is the same line as `ACCESS_REQUEST_RUNBOOK.md` section 6.
-
-## Gap, until the screen has a child picker
-
-The API answers for one child, but **the screen does not yet**. **On the record: who read what** lists the school's 40 newest restricted reads across all children, shows no child, and has no filter. So step 3 is a request the office cannot make from the screen alone: someone with the office's signed-in session makes the per-child call for now. Until the screen gains a "this child" choice (a UI change, not SQL), the five minutes holds only when that person is at hand. Rehearse with them before the pilot.
