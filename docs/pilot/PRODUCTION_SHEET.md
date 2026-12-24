@@ -93,6 +93,8 @@ the day the sheet is written and checked on solo run 2.
 | one support session | end the support session | [app path] | the person who began it; the office |
 | every session on the platform | rotate `SESSION_SECRET` on Render | [Render dashboard path] | the owner |
 | owner recovery | unset `OWNER_RECOVERY_SECRET` on Render | [Render dashboard path] | the owner |
+| the owner confirming his own phone | unset `OWNER_KEY_SECRET_HASH` on Render | [Render dashboard path] | the owner |
+| anybody setting up a phone, or passing with one (printed codes still work) | unset `SECOND_STEP_RP_ID` and `SECOND_STEP_ORIGINS` on Render. Where the step is on, this shuts staff out of private records | [Render dashboard path] | the owner |
 | the database role's password | reset in Supabase, then set `DATABASE_URL` on Render | [Supabase path; Render path] | the owner |
 
 ## Fixtures: decided 4 Nov 2026 (Kameel)

@@ -144,7 +144,7 @@ for (const route of /** @type {const} */ (["commentary", "statsMagic", "reader"]
 {
   const off = limitsOffWarning(0, true) ?? "";
   ok("hops 0 in production: the warning names every limit that is off",
-     ["code redeem", "Google sign-in", "join link", "pad's signed requests", "commentary", "Stats-Magic", "scorebook reader"].every((w) => off.includes(w)), off);
+     ["code redeem", "Google sign-in", "join link", "second sign-in step", "pad's signed requests", "commentary", "Stats-Magic", "scorebook reader"].every((w) => off.includes(w)), off);
   ok("...and none with the count set, or in development", limitsOffWarning(1, true) === null && limitsOffWarning(0, false) === null);
 
   /** A forwarded request. @param {string} chain */

@@ -258,6 +258,10 @@ const WALKS = [
   // it is asked of, with the step off, not passed and passed, against the list of
   // what it keeps shut (tools/second-step-covered.json).
   "second-step",
+  // Its keys over the wire (db/212, auth/second-step-api.mjs), signed as a phone signs:
+  // set up, confirmed by digits, passed, locked, printed codes, lost, the owner's secret
+  // once, wrong tries counted across requests, and the step turned on.
+  "second-step-keys",
   // A child's links, and the reason for an ending (account lifecycle slice 3,
   // db/109): the office's child_links read and who reads nothing; the revoke
   // route's refusals; a revocation with its kind and reason, the parent's
