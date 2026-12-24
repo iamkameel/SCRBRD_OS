@@ -5136,6 +5136,31 @@ one answer. Its proof is db/99 §191, which also holds the list of every functio
 policy that reads a guarded record without asking for the step, each with its reason:
 a new one, or a changed one, fails the run until somebody has read it.
 
+<!-- ── db/212: the second sign-in step, keys and people ── -->
+#### The second sign-in step: keys, and who confirms them (db/212)
+
+`db/212_second_step_keys.sql` (branch claude/wip-second-step-5-1224). Not pasted yet.
+
+A passkey set up, confirmed on a call and passed; eight printed codes; a lost phone; and
+the function that turns the step on. **It is still off, and no answer changes on the
+paste**: `second_step_switch` ships empty and nothing here fills it. Setting up and
+confirming work while it is off, so a school is ready before it is asked. No route
+calls any of it yet, and no screen shows it.
+
+- **Three empty tables**, closed to the application: `second_step_code`,
+  `second_step_challenge` and `second_step_try`; and the rest of the columns of
+  `second_step_key` and `second_step_confirmation`. Codes, the six digits, challenges
+  and the owner's secret are kept only as hashes.
+- **Who confirms whom** is the table at the head of the file. A confirmation is for one
+  role at one school and is never deleted; a role given again waits again.
+- **Ending a key signs that person out everywhere and ends her scoring pad's
+  credential** (`second_step_key_ended`, a new reason in the checks of `auth_epoch` and
+  `pad_resume_credential`). A new phone confirmed in place of an old one ends the old
+  one. So never during play.
+- **On the log** as `second_step`, and as `safeguarding.second_step` for anyone who holds
+  a DSO appointment: those rows only that school's DSOs read.
+- Its proof is db/99 §190.
+
 To paste:
 
 - **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
@@ -5151,6 +5176,32 @@ To paste:
 
 To take it back while the switch is empty: nothing is needed, it changes no answer.
 <!-- ── end db/211 ── -->
+
+  or the SQL Editor's single run). It stops, changing nothing, if one of the two checks
+  is not the one it expects. It can be pasted again, and so can db/209 after it. db/85
+  after it needs db/209 again, as before.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
+  212. That API calls nothing new, and an older one runs on it unchanged.
+
+To turn it on, once its screens are out (`second_step_turn_on()`):
+
+- The **owner** does it, signed in, with his own key confirmed and passed within 15
+  minutes: the platform first, then a school at a time.
+- It refuses a school without a confirmed principal and two confirmed DSOs, and answers
+  with the name and role of everybody else there whom nobody has confirmed. They are
+  shut out of private records until somebody does.
+
+**To turn it off** is a paste by the owner; no function and no screen does it. One school,
+then everywhere:
+
+```sql
+DELETE FROM second_step_switch WHERE school_id = '<the school id>';
+DELETE FROM second_step_switch;
+```
+
+Keys, confirmations and codes stay as they are. To take the file back while the switch is
+empty: nothing is needed, it changes no answer.
+<!-- ── end db/212 ── -->
 
 ### 5 · Cloud Run, the first time
 
