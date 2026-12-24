@@ -184,8 +184,8 @@ try {
     ok("confirmed, typed with a space in it", (await confirm(boss, w, `${again.body.digits.slice(0, 3)} ${again.body.digits.slice(3)}`)).body.confirmed === true);
     const done = await confirm(boss, w, again.body.digits);
     ok("once", done.status === 409 && done.body.error === "already_confirmed", done);
-    const hers = (await get("key", head.token)).body;
-    ok("her own screen hears it, and that the number is used up", hers.roles[0].confirmed === true && hers.digitsUntil === null, hers);
+    const after = (await get("key", head.token)).body;
+    ok("her own screen hears it, and that the number is used up", after.roles[0].confirmed === true && after.digitsUntil === null, after);
   }
 
   group("The medic, by the principal; who else is told nothing");
@@ -299,11 +299,11 @@ try {
 
   group("What a printed code reads and does not do: a concern, and the never-public mark");
   {
-    const raised = await api("/api/safeguarding/concerns", { token: coach.token, body: { schoolId: HIL, aboutKind: "unsure", nature: ["other"], certainty: "suspicion", howLearned: "told", account: "An invented concern, raised for this walk alone, long enough to be taken." } });
+    const raised = await api("/api/safeguarding/concerns", { token: coach.token, body: { schoolId: HIL, aboutKind: "unknown", nature: ["other"], certainty: "suspicion", howLearned: "told", account: "An invented concern, raised for this walk alone, long enough to be taken." } });
     const [{ id: CONCERN }] = await q("select id from safeguarding_concern where reference = $1", [raised.body.reference]);
     const [{ id: BOY }] = await q("select p.id from player p where p.school_id = $1 and not exists (select 1 from player_never_public m where m.player_id = p.id) order by p.id limit 1", [HIL]);
     const at = async (who, path, body) => {
-      const r = await fetch(`http://127.0.0.1:8872${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${who.token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      const r = await fetch(`http://127.0.0.1:${port(8872)}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${who.token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: r.status, body: await r.json(), state: r.headers.get("scrbrd-second-step"), covered: r.headers.get("scrbrd-covered") };
     };
     const byCode = async (who) => { const eight = (await step("codes", who.token)).body.codes; await step("lock", who.token); return (await step("code", who.token, { code: eight[0] })).status; };
@@ -311,8 +311,8 @@ try {
     ok("both pass with a code", await byCode(dso) === 200 && await byCode(head) === 200);
     const read = await at(dso, `/api/safeguarding/concerns/${CONCERN}`);
     ok("the officer reads the concern, and is told what the phone is for", read.status === 200 && /invented concern/.test(read.body.account) && read.body.canManage === false && read.state === "code" && read.covered === "safeguarding.concern.manage", read);
-    const CLOSE = { outcome: "no_further_action", positionOfTrust: false };
-    for (const [what, path, body] of [["close it", "close", CLOSE], ["share it", "shares", { withPersonId: head.id, what: ["the account"], reason: "An invented reason", openUntil: new Date(Date.now() + 864e5).toISOString() }]]) {
+    const CLOSE = { outcome: "no_action", positionOfTrust: false };
+    for (const [what, path, body] of [["close it", "close", CLOSE], ["share it", "shares", { withPersonId: head.id, what: ["summary"], reason: "An invented reason", openUntil: new Date(Date.now() + 864e5).toISOString() }]]) {
       const no = await at(dso, `/api/safeguarding/concerns/${CONCERN}/${path}`, body);
       ok(`...and may not ${what}`, no.status === 403 && no.body.error === "second_step_needed" && no.state === "code", no);
     }

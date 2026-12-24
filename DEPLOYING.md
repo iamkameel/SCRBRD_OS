@@ -5188,8 +5188,10 @@ everywhere, and **no answer changes on the paste**. Once it is on:
 - **Now asked:** opening what a safeguarding officer shared. The step is asked before a
   share is looked for, so a person with none is told the same.
 - **The ground screen** names a side as it did.
-- **Notices.** One the step hides is counted for its reader by kind (safeguarding,
-  injury or other), with no title, name or id: `second_step_notices_waiting()`. Her
+- **A printed code** reads the never-public mark and does not change it: that wants the
+  phone. (Working a safeguarding concern wants it too: db/209.)
+- **Notices.** The locked screen tells a safeguarding officer that notices may be
+  waiting, always the same words and no number. Her
   phone is still told, with the same fixed words as before: the push worker asks
   `notice_may_reach()`, and `push_notice_plain()` for the notice's kind and urgency.
 - **The requests waiting to be decided** open with the step, as db/209 left them.
@@ -5239,6 +5241,14 @@ under `/api/second-step/` call it (below), and no screen shows it yet.
   `pad_resume_credential`). So never during play. One replaced, by a second try at
   setting up or by a new phone confirmed over the old, signs nobody out and ends no pad:
   she touches her phone again before a private record opens.
+- **The owner's part, where nobody else can** (Kameel, 24 Dec 2026): a school's office,
+  medical staff, sports administrator and director of sport while the school has no
+  principal at all; and a union's or the federation's safeguarding officer while no
+  other officer there can, on the log, with that body's office told. Never a school's
+  officer that way, but the first there ever.
+- **While he is the only owner** he may confirm people he appointed. A sign-in code he
+  issued, or a Google sign-in he confirmed, in the last 30 days rules him out like
+  anybody else, and his list says so.
 - **The union's part** (both of a school's officers locked out, and switching off an
   officer's lost phone) is the federation's where a province has no union.
 - **On the log** as `second_step`, and as `safeguarding.second_step` for anyone who holds

@@ -1899,7 +1899,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   league.entrants, league.schools, league.invitations,
   results.standings, results.progression, results.bracket,
   rain.groundVenuePar, rain.matchVenuePar, rain.matchDls, rain.matchPar, rain.dlsTables,
-  safeguarding.contacts, safeguarding.receipts, safeguarding.inbox, safeguarding.waiting, safeguarding.open, safeguarding.family,
+  safeguarding.contacts, safeguarding.receipts, safeguarding.inbox, safeguarding.open, safeguarding.family,
   safeguarding.shares, safeguarding.shareOpen,
   lifts.standing, lifts.policy, lifts.offers, lifts.summary, lifts.passengers, lifts.contacts,
   lifts.day, lifts.expected, lifts.exceptions, lifts.mine, lifts.requestsMine, lifts.purgeDue,
