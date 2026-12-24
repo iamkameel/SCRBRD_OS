@@ -127,7 +127,7 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
         {hers && !navOff(features, "skills") && (
           <OpenRow onClick={() => toggle("skills")} testid={`family-open-skills-${child.id}`}>
             <span style={{ ...T.role.body, fontWeight: 600 }}>Skills</span>
-            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>His coach&apos;s scores for {name}, with their dates, and his targets</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>His coach&apos;s scores for {name}, his targets, and any note his coach has shared</span>
           </OpenRow>
         )}
         {hers && panel === "skills" && <ChildSkills child={child} role={role} name={name}/>}

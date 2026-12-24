@@ -376,7 +376,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
       const out = await api("/api/auth/invite", { method: "POST", body: { userId: u.id } });
       setIssued({ code: out?.code, expiresAt: out?.expiresAt, name: u.name });
     } catch (e) {
-      setIssued({ code: null, error: ENROL_MESSAGE[e?.code] || e?.code || "code_not_issued", name: u.name });
+      setIssued({ code: null, refused: true, error: ENROL_MESSAGE[e?.code] || e?.code || "code_not_issued", name: u.name });
     }
   };
 
