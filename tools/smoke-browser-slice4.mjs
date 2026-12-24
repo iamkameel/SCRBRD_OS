@@ -509,6 +509,10 @@ try {
          /Left on \d{1,2} \w{3} \d{4}\. His record there stays yours to read until his 18th birthday, \d{1,2} \w{3} \d{4}\. Nothing new is added to it\./.test(said), said);
       let doors = 0;
       for (const d of ["matches", "passport", "consents", "ring"]) doors += await tid(page, `family-closed-open-${d}-${leftKid}`).count();
+      const closedSays = await tid(page, `family-closed-${leftKid}`).innerText().catch(() => "");
+      ok("the closed card has no Skills, Bowling load or Conduct record row (Kameel, 24 Dec 2026: her open child's file only)",
+         closedSays.length > 0 && !/Skills|Bowling load|Conduct/.test(closedSays)
+         && await page.locator(["skills", "bowling", "conduct"].map((k) => `[data-testid="family-open-${k}-${leftKid}"]`).join(", ")).count() === 0, closedSays.slice(0, 200));
       ok(`${at}: ...its four doors`, doors === 4, doors);
       ok(`${at}: ...never how he left, or the office's note`, !/moved|note/i.test(said));
       ok(`${at}: the school's line, once`, (await inner(page, `family-closed-school-${leftKid}`))
