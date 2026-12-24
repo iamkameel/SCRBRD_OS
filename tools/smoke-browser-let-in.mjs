@@ -6,7 +6,7 @@
  *
  *   1. One office person enrols two parents. Each signs in with Google and waits.
  *   2. She may not let either in: the row says who does, and what there is to judge by.
- *   3. The principal (light) and the director (dark) each open To do, read whose
+ *   3. The principal (light) and the director (dark) each open People, read whose
  *      parent, who listed her, "This would be her first sign-in", and confirm one.
  *      No code is offered.
  *   4. Each parent signs in again, is in, and reads the notice of her own account.
