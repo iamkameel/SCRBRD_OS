@@ -19,6 +19,7 @@ import { unionReadLines, unionReadWords } from "../lib/unionReads.js";
 import { api, signedIn } from "../lib/api.js";
 import { ceilingWords } from "../lib/ceilingWords.js";
 import { AlertsHere } from "./alertsHere.jsx";
+import { EmailHere } from "./emailHere.jsx";
 import { AlertPrefsSection } from "./alertPrefs.jsx";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { STATUS_LABEL, STATUS_TONE, UPGRADES } from "../data/roadmap.js";
@@ -843,6 +844,7 @@ function PersonaMe({ role, onSignOut, onNav, persona }) {
     <div style={{ display: "grid", gap: "16px" }} data-testid="me-persona">
       <Appearance/>
       <AlertsHere/>
+      <EmailHere/>
       {/* NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child, and the quiet hours. */}
       <AlertPrefsSection role={role}/>
       {live && <Panel><WaysToSignInRow/></Panel>}
@@ -917,7 +919,7 @@ function StaffMe({ role, onSignOut, onNav }) {
       page: <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel> },
     // NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child.
     { id: "alerts", title: "Alerts", sub: "Notices on this device, and what reaches your phone.",
-      page: <><AlertsHere/><AlertPrefsSection role={role}/></> },
+      page: <><AlertsHere/><EmailHere/><AlertPrefsSection role={role}/></> },
     { id: "access", title: "My access", sub: "Every appointment you hold.",
       page: <Panel>
         <CardHead title="My access"

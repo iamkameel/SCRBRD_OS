@@ -5334,6 +5334,49 @@ To take the file back: paste `DROP FUNCTION safeguarding_waiting_told();` with t
 API running. The columns can stay.
 <!-- ── end db/213 ── -->
 
+<!-- ── db/214: notices by email ── -->
+#### Notices by email (db/214)
+
+`db/214_email_outbox.sql` (branch claude/wip-email-1224). Not pasted yet.
+
+- **Off when pasted, and off until you switch it on** (below). Off, no notice is queued.
+- **What it does once on.** A person with a notice waiting gets one email that says so,
+  with her school's name and a link. It never says what the notice is about or names a
+  child. At most one every 12 hours, except for an urgent notice, which goes at once, and
+  one about a match in the next 36 hours, which goes within minutes (Kameel, 24 Dec: "all
+  as recommended"). Never to a pupil under 18, and never about a safeguarding concern.
+- **Who.** Only people whose address is proven: they signed in with Google at it, or
+  confirmed it. Somebody who uses the office's code is shown the address on her account,
+  once on Home and in Settings, and can have a link sent to it. Confirming turns emails on.
+- **The office cannot change an address in the app.** A parent whose address was typed
+  wrongly can't confirm it; she can add Google under Ways to sign in.
+- Its proof is db/99 §193, and `tools/smoke-email.mjs`.
+
+To paste:
+
+- **After db/213, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks `notification` for a moment, and can be
+  pasted again.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
+  214. An older API runs on it unchanged and sends nothing.
+
+To switch it on:
+
+1. In Postmark: open an account and a server, verify the sending domain (its DKIM and
+   Return-Path records), and ask for approval to send. Use the default transactional stream.
+2. On the API's service set `EMAIL_FROM` (an address at that domain), `POSTMARK_WEBHOOK_SECRET`
+   (16 characters or more, made up) and, last, `POSTMARK_SERVER_TOKEN` (the server's API
+   token). `WEB_ORIGIN` must be the app's https address: the links use it.
+3. In Postmark, under the stream's Webhooks, add `<the app's address>/api/email/postmark`
+   with Basic auth: any username, and the password `POSTMARK_WEBHOOK_SECRET`. Tick Bounce,
+   Spam complaint and Subscription change.
+4. `/api/health` says `email`: `on`. `incomplete` means the token is there and one of the
+   others is not: nothing is sent.
+
+To stop: take `POSTMARK_SERVER_TOKEN` away and restart. What was waiting is dropped, and
+switching on again sends nothing older.
+<!-- ── end db/214 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
