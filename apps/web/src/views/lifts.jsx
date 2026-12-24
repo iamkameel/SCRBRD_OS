@@ -76,6 +76,8 @@ const SEAT_WORDS = {
   cancelled: "No longer available",
   void: "No longer available",
 };
+/** The driver's words, where hers differ: a yes that is owed is the family's, never hers. */
+const DRIVER_SEAT_WORDS = { ...SEAT_WORDS, awaiting_guardian: "Waiting for his family's yes" };
 const seatColor = (s) => (s === "confirmed" ? D.emerald
   : s === "awaiting_guardian" || s === "awaiting_driver" || s === "requested" ? D.amber
   : D.textMuted);
@@ -122,6 +124,21 @@ const REFUSAL = {
   note_too_long: "The note is at most 120 characters.",
 };
 const say = (e) => REFUSAL[e?.code] ?? (e?.status ? `Not done. The server said ${e.code || `HTTP ${e.status}`}.` : "Could not reach the server. Nothing was changed.");
+
+/**
+ * Her yes to a seat he took himself (db/206), refused: what happened to the
+ * seat and what she can do. No reason for the correction, no other child.
+ */
+const YES_REFUSAL = {
+  one_to_one_not_allowed: "His seat has ended: the school does not allow one boy alone in the car with a driver who is not his parent. Please make other arrangements.",
+  driver_own_child: "His seat has ended: the driver is his own parent or guardian, so he needs no seat on this lift. If he is not riding with them, please make other arrangements.",
+  seat_ended: "His seat on this lift has already ended. Please make other arrangements.",
+  not_waiting: "This seat already has a parent's yes. There is nothing more to do.",
+  module_disabled: "Lift clubs are switched off at this school, so your yes was not kept and his seat will end. Please make other arrangements.",
+  not_permitted: "You cannot say yes to this seat. Ask his other parent, or the school office.",
+};
+/** Her yes stands, and he may not be the only child in the car: the driver takes him with another, or not at all. */
+const YES_KEPT = "Your yes is kept. The driver is asked again.";
 
 /** "Sat 3 Oct", "07:15", on the Johannesburg clock. */
 const saDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: TZ });
@@ -256,15 +273,18 @@ export function FixtureLifts({ match, child = null }) {
 /** One act, then reload; a refusal said beside the thing it refused. */
 function useAct(reload) {
   const [said, setSaid] = useState({ at: null, text: "" });
-  const act = async (at, path, payload) => {
+  // `words`: this act's own refusals, each of which may have ended the thing
+  // it was about, so the list is read again.
+  const act = async (at, path, payload, words = null) => {
     setSaid({ at, text: "" });
     try {
-      await api(path, { method: "POST", body: payload ?? {} });
+      const r = await api(path, { method: "POST", body: payload ?? {} });
+      if (r?.askedAgain) setSaid({ at, text: YES_KEPT, kept: true });
       reload();
       return true;
     } catch (e) {
-      if (e?.code === "version_conflict") reload();
-      setSaid({ at, text: say(e) });
+      if (e?.code === "version_conflict" || words?.[e?.code]) reload();
+      setSaid({ at, text: words?.[e?.code] ?? say(e) });
       return false;
     }
   };
@@ -400,11 +420,20 @@ function OfferRow({ o, act, said }) {
             flexWrap: "wrap", marginTop: "8px", paddingTop: "8px", borderTop: `1px solid ${D.border}` }}>
             <div style={{ minWidth: 0 }}>
               <span style={{ ...body(), fontWeight: 600 }}>{c.how === "self" ? "Your seat" : c.name}</span>
-              {seat && <span style={{ marginLeft: "8px" }}><Badge color={seatColor(seat.status)} data-testid={`lift-status-${o.id}-${c.playerId}`}>{SEAT_WORDS[seat.status] ?? seat.status}</Badge></span>}
+              {seat && <span style={{ marginLeft: "8px" }}><Badge color={seatColor(seat.status)} data-testid={`lift-status-${o.id}-${c.playerId}`}>{seat.needsYes ? "Waiting for your yes" : SEAT_WORDS[seat.status] ?? seat.status}</Badge></span>}
+              {seat?.needsYes && (
+                <p style={{ ...body(), margin: "4px 0 0", maxWidth: "62ch" }} data-testid={`lift-needs-yes-${o.id}-${c.playerId}`}>
+                  He took this seat himself. Now that his date of birth has been corrected, he needs your yes.
+                  Say yes by {saClock(o.meetAt)} on {humanDay(o.meetAt)}, or the seat ends.
+                </p>
+              )}
               {lone && c.how === "guardian" && (
                 <div style={muted()}>{c.name} would be the only other boy in the car.</div>
               )}
-              {said.at === `${o.id}:${c.playerId}` && said.text && <div role="alert" style={alert()}>{said.text}</div>}
+              {said.at === `${o.id}:${c.playerId}` && said.text && (
+                <div role={said.kept ? "status" : "alert"} data-testid={`lift-said-${o.id}-${c.playerId}`}
+                  style={said.kept ? { ...body(), marginTop: "6px" } : alert()}>{said.text}</div>
+              )}
             </div>
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
               {!live && o.state === "open" && !o.awaitingDriver && (
@@ -413,13 +442,19 @@ function OfferRow({ o, act, said }) {
                   Ask for a seat
                 </Btn>
               )}
-              {live && seat.status === "awaiting_guardian" && (
+              {live && seat.needsYes && (
+                <Btn data-testid={`lift-yes-${o.id}-${c.playerId}`}
+                  onClick={() => act(`${o.id}:${c.playerId}`, `/api/lift-seats/${seat.seatId}/guardian-yes`, {}, YES_REFUSAL)}>
+                  Say yes to the seat
+                </Btn>
+              )}
+              {live && !seat.needsYes && seat.status === "awaiting_guardian" && (
                 <Btn data-testid={`lift-reconfirm-${o.id}-${c.playerId}`}
                   onClick={() => act(`${o.id}:${c.playerId}`, `/api/lift-seats/${seat.seatId}/reconfirm`)}>
                   Confirm again
                 </Btn>
               )}
-              {live && (
+              {live && !seat.needsYes && (
                 <Btn variant="ghost" data-testid={`lift-withdraw-${o.id}-${c.playerId}`}
                   onClick={() => act(`${o.id}:${c.playerId}`, `/api/lift-seats/${seat.seatId}/withdraw`)}>
                   Withdraw
@@ -472,7 +507,7 @@ function DriverCard({ o, act, said, nonce }) {
                 {s.name}
               </Tick>
             ) : <span style={{ ...body(), minHeight: "44px", display: "flex", alignItems: "center" }}>{s.name}</span>}
-            <Badge color={seatColor(s.status)}>{SEAT_WORDS[s.status] ?? s.status}</Badge>
+            <Badge color={seatColor(s.status)} data-testid={`lift-passenger-status-${s.seatId}`}>{DRIVER_SEAT_WORDS[s.status] ?? s.status}</Badge>
             {s.status === "requested" && (
               <Btn variant="ghost" data-testid={`lift-decline-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/decline`)}>Decline</Btn>
             )}
@@ -973,7 +1008,7 @@ function DriverDay({ e, reload, nonce }) {
       {notTaking.length > 0 && (
         <div style={{ marginTop: "10px" }} data-testid={`lift-day-nottaking-${e.offerId}`}>
           <div style={{ ...label(), color: textOn(D.rose) }}>Not confirmed — do not take</div>
-          {notTaking.map((s) => <div key={s.seatId} style={muted()}>{s.name} · {SEAT_WORDS[s.status] ?? s.status}</div>)}
+          {notTaking.map((s) => <div key={s.seatId} style={muted()}>{s.name} · {DRIVER_SEAT_WORDS[s.status] ?? s.status}</div>)}
         </div>
       )}
       {e.state !== "done" && (
@@ -1012,7 +1047,10 @@ function FamilyDay({ e, reload, nonce }) {
         <div key={s.seatId} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", marginTop: "8px" }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ ...body(), fontWeight: 600 }}>{s.self ? "You" : s.name}</div>
-            <div style={muted()} data-testid={`lift-day-marks-${s.seatId}`}>{marksWords(s) || (SEAT_WORDS[s.status] ?? s.status)}</div>
+            <div style={muted()} data-testid={`lift-day-marks-${s.seatId}`}>
+              {s.needsYes ? `He took this seat himself. Say yes on the fixture by ${saClock(e.meetAt)}, or the seat ends.`
+                : marksWords(s) || (SEAT_WORDS[s.status] ?? s.status)}
+            </div>
           </div>
           {s.mayReceive && e.leg === "back" && (e.departedAt || s.handedOverAt) && (
             <Btn variant="secondary" data-testid={`lift-collected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/receive`)}>

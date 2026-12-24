@@ -21,6 +21,13 @@
  *      his own fixture — the place and time, no driver's name yet, one "Ask
  *      for a seat", for himself — asks and withdraws; at sixteen again, none
  *      (Kameel's follow-up, 2026-10-01).
+ *   6b2. A seat he took himself, once his date is corrected to sixteen (db/206;
+ *      REDATING §6.1): his mother's to-do row opens the fixture, where the
+ *      seat reads that it needs her yes and until when, with one button. The
+ *      driver reads it as waiting. She taps and it is confirmed; where the
+ *      school allows no lone child, her yes is refused in words and the seat is
+ *      gone; where another boy waits for the driver, her yes is kept and
+ *      the driver is asked again. The boy has no button and no lifts block.
  *   6c. The day (phase 2, db/76), on a fixture tomorrow: R Pillay, at
  *      eighteen, reads his own lift on his Home with no number; the driver
  *      marks T Bekker in, the lift as left and him handed over from her
@@ -388,20 +395,115 @@ try {
   ok("at sixteen again, his fixture has no lifts block",
      await tid(boy.page, "lifts-self").count() === 0 && await tid(boy.page, "lifts-panel").count() === 0);
 
-  // ── 6c. The day (phase 2, db/76) ──────────────────────────────────
-  group("The day: the driver's card, the coach's list, the family's card, the office, the pupil's line (db/76)");
-  /** The routes as a person, for the arrangement the day starts from (phase 1's screens are walked above). */
+  // ── 6b2. The seat he took himself, re-dated (db/206) ──────────────
+  group("Re-dated to sixteen: the seat he took himself waits for his mother's yes (REDATING §6.1)");
+  /** The routes as a person, for what phase 1's screens are walked for above. */
   const as = async (email) => (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, deviceId: "browser-lifts-day" }) }).then((x) => x.json())).token;
   const call = (token, path, body) => fetch(`${API}${path}`, { method: body ? "POST" : "GET",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined })
     .then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) }));
   const BEKKER = "aaaaaaaa-0000-0000-0000-000000000002";
-  // His mother's number on his card, as the family keeps it.
-  await q(`insert into emergency_contact (player_id, priority, name, relationship, phone) values ($1, 1, 'A Bekker', 'mother', '+27 82 000 0102')`, [BEKKER]);
   const tDrv = await as("parent.whitfield@example.invalid");
   const tFam = await as("parent.bekker@example.invalid");
   const tBoy = await as("pillay@example.invalid");
+  const [back] = await q(`select id, to_char(meet_at at time zone 'Africa/Johannesburg', 'HH24:MI "on" Dy FMDD Mon') as by from lift_offer where match_id = $1 and leg = 'back'`, [m.id]);
+  /** Eighteen, he asks for the way home and the driver takes him; then his date is corrected to sixteen. The seat's id. */
+  const ownSeat = async () => {
+    await q(`update player set born = (current_date - interval '18 years' - interval '30 days')::date where id = $1`, [PILLAY]);
+    const seatId = (await call(tBoy, `/api/lifts/${back.id}/seats`, { playerId: PILLAY })).body?.seatId;
+    const taken = await call(tDrv, `/api/lifts/${back.id}/accept`, { seatIds: [seatId] });
+    await q(`update player set born = $2::date where id = $1`, [PILLAY, pillayBorn]);
+    return taken.status === 200 ? seatId : null;
+  };
+  const seatNow = async (seatId) => (await q(`select state, consent_by from lift_seat where id = $1`, [seatId]))[0];
+  /** His mother's own app, on the fixture, read afresh. */
+  const again = async () => { await go(mum.page, "settings"); await toFixture(mum.page, m.id); await tid(mum.page, "lifts-panel").waitFor({ timeout: 8000 }).catch(() => {}); };
+  const own1 = await ownSeat();
+  ok("he took a seat himself, the driver took him, and his date is corrected", Boolean(own1));
+  const mum = await open(); all.push(mum);
+  await mum.page.setViewportSize({ width: 390, height: 844 });
+  ok("his mother signs in", await signIn(mum.page, "parent@example.invalid"));
+  const todoRow = tid(mum.page, `todo-row-R3-${own1}`);
+  await todoRow.waitFor({ timeout: 10000 }).catch(() => {});
+  const todoText = await todoRow.innerText().catch(() => "");
+  ok("...her to-do list says he took his seat himself and it needs her yes, by the meeting time",
+     /took his seat with H Whitfield home for .* himself: it needs your yes/.test(todoText) && /by \w{3} \d\d:\d\d/.test(todoText), todoText);
+  await todoRow.click({ timeout: 6000 }).catch(() => {});
+  await tid(mum.page, "lifts-panel").waitFor({ timeout: 8000 }).catch(() => {});
+  await afterReads(mum.page, 1200);
+  const needs = await tid(mum.page, `lift-needs-yes-${back.id}-${PILLAY}`).innerText().catch(() => "");
+  ok("...and opens the fixture, where the seat says what it needs, and until when", needs
+     === `He took this seat himself. Now that his date of birth has been corrected, he needs your yes. Say yes by ${back.by}, or the seat ends.`, `${needs} | ${back.by}`);
+  const mumOffer = tid(mum.page, `lift-offer-${back.id}`);
+  ok("...with one button, Say yes to the seat, and no other child's name",
+     (await mumOffer.locator("button").allInnerTexts()).join("|") === "Say yes to the seat" && !/Bekker|Cele/.test(await mumOffer.innerText()),
+     (await mumOffer.locator("button").allInnerTexts()).join("|"));
+  for (const width of [390, 1366]) {
+    await mum.page.setViewportSize({ width, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      await mum.page.emulateMedia({ colorScheme: theme });
+      await mum.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t === "dark" ? "floodlit" : "daylight"), theme);
+      await mum.page.waitForTimeout(200);
+      const wf = await floors(mum.page, "lifts-panel");
+      const sideways = await mum.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(`...at ${width} wide, ${theme}: 12px, 44px, no sideways scroll`, wf.small.length === 0 && wf.tiny.length === 0 && sideways <= 0,
+         [...wf.small, ...wf.tiny, sideways].join(" · "));
+      if (process.env.SHOTS) await mumOffer.screenshot({ path: `${process.env.SHOTS}/yes-${width}-${theme}.png` });
+    }
+  }
+  await go(drv.page, "settings");
+  ok("the driver reads his seat as waiting for his family, not confirmed", await liftsOn(drv.page, m.id)
+     && /^waiting for his family's yes$/i.test(await tid(drv.page, `lift-passenger-status-${own1}`).innerText().catch(() => "")),
+     await tid(drv.page, `lift-passenger-status-${own1}`).innerText().catch(() => ""));
+  await go(boy.page, "settings");
+  await toFixture(boy.page, m.id);
+  ok("he has no button for it on his own fixture", await boy.page.locator('[data-testid^="lift-yes-"], [data-testid^="lift-reconfirm-"]').count() === 0
+     && (await call(tBoy, `/api/lift-seats/${own1}/guardian-yes`, {})).status === 403);
+  await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).click();
+  await afterReads(mum.page, 1500);
+  ok("she taps, and it reads as any confirmed seat", /^confirmed$/i.test(await tid(mum.page, `lift-status-${back.id}-${PILLAY}`).innerText().catch(() => ""))
+     && await tid(mum.page, `lift-needs-yes-${back.id}-${PILLAY}`).count() === 0
+     && (await seatNow(own1))?.state === "confirmed" && (await seatNow(own1))?.consent_by === "guardian", await mumOffer.innerText().catch(() => ""));
+
+  // Where the school allows no lone child: refused, and the seat is gone.
+  await tid(mum.page, `lift-withdraw-${back.id}-${PILLAY}`).click();
+  await afterReads(mum.page, 1200);
+  const own2 = await ownSeat();
+  await q(`update lift_policy set allow_one_to_one = false where school_id = $1 and withdrawn_at is null`, [HIL]);
+  await again();
+  await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).click({ timeout: 6000 }).catch(() => {});
+  await afterReads(mum.page, 1500);
+  const refused = tid(mum.page, `lift-said-${back.id}-${PILLAY}`);
+  ok("refused, she reads that the seat has ended, why, and what to do", await refused.innerText().catch(() => "")
+     === "His seat has ended: the school does not allow one boy alone in the car with a driver who is not his parent. Please make other arrangements."
+     && await refused.getAttribute("role") === "alert", await refused.innerText().catch(() => ""));
+  ok("...and the seat is gone from her screen, as from the lift", (await seatNow(own2))?.state === "void"
+     && await tid(mum.page, `lift-status-${back.id}-${PILLAY}`).count() === 0 && await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).count() === 0);
+
+  // Another boy waits for the driver: her yes is kept, and the driver is asked again.
+  await q(`update lift_policy set allow_one_to_one = true where school_id = $1 and withdrawn_at is null`, [HIL]);
+  const own3 = await ownSeat();
+  const beside = (await call(tFam, `/api/lifts/${back.id}/seats`, { playerId: BEKKER })).body?.seatId;
+  await q(`update lift_policy set allow_one_to_one = false where school_id = $1 and withdrawn_at is null`, [HIL]);
+  await again();
+  await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).click({ timeout: 6000 }).catch(() => {});
+  await afterReads(mum.page, 1500);
+  ok("with another boy still to be taken beside him, her yes is kept and the driver is asked again",
+     await tid(mum.page, `lift-said-${back.id}-${PILLAY}`).innerText().catch(() => "") === "Your yes is kept. The driver is asked again."
+     && await tid(mum.page, `lift-said-${back.id}-${PILLAY}`).getAttribute("role") === "status"
+     && /waiting for the driver/i.test(await tid(mum.page, `lift-status-${back.id}-${PILLAY}`).innerText().catch(() => ""))
+     && (await seatNow(own3))?.state === "requested" && (await seatNow(own3))?.consent_by === "guardian", await mumOffer.innerText().catch(() => ""));
+  ok("...naming no other child", !/Bekker/.test(await mumOffer.innerText()));
+  await q(`update lift_policy set allow_one_to_one = true where school_id = $1 and withdrawn_at is null`, [HIL]);
+  await tid(mum.page, `lift-withdraw-${back.id}-${PILLAY}`).click();
+  await afterReads(mum.page, 1200);
+  await call(tFam, `/api/lift-seats/${beside}/withdraw`, {});
+
+  // ── 6c. The day (phase 2, db/76) ──────────────────────────────────
+  group("The day: the driver's card, the coach's list, the family's card, the office, the pupil's line (db/76)");
+  // His mother's number on his card, as the family keeps it.
+  await q(`insert into emergency_contact (player_id, priority, name, relationship, phone) values ($1, 1, 'A Bekker', 'mother', '+27 82 000 0102')`, [BEKKER]);
   await q(`update player set born = (current_date - interval '18 years' - interval '30 days')::date where id = $1`, [PILLAY]);
   // Tomorrow at ten, Johannesburg time: inside the day window.
   const [d] = await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
@@ -545,7 +647,7 @@ try {
        seen.atMe.row === 0 && seen.atMe.panel === 0 && seen.reached && seen.atFamily === 0, JSON.stringify(seen));
   }
 
-  for (const [who, c] of [["principal", head], ["driver", drv], ["family", fam], ["office", off], ["coach", co], ["pupil", boy]]) {
+  for (const [who, c] of [["principal", head], ["driver", drv], ["family", fam], ["office", off], ["coach", co], ["pupil", boy], ["mother", mum]]) {
     ok(`the ${who}'s session raised no page errors`, c.errors.length === 0, c.errors.slice(0, 2).join(" · "));
   }
 } catch (e) {
