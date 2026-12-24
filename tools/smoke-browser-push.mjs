@@ -60,13 +60,16 @@ let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = undefined) => {
   if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 400)}`); }
 };
+const MAIL_UID = "walk-email-parent";
 const group = (/** @type {string} */ t) => console.log("\n" + t);
 
 /** @type {string[]} */ const apiErr = [];
 const serve = (/** @type {number} */ p, /** @type {string} */ delivery) => {
   const proc = spawn(process.execPath, ["services/api/server.mjs"], {
     env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(p), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "browser-push-secret",
-           WEB_ORIGIN: WEB, PUBLIC_TRUST_PROXY_HOPS: "0", PUSH_TRANSPORT: "echo", PUSH_DELIVERY: delivery },
+           WEB_ORIGIN: WEB, PUBLIC_TRUST_PROXY_HOPS: "0", PUSH_TRANSPORT: "echo", PUSH_DELIVERY: delivery,
+           // Email on where alerts are (db/214), to a stand-in nobody has started: nothing leaves this machine.
+           POSTMARK_SERVER_TOKEN: delivery ? "walk-not-a-key" : "", EMAIL_FROM: "notices@example.invalid", POSTMARK_WEBHOOK_SECRET: "walk-not-a-key-at-all", POSTMARK_URL: "http://127.0.0.1:9/email" },
     stdio: ["ignore", "pipe", "pipe"] });
   proc.stderr.on("data", (d) => apiErr.push(d.toString()));
   return proc;
@@ -353,6 +356,19 @@ try {
   await p.open(); await p.signIn(PARENT); await p.alerts();
   await p.tid("alerts-here-switch").click(); await p.page.waitForTimeout(2500); await p.settled();
   ok("On, inside the floors", await p.tid("alerts-here").getAttribute("data-state") === "on" && (await floors(p.page, '[data-testid="alerts-here"]')).length === 0, await floors(p.page, '[data-testid="alerts-here"]'));
+  // Email, beside them (db/214): no address of hers is proven, then one is.
+  const words = () => p.tid("email-here-words").innerText();
+  ok("Email: she has no proven address, and there is nothing to tap", /add Google under Ways to sign in/.test(await words()) && await p.tid("email-here-switch").count() === 0);
+  await q(`insert into auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) select id, 'google.com', $2, email, 'self_added' from app_user where email = $1`, [PARENT, MAIL_UID]);
+  await p.page.setViewportSize({ width: 390, height: 844 }); await p.open();
+  if (!(await p.page.locator("#login-email").count())) await p.tid("demo-banner-signin").click();   // the token lived in memory
+  await p.signIn(PARENT); await p.alerts();
+  ok("...signed in with Google, it is on, at her address", await p.tid("email-here").getAttribute("data-state") === "on" && (await words()).includes(PARENT), await words());
+  ok("...inside the floors, at 390 in dark", (await floors(p.page, '[data-testid="email-here"]')).length === 0, await floors(p.page, '[data-testid="email-here"]'));
+  if (process.env.EMAIL_SHOT) await p.page.screenshot({ path: process.env.EMAIL_SHOT });
+  await p.tid("email-here-switch").click(); await p.page.waitForFunction(() => document.querySelector('[data-testid="email-here"]')?.getAttribute("data-state") === "off");
+  ok("...off by one tap, and kept", /You have stopped emails/.test(await words()) && (await q(`select stopped_at from email_person where person_id = (select id from app_user where email = $1)`, [PARENT]))[0]?.stopped_at !== null, await words());
+  await p.page.setViewportSize(DESK);
   const n7 = await notice("Gates open at eight");
   await p.push(message(n7));
   ok("the bar, inside the floors", await p.tid("push-bar").count() === 1 && (await floors(p.page, '[data-testid="push-bar"]')).length === 0);
@@ -393,6 +409,7 @@ try {
     await o.open(); await o.signIn(SCORER);
     ok(`the server is not sending (${iphone ?? "Android"}): said, and nothing to tap or to do`, (await o.alerts()) === "not_yet" && await o.tid("alerts-here-switch").count() === 0 && await o.tid("alerts-here-steps").count() === 0
        && /SCRBRD has not switched them on yet/.test(await o.tid("alerts-here-words").innerText()), await o.tid("alerts-here").innerText());
+    ok("...nor is Email there, on a server with no key", await o.tid("email-here").count() === 0);
     ok("...no page error", o.errors.length === 0, o.errors);
     await o.ctx.close();
   }
@@ -401,6 +418,8 @@ try {
 } catch (/** @type {any} */ e) { fail++; console.log("  ✗ the walk stopped:", e?.stack?.slice(0, 700)); }
 finally {
   await q(`update device_push_token set retired_at = now(), retired_reason = 'signed_out' where token like $1 and retired_at is null`, [`walk-token-${WEB_PORT}-%`]).catch(() => {});
+  await q(`delete from auth_identity where provider_uid = $1`, [MAIL_UID]).catch(() => {});
+  await q(`delete from email_person`).catch(() => {});
   await browser.close(); web.close(); await pool.end();
   for (const x of apis) x.kill();
 }
