@@ -3889,6 +3889,9 @@ try {
         ok("...the whole text opens on the card, with the version and what is kept",
            /The school's terms for your child on SCRBRD/.test(await ct("family-terms-text").innerText().catch(() => ""))
            && /The Information Regulator of South Africa \(inforegulator\.org\.za\)\./.test(await ct("family-terms-text").innerText().catch(() => ""))
+           && /If he boards, the staff of his house may see where he is playing/.test(await ct("family-terms-text").innerText().catch(() => ""))
+           && /His house answers for you .* only if you separately say so/.test(await ct("family-terms-text").innerText().catch(() => ""))
+           && /^I am .*'s parent or legal guardian, and this is my own Google account\.$/.test((await ct("family-terms-declare").innerText().catch(() => "")).trim())
            && /Version popia-2026-01\. Your agreement, this version and the time are kept against your name\./.test(await ct("family-terms-kept").innerText().catch(() => "")));
         ok("...and its last line: tell the office, and the written request stays hers",
            (await ct("family-terms-office").innerText().catch(() => "")).trim()
