@@ -1656,6 +1656,7 @@ const SCOUT_ROUTES = [
   // Email about notices, on or off: his own (db/214).
   [/^\/api\/notifications\/email$/,                        "GET",  email.read],
   [/^\/api\/notifications\/email$/,                        "POST", email.set],
+  [/^\/api\/notifications\/email\/link$/,                  "POST", email.link],
   // The fixture itself. NOT module-gated: arranging a match is the product,
   // not a module somebody may switch off — and the sport it is in is gated in
   // the database, which catches a seed and an import too.

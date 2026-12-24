@@ -92,7 +92,7 @@ export function startEmailWorker({ pool, email, pollMs = POLL_MS, now = () => ne
     if (!took) { await settle("none"); return true; }
 
     const v = await /** @type {NonNullable<EmailSettings["transport"]>} */ (email.transport).send({ to: took.address,
-      ...emailFor({ origin: email.origin, schools: took.schools, urgent: took.urgent, latest: took.latest, stop: took.stop_token }) });
+      ...emailFor({ origin: email.origin, schools: took.schools, urgent: took.urgent, soon: took.soon, latest: took.latest, stop: took.stop_token }) });
     if (v.outcome === "unavailable") {
       const wait = BACKOFF_MS[Math.min(faults++, BACKOFF_MS.length - 1)];
       quietUntil = Date.now() + wait;

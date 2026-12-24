@@ -30610,8 +30610,39 @@ CREATE OR REPLACE FUNCTION _v214_has(p_notice uuid) RETURNS text AS $$
     FROM email_outbox o JOIN app_user u ON u.id = o.person_id WHERE o.notification_id = p_notice
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- One about a match, for one person.
+CREATE OR REPLACE FUNCTION _v214_about(p_match uuid, p_to text) RETURNS uuid AS $$
+  INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, subject_kind, subject_id, recipient_id, required_capability)
+  SELECT m.school_id, 'school', 'system', 'medium', 'V214 the title', 'V214 the words', 'match', m.id, _v212_id(p_to), 'news.read' FROM match m WHERE m.id = p_match RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v214_match(p_school uuid, p_in interval, p_status text DEFAULT 'scheduled') RETURNS uuid AS $$
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (p_school, '1XI', 'V214 Visitors', now() + p_in, 'cricket', 'T20', 20, p_status) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v214_soon(p_notice uuid) RETURNS boolean AS $$ SELECT email_match_soon(p_notice) $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A link asked for as somebody; and the button on the page it opens, pressed by nobody signed in.
+CREATE OR REPLACE FUNCTION _v214_link(p_tag text, p_token text) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM app_session_begin(_v212_id(p_tag), NULL, NULL, NULL);
+  SELECT l.outcome || ' ' || coalesce(l.address, '-') INTO v FROM my_email_link(sha256(p_token::bytea)) l;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM set_config('app.user_id', '', true);
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v214_press(p_token text) RETURNS boolean AS $$ SELECT email_confirm(sha256(p_token::bytea)) $$ LANGUAGE sql VOLATILE;
+-- What may be confirmed, as Settings and Home are told.
+CREATE OR REPLACE FUNCTION _v214_offer(p_tag text) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM app_session_begin(_v212_id(p_tag), NULL, NULL, NULL);
+  SELECT coalesce(m.to_confirm, '-') || CASE WHEN m.asked_at IS NULL THEN '' ELSE ' asked' END INTO v FROM my_email() m;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM set_config('app.user_id', '', true);
+  RETURN coalesce(v, 'nothing');
+END $$ LANGUAGE plpgsql;
+
 -- One round, as services/api/notify/email-worker.mjs goes about it: each person claimed,
--- her notices asked for AS HER, and one email. What went, "tag! n at School" ("!": urgent).
+-- her notices asked for AS HER, and one email. What went, "tag! n at School" ("!": urgent;
+-- "~": about a match soon).
 CREATE OR REPLACE FUNCTION _v214_round() RETURNS text AS $$
 DECLARE r uuid; p uuid; ids uuid[]; mine uuid[]; t record; said text[] := '{}'; ended boolean := false;
 BEGIN
@@ -30630,7 +30661,7 @@ BEGIN
     t := NULL;
     SELECT * INTO t FROM email_take(p, r, mine);
     IF t.address IS NOT NULL THEN
-      said := said || (split_part(split_part(t.address, '@', 1), '.', 2) || CASE WHEN t.urgent THEN '!' ELSE '' END || ' '
+      said := said || (split_part(split_part(t.address, '@', 1), '.', 2) || CASE WHEN t.urgent THEN '!' ELSE '' END || CASE WHEN t.soon THEN '~' ELSE '' END || ' '
                        || (SELECT string_agg((s->>'notices') || ' at ' || (s->>'name'), ' and ') FROM jsonb_array_elements(t.schools) s));
     END IF;
     PERFORM email_settle(p, r, CASE WHEN t.address IS NULL THEN 'none' ELSE 'sent' END, NULL, NULL);
@@ -71400,6 +71431,10 @@ $m130$;
   --   (about)   nothing of a safeguarding notice, a low one, or one she may not read
   --   (when)    an ordinary one waits 15 minutes, and 12 hours after an email; a high one
   --             goes at once and takes what waits with it; three days old, never
+  --   (soon)    one about a match that starts within 36 hours and has not begun waits five
+  --             minutes, not twelve hours: called off or postponed, too. Not one that is
+  --             further off, under way or over; one moved away from such a start, for the
+  --             boy's family and the lift's driver. Read first, the rest still wait
   --   (once)    marked sent before it leaves; given back only when it certainly did not
   --             go; a run that lost its lease settles nothing
   --   (gone)    read, or taken back, first; returned, it goes; expired
@@ -71408,6 +71443,10 @@ $m130$;
   --             address of hers takes over
   --   (stop)    the token stops one person's, and signs nobody in; her own switch; nobody
   --             sets another's
+  --   (confirm) a link proves her account's own address: for that account alone, once, for
+  --             an hour, and only while it is still that address; three a day to a person or
+  --             to an address; signs nobody in; turns on what she had stopped; never a boy's,
+  --             nor one that bounced
   --   (says)    what the server is handed holds no title, words, kind or person's name
   --
   -- The words, Postmark and a mute (push-decision.mjs) are services/api/notify/email.test.mjs
@@ -71428,8 +71467,9 @@ $m130$;
   --     boy turning it on                                            -> (stop)
   --   a dead address used again; told at every bounce, or everybody  -> (bounce)
   --   a server's door open to somebody signed in                     -> (closed)
+  --   FALSIFIED_NEW
   DECLARE
-    ONE uuid; TWO uuid; n1 uuid; n2 uuid; n3 uuid; r uuid; got text; k text; f text; t record; PL uuid; b date;
+    ONE uuid; TWO uuid; n1 uuid; n2 uuid; n3 uuid; m uuid; r uuid; got text; k text; f text; t record; PL uuid; b date;
   BEGIN
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM set_config('app.scope', '', true); PERFORM set_config('app.user_id', '', true);
@@ -71451,15 +71491,15 @@ $m130$;
     END LOOP;
 
     -- (closed)
-    FOREACH k IN ARRAY ARRAY['email_delivery_switch', 'notification_email_job', 'email_person', 'email_outbox', 'email_bad_address'] LOOP
+    FOREACH k IN ARRAY ARRAY['email_delivery_switch', 'notification_email_job', 'email_person', 'email_outbox', 'email_bad_address', 'email_link', 'email_confirmed'] LOOP
       PERFORM _assert(NOT has_table_privilege('scrbrd_app', k, 'SELECT, INSERT, UPDATE, DELETE'), format('§193 (closed): the application reaches %s', k));
     END LOOP;
-    FOREACH f IN ARRAY ARRAY['email_address_of(uuid)', 'email_candidates_for(uuid)', 'email_address_hash(text)', 'notification_email_queue()'] LOOP
+    FOREACH f IN ARRAY ARRAY['email_address_of(uuid)', 'email_candidates_for(uuid)', 'email_address_hash(text)', 'email_match_soon(uuid)', 'notification_email_queue()'] LOOP
       PERFORM _assert(NOT has_function_privilege('scrbrd_app', f, 'EXECUTE'), format('§193 (closed): the application calls %s', f));
     END LOOP;
     PERFORM app_session_begin(_v212_id('mhead'), NULL, NULL, NULL);
     FOREACH f IN ARRAY ARRAY['email_delivery(true)', 'email_fan_out()', 'email_claim(NULL)', 'email_waiting(NULL, NULL)', 'email_forget(NULL, NULL, NULL)', 'email_hold(NULL, NULL, NULL, NULL)',
-                             'email_take(NULL, NULL, NULL)', 'email_settle(NULL, NULL, ''sent'', NULL, NULL)', 'email_address_failed(''a@b.c'', ''bounced'')', 'email_stop(NULL)'] LOOP
+                             'email_take(NULL, NULL, NULL)', 'email_settle(NULL, NULL, ''sent'', NULL, NULL)', 'email_address_failed(''a@b.c'', ''bounced'')', 'email_stop(NULL)', 'email_confirm(NULL)', 'email_link_unsent(NULL)'] LOOP
       BEGIN
         EXECUTE 'SELECT * FROM ' || f; got := 'answered';
       EXCEPTION WHEN insufficient_privilege THEN got := 'refused'; END;
@@ -71497,6 +71537,40 @@ $m130$;
     PERFORM _v212_do('UPDATE email_outbox SET queued_at = now() - interval ''73 hours'' WHERE sent_at IS NULL');
     PERFORM _assert(_v214_round() = 'nobody' AND _v214_has(n1) = 'nobody', '§193 (when): one older than three days');
 
+    -- (soon). His last email an hour ago, each time.
+    FOR t IN SELECT * FROM (VALUES ('scheduled', interval '35 hours', true), ('postponed', '35 hours', true), ('abandoned', '35 hours', true), ('scheduled', '5 minutes', true),
+                                   ('scheduled', '37 hours', false), ('abandoned', '-1 hour', false), ('live', '1 hour', false), ('complete', '1 hour', false)) x(status, starts, soon) LOOP
+      PERFORM _v214_pass(); PERFORM _v214_round(); PERFORM _v214_pass('1 hour');
+      n1 := _v214_about(_v214_match(TWO, t.starts, t.status), 'mother');
+      PERFORM _assert(_v214_round() = 'nobody' AND _v212_sql(format('SELECT (due_at - now())::text FROM email_outbox WHERE notification_id = %L', n1)) = CASE WHEN t.soon THEN '00:05:00' ELSE '00:15:00' END,
+        format('§193 (soon): %s, starting in %s: due %s', t.status, t.starts, _v212_sql(format('SELECT (due_at - now())::text FROM email_outbox WHERE notification_id = %L', n1))));
+      PERFORM _v214_pass('1 hour'); got := _v214_round();
+      PERFORM _assert(got = CASE WHEN t.soon THEN 'mother~ 1 at V214 Two College' ELSE 'nobody' END, format('§193 (soon): %s, starting in %s, an hour after an email: %s', t.status, t.starts, got));
+    END LOOP;
+    -- Three in a row are one, and take the ordinary one that waits.
+    PERFORM _v214_pass(); PERFORM _v214_round(); PERFORM _v214_pass('1 hour'); m := _v214_match(TWO, '1 day'); PERFORM _v214_notice(TWO, 'medium', 'system', 'mother');
+    FOR i IN 1..3 LOOP n1 := _v214_about(m, 'mother'); END LOOP;
+    PERFORM email_fan_out(); PERFORM _v212_do(format('UPDATE email_outbox SET due_at = now() WHERE notification_id = %L', n1)); got := _v214_round();
+    PERFORM _assert(got = 'mother~ 4 at V214 Two College', format('§193 (soon): three in a row: %s', got));
+    -- Read in the app first, it takes nothing with it.
+    PERFORM _v214_pass('1 hour'); n1 := _v214_about(m, 'mother'); n2 := _v214_notice(TWO, 'medium', 'system', 'mother'); PERFORM email_fan_out(); PERFORM _v214_pass('1 hour');
+    PERFORM _v212_do(format('INSERT INTO notification_read (notification_id, person_id) VALUES (%L, %L)', n1, _v212_id('mother')));
+    PERFORM _assert(_v214_round() = 'nobody' AND _v214_has(n2) = 'mother:waiting', '§193 (soon): read first, and the rest went before their time');
+    PERFORM _v214_pass(); PERFORM _v214_round();
+    -- Moved from tomorrow to next week: who answered for tomorrow, and who drives, are told at once.
+    PL := _v212_sql(format('INSERT INTO player (school_id, team_code, full_name, playing_role, born) VALUES (%L, ''1XI'', ''V214 Boy'', ''batter'', sa_today() - 5800) RETURNING id', ONE))::uuid;
+    m := _v214_match(ONE, '20 hours');
+    PERFORM _v212_do(format($q$INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by, fixture_starts_at, fixture_format, fixture_overs)
+      SELECT m.id, %L, m.school_id, 'available', %L, m.starts_at, m.format, m.overs FROM match m WHERE m.id = %L$q$, PL, _v212_id('mhead'), m));
+    PERFORM _v212_do(format($q$WITH d AS (INSERT INTO lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
+        VALUES (%L, %L, 'V214 white bus', 'V214 GP', 3, true, true, true, true, true, 1, sa_today() + 300) RETURNING id, person_id, school_id)
+      INSERT INTO lift_offer (school_id, match_id, team_code, leg, driver_id, declaration_id, seats, meet_kind, meet_at, fixture_starts_at)
+      SELECT m.school_id, m.id, '1XI', 'out', d.person_id, d.id, 3, 'school', m.starts_at - interval '1 hour', m.starts_at FROM d, match m WHERE m.id = %L$q$, _v212_id('mboth'), ONE, m));
+    PERFORM _v212_do(format('UPDATE match SET starts_at = starts_at + interval ''7 days'' WHERE id = %L', m));
+    got := _v212_sql(format('SELECT string_agg(split_part(split_part(u.email, ''@'', 1), ''.'', 2) || '' '' || n.kind || '' '' || _v214_soon(n.id), '', '' ORDER BY u.email) FROM notification n JOIN app_user u ON u.id = n.recipient_id WHERE n.subject_id = %L', m));
+    PERFORM _assert(got = 'mboth lift true, mhead availability true' AND NOT _v214_soon(_v214_about(m, 'mman')), format('§193 (soon): moved to next week: %s', got));
+    PERFORM _v212_do(format('DELETE FROM notification WHERE subject_id = %L', m)); PERFORM _v214_pass(); PERFORM _v214_round();
+
     -- (about)
     n1 := _v214_notice(ONE, 'high', 'safeguarding', NULL, 'safeguarding.concern.read'); n2 := _v214_notice(ONE, 'low'); n3 := _v214_notice(ONE, 'medium', 'fixture', NULL, 'safeguarding.concern.read');
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification_email_job WHERE notification_id IN (%L, %L)', n1, n2)) = '0', '§193 (about): a concern, or a low one, was queued');
@@ -71523,7 +71597,7 @@ $m130$;
     PERFORM _assert(t.address = 'v212.mother@example.invalid' AND _v214_has(n1) = 'mother:sent', '§193 (once): not marked before it leaves');
     PERFORM _assert((SELECT count(*) FROM email_take(_v212_id('mother'), r, ARRAY[n1])) = 0, '§193 (once): taken twice');
     -- (says)
-    PERFORM _assert(t.schools = '[{"name": "V214 Two College", "notices": 1}]' AND (SELECT string_agg(c.key, ' ') FROM json_each(row_to_json(t)) c) = 'address stop_token urgent latest schools' AND t.latest = n1 AND t.stop_token = _v214_token('mother'), format('§193 (says): %s', row_to_json(t)));
+    PERFORM _assert(t.schools = '[{"name": "V214 Two College", "notices": 1}]' AND (SELECT string_agg(c.key, ' ') FROM json_each(row_to_json(t)) c) = 'address stop_token urgent soon latest schools' AND t.latest = n1 AND t.stop_token = _v214_token('mother'), format('§193 (says): %s', row_to_json(t)));
     PERFORM _assert(NOT email_settle(_v212_id('mother'), gen_random_uuid(), 'unavailable', NULL, NULL) AND _v214_has(n1) = 'mother:sent', '§193 (once): a run that lost its lease gave it back');
     PERFORM email_settle(_v212_id('mother'), r, 'unavailable', 'postmark_503', now() + interval '1 minute');
     PERFORM _assert(_v214_has(n1) = 'mother:waiting' AND _v214_round() = 'nobody', '§193 (once): not given back, or tried again before its time');
@@ -71568,6 +71642,49 @@ $m130$;
     PERFORM _v214_google('mhead', 'v212.msecond@example.invalid');
     n1 := _v214_notice(ONE); PERFORM email_fan_out(); PERFORM _v214_pass(); got := _v214_round();
     PERFORM _assert(got ~ 'msecond 1 at V214 One College' AND _v214_mine('mhead') = 'on v212.msecond@example.invalid', format('§193 (bounce): with a second address: %s', got));
+
+    -- (confirm). mtyped's address was typed by the office; mfresh is another such.
+    PERFORM _v212_role('mfresh', 'principal', ONE);
+    PERFORM _assert(_v214_offer('mtyped') = 'v212.mtyped@example.invalid' AND _v214_offer('mhead') = '-' AND _v214_offer('mboy') = 'nothing' AND _v214_link('mhead', 'V214 a') = 'nothing -' AND _v214_link('mboy', 'V214 a') = 'nothing -',
+      '§193 (confirm): what is offered, or a boy was made a link');
+    PERFORM _assert(_v214_link('mtyped', 'V214 one') = 'made v212.mtyped@example.invalid' AND _v214_offer('mtyped') = 'v212.mtyped@example.invalid asked' AND _v214_mine('mtyped') = 'no_address -', '§193 (confirm): asked for, and proven before it was pressed');
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM email_link WHERE convert_from(token_hash, ''LATIN1'') LIKE ''%V214%''') = '0', '§193 (confirm): the token is kept');
+    PERFORM _assert(_v214_link('mfresh', 'V214 other') ~ '^made' AND NOT _v214_press('V214 nobody''s') AND _v214_press('V214 other') AND _v214_mine('mfresh') = 'on v212.mfresh@example.invalid' AND _v214_mine('mtyped') = 'no_address -',
+      '§193 (confirm): another account''s link');
+    PERFORM _v212_do('UPDATE email_link SET asked_at = now() - interval ''61 minutes'' WHERE used_at IS NULL');
+    PERFORM _assert(NOT _v214_press('V214 one'), '§193 (confirm): an hour old, and it worked');
+    -- Her address changes: a link sent to the old one is no link; one to the new is.
+    PERFORM _assert(_v214_link('mtyped', 'V214 two') ~ '^made', '§193 (confirm): a second one');
+    n3 := _v212_id('mtyped'); PERFORM _v212_do(format('UPDATE app_user SET email = ''v212.mnew@example.invalid'' WHERE id = %L', n3));
+    PERFORM _assert(NOT _v214_press('V214 two') AND _v214_link('mnew', 'V214 three') = 'made v212.mnew@example.invalid', '§193 (confirm): a link sent to her old address');
+    PERFORM _v212_do(format('INSERT INTO email_person (person_id, stopped_at) VALUES (%L, now()) ON CONFLICT (person_id) DO UPDATE SET stopped_at = now()', n3));
+    PERFORM _assert(_v214_press('V214 three') AND app_user_id() IS NULL AND _v214_mine('mnew') = 'on v212.mnew@example.invalid', format('§193 (confirm): pressed: %s', _v214_mine('mnew')));
+    PERFORM _assert(NOT _v214_press('V214 three') AND _v214_offer('mnew') = '-' AND _v214_link('mnew', 'V214 four') = 'nothing -', '§193 (confirm): used twice, or offered again');
+    n1 := _v214_notice(ONE); PERFORM email_fan_out(); PERFORM _v214_pass(); got := _v214_round();
+    PERFORM _assert(got ~ '\mmfresh 1 at V214 One College\M' AND got ~ '\mmnew 1 at V214 One College\M', format('§193 (confirm): the first emails: %s', got));
+    -- Changed again, it is proven no longer; and she has had her three today.
+    PERFORM _v212_do(format('UPDATE app_user SET email = ''v212.mlast@example.invalid'' WHERE id = %L', n3));
+    PERFORM _assert(_v214_mine('mlast') = 'no_address -' AND _v214_link('mlast', 'V214 five') = 'too_many -', format('§193 (confirm): changed again: %s', _v214_mine('mlast')));
+    PERFORM _v212_do('UPDATE email_link SET asked_at = now() - interval ''25 hours''');
+    PERFORM _assert(_v214_link('mlast', 'V214 six') ~ '^made', '§193 (confirm): the next day');
+    -- One that certainly did not go is none of the three.
+    PERFORM email_link_unsent(sha256('V214 six'::bytea));
+    PERFORM _assert(NOT _v214_press('V214 six') AND _v214_link('mlast', 'V214 6a') ~ '^made' AND _v214_link('mlast', 'V214 6b') ~ '^made' AND _v214_link('mlast', 'V214 6c') ~ '^made' AND _v214_link('mlast', 'V214 6d') = 'too_many -',
+      '§193 (confirm): one that did not go was counted');
+    -- The same address in capitals is somebody else's account, and the address has had its three.
+    PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role) VALUES (%L, ''V212.mlast@example.invalid'', ''V212 Capitals'', ''none'')', ONE));
+    PERFORM app_session_begin(_v212_sql('SELECT id FROM app_user WHERE email = ''V212.mlast@example.invalid''')::uuid, NULL, NULL, NULL);
+    PERFORM _assert((SELECT l.outcome FROM my_email_link(sha256('V214 seven'::bytea)) l) = 'too_many', '§193 (confirm): a fourth to one address, for another account');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM set_config('app.user_id', '', true);
+    -- It bounced: its links are no links, and it is not offered again.
+    PERFORM _assert(email_address_failed('v212.mlast@example.invalid', 'complained') = 1 AND NOT _v214_press('V214 6a') AND _v214_mine('mlast') = 'complained -' AND _v214_offer('mlast') = '-', format('§193 (confirm): an address that complained: %s', _v214_mine('mlast')));
+    PERFORM _v212_do('UPDATE email_link SET asked_at = now() - interval ''25 hours''');
+    PERFORM _assert(_v214_link('mlast', 'V214 eight') = 'nothing -', '§193 (confirm): one that complained, asked for again');
+    -- A link made before the account was known to be a boy's.
+    PERFORM _v212_role('mlate', 'principal', ONE);
+    PERFORM _assert(_v214_link('mlate', 'V214 late') ~ '^made', '§193 (confirm): his link');
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', PL, _v212_id('mlate')));
+    PERFORM _assert(NOT _v214_press('V214 late'), '§193 (confirm): a boy confirmed an address');
     PERFORM email_delivery(false);
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);

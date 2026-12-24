@@ -3,9 +3,11 @@
  * Postmark (docs/design/NOTIFICATIONS.md §5.3; db/214).
  *
  * WHAT AN EMAIL SAYS IS FIXED, as a push's two lines are: that there is a
- * notice, or how many, at which school, and where to open it. Never what it
- * is about, its title, its kind or a child's name. emailFor() is given a
- * count and a school's name and nothing else, so it could not.
+ * notice, or how many, at which school, whether one is urgent or about a match
+ * soon, and where to open it. Never its title, its kind, which match or a
+ * child's name. emailFor() is given a count, a school's name and those two
+ * yeses, so it could not. confirmEmail() is the other one there is: the link
+ * that confirms an address, and it is given the link alone.
  *
  * OFF UNTIL EVERY SETTING IS THERE. POSTMARK_SERVER_TOKEN unset is off. With
  * it but without EMAIL_FROM, POSTMARK_WEBHOOK_SECRET or an https WEB_ORIGIN it
@@ -30,7 +32,7 @@ const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
  *   refused      certainly not sent, and the fault may be this email's own
  *   unavailable  certainly not sent, and nobody's would be: the key, Postmark or the network
  * @typedef {{ outcome: "sent" | "unknown" | "bad_address" | "refused" | "unavailable", code?: string }} EmailVerdict
- * @typedef {{ to: string, subject: string, text: string, html: string, stopUrl: string }} Email
+ * @typedef {{ to: string, subject: string, text: string, html: string, stopUrl?: string }} Email  stopUrl: its one-tap stop, where there is something to stop
  * @typedef {{ send: (m: Email) => Promise<EmailVerdict> }} EmailTransport
  * @typedef {{ state: "off" | "incomplete" | "on", origin: string, webhookSecret: string, transport: EmailTransport | null }} EmailSettings
  */
@@ -80,7 +82,7 @@ export function postmark({ url, token, from, fetchImpl }) {
             From: `SCRBRD <${from}>`, To: to, Subject: subject, TextBody: text, HtmlBody: html, MessageStream: "outbound",
             // Nobody is watched opening it, and no link is rewritten.
             TrackOpens: false, TrackLinks: "None",
-            Headers: [{ Name: "List-Unsubscribe", Value: `<${stopUrl}>` }, { Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" }],
+            Headers: stopUrl ? [{ Name: "List-Unsubscribe", Value: `<${stopUrl}>` }, { Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" }] : [],
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
@@ -101,28 +103,53 @@ export function postmark({ url, token, from, fetchImpl }) {
 const esc = (/** @type {string} */ s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * The email, from how many notices wait at which school. It opens Notices at
- * the latest of them.
- * @param {{ origin: string, schools: { name: string, notices: number }[], urgent: boolean, latest: string, stop: string }} o
+ * An email's page: its words, one button, and the small print.
+ * @param {{ subject: string, line: string, href: string, button: string, small: string[] }} o  small: already HTML
  */
-export function emailFor({ origin, schools, urgent, latest, stop }) {
-  const at = schools.map((s) => ({ name: String(s.name).replace(/\s+/g, " ").trim(), notices: Number(s.notices) }));
-  const n = at.reduce((sum, s) => sum + s.notices, 0);
-  const names = at.map((s) => s.name).join(" and ");
-  const what = n === 1 ? "a new notice" : `${n} new notices`;
-  const subject = !urgent ? `You have ${what} in SCRBRD` : n === 1 ? "You have a notice in SCRBRD that needs you now" : `You have ${n} notices in SCRBRD, and one needs you now`;
-  const line = at.length === 1 ? `${subject}, from ${names}.` : `${subject}: ${at.map((s) => `${s.notices} from ${s.name}`).join(", ")}.`;
-  const open = `${origin}/app?notice=${latest}`;
-  const stopUrl = `${origin}/api/email/stop/${stop}`;
-  const why = `You get this because you have a SCRBRD account at ${names}. We never say in an email what a notice is about.`;
-  const text = `${line}\n\nOpen SCRBRD to read ${n === 1 ? "it" : "them"}:\n${open}\n\n${why}\n\nStop these emails: ${stopUrl}\nYour notices stay in the app.\n`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+const pageOf = ({ subject, line, href, button, small }) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title>
 <style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){.p{background:#12161c!important;color:#f2f4f7!important}.q{color:#b6bec9!important}.b{background:#f2f4f7!important;color:#12161c!important}.l{color:#f2f4f7!important}}</style></head>
 <body class="p" style="margin:0;padding:24px 16px;background:#ffffff;color:#12161c;font:16px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif">
 <div style="max-width:480px;margin:0 auto"><p style="margin:0 0 20px;font-weight:700">SCRBRD</p><p style="margin:0 0 20px">${esc(line)}</p>
-<p style="margin:0 0 28px"><a class="b" href="${esc(open)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#12161c;color:#ffffff;font-weight:700;text-decoration:none">Open SCRBRD</a></p>
-<p class="q" style="margin:0 0 12px;font-size:13px;color:#4a5361">${esc(why)}</p>
-<p class="q" style="margin:0;font-size:13px;color:#4a5361"><a class="l" href="${esc(stopUrl)}" style="color:#12161c">Stop these emails</a>. Your notices stay in the app.</p></div></body></html>`;
+<p style="margin:0 0 28px"><a class="b" href="${esc(href)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#12161c;color:#ffffff;font-weight:700;text-decoration:none">${esc(button)}</a></p>
+${small.map((p, i) => `<p class="q" style="margin:0${i < small.length - 1 ? " 0 12px" : ""};font-size:13px;color:#4a5361">${p}</p>`).join("\n")}</div></body></html>`;
+
+/**
+ * The email, from how many notices wait at which school. It opens Notices at
+ * the latest of them. soon: one is about a match that starts within 36 hours.
+ * @param {{ origin: string, schools: { name: string, notices: number }[], urgent: boolean, soon: boolean, latest: string, stop: string }} o
+ */
+export function emailFor({ origin, schools, urgent, soon, latest, stop }) {
+  const at = schools.map((s) => ({ name: String(s.name).replace(/\s+/g, " ").trim(), notices: Number(s.notices) }));
+  const n = at.reduce((sum, s) => sum + s.notices, 0);
+  const names = at.map((s) => s.name).join(" and ");
+  const what = n === 1 ? "a new notice" : `${n} new notices`;
+  const have = !urgent ? `You have ${what} in SCRBRD` : n === 1 ? "You have a notice in SCRBRD that needs you now" : `You have ${n} notices in SCRBRD, and one needs you now`;
+  // Which match is never said. Urgent says enough by itself.
+  const match = urgent || !soon ? "" : n === 1 ? "It is about a match soon" : "One is about a match soon";
+  const subject = match ? `${have}. ${match}` : have;
+  const line = (at.length === 1 ? `${have}, from ${names}.` : `${have}: ${at.map((s) => `${s.notices} from ${s.name}`).join(", ")}.`) + (match && ` ${match}.`);
+  const open = `${origin}/app?notice=${latest}`;
+  const stopUrl = `${origin}/api/email/stop/${stop}`;
+  const why = `You get this because you have a SCRBRD account at ${names}. An email never names a child or a match.`;
+  const text = `${line}\n\nOpen SCRBRD to read ${n === 1 ? "it" : "them"}:\n${open}\n\n${why}\n\nStop these emails: ${stopUrl}\nYour notices stay in the app.\n`;
+  const html = pageOf({ subject, line, href: open, button: "Open SCRBRD",
+    small: [esc(why), `<a class="l" href="${esc(stopUrl)}" style="color:#12161c">Stop these emails</a>. Your notices stay in the app.`] });
   return { subject, text, html, stopUrl };
+}
+
+/**
+ * The email that confirms an address: one button, which opens a page with one
+ * button. It names nobody, because until it is pressed we don't know whose
+ * address this is.
+ * @param {{ origin: string, token: string }} o
+ */
+export function confirmEmail({ origin, token }) {
+  const url = `${origin}/api/email/confirm/${token}`;
+  const subject = "Confirm this address for SCRBRD";
+  const line = "Somebody with a SCRBRD account asked us to confirm that this is their email address. If that was you, press the button. It works once, within the hour.";
+  const on = "Confirming turns emails on: we email you here when you have a notice, at most twice a day unless one is urgent or about a match soon. To stop them, use the link in any of those emails, or Settings.";
+  const not = "If it wasn't you, do nothing, and we won't email you about notices.";
+  return { subject, text: `${line}\n\nConfirm this address:\n${url}\n\n${on}\n\n${not}\n`,
+           html: pageOf({ subject, line, href: url, button: "Confirm this address", small: [esc(on), esc(not)] }) };
 }
