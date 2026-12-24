@@ -13,9 +13,10 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
-  signToken, verifyToken, principalFromClaims, withPrincipal,
+  signToken, verifyToken, principalFromClaims, withPrincipal, endReadingStep,
   newMagicCode, magicHash, AuthError, CODE_TTL_SEC, TOKEN,
 } from "./auth.mjs";
+import { noteStep } from "./second-step.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { Db, Pool } from "../api-types.mjs" */
 /** @import { Principal } from "./auth.mjs" */
@@ -279,6 +280,7 @@ export async function runAsPrincipal(pool, secret, bearer, fn) {
   try {
     return await withPrincipal(client, principal, (c) => fn(c, principal));
   } finally {
+    noteStep(principal);
     client.release();
   }
 }
@@ -362,10 +364,10 @@ export async function runAsUnit(pool, secret, bearer, body) {
       const out = await units.run({ ...unit, held: true }, () => work(client));
       await client.query("SET CONSTRAINTS ALL IMMEDIATE");
       await client.query("SET CONSTRAINTS ALL DEFERRED");
-      await client.query(`RELEASE SAVEPOINT ${sp}`);
+      await endReadingStep(client, principal, `RELEASE SAVEPOINT ${sp}`);
       return out;
     } catch (e) {
-      try { await client.query(`ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* the unit's own ROLLBACK follows */ }
+      try { await endReadingStep(client, principal, `ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* the unit's own ROLLBACK follows */ }
       throw e;
     }
   };
@@ -401,6 +403,7 @@ export async function runAsUnit(pool, secret, bearer, body) {
     throw e;
   } finally {
     unit.state.open = false;
+    noteStep(principal);
     client.release();
   }
 }

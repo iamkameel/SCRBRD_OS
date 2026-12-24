@@ -5021,6 +5021,52 @@ To paste:
   before the paste.
 <!-- ── end db/208 ── -->
 
+<!-- ── db/209: the second sign-in step, its state ── -->
+#### The second sign-in step: its state and the shared gates (db/209)
+
+`db/209_second_step_state.sql` (branch claude/wip-second-step-1-1224). Not pasted yet.
+
+Staff pass a passkey (fingerprint, face or PIN) before a child's sensitive record
+opens. It holds 15 minutes, for that session. It is never asked at sign-in, and
+never of coaches, families or pupils. **It is off until the owner turns it on**,
+first for the platform and then school by school. Nothing turns it on yet, nobody can
+set up a passkey yet, and **no answer changes on the paste**.
+
+- **What it asks for** is a list in the model: `SECOND_STEP` in
+  `packages/policy/src/capabilities.mjs`, carried by a new column,
+  `role_capability.second_step`. A capability granted by a later file is asked for
+  unless that file sets the column to `false`. The roles never asked are
+  `SECOND_STEP_EXEMPT` in `roles.mjs`.
+- **Three empty tables**, closed to the application: `second_step_switch` (where it is
+  on), `second_step_key` and `second_step_confirmation`. `auth_session` gains
+  `step_at` and `step_by`.
+- **`app_session_begin()`** works out once per request whether the person has passed.
+- **The step is asked last** in `app_can()`, `app_can_but_scorer()`,
+  `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
+  `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
+  without them; no gate calls it yet.
+- **What it costs while off**: about 10 ms on a school's whole player read (409 boys,
+  roughly 200 ms before), and nothing that can be measured on a live score.
+
+No route and no screen changes. Its proof is db/99 §187.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks `role_capability` and `auth_session` for a
+  moment, and stops, changing nothing, if one of the bodies it edits is not the one it
+  expects. It can be pasted again, and the second run changes nothing.
+- **Earlier files after it.** db/129 and db/187 refuse to be pasted again: they pin
+  `app_can()`. db/206 and db/207 can still be pasted again. **db/85 and db/203 go in
+  without a word and put back a body without the step** (`app_session_begin()`,
+  `account_principal_at()`): after either, paste db/209 again. db/23, db/35, db/77 and
+  db/171 also put back an old body of one of the seven, and undo later files besides;
+  they are not to be pasted again, as before.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 209. That API calls nothing new, and an older one runs on it unchanged.
+
+To take it back while the switch is empty: nothing is needed, it changes no answer.
+<!-- ── end db/209 ── -->
 
 ### 5 · Cloud Run, the first time
 

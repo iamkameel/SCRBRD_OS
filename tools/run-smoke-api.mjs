@@ -254,6 +254,10 @@ const WALKS = [
   // enabled, he signs in again; the principal and the DSO refused; nobody
   // acts on their own account.
   "accounts",
+  // The second sign-in step on the wire (db/209): every GET route as every role
+  // it is asked of, with the step off, not passed and passed, against the list of
+  // what it keeps shut (tools/second-step-covered.json).
+  "second-step",
   // A child's links, and the reason for an ending (account lifecycle slice 3,
   // db/109): the office's child_links read and who reads nothing; the revoke
   // route's refusals; a revocation with its kind and reason, the parent's

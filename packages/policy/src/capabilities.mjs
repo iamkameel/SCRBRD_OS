@@ -692,4 +692,25 @@ export const LEVEL = Object.freeze({
  */
 export const SENSITIVE = Object.freeze(ALL_CAPABILITIES.filter((c) => LEVEL[c] >= 2));
 
+/**
+ * The second sign-in step (db/209): the capabilities staff pass a passkey for
+ * before one opens anything. Off until the owner turns it on, school by school.
+ *
+ * Derived, as SENSITIVE is: everything at level 3 or more, and three acts that
+ * decide who may reach a record at all. role_capability.second_step carries it
+ * in the database, where a capability nobody classified counts as asked.
+ */
+export const SECOND_STEP = Object.freeze(ALL_CAPABILITIES.filter((c) => LEVEL[c] >= 3
+  || ["user.role.assign", "user.invite", "guardian.link.manage"].includes(c)));
+
+/**
+ * The guarded capabilities that are acts rather than records: a printed code
+ * opens none of them, only the passkey does. second_step_open() (db/209) names
+ * the same five.
+ */
+export const SECOND_STEP_ACTS = Object.freeze([
+  "user.role.assign", "user.invite", "guardian.link.manage",
+  "safeguarding.suspend", "platform.support.impersonate",
+]);
+
 export const isCapability = (/** @type {string} */ c) => Object.hasOwn(CAPABILITIES, c);

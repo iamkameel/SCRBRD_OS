@@ -108,7 +108,7 @@ group("Session config statements");
   // session and then sets app.user_id and app.device_id transaction-locally
   // (db/85's own check and db/99 §64 prove the database half).
   const stmts = sessionConfigStatements({ userId: "u1", deviceId: "dev-a", sessionId: SID, epoch: 3 });
-  ok("a signed-in principal is one statement: app_session_begin()", stmts.length === 1 && /^select app_session_begin\(\$1, \$2, \$3, \$4, \$5\)$/.test(stmts[0].text));
+  ok("a signed-in principal is one statement: app_session_begin()", stmts.length === 1 && /^select current_setting\('app\.second_step', true\) as step from app_session_begin\(\$1, \$2, \$3, \$4, \$5\)$/.test(stmts[0].text));
   ok("...with who, which device, which session, its epoch and no credential",
      JSON.stringify(stmts[0].params) === JSON.stringify(["u1", "dev-a", SID, 3, null]));
   // The variables the old model set. Each was a self-assertion; app_can() now
@@ -199,6 +199,99 @@ group("Rollback on error");
   ok("error propagates", caught);
   ok("ROLLBACK issued (context discarded)", log.includes("ROLLBACK"));
   ok("no COMMIT after failure", !log.includes("COMMIT"));
+}
+
+// ── The second sign-in step, said on the wire (db/209) ──
+// The live proof is tools/smoke-second-step.mjs; this pins the statements and
+// the answer's shape.
+group("The second sign-in step");
+{
+  const { withStepHeaders, noteStep, stepAnswer } = await import("./second-step.mjs");
+  /**
+   * One connection as Postgres keeps it: `states` is what each person's
+   * request begins as, and what is covered lasts for its transaction alone.
+   * @param {Record<string, string>} states
+   */
+  const connection = (states) => {
+    /** @type {string[]} */
+    const log = [];
+    let covered = "", aborted = false;
+    /** @type {Set<(n: { message: string }) => void>} */
+    const ears = new Set();
+    const query = async (/** @type {string} */ text, /** @type {any[]} */ params = []) => {
+      const t = text.trim();
+      log.push(t);
+      if (t.startsWith("select current_setting('app.step_covered'")) {
+        if (aborted) throw Object.assign(new Error("aborted"), { code: "25P02" });
+        const rows = [{ covered }];
+        covered = "";
+        return [{ rows }, { rows: [] }];
+      }
+      if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(t)) { covered = ""; aborted = false; return { rows: [] }; }
+      if (t.includes("app_session_begin")) return { rows: [{ step: states[params[0]] ?? null }] };
+      if (t === "covers") { covered = "discipline.read"; return { rows: [] }; }
+      if (t === "raises") { for (const hear of ears) { hear({ message: "step_covered:discipline.record" }); hear({ message: "something else" }); } aborted = true; covered = ""; throw Object.assign(new Error("refused"), { code: "42501" }); }
+      return { rows: [] };
+    };
+    return { log, ears, client: /** @type {any} */ ({ query, on: (/** @type {string} */ _, /** @type {any} */ f) => ears.add(f), removeListener: (/** @type {string} */ _, /** @type {any} */ f) => ears.delete(f) }) };
+  };
+  const person = (/** @type {string} */ userId) => /** @type {import("./auth.mjs").Principal} */ ({ userId, deviceId: "d", sessionId: SID, epoch: 0 });
+  const one = connection({ stale: "stale", other: "not_needed" });
+
+  const first = person("stale"), second = person("other"), third = person("stale");
+  await withPrincipal(one.client, first, (c) => c.query("covers"));
+  await withPrincipal(one.client, second, (c) => c.query("covers"));
+  await withPrincipal(one.client, third, async () => {});
+  ok("two people in turn on one connection: the first's is his", first.step?.state === "stale" && first.step.covered.join() === "discipline.read");
+  ok("...the second, not asked, has nothing", !("step" in second));
+  ok("...and the first again starts with nothing covered", third.step?.covered.length === 0);
+  ok("read in the COMMIT's own trip; for a person not asked, the COMMIT is as it was",
+     one.log.filter((t) => t === "COMMIT").length === 1 && one.log.filter((t) => /step_covered', true\) as covered; COMMIT$/.test(t)).length === 2);
+
+  const thrown = person("stale");
+  const e1 = await withPrincipal(one.client, thrown, async (c) => { await c.query("covers"); throw new Error("no_such_thing"); }).catch((e) => e);
+  ok("an error thrown mid-route: the note is kept, the error is itself", e1.message === "no_such_thing" && thrown.step?.covered.join() === "discipline.read");
+  const raised = person("stale");
+  one.log.length = 0;
+  const e2 = await withPrincipal(one.client, raised, (c) => c.query("raises")).catch((e) => e);
+  ok("an error the database raised: still itself, rolled back, the state known", e2.code === "42501" && one.log.at(-1) === "ROLLBACK" && raised.step?.state === "stale");
+  ok("...and what was kept shut is heard from the database's notice", raised.step?.covered.join() === "discipline.record");
+  ok("nobody is left listening on the connection", one.ears.size === 0);
+
+  await withPrincipal(connection({ "": "stale" }).client, ANON, (c) => c.query("covers"));
+  ok("nobody: the shared principal is never written on", !("step" in ANON));
+
+  /** Serve one answer, as the server does. @param {import("./auth.mjs").Principal | null} p @param {number} status @param {unknown} body */
+  const serve = async (p, status, body) => {
+    /** @type {any} */
+    let sent = null;
+    const res = /** @type {any} */ ({ headersSent: false, writeHead(/** @type {number} */ s, /** @type {any} */ h) { sent = { status: s, headers: h }; return res; } });
+    await withStepHeaders(res, async () => {
+      if (p) noteStep(p);
+      const a = stepAnswer(status, body);
+      res.writeHead(a.status, { "content-type": "application/json", "access-control-expose-headers": "x-scrbrd-rows" });
+      sent.body = a.body;
+    });
+    return sent;
+  };
+  const plain = { "content-type": "application/json", "access-control-expose-headers": "x-scrbrd-rows" };
+  let r = await serve(second, 404, { error: "no_such_share" });
+  ok("not asked: the answer and its headers are untouched", r.status === 404 && r.body.error === "no_such_share" && JSON.stringify(r.headers) === JSON.stringify(plain));
+  r = await serve(first, 200, { rows: [] });
+  ok("covered, and answered: the rows stay, the headers say it", r.status === 200 && r.headers["scrbrd-second-step"] === "stale" && r.headers["scrbrd-covered"] === "discipline.read"
+     && r.headers["access-control-expose-headers"] === "x-scrbrd-rows, scrbrd-second-step, scrbrd-covered");
+  for (const [status, error] of /** @type {[number, string][]} */ ([[404, "no_such_share"], [403, "office_only"], [422, "not_permitted"], [500, "42501"]])) {
+    r = await serve(first, status, { error, detail: "what it was" });
+    ok(`covered, and refused (${status} ${error}): 403 second_step_needed, and nothing else`, r.status === 403 && JSON.stringify(r.body) === '{"error":"second_step_needed"}');
+    r = await serve(third, status, { error, detail: "what it was" });
+    ok("...with nothing covered, the refusal it was", r.status === status && r.body.error === error && r.body.detail === "what it was" && !("scrbrd-covered" in r.headers));
+  }
+  r = await serve(first, 409, { error: "changed_since" });
+  ok("an answer that is no refusal is left alone", r.status === 409 && r.body.error === "changed_since");
+  r = await serve({ ...person("x"), step: { state: "fresh", covered: ["user.invite"] } }, 403, { error: "office_only" });
+  ok("passed: a refusal is a refusal", r.status === 403 && r.body.error === "office_only" && r.headers["scrbrd-second-step"] === "fresh");
+  const [x, y] = await Promise.all([serve(first, 200, {}), serve(second, 200, {})]);
+  ok("two requests side by side keep to their own", x.headers["scrbrd-second-step"] === "stale" && !("scrbrd-second-step" in y.headers));
 }
 
 // ── Middleware ──

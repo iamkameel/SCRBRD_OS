@@ -48,6 +48,7 @@
  *      sign in each end tokens already issued, on their next request.
  */
 import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
+import { addStep } from "./second-step.mjs";
 /** @import { Db, ApiResponse } from "../api-types.mjs" */
 
 // ── base64url ──
@@ -83,7 +84,10 @@ const fromB64url = (/** @type {string} */ s) => Buffer.from(s.replace(/-/g, "+")
  * token always carries both; app_session_begin() (db/85) checks them. A
  * principal with neither and no credential is the server acting as somebody
  * (the push fan-out asks as the recipient), checked for an active account.
- * @typedef {{ userId: string | null, deviceId: string | null, sessionId?: string | null, epoch?: number | null, scope?: "pad", matchId?: string, credentialId?: string }} Principal
+ *
+ * `step` is what the second sign-in step said of this principal's work (db/209),
+ * put there by withPrincipal(): absent while the step is not asked of them.
+ * @typedef {{ userId: string | null, deviceId: string | null, sessionId?: string | null, epoch?: number | null, scope?: "pad", matchId?: string, credentialId?: string, step?: import("./second-step.mjs").SecondStep }} Principal
  */
 
 // ── Token claims contract ──
@@ -189,7 +193,8 @@ export const ANON = Object.freeze(/** @type {Principal} */ ({ userId: null, devi
  * two variables, transaction-locally, only once the account is active and
  * the token's session — or the pad's credential — is live under the
  * account's current epoch. It raises 28000 otherwise; withPrincipal() turns
- * that into a 401.
+ * that into a 401. The same statement brings back the second step's state,
+ * which it has just worked out (db/209), so knowing it costs no trip.
  *
  * A resume-credential principal sets two more, app.scope and app.match_id,
  * and the database narrows it to that match (db/50). They are set ONLY for
@@ -207,7 +212,7 @@ export function sessionConfigStatements(principal) {
   ];
   if (p.scope === "pad" && !p.credentialId) throw new AuthError("pad_scope_without_credential");
   const statements = [
-    { text: "select app_session_begin($1, $2, $3, $4, $5)",
+    { text: "select current_setting('app.second_step', true) as step from app_session_begin($1, $2, $3, $4, $5)",
       params: [p.userId, p.deviceId || "", p.sessionId ?? null, p.epoch ?? null, p.scope === "pad" ? p.credentialId : null] },
   ];
   if (p.scope === "pad") {
@@ -217,6 +222,28 @@ export function sessionConfigStatements(principal) {
       { text: "select set_config('app.match_id',  $1, true)", params: [p.matchId] });
   }
   return statements;
+}
+
+/**
+ * End a stretch of the principal's work (COMMIT, ROLLBACK, a savepoint's end),
+ * reading first what the second step kept shut in it: those settings end with
+ * the transaction. One trip, not two; and not read at all for a principal the
+ * step is not asked of. A transaction the database has already aborted answers
+ * no read and has lost the note, so there only the ending runs, and what was
+ * kept shut is known from the database's notices (withPrincipal()).
+ * @param {Db} client @param {Principal | null | undefined} principal @param {string} ending
+ */
+export async function endReadingStep(client, principal, ending) {
+  if (!principal?.step) return void await client.query(ending);
+  try {
+    // Two statements in one message: the driver answers with a result for each.
+    const got = /** @type {any} */ (await client.query(`select current_setting('app.step_covered', true) as covered; ${ending}`));
+    const covered = String((Array.isArray(got) ? got[0] : got)?.rows?.[0]?.covered ?? "").split(",").filter(Boolean);
+    principal.step = addStep(principal.step, { state: principal.step.state, covered });
+  } catch (/** @type {any} */ e) {
+    if (e?.code !== "25P02") throw e;
+    await client.query(ending);
+  }
 }
 
 /**
@@ -231,10 +258,20 @@ export function sessionConfigStatements(principal) {
  * @returns {Promise<T>}
  */
 export async function withPrincipal(client, principal, fn) {
+  // What the step kept shut, as the database says it aloud (db/209): the only
+  // word of it left when a refusal raises and takes the transaction with it.
+  /** @type {string[]} */
+  const said = [];
+  const hear = (/** @type {{ message?: string }} */ n) => { const m = /^step_covered:([\w.]+)$/.exec(n?.message ?? ""); if (m) said.push(m[1]); };
+  const line = /** @type {{ on?: Function, removeListener?: Function }} */ (/** @type {unknown} */ (client));
   await client.query("BEGIN");
   try {
     try {
-      for (const s of sessionConfigStatements(principal)) await client.query(s.text, s.params);
+      for (const s of sessionConfigStatements(principal)) {
+        const state = (await client.query(s.text, s.params))?.rows?.[0]?.step;
+        // Onto this request's own principal; ANON's statements bring none back.
+        if (principal?.userId && state && state !== "not_needed") { principal.step = addStep(principal.step, { state, covered: [] }); line.on?.("notice", hear); }
+      }
     } catch (/** @type {any} */ e) {
       // app_session_begin() refused (db/85): signed out, signed out
       // everywhere, disabled, a sign-in removed. Said the same way for each.
@@ -242,11 +279,14 @@ export async function withPrincipal(client, principal, fn) {
       throw e;
     }
     const result = await fn(client);
-    await client.query("COMMIT");
+    await endReadingStep(client, principal, "COMMIT");
     return result;
   } catch (e) {
-    try { await client.query("ROLLBACK"); } catch { /* connection already broken */ }
+    try { await endReadingStep(client, principal, "ROLLBACK"); } catch { /* connection already broken */ }
     throw e;
+  } finally {
+    line.removeListener?.("notice", hear);
+    if (principal?.step && said.length) principal.step = addStep(principal.step, { state: principal.step.state, covered: said });
   }
 }
 

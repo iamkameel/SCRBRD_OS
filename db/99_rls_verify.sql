@@ -22527,6 +22527,11 @@ CREATE OR REPLACE FUNCTION _v187_undo(t text) RETURNS text AS $$
     E'AND \\(app_can\\(''transport\\.lift\\.arrange''', E'AND app_can(''transport.lift.arrange''')
 $$ LANGUAGE sql IMMUTABLE;
 
+-- A definition as it stood before db/209: its marked lines taken out.
+CREATE OR REPLACE FUNCTION _v209_undo(t text) RETURNS text AS $$
+  SELECT regexp_replace(t, E'\\n[ ]*-- db/209 [{][^}]*-- db/209 [}]', '', 'g')
+$$ LANGUAGE sql IMMUTABLE;
+
 CREATE OR REPLACE FUNCTION _v187_fold(t text) RETURNS text AS $$
   SELECT md5(regexp_replace(btrim(t), '\s+', ' ', 'g'))
 $$ LANGUAGE sql IMMUTABLE;
@@ -22539,7 +22544,8 @@ BEGIN
   DELETE FROM _v187_def;
   FOR r IN SELECT * FROM _v187_fns() LOOP
     SELECT p.prosrc INTO src FROM pg_proc p WHERE p.oid = r.fn::regprocedure;
-    IF _v187_fold(_v187_undo(src)) IS DISTINCT FROM r.was OR position('db/187' IN _v187_undo(src)) > 0 THEN
+    -- db/209's lines since: out of the body compared, kept in the body swapped.
+    IF _v187_fold(_v209_undo(_v187_undo(src))) IS DISTINCT FROM r.was OR position('db/187' IN _v187_undo(src)) > 0 THEN
       bad := bad || to_jsonb(r.fn);
     END IF;
     INSERT INTO _v187_def VALUES (r.fn, pg_get_functiondef(r.fn::regprocedure), _v187_undo(pg_get_functiondef(r.fn::regprocedure)));
@@ -29826,6 +29832,144 @@ CREATE OR REPLACE FUNCTION _v208_logged(p_boy uuid) RETURNS text AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/208 (section 189) helpers ──────────────────────────────────────
 
+-- ┌── db/209 (section 187) helpers ──────────────────────────────────────
+-- The second sign-in step. The stage is the owner's (definers); every question
+-- is asked as the application, through app_session_begin(), as a request asks
+-- it. Every name is invented.
+CREATE OR REPLACE FUNCTION _v209_user(p_tag text) RETURNS uuid AS $$
+  INSERT INTO app_user (school_id, email, name, role, active)
+  VALUES ('11111111-1111-1111-1111-111111111111', 'v209.' || p_tag || '@example.invalid', 'V209 ' || initcap(p_tag), 'none', true) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION _v209_role(p_user uuid, p_role text, p_school uuid) RETURNS uuid AS $$
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from)
+  VALUES (p_user, p_role, p_school, CASE WHEN p_role IN ('coach', 'assistantcoach', 'teammanager', 'player') THEN '1XI' END, sa_today() - 30) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A session as sign-in leaves it: never passed.
+CREATE OR REPLACE FUNCTION _v209_session(p_user uuid) RETURNS uuid AS $$
+  INSERT INTO auth_session (user_id, device_id, epoch, expires_at)
+  VALUES (p_user, 'v209-device', 0, now() + interval '30 minutes') RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- That session's stamp: passed p_ago ago, by key or code; p_by null clears it.
+CREATE OR REPLACE FUNCTION _v209_stamp(p_session uuid, p_by text, p_ago interval DEFAULT interval '1 minute') RETURNS void AS $$
+  UPDATE auth_session SET step_by = p_by, step_at = CASE WHEN p_by IS NOT NULL THEN now() - p_ago END WHERE id = p_session
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION _v209_key(p_user uuid) RETURNS uuid AS $$
+  INSERT INTO second_step_key (person_id) VALUES (p_user) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION _v209_end_key(p_key uuid) RETURNS void AS $$
+  UPDATE second_step_key SET ended_at = now() WHERE id = p_key
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION _v209_confirm(p_key uuid, p_role text, p_school uuid) RETURNS uuid AS $$
+  INSERT INTO second_step_confirmation (key_id, role, school_id) VALUES (p_key, p_role, p_school) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION _v209_unconfirm(p_confirmation uuid) RETURNS void AS $$
+  UPDATE second_step_confirmation SET ended_at = now() WHERE id = p_confirmation
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION _v209_switch(p_school uuid, p_on boolean) RETURNS void AS $$
+BEGIN
+  DELETE FROM second_step_switch s WHERE s.school_id IS NOT DISTINCT FROM p_school;
+  IF p_on THEN INSERT INTO second_step_switch (school_id) VALUES (p_school); END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Her one live assignment, suspended by Hilton's office.
+CREATE OR REPLACE FUNCTION _v209_suspend(p_user uuid) RETURNS void AS $$
+DECLARE d uuid; m uuid := (SELECT x.id FROM match x WHERE x.school_id = '11111111-1111-1111-1111-111111111111' LIMIT 1);
+BEGIN
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id)
+  VALUES (m, '11111111-1111-1111-1111-111111111111', 'scorer', 'V209 Suspended', p_user) RETURNING id INTO d;
+  INSERT INTO duty_suspension (duty_id, assignment_id, school_id, suspended_by, reason)
+  SELECT d, a.id, '11111111-1111-1111-1111-111111111111', '88888888-0000-0000-0000-00000000000c', 'Verify 209: paused pending a conversation.'
+    FROM role_assignment a WHERE a.person_id = p_user AND a.active;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- A concern at Hilton, for the DSO to read.
+CREATE OR REPLACE FUNCTION _v209_concern() RETURNS void AS $$
+  INSERT INTO safeguarding_concern (reference, tenant_id, school_id, about_kind, subject_person_id, nature, certainty, account)
+  VALUES ('SG-V209-0209', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111', 'leadership',
+          _v209_user('about'), '{other}', 'suspicion', 'A concern raised for db/99 section 187 only.')
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One request begun, as the caller: "state|by|how many assignments are open".
+CREATE OR REPLACE FUNCTION _v209_begin(p_user uuid, p_session uuid, p_pad uuid DEFAULT NULL) RETURNS text AS $$
+BEGIN
+  PERFORM app_session_begin(p_user, 'v209-device', p_session, CASE WHEN p_session IS NOT NULL THEN 0 END, p_pad);
+  RETURN current_setting('app.second_step') || '|' || current_setting('app.step_by') || '|'
+         || cardinality(string_to_array(current_setting('app.step_open'), ','));
+END $$ LANGUAGE plpgsql;
+
+-- The guarded capabilities a role holds, and those app_can() answers yes to for
+-- the caller at a school, asked about nobody and no fixture in particular.
+CREATE OR REPLACE FUNCTION _v209_guarded(p_role text) RETURNS text AS $$
+  SELECT coalesce(string_agg(rc.capability, ' ' ORDER BY rc.capability), '') FROM role_capability rc WHERE rc.role = p_role AND rc.second_step
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION _v209_open(p_role text, p_school uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(rc.capability, ' ' ORDER BY rc.capability), '') FROM role_capability rc
+   WHERE rc.role = p_role AND rc.second_step
+     AND app_can(rc.capability, p_school, '*', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000')
+$$ LANGUAGE sql STABLE;
+-- What a printed code opens of them: the records, and none of the acts.
+CREATE OR REPLACE FUNCTION _v209_records(p_role text) RETURNS text AS $$
+  SELECT coalesce(string_agg(rc.capability, ' ' ORDER BY rc.capability), '') FROM role_capability rc WHERE rc.role = p_role AND rc.second_step
+     AND rc.capability NOT IN ('user.role.assign', 'user.invite', 'guardian.link.manage', 'safeguarding.suspend', 'platform.support.impersonate')
+$$ LANGUAGE sql STABLE;
+
+-- The other gates, asked about the caller (three are the owner's alone, so
+-- this is a definer): which answer yes at a school.
+CREATE OR REPLACE FUNCTION _v209_gates(p_school uuid) RETURNS text AS $$
+  SELECT concat_ws(' ',
+    CASE WHEN app_can_but_scorer('user.role.assign', p_school, '*') THEN 'but_scorer' END,
+    CASE WHEN app_can_but_player('user.role.assign', p_school, '*') THEN 'but_player' END,
+    CASE WHEN app_holds('user.role.assign')                         THEN 'holds' END,
+    CASE WHEN app_may_grant('medical')                         THEN 'may_grant' END,
+    CASE WHEN app_may_grant_at('medical', p_school)            THEN 'may_grant_at' END,
+    CASE WHEN account_principal_at(p_school)                   THEN 'principal_at' END,
+    CASE WHEN app_can_held('user.role.assign', p_school, '*')       THEN 'held' END)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- The masked views, the concerns inbox, and every table whose policies ask for
+-- a guarded capability and which the application may select from.
+CREATE OR REPLACE FUNCTION _v209_sources() RETURNS text[] AS $$
+  SELECT ARRAY['player_masked', 'injury_masked', 'injury_review_masked', 'staff_masked', 'safeguarding_inbox()'] || array_agg(q.t ORDER BY q.t)
+    FROM (SELECT p.tablename::text AS t FROM pg_policies p
+           WHERE p.schemaname = 'public' AND has_table_privilege(to_regclass(format('public.%I', p.tablename)), 'SELECT')
+           GROUP BY 1
+          HAVING string_agg(coalesce(p.qual, '') || coalesce(p.with_check, ''), ' ')
+                 ~ (SELECT string_agg(DISTINCT '''' || replace(rc.capability, '.', '\.') || '''', '|') FROM role_capability rc WHERE rc.second_step)) q
+$$ LANGUAGE sql STABLE;
+
+-- What the caller reads of each, as a count and a hash of the rows' own text.
+CREATE OR REPLACE FUNCTION _v209_reads(p_sources text[]) RETURNS jsonb AS $$
+DECLARE t text; v text; j jsonb := '{}';
+BEGIN
+  FOREACH t IN ARRAY p_sources LOOP
+    EXECUTE format('SELECT count(*)::text || '':'' || md5(coalesce(string_agg(x::text, ''|'' ORDER BY x::text), '''')) FROM %s x', t) INTO v;
+    j := j || jsonb_build_object(t, v);
+  END LOOP;
+  RETURN j;
+END $$ LANGUAGE plpgsql;
+
+-- app_can() as db/209 found it (p_old), or as db/209 left it.
+CREATE TEMP TABLE IF NOT EXISTS _v209_def (new_def text NOT NULL);
+CREATE OR REPLACE FUNCTION _v209_install(p_old boolean) RETURNS void AS $$
+BEGIN
+  IF p_old THEN
+    DELETE FROM _v209_def;
+    INSERT INTO _v209_def VALUES (pg_get_functiondef('app_can(text,uuid,text,uuid,uuid)'::regprocedure));
+    EXECUTE (SELECT _v209_undo(new_def) FROM _v209_def);
+  ELSE
+    EXECUTE (SELECT new_def FROM _v209_def);
+  END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/209 (section 187) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -34457,6 +34601,10 @@ BEGIN
     -- a.role <> 'player'), the pad guard included word for word: under pad
     -- scope it answers as app_can() does, or less; the owner's alone, asked
     -- only by pupil_side_on(), which only ever narrows an app_can() yes.
+    -- app_can_held (db/209): app_can()'s own body bar the second step's
+    -- lines, the pad guard included word for word: under pad scope it answers
+    -- as app_can() does. The owner's alone, asked by app_can() and its two
+    -- copies to note what the step kept shut (§187 (held)).
     -- ground_screen_names (db/153, PUBLIC_BY_TERMS §2.5): player.roster.read
     -- or scoring.start at the host's side, not a pupil; refused outright
     -- under pad scope (`AND NOT app_pad_scoped()` before it asks), so a
@@ -34505,7 +34653,7 @@ BEGIN
     -- match_no_live_score (db/195, D5): fixture.read at either end, a family's
     -- own ends, or the public page served; one boolean (no ball, no pen, an
     -- hour past the start), the same for every reader, nothing about anyone.
-    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
+    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
                              || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
                              || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_fixture_driver_only',
@@ -44312,10 +44460,11 @@ $v49$;
                     AND NOT has_function_privilege('scrbrd_app', 'app_may_assign_at_for(uuid,uuid)', 'EXECUTE'),
       '§73 (door): the application may ask about somebody else''s authority');
     PERFORM _assert((SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'app_may_grant_at_for(uuid,text,uuid)'::regprocedure)
-                    = replace(replace((SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'app_may_grant_at(text,uuid)'::regprocedure),
+                    = replace(replace(_v209_undo((SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'app_may_grant_at(text,uuid)'::regprocedure)),
                                       'SELECT NOT app_pad_scoped() AND EXISTS (',
                                       'SELECT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_person AND u.active) AND EXISTS ('),
                               'app_user_id()', 'p_person'),
+      -- but for the second step (db/209): the server asks it about somebody else, who is not here to pass.
       '§73 (door): app_may_grant_at_for() no longer mirrors app_may_grant_at(); re-emit them together');
   END;
   PERFORM set_config('app.user_id', '', true);
@@ -66537,7 +66686,7 @@ $m130$;
                                        AND (has_function_privilege(r.oid, 'guardian_link_stands_besides(uuid,uuid)', 'EXECUTE')
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
-    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(p.prosrc), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
+    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(_v209_undo(p.prosrc)), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
                     = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=75df0d61c82d2cd836a69de436186771',
       '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s)');
 
@@ -69129,6 +69278,318 @@ $m130$;
   PERFORM set_config('app.scope', '', true);
   PERFORM set_config('app.user_id', '', true);
   -- └── db/208 (section 189) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§187 The second sign-in step: its state and the shared gates (db/209)');
+  -- ┌── db/209 (section 187) ─────────────────────────────────────────
+  -- 187. THE SECOND SIGN-IN STEP (db/209). Staff pass a passkey before a
+  -- sensitive record opens; off until the owner turns it on.
+  --
+  --   (flags)     role_capability.second_step is SECOND_STEP, row by row, and the
+  --               roles never asked are SECOND_STEP_EXEMPT (rls.test.mjs holds the
+  --               two lists here to packages/policy)
+  --   (closed)    the three tables and the new functions are nobody's but the
+  --               owner's; only app_session_begin() and second_step_shut() write
+  --               the four settings
+  --   (held)      app_can_held() is app_can() without its lines, and no gate calls it
+  --   (off)       with the step on nowhere, one person of every role reads what she
+  --               read with db/209's lines taken out, and every guarded capability
+  --               answers as it is held
+  --   (matrix)    at a school where it is on, for each role that is asked and each
+  --               guarded capability it holds: closed with no key, no confirmation,
+  --               a confirmation for another role or another school, no pass, a pass
+  --               16 minutes old, no session, a pad; open when fresh; a printed code
+  --               opens the records and none of the acts
+  --   (exempt)    a coach, a guardian and the rest are never asked
+  --   (gates)     the other six gates close and open with it
+  --   (school)    a pass opens the confirmed school alone; a question about one
+  --               school never marks another; a school where it is off is untouched
+  --   (covered)   what was kept shut is named once; a question refused for another
+  --               reason (a suspension among them), or not asked for, or opened by
+  --               another of her roles, is not
+  --   (support)   an hour at a school is opened only by a fresh, confirmed platform
+  --               role; the borrowed coach is asked, and is open while it is fresh
+  --   (other)     the caller's pass opens nothing for somebody else mid-request
+  --   (rows)      a stale nurse, DSO, principal and office read less by exactly the step,
+  --               the concerns none at all, and nobody a name fewer
+  --
+  -- FALSIFIED (this section seen red under each, 24 Dec 2026):
+  --   the added line out of app_can(), or any role's flag cleared → (matrix), (flags)
+  --   the added line out of each of the other six gates           → (gates)
+  --   a pad, or no session, made fresh; a pass that lasts a day    → (matrix)
+  --   a confirmation for another school or role, or an ended one   → (matrix)
+  --   the DSO among the exempt                                     → (matrix)
+  --   a borrowed coach exempted, or open with no platform role
+  --     confirmed, or on another role's confirmation               → (support)
+  --   app.step_open taken for a yes, whoever is asked about        → (matrix), (other)
+  --   a printed code opening the acts                              → (matrix)
+  --   on at one school read as on at every school                  → (school)
+  --   a question refused for another reason noted as kept shut     → (covered)
+  --   app_session_begin() not clearing app.step_covered            → (covered)
+  --   a capability granted with no word about the step             → (flags)
+  --   a table readable by the application                          → (closed)
+  DECLARE
+    ASKED_CAPS constant text[] := ARRAY['user.invite', 'user.role.assign', 'wellness.read', 'fitness.test.write',
+      'player.note.read', 'player.note.write', 'medical.nature.read', 'medical.details.read',
+      'medical.write', 'player.biometric.read', 'player.identity.read', 'guardian.link.manage',
+      'player.public.withhold', 'discipline.read', 'discipline.write', 'discipline.side.read',
+      'safeguarding.concern.read', 'safeguarding.concern.manage', 'safeguarding.suspend', 'competition.discipline.read',
+      'platform.support.impersonate'];
+    EXEMPT constant text[] := ARRAY['coach', 'assistantcoach', 'teammanager', 'fitness', 'official', 'player', 'selfaccess', 'enquiry', 'guardian'];
+    r record; k text; u uuid; w uuid; s uuid; s2 uuid; key uuid; c uuid; pad uuid; got text; want text; sc uuid; n int;
+    before jsonb; after jsonb; z jsonb := '{}'; SRC constant text[] := _v209_sources();
+  BEGIN
+    PERFORM set_config('app.scope', '', true);
+    PERFORM set_config('app.user_id', '', true);
+
+    -- (flags)
+    SELECT string_agg(rc.role || ' ' || rc.capability, ', ') INTO got FROM role_capability rc WHERE rc.second_step IS DISTINCT FROM (rc.capability = ANY (ASKED_CAPS));
+    PERFORM _assert(got IS NULL, format('§187 (flags): these are flagged the wrong way: %s', got));
+    PERFORM _assert((SELECT count(*) FROM unnest(ASKED_CAPS) x WHERE NOT EXISTS (SELECT 1 FROM capability q WHERE q.name = x)) = 0, '§187 (flags): the list names a capability that is not one');
+
+    -- (closed)
+    FOREACH k IN ARRAY ARRAY['second_step_switch', 'second_step_key', 'second_step_confirmation'] LOOP
+      PERFORM _assert(NOT has_table_privilege('scrbrd_app', k, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+                      AND (SELECT q.relrowsecurity FROM pg_class q WHERE q.oid = k::regclass)
+                      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = k), format('§187 (closed): %s is open to the application', k));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['second_step_open(uuid,text,uuid,timestamptz,text)', 'second_step_exempt(text)', 'second_step_shut(text)', 'app_can_held(text,uuid,text,uuid,uuid)'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§187 (closed): the application may call %s', k));
+    END LOOP;
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO got FROM pg_proc p
+     WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ 'app\.(second_step|step_)';
+    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer app_session_begin second_step_open second_step_shut',
+      format('§187 (closed): the step''s settings are named by: %s', got));
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO got FROM pg_proc p
+     WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~* 'set_config\s*\(\s*''app\.(second_step|step_)';
+    PERFORM _assert(got = 'app_session_begin second_step_shut', format('§187 (closed): the step''s settings are written by: %s', got));
+
+    -- (held)
+    PERFORM _assert((SELECT _v209_undo(p.prosrc) <> p.prosrc
+                        AND _v209_undo(p.prosrc) = (SELECT h.prosrc FROM pg_proc h WHERE h.oid = 'app_can_held(text,uuid,text,uuid,uuid)'::regprocedure)
+                       FROM pg_proc p WHERE p.oid = 'app_can(text,uuid,text,uuid,uuid)'::regprocedure),
+      '§187 (held): app_can_held() is not app_can() bar its marked lines: carry the change to it there');
+    SELECT string_agg(x, ' ' ORDER BY x) INTO got FROM (
+      SELECT p.proname AS x FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ 'app_can_held'
+      UNION ALL SELECT p.tablename || '.' || p.policyname FROM pg_policies p WHERE coalesce(p.qual, '') || coalesce(p.with_check, '') ~ 'app_can_held') q;
+    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer', format('§187 (held): asked without the step, and by no line here: %s', got));
+
+    PERFORM _v209_concern();
+    -- One person of every role, at Hilton or at no school. (A union's selector
+    -- belongs to neither, and holds nothing that is asked for.)
+    FOR r IN SELECT rc.role FROM role_capability rc WHERE rc.role <> 'unionselector' GROUP BY 1 ORDER BY 1 LOOP
+      u := _v209_user(r.role);
+      PERFORM _v209_role(u, r.role, CASE WHEN r.role NOT IN ('superadmin', 'platformadmin') THEN HIL END);
+      z := z || jsonb_build_object(r.role, jsonb_build_object('user', u, 'session', _v209_session(u),
+        'pad', CASE WHEN r.role <> ALL (EXEMPT) AND _v209_guarded(r.role) <> '' THEN _v85_pad(u, 'v209-device') END));
+    END LOOP;
+
+    -- (off)
+    PERFORM _v209_switch(NULL, false); PERFORM _v209_switch(HIL, false); PERFORM _v209_switch(WES, false);
+    FOR k IN SELECT jsonb_object_keys(z) LOOP
+      u := (z->k->>'user')::uuid; s := (z->k->>'session')::uuid;
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'not_needed||0', format('§187 (off): a %s begins %s with the step on nowhere', k, got));
+      after := _v209_reads(SRC);
+      got := _v209_open(k, HIL);
+      PERFORM _assert(current_setting('app.step_covered') = '', format('§187 (off): a %s has something kept shut: %s', k, current_setting('app.step_covered')));
+      PERFORM _v209_install(true);
+      before := _v209_reads(SRC);
+      want := _v209_open(k, HIL);
+      PERFORM _v209_install(false);
+      PERFORM _assert(before = after, format('§187 (off): a %s reads otherwise: %s', k,
+        (SELECT string_agg(b.key, ', ') FROM jsonb_each_text(before) b WHERE after->>b.key IS DISTINCT FROM b.value)));
+      PERFORM _assert(got = want AND (got = _v209_guarded(k) OR k IN ('guardian', 'selfaccess', 'enquiry')), format('§187 (off): a %s is answered %s, not %s', k, got, want));
+      z := jsonb_set(z, ARRAY[k, 'reads'], after);
+    END LOOP;
+
+    PERFORM _v209_switch(NULL, true); PERFORM _v209_switch(HIL, true);
+
+    -- (exempt)
+    FOR k IN SELECT jsonb_object_keys(z) LOOP
+      CONTINUE WHEN k <> ALL (EXEMPT) AND _v209_guarded(k) <> '';
+      got := _v209_begin((z->k->>'user')::uuid, (z->k->>'session')::uuid);
+      PERFORM _assert(got = 'not_needed||0' AND _v209_reads(SRC) = z->k->'reads' AND current_setting('app.step_covered') = '',
+        format('§187 (exempt): a %s is asked: %s, %s', k, got, current_setting('app.step_covered')));
+    END LOOP;
+
+    -- (matrix)
+    n := 0;
+    FOR k IN SELECT jsonb_object_keys(z) LOOP
+      CONTINUE WHEN k = ANY (EXEMPT) OR _v209_guarded(k) = '';
+      n := n + 1;
+      u := (z->k->>'user')::uuid; s := (z->k->>'session')::uuid;
+      sc := CASE WHEN k NOT IN ('superadmin', 'platformadmin') THEN HIL END;
+      pad := (z->k->>'pad')::uuid;
+      PERFORM _v209_stamp(s, 'key');
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'not_set_up||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s with no passkey: %s, open %s', k, got, _v209_open(k, HIL)));
+      key := _v209_key(u);
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'waiting||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s nobody confirmed: %s, open %s', k, got, _v209_open(k, HIL)));
+      PERFORM _v209_confirm(key, CASE WHEN k = 'medical' THEN 'principal' ELSE 'medical' END, sc);
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'waiting||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s confirmed for another role: %s, open %s', k, got, _v209_open(k, HIL)));
+      PERFORM _v209_confirm(key, k, WES);
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'waiting||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s confirmed for another school: %s, open %s', k, got, _v209_open(k, HIL)));
+      c := _v209_confirm(key, k, sc);
+      PERFORM _v209_stamp(s, NULL);
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s who has not passed: %s, open %s', k, got, _v209_open(k, HIL)));
+      PERFORM _v209_stamp(s, 'key', interval '16 minutes');
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s who passed 16 minutes ago: %s, open %s', k, got, _v209_open(k, HIL)));
+      PERFORM _v209_stamp(s, 'key', interval '14 minutes');
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'fresh|key|1' AND _v209_open(k, HIL) = _v209_guarded(k), format('§187 (matrix): a fresh %s: %s, open %s of %s', k, got, _v209_open(k, HIL), _v209_guarded(k)));
+      PERFORM _assert(_v209_reads(SRC) = z->k->'reads' AND current_setting('app.step_covered') = '', format('§187 (matrix): a fresh %s does not read what she did before the step', k));
+      got := _v209_begin(u, NULL);
+      PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): the server acting for a %s: %s, open %s', k, got, _v209_open(k, HIL)));
+      got := _v209_begin(u, NULL, pad);
+      PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s''s pad: %s, open %s', k, got, _v209_open(k, HIL)));
+      got := _v209_begin(u, s, pad);
+      PERFORM _assert(got = 'stale||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s''s pad naming her session: %s, open %s', k, got, _v209_open(k, HIL)));
+      s2 := _v209_session(u);
+      got := _v209_begin(u, s2);
+      PERFORM _assert(got = 'stale||0', format('§187 (matrix): a %s''s other session stands on this one''s pass: %s', k, got));
+      PERFORM _v209_stamp(s, 'code');
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'fresh|code|1' AND _v209_open(k, HIL) = _v209_records(k), format('§187 (matrix): a %s with a printed code: %s, open %s', k, got, _v209_open(k, HIL)));
+      PERFORM _v209_unconfirm(c);
+      PERFORM _v209_stamp(s, 'key');
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'waiting||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s whose confirmation ended: %s, open %s', k, got, _v209_open(k, HIL)));
+      PERFORM _v209_confirm(key, k, sc);
+      PERFORM _v209_end_key(key);
+      got := _v209_begin(u, s);
+      PERFORM _assert(got = 'not_set_up||0' AND _v209_open(k, HIL) = '', format('§187 (matrix): a %s whose passkey ended: %s, open %s', k, got, _v209_open(k, HIL)));
+      -- A new one, confirmed, not passed: what follows starts from stale.
+      key := _v209_key(u);
+      PERFORM _v209_confirm(key, k, sc);
+      PERFORM _v209_stamp(s, NULL);
+      z := jsonb_set(z, ARRAY[k, 'key'], to_jsonb(key));
+    END LOOP;
+    PERFORM _assert(_v209_guarded('unionselector') = '', '§187 (matrix): a union selector holds a guarded capability, and is not tested here');
+    PERFORM _assert(n = 9, format('§187 (matrix): %s roles are asked, not nine: look at the new one, then count it here', n));
+
+    -- (gates)
+    u := (z->'principal'->>'user')::uuid; s := (z->'principal'->>'session')::uuid; key := (z->'principal'->>'key')::uuid;
+    PERFORM _v209_begin(u, s);
+    got := _v209_gates(HIL);
+    PERFORM _assert(got = 'held', format('§187 (gates): a stale principal is answered yes by: %s', got));
+    PERFORM _v209_stamp(s, 'code');
+    PERFORM _v209_begin(u, s);
+    got := _v209_gates(HIL);
+    PERFORM _assert(got = 'held', format('§187 (gates): a principal with a printed code is answered yes by: %s', got));
+    PERFORM _v209_stamp(s, 'key');
+    PERFORM _v209_begin(u, s);
+    got := _v209_gates(HIL);
+    PERFORM _assert(got = 'but_scorer but_player holds may_grant may_grant_at principal_at held', format('§187 (gates): a fresh principal is answered yes by: %s', got));
+
+    -- (school): principal at both; the step on at Hilton alone, then at both.
+    PERFORM _v209_role(u, 'principal', WES);
+    PERFORM _v209_stamp(s, NULL);
+    got := _v209_begin(u, s);
+    PERFORM _assert(got = 'stale||0' AND _v209_open('principal', WES) = _v209_guarded('principal') AND current_setting('app.step_covered') = '',
+      format('§187 (school): Hilton''s step reaches Westville: %s, open %s, kept shut %s', got, _v209_open('principal', WES), current_setting('app.step_covered')));
+    PERFORM _assert(_v209_open('principal', HIL) = '', '§187 (school): Westville, where it is off, opens Hilton');
+    PERFORM _v209_switch(WES, true);
+    PERFORM _v209_stamp(s, 'key');
+    got := _v209_begin(u, s);
+    PERFORM _assert(got = 'fresh|key|1' AND _v209_open('principal', HIL) = _v209_guarded('principal') AND current_setting('app.step_covered') = '',
+      format('§187 (school): a pass at Hilton: %s, open %s, kept shut %s', got, _v209_open('principal', HIL), current_setting('app.step_covered')));
+    PERFORM _assert(_v209_open('principal', WES) = '', format('§187 (school): a confirmation at Hilton opens at Westville: %s', _v209_open('principal', WES)));
+    PERFORM _v209_switch(WES, false);
+
+    -- (covered)
+    PERFORM _v209_stamp(s, NULL);
+    PERFORM _v209_begin(u, s);
+    PERFORM _assert(NOT app_can('medical.nature.read', '33333333-3333-3333-3333-333333333333', '*') AND NOT app_can('safeguarding.concern.read', HIL, '*')
+                    AND app_can('user.read', HIL, '*') AND NOT app_may_grant('superadmin') AND NOT app_may_grant_at('medical', '33333333-3333-3333-3333-333333333333') AND current_setting('app.step_covered') = '',
+      format('§187 (covered): refused for another reason, or not asked for, and marked: %s', current_setting('app.step_covered')));
+    PERFORM _assert(NOT app_can('medical.nature.read', HIL, '*') AND NOT app_can('medical.nature.read', HIL, '1XI') AND NOT app_can('user.role.assign', HIL, '*')
+                    AND current_setting('app.step_covered') = 'medical.nature.read,user.role.assign',
+      format('§187 (covered): what was kept shut reads %s', current_setting('app.step_covered')));
+    -- A sports administrator coaches a side too: what that role opens is not kept shut.
+    w := (z->'sportsadmin'->>'user')::uuid;
+    PERFORM _v209_role(w, 'coach', HIL);
+    PERFORM _v209_begin(w, (z->'sportsadmin'->>'session')::uuid);
+    PERFORM _assert(app_can('medical.nature.read', HIL, '1XI') AND current_setting('app.step_covered') = '',
+      format('§187 (covered): one who coaches the side reads as a coach, and marked: %s', current_setting('app.step_covered')));
+    PERFORM _assert(NOT app_can('medical.nature.read', HIL, 'U14A') AND current_setting('app.step_covered') = 'medical.nature.read',
+      format('§187 (covered): another side, which only the office role reads: %s', current_setting('app.step_covered')));
+    w := (z->'directorofsport'->>'user')::uuid;
+    PERFORM _v209_suspend(w);
+    PERFORM _v209_begin(w, (z->'directorofsport'->>'session')::uuid);
+    PERFORM _assert(current_setting('app.second_step') = 'not_needed' AND NOT app_holds('user.role.assign') AND NOT app_may_grant('coach') AND NOT app_may_grant_at('coach', HIL)
+                    AND NOT app_can('user.role.assign', HIL, '*') AND current_setting('app.step_covered') = '',
+      format('§187 (covered): a suspended director of sport is told of the step: %s, %s', current_setting('app.second_step'), current_setting('app.step_covered')));
+    PERFORM _v209_begin(u, s);
+    PERFORM _assert(current_setting('app.step_covered') = '', '§187 (covered): the last request''s marks reach the next');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _assert(current_setting('app.second_step') = 'not_needed' AND current_setting('app.step_open') = '', '§187 (covered): nobody at all has a state');
+
+    -- (support)
+    u := (z->'platformadmin'->>'user')::uuid; s := (z->'platformadmin'->>'session')::uuid; key := (z->'platformadmin'->>'key')::uuid;
+    PERFORM _v209_begin(u, s);
+    SELECT x.reason INTO got FROM support_access_begin(HIL, 'coach', 'Verify 209, a coach''s question', '1XI', 60) x;
+    PERFORM _assert(got = 'not_permitted', format('§187 (support): an hour begun without a pass: %s', got));
+    PERFORM _v209_stamp(s, 'key');
+    PERFORM _v209_begin(u, s);
+    SELECT coalesce(x.reason, 'ok') INTO got FROM support_access_begin(HIL, 'coach', 'Verify 209, a coach''s question', '1XI', 60) x;
+    PERFORM _assert(got = 'ok', format('§187 (support): a fresh platform administrator''s hour: %s', got));
+    PERFORM _assert(NOT app_can('medical.nature.read', HIL, '1XI'), '§187 (support): the hour opened within the request that began it');
+    got := _v209_begin(u, s);
+    PERFORM _assert(got = 'fresh|key|2' AND app_can('medical.nature.read', HIL, '1XI'), format('§187 (support): a fresh borrowed coach: %s', got));
+    PERFORM _v209_stamp(s, NULL);
+    got := _v209_begin(u, s);
+    PERFORM _assert(got = 'stale||0' AND NOT app_can('medical.nature.read', HIL, '1XI'), format('§187 (support): a borrowed coach who has not passed: %s', got));
+    PERFORM _v209_end_key(key);
+    key := _v209_key(u);
+    PERFORM _v209_confirm(key, 'coach', HIL);
+    PERFORM _v209_stamp(s, 'key');
+    got := _v209_begin(u, s);
+    PERFORM _assert(got = 'waiting||0' AND NOT app_can('medical.nature.read', HIL, '1XI'), format('§187 (support): a borrowed coach whose platform role nobody confirmed: %s', got));
+    -- ...and a school role of her own, confirmed, is not that platform role.
+    PERFORM _v209_role(u, 'competitionadmin', HIL);
+    PERFORM _v209_confirm(key, 'competitionadmin', HIL);
+    got := _v209_begin(u, s);
+    PERFORM _assert(got = 'fresh|key|1' AND app_can('competition.discipline.read', HIL, '1XI')
+                    AND NOT app_can('medical.nature.read', HIL, '1XI'), format('§187 (support): a borrowed coach stands on another role''s confirmation: %s', got));
+    PERFORM _v209_begin((z->'coach'->>'user')::uuid, (z->'coach'->>'session')::uuid);
+    PERFORM _assert(app_can('medical.nature.read', HIL, '1XI'), '§187 (support): Hilton''s own coach is asked');
+
+    -- (other)
+    u := (z->'medical'->>'user')::uuid; s := (z->'medical'->>'session')::uuid; w := (z->'dso'->>'user')::uuid;
+    PERFORM _v209_stamp(s, 'key');
+    PERFORM _v209_begin(u, s);
+    PERFORM _assert(_v209_open('medical', HIL) = _v209_guarded('medical'), '§187 (other): the nurse is not fresh, so this proves nothing');
+    PERFORM _as(w);
+    PERFORM _assert(_v209_open('dso', HIL) = '', format('§187 (other): a nurse''s pass opens a DSO''s %s', _v209_open('dso', HIL)));
+    PERFORM _as((z->'principal'->>'user')::uuid);
+    PERFORM _assert(_v209_open('principal', HIL) = '', format('§187 (other): a nurse''s pass opens a principal''s %s', _v209_open('principal', HIL)));
+
+    -- (rows)
+    FOR k, want IN SELECT * FROM (VALUES ('medical', 'injury_masked player_masked'), ('dso', 'safeguarding_concern safeguarding_inbox()'),
+                                         ('principal', 'injury_masked role_assignment'), ('schooladmin', 'player_masked role_assignment')) x(a, b) LOOP
+      u := (z->k->>'user')::uuid; s := (z->k->>'session')::uuid;
+      PERFORM _v209_stamp(s, NULL);
+      PERFORM _v209_begin(u, s);
+      after := _v209_reads(SRC);
+      PERFORM _v209_install(true);
+      before := _v209_reads(SRC);
+      PERFORM _v209_install(false);
+      SELECT string_agg(b.key, ' ' ORDER BY b.key) INTO got FROM jsonb_each_text(before) b WHERE after->>b.key IS DISTINCT FROM b.value;
+      PERFORM _assert(string_to_array(got, ' ') @> string_to_array(want, ' '), format('§187 (rows): a stale %s still reads one of %s: the step changes only %s', k, want, got));
+      PERFORM _assert(split_part(after->>'player_masked', ':', 1) = split_part(before->>'player_masked', ':', 1), format('§187 (rows): a stale %s loses a name from the roster', k));
+      PERFORM _assert(k <> 'dso' OR (split_part(after->>'safeguarding_concern', ':', 1) = '0' AND split_part(after->>'safeguarding_inbox()', ':', 1) = '0'),
+        format('§187 (rows): a stale DSO reads %s concerns', after->>'safeguarding_concern'));
+    END LOOP;
+    PERFORM _v209_switch(NULL, false); PERFORM _v209_switch(HIL, false);
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/209 (section 187) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
