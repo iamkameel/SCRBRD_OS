@@ -333,7 +333,7 @@ try {
   const three = (page) => page.locator('[data-testid="after-correction-row"]', { hasText: HIS });
   const lineOf = async (page, what) => (await three(page).and(page.locator(`[data-what="${what}"]`)).locator("div").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   for (const [size, s] of [["1366", off], ["390, in the other theme", phone]]) {
-    ok(`the office opens After a correction at ${size}`, await openSettingsPart(s.page, "school") && await wait(s.page, "after-correction"));
+    ok(`the office opens After a correction at ${size}`, await openSettingsPart(s.page, "users") && await wait(s.page, "after-correction"));
     await three(s.page).first().waitFor({ timeout: 8000 }).catch(() => {});
     const seat = await lineOf(s.page, "seat_waits"), stamp = await lineOf(s.page, "own_stamp_pending"), fell = await lineOf(s.page, "consent_fell");
     ok("...which seat, until when, and who was asked", seat.startsWith(`${HIS} took his own seat on a lift to the fixture v Walk Redate XI ${RUN} on `)
@@ -343,7 +343,6 @@ try {
     ok("...and which yes fell", fell.startsWith(`${HIS}: the yes for his name on public pages, given on `)
        && fell.endsWith("no longer counts by the corrected date. He or his parent will be asked again."), fell);
     await keepsFloors(`After a correction, at ${size}`, s.page, "after-correction");
-    if (process.env.SHOTS) await tid(s.page, "after-correction").screenshot({ path: `${process.env.SHOTS}/office-${size.slice(0, 4).trim()}.png` });
   }
   await three(off.page).and(off.page.locator('[data-what="consent_fell"]')).locator('[data-testid="after-correction-seen"]').click({ timeout: 6000 }).catch(() => {});
   await tid(off.page, "after-correction-said").first().waitFor({ timeout: 8000 }).catch(() => {});

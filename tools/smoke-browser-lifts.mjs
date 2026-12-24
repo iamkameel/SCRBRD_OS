@@ -449,7 +449,6 @@ try {
       const sideways = await mum.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       ok(`...at ${width} wide, ${theme}: 12px, 44px, no sideways scroll`, wf.small.length === 0 && wf.tiny.length === 0 && sideways <= 0,
          [...wf.small, ...wf.tiny, sideways].join(" · "));
-      if (process.env.SHOTS) await mumOffer.screenshot({ path: `${process.env.SHOTS}/yes-${width}-${theme}.png` });
     }
   }
   await go(drv.page, "settings");

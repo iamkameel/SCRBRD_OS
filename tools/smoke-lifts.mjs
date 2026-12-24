@@ -327,6 +327,14 @@ try {
   };
   const seatNow = async (/** @type {string} */ seatId) => (await q(`select state, consent_by from lift_seat where id = $1`, [seatId]))[0];
   let own = await takenThenSixteen();
+  /** The seat as a family reads it on the fixture, and whether anything there is marked as needing its yes. */
+  const readBy = async (/** @type {string} */ token) => {
+    const rows = (await api(`/api/matches/${m2.id}/lifts`, { token })).body?.rows ?? [];
+    return { seat: rows.flatMap((/** @type {any} */ o) => o.mySeats).find((/** @type {any} */ s) => s.seatId === own), any: JSON.stringify(rows).includes("needsYes") };
+  };
+  const hers = await readBy(pillayMum), others = await readBy(bekker), his = await readBy(boy);
+  ok("his mother reads that the seat needs her yes; another family and he himself read no such thing",
+     hers.seat?.needsYes === true && hers.seat.status === "awaiting_guardian" && !others.any && !his.any, JSON.stringify({ hers, others, his }));
   r = await api(`/api/lift-seats/${own}/guardian-yes`, { method: "POST", token: bekker });
   ok("re-dated to sixteen, his seat waits; another boy's mother cannot keep it", r.status === 403 && (await seatNow(own))?.consent_by === "self");
   r = await api(`/api/lift-seats/${own}/guardian-yes`, { method: "POST", token: pillayMum });
