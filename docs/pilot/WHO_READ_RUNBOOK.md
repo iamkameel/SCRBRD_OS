@@ -31,7 +31,7 @@ The reading of your own question is on the record too: it names the child in the
 
 ## What it never shows
 
-- **Safeguarding.** A read of a concern is never on this list, even if the concern names the child. The log hides every safeguarding row from the principal, the office, the director of sport and the platform alike (db/57), so the list cannot tip anyone off. Do not look elsewhere for it. If the parent asks about it, say nothing about whether any exists and point them to the Designated Safeguarding Officer's card in the app.
+- **Safeguarding.** A read of a concern is never on this list, even if the concern names the child. The log hides every safeguarding row from the principal, the office, the director of sport and the platform alike (db/57), so the list cannot tip anyone off. The Designated Safeguarding Officer's own reads of this log and of the audit tab are kept the same way (db/210). Do not look elsewhere for it. If the parent asks about it, say nothing about whether any exists and point them to the Designated Safeguarding Officer's card in the app.
 - **Reads that left nothing restricted.** A coach reading the squad list or a fixture writes no row. "Nobody read his date of birth" is true; "nobody looked at his name" is not something this can say. Do not say it.
 - **Reads before the log began**, and the reasons or free text behind any act.
 - The audit tab (`audit_log()`) is a different view: it also leaves out every safeguarding row and every free text, and shows a child as initials. It cannot answer for one child.

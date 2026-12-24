@@ -198,5 +198,6 @@
   "206_redating_consents.sql",
   "207_parent_sees_child.sql",
   "208_shared_note.sql",
-  "209_second_step_state.sql"
+  "209_second_step_state.sql",
+  "210_link_and_code_notices.sql"
 ]
