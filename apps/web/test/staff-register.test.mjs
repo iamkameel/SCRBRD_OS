@@ -190,7 +190,7 @@ group("The staff member signing in");
   ok("...and never why, never who: no declined, no parent, no child, no claim, no name",
      !/declin|parent|child|guardian|claim|repeated|three|account (was|has been)|because|paused/i.test(COOLDOWN_SENTENCE), COOLDOWN_SENTENCE);
   ok("the request form says the same sentence (one source)", joinWords(apiError(409, "request_cooldown")) === COOLDOWN_SENTENCE && JOIN_WORDS.request_cooldown === COOLDOWN_SENTENCE);
-  ok("a request already with the office is said plainly", /already with the school office/.test(joinWords(apiError(422, "already_pending"))) && /need not|do not need to send it again/.test(JOIN_WORDS.already_pending));
+  ok("a request already with the office is said plainly", /already with the school office/.test(joinWords(apiError(422, "already_pending"))) && /No need to send it again/.test(JOIN_WORDS.already_pending));
   const offline = claimFailure(new TypeError("x"));
   ok("a claim that never arrived does not block the form", offline.kind === "error" && /still send a request/.test(offline.words));
   ok("any other refusal is an error that does not block the form", claimFailure(apiError(500, "boom")).kind === "error");

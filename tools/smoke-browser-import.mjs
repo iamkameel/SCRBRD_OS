@@ -290,7 +290,7 @@ try {
   ok("the three boys are in Postgres", inDb.length === 3 && NAMES.every((n) => inDb.includes(n)), inDb.join(" | "));
   const [{ n: hilton }] = await q(`select count(*)::int as n from player p join school s on s.id = p.school_id where p.full_name like $1 and s.name ilike '%Hilton%'`, [`Walktest % ${RUN}`]);
   ok("...at the office's own school", hilton === 3, String(hilton));
-  ok("the screen made exactly the posts it should: a bad check, two clean checks and one import", posts.length === 4, posts.join(","));
+  ok("the screen made exactly the posts it should: a bad check, three clean checks and one import", posts.length === 5, posts.join(","));
 
   // Checked again, the same file is three updates and no duplicates.
   await tid(off.page, "import-file").setInputFiles(file("boys.csv", CLEAN));
