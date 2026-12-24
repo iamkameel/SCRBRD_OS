@@ -69232,12 +69232,14 @@ $m130$;
   --   (challenge) wrong, spent, expired, another session's, or the spent one again
   --   (pass)      no key, another credential, a counter that did not go up; lock now
   --   (set up)    a coach is not asked; a key known before; one waiting is replaced
-  --   (who)       each refusal of the table in db/212's head, by its own word
+  --   (who)       each refusal of the table in db/212's head, by its own word; the only
+  --               owner is let off the last three, and one of two is not
   --   (digits)    four wrong tries are counted and the fifth ends the number; one
   --               that ran out; one number, one confirmation; six new ones want a pass
   --   (dso)       the first is the owner's, once ever; the next is a colleague's
   --   (union)     refused while either officer has a confirmed key, or there is one
-  --               officer; then allowed, logged, and both told; then a colleague's again
+  --               officer; then allowed, logged, and both told; then a colleague's again.
+  --               It switches off a DSO's lost phone, and nobody else's
   --   (codes)     eight, printed by key alone; each once; five wrong lock them; what a
   --               code cannot do
   --   (lost)      by a code, by her confirmer, never by a password or a stranger; every
@@ -69483,7 +69485,18 @@ $m130$;
     PERFORM _v212_role('deputy', 'principal', SCH, _v212_id('owner'));
     PERFORM _v212_do(format('UPDATE login_code SET issued_at = now() WHERE code_hash = ''v212-code'''));
     PERFORM _assert(_v212_sql(format('SELECT second_step_confirm_refusal(%L, %L, ''medical'', %L)', _v212_id('owner'), _v212_id('nurse'), SCH)) = 'the_principal_confirms', '§190 (who): one principal of two is ruled out, and the owner confirms');
-    PERFORM _assert(_v212_sql(format('SELECT second_step_confirm_refusal(%L, %L, ''principal'', %L)', _v212_id('owner'), _v212_id('deputy'), SCH)) = 'you_appointed', '§190 (who): the owner confirms a principal he appointed');
+    PERFORM _assert(_v212_sql(format('SELECT second_step_confirm_refusal(%L, %L, ''principal'', %L)', _v212_id('owner'), _v212_id('deputy'), SCH)) = 'you_appointed', '§190 (who): one owner of two confirms a principal he appointed');
+    -- The only owner there is may; and is still not everybody's confirmer, nor his own.
+    BEGIN
+      PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE role = ''superadmin'' AND active AND person_id <> %L', _v212_id('owner')));
+      got := concat_ws(' ', coalesce(_v212_sql(format('SELECT second_step_confirm_refusal(%L, %L, ''principal'', %L)', _v212_id('owner'), _v212_id('deputy'), SCH)), 'may'),
+        _v212_sql(format('SELECT second_step_confirm_refusal(%L, %L, ''medical'', %L)', _v212_id('owner'), _v212_id('nurse'), SCH)),
+        _v212_sql(format('SELECT second_step_confirm_refusal(%L, %L, ''superadmin'', NULL)', _v212_id('owner'), _v212_id('owner'))),
+        _v212_sql(format('SELECT second_step_ruled_out(%L, %L, ''medical'', %L)', _v212_id('head'), _v212_id('nurse'), SCH)));
+      RAISE EXCEPTION 'v212 only owner: undo' USING ERRCODE = 'P0212';
+    EXCEPTION WHEN SQLSTATE 'P0212' THEN NULL;
+    END;
+    PERFORM _assert(got = 'may the_principal_confirms yourself you_issued_a_code', format('§190 (who): the only owner, of a principal he appointed, of a nurse, of himself, and a principal of the same nurse: %s', got));
     PERFORM _v212_do(format('UPDATE login_code SET issued_at = now() - interval ''31 days'' WHERE code_hash = ''v212-code'''));
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('deputy')));
     -- No role the table does not name: here one a later file would begin to ask.
@@ -69548,14 +69561,26 @@ $m130$;
     s := _v212_fresh('regional');
     PERFORM _assert(_v212_confirm(s, 'second', 'dso', SCH, '777777') = 'one_still_has_a_key', '§190 (union): the union confirms while one has a key');
     PERFORM _assert((SELECT count(*) FROM second_step_waiting()) = 0, '§190 (union): and is shown who waits');
-    PERFORM _assert((SELECT reason FROM second_step_lost_for(s, _v212_id('officer'))) = 'not_yours_to_end', '§190 (union): the union ends a school''s DSO''s key');
+    PERFORM _assert((SELECT reason FROM second_step_lost_for(s, _v212_id('head'))) = 'not_yours_to_end' AND (SELECT reason FROM second_step_lost_for(s, _v212_id('regional'))) = 'not_yours_to_end',
+      '§190 (union): the union ends a principal''s key, or its own');
+    s := _v212_fresh('head');
+    PERFORM _assert((SELECT reason FROM second_step_lost_for(s, _v212_id('officer'))) = 'not_yours_to_end', '§190 (lost): the principal ends a DSO''s key');
     s := _v212_fresh('officer');
     PERFORM _assert(_v212_confirm(s, 'second', 'dso', SCH, '777777') = 'ok', '§190 (dso): her colleague cannot confirm her');
 
     -- (union): both lost. Neither ending their appointments makes a "first" again.
     PERFORM _assert((SELECT ok FROM second_step_lost_for(s, _v212_id('second'))), '§190 (lost): her colleague cannot end her key');
     w := _v212_in('second'); PERFORM _v212_set_up(w, '777777');
-    PERFORM _v212_do(format('SELECT second_step_key_end(%L, ''lost'')', _v212_live('officer')));
+    -- The union's DSO switches off the other's, on a call: ended, logged, and both told.
+    s := _v212_in('regional');
+    PERFORM _assert((SELECT reason FROM second_step_lost_for(s, _v212_id('officer'))) = 'pass_first' AND _v212_live('officer') IS NOT NULL, '§190 (union): the union ends a key on a password');
+    s := _v212_fresh('regional');
+    PERFORM _assert((SELECT ok FROM second_step_lost_for(s, _v212_id('officer'))) AND _v212_live('officer') IS NULL AND _v212_told('officer', 'Your phone was reported lost') = 1, '§190 (union): the union cannot switch off a lost phone');
+    FOREACH k IN ARRAY ARRAY['officer', 'second'] LOOP
+      PERFORM _assert(_v212_told(k, 'The union switched off a safeguarding officer''s phone') = 1, format('§190 (union): the %s is not told the union switched one off', k));
+    END LOOP;
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM access_log WHERE resource = ''safeguarding.second_step'' AND school_id = %L AND person_id = %L AND record_ids = ARRAY[%L::uuid] AND fields = ''{lost}''',
+      SCH, _v212_id('regional'), _v212_id('officer'))) = '1', '§190 (union): switching it off is not on the log');
     s := _v212_fresh('owner');
     PERFORM _assert(_v212_confirm(s, 'second', 'dso', SCH, '777777') = 'not_yours_to_confirm', '§190 (union): both locked out, and the owner confirms');
     s := _v212_fresh('regional');
