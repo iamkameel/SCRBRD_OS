@@ -108,7 +108,7 @@ group("Session config statements");
   // session and then sets app.user_id and app.device_id transaction-locally
   // (db/85's own check and db/99 §64 prove the database half).
   const stmts = sessionConfigStatements({ userId: "u1", deviceId: "dev-a", sessionId: SID, epoch: 3 });
-  ok("a signed-in principal is one statement: app_session_begin()", stmts.length === 1 && /^select app_session_begin\(\$1, \$2, \$3, \$4, \$5\)$/.test(stmts[0].text));
+  ok("a signed-in principal is one statement: app_session_begin()", stmts.length === 1 && /^select current_setting\('app\.second_step', true\) as step from app_session_begin\(\$1, \$2, \$3, \$4, \$5\)$/.test(stmts[0].text));
   ok("...with who, which device, which session, its epoch and no credential",
      JSON.stringify(stmts[0].params) === JSON.stringify(["u1", "dev-a", SID, 3, null]));
   // The variables the old model set. Each was a self-assertion; app_can() now

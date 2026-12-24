@@ -82,6 +82,7 @@ import { readerConfig } from "./ai/scorebook-reader.mjs";
 import { sessionProfile, runAsPrincipal, issueLoginCode, mintToken, afterCommit } from "./auth/auth-db.mjs";
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
 import { AuthError, verifyToken } from "./auth/auth.mjs";
+import { stepAnswer, withStepHeaders } from "./auth/second-step.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
 import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
@@ -413,8 +414,10 @@ const CORS = {
 /** @param {ServerResponse} res @param {number} status @param {unknown} body */
 const json = (res, status, body) => {
   if (res.writableEnded) return;
-  res.writeHead(status, { "content-type": "application/json", ...CORS });
-  res.end(JSON.stringify(body));
+  // A refusal the second sign-in step alone made says so (auth/second-step.mjs).
+  const answer = stepAnswer(status, body);
+  res.writeHead(answer.status, { "content-type": "application/json", ...CORS });
+  res.end(JSON.stringify(answer.body));
 };
 
 /**
@@ -1898,7 +1901,11 @@ for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...
     throw new Error(`server.mjs: GET ${pattern.source} is in neither PLATFORM_LOGGED nor NOT_PLATFORM_LOGGED (PLATFORM_CONTROLS slice 6a)`);
 }
 
-const server = createServer(async (req, res) => {
+// Each request with its own note of the second sign-in step, and its headers.
+const server = createServer((req, res) => withStepHeaders(res, () => answer(req, res)));
+
+/** @param {IncomingMessage} req @param {ServerResponse} res @returns {Promise<unknown>} */
+async function answer(req, res) {
   // The browser protections, on every answer, before anything writes one
   // (security-headers.mjs). A route's own value for one of them wins.
   setSecurityHeaders(res);
@@ -2157,7 +2164,7 @@ const server = createServer(async (req, res) => {
     return json(res, err.status || 500, { error: err.code || err.message || "internal_error",
                                          ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}) });
   }
-});
+}
 
 // Not the host's own health probe, which comes through no proxy.
 server.on("request", (req) => { if (req.url !== "/api/health") checkProxy(req); });
