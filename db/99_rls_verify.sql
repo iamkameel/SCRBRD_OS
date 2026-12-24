@@ -49606,8 +49606,13 @@ $v49$;
     SELECT count(*) INTO n FROM player_masked WHERE id = (y->>'t')::uuid AND id_number IS NOT NULL;
     PERFORM _assert(n = 1, '§93 (Q16): his guardian''s read of the ID number moved (held for Kameel)');
     PERFORM _as((y->>'parent')::uuid);
+    -- Changed 24 Dec 2026 (db/207): Q15 held that she reads none. Kameel:
+    -- "Parents must be able to see what a child can see." The records about
+    -- 'h', her son, as he reads them; and nobody else's.
     SELECT count(*) INTO n FROM disciplinary_record WHERE player_id = (y->>'h')::uuid;
-    PERFORM _assert(n = 0, '§93 (Q15): a parent read her son''s disciplinary record');
+    PERFORM _assert(n > 0, '§93 (Q15): a parent does not read her son''s disciplinary record (db/207)');
+    SELECT count(*) INTO n FROM disciplinary_record d WHERE NOT is_family_of(d.player_id);
+    PERFORM _assert(n = 0, '§93 (Q15): a parent read another boy''s disciplinary record');
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── end of section 93
