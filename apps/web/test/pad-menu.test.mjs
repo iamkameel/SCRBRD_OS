@@ -10,6 +10,7 @@
  *   node --import ./tools/register-jsx.mjs apps/web/test/pad-menu.test.mjs
  */
 import { readFileSync } from "node:fs";
+import { undoWords } from "../src/scorer/prompts.js";
 import { PAD_MENU_GROUPS, padMenuGroups } from "../src/scorer/padMenuModel.js";
 
 let pass = 0, fail = 0;
@@ -22,9 +23,9 @@ const itemOf = (s, id) => padMenuGroups(s).flatMap((g) => g.items).find((i) => i
 
 const inn = (over = {}) => ({ runs: 87, wickets: 3, complete: false, sealed: false, freeHits: true, ...over });
 const base = { inn: inn(), superOver: false, stopped: false, practice: false, pilot: false, fixture: true, bookFlagged: false,
-  keeper: "S Naidoo", suspensions: 0, basic: true, pro: false, basicHint: "One tap a ball." };
+  keeper: "S Naidoo", offStrike: "B Cole", suspensions: 0, basic: true, pro: false, basicHint: "One tap a ball." };
 const PHONE = "This phone: pad-basic-scoring pad-pro-mode pad-display";
-const FIELD = "On the field: pad-retire-hurt pad-keeper pad-not-boundary pad-penalty pad-short-run pad-suspend";
+const FIELD = "On the field: pad-changed-ends pad-retire-hurt pad-keeper pad-not-boundary pad-penalty pad-short-run pad-suspend";
 
 group("The groups, in the design's order");
 {
@@ -41,6 +42,16 @@ group("First innings of a fixture");
   ok("...the two ways of scoring are switches, Basic on", itemOf(base, "pad-basic-scoring").checked === true && itemOf(base, "pad-pro-mode").checked === false);
   ok("...Basic Scoring's hint is the pad's own", itemOf(base, "pad-basic-scoring").hint === "One tap a ball.");
   ok("...Display and feel is an action, not a switch", itemOf(base, "pad-display").checked === undefined);
+}
+
+group("Batters changed ends");
+{
+  const i = itemOf(base, "pad-changed-ends");
+  ok("the menu says who it puts on strike, and that one short comes here too", i?.hint.startsWith("Puts B Cole on strike.") && /one short/.test(i.hint), i?.hint);
+  ok("...not with an end empty, nor once the innings is over",
+     !itemOf({ ...base, offStrike: null }, "pad-changed-ends") && !itemOf({ ...base, inn: inn({ complete: true }) }, "pad-changed-ends"));
+  ok("undo says what it is", undoWords({ kind: "batters", striker: "b", nonStriker: "a" }, { ballLog: [{}], batsmen: [] }) === "the change of ends"
+     && undoWords({ kind: "batters", striker: "b", nonStriker: "a" }, { ballLog: [], batsmen: [{ id: "a", name: "A One" }, { id: "b", name: "B Two" }] }) === "B Two and A One in");
 }
 
 group("The chase");
@@ -107,7 +118,7 @@ group("Labels and hints are the ones the menu always had");
     .concat(padMenuGroups({ ...base, stopped: true, practice: true }).flatMap((g) => g.items));
   const words = Object.fromEntries(all.map((i) => [i.id, i.label]));
   ok("each label, word for word", JSON.stringify(words) === JSON.stringify({
-    "pad-retire-hurt": "Batter retired hurt", "pad-keeper": "Change keeper", "pad-not-boundary": "Runs, not a boundary",
+    "pad-changed-ends": "Batters changed ends", "pad-retire-hurt": "Batter retired hurt", "pad-keeper": "Change keeper", "pad-not-boundary": "Runs, not a boundary",
     "pad-penalty": "Penalty runs", "pad-short-run": "Short run", "pad-suspend": "Umpire suspended the bowler",
     "pad-suspend-report": "Umpires' report", "pad-play-stopped": "Play stopped", "pad-drinks": "Drinks",
     "revise-innings": "Revise overs or target", "pad-declare": "Declare the innings", "pad-captains": "Captains today",
@@ -121,6 +132,7 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
   const src = readFileSync(new URL("../src/scorer/engine.jsx", import.meta.url), "utf8");
   const at = src.indexOf("<PadMenu>{close=>{");
   const body = src.slice(at, src.indexOf("}}</PadMenu>", at));
+  ok("the change of ends is the two at the crease, swapped", /const changeEnds=\(\)=>\{[\s\S]{0,120}battersEvent\(\{striker:inn\.nonStriker,nonStriker:inn\.striker\}\);\s*if\(asks\(ev\)\)return;\s*emit\(ev\);/.test(src));
   ok("the menu is drawn from padMenuGroups()", at > 0 && /padMenuGroups\(\{/.test(body));
   // The handlers as they stood on main (0f228ce9) before the regrouping, and the one new row.
   const HANDLERS = {
@@ -134,6 +146,7 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
     "pad-declare": '{close();setModal("declare");}',
     "pad-penalty": '{close();setModal("penalty");}',
     "pad-short-run": '{close();setModal("shortRun");}',
+    "pad-changed-ends": "{close();changeEnds();}",
     "pad-not-boundary": '{close();if(guardReady())setModal("notBoundary");}',
     "pad-suspend": '{close();setModal("suspend");}',
     "pad-retire-hurt": '{close();setModal("retire");}',

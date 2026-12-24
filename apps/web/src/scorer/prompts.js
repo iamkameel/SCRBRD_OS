@@ -146,6 +146,8 @@ export function undoWords(ev, inn) {
       }
     }
     case "batters": {
+      // The same two swapped, once play has started: the menu's "Batters changed ends".
+      if (ev.striker != null && ev.nonStriker != null && (inn?.ballLog?.length ?? 0) > 0) return "the change of ends";
       const names = [ev.striker, ev.nonStriker].filter((x) => x != null).map((id) => who(id, "a batter"));
       return names.length === 2 ? `${names[0]} and ${names[1]} in` : names.length ? `${names[0]} in` : "the batters";
     }

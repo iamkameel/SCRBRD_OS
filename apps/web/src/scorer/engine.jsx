@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import {
-  deriveInnings, inningsStart, batters as battersEvent, bowler as bowlerEvent,
+  deriveInnings, foldName, inningsStart, batters as battersEvent, bowler as bowlerEvent,
   ball as ballEvent, revision as revisionEvent, retire as retireEvent, sealInnings,
   newEventId, KIND, battingFirst, tossFromRow, firstInningsSides, fromRow,
   CAPTURE_PROFILE, batHandOf,
@@ -2534,6 +2534,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // it. With differences left for the umpires, this is the break Kameel
   // named (23:25): the flag says so on both pads, and on this one, the
   // scorer's own tap, the card opens with them.
+  // The same two batters, swapped: who is on strike, put right. The pair, the
+  // partnership and every figure stay as they are (replay.mjs BATTERS).
+  const changeEnds=()=>{
+    if(padLock||!inn?.striker||!inn.nonStriker)return;
+    const ev=battersEvent({striker:inn.nonStriker,nonStriker:inn.striker});
+    if(asks(ev))return;
+    emit(ev);
+    setMoment(`${foldName(inn,ev.striker,"The other batter")} is on strike.`);
+  };
   const markDrinks=()=>{
     const ev=drinksEvent({innings:curIn});
     if(asks(ev))return;
@@ -3372,6 +3381,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-declare":()=>{close();setModal("declare");},
               "pad-penalty":()=>{close();setModal("penalty");},
               "pad-short-run":()=>{close();setModal("shortRun");},
+              "pad-changed-ends":()=>{close();changeEnds();},
               "pad-not-boundary":()=>{close();if(guardReady())setModal("notBoundary");},
               "pad-suspend":()=>{close();setModal("suspend");},
               "pad-retire-hurt":()=>{close();setModal("retire");},
@@ -3381,7 +3391,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-practice-save":()=>{close();saveScorecard();},
             };
             return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
-              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,suspensions:suspensions.length,
+              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,offStrike:inn?.striker&&inn.nonStriker?foldName(inn,inn.nonStriker,"the other batter"):null,suspensions:suspensions.length,
               basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint}).map(g=>(
               <MenuSection key={g.title} title={g.title}>
                 {g.items.map(it=>(
