@@ -47,10 +47,10 @@
  * given argument set rather than once per row.
  */
 
-import { GRANTABLE_ROLES, ROLE_CAPABILITIES, ROLES, SCORING_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, unknownCapabilities } from "@scrbrd/policy/roles";
+import { GRANTABLE_ROLES, ROLE_CAPABILITIES, ROLES, SCORING_ROLES, SECOND_STEP_EXEMPT, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, unknownCapabilities } from "@scrbrd/policy/roles";
 import { TABLES, isCapabilityExpression } from "@scrbrd/policy/tables";
 import { teamCodeCheck } from "@scrbrd/policy/teams";
-import { ALL_CAPABILITIES, PLATFORM_ONLY } from "@scrbrd/policy/capabilities";
+import { ALL_CAPABILITIES, PLATFORM_ONLY, SECOND_STEP, SECOND_STEP_ACTS } from "@scrbrd/policy/capabilities";
 /** @import { TableDef, Anchors } from "@scrbrd/policy/tables" */
 
 const q = (/** @type {unknown} */ s) => `'${String(s).replaceAll("'", "''")}'`;
@@ -618,6 +618,30 @@ export const GRANTED_SINCE_01 = Object.freeze({
     "discipline.read":         "207_parent_sees_child.sql",
   }),
 });
+
+/**
+ * role_capability.second_step (db/209): which capabilities the second sign-in
+ * step asks for. db/01 made the table without the column, and never moves; the
+ * file named here adds it, true by default, and carries the statement below,
+ * which names the capabilities NOT asked for. A capability this list does not
+ * know is therefore asked. One that first ships after that file sets its own
+ * value there; rls.test.mjs holds both to it.
+ */
+export const SECOND_STEP_SINCE_01 = "209_second_step_state.sql";
+const fileNumber = (/** @type {string} */ f) => Number.parseInt(f, 10);
+export const afterSecondStep = (/** @type {string} */ cap) =>
+  cap in ADDED_SINCE_01 && fileNumber(ADDED_SINCE_01[/** @type {keyof typeof ADDED_SINCE_01} */ (cap)]) > fileNumber(SECOND_STEP_SINCE_01);
+
+export function secondStepFlags() {
+  const open = ALL_CAPABILITIES.filter((c) => !SECOND_STEP.includes(c) && !afterSecondStep(c));
+  return `UPDATE role_capability SET second_step = false WHERE capability IN (
+${open.map((c) => `      ${q(c)}`).join(",\n")});`;
+}
+
+/** The two role and act lists db/209's functions name, and what it checks is asked for. */
+export const secondStepExempt = () => SECOND_STEP_EXEMPT.map(q).join(", ");
+export const secondStepActs = () => SECOND_STEP_ACTS.map(q).join(", ");
+export const secondStepList = () => SECOND_STEP.filter((c) => !afterSecondStep(c)).map(q).join(", ");
 
 function capabilityRows() {
   const rows = [];
