@@ -358,6 +358,9 @@ try {
     await P.waitForSelector("#login-email", { timeout: 10000 }).catch(() => {});
     await P.waitForSelector('[data-testid="google-button"]', { timeout: 10000 }).catch(() => {});
     ok("the door opens the app's sign-in", /\/app/.test(new URL(P.url()).pathname) && (await P.locator("#login-email").count()) === 1, P.url());
+    const keys = await P.locator("#login-email, #login-password").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+    ok("the code's two fields and Sign In are 44px to tap", keys.length === 2 && keys.every((n) => n >= 44)
+       && ((await P.getByRole("button", { name: "Sign In", exact: true }).boundingBox())?.height ?? 0) >= 43.5, JSON.stringify(keys));
     ok("the sign-in screen has one door: Google or a code, no role-tile sign-up",
        (await tid(P, "google-button").count()) === 1 && (await P.locator("button", { hasText: /Create an account/ }).count()) === 0
        && /Continue with Google/.test(await tid(P, "login-new-here").innerText().catch(() => "")));
@@ -369,6 +372,7 @@ try {
       const y = (id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? NaN;
       return y("start-match") < y("join-school") && y("join-school") < y("no-school-requests") && y("no-school-requests") < y("no-school-help");
     }));
+    ok("...and the last names whom to phone, with no school needed", /SAPS on 10111 or Childline on 116/.test(await tid(P, "no-school-danger").innerText().catch(() => "")));
     ok("the empty requests section says what will show there", /A request you send to a school shows here/.test(await tid(P, "no-school-requests-none").innerText().catch(() => "")));
     ok("the door's hint has left the address", !new URL(P.url()).search.includes("door="), P.url());
     if (await tid(P, `join-school-${HIL}`).count()) await tid(P, `join-school-${HIL}`).click();

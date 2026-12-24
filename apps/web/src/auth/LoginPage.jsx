@@ -140,7 +140,7 @@ function LoginPage({ onLogin, liveOnly = false, toRead = null, onBack }) {
           e.code === "code_required"
             ? "Enter the sign-in code your school office gave you."
           : e.code === "invalid_or_expired_code"
-            ? "That code has stopped working. Ask the office for a new one."
+            ? "That email and code don't match, or the code has been used. Check both, or ask the office for a new code."
           : e.code === "no_such_user"
             ? "We have no account for that email. Check it, or ask your school office."
           : e.code === "dev_login_disabled"
@@ -341,7 +341,7 @@ function LoginPage({ onLogin, liveOnly = false, toRead = null, onBack }) {
                 placeholder={f.placeholder}
                 aria-invalid={error?true:undefined}
                 aria-describedby={error?"login-error":undefined}
-                style={{width:"100%",padding:"11px 14px",borderRadius:"10px",background:T.fill.field,border:`1px solid ${error?clr(T.semantic.critical,0.5):T.line.normal}`,fontFamily:"'DM Sans',sans-serif",fontSize:T.role.control.fontSize,color:T.content.primary,boxSizing:"border-box"}}/>
+                style={{width:"100%",minHeight:"44px",padding:"11px 14px",borderRadius:"10px",background:T.fill.field,border:`1px solid ${error?clr(T.semantic.critical,0.5):T.line.normal}`,fontFamily:"'DM Sans',sans-serif",fontSize:T.role.control.fontSize,color:T.content.primary,boxSizing:"border-box"}}/>
             </div>
           ))}
 
@@ -356,7 +356,7 @@ function LoginPage({ onLogin, liveOnly = false, toRead = null, onBack }) {
               reads as a wait; Sign In still works and waits for the answer. */}
           {live === null && <div role="status" data-testid="login-checking" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.content.tertiary,marginBottom:"10px"}}>Checking for a server…</div>}
 
-          <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",padding:"12px",borderRadius:"12px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"13px",fontWeight:700,color:T.light.ink,marginBottom:0,boxShadow:`0 4px 20px ${clr(T.brand.blue,0.35)}`}}>
+          <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",minHeight:"44px",padding:"12px",borderRadius:"12px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"13px",fontWeight:700,color:T.light.ink,marginBottom:0,boxShadow:`0 4px 20px ${clr(T.brand.blue,0.35)}`}}>
             {loading?"Signing in…":"Sign In"}
           </button>
 

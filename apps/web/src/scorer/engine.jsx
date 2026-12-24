@@ -2724,6 +2724,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
 
     if(modal==="toss")return (
       <TossSheet
+        early={fixtureLive&&!!match?.startsAt&&Date.parse(match.startsAt)>Date.now()&&!humanWhen(match.startsAt,match?.time??null)?.startsWith("Today")}
         home={nameSide(match?.team1)} away={nameSide(match?.team2)} scorers={padScorersWords(scorersLine)}
         // A fixture's first two steps are known, and read, not asked (slice 21).
         known={fixtureLive?{
@@ -2858,6 +2859,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
 
     if(modal==="opener")return (
       <BattingOrderSheet
+        opening
         squad={getSquad()}
         batsmen={inn?.batsmen||[]}
         teamKey={inn?.teamKey}
