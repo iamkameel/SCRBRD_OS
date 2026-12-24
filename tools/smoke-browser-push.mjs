@@ -365,7 +365,6 @@ try {
   await p.signIn(PARENT); await p.alerts();
   ok("...signed in with Google, it is on, at her address", await p.tid("email-here").getAttribute("data-state") === "on" && (await words()).includes(PARENT), await words());
   ok("...inside the floors, at 390 in dark", (await floors(p.page, '[data-testid="email-here"]')).length === 0, await floors(p.page, '[data-testid="email-here"]'));
-  if (process.env.EMAIL_SHOT) await p.page.screenshot({ path: process.env.EMAIL_SHOT });
   await p.tid("email-here-switch").click(); await p.page.waitForFunction(() => document.querySelector('[data-testid="email-here"]')?.getAttribute("data-state") === "off");
   ok("...off by one tap, and kept", /You have stopped emails/.test(await words()) && (await q(`select stopped_at from email_person where person_id = (select id from app_user where email = $1)`, [PARENT]))[0]?.stopped_at !== null, await words());
   await p.page.setViewportSize(DESK);
