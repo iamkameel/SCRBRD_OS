@@ -27,7 +27,7 @@
 import { runAsPrincipal, who } from "../auth/auth-db.mjs";
 import { CLAIM_WAIT } from "./replay.mjs";
 import { toRow, fromRow, normaliseDismissal, MatchFold, lawsRefusal, REFUSAL, REFUSAL_TEXT,
-         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf } from "@scrbrd/scoring";
+         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf, countsInOver } from "@scrbrd/scoring";
 import { safeErr } from "../log-safe.mjs";
 import { rejudgeAfterAmendment } from "./rejudge.mjs";
 // A circle, by design: second-account.mjs reads this module's columns and
@@ -906,6 +906,30 @@ function amendmentRefusal(match, voidEv) {
 }
 
 /**
+ * A removal the scorebook cannot carry yet. An amendment can only take a ball
+ * out: nothing takes its place. Where the ball was one of the over's six and
+ * others were bowled after it in its innings, every later over would move back
+ * by a ball, and the bowlers', the batters' and the wicket's names with them;
+ * the innings would no longer be the one that was confirmed. So it is not
+ * approved until the ball as it should have been can go in its place
+ * (GA-I36 A3): it is written down instead. A wide, a no-ball, a ball the
+ * umpire did not count in the over, an event that is no ball, and the last
+ * ball of the innings move no over, and go on as before.
+ *
+ * @param {import("@scrbrd/scoring").MatchView} match  the fold of the log before the void
+ * @param {any} voidEv  the void, as stored
+ */
+export function movesTheOvers(match, voidEv) {
+  const log = /** @type {any[]} */ (match.events?.[voidEv.innings ?? 0] ?? []);
+  const undone = new Set(log.filter((e) => e.kind === KIND.VOID).map((e) => e.target));
+  const at = log.findIndex((e) => e.id === voidEv.target);
+  if (at < 0 || log[at].kind !== KIND.BALL || !countsInOver(log[at])) return false;
+  return log.slice(at + 1).some((e) => e.kind === KIND.BALL && !undone.has(e.id));
+}
+const MOVES_THE_OVERS = "Other balls were bowled after this one, so taking it out would move every later over, "
+  + "and the bowlers' and batters' figures with it. Write the correction down and give it to the person who keeps the school's scorebook";
+
+/**
  * scoring_amendment_decide()'s row (db/38). `void_key` is the void it wrote,
  * on an approval that succeeded.
  * @typedef {object} AmendmentDecision
@@ -984,8 +1008,9 @@ export function amendmentRoutes({ pool, secret, onChange }) {
         const { rows: owner } = await client.query(
           `select match_id from ball_event where idempotency_key = $1`, [out.void_key]);
         const ctx = await matchFoldContext(client, owner[0]?.match_id);
-        const why = written
-          ? amendmentRefusal(new MatchFold(log.filter((r) => r.seq < written.seq).map(fromRow), ctx).view(), fromRow(written))
+        const before = written ? new MatchFold(log.filter((r) => r.seq < written.seq).map(fromRow), ctx).view() : null;
+        const why = written && before
+          ? amendmentRefusal(before, fromRow(written))
           // The approver cannot read the log they would be amending. Nothing
           // can be judged, so nothing is written.
           : "log_unreadable";
@@ -994,6 +1019,10 @@ export function amendmentRoutes({ pool, secret, onChange }) {
           return why === "log_unreadable"
             ? { ok: false, reason: "not_permitted" }
             : { ok: false, reason: "laws_refused", law: why, text: REFUSAL_TEXT[why] ?? why };
+        }
+        if (written && before && movesTheOvers(before, fromRow(written))) {
+          await client.query("rollback to savepoint amendment_decide");
+          return { ok: false, reason: "moves_the_overs", text: MOVES_THE_OVERS };
         }
         await client.query("release savepoint amendment_decide");
         changed = owner[0]?.match_id ?? null;

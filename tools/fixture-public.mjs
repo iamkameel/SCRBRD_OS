@@ -59,9 +59,11 @@ export const EXPECTED = { erasmus: "D Erasmus", botha: "L Botha", visser: "R Vis
 
 /**
  * @param {(text: string, params?: any[]) => Promise<any[]>} q  SQL as the owner
+ * @param {{uncountedFour?: boolean}} [o]  uncountedFour: PUB2's four is a ball the umpire did not count in the over, so a
+ *   walk may have it taken out (a counted ball with others after it is refused: events-api movesTheOvers())
  * @returns {Promise<{pub: string, pub2: string, ids: Record<string, string>, guardians: Record<string, string>}>}
  */
-export async function buildPublicFixture(q) {
+export async function buildPublicFixture(q, o = {}) {
   /** @type {Record<string, string>} */
   const ids = {};
   /** @type {Record<string, string>} key → the guardian's app_user id */
@@ -163,7 +165,7 @@ export async function buildPublicFixture(q) {
       squad: HILTON, bowlingSquad: KEARSNEY.map((nm) => ({ id: nm, name: nm })), overs: 5 })),
     K(batters({ striker: E.erasmus, nonStriker: E.botha })),
     K(bowler({ bowler: KEARSNEY[0] })),
-    K(ball({ type: BALL_TYPE.RUN, value: 4 })), K(ball({ type: BALL_TYPE.RUN, value: 1 })),
+    K(ball({ type: BALL_TYPE.RUN, value: 4, ...(o.uncountedFour ? { notInOver: "fielder_returning" } : {}) })), K(ball({ type: BALL_TYPE.RUN, value: 1 })),
     K(ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "caught", fielder: KEARSNEY[1] })),
   ];
 
