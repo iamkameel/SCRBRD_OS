@@ -413,7 +413,7 @@ function RequestsPanel({ role, players }) {
               {players.map((p)=><option key={p.id} value={p.id}>{p.name} · {p.team}</option>)}
             </select>
           )}
-          {r.role==="guardian"&&pick[r.id]&&<LinkNote playerId={pick[r.id]}/>}
+          {r.asksForAChild&&pick[r.id]&&<LinkNote playerId={pick[r.id]}/>}
           {isOffice&&["player","selfaccess"].includes(r.role)&&(
             <label title={FORM_ON_FILE.hint} style={{display:"flex",alignItems:"center",gap:"8px",minHeight:"44px",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>
               <input type="checkbox" checked={form[r.id]?.on===true} data-testid={`request-form-on-file-${r.id}`}
