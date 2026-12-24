@@ -28813,8 +28813,9 @@ CREATE OR REPLACE FUNCTION _v207_sees(z jsonb, p_boy uuid DEFAULT NULL) RETURNS 
     'registers', (SELECT coalesce(jsonb_agg(k || ' ' || i ORDER BY k, i), '[]')
                     FROM unnest(ARRAY['boy', 'mate', 'bro']) k, unnest(ARRAY[10, 8, 3, 2]) i
                    WHERE (p_boy IS NULL OR (z->>k)::uuid = p_boy) AND training_register_taken((z->>('ts' || i))::uuid, (z->>k)::uuid)),
-    'notices',   (SELECT coalesce(jsonb_agg(to_jsonb(n) - 'read' - 'read_at' ORDER BY n.id), '[]') FROM my_notifications n
-                   WHERE n.subject_person_id IS NOT NULL AND (p_boy IS NULL OR n.subject_person_id = p_boy)))
+    'notices',   (SELECT coalesce(jsonb_agg(to_jsonb(n) - 'read' - 'read_at' ORDER BY n.id), '[]') FROM my_notifications n JOIN notification c ON c.id = n.id
+                   WHERE c.required_capability IN ('player.development.read', 'player.workload.read', 'discipline.read')   -- other notices are not these reads'
+                     AND (p_boy IS NULL OR n.subject_person_id = p_boy)))
 $$ LANGUAGE sql SET search_path = pg_catalog, public, pg_temp;
 -- How many rows of each, "breaches:1 conduct:1 ..."; nothing for none.
 CREATE OR REPLACE FUNCTION _v207_counts(j jsonb) RETURNS text AS $$
