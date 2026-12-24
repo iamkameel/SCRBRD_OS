@@ -48,11 +48,12 @@ Two to three weeks apart, so what match 1 finds is fixed before match 2.
 Before any list is loaded:
 
 - [ ] The principal's yes, in writing
-- [ ] The backup drill green
+- [x] The backup drill green (24 December 2026)
 - [ ] The database connection encrypted
 - [ ] SCRBRD on its own web address
 - [ ] The second sign-in step live for the office, principal, director of sport, DSO and medical staff
 - [ ] The school has two DSOs
+- [ ] The school's information officer has agreed, in writing, that a parent reads her child's conduct record in the app (Kameel, 21 Oct). If not, that one permission is taken off first
 
 Before match 1:
 

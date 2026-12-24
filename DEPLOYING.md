@@ -4860,10 +4860,15 @@ coaches' own.
   policy). The rewards rank never sets her sons against each other.
 - **No new screen**, and no menu changes.
 
-**Before production**, for Kameel: the disciplinary records were to wait for
-Westville's information officer (READERS_child_data Q5 and Q15, 21 Oct 2026), and
-the agreement parents accept (popia-2026-01) still describes what they could
-read before. The agreement's change is its own part of this work.
+**Conduct waits for the school.** Kameel, 21 Oct 2026 (READERS_child_data Q5, Q15):
+a parent reads the disciplinary record only once the school's information officer
+has signed off. No school's families are on the platform yet, so the permission
+ships now and the sign-off is a step in `docs/pilot/PILOT_PLAN.md`, before any list
+is loaded. If the answer is no: `DELETE FROM role_capability WHERE role =
+'guardian' AND capability = 'discipline.read'`, and roles.mjs in the same change.
+
+The agreement parents accept (popia-2026-01) still describes what they could read
+before. Its new text is its own part of this work.
 
 Its proof is db/99 §186.
 
