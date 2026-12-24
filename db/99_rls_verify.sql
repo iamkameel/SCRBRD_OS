@@ -27434,7 +27434,7 @@ BEGIN
   ELSIF p_case = 'hasguardian' THEN
     -- Kameel, 16 Dec 2026: the coach confirms only for a boy with no
     -- guardian yet. BOY has his mother's verified link: a parent asking
-    -- through the side's link for him is refused has_guardian, his request
+    -- through the side's link for him is refused office_finishes, his request
     -- waits for the office, and the office links him by hand. BOY14, on the
     -- same side, has only a link still pending: the coach's tap stands.
     PERFORM _v175_guardian(BOY, T || 'mum', 'granted');
@@ -27444,7 +27444,7 @@ BEGIN
     PERFORM _assert(team_invite_tag_request(Q, TOK) = 'tagged', '§176 (hasguardian): his request was not tagged');
     PERFORM _as(COACH);
     SELECT * INTO r FROM team_invite_confirm(Q, BOY);
-    PERFORM _assert(NOT r.ok AND r.reason = 'has_guardian', format('§176 (hasguardian): the coach confirmed a second parent: %s', row_to_json(r)));
+    PERFORM _assert(NOT r.ok AND r.reason = 'office_finishes', format('§176 (hasguardian): the coach confirmed a second parent: %s', row_to_json(r)));
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(_v174_req(Q) = 'pending:-' AND _v174_link(U, BOY) = '',
       format('§176 (hasguardian): the refused tap left the request %s and the link %s', _v174_req(Q), _v174_link(U, BOY)));
@@ -27462,8 +27462,8 @@ BEGIN
     SELECT * INTO r FROM team_invite_confirm(Q2, BOY14);
     PERFORM _assert(r.ok, format('§176 (hasguardian): a pending link alone stopped the coach''s tap: %s', row_to_json(r)));
     PERFORM set_config('app.user_id', '', true);
-    -- A verified link that has ended, and a verified link on a guardian role
-    -- no longer active, do not count either: the coach's tap stands for each.
+    -- Changed 24 Dec 2026 (db/216): a link that has ended, and a link on a
+    -- guardian role no longer active, are the office's to finish too.
     FOREACH v IN ARRAY ARRAY['ended', 'inactive'] LOOP
       BOY14 := _v196_boy(T || v, S);
       U2 := _v175_guardian(BOY14, T || v || 'old', 'granted');
@@ -27474,7 +27474,7 @@ BEGIN
       PERFORM _assert(team_invite_tag_request(Q2, TOK) = 'tagged', format('§176 (hasguardian): the %s case''s request was not tagged', v));
       PERFORM _as(COACH);
       SELECT * INTO r FROM team_invite_confirm(Q2, BOY14);
-      PERFORM _assert(r.ok, format('§176 (hasguardian): a %s link stopped the coach''s tap: %s', v, row_to_json(r)));
+      PERFORM _assert(NOT r.ok AND r.reason = 'office_finishes', format('§176 (hasguardian): a boy with %s link was the coach''s: %s', v, row_to_json(r)));
       PERFORM set_config('app.user_id', '', true);
     END LOOP;
 
@@ -67094,7 +67094,7 @@ $m130$;
   --             even with the coach's tap forged in access_log in the grant's
   --             own transaction (log_restricted_read(), the application's)
   --   (hasguardian) Kameel, 16 Dec 2026: a boy with a verified, live
-  --             guardian link is refused the coach's tap (has_guardian), the
+  --             guardian link is refused the coach's tap (office_finishes), the
   --             request waits and the office links by hand; a pending link,
   --             an ended one, or one on a guardian role no longer active,
   --             does not stop the tap
