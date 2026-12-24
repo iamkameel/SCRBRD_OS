@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>SCRBRD — Try your screen lock</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7fb; --ink: #10131c; --soft: #4b5163; --card: #fff; --line: #c9cdda;
+    --btn: #4f46e5; --btn-ink: #fff; --ok: #065f46; --bad: #9f1239;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #03050c; --ink: #fff; --soft: #b4b8c6; --card: #10131f; --line: #2b2f40;
+      --btn: #4f46e5; --btn-ink: #fff; --ok: #6ee7b7; --bad: #fda4af;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink); padding: 24px 16px;
+    font: 16px/1.5 -apple-system, "DM Sans", sans-serif;
+  }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { font: 700 22px/1.3 "Syne", -apple-system, sans-serif; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; }
+  .sub { color: var(--soft); font-size: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 16px 0; }
+  button {
+    width: 100%; min-height: 52px; padding: 12px; border: 0; border-radius: 12px; cursor: pointer;
+    font-family: inherit; font-size: 16px; font-weight: 700; background: var(--btn); color: var(--btn-ink);
+  }
+  button[aria-disabled="true"] { opacity: .6; cursor: progress; }
+  button:focus-visible, textarea:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  [role="status"] { margin-top: 12px; font-size: 15px; overflow-wrap: anywhere; }
+  [role="status"]:empty { margin: 0; }
+  [data-state="ok"] { color: var(--ok); }
+  [data-state="bad"] { color: var(--bad); }
+  textarea {
+    width: 100%; margin-bottom: 12px; padding: 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); font: 13px/1.5 "DM Mono", monospace; resize: vertical;
+  }
+  ul { padding-left: 20px; font-size: 14px; color: var(--soft); }
+</style>
+<script src="/try-your-lock.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Try your screen lock</h1>
+  <p>Can this phone or computer check that it is you, with a fingerprint, face or PIN?</p>
+  <p class="sub">This is only a test. It sends nothing anywhere and saves nothing on this page. It asks for no name
+    and no account. Your fingerprint, face and PIN stay on your device. The test key it makes is kept by your
+    device, and you can delete it afterwards (see the bottom of this page).</p>
+  <noscript><p>This test needs JavaScript. Turn it on in your browser and open the page again.</p></noscript>
+
+  <section>
+    <h2>Step 1</h2>
+    <p class="sub">Press the button and read the answer.</p>
+    <button type="button" id="check">Can this device do it?</button>
+    <div role="status" id="check-result"></div>
+  </section>
+  <section>
+    <h2>Step 2</h2>
+    <p class="sub">Your device will ask for your fingerprint, face or PIN. Say yes to saving a test key.</p>
+    <button type="button" id="setup">Set it up</button>
+    <div role="status" id="setup-result"></div>
+  </section>
+  <section>
+    <h2>Step 3</h2>
+    <p class="sub">Your device should ask you again. Press it twice to see that it asks every time.</p>
+    <button type="button" id="again">Ask me again</button>
+    <div role="status" id="again-result"></div>
+  </section>
+  <section>
+    <h2>Step 4: what to send back</h2>
+    <p class="sub">Copy this and send it to the person who asked you to try.</p>
+    <label for="summary" class="sub">Your results</label>
+    <textarea id="summary" rows="6" readonly></textarea>
+    <button type="button" id="copy">Copy</button>
+    <div role="status" id="copy-result"></div>
+  </section>
+
+  <h2>Afterwards: delete the test key (called "SCRBRD test")</h2>
+  <ul>
+    <li>Android: Settings, then Google, then Passwords (Google Password Manager). Find "SCRBRD test" and delete it.</li>
+    <li>iPhone: open the Passwords app (or Settings, then Passwords). Find "SCRBRD test" and delete it.</li>
+    <li>Windows: Settings, then Accounts, then Passkeys. Find "SCRBRD test" and delete it.</li>
+  </ul>
+</main>
+</body>
+</html>

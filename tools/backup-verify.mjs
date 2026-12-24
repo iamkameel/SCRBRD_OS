@@ -248,8 +248,10 @@ export function compareSchemas(dumped, restored) {
   const schemaAcl = /^SCHEMA public; Type: ACL/;
   // GRANT ... TO a role other than the schema's owner, whatever that machine calls him.
   const grants = (/** @type {string} */ v) => v.split("\n").filter((l) => /^(GRANT|REVOKE)/.test(l) && !/ (TO|FROM) (postgres|pg_database_owner|scrbrd)( WITH GRANT OPTION)?;$/.test(l)).sort().join("\n");
+  // What a role's future objects allow is a list: Postgres keeps it in the order its roles were made, which differs by machine.
+  const list = (/** @type {string} */ v) => v.split("\n").filter(Boolean).sort().join("\n");
   const same = (/** @type {string} */ k, /** @type {string} */ x, /** @type {string} */ y) =>
-    x === y || (schemaAcl.test(k) ? grants(x) === grants(y) : !/; Type: (FUNCTION|PROCEDURE|ACL)/.test(k) && readSql(x) === readSql(y));
+    x === y || (/; Type: DEFAULT ACL/.test(k) ? list(x) === list(y) : schemaAcl.test(k) ? grants(x) === grants(y) : !/; Type: (FUNCTION|PROCEDURE|ACL)/.test(k) && readSql(x) === readSql(y));
   for (const [k, v] of dumped) {
     if (own(k)) continue;
     if (schemaAcl.test(k) && !restored.has(k) && grants(v) === "") continue;
