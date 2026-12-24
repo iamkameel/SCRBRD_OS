@@ -6,6 +6,7 @@ import { useRows } from "../lib/live.js";
 import { Icon } from "../ui/icons.jsx";
 import { pageName } from "../lib/backStack.js";
 import { roleGrants } from "@scrbrd/policy/roles";
+import { telHref } from "../lib/contactParent.js";
 
 /**
  * Safeguarding, phase 1 (db/57; docs/design/SAFEGUARDING_DSO.md §8).
@@ -359,6 +360,18 @@ function GuardianLink({ url }) {
   );
 }
 
+/** The number the school's union publishes for safeguarding (db/213): 44px to tap, and drawn only when there is one. */
+function UnionNumber({ name, phone }) {
+  const s = useStyles();
+  return (
+    <p style={s.small} data-testid="sg-union-phone">
+      If this can't wait, ring {name} on{" "}
+      <a href={telHref(phone) ?? undefined} style={{ display: "inline-flex", alignItems: "center", minHeight: "44px", whiteSpace: "nowrap",
+                                                     color: T.content.primary, fontWeight: 600 }}>{phone}</a>
+    </p>
+  );
+}
+
 /** Hours since it was raised, against its clock: 24 to the NDSO, 72 for The Guardian's app. */
 function Clock({ c }) {
   const s = useStyles();
@@ -405,6 +418,7 @@ export function RaiseFormView({ isDso, contacts, onSent, onCancel, players, demo
   const [said, setSaid] = useState("");
   const children = players.filter((p) => p.school === f.schoolId);
   const dsos = contacts.rows.filter((c) => c.schoolId === f.schoolId && c.heldAt === "school");
+  const union = contacts.rows.find((c) => c.schoolId === f.schoolId && c.unionPhone);
 
   const send = async () => {
     // `demo`: the pitch deck's copy of this form. It sends nothing, whoever or
@@ -441,6 +455,7 @@ export function RaiseFormView({ isDso, contacts, onSent, onCancel, players, demo
         <p style={s.small}>
           To report anonymously, use The Guardian's app instead. If a child is in danger now, phone SAPS on 10111.
         </p>
+        {union && <UnionNumber name={union.unionName} phone={union.unionPhone}/>}
         <div><GuardianLink url={contacts.guardianAppUrl}/></div>
       </div>
 

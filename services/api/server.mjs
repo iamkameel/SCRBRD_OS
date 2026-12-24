@@ -64,6 +64,7 @@
  *   POST /api/news/:id/public/{request,approve,withdraw}  a notice on the public home page (db/83)
  *   POST /api/news/:id/edit · /delete             change an unsent plan; throw away one never sent (db/110)
  *   GET/POST /api/players/:id/public-name      a child's public-name consent (and …/never-public, the mark)
+ *   POST /api/schools/:id/safeguarding-phone  the number a union publishes for safeguarding (db/213)
  *   GET/POST /api/schools/:id/public-names     a school's names-off switch per age group
  *   GET  /api/public/…, /live/:id, /scorecard/:id  the signed-out pages (off unless
  *                                         PUBLIC_PAGES=on — public/public-api.mjs)
@@ -172,6 +173,7 @@ import { safeErr } from "./log-safe.mjs";
 import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
+import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -1490,6 +1492,7 @@ const PLAYER_ROUTES = [
 const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/contacts$/,                    "GET",  safeguarding.contacts],
   [/^\/api\/safeguarding\/concerns$/,                    "POST", safeguarding.raise],
+  [/^\/api\/schools\/([0-9a-f-]{36})\/safeguarding-phone$/, "POST", safeguarding.setPhone],
   [/^\/api\/safeguarding\/receipts$/,                    "GET",  safeguarding.receipts],
   [/^\/api\/safeguarding\/inbox$/,                       "GET",  safeguarding.inbox],
   [/^\/api\/safeguarding\/concerns\/([^/]+)$/,           "GET",  safeguarding.open],
@@ -2219,7 +2222,9 @@ await assertSchemaCurrent();
 
 // The two lapse notices of a grant with an end date (db/178): the database
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
-const lapseSweep = startLapseSweep(pool);
+// The same hour tells the DSOs of a safeguarding concern nobody has opened in a
+// day, once (db/213, notify/waiting-concern.mjs).
+const lapseSweep = startLapseSweep(pool, { also: () => tellWaitingConcerns(pool) });
 server.on("close", () => lapseSweep.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes
