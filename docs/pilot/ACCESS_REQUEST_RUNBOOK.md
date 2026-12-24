@@ -94,15 +94,23 @@ Same sections, same order, every time. "His page" is **Team → Players → his 
 | section | the sentence |
 |---|---|
 | **Safeguarding** (every pack) | "Records kept by the school's Designated Safeguarding Officer, if any exist, are not part of this response. They are held under the school's Safeguarding Policy and Cricket South Africa's, and a request about them is made to the Designated Safeguarding Officer, whose card is in the app." |
-| **Coaching notes** (every pack) | "Coaches may write notes for themselves and the school's coaching staff about a player's development. The school does not disclose these notes through a request for access; they are the coaches' working opinions and are kept for two years after a pupil leaves. If you believe a note is wrong, you may ask the information officer to review it." |
-| **Conduct** (a parent's pack) | "Records of conduct, where any exist, are communicated to a pupil's family by the school in its own way and are not part of this response." |
+| **Coaching notes** (every pack) | "Coaches may write notes for themselves and the school's coaching staff about a player's development. The school does not disclose these notes through a request for access, except any shared with you, listed below; they are the coaches' working opinions and are kept for two years after a pupil leaves. If you believe a note is wrong, you may ask the information officer to review it." |
 | **Wellness check-ins** (a parent's pack) | "Daily check-ins a pupil records about how his body feels are shown to him in the app. The school shares them with a parent by a recorded act for a stated period; the shares made to you are listed below. Nothing else of them is in this response." |
 | **Other children** | "Other pupils appear in this response as the school's public pages would show them. Their records are their own families' to ask for." |
 | **Other adults** | "Staff and other adults appear by their role. Their contact details and the school's records about them are not part of this response." |
 | **SCRBRD's own records** | "SCRBRD, which runs this app for the school, holds the account you sign in with: your name, email address, sign-in method and sign-in times. A request about those is made to SCRBRD's information officer at [the address on the printed card], and is answered within the same time." |
 | **A part refused** | "A part of the record is withheld under section [63] of the Promotion of Access to Information Act. You may ask the Information Regulator to review this decision; its details are at the end of this response." |
 
-A pupil's own pack (eighteen or over) also has his skill scores (from **Me**, on his own phone) and his conduct record (his page: **Conduct**). It still holds back coaching notes and safeguarding. For a parent's pack, leave **Conduct** shut.
+**What a parent sees, he sees, and the other way round** (Kameel, 24 Dec 2026). Both packs carry the four rows below. A parent with a sign-in reads them on her own phone, on her child's page, and he reads them under **Me**; print them from there. For an asker with no sign-in the director of sport prints them from his page.
+
+| in both packs | rules |
+|---|---|
+| his skill scores, their history and his targets | the coach by role; a withdrawn score stays, marked withdrawn |
+| his bowling load | as his page shows it |
+| his conduct record | the umpire by role. In a parent's pack only once the school's information officer has agreed in writing that parents read it (`PILOT_PLAN.md`). Until then leave it out, and tell her the school answers for conduct itself |
+| the notes a coach shared with the family | as shared, with the coach by role; one taken back since stays in, marked taken back |
+
+A coach's own notes, never shared, and safeguarding stay out of both.
 
 **Other children, by public label only.** Show another boy as the public page would: initial and surname if his family agreed, otherwise his position ("the opening bowler"), even if the parent saw his name on the screen. In a note about health or home, leave him out. "c [name]" becomes "caught". The other ten on a team sheet and lift passengers stay out.
 
@@ -151,4 +159,4 @@ Answer it anyway; type the entry in afterwards, dated when it happened.
 - [ ] the due date was kept, or extended in writing before it
 - [ ] the information officer signed
 
-**Not yet done:** Kameel's signature on the entry template; counsel's confirmation of the section numbers; Kameel's sentence for **skill scores**, which a parent's pack holds back without one.
+**Not yet done:** Kameel's signature on the entry template; counsel's confirmation of the section numbers. The act the wellness sentence speaks of (the school sharing his check-ins with a parent) is not built yet, so for now write "none" under it.
