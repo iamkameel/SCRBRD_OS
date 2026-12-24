@@ -29630,7 +29630,7 @@ END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- his in one spell today, so a breach and its notice. Sessions of the side ten,
 -- eight and three days ago took a register; he was left off the last. Every
 -- name is invented.
-CREATE OR REPLACE FUNCTION _v207_stage() RETURNS jsonb AS $$
+CREATE OR REPLACE FUNCTION _v207_stage(p_tag text DEFAULT 'v207') RETURNS jsonb AS $$
 DECLARE
   HIL constant uuid := '11111111-1111-1111-1111-111111111111';
   WES constant uuid := '22222222-2222-2222-2222-222222222222';
@@ -29648,7 +29648,7 @@ BEGIN
   END LOOP;
   PERFORM set_config('app.effective_on', '', true);
   b := (z->>'boy')::uuid;
-  ids := _v71_people('v207', ARRAY[
+  ids := _v71_people(p_tag, ARRAY[
     ARRAY['coach',   'coach',       HIL::text, 'U13F', ''],
     ARRAY['tm',      'teammanager', HIL::text, 'U13F', ''],
     ARRAY['scorer',  'scorer',      HIL::text, '',     ''],
@@ -68982,7 +68982,7 @@ $m130$;
   BEGIN
     PERFORM set_config('app.scope', '', true);
     PERFORM set_config('app.user_id', '', true);
-    z := _v207_stage();
+    z := _v207_stage('v208');
     BOY := (z->>'boy')::uuid; MUM := (z->>'mum')::uuid; KID := (z->>'self')::uuid; COACH := (z->>'coach')::uuid; NOTE := (z->>'note')::uuid;
     p := _v71_people('v208', ARRAY[
       ARRAY['second',    'coach',              HIL::text, 'U13F', ''], ARRAY['assistant', 'assistantcoach', HIL::text, 'U13F', ''],
