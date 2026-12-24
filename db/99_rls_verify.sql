@@ -65722,6 +65722,8 @@ $m130$;
   --              session read, nor the line's "yours"
   --   (release)  C5 (decided by Kameel, 16 Dec): he puts M5's pen down himself,
   --              nobody taking it: handed back, and he may not take it again
+  --   (postponed) the host postpones M5 while he holds its pen, no ball yet:
+  --              not handed back, but nobody's pen, no session, no line
   --   (over)     M1 finished or called off: he is not the away pen,
   --              and reads no session of it (each status undone after)
   --   (ended)    his scorer appointment ended: the pen's doors close to him
@@ -65739,6 +65741,7 @@ $m130$;
   --   pad_resume_issue() asking scoring_pen_can()           → (keeps) red: the away pen was given a pad credential
   --   scoring_away_pen_mine() without handed_back_at IS NULL → (handback) red: handed back, he is still the away pen of M6 (11 Dec)
   --   scoring_away_pen_mine() without the status test       → (over) red: M1 complete, he is still the away pen (16 Dec)
+  --   scoring_away_pen_mine() with 'postponed' in the test   → (postponed) red: M5 postponed, he is still the away pen (24 Dec)
   DECLARE
     y     jsonb := _v195_stage();
     M1    uuid := (y->>'M1')::uuid;
@@ -65963,6 +65966,28 @@ $m130$;
     PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
     SELECT * INTO r FROM scoring_claim(M5, 'v195-away');
     PERFORM _assert(r.ok AND scoring_away_pen_mine(M5), format('§172 (release): the away scorer did not take M5''s pen: %s %s', r.ok, r.reason));
+    -- (postponed) His pen held and no ball yet, the host postpones M5. The session ends; the pen is not handed
+    -- back (that was no act of his), so the status alone keeps him out: nobody's pen, no session, no Scorers
+    -- line, and nothing to take. Back on (undone here), it is his again.
+    BEGIN
+      PERFORM _as(HC);
+      PERFORM _v195_status(M5, 'postponed');
+      PERFORM _as(AW);
+      j := _v195_seen(M5);
+      ok := scoring_away_pen_mine(M5) OR scoring_away_pen_may(M5) OR scoring_pen_can('scoring.start', M5)
+            OR scoring_pen_can('scoring.edit', M5);
+      SELECT count(*) INTO n FROM scoring_session WHERE match_id = M5;
+      SELECT x.line INTO t FROM match_scorers(M5) x;
+      RAISE EXCEPTION 'v195 postponed: undo' USING ERRCODE = 'P0195';
+    EXCEPTION WHEN SQLSTATE 'P0195' THEN NULL;
+    END;
+    PERFORM _as(AW); PERFORM set_config('app.device_id', 'v195-away', true);
+    PERFORM _assert((j->>'pen')::uuid = AW AND j->>'handed_back' IS NULL AND j->>'holder' IS NULL,
+      format('§172 (postponed): the host postponed M5, and its pen reads %s', j));
+    PERFORM _assert(NOT ok, '§172 (postponed): M5 postponed, he is still the away pen, or may take it');
+    PERFORM _assert(n = 0, format('§172 (postponed): M5 postponed, he reads its session (%s)', n));
+    PERFORM _assert(t IS NULL, format('§172 (postponed): M5 postponed, its Scorers line reads %s', t));
+    PERFORM _assert(scoring_away_pen_mine(M5), '§172 (postponed): M5 back on, the pen is not his');
     SELECT * INTO r FROM scoring_release(M5, 'v195-away', r.epoch, 0);
     PERFORM _assert(r.ok, format('§172 (release): he could not put M5''s pen down: %s %s', r.ok, r.reason));
     j := _v195_seen(M5);
