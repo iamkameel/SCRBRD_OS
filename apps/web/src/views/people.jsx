@@ -8,7 +8,7 @@ import { useLive } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { humanDay } from "../lib/format.js";
-import { accountAction, disableIsOneWay, liveRoles, matchesPerson, mayActOn, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
+import { accountAction, disableIsOneWay, isParent, liveRoles, matchesPerson, mayActOn, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
 import { Avatar } from "../ui/primitives.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { Icon } from "../ui/icons.jsx";
@@ -344,7 +344,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                 {coding === p.id ? "Issuing…" : "Sign-in code"}
               </FormBtn>
             )}
-            {live && mayActOn(p, me) && <SignInsButton person={p} parent={liveRoles(p).some((r) => r.role === "guardian")}/>}
+            {live && mayActOn(p, me) && <SignInsButton person={p} parent={isParent(p)}/>}
             {live && mayRename(p, me) && <RenameButton person={p} onRenamed={renamed}/>}
             <AccountButton person={p} action={live ? accountAction(p, me) : null} oneWay={live && disableIsOneWay(p, me)}
                            onChanged={(active) => accountChanged(p, active)}/>

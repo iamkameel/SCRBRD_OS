@@ -71,6 +71,8 @@ export function peopleWithRoles(users, assignments, today) {
 
 /** The roles somebody holds NOW — what a person is, as opposed to what they once were. */
 export const liveRoles = (p) => p.roles.filter((r) => r.state === "live" || r.state === "paused");
+/** Holds a parent's role: never given a sign-in code (db/198). */
+export const isParent = (p) => liveRoles(p).some((r) => r.role === "guardian");
 
 /**
  * Does this person pass the three filters? The role filter looks across ALL

@@ -473,7 +473,7 @@ group("The office's Claims list");
   const judged = { ...mum, boys: [{ name: "Test Boy", side: "U14A" }, { name: "Test Brother", side: null }], asking: false, listed_by: "Test Office", listed_on: "2026-12-03", google: "first" };
   html = renderToStaticMarkup(h(ClaimRow, { claim: judged, busy: false }));
   ok("a row says whose parent, who listed her and when, and that this is her first", html.includes("Linked to Test Boy (U14A) and Test Brother")
-     && html.includes("Listed by Test Office on 3 Dec 2026") && html.includes("This would be her first sign-in"), html);
+     && html.includes("Listed by Test Office on 03 Dec 2026") && html.includes("This would be her first sign-in"), html);
   ok("...one she has already, or one removed, is not called her first", !/first sign-in/.test(describeClaim({ ...judged, google: "has" }).facts.join()) && /removed/.test(describeClaim({ ...judged, google: "removed" }).facts.join()));
   ok("...and a parent with no link yet only asks", describeClaim({ ...judged, asking: true, listed_by: null }).facts[0].startsWith("Asks to be linked to"));
   const panel = (/** @type {any} */ p) => renderToStaticMarkup(h(ClaimsPanel, { rows: [], loading: false, ...p }));
@@ -492,7 +492,7 @@ group("Somebody's sign-ins, on People");
   const row = { id: "i1", provider: "google.com", email_at_link: "n...@example.invalid", linked_at: "2026-12-03T08:00:00Z", linked_how: "office_confirmed", last_sign_in_at: null, revoked_at: null };
   const sheet = (/** @type {any} */ p) => renderToStaticMarkup(h(SignInsSheet, { person: { id: "u1", name: "Test Parent" }, asking: null, busy: false, said: null, ...p }));
   let html = sheet({ read: { rows: [row] } });
-  ok("it says the part of the address, since when, and offers to remove it", html.includes("n...@example.invalid") && html.includes("Since 3 Dec 2026") && html.includes("Remove this sign-in"), html);
+  ok("it says the part of the address, since when, and offers to remove it", html.includes("n...@example.invalid") && html.includes("Since 03 Dec 2026") && html.includes("Remove this sign-in"), html);
   html = sheet({ read: { rows: [row] }, asking: "i1", parent: true });
   ok("before the tap: signed out everywhere, told, and a parent's way back is the family list, never a code", /signs Test Parent out everywhere/.test(html) && /they are told/.test(html) && /family list/.test(html) && !/sign-in code/.test(html), html);
   ok("...a member of staff's is a code", /sign-in code/.test(sheet({ read: { rows: [row] }, asking: "i1" })));

@@ -30140,6 +30140,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       safeguarding_upward_held:d624220b9ebe58beef61022d8b38bb7d'),
     ('named', 'Whether the caller may read the never-public mark: asked held, so the ground screen names a side as it did. It returns what the public page has.',
      'ground_screen_names:f17caa9995ce178e7a56555fcbc9bceb'),
+    ('named', 'What a waiting sign-in is judged by (db/215): no row unless guardian_signin_refusal() says yes, and that asks auth_office_refusal() and app_can(), both behind the step. §194 (step) sees it shut.',
+     'pending_claim_about:21a226f5deb0b2e4ace8662ce577ea46'),
     ('named', 'What is shut to the caller, for the API to say: names of capabilities, from her appointments, and no record.',
      'second_step_kept:2702eb58f73069d0d5a552d4142f1a65'),
     ('named', 'What a safeguarding officer shared with one person by name: no capability guards it, so they ask second_step_passed().',
@@ -30184,7 +30186,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('trigger', 'Writes a notice, or counts serious injuries for one: the capability it names says who may read it.',
      'notify_injury:6d12e83b4f3753609750bebc69a4eacb injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
     ('trigger', 'Tells a parent and the principal of a new link, or files an officer''s read of a log under its safeguarding name (db/210).',
-     'guardian_link_told:a2e83cedc58c27b10dd680d0f8c823dd access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
+     'guardian_link_told:11c9afe912142675f94a149f2e2b6229 access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
     ('trigger', 'A withdrawn note takes its shared copy back with it (db/208).',
      'note_share_follows_note:00216f962070878ae43a9821efd0c8cc'),
     ('trigger', 'Applies a review injury_review_record() has already asked for.',
@@ -30224,7 +30226,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
-      guardian_signin_boys:629d2766869edcb9e3b7f172adc667ac guardian_signin_withheld:d30a517d7271fcbee1596d78f9cfc8b7
+      guardian_signin_boys:629d2766869edcb9e3b7f172adc667ac guardian_signin_withheld:efd60639146c3212b9210400d42bb579
       guardian_link_stands_besides:e5545e926cc7c080860c725e23457b4f lift_acting_for:8c957dc2527684a5554915180875b045
       lift_family_at:41161d3c7a314b9e7ecb6bd202914269 lift_is_pupil:795fd066099a5a026191726b3033b2d7 lift_link_is_live:158de643ab4fab1160d4fa6df6c845a3
       lift_live_link:a56a07876fbcf0f1388513186b608ae8 lift_self_accounts:5cb09cd35828cfb8c2dd4da72e66e4e4
@@ -45387,6 +45389,11 @@ $v49$;
                       = 'claim_required', format('§74 (signin): the %s''s address was not a claim', got));
       v_pc := _v93_claim('v93-' || got);
       PERFORM _as(U_OFF);
+      -- db/215: she listed this parent, so somebody else turns the claim away.
+      IF got = 'parent' THEN
+        PERFORM _assert((SELECT d.reason FROM pending_claim_decline(v_pc) d) = 'guardian_link_yours', '§74 (signin): whoever listed the parent declined her claim');
+        PERFORM _as('88888888-0000-0000-0000-000000000022');
+      END IF;
       PERFORM _assert((SELECT d.ok FROM pending_claim_decline(v_pc) d),
         format('§74 (signin): the office could not decline the %s claim', got));
     END LOOP;
@@ -71526,6 +71533,12 @@ $m130$;
   --   the notice stopping at the principal, or telling the one
   --     who confirmed as the boy's other parent                  → (told)
   --   the act off second_step_open()'s list                      → (step)
+  -- and, 24 Dec 2026, the second half:
+  --   the family's rule for principals and directors alone       → (family)
+  --   the third decline told at the second                       → (third)
+  --   she, or a person whose sign-in was removed, not told       → (told), (removed)
+  --   the whole address in a notice                              → (told)
+  --   pending_claim_about() answering anybody                    → (not)
   DECLARE z jsonb := _v215_stage(); c uuid; d uuid; u uuid; k text; w text; got text; n int := 0;
   BEGIN
     -- (yes)
@@ -71617,7 +71630,7 @@ $m130$;
       PERFORM _as((z->>k)::uuid);
       SELECT a.google || ' ' || a.listed_by || ' ' || (a.listed_on = sa_today()) || ' ' || a.asking || ' ' || (SELECT string_agg(p.full_name || ' ' || p.team_code, ', ' ORDER BY p.full_name) FROM player p WHERE p.id = ANY (a.boys))
         INTO got FROM pending_claim_about(u) a;
-      PERFORM _assert(got IS NOT DISTINCT FROM CASE WHEN k NOT IN ('coach', 'nexthead') THEN 'first V215 office true false Verify TwoFifteen Boy U13A, Verify TwoFifteen Boytwo U13A' END, format('§194 (judge): %s reads beside her claim: %s', k, got));
+      PERFORM _assert(got IS NOT DISTINCT FROM CASE WHEN k NOT IN ('coach', 'nexthead') THEN 'first V215 Office true false Verify TwoFifteen Boy U13A, Verify TwoFifteen Boytwo U13A' END, format('§194 (judge): %s reads beside her claim: %s', k, got));
     END LOOP;
     PERFORM _assert(_v215_act(z, 'head', d, true) = 'ok' AND _v215_act(z, 'office2', _v215_again(d, 'v215-judge-again'), true) = 'guardian_has_sign_in', '§194 (judge): not let in');
     PERFORM _as((z->>'office')::uuid);
@@ -71642,10 +71655,12 @@ $m130$;
     -- (part) a link told of an account that made itself with Google.
     INSERT INTO _v215_words SELECT sign_in_part('naledi.long@gmail.com');
     PERFORM _assert((SELECT w0 FROM _v215_words) = 'n...@gmail.com', '§194 (part): the part of an address shown');
+    -- His other parent is told by name; the principal, by now, has the day's count.
+    PERFORM _v215_parent(z, 'partmum', 'boypart', 'office');
     u := _v215_self(z, 'self');
     PERFORM _v215_link(z, u, 'boypart', 'office');
     PERFORM _assert(_v215_link_told(u) LIKE 'V215 self (v...@example.invalid) was linked to %', format('§194 (part): %s', _v215_link_told(u)));
-    u := _v215_of(_v215_parent(z, 'enrolled', 'boypart', 'office'));
+    d := _v215_parent(z, 'enrolled', 'boypart', 'office'); u := _v215_of(d);
     PERFORM _assert(_v215_link_told(u) LIKE 'V215 enrolled was linked to %', format('§194 (part): a name the school gave: %s', _v215_link_told(u)));
 
     -- (third)
@@ -71716,6 +71731,7 @@ $m130$;
     FOREACH k IN ARRAY ARRAY['head', 'dos', 'office2'] LOOP
       PERFORM set_config('app.second_step', 'not_set_up', true);
       got := _v215_sees(z, k, c) || '/' || _v215_act(z, k, c, true) || '/' || _v215_act(z, k, c, false);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM pending_claim_about(_v215_of(c))), format('§194 (step): %s, whose phone is not set up, reads what her claim is judged by', k));
       PERFORM _assert(got = 'nothing/not_permitted/not_permitted' AND current_setting('app.step_covered') ~ CASE k WHEN 'office2' THEN 'user\.invite' ELSE 'guardian\.signin\.confirm' END,
         format('§194 (step): %s, whose phone is not set up: %s, and kept shut: %s', k, got, current_setting('app.step_covered')));
       FOREACH w IN ARRAY ARRAY['code', 'key'] LOOP
