@@ -1037,7 +1037,7 @@ try {
     await p.waitForTimeout(600);
     ok("the note composer opens", /Development note —/.test(await text(p)));
     ok("...and says who will be able to read it",
-       /Not visible to the player or their parent/.test(await text(p)));
+       /The principal, the director of sport and his other coaches can read this\. He and his parents can't, unless you share it with them\./.test(await text(p)));
     await p.locator("textarea").first().fill("Smoke: works hard in the nets without being asked.");
     await p.waitForTimeout(150);
     await p.locator("button", { hasText: /^Save note$/ }).first().click();
