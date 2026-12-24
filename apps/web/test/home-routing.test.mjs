@@ -107,7 +107,7 @@ function worker() {
   ok("the app at /app is network first", (await w.request("/app")) === "APP-SHELL");
   ok("the home page's assets are not the worker's to answer from cache as a page",
      (await w.request("/", "no-cors")) === "network");
-  for (const path of ["/live/x", "/scorecard/x", "/display/x", "/public-app.js", "/api/public/live"]) {
+  for (const path of ["/live/x", "/scorecard/x", "/display/x", "/public-app.js", "/api/public/live", "/try-your-lock.html"]) {
     ok(`${path} is left to the network`, (await w.request(path)) === "network");
   }
 

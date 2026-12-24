@@ -130,6 +130,8 @@ self.addEventListener("fetch", (event) => {
   // The manifest and the push worker are asked for by the browser itself, and
   // have fixed names: kept here, an old one would be served for ever.
   if (url.pathname === "/manifest.webmanifest" || url.pathname === "/firebase-messaging-sw.js") return;
+  // The screen-lock test page stands on its own: kept as SHELL, it would open in the app's place offline.
+  if (url.pathname === "/try-your-lock.html" || url.pathname === "/try-your-lock.js") return;
 
   // The home page: the network's answer, never stored; offline, the app.
   if (HOME.has(url.pathname)) {
