@@ -69252,7 +69252,30 @@ $m130$;
   --   (on)        each refusal to turn it on; who is not confirmed; and then a nurse,
   --               set up from nothing, is fresh
   --
-  -- TWO AT ONCE is not shown here (one transaction): the two indexes that decide it are.
+  -- TWO AT ONCE is not shown here, in one transaction; the indexes that decide it are.
+  -- Run by hand with two connections, 24 Dec 2026: one challenge, one code and one
+  -- confirmation each went to the first, and the second was told why not.
+  --
+  -- FALSIFIED (this section seen red under each, 24 Dec 2026):
+  --   a challenge not used up, never expiring, any session's, any purpose's, or the
+  --     spent one started again                                     -> (challenge)
+  --   the counter, or the credential, not compared                  -> (pass)
+  --   any session, any device, an old epoch, a pad                  -> (session), (lost)
+  --   a pass that lasts, or a printed code read as a key            -> (digits)
+  --   each of the five ways a confirmer is ruled out; the 30 days; the owner
+  --     whenever he likes; a principal nobody confirmed; a role nobody was given -> (who)
+  --   a first DSO again once confirmations end; the first by anybody -> (union), (dso)
+  --   the union with one key, or one officer; any union's; not told  -> (union), (dso)
+  --   any digits, endless tries, no expiry, a number used twice      -> (digits)
+  --   a key's end leaving sessions, confirmations or codes           -> (set up), (lost)
+  --   a code used twice, never locked, the old eight kept, the confirmer not told -> (codes)
+  --   anybody ending her key; a key added on a password              -> (union), (owner)
+  --   the owner's secret for another session's key, beside another owner, or for
+  --     somebody who is not one                                      -> (owner)
+  --   a role given again left confirmed                              -> (again)
+  --   a DSO's rows filed as anybody's                                -> (union), (log)
+  --   each of the six refusals to turn it on                         -> (on)
+  --   a table opened, or a code kept as typed                        -> (closed)
   DECLARE
     SCH uuid; SC2 uuid; UNI uuid; s uuid; s2 uuid; w uuid; k text; got text; want text; r record; key uuid; pad uuid; a uuid; n int;
     APP constant text[] := ARRAY['second_step_challenge_start', 'second_step_key_mine', 'second_step_pass', 'second_step_key_record', 'second_step_digits_renew',
@@ -69600,6 +69623,9 @@ $m130$;
     s := _v212_fresh('head');
     PERFORM _assert((SELECT reason FROM second_step_lost_for(s, _v212_id('head'))) = 'not_yours_to_end', '§190 (lost): the principal ends her own');
     PERFORM _assert((SELECT ok FROM second_step_lost_for(s, _v212_id('nurse'))) AND _v212_live('nurse') IS NULL AND _v212_told('nurse', 'Your phone was reported lost') = 2, '§190 (lost): her confirmer cannot end it, or she is not told');
+
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM second_step_confirmation c JOIN second_step_key k ON k.id = c.key_id WHERE k.ended_at IS NOT NULL AND c.ended_at IS NULL') = '0',
+      '§190 (lost): a confirmation outlives its key');
 
     -- (new phone)
     key := _v212_key('nurse', 'medical', SCH, 'head');
