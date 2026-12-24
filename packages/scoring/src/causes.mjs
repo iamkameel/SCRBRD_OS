@@ -79,7 +79,7 @@ export const REFUSAL_CAUSE = Object.freeze({
   next_bowler: ({ inn }) => {
     const o = inn ? lastOver(inn) : null;
     if (!o) return null;
-    return `${o.deliveries + 1} balls in this over? Six legal balls are already recorded in over ${o.number}. Was one of them a wide or no-ball?`;
+    return `${o.deliveries + 1} balls in this over? Six legal balls are already recorded in over ${o.number}. Was one of them a wide or no-ball, or a ball keyed twice?`;
   },
   next_batter: ({ inn }) => {
     const out = inn?.batsmen?.filter((b) => b.status === "out").at(-1);

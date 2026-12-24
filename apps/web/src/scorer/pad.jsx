@@ -9,7 +9,8 @@ import { boardFromInnings } from "./boardData.js";
 import { useSideName } from "./sideNames.js";
 import { WagonWheel } from "./panels.jsx";
 import { ALL_SHOTS_FLAT, SHOT_CATS } from "./shots.js";
-import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords } from "./extras.js";
+import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords, winsOnCall, winsOnCallWords } from "./extras.js";
+import { isSecondTap } from "./tapGuard.js";
 
 /**
  * THE PAD — step 2 of the redesign (DESIGN_DIRECTION §4).
@@ -406,7 +407,7 @@ const RUNS = [
   { v: 6, say: "Six, maximum" },
 ];
 const runKey = (r, onRun, h, style) => (
-  <Key key={r.v} face={String(r.v)} say={r.say} testid={`run-${r.v}`} h={h} onClick={() => onRun(r.v)}
+  <Key key={r.v} face={String(r.v)} say={r.say} testid={`run-${r.v}`} h={h} onClick={(e) => onRun(r.v, e?.nativeEvent)}
     style={{ ...T.role.figure.lg, fontSize: "28px", ...(r.v === 4 || r.v === 6 ? { border: `2px solid ${T.content.primary}` } : {}), ...style }}/>
 );
 
@@ -452,14 +453,15 @@ const segment = (on) => ({ minHeight: px(T.floor.target), padding: `0 ${T.space.
  * asks its type — a front-foot no-ball is a free hit (the fold's rule) — and whose the
  * runs are, each already on its commonest answer, as the no-ball sheet asked.
  */
-function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wicketable = false }) {
+function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wicketable = false, wins = false }) {
   const x = extraOf(kind);
   const [nb, setNb] = useState(NB_DEFAULT);
   // And a wicket? (Law 22.9, 21.17): off by default, so a runs key records
   // in one tap as it always did; on, the runs key moves on to the wicket
   // sheet, which offers only the ways out the Law allows off this extra.
   const [wicket, setWicket] = useState(false);
-  const canWicket = wicketable && (kind === "Wd" || kind === "Nb");
+  const over = wins && (kind === "Wd" || kind === "Nb");   // the call itself wins it
+  const canWicket = wicketable && !over && (kind === "Wd" || kind === "Nb");
   const likelyRef = useRef(null);
   useEffect(() => { try { likelyRef.current?.focus({ preventScroll: true }); } catch { /* focus is a courtesy */ } }, [kind]);
   if (!x) return null;
@@ -528,12 +530,13 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
           A bouncer over head height is a wide.
         </p>
       )}
+      {over && <p data-testid="extra-wins" style={{ ...T.role.body, fontSize: "14px", lineHeight: 1.3, margin: 0, color: T.content.primary }}>{winsOnCallWords(kind)}</p>}
       {/* The no-ball's seven keys (0–6) on one row on a 360px phone: at the
           usual gap they wrap to two, and with the 4th Edition's line above
           them the panel rose over the board. Each key keeps its 44px. */}
       <div data-testid="extra-runs" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit,minmax(${px(T.floor.target)},1fr))`,
         gap: x.runs.length > 6 ? "2px" : T.space.xs }}>
-        {x.runs.map((n) => {
+        {(over ? [0] : x.runs).map((n) => {
           const likely = n === x.likely;
           return (
             <button key={n} ref={likely ? likelyRef : undefined} type="button" data-testid={`extra-run-${n}`} data-likely={likely || undefined}
@@ -809,6 +812,25 @@ function useFocusClearOfStrip(stripRef) {
 export const asksOneTap = (declared, choice = null) =>
   choice != null ? !!choice : !(declared === "full" || declared === "standard");
 
+/** How long the held tap is offered. Long enough to read and reach, not so long it is taken for the next ball's. */
+const HELD_MS = 6000;
+
+/**
+ * A second tap that was not recorded (tapGuard.js), and the way to say it was
+ * a ball. Drawn over the row above the keys: no key moves under the thumb.
+ */
+function HeldTap({ runs, onCount }) {
+  const what = runs === 0 ? "dot" : runs === 1 ? "single" : String(runs);
+  return (
+    <div role="status" data-testid="held-tap" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 20px)", zIndex: 5,
+      display: "flex", alignItems: "center", gap: T.space.sm, padding: `${T.space.xs} ${T.space.sm}`, borderRadius: T.radius.md,
+      background: T.surface.raised, border: `1px solid ${T.line.strong}`, boxShadow: T.elevation.sm }}>
+      <p style={{ ...T.role.body, fontSize: "14px", margin: 0, flex: 1, color: T.content.primary }}>Tapped twice? One ball is recorded.</p>
+      <Key face="It was another ball" say={`It was another ball: add the second ${what}`} testid="held-tap-count" onClick={onCount} style={{ fontSize: "14px" }}/>
+    </div>
+  );
+}
+
 /**
  * The pad. `basic` is Basic Scoring: the outcome keys alone. Otherwise the
  * three phases. Both end in the same engine calls the pad has always made;
@@ -826,12 +848,19 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   const [shot, setShot] = useState(preset?.shot ?? null);
   const [area, setArea] = useState(preset?.area ?? null);     // a placement: the point tapped, or didNotTravel() | null (not asked yet)
   const [runsOnly, setRunsOnly] = useState(preset?.runsOnly === true);   // "Runs only": this ball skipped the shot and the area
-  const [extra, setExtra] = useState(null);   // the kind whose runs are being asked
+  const [extra, setExtra] = useState(preset?.extra ?? null);   // the kind whose runs are being asked
   const stripRef = useRef(null), blockRef = useRef(null), stepperRef = useRef(null);
   const fit = useClearOfStrip({ active: !!inn && !basic, phase, stripRef, blockRef, stepperRef });
   useFocusClearOfStrip(stripRef);
   // An extra's runs open over the keys without changing the page's height, so nothing else measures them.
   useLayoutEffect(() => fitPin(), [extra]);
+  const lastBallAt = useRef(/** @type {number | null} */ (null));   // when Basic Scoring last recorded a ball
+  const [held, setHeld] = useState(/** @type {number | null} */ (null));   // the runs of a second tap, not recorded
+  useEffect(() => {
+    if (held == null) return undefined;
+    const t = setTimeout(() => setHeld(null), HELD_MS);
+    return () => clearTimeout(t);
+  }, [held]);
   if (!inn) return null;
 
   const reset = () => { setPhase(1); setShot(null); setArea(null); setExtra(null); setRunsOnly(false); };
@@ -849,7 +878,14 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   const commitWicket = () => { onWicketCtx(shot, area?.seg ?? null, area?.zone ?? null, area ?? undefined); reset(); };
 
   // Basic Scoring never has a shot or an area: these are the one-tap pad's calls.
-  const basicRun = (v) => { setExtra(null); onCommitDetailed("run", v, null, null, null); };
+  // A second run key within a blink of a recorded ball is held, and said (tapGuard.js).
+  const basicRun = (v, press = null) => {
+    if (isSecondTap(lastBallAt.current, performance.now(), press)) { setHeld(v); return; }
+    setHeld(null); setExtra(null);
+    if (guard && !guard()) return;
+    lastBallAt.current = performance.now();
+    onCommitDetailed("run", v, null, null, null);
+  };
 
   // An extra: the kind opens its runs (a second tap on it closes them), and
   // the runs record — through the call the pad made before (extras.js).
@@ -869,6 +905,8 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
     }
     const call = extraCall(extra, n, { basic, shot, area, nb });
     if (!call) return;
+    // The panel closes over the run keys, so a second tap on it lands on one.
+    if (basic) { lastBallAt.current = performance.now(); setHeld(null); }
     if (call.to === "wide") onWide(...call.args);
     else if (call.to === "noBall") onNoBall(...call.args);
     else onCommitDetailed(...call.args);
@@ -887,21 +925,22 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
     : shot === "missed" ? "Runs after a miss are recorded as byes." : null;
 
   const runs = extra && <ExtraRuns key={extra} kind={extra} onRuns={recordExtra} onCancel={() => setExtra(null)}
-    fourth={inn?.lawsEdition === 4} freeHits={inn?.freeHits !== false} wicketable={!!onExtraWicket}/>;
+    fourth={inn?.lawsEdition === 4} freeHits={inn?.freeHits !== false} wicketable={!!onExtraWicket} wins={winsOnCall(inn)}/>;
   const strip = (
     <Strip extra={extra} onExtra={openExtra} undoWhat={undoWhat} midBall={extra != null || (!basic && phase > 1)} panel={runs}
       stripRef={stripRef} free={!basic && fit.free}
       // A dot mid-ball carries what the scorer has told the pad so far — the
       // same event as the outcome's 0; with nothing chosen it is the one-tap dot.
-      onDot={() => (basic ? basicRun(0) : commitRun(0))}
-      onUndo={onUndo ? () => { if (extra != null) { if (basic) setExtra(null); else reset(); } else if (!basic && phase > 1) reset(); else onUndo(); } : null}/>
+      onDot={(e) => (basic ? basicRun(0, e?.nativeEvent) : commitRun(0))}
+      onUndo={onUndo ? () => { setHeld(null); if (extra != null) { if (basic) setExtra(null); else reset(); } else if (!basic && phase > 1) reset(); else onUndo(); } : null}/>
   );
   // The phase's own keys stay where they are, out of sight and out of reach,
   // while an extra's runs are asked over them: the strip does not move.
   const behind = extra ? { visibility: "hidden" } : undefined;
 
   if (basic) return (
-    <div data-testid="basic-pad" style={{ display: "grid", gap: rowGap() }}>
+    <div data-testid="basic-pad" style={{ display: "grid", gap: rowGap(), position: "relative" }}>
+      {held != null && <HeldTap runs={held} onCount={() => { lastBallAt.current = null; basicRun(held); }}/>}
       <h2 style={{ ...sectionLabel(), margin: 0 }}>Basic Scoring</h2>
       <div style={behind}><OutcomeKeys onRun={basicRun} onWicket={() => onWicketCtx(null, null, null)}/></div>
       {strip}
