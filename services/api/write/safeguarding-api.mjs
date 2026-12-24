@@ -115,6 +115,15 @@ export function safeguardingRoutes({ pool, secret }) {
       return { rows: rows.map((/** @type {any} */ r) => ({ reference: r.reference, raisedAt: r.raised_at })) };
     }),
 
+    // GET /api/second-step/notices — how many unread notices wait behind the
+    // caller's second sign-in step, by kind (db/211). Counts only: no title,
+    // no name, no id. Nothing waits where the step is not asked or is passed.
+    waiting: handle(async (client) => {
+      const { rows } = await client.query(`select kind, waiting from second_step_notices_waiting()`);
+      const n = Object.fromEntries(rows.map((/** @type {any} */ r) => [r.kind, r.waiting]));
+      return { waiting: { safeguarding: n.safeguarding ?? 0, injury: n.injury ?? 0, other: n.other ?? 0 } };
+    }),
+
     // GET /api/safeguarding/inbox — a DSO's concerns, with the clocks. Empty
     // for anybody else, which is the same answer as a DSO with none.
     inbox: handle(async (client) => {

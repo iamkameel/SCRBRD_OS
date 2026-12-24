@@ -1,0 +1,105 @@
+/**
+ * The second sign-in step, as the screens hear it.
+ *
+ * Staff who can open a child's private records pass a second step (a touch of
+ * their own phone) before one opens. While it is not passed the server still
+ * answers, with less in it, and says so in two headers:
+ *
+ *   scrbrd-second-step: not_set_up | waiting | stale | fresh
+ *   scrbrd-covered: medical.nature.read,discipline.read
+ *
+ * So a list with nothing in it can mean "covered" and not "none", and no
+ * screen may draw the one as the other. lib/api.js keeps the two beside each
+ * answer (stepOf), the hooks in lib/live.js hand them on as `step`,
+ * lib/readState.js calls such a read `covered`, and ui/covered.jsx draws it.
+ *
+ * With the step on nowhere, and for coaches, families and pupils always, the
+ * server sends neither header: `step` is null and every screen is as it was.
+ *
+ * PURE but for the note beside each answer and the one slot below. No React.
+ */
+/** @typedef {{ state: string, covered: string[] }} SecondStep */
+
+/** What a refusal of an act says, beside the act. */
+export const LOCKED_ACT = "Locked. Touch your phone to do this.";
+export const NEEDED = "second_step_needed";
+
+/** The two headers of one answer, or null when it says nothing. @param {{ get: (name: string) => string | null } | null | undefined} headers @returns {SecondStep | null} */
+export function stepFrom(headers) {
+  const state = headers?.get?.("scrbrd-second-step");
+  if (!state) return null;
+  return { state, covered: (headers?.get("scrbrd-covered") ?? "").split(",").map((c) => c.trim()).filter(Boolean) };
+}
+
+/** @type {WeakMap<object, SecondStep>} */
+const notes = new WeakMap();
+/** Keep an answer's step beside it, never inside it. @template T @param {T} data @param {SecondStep | null} step @returns {T} */
+export function noteStep(data, step) { if (step && data && typeof data === "object") notes.set(data, step); return data; }
+/** The step an answer, or a refusal, came with. @param {any} data @returns {SecondStep | null} */
+export const stepOf = (data) => (data && typeof data === "object" && notes.get(data)) || null;
+
+/** The step in whatever a screen holds: a read, an answer, a refusal, or the step. @param {any} from @returns {SecondStep | null} */
+export const stepIn = (from) => (Array.isArray(from?.covered) ? from : from?.step ?? stepOf(from));
+
+/**
+ * Was something kept shut here, and would passing the step open it? With a
+ * capability named, was that one? Takes a read (its `step`), an answer or a
+ * refusal api() gave, or the step itself.
+ * @param {any} from  @param {...string} capabilities  any one of these
+ */
+export function isCovered(from, ...capabilities) {
+  const step = stepIn(from);
+  if (!step || step.state === "fresh" || !step.covered?.length) return false;
+  return !capabilities.length || capabilities.some((c) => step.covered.includes(c));
+}
+
+/** The step an error carries when the step is what refused; null for any other error. @param {any} e @returns {SecondStep | null} */
+export const stepNeeded = (e) => (e?.code === NEEDED ? stepOf(e) ?? { state: "stale", covered: [] } : null);
+
+/** What to say beside an act: the locked words where the step refused it, else the screen's own. @param {any} e @param {string} said */
+export const actWords = (e, said) => (e?.code === NEEDED ? LOCKED_ACT : said);
+
+/**
+ * Who confirms a phone, in the words of "Waiting for … to confirm your phone.":
+ * by the appointment that holds what was covered. The same table the server
+ * keeps (db/212); a school's first officer is the owner's, and which she is
+ * this screen does not know, so an officer's words name both.
+ * @param {string[]} covered  @param {{ role: string }[]} assignments
+ */
+export function confirmerWords(covered, assignments) {
+  const roles = (assignments ?? []).map((a) => a.role);
+  const staff = roles.some((r) => ["medical", "schooladmin", "sportsadmin", "directorofsport"].includes(r));
+  if (roles.includes("dso") && (!staff || covered.some((c) => c.startsWith("safeguarding.")))) return "SCRBRD's owner or another safeguarding officer";
+  return staff ? "your principal" : "SCRBRD's owner";
+}
+
+/** The words for a thing kept shut, by state. @param {SecondStep} step @param {{ role: string }[]} [assignments] */
+export function coveredWords(step, assignments = []) {
+  if (step.state === "not_set_up") return "Set up your phone to open this.";
+  if (step.state === "waiting") return assignments.length ? `Waiting for ${confirmerWords(step.covered, assignments)} to confirm your phone.` : "Waiting for your phone to be confirmed.";
+  return "Locked. Touch your phone to open this.";
+}
+
+/** "2 safeguarding notices are waiting", or null for none. @param {number} n */
+export const noticesWords = (n) => (n > 0 ? `${n} safeguarding notice${n === 1 ? " is" : "s are"} waiting.` : null);
+
+/**
+ * THE ONE PLACE the ask comes from. The screens that ask for the phone fill it
+ * (setAsk) with a function that resolves true once the step is passed. Until
+ * one does, the words show and no button.
+ * @type {null | (() => Promise<boolean>)}
+ */
+let ask = null;
+/** @param {null | (() => Promise<boolean>)} fn */
+export function setAsk(fn) { ask = fn; }
+export const getAsk = () => ask;
+
+/**
+ * Whose session this is, for the words: lib/session.js fills it, so this
+ * module (which the public pages load) needs nothing of it.
+ * @type {() => { assignments: { role: string }[], officer: boolean }}
+ */
+let who = () => ({ assignments: [], officer: false });
+/** @param {typeof who} fn */
+export function setWho(fn) { who = fn; }
+export const whoIsAsked = () => who();

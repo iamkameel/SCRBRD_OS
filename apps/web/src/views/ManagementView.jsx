@@ -1,9 +1,11 @@
+import { CoveredWhere } from "../ui/covered.jsx";
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { holdsCapability } from "../rbac/index.js";
-import { useLive, useRows } from "../lib/live.js";
+import { useLive } from "../lib/live.js";
 import { isOff, useFeatures } from "../lib/features.js";
 import { api, signedIn } from "../lib/api.js";
 import { humanDate } from "../lib/format.js";
@@ -32,7 +34,7 @@ const InviteOffice = lazy(() => import("./inviteLinks.jsx").then((m) => ({ defau
 function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
-  const PLAYERS = useRows("players", role);
+  const { rows: PLAYERS } = useLive("players", role);
   const [activeTab, setActiveTab] = useState(null);
 
   // THE TABS A PERSON HAS ARE THE CAPABILITIES THEY HOLD. This was a table
@@ -189,8 +191,8 @@ function AuditLog() {
     let cancelled = false;
     setState({ rows: [], loading: true, error: null, more: false });
     api(query(null))
-      .then(({ rows }) => { if (!cancelled) setState({ rows, loading: false, error: null, more: rows.length === AUDIT_PAGE }); })
-      .catch(() => { if (!cancelled) setState({ rows: [], loading: false, error: "unreachable", more: false }); });
+      .then((r) => { if (!cancelled) setState({ rows: r.rows, loading: false, error: null, more: r.rows.length === AUDIT_PAGE, step: stepOf(r) }); })
+      .catch((e) => { const step = stepNeeded(e); if (!cancelled) setState({ rows: [], loading: false, error: step ? null : "unreachable", more: false, step }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, kind, from, to, nonce]);
@@ -234,7 +236,8 @@ function AuditLog() {
         )}
       </div>
       {state.error&&<p data-testid="audit-error" style={{...note,color:D.roseText}}>Couldn't load the audit log. That doesn't mean there is nothing on it. Reload the page to try again.</p>}
-      {!state.error&&!state.loading&&state.rows.length===0&&(
+      {!state.loading&&<CoveredWhere from={state} compact onRetry={()=>setNonce((n)=>n+1)} testId="audit-covered"/>}
+      {!state.error&&!state.loading&&state.rows.length===0&&!isCovered(state)&&(
         <p data-testid="audit-none" style={note}>Nothing on the audit log{kind||from||to?" for this filter":""}.</p>
       )}
       {state.rows.length>0&&(

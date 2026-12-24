@@ -28,7 +28,7 @@ function TrainingView({ role }) {
   // principal. Importing the raw constant here would bypass both.
   const [sessionNonce, setSessionNonce] = useState(0);
   const COACHES = useRows("coaches", role);
-  const PLAYERS = useRows("players", role);
+  const { rows: PLAYERS } = useLive("players", role);
   const trainingRead = useLive("training", role, sessionNonce);
   const TRAINING_SESSIONS = trainingRead.rows;
   // The schedule, said: still coming, could not be read, or none on record. A

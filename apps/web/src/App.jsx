@@ -18,7 +18,7 @@ import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, scoped } from "./rbac/index.js";
 import { api, forgetReads, signedIn } from "./lib/api.js";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
-import { useRows } from "./lib/live.js";
+import { useLive } from "./lib/live.js";
 import { SIGN_IN_TO_READ, dropNoticeFromAddress, noticeInAddress, useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
 import { Dock } from "./shell/Dock.jsx";
@@ -257,7 +257,7 @@ export default function SCRBRD_OS() {
   // Bumped when a screen writes to the directory server-side, so the lifted
   // copy re-reads instead of showing the roster as it was before the write.
   const [userNonce, setUserNonce] = useState(0);
-  const directory = useRows("users", role, userNonce);
+  const { rows: directory } = useLive("users", role, userNonce);
   const [users,     setUsers]     = useState([]);
   const [userEdits, setUserEdits] = useState(false);
   // Local edits win once they exist, so a re-fetch does not discard what

@@ -20,6 +20,7 @@
  * Nothing here names any child but the one the screen is about. Type is 12px
  * at the smallest and every control 44px tall.
  */
+import { LOCKED_ACT } from "../lib/secondStep.js";
 import { useEffect, useId, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T, D, inkOn, textOn } from "../design/tokens.js";
@@ -31,6 +32,7 @@ export const PUBLIC_NAME_VERSION = "public-names-2026-10";
 
 const REFUSAL = {
   not_signed_in: "Your session has ended. Sign in again; nothing was changed.",
+  second_step_needed: LOCKED_ACT,
   not_permitted: "You cannot answer for this child.",
   adult_consents_for_himself: "This child is eighteen, so this is their own decision now.",
   player_is_an_adult: "This child is eighteen, so this is their own decision now.",

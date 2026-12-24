@@ -25,6 +25,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { readShared, signedIn } from "./api.js";
+import { stepOf } from "./secondStep.js";
 import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
@@ -1727,15 +1728,18 @@ const timeoutFor = (/** @type {string} */ resource) => (SLOW_READS.has(resource)
 export async function readOnce(resource, query = "", { fresh = false } = {}) {
   try {
     // Shared with every part of the screen asking the same (api.js readShared); `fresh` is a Retry's.
-    const { rows } = await readShared(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource), fresh });
-    return { rows: rows.map(ADAPT[resource]), live: true, loading: false, error: null, status: null };
+    const answer = await readShared(`/api/read/${resource}${query}`, { timeoutMs: timeoutFor(resource), fresh });
+    return { rows: answer.rows.map(ADAPT[resource]), live: true, loading: false, error: null, status: null, ...stepped(answer) };
   } catch (/** @type {any} */ e) {
     if (e.status === 403 && e.code === "module_disabled") {
       return { rows: [], live: true, loading: false, error: null, status: 403, disabled: resource };
     }
-    return { rows: [], live: false, loading: false, error: e.code || "unreachable", status: e.status ?? null };
+    return { rows: [], live: false, loading: false, error: e.code || "unreachable", status: e.status ?? null, ...stepped(e) };
   }
 }
+
+/** What the second sign-in step says of an answer (lib/secondStep.js), only where it says anything: `step` is absent otherwise. @param {any} from */
+const stepped = (from) => { const step = stepOf(from); return step ? { step } : {}; };
 
 /**
  * Rows for a resource, from the server when there is one.
@@ -1853,9 +1857,9 @@ export function useSummary(role, nonce = 0) {
     setState((s) => ({ ...s, loading: true }));
     (async () => {
       try {
-        const { rows } = await readShared("/api/read/summary", { fresh: nonce > 0 });
-        const row = rows?.[0] ? asSummary(rows[0]) : null;
-        if (!cancelled) setState({ summary: row, live: true, loading: false, error: null });
+        const answer = await readShared("/api/read/summary", { fresh: nonce > 0 });
+        const row = answer.rows?.[0] ? asSummary(answer.rows[0]) : null;
+        if (!cancelled) setState({ summary: row, live: true, loading: false, error: null, ...stepped(answer) });
       } catch (e) {
         // No fallback to the demo figures. A signed-in person seeing numbers
         // counted in their own browser is the bug this replaced.
@@ -1955,7 +1959,7 @@ export function usePlayersWithCareerState(role, nonce = 0) {
     // Each read's whole state (rows, status, disabled), for lib/readState.js:
     // `{ loading, error }` alone could not tell a role that may not read
     // career figures from a read that failed.
-    players: { loading: players.loading, error: players.error, status: players.status ?? null, disabled: players.disabled ?? null, rows: players.rows, live: players.live },
+    players: { loading: players.loading, error: players.error, status: players.status ?? null, disabled: players.disabled ?? null, rows: players.rows, live: players.live, step: players.step ?? null },
     career: { loading: career.loading, error: career.error, status: career.status ?? null, disabled: career.disabled ?? null, rows: career.rows, live: career.live },
     // The two reads as ONE statement (lib/readState.js): `partial` when the
     // career read failed while players are present, so a screen ranks nothing
@@ -1993,10 +1997,10 @@ export function mergeCareer(players, careerRows) {
  * next to a real name. Signed out, this is empty and the screens say so.
  */
 export function useRatings(role, nonce = 0) {
-  const { rows, live, loading, error, status, disabled } = useLive("ratings", role, nonce);
+  const { rows, live, loading, error, status, disabled, step } = useLive("ratings", role, nonce);
   const byPlayer = {};
   for (const r of rows) byPlayer[r.id] = r;
-  return { ratings: byPlayer, rows, live, loading, error, status, disabled: disabled ?? null };
+  return { ratings: byPlayer, rows, live, loading, error, status, disabled: disabled ?? null, step: step ?? null };
 }
 
 /**
@@ -2008,8 +2012,8 @@ export function useRatings(role, nonce = 0) {
  * view of her child, whatever else she holds).
  */
 export function useNotes(role, playerId, nonce = 0, ask = true) {
-  const { rows, live, loading, error, status, disabled } = useLive(ask ? "notes" : null, role, nonce);
-  return { notes: rows.filter((n) => !playerId || n.playerId === playerId), rows, live, loading, error, status, disabled: disabled ?? null };
+  const { rows, live, loading, error, status, disabled, step } = useLive(ask ? "notes" : null, role, nonce);
+  return { notes: rows.filter((n) => !playerId || n.playerId === playerId), rows, live, loading, error, status, disabled: disabled ?? null, step: step ?? null };
 }
 
 /**
@@ -2037,6 +2041,7 @@ export function useBoyRead(resource, role, playerId, nonce = 0, enabled = true) 
   return { ...state, rows: state.rows.filter((r) => r.playerId === playerId) };
 }
 
+/** The rows alone. Never for a read the second sign-in step can cover (tools/second-step-covered.json): its state would be lost. */
 export function useRows(resource, role, nonce = 0) { return useLive(resource, role, nonce).rows; }
 
 /**

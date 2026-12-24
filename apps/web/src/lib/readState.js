@@ -7,7 +7,7 @@
  * drew the same blank, and a blank reads as "none". "Nobody is out" over an
  * injuries read that failed is the worst of them: it is good news nobody sent.
  *
- * This is the single place that decides which of nine things a read is. Each
+ * This is the single place that decides which of ten things a read is. Each
  * one is a different statement and draws a different sentence.
  *
  *   loading     the first answer has not come back. Say nothing about the data.
@@ -16,6 +16,9 @@
  *               not been rated, and a 0 or an empty radar would say he was.
  *   forbidden   a 403 that is not a switched-off module: this role may not
  *               read it. Retrying cannot change that, so no retry.
+ *   covered     kept shut until the reader passes the second sign-in step
+ *               (lib/secondStep.js). Never "none", never a failure: the server
+ *               said there may be more. ui/covered.jsx draws it.
  *   disabled    the module is switched off for the school. A setting, not a
  *               fault, and not retried.
  *   failed      unreachable, a timeout, a 5xx, or any other error.
@@ -46,7 +49,9 @@
  * apps/web/test/readstate.test.mjs holds it.
  */
 
-/** @typedef {"loading"|"empty"|"unassessed"|"forbidden"|"disabled"|"failed"|"stale"|"partial"|"ok"} ReadStateName */
+import { coveredWords, isCovered, stepNeeded } from "./secondStep.js";
+
+/** @typedef {"loading"|"empty"|"unassessed"|"forbidden"|"covered"|"disabled"|"failed"|"stale"|"partial"|"ok"} ReadStateName */
 
 /**
  * @typedef {object} Read  what useLive() returns
@@ -56,6 +61,7 @@
  * @property {string | boolean | null} [error]
  * @property {string | null} [disabled]  the resource whose module is off
  * @property {number | null} [status]    the HTTP status of the refusal, when there was one
+ * @property {import("./secondStep.js").SecondStep | null} [step]  what the second sign-in step kept shut, when it said
  * @property {string | null} [observedAt]  when the data was observed, where it carries a time
  */
 
@@ -65,10 +71,11 @@
  * @property {string | null} sentence  one plain sentence; null only for `ok`
  * @property {boolean} retry           whether a second read could change the answer
  * @property {string[]} [failed]       partial/failed: which reads did not answer
+ * @property {import("./secondStep.js").SecondStep} [step]  covered: the step, for the words that say it
  * @property {{ what: string, state: ReadStateName }[]} [parts]  combined reads: each one's own state
  */
 
-export const READ_STATES = Object.freeze(["loading", "empty", "unassessed", "forbidden", "disabled", "failed", "stale", "partial", "ok"]);
+export const READ_STATES = Object.freeze(["loading", "empty", "unassessed", "forbidden", "covered", "disabled", "failed", "stale", "partial", "ok"]);
 
 /** The one word a read's own error code can carry for "this role may not". */
 const PRIVILEGE = "42501";
@@ -169,6 +176,12 @@ export function readState(read, o = {}) {
   // loading, which is what the person who pressed retry should see.
   if (r.loading && rows.length === 0) return out("loading");
 
+  // The second sign-in step stands between the reader and this: refused by it,
+  // or answered with nothing while something was kept shut. Not a refusal of
+  // the reader, not a fault and not "none".
+  const step = stepNeeded({ code: r.error }) ? r.step ?? { state: "stale", covered: [] } : rows.length === 0 && !r.error && isCovered(r) ? r.step : null;
+  if (step) return { state: "covered", sentence: coveredWords(step), retry: false, step };
+
   if (r.error) {
     if (isForbidden(r)) return out("forbidden");
     const signedOut = r.status === 401;
@@ -225,6 +238,8 @@ export function combineReads(reads, o = {}) {
   if (has("loading").length) return pack("loading", { what: has("loading")[0].what });
   if (failed.length && answered.length) return pack("partial", { failed: failedWhat }, true);
   if (failed.length) return pack("failed", { what: failedWhat.join(" and "), failed: failedWhat, signedOut: failed.every((p) => !p.res.retry) }, failed.some((p) => p.res.retry));
+  // One read kept shut: nothing that joins them can be drawn as whole, or as none.
+  if (has("covered").length && answered.every((p) => p.res.state !== "ok")) return { ...has("covered")[0].res, parts: summary };
   if (has("forbidden").length && !answered.length) return pack("forbidden", { what: has("forbidden").map((p) => p.what).join(" and ") });
   if (has("disabled").length && !answered.length) return pack("disabled", { what: has("disabled").map((p) => p.what).join(" and ") });
   if (has("stale").length) return { ...has("stale")[0].res, parts: summary };

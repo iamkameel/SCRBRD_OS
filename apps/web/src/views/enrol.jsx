@@ -1,3 +1,4 @@
+import { LOCKED_ACT } from "../lib/secondStep.js";
 import { useEffect, useId, useState } from "react";
 import { GRANTABLE_ROLES, NO_CODE_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
 import { compareTeams, teamsForLevel } from "@scrbrd/policy/teams";
@@ -43,6 +44,7 @@ export const GUARDIAN_NO_CODE = "A parent or guardian signs in with their own Go
   + "a request they make in the app, or the link their child's coach shares.";
 
 export const ENROL_MESSAGE = {
+  second_step_needed: LOCKED_ACT,
   not_permitted: "You may not do that here. Either you cannot open accounts at this school, or that role is not one you may grant.",
   email_invalid: "That email address is not a valid one.",
   name_required: "A full name is needed.",

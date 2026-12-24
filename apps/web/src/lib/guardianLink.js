@@ -12,6 +12,7 @@
  *   POST /api/players/:id/guardians/verify   { guardianId }
  *   POST /api/players/:id/guardians/consent  { guardianId, consentVersion }
  */
+import { LOCKED_ACT } from "./secondStep.js";
 
 /**
  * The wording a family agrees to, as db/98 and db/62 record it on every link
@@ -206,6 +207,7 @@ export function agreeRefusalWords(e, child) {
   if (status === 401) return { kind: "refused", text: "Your session has ended. Sign in again. Nothing was recorded." };
   const REFUSED = {
     no_verified_link: `The school has not verified your link to ${child} yet, or it has ended. Nothing was recorded.`,
+    second_step_needed: LOCKED_ACT,
     not_permitted: `You may agree only for your own link to ${child}. Nothing was recorded.`,
     no_consent_version: "The terms version is missing, so your agreement was not recorded.",
     no_such_player: `${child} could not be found at the school. Nothing was recorded.`,
@@ -284,6 +286,7 @@ export function guardianLinkWords(e, { child, guardian }) {
   }
   if (status === 401) return { kind: "refused", text: "Your session has ended. Sign in again. Nothing was changed." };
   const REFUSED = {
+    second_step_needed: LOCKED_ACT,
     not_permitted: `You may not do this for ${child}. Only the people at his school who look after guardian links may. Nothing was changed.`,
     self_verified: "You cannot verify your own link. Ask a colleague at the office. Nothing was changed.",
     no_pending_link: `${guardian} has no link to ${child} waiting to be verified. It may already be verified, or ${guardian} was never linked to ${child}. Nothing was changed.`,
