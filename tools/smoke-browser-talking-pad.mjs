@@ -11,11 +11,12 @@
  *      the screen reader's own score line is not announced too. No name.
  *   B  A voice that throws records the ball all the same; a phone with only
  *      network voices says so in the menu, and its switch stays off.
- *   C  A real fixture, tried for a lie: a log read back on a reload is silent
- *      until the next ball; with no signal it says the same; a refused ball
- *      taken out from under a later one is "Corrected".
+ *   C  A real fixture, tried for a lie: nothing is said as it is set up; a
+ *      refused ball taken out from under a later one is "Corrected"; with no
+ *      signal it says the same, and undoing a ball the server has is "Undone".
  *   D  A handover: the phone taking over, its switch already on, says nothing
  *      as the server's log arrives, and its first ball is said from that log.
+ *   E  A reload: the whole log read back in silence, then the next ball.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-talking-pad.mjs
@@ -286,7 +287,7 @@ try {
   await a.shot("06-menu-no-voice");
   await a.ctx.close();
 
-  group("C. A real fixture: a reload, no signal, a ball the server refused");
+  group("C. A real fixture: no signal, and a ball the server refused");
   const b = await phone({ on: true });
   await b.signIn(/Scorer/);
   ok("the fixture opens", await b.openMichaelhouse());
@@ -334,16 +335,6 @@ try {
   await b.page.waitForTimeout(3500);
   are("...and nothing more when the signal is back", (await b.said()).slice(-1), ["Undone. Four for nought."]);
 
-  await b.page.reload({ waitUntil: "networkidle" });
-  await afterReads(b.page, 3500);
-  const signIn = b.tid("sync-signin");
-  if (await signIn.count()) { await signIn.first().click(); await b.page.waitForTimeout(800); await b.click(/Scorer/); await b.click(/^Sign In$/, 5000); await afterReads(b.page, 3000); }
-  ok("a reload brings the pad back", (await b.board()) === "4 for 0, 0.1 overs", await b.board());
-  are("...reading the whole log in silence", await b.said(), []);
-  await b.basic();
-  are("...then the next ball, on that log", await b.hears(() => b.run(2)), ["Two runs. Six for nought."]);
-  await b.page.waitForTimeout(3000);
-
   group("D. A handover: the phone that takes over");
   await b.page.setViewportSize({ width: 1280, height: 800 });
   await b.tap("open-handover");
@@ -357,15 +348,25 @@ try {
   await c.tid("other-phone-code").click({ timeout: 10000 });
   await c.tid("handover-code-entry").fill(code);
   await c.tap("handover-claim");
-  for (const [k, v] of [["runs", 6], ["wickets", 0], ["overs", 0], ["balls", 2]]) await c.tid(`handover-verify-${k}`).fill(String(v));
+  for (const [k, v] of [["runs", 4], ["wickets", 0], ["overs", 0], ["balls", 1]]) await c.tid(`handover-verify-${k}`).fill(String(v));
   await c.tap("handover-verify-confirm");
   await c.page.waitForTimeout(2500);
-  ok("it holds the match, at the server's score", (await c.board()) === "6 for 0, 0.2 overs", await c.board());
+  ok("it holds the match, at the server's score", (await c.board()) === "4 for 0, 0.1 overs", await c.board());
   are("...taken over in silence", await c.said(), []);
   await afterReads(b.page, 6000);
   ok("the first phone has handed over, and said nothing of it", /Handed over/i.test(await b.text()) && (await b.said()).length === quiet);
   await c.basic();
-  are("the first ball on the second phone is said from the server's log", await c.hears(() => c.run(4)), ["Four. Ten for nought."]);
+  are("the first ball on the second phone is said from the server's log", await c.hears(() => c.run(4)), ["Four. Eight for nought."]);
+  await c.page.waitForTimeout(3000);
+
+  group("E. A reload reads the whole log again");
+  await c.page.reload({ waitUntil: "networkidle" });
+  for (let i = 0; i < 40 && !(await c.board()); i++) await c.page.waitForTimeout(300);
+  await afterReads(c.page, 3000);
+  ok("the pad comes back", (await c.board()) === "8 for 0, 0.2 overs", await c.board());
+  are("...in silence", (await c.all()).map((u) => u.text), []);
+  await c.basic();
+  are("...then the next ball, on that log", await c.hears(() => c.run(2)), ["Two runs. Ten for nought."]);
   await c.page.waitForTimeout(3500);
   const evs = (await dbq(`select ${EVENT_COLUMNS} from ball_event where match_id = $1 order by seq`, [MATCH])).map(fromRow).filter((e) => (e.innings ?? 0) === 0);
   const inn = deriveInnings(evs);

@@ -31,7 +31,7 @@ export function numberWords(n) {
 }
 const some = (n, one) => `${numberWords(n)} ${one}${n === 1 ? "" : "s"}`;
 /** A sentence, to be said. */
-export const sentence = (s) => `${s[0].toUpperCase()}${s.slice(1)}.`;
+export const asSentence = (s) => `${s[0].toUpperCase()}${s.slice(1)}.`;
 
 /** The score as a South African scorer says it, runs first: "sixty-two for two", "sixty-two all out". */
 export const scoreWords = (inn) => (inn.complete && inn.endReason === INNINGS_END_REASON.ALL_OUT
@@ -115,7 +115,7 @@ export function ballTalk(before, after, events) {
   else if (!after.complete && after.balls > (before?.balls ?? 0) && after.balls % 6 === 0) said.push("end of over");
   // The next ball, from the fold: only where the match's conditions give one.
   if (after.freeHit && !after.complete && events.some((ev) => ev.kind === KIND.BALL)) said.push("free hit");
-  return [...said, scoreWords(after)].map(sentence).join(" ");
+  return [...said, scoreWords(after)].map(asSentence).join(" ");
 }
 
 /** The events that count in one innings' log: no void, and nothing a void took back. */
@@ -151,7 +151,7 @@ export function logTalk(was, now, how = "act") {
   const { i, a, b, gone, came } = changed[changed.length - 1];
   const after = now.innings[i];
   if (!after) return null;
-  const lead = (w) => `${sentence(w)} ${sentence(scoreWords(after))}`;
+  const lead = (w) => `${asSentence(w)} ${asSentence(scoreWords(after))}`;
   if (how === "back") return lead("the undo did not hold, the ball is back");
   const only = changed.length === 1;
   if (only && !gone.length && b.slice(-came.length).every((e, k) => e.id === came[k].id)) return ballTalk(was.innings[i], after, came);

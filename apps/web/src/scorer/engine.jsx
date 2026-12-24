@@ -537,7 +537,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     setEventOverlay(q[0]);
     // While the pad says each ball aloud (SCRBRD-043) the four or the wicket is
     // already said: only a milestone, which it never says, is left for here.
-    setMoment(ballWords(talk.talking?q.filter(c=>c.isMilestone):q));
+    if(talk.talking)q=q.filter(c=>c.isMilestone);
+    setMoment(ballWords(q));
   };
   /** No moment left to play or to say: an undone ball's (S1). */
   const dropMoments=()=>{

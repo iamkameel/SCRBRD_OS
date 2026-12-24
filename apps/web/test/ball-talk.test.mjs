@@ -18,7 +18,7 @@ import {
 import { withoutEvents } from "@scrbrd/sync";
 import { SILENT_KINDS, ballTalk, logTalk, numberWords, scoreWords } from "../src/scorer/ballTalk.js";
 import { foldPad } from "../src/scorer/penalty.js";
-import { SAY_KEY, hush, localVoice, onVoices, say, sayOn, setSayOn } from "../src/scorer/voice.js";
+import { SAY_KEY, hush, localVoice, onVoices, speakWords, sayOn, setSayOn } from "../src/scorer/voice.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -202,7 +202,7 @@ group("4. The voice: this phone's own, or none");
     get speaking() { return speaking; }, pending: false,
   };
   globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
-  ok("a browser with no speech at all", localVoice() === null && say("Four.") === false);
+  ok("a browser with no speech at all", localVoice() === null && speakWords("Four.") === false);
   hush(); onVoices(() => {})();
   globalThis.speechSynthesis = synth;
 
@@ -214,19 +214,19 @@ group("4. The voice: this phone's own, or none");
   is("...then any English", localVoice().name, "en-AU");
   voices = [V("en-ZA", false), V("en-GB", null), V("en-US", true, "English US network"), V("af-ZA"), V("enm")];
   ok("a network voice is never one, whatever it is called", localVoice() === null);
-  ok("...and with no other, nothing is said", say("Four.") === false && calls.length === 0);
+  ok("...and with no other, nothing is said", speakWords("Four.") === false && calls.length === 0);
 
   voices = [V("en-ZA")];
-  ok("it speaks in that voice", say("Four.") && calls.at(-1).join() === "speak,Four.,en-ZA");
+  ok("it speaks in that voice", speakWords("Four.") && calls.at(-1).join() === "speak,Four.,en-ZA");
   calls = [];
-  say("One run."); say("Two runs.");
+  speakWords("One run."); speakWords("Two runs.");
   ok("a new ball cuts off the old words", calls.map((c) => c.slice(0, 2).join(" ")).join() === "cancel,speak One run.,cancel,speak Two runs.", calls);
 
   const log = [...mid], was = JSON.stringify(log);
   for (const b of ["voices", "speak", "cancel"]) {
     broken = b; speaking = true;
     let threw = false, said = true;
-    try { said = say(logTalk(pad(log), pad([...log, ...stamp([run(4)])]))); hush(); } catch { threw = true; }
+    try { said = speakWords(logTalk(pad(log), pad([...log, ...stamp([run(4)])]))); hush(); } catch { threw = true; }
     ok(`a voice broken at "${b}" throws nothing and says so`, !threw && said === false);
   }
   ok("...and the log is untouched", JSON.stringify(log) === was);

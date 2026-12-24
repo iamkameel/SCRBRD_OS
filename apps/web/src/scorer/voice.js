@@ -56,7 +56,7 @@ const held = { words: null };
  * no voice of this phone's own, or a browser that refused.
  * @param {string} words  @param {{volume?: number}} [opts]
  */
-export function say(words, { volume = 1 } = {}) {
+export function speakWords(words, { volume = 1 } = {}) {
   try {
     const synth = globalThis.speechSynthesis, voice = localVoice();
     if (!voice) return false;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { logTalk, scoreWords, sentence } from "./ballTalk.js";
-import { hush, localVoice, onVoices, say, sayOn, setSayOn } from "./voice.js";
+import { logTalk, scoreWords, asSentence } from "./ballTalk.js";
+import { hush, localVoice, onVoices, speakWords, sayOn, setSayOn } from "./voice.js";
 
 /**
  * The talking pad (SCRBRD-043): after each thing the scorer records, the pad
@@ -36,7 +36,7 @@ export function useTalkingPad({ events, innings, off = false }) {
   const touched = useRef(false);
   useEffect(() => {
     if (!talking || touched.current) return;
-    const first = () => { if (!touched.current) { touched.current = true; say("", { volume: 0 }); } };
+    const first = () => { if (!touched.current) { touched.current = true; speakWords("", { volume: 0 }); } };
     document.addEventListener("click", first, { capture: true, once: true });
     return () => document.removeEventListener("click", first, { capture: true });
   }, [talking]);
@@ -50,7 +50,7 @@ export function useTalkingPad({ events, innings, off = false }) {
     if (!how) return;
     try {
       const words = logTalk(before, now, how);
-      if (words) setFailed(!say(words));
+      if (words) setFailed(!speakWords(words));
     } catch { /* never in the way of the next ball */ }
   }, [events, innings, talking]);
 
@@ -69,8 +69,8 @@ export function useTalkingPad({ events, innings, off = false }) {
       if (!can) { hush(); return; }
       touched.current = true;
       let score = "";
-      try { if (inn) score = ` ${sentence(scoreWords(inn))}`; } catch { /* the sample does without */ }
-      say(`This is how it will sound.${score}`);
+      try { if (inn) score = ` ${asSentence(scoreWords(inn))}`; } catch { /* the sample does without */ }
+      speakWords(`This is how it will sound.${score}`);
     },
   };
 }
