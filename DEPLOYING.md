@@ -4836,6 +4836,43 @@ To paste:
 `sha256 66670e1839b1a7fd7f82a6edc7df48ffde4296ea9412ce35e499f0c3dc3461b9`.
 <!-- ── end db/204 ── -->
 
+<!-- ── db/205: a check book with no ball ── -->
+#### A check book with no ball does not hold up a result (db/205)
+
+`db/205_empty_check_book.sql` (branch claude/wip-empty-book-1224).
+Not pasted yet.
+
+Functions only: no table, policy, role or capability changes, and no row is
+written, decided or deleted.
+
+- **The fault.** A second scorer opened a check book (db/183) and never scored a
+  ball. His pad had sent the innings, the batters and the bowler, and those rows
+  held the result: the umpire was asked to settle two books with nothing in one.
+- **What changes.** A check book whose every row is the innings opened, batters,
+  bowler, wicket-keeper or drinks holds nothing. Anything else in it, or any doubt,
+  and the result is held as before: a ball, an undo, a penalty, a retirement, an
+  innings closed, a ball already decided, a row that says no kind. A late ball
+  from another phone always holds.
+- **One question.** `result_confirm_blocker()` (db/114) and `results_to_confirm()`
+  (db/185) both ask `match_ball_held()`. The settling screen asks
+  `check_book_empty()` and leaves an empty book off.
+- **The record keeps it.** The rows stay, undecided, and the audit log keeps who
+  opened the book and when.
+
+Its proof is db/99 §184.
+
+To paste:
+
+- **After db/204, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks no table. It can be pasted again, and
+  the second run changes nothing. Pasting db/114 or db/185 again afterwards would
+  undo its part: paste db/205 after them.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 205.
+
+`sha256 87380d639e9ea96bc220f90027210577f9a407c818a6e6e7bd8e0c433af05e94`.
+<!-- ── end db/205 ── -->
+
 #### A boy's consents, read again when his date of birth is corrected (db/206)
 
 **Not pasted yet.** Paste `db/206_redating_consents.sql` after db/204 (it does not depend on db/205), as one run, before the API built with it. Safe to paste twice.
