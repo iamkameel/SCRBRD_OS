@@ -12,7 +12,7 @@ import { MIN_RADAR_AXES, RUBRIC_MAX, SKILL_CATEGORIES, overallOf } from "../lib/
 import { OverallRadar, SKILL_COLORS } from "../ui/overallRadar.jsx";
 import { focusAreas } from "../lib/focusAreas.js";
 import { readState, readStateFor } from "../lib/readState.js";
-import { pointsFor, standingPoint, savedTargets, openTargetOn, skillsList } from "../lib/assessmentHistory.js";
+import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList } from "../lib/assessmentHistory.js";
 import { Strip, TargetLine, DotSheet, TargetModal, SincePanel, CoachingPoints, PointModal } from "./skills/History.jsx";
 import { clearHanded, handedToSkills, pointerOfScore } from "../lib/coachingPoint.js";
 
@@ -416,8 +416,8 @@ function SkillsView({ role, child = null }) {
                           same thing. */}
                       <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.45}}>{r.explanation}</div>
                       {r.anchoredOn&&(
-                        <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"6px"}}>
-                          ANCHORED {r.anchoredOn} · {r.attributes} ATTRIBUTE{r.attributes===1?"":"S"}
+                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"6px"}}>
+                          Rated {shortDate(r.anchoredOn)} · from {r.attributes} skill{r.attributes===1?"":"s"}
                         </div>
                       )}
                     </div>
@@ -630,13 +630,13 @@ function SkillsView({ role, child = null }) {
                   {Object.entries(skills[category]).map(([skill, val])=>(
                     <div key={skill} style={{marginBottom:"14px"}}>
                       <div style={{display:"flex",justifyContent:"space-between",marginBottom:"5px"}}>
-                        <span style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textSecondary,textTransform:"capitalize"}}>{skill}</span>
+                        <span style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textSecondary,textTransform:"capitalize"}}>{skill.replace(/([A-Z])/g," $1")}</span>
                         <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
                           <span style={{fontFamily:D.mono,fontSize:"12px",color:progressColorForScore(val),fontWeight:600}}>{val}</span>
                           <Badge color={progressColorForScore(val)}>{val>=16?"Excellent":val>=11?"Good":val>=6?"Average":"Poor"}</Badge>
                         </div>
                       </div>
-                      <div style={{width:"100%",height:"8px",background:D.surf3,borderRadius:"4px",overflow:"hidden"}}>
+                      <div style={{width:"100%",height:"8px",background:T.fill.track,borderRadius:"4px",overflow:"hidden"}}>
                         <div className="skill-bar" style={{height:"100%",width:`${(val/SCALE_MAX)*100}%`,background:`linear-gradient(90deg,${SKILL_COLORS[category]||D.indigo},${progressColorForScore(val)})`,borderRadius:"4px"}}/>
                       </div>
                       {/* The scale ratings are given on, 1 to 20. A target is drawn only where a coach saved one. */}
@@ -698,7 +698,7 @@ function SkillsView({ role, child = null }) {
                       <div key={f.skill} data-testid={`focus-${f.skill}`} style={{padding:"7px 0",borderBottom:`1px solid ${D.border}`}}>
                         <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,marginBottom:"3px"}}>{f.label}</div>
                         <div style={{display:"flex",alignItems:"center",gap:"6px"}}>
-                          <div style={{flex:1,height:"4px",background:D.surf3,borderRadius:"2px",overflow:"hidden"}}>
+                          <div style={{flex:1,height:"4px",background:T.fill.track,borderRadius:"2px",overflow:"hidden"}}>
                             <div style={{height:"100%",width:`${(f.value/SCALE_MAX)*100}%`,background:D.orange,borderRadius:"2px"}}/>
                           </div>
                           <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>

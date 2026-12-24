@@ -716,7 +716,7 @@ function PartnershipCard({inn}){
             </div>
           </div>
           {/* Partnership bar */}
-          <div style={{height:"4px",background:D.surf3,borderRadius:"4px",overflow:"hidden"}}>
+          <div style={{height:"4px",background:T.fill.track,borderRadius:"4px",overflow:"hidden"}}>
             <div style={{height:"100%",borderRadius:"4px",
               background:"linear-gradient(90deg,"+D.indigo+","+D.sky+")",
               width:Math.min(100,((cur?.runs||0)/maxRuns)*100)+"%",
@@ -741,7 +741,7 @@ function PartnershipCard({inn}){
                   <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>{RR(p.runs,p.balls)}</span>
                 </div>
               </div>
-              <div style={{height:"3px",background:D.surf3,borderRadius:"3px",overflow:"hidden"}}>
+              <div style={{height:"3px",background:T.fill.track,borderRadius:"3px",overflow:"hidden"}}>
                 <div style={{height:"100%",borderRadius:"3px",
                   background:"linear-gradient(90deg,"+D.violet+"99,"+D.indigo+"66)",
                   width:Math.min(100,(p.runs/maxRuns)*100)+"%"}}/>

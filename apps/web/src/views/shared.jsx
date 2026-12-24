@@ -156,7 +156,7 @@ function PlayerProfileModal({ player, role, skills = {}, onClose, onFullProfile 
   const SkillBar = ({l,v}) => (
     <div style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"5px"}}>
       <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,width:"84px",textTransform:"capitalize"}}>{l}</span>
-      <div style={{flex:1,height:"5px",borderRadius:D.pill,background:D.surf3,overflow:"hidden"}}>
+      <div style={{flex:1,height:"5px",borderRadius:D.pill,background:T.fill.track,overflow:"hidden"}}>
         <div style={{width:`${v}%`,height:"100%",borderRadius:D.pill,background:v>=75?D.emerald:v>=55?D.indigo:D.amber}}/>
       </div>
       <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,width:"22px",textAlign:"right"}}>{v}</span>
