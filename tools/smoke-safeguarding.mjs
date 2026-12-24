@@ -192,6 +192,63 @@ try {
   const three = new Date(); three.setFullYear(three.getFullYear() + 3);
   ok("the DSO closes it, kept three years", closed.status === 200 && closed.body?.retainUntil?.slice(0, 4) === String(three.getFullYear()), JSON.stringify(closed.body));
 
+  group("The union's number for safeguarding: set by its office, read by its schools (db/213)");
+  const q = async (/** @type {string} */ text, /** @type {any[]} */ args = []) => (await pool.query(text, args)).rows;
+  const [{ id: UNION }] = await q(`insert into school (code, name, kind, province) values ('SGWUN', 'Safeguarding Walk Union', 'union', 'KwaZulu-Natal') returning id`);
+  for (const [k, role] of [["unionDso", "dso"], ["unionOffice", "schooladmin"]]) {
+    const email = `sgw.${k.toLowerCase()}@example.invalid`;
+    const [{ id }] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, $3, $4) returning id`, [UNION, email, `Walk ${role}`, role]);
+    await q(`insert into role_assignment (person_id, role, school_id) values ($1, $2, $3)`, [id, role, UNION]);
+    who[k] = await login(email);
+  }
+  const NUMBER = "031 555 0199";
+  const setNumber = (/** @type {string} */ token, /** @type {string} */ phone, id = UNION) => api(`/api/schools/${id}/safeguarding-phone`, { method: "POST", token, body: { phone } });
+  const cards = async (/** @type {string} */ token) => (await api("/api/safeguarding/contacts", { token })).body?.rows ?? [];
+  ok("with none set, a card carries none", (await cards(who.parent)).every((c) => c.unionPhone === null && c.unionName === null));
+  for (const k of ["head", "office", "dso", "parent", "unionDso", "platform"]) {
+    ok(`the ${k} cannot set it (403)`, (await setNumber(who[k], NUMBER)).status === 403);
+  }
+  for (const bad of ["ring the office", "12", "031 555 0199 ext 4"]) {
+    const r = await setNumber(who.unionOffice, bad);
+    ok(`"${bad}" is not a number (400)`, r.status === 400 && r.body?.error === "phone_invalid", JSON.stringify(r.body));
+  }
+  ok("a school's office cannot publish one of its own (403)", (await setNumber(who.office, NUMBER, HIL)).status === 403);
+  const set = await setNumber(who.unionOffice, ` ${NUMBER} `);
+  ok("the union's office sets it", set.status === 200 && set.body?.phone === NUMBER && set.body?.name === "Safeguarding Walk Union", JSON.stringify(set.body));
+  for (const k of ["parent", "pupil", "coach", "dso", "head"]) {
+    const rows = await cards(who[k]);
+    ok(`the ${k}'s card carries the union and its number`, rows.length > 0 && rows.every((c) => c.unionName === "Safeguarding Walk Union" && c.unionPhone === NUMBER), JSON.stringify(rows));
+  }
+  ok("signed out, nothing is answered", (await api("/api/safeguarding/contacts")).status === 401);
+
+  group("A concern nobody has opened in a day: the school's DSO and the union's, once each (db/213)");
+  const WAITING = "A safeguarding concern has been waiting a day";
+  const told = async (/** @type {string} */ k) => (await read("notifications", who[k])).filter((x) => x.title === WAITING);
+  // Three of the four stand unopened: the parent's was opened, and closed.
+  const { rows: [{ n: soon }] } = await pool.query(`select safeguarding_waiting_told_at(now() + interval '23 hours') as n`);
+  ok("before the day is up, nobody is told", soon === 0);
+  const a = await pool.connect(), b = await pool.connect();
+  const sweep = async (/** @type {any} */ c) => Number((await c.query(`select safeguarding_waiting_told_at(now() + interval '25 hours') as n`)).rows[0].n);
+  await a.query("begin");
+  const first = await sweep(a);
+  await b.query("set statement_timeout = '5s'");
+  const second = await sweep(b);
+  await a.query("commit");
+  const third = await sweep(b);
+  await b.query("reset statement_timeout");
+  a.release(); b.release();
+  ok("two sweeps at one moment: the second sends nothing and waits for nothing", first === 6 && second === 0 && third === 0, `${first}, ${second}, ${third}`);
+  for (const k of ["dso", "unionDso"]) {
+    const rows = [];
+    for (const x of await told(k)) rows.push({ ...x, opened: (await api(`/api/notifications/${x.id}/read`, { method: "POST", token: who[k] })).body?.notice });
+    ok(`the ${k} has one for each of the three, saying the school and nothing else`, rows.length === 3 && rows.every((x) => x.opened?.body === "Hilton College"), JSON.stringify(rows.map((x) => x.opened)).slice(0, 300));
+    ok("...with nothing in them of the boy, the account, the reference or who raised it",
+       !/Pillay|Ndlovu|kit room|collar|crying|SG-/i.test(JSON.stringify(rows)));
+  }
+  for (const k of ["head", "office", "sarah", "parent", "pupil", "coach", "umpire", "unionOffice", "owner", "platform"]) {
+    ok(`the ${k} is told nothing`, (await told(k)).length === 0);
+  }
+
   group("Support may not take the DSO's role, and a session reads nothing of it");
   const sup = await api("/api/support/access", { method: "POST", token: who.platform,
     body: { schoolId: HIL, role: "dso", reason: "ticket 5757: read the concerns" } });

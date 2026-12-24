@@ -5266,6 +5266,45 @@ Keys, confirmations and codes stay as they are. To take the file back while the 
 empty: nothing is needed, it changes no answer.
 <!-- ── end db/212 ── -->
 
+<!-- ── db/213: a safeguarding concern never waits quietly ── -->
+#### A safeguarding concern never waits quietly (db/213)
+
+`db/213_concern_not_quietly.sql` (branch claude/wip-second-step-8-1224). Not pasted yet.
+
+- **The union's number.** A union's row (or the federation's) can hold the number it
+  publishes for safeguarding. The form that raises a concern then says "If this can't
+  wait, ring {union} on {number}", to staff, parents and pupils of that union's schools.
+  With no number there is no line.
+- **After a day.** A concern nobody who holds it has opened 24 hours after it was raised
+  is told once to the school's safeguarding officers and the union's: "A safeguarding
+  concern has been waiting a day", and the school's name. Nothing else is in it, and it
+  never goes to the person the concern names. One already opened or closed sends nothing.
+  Who receives a new concern is unchanged.
+- **It needs no setting.** The API's hourly sweep asks for it, so the notice comes in the
+  hour after the day is up, or when the server next wakes. Concerns that have already
+  waited a day are told at the first sweep.
+- Its proof is db/99 §192.
+
+To paste:
+
+- **After db/212, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks `school` and `safeguarding_concern` for a
+  moment, and can be pasted again.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
+  213. An older API runs on it unchanged, and tells nobody of a waiting concern.
+
+**To set the number.** No screen does it yet. The union's own office or the owner may, by
+`POST /api/schools/<the union's id>/safeguarding-phone` with `{"phone": "031 555 0199"}`
+(blank takes it down); or paste, as the schema owner:
+
+```sql
+UPDATE school SET safeguarding_phone = '031 555 0199' WHERE kind = 'union' AND province = 'KwaZulu-Natal';
+```
+
+To take the file back: paste `DROP FUNCTION safeguarding_waiting_told();` with the older
+API running. The columns can stay.
+<!-- ── end db/213 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

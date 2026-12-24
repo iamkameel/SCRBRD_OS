@@ -4,12 +4,15 @@
  *   - It asks the database once at start and then every hour, with the one
  *     statement and nothing of its own.
  *   - A failed sweep is logged and does not throw; the next one still runs.
+ *   - The concerns nobody has opened (db/213) are asked for on the same clock,
+ *     after it, whether or not it failed; their own failure says nothing of them.
  *   - Two never overlap; stop() clears the timer; the timer never keeps the
  *     process up.
  *
  *   node services/api/notify/lapse-sweep.test.mjs
  */
 import { SWEEP_EVERY_MS, startLapseSweep } from "./lapse-sweep.mjs";
+import { tellWaitingConcerns } from "./waiting-concern.mjs";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = undefined) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
@@ -55,6 +58,29 @@ group("A failure is logged, never thrown, and the next sweep still runs");
   ok("...and says so in the server's log, with the code", logged.length === 1 && logged[0].includes("57P01"));
   ok("...naming no grant, no school and no person", !/[0-9a-f]{8}-[0-9a-f]{4}/.test(logged[0]));
   ok("the next one runs", (await s.sweep()) === 0 && calls === 2);
+  s.stop();
+}
+
+group("On the same clock: the concerns nobody has opened in a day (db/213)");
+{
+  /** @type {string[]} */
+  const asked = [], logged = /** @type {string[]} */ ([]);
+  let bad = "";
+  const pool = { query: async (/** @type {string} */ text) => { asked.push(text); if (bad && text.includes(bad)) throw Object.assign(new Error("V213 One College"), { code: "57P01" }); return { rows: [{ n: 3 }] }; } };
+  const log = (/** @type {string} */ m) => { logged.push(m); };
+  const timers = fakeTimers();
+  const s = startLapseSweep(pool, { ...timers, log, also: () => tellWaitingConcerns(pool, log) });
+  await s.first;
+  ok("asked at start, after the lapse notices, with one statement", asked.join("|") === "select feature_grant_lapse_notices() as n|select safeguarding_waiting_told() as n", asked.join("|"));
+  await timers.t.fn();
+  ok("and again with the hour", asked.length === 4);
+  bad = "feature_grant"; await s.sweep();
+  ok("asked though the lapse notices failed", asked.length === 6 && logged.length === 1);
+  bad = "safeguarding"; const n = await s.sweep();
+  ok("its own failure leaves the lapse notices' answer", n === 3 && logged.length === 2);
+  ok("...and says the code, and nothing the database said", logged[1].includes("57P01") && !logged[1].includes("V213"), logged[1]);
+  bad = "";
+  ok("the next one runs", (await tellWaitingConcerns(pool, log)) === 3 && (await s.sweep()) === 3);
   s.stop();
 }
 
