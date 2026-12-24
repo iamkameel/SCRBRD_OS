@@ -4,7 +4,7 @@ For Kameel and the school's office. It happens once, before any list of boys or 
 
 Allow three hours, with nothing else booked. Never do it on a match day: a lost or changed phone signs its owner out of the scoring pad too.
 
-The times are estimates for six people and one confirmer at a time. The steps were followed on a test copy with invented people; no real phone, iPhone or office computer has been tried yet. Section 3 is where that happens.
+The minutes are estimates for people, one phone at a time. These steps were followed from first to last on a test copy on 24 December 2026, with invented people and pretend phones. There the app's own part took about 20 seconds and 20 presses a person; the rest of the time is finding things and talking. Google sign-in, a real iPhone and a real office computer could not be tried there. Section 1 and section 3 are where that happens.
 
 Every button name in bold is written as the app shows it.
 
@@ -43,7 +43,7 @@ One of these roles each. If the director of sport is also a safeguarding officer
 
 Each person signs in once before the day, with **Continue with Google**. Kameel opens **School**, **People**, finds **Google sign-ins waiting for you**, and presses **Confirm it is them**.
 
-Don't rely on sign-in codes for the day. A sign-in lasts 30 minutes, and refreshing or closing the page ends it. A code works once, so each time would need a new one from Kameel. Google signs a person back in by itself.
+Don't rely on sign-in codes for the day. A sign-in lasts 30 minutes, and refreshing or closing the page ends it: the page then shows made-up people under the word DEMO, with **Sign in** at the top. A code works once, so each time would need a new one, and only Kameel can give these people one. The principal sees a **Sign-in code** button too, but it is always refused. With Google a person signs in again in a few seconds.
 
 ### What each person brings
 
@@ -60,7 +60,7 @@ The principal and the first safeguarding officer also bring a list of phone numb
 | 1 | Three settings on Render, as `DEPLOYING.md` §3c and §3d say: `SECOND_STEP_RP_ID`, `SECOND_STEP_ORIGINS`, and `OWNER_KEY_SECRET_HASH`. The secret itself goes on paper only | 15 |
 | 2 | Open `https://app.scrbrd.co.za/api/health`. It must say `"second_step":"configured"` | 1 |
 | 3 | Put the union's safeguarding number in (`DEPLOYING.md`, db/213). No screen does this. It is what an officer sees when she is locked out | 5 |
-| 4 | His own phone: sign in, then his name, **Settings**, **Your phone**, **Set up this phone**. Don't sign out, refresh or close the page | 3 |
+| 4 | His own phone: sign in, then his initials at the top (on a computer, the cog beside his name), **Settings**, **Your phone**, **Set up this phone**. Don't sign out, refresh or close the page | 3 |
 | 5 | On the same page, straight away: **Platform**, type the secret from the paper, **Confirm my phone** | 2 |
 | 6 | **Your phone** again: **Show eight codes to print**, then write them down or print them, then **I have them** | 3 |
 | 7 | Make a new secret and put its hash on Render. The old one is used up, and without a new one his next lost phone has no way back | 15 |
@@ -115,7 +115,8 @@ Five wrong tries end the number. The person taps **Show new digits**.
 | "You stopped before it finished" | The fingerprint window was closed | Tap **Set up this phone** again |
 | "This device has no fingerprint, face or PIN set" | The phone has no lock | Set one in the phone's settings, then try again |
 | "That number has ended. Ask for a new one." | 15 minutes, or five wrong tries | **Show new digits** |
-| The page is back at the sign-in or shows a demonstration | It was refreshed, or 30 minutes passed | Sign in again. The phone is still set up |
+| DEMO across the top, and names nobody knows | The page was refreshed | **Sign in**. The phone is still set up |
+| "The server said session_revoked", or lists that won't load | They were signed out: a phone of theirs was switched off, or 30 minutes passed. The app doesn't offer to sign them in again | Refresh the page, then **Sign in** |
 
 ---
 
@@ -125,7 +126,7 @@ Do this before anything is turned on. Until then a failure costs nothing.
 
 | # | Step | Good is | Minutes |
 |---|---|---|---|
-| 1 | The office signs in on its own computer, in Chrome or Edge, and opens **Settings**, **Your phone** | It says **Your phone is set up and confirmed** | 3 |
+| 1 | The office signs in on its own computer, in Chrome or Edge, and opens **Settings** (the cog beside her name), **Your phone** | It says **Your phone is set up and confirmed** | 3 |
 | 2 | Presses **Show eight codes to print** | The computer asks for a passkey and offers a phone | 1 |
 | 3 | Chooses the phone, and scans the square with it. Bluetooth must be on for both | Eight codes appear, and **Print** works | 5 |
 | 4 | Somebody with an iPhone does the same steps on it: touch, codes | Eight codes appear | 5 |
@@ -151,7 +152,7 @@ Only Kameel can. **There is no off button.**
 | 3 | Choose the school, press **See who is ready** | "Everybody there has a confirmed phone." | 1 |
 | 4 | If it names anybody, stop. Finish their phone, or be sure they can wait. They are locked out until it is confirmed | No surprises on the list | |
 | 5 | Type the school's name as shown, press **Turn it on** | "It is on for" the school | 1 |
-| 6 | The office and the principal wait until 15 minutes have passed, or press **Lock now** under their name. Each opens **School**, **Access** | "Locked. Touch your phone to open this." They touch, and it opens | 5 |
+| 6 | The office and the principal wait until 15 minutes have passed, or press **Lock now**, beside or under their name. Each opens **School**, **Access** | "Locked. Touch your phone to open this." They touch, and it opens | 5 |
 
 It refuses a school whose principal or two safeguarding officers aren't confirmed.
 
@@ -168,7 +169,7 @@ The office plays this. Kameel times it.
 | # | Who | Step |
 |---|---|---|
 | 1 | The office | **Settings**, **Your phone**, **It is lost**. Types one of her printed codes, presses **Switch it off** |
-| 2 | The office | Reads **Your phone is switched off**. Signs in again with Google |
+| 2 | The office | Reads **Your phone is switched off**. Presses **Sign in again**, and uses Google |
 | 3 | The office | Sets up a phone again, as in section 2. Today it is the same phone |
 | 4 | The principal | Rings, and confirms it |
 | 5 | The office | **Show eight codes to print**. The old eight have ended. Cross them out |
@@ -181,13 +182,13 @@ Good is: the lost phone switched off within 2 minutes, and she is working again 
 
 | # | Who | Step |
 |---|---|---|
-| 1 | The office | **Raise a concern**. About: **I'm not sure**. In the words: "This is a drill. Nobody is hurt." Name nobody. **Send to the DSO** |
+| 1 | The office | **Raise a concern**. About: **I'm not sure**. In the words: "This is a drill. Nobody is hurt." Name nobody, and answer the other questions with anything. **Send to the DSO** |
 | 2 | First officer | Puts her phone away. Opens **Safeguarding**. She sees that it is locked, how many notices wait, and the union's number |
 | 3 | First officer | **Use a printed code**. The concern opens |
 | 4 | Second officer | Meanwhile opens the same concern on her own phone. This is why there are two |
 | 5 | Second officer | Now the first has no codes either. **Settings**, **Your phone**, **Somebody rang to say a phone is lost**, and switches the first one's phone off |
-| 6 | First officer | Signs in, sets up a phone, is rung by the second officer, and prints new codes |
-| 7 | Either officer | Opens the drill concern and presses **Close the concern** |
+| 6 | First officer | Her page doesn't say she was signed out: the inbox is just empty. She refreshes it, presses **Sign in**, sets up a phone, is rung by the second officer (Kameel can't do this one), and prints new codes |
+| 7 | Either officer | Opens the drill concern. Outcome: **No further action**. Position of trust: **No**. Then **Close the concern** |
 
 The drill stays on the safeguarding record, closed. It can't be deleted, which is why nobody is named in it.
 
@@ -208,7 +209,9 @@ Good is: one officer has read the concern within 5 minutes of it being sent, and
 
 Meanwhile, by hand. Emergency contacts, who is out, recording an injury and raising a concern never ask for a phone. If a child is in danger, ring; don't wait for the app.
 
-The one thing only SCRBRD can do is turn it off again. Kameel does it directly on the database (`DEPLOYING.md`, db/212, "To turn it off"). It takes him about five minutes. Phones and codes stay set up. Ask for it if more than one person is locked out and the reason isn't plain.
+The one thing only SCRBRD can do is turn it off again. Kameel does it directly on the database (`DEPLOYING.md`, db/212, "To turn it off"). It takes him a few minutes. Phones and codes stay set up. Ask for it if more than one person is locked out and the reason isn't plain.
+
+A person can't use Google that day. Only Kameel can give a sign-in code: **School**, **People**, find the person, **Sign-in code**. If it is refused, the box is headed "Account opened", which is wrong: press **Done**, then **Touch your phone**, then **Sign-in code** again. He reads the code out on a call. It works once.
 
 ---
 
