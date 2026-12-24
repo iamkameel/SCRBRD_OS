@@ -18,7 +18,7 @@
 -- the account's own once they confirmed it (below). email_address_of() is the
 -- one place that is asked. An address an office typed is otherwise written to
 -- for one thing: the link that confirms it, when its owner asks. Never a pupil,
--- unless he is known to be eighteen (person_pupil_of_age()). Never about a
+-- unless he is known to be eighteen (email_may_have()). Never about a
 -- safeguarding notice, whoever would read it.
 --
 -- WHEN. An ordinary notice waits 15 minutes, so that one read in the app, or
@@ -55,7 +55,7 @@
 --     email_link, email_confirmed         the owner's: RLS on, no policy, no privilege
 --   + notification_email_queue()          trigger function, AFTER INSERT on notification
 --   + email_address_hash(text), email_address_of(uuid), email_candidates_for(uuid),
---     email_match_soon(uuid)
+--     email_match_soon(uuid), email_may_have(uuid)
 --   + email_delivery(boolean), email_fan_out(), email_claim(uuid),
 --     email_waiting(uuid,uuid), email_forget(uuid,uuid,uuid[]),
 --     email_hold(uuid,uuid,uuid[],timestamptz), email_take(uuid,uuid,uuid[]),
@@ -76,7 +76,7 @@ SET lock_timeout = '10s';
 DO $guard$
 BEGIN
   IF to_regprocedure('push_worker_only()') IS NULL OR to_regprocedure('notice_may_reach(uuid,uuid)') IS NULL
-     OR to_regprocedure('person_pupil_of_age(uuid)') IS NULL OR to_regclass('auth_identity') IS NULL OR to_regclass('lift_offer') IS NULL THEN
+     OR to_regprocedure('person_pupil_of_age(uuid)') IS NULL OR to_regprocedure('adult_by(uuid,date)') IS NULL OR to_regclass('auth_identity') IS NULL OR to_regclass('lift_offer') IS NULL THEN
     RAISE EXCEPTION 'db/214 needs db/202 and db/211: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'notification'::regclass), 'MEMBER') THEN
@@ -193,6 +193,14 @@ CREATE OR REPLACE FUNCTION email_address_hash(p_address text) RETURNS bytea AS $
   SELECT sha256(convert_to(lower(btrim(p_address)), 'UTF8'))
 $$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
 
+-- Anybody but a pupil; a pupil only when he is eighteen by a date his school
+-- goes by (db/188: some count only a confirmed one).
+CREATE OR REPLACE FUNCTION email_may_have(p_person uuid) RETURNS boolean AS $$
+  SELECT NOT person_is_pupil(p_person)
+      OR (person_pupil_of_age(p_person)
+          AND NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_person AND u.player_id IS NOT NULL AND NOT adult_by(u.player_id, sa_today())))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- The address to write to, or null: one Google vouched for, or the account's
 -- own once she confirmed it. The account's own first, then the latest proven.
 CREATE OR REPLACE FUNCTION email_address_of(p_person uuid) RETURNS text AS $$
@@ -203,7 +211,7 @@ CREATE OR REPLACE FUNCTION email_address_of(p_person uuid) RETURNS text AS $$
          UNION ALL
          SELECT u.email, c.confirmed_at FROM email_confirmed c WHERE c.person_id = u.id AND c.address_hash = email_address_hash(u.email)) a
    WHERE u.id = p_person AND u.active
-     AND (NOT person_is_pupil(u.id) OR person_pupil_of_age(u.id))
+     AND email_may_have(u.id)
      AND NOT EXISTS (SELECT 1 FROM email_bad_address b WHERE b.person_id = u.id AND b.address_hash = email_address_hash(a.address))
    ORDER BY lower(a.address) = lower(u.email) DESC, a.proven_at DESC, a.address
    LIMIT 1
@@ -445,7 +453,7 @@ BEGIN
   UPDATE email_link l SET used_at = now() FROM app_user u
    WHERE l.token_hash = p_token_hash AND l.used_at IS NULL AND l.asked_at > now() - interval '1 hour'
      AND u.id = l.person_id AND u.active AND l.address_hash = email_address_hash(u.email)
-     AND (NOT person_is_pupil(u.id) OR person_pupil_of_age(u.id))
+     AND email_may_have(u.id)
      AND NOT EXISTS (SELECT 1 FROM email_bad_address b WHERE b.person_id = u.id AND b.address_hash = l.address_hash)
   RETURNING l.person_id, l.address_hash INTO v_person, v_hash;
   IF v_person IS NULL THEN RETURN false; END IF;
@@ -484,7 +492,7 @@ CREATE OR REPLACE FUNCTION my_email() RETURNS TABLE (state text, address text, t
          mine.address, mine.to_confirm,
          (SELECT max(l.asked_at) FROM email_link l WHERE l.person_id = mine.id AND l.address_hash = mine.own_hash AND mine.to_confirm IS NOT NULL)
     FROM mine
-   WHERE NOT app_pad_scoped() AND (NOT person_is_pupil(mine.id) OR person_pupil_of_age(mine.id))
+   WHERE NOT app_pad_scoped() AND email_may_have(mine.id)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A link to confirm her account's address, by the hash of its token. made, with
@@ -522,7 +530,7 @@ DECLARE f text; r text; t text; v text;
                       'email_hold(uuid,uuid,uuid[],timestamptz)', 'email_take(uuid,uuid,uuid[])', 'email_settle(uuid,uuid,text,text,timestamptz)',
                       'email_address_failed(text,text)', 'email_stop(uuid)', 'email_confirm(bytea)', 'email_link_unsent(bytea)',
                       'my_email()', 'my_email_set(boolean)', 'my_email_link(bytea)'];
-  internal text[] := ARRAY['notification_email_queue()', 'email_address_hash(text)', 'email_address_of(uuid)', 'email_candidates_for(uuid)', 'email_match_soon(uuid)'];
+  internal text[] := ARRAY['notification_email_queue()', 'email_address_hash(text)', 'email_address_of(uuid)', 'email_candidates_for(uuid)', 'email_match_soon(uuid)', 'email_may_have(uuid)'];
   tables text[] := ARRAY['email_delivery_switch', 'notification_email_job', 'email_person', 'email_outbox', 'email_bad_address', 'email_link', 'email_confirmed'];
 BEGIN
   FOREACH f IN ARRAY app || internal LOOP

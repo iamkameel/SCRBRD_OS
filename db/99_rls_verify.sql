@@ -71455,7 +71455,7 @@ $m130$;
   -- FALSIFIED (this section seen red under each, 24 Dec 2026):
   --   queued while off; off keeping what waits                       -> (off)
   --   a pupil written to, or the one who is eighteen not; a Google
-  --     sign-in taken away; other schools' people; somebody who left;
+  --     sign-in taken away; one eighteen by an unconfirmed date; other schools' people; somebody who left;
   --     a title in what is handed over                               -> (who)
   --   no wait; no twelve hours; an urgent one waiting; one older
   --     than three days                                              -> (when)
@@ -71493,16 +71493,21 @@ $m130$;
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false, revoked_at = now() WHERE person_id = %L', _v212_id('mleft')));
     -- Two whose accounts are a boy's; one of the boys is eighteen today, the other tomorrow.
     FOREACH k IN ARRAY ARRAY['mboy', 'mman'] LOOP
-      PL := _v212_sql('SELECT p.id FROM player p WHERE NOT EXISTS (SELECT 1 FROM app_user o WHERE o.player_id = p.id) ORDER BY p.id LIMIT 1')::uuid;
       b := (sa_today() - interval '18 years')::date + CASE k WHEN 'mboy' THEN 1 ELSE 0 END;
-      PERFORM _v212_do(format('UPDATE player SET born = %L WHERE id = %L; UPDATE app_user SET player_id = %L WHERE id = %L', b, PL, PL, _v212_id(k)));
+      -- Their own, not whichever boy another section left without an account: what was recorded of him would decide this.
+      PL := _v212_sql(format('INSERT INTO player (school_id, team_code, full_name, playing_role, born) VALUES (%L, ''1XI'', %L, ''batter'', %L) RETURNING id', ONE, 'V214 ' || k, b))::uuid;
+      PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', PL, _v212_id(k)));
     END LOOP;
+    -- A date nobody has confirmed, where the school counts only confirmed ones, makes nobody eighteen.
+    PERFORM _v212_do(format('UPDATE school SET born_confirm_only = true WHERE id = %L', ONE)); got := _v214_mine('mman');
+    PERFORM _v212_do(format('UPDATE school SET born_confirm_only = false WHERE id = %L', ONE));
+    PERFORM _assert(got = 'nothing' AND _v214_mine('mman') = 'on v212.mman@example.invalid', format('§193 (who): eighteen by an unconfirmed date: %s, then %s', got, _v214_mine('mman')));
 
     -- (closed)
     FOREACH k IN ARRAY ARRAY['email_delivery_switch', 'notification_email_job', 'email_person', 'email_outbox', 'email_bad_address', 'email_link', 'email_confirmed'] LOOP
       PERFORM _assert(NOT has_table_privilege('scrbrd_app', k, 'SELECT, INSERT, UPDATE, DELETE'), format('§193 (closed): the application reaches %s', k));
     END LOOP;
-    FOREACH f IN ARRAY ARRAY['email_address_of(uuid)', 'email_candidates_for(uuid)', 'email_address_hash(text)', 'email_match_soon(uuid)', 'notification_email_queue()'] LOOP
+    FOREACH f IN ARRAY ARRAY['email_address_of(uuid)', 'email_candidates_for(uuid)', 'email_address_hash(text)', 'email_match_soon(uuid)', 'email_may_have(uuid)', 'notification_email_queue()'] LOOP
       PERFORM _assert(NOT has_function_privilege('scrbrd_app', f, 'EXECUTE'), format('§193 (closed): the application calls %s', f));
     END LOOP;
     PERFORM app_session_begin(_v212_id('mhead'), NULL, NULL, NULL);
