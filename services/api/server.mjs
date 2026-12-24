@@ -1901,6 +1901,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
  * @type {Set<unknown>}
  */
 const NOT_PLATFORM_LOGGED = new Set([
+  // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
+  signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
   pupilClaims.state,
   // The check book's state (db/183): may I, is one open; no child.
