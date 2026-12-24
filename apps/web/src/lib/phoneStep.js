@@ -160,6 +160,6 @@ export const isOwner = (assignments) => assignments.some((a) => a.role === "supe
 export const inThrees = (d) => `${d.slice(0, 3)} ${d.slice(3)}`;
 export const oneByOne = (/** @type {string} */ d) => [...d].join(", ");
 /** "14:35", in South Africa. @param {string} iso */
-export const clock = (iso) => new Date(iso).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Johannesburg" });
+export const clockWords = (iso) => new Date(iso).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Johannesburg" });
 /** "24 December 2026" @param {string} iso */
 export const dayOf = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });

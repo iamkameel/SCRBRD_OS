@@ -5,8 +5,8 @@ import { useLive } from "../lib/live.js";
 import { api } from "../lib/api.js";
 import { profile } from "../lib/session.js";
 import { confirmerWords, onStep, whoIsAsked } from "../lib/secondStep.js";
-import { clock, confirmsOthers, dayOf, inThrees, isOwner, oneByOne, passWithCode, passWithPhone, saidOf, setUpPhone, step } from "../lib/phoneStep.js";
-import StepAsk, { CodeForm, StepButton, StepSaid, field } from "../ui/stepAsk.jsx";
+import { clockWords, confirmsOthers, dayOf, inThrees, isOwner, oneByOne, passWithCode, passWithPhone, saidOf, setUpPhone, step } from "../lib/phoneStep.js";
+import { StepAsk, CodeForm, StepButton, StepSaid, stepField } from "../ui/stepAsk.jsx";
 import { SECOND_STEP_EXEMPT } from "@scrbrd/policy/roles";
 
 const P = () => ({ margin: 0, fontFamily: D.body, fontSize: "14px", lineHeight: 1.55, color: D.textPrimary });
@@ -83,7 +83,7 @@ export function YourPhone({ onSignOut }) {
               <p style={P()}>Read these six numbers out when they ring you:</p>
               <span className="sr-only" data-testid="phone-digits-spoken">{oneByOne(shown.digits)}</span>
               <span aria-hidden="true" data-testid="phone-digits-shown" style={{ display: "block", margin: "10px 0", fontFamily: D.mono, fontSize: "44px", lineHeight: 1.1, fontWeight: 700, letterSpacing: "0.04em", color: D.textPrimary, whiteSpace: "nowrap" }}>{inThrees(shown.digits)}</span>
-              <p style={SMALL()}>Good for 15 minutes, until {clock(shown.digitsUntil)}. Read them only to somebody whose voice you know.</p>
+              <p style={SMALL()}>Good for 15 minutes, until {clockWords(shown.digitsUntil)}. Read them only to somebody whose voice you know.</p>
               {shown.signedOut && <p style={P()}>This took the place of a phone that was waiting, so you were signed out everywhere. Stay on this page for the call, then sign in again.</p>}
             </div>
           ) : <p style={P()}>Your phone is set up. It opens nothing until it is confirmed on a call.</p>}
@@ -195,10 +195,10 @@ function One({ w, onDone }) {
     <form data-testid="phone-row" data-person={w.personId} onSubmit={(e) => { e.preventDefault(); if (busy) return; if (digits.replace(/\D/g, "").length !== 6) { setSaid("Type all six numbers."); return; } send("confirm"); }}
       style={{ borderTop: `1px solid ${T.line.normal}`, paddingTop: "12px", display: "grid", gap: "10px", minWidth: 0 }}>
       <p style={{ ...P(), fontWeight: 700, overflowWrap: "anywhere" }}>{w.name}, {roleWord(w.role)}{w.school ? `, ${w.school}` : ""}</p>
-      <p style={SMALL()}>{w.appointedBy ? `Given this role by ${w.appointedBy}` : "Given this role"}{w.appointedAt ? ` on ${dayOf(w.appointedAt)}` : ""}. Phone set up {dayOf(w.keyMadeAt)} at {clock(w.keyMadeAt)}{w.deviceName ? `, ${w.deviceName}` : ""}.</p>
+      <p style={SMALL()}>{w.appointedBy ? `Given this role by ${w.appointedBy}` : "Given this role"}{w.appointedAt ? ` on ${dayOf(w.appointedAt)}` : ""}. Phone set up {dayOf(w.keyMadeAt)} at {clockWords(w.keyMadeAt)}{w.deviceName ? `, ${w.deviceName}` : ""}.</p>
       <label htmlFor={id} style={P()}>The six numbers you hear</label>
       <div style={ROW}>
-        <input id={id} value={digits} onChange={(e) => setDigits(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={9} data-testid="phone-row-digits" style={{ ...field(), maxWidth: "160px" }}/>
+        <input id={id} value={digits} onChange={(e) => setDigits(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={9} data-testid="phone-row-digits" style={{ ...stepField(), maxWidth: "160px" }}/>
         <StepButton type="submit" first busy={busy === "confirm"} testId="phone-row-confirm">Confirm</StepButton>
         <StepButton testId="phone-row-refuse" onClick={() => setSure(!sure)} aria-expanded={sure}>Refuse</StepButton>
       </div>
@@ -240,7 +240,7 @@ function LostFor() {
       {on && <>
         <p style={P()}>Ring them back on a number you already have. This switches the phone off and signs them out everywhere, the scoring pad too, so not during play.</p>
         <label htmlFor={id} style={P()}>Whose phone</label>
-        <select id={id} value={whom} onChange={(e) => setWhom(e.target.value)} data-testid="lost-for-who" style={{ ...field(), fontFamily: D.body, fontSize: "14px", letterSpacing: 0, maxWidth: "360px" }}>
+        <select id={id} value={whom} onChange={(e) => setWhom(e.target.value)} data-testid="lost-for-who" style={{ ...stepField(), fontFamily: D.body, fontSize: "14px", letterSpacing: 0, maxWidth: "360px" }}>
           <option value="">Choose a person</option>
           {[...people].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </select>

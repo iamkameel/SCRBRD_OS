@@ -4,7 +4,7 @@ import { ROLES } from "../design/roles.js";
 import { api } from "../lib/api.js";
 import { onStep, stepOf, whoIsAsked } from "../lib/secondStep.js";
 import { addressSet, isOwner, saidOf, step } from "../lib/phoneStep.js";
-import StepAsk, { StepButton, StepSaid, field } from "../ui/stepAsk.jsx";
+import { StepAsk, StepButton, StepSaid, stepField } from "../ui/stepAsk.jsx";
 
 const P = () => ({ margin: 0, fontFamily: D.body, fontSize: "13px", lineHeight: 1.55, color: D.textPrimary });
 const ROW = /** @type {const} */ ({ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" });
@@ -54,7 +54,7 @@ function Secret({ onDone }) {
     <form onSubmit={send} autoComplete="off" data-testid="owner-secret" style={{ display: "grid", gap: "8px" }}>
       <label htmlFor={id} style={P()}>Your phone is waiting. If another owner can confirm it on a call, ask them. If you are the only one, type your phone's secret from paper. It works once: put a new one on the server after.</label>
       <div style={ROW}>
-        <input id={id} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" maxLength={400} data-testid="owner-secret-box" style={{ ...field(), maxWidth: "360px" }}/>
+        <input id={id} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" maxLength={400} data-testid="owner-secret-box" style={{ ...stepField(), maxWidth: "360px" }}/>
         <StepButton type="submit" first busy={busy} testId="owner-secret-go">Confirm my phone</StepButton>
       </div>
       <StepSaid testId="owner-secret-said">{said}</StepSaid>
@@ -94,14 +94,14 @@ function TurnOn({ platformOn, onTurned }) {
       <p style={{ ...P(), fontWeight: 700 }} data-testid="turn-on-no-off">There is no off button.</p>
       {platformOn && <>
         <label htmlFor={pick} style={P()}>School</label>
-        <select id={pick} value={school} onChange={(e) => { setSchool(e.target.value); setTyped(""); setSaid(""); setLeft([]); }} data-testid="turn-on-school" style={{ ...field(), fontFamily: D.body, fontSize: "14px", letterSpacing: 0, maxWidth: "360px" }}>
+        <select id={pick} value={school} onChange={(e) => { setSchool(e.target.value); setTyped(""); setSaid(""); setLeft([]); }} data-testid="turn-on-school" style={{ ...stepField(), fontFamily: D.body, fontSize: "14px", letterSpacing: 0, maxWidth: "360px" }}>
           <option value="">Choose a school</option>
           {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </>}
       <label htmlFor={name} style={P()}>{target ? <>To turn it on, type <strong>{target}</strong></> : "To turn it on, type the school's name"}</label>
       <div style={ROW}>
-        <input id={name} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="turn-on-name" style={{ ...field(), fontFamily: D.body, letterSpacing: 0, maxWidth: "360px" }}/>
+        <input id={name} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="turn-on-name" style={{ ...stepField(), fontFamily: D.body, letterSpacing: 0, maxWidth: "360px" }}/>
         <StepButton type="submit" first busy={busy} testId="turn-on-go">Turn it on</StepButton>
       </div>
       {done && <p role="status" data-testid="turn-on-done" style={P()}>{done}</p>}

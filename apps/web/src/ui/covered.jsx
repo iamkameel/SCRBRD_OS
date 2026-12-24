@@ -5,7 +5,7 @@ import { readShared } from "../lib/api.js";
 import { coveredWords, getAsk, isCovered, noticesWords, onStep, passedUntil, stepIn, whoIsAsked } from "../lib/secondStep.js";
 
 // Only somebody the step asks ever draws these two, so neither is in the first download.
-const StepAsk = lazy(() => import("./stepAsk.jsx"));
+const StepAsk = lazy(() => import("./stepAsk.jsx").then((m) => ({ default: m.StepAsk })));
 const UnionNumberHere = lazy(() => import("./unionNumber.jsx"));
 
 /**

@@ -3,7 +3,7 @@ import { D, T } from "../design/tokens.js";
 import { LOCKED_ACT, onStep, setAsk, stepOf } from "../lib/secondStep.js";
 import { offerAsk, step } from "../lib/phoneStep.js";
 import { refresh } from "../lib/notifications.js";
-import StepAsk, { StepButton } from "../ui/stepAsk.jsx";
+import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
 
 /**
  * The second sign-in step beside the screens, for somebody whose role it is
