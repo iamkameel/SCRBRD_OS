@@ -86,11 +86,39 @@ export function liftRoutes({ pool, secret }) {
   const seatYes = (fn) => async (req, res) => {
     try {
       const seat = id(req.params.id);
-      verdict(await runAsPrincipal(pool, secret, req.headers?.authorization,
-        async (client) => (await client.query(`select * from ${fn}($1)`, [seat])).rows[0]));
-      res.json({ ok: true });
+      const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        // Read as she may read it (db/70's lift_seat_read), before and after.
+        const stateNow = async () => (await client.query(`select state from lift_seat where id = $1`, [seat])).rows[0]?.state;
+        const before = await stateNow();
+        const answer = (await client.query(`select * from ${fn}($1)`, [seat])).rows[0];
+        return { answer, askedAgain: before === "confirmed" && (await stateNow()) === "requested" };
+      });
+      verdict(r.answer);
+      // askedAgain: her yes is kept, and the driver is asked again to take him with another child.
+      res.json({ ok: true, askedAgain: r.askedAgain });
     } catch (/** @type {any} */ e) { fail(res, e); }
   };
+
+  /**
+   * The seats on a fixture a boy under eighteen took himself, which wait for
+   * the caller's yes (db/206; REDATING §6.1). A plain read as the caller:
+   * lift_seat_live is security invoker, so a guardian reads her own boys'
+   * seats and nobody else's, and lift_offers_for() says how she acts for each.
+   * An adult's own seat that only needs confirming again is not one of these.
+   * @param {any} client @param {string} match @param {any[]} [offers] lift_offers_for()'s rows, where they are already read
+   * @returns {Promise<Set<string>>}
+   */
+  const waitingSeats = async (client, match, offers) => {
+    const { rows } = await client.query(
+      `select id, player_id from lift_seat_live where match_id = $1 and consent_by = 'self' and status = 'awaiting_guardian'`, [match]);
+    if (!rows.length) return new Set();
+    const of = offers ?? (await client.query(`select * from lift_offers_for($1)`, [match])).rows;
+    const hers = new Set(of.flatMap((/** @type {any} */ o) => o.my_children ?? [])
+      .filter((/** @type {any} */ c) => c.how === "guardian").map((/** @type {any} */ c) => c.playerId));
+    return new Set(rows.filter((/** @type {any} */ r) => hers.has(r.player_id)).map((/** @type {any} */ r) => r.id));
+  };
+  /** Each seat, marked where it waits for her yes. @param {any[]} seats @param {Set<string>} waits */
+  const marked = (seats, waits) => (seats ?? []).map((s) => (waits.has(s.seatId) ? { ...s, needsYes: true } : s));
 
   return {
     // GET /api/lifts/standing?schoolId= — may I drive here, and if not why, in
@@ -159,8 +187,10 @@ export function liftRoutes({ pool, secret }) {
 
     // GET /api/matches/:id/lifts — the offers on a fixture, as this family reads them.
     offers: handle(async (client, req) => {
-      const { rows } = await client.query(`select * from lift_offers_for($1)`, [id(req.params.id)]);
-      return { rows: rows.map(offerOut) };
+      const match = id(req.params.id);
+      const { rows } = await client.query(`select * from lift_offers_for($1)`, [match]);
+      const waits = await waitingSeats(client, match, rows);
+      return { rows: rows.map(offerOut).map((/** @type {any} */ o) => ({ ...o, mySeats: marked(o.mySeats, waits) })) };
     }),
 
     // POST /api/matches/:id/lifts { legs: [{ leg, seats, meetKind, meetAt, note }] } — one leg, or a round
@@ -294,8 +324,11 @@ export function liftRoutes({ pool, secret }) {
     // GET /api/matches/:id/lifts/day — the caller's day cards on a fixture
     // (the driver's, with names, logged; the family's own). [] off the day.
     day: handle(async (client, req) => {
-      const { rows: [r] } = await client.query(`select lift_my_day($1) as d`, [id(req.params.id)]);
-      return { rows: r?.d ?? [] };
+      const match = id(req.params.id);
+      const { rows: [r] } = await client.query(`select lift_my_day($1) as d`, [match]);
+      const cards = r?.d ?? [];
+      const waits = await waitingSeats(client, match);
+      return { rows: cards.map((/** @type {any} */ c) => (c.as === "family" ? { ...c, seats: marked(c.seats, waits) } : c)) };
     }),
 
     // GET /api/matches/:id/lifts/expected — the coach's head count for the way there; logged.

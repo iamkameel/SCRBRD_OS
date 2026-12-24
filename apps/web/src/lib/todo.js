@@ -12,7 +12,9 @@
  *       says nothing (`status` null; silence is not a yes).
  *   R2  answer again: the fixture moved since the answer was given, and the
  *       server says so (`needs_reconfirming`, db/65).
- *   R3  his seat on a lift waits on a guardian's yes again (`awaiting_guardian`).
+ *   R3  his seat on a lift waits on a guardian's yes again (`awaiting_guardian`);
+ *       or he took it himself and, his date of birth since corrected, it needs
+ *       her yes by the meeting time (`needsYes`, db/206).
  *   R4  his seat is still only asked for inside 48 hours of meeting.
  *   R5  families have asked for a seat on HER lift (a count, N3; no name).
  *   R6  the fixture moved under HER lift and she has not stood behind it again.
@@ -211,7 +213,8 @@ function liftRows(offers, m, child, now, self) {
       const name = self ? "Your" : `${first}'s`;
       if (s.status === "awaiting_guardian") {
         out.push(row({ rule: "R3", key: s.seatId, child, matchId: m.id, clock: meet, at: meet,
-          fact: `${name} seat${driver} ${legWords(o.leg)} for ${fixtureWords(m, child)}: confirm again`,
+          fact: s.needsYes ? `${first} took his seat${driver} ${legWords(o.leg)} for ${fixtureWords(m, child)} himself: it needs your yes`
+            : `${name} seat${driver} ${legWords(o.leg)} for ${fixtureWords(m, child)}: confirm again`,
           owner: self ? "you" : `you or ${first}'s other parent`, source: "lifts", sourceText: "from the fixture's lifts",
           door: { kind: "fixture", matchId: m.id, label: "Lifts" } }, now));
       } else if (s.status === "requested" && meet != null && meet > now && meet - now <= SEAT_HOURS * HOUR) {

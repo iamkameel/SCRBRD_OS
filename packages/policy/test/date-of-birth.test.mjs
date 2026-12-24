@@ -167,9 +167,28 @@ group("What the office saw, and the list after a correction (db/188)");
   ok("a moved link is seen, and says both ends", moved.act === "seen" && /now ends on 2026-12-24, not 2027-06-01/.test(moved.line), moved.line);
   const dated = followupWords({ ...base, what: "link_moved", beforeOn: null, afterOn: "2026-12-14" }, today);
   ok("a leaver's link that had no end says the one it has (db/206)", dated.act === "seen" && /ends on 2026-12-14, by the date the office has confirmed\.$/.test(dated.line), dated.line);
+  // db/206's three, in full words.
+  const NOW = Date.parse("2026-12-24T08:00:00Z");
+  const wordsOf = (/** @type {any} */ r, now = NOW) => followupWords({ ...base, ...r }, today, (d) => d, now);
+  const seat = { what: "seat_waits", fixture: "Fake XI", fixtureOn: "2026-12-26", meetAt: "2026-12-26T11:30:00Z" };
+  ok("a seat that waits: which seat, until when, and who is asked", wordsOf(seat).line
+     === "Fake Pillay took his own seat on a lift to the fixture v Fake XI on 2026-12-26. By the corrected date it needs a parent's yes by 13:30 on Sat 26 Dec, or the seat ends. Asked: Fake Mum.", wordsOf(seat).line);
+  ok("...inside a day of meeting, the office is told to phone", / Phone his parent or guardian now: Fake Mum\.$/.test(wordsOf(seat, Date.parse("2026-12-25T11:30:00Z")).line)
+     && / Asked: Fake Mum\.$/.test(wordsOf(seat, Date.parse("2026-12-25T11:29:00Z")).line));
+  ok("...with nobody linked who can answer, it says so", / No parent or guardian linked to him can answer: link one, or tell him the seat will end\.$/
+     .test(wordsOf({ ...seat, guardianName: null }).line));
+  ok("...and an evening lift is written on the Johannesburg clock and day", /by 00:15 on Sun 27 Dec,/.test(wordsOf({ ...seat, meetAt: "2026-12-26T22:15:00Z" }).line));
+  ok("his own sign-in: what it waits for, and where the form is ticked", wordsOf({ what: "own_stamp_pending" }).line
+     === "Fake Pillay's own sign-in waits for a parent's yes, or for the signed consent form. If the school has the form, tick \"The signed consent form is on file\" under \"His own sign-in\", on Edit Profile in Squad.");
+  for (const [consent, name] of [["public_name", "his name on public pages"], ["passport", "his Passport going to another school or union"],
+                                 ["scouting", "being seen by scouts"], ["health", "health monitoring"]]) {
+    const w = wordsOf({ what: "consent_fell", consent, beforeOn: "2026-11-02" });
+    ok(`a yes that fell is named: ${consent}`, w.line
+       === `Fake Pillay: the yes for ${name}, given on 2026-11-02, no longer counts by the corrected date. He or his parent will be asked again.`, w.line);
+  }
   for (const what of ["seat_waits", "own_stamp_pending", "consent_fell"]) {
     const w = followupWords({ ...base, what }, today);
-    ok(`${what} shows words, and can be marked seen`, w.act === "seen" && /^Fake Pillay: /.test(w.line) && !/undefined|null/.test(w.line), w.line);
+    ok(`${what} is marked seen, and says nothing blank where the row says less`, w.act === "seen" && !/undefined|null|NaN/.test(w.line), w.line);
   }
   const reopen = followupWords({ ...base, what: "link_to_reopen", beforeOn: "2026-11-24", afterOn: "2028-06-01" }, today);
   ok("an ended link waits for a tap", reopen.act === "reopen" && /ended on 2026-11-24\. By the corrected date it should be open/.test(reopen.line), reopen.line);
