@@ -14,7 +14,8 @@
  *   the requests on her own lifts as counts (`/api/lifts/requests-mine`, N3);
  *   the consents (`consents`); her own public-name answer, with its version
  *   and time (N5); and how many numbers are on record to ring
- *   (`emergency_contact_count`, N2) — never the numbers themselves, so a
+ *   (`emergency_contact_count`, N2), and whether his own account waits for
+ *   her yes (`/api/players/:id/own-signin`, his Family card's own read) — never the numbers themselves, so a
  *   glance at Home is not a logged disclosure.
  * Nothing is written. The rules are lib/todo.js's; this draws what they say
  * and opens the one door each row has.
@@ -105,9 +106,12 @@ export function useTodo({ child, matches, matchesRead, now, self = false, day = 
     () => api(`/api/players/${child.id}/public-name`).catch((e) => (e?.status === 404 ? OFF : null)));
   const contacts = useOnce(self || left ? null : `emergency_contact_count:${child.id}`, again,
     () => readLive("emergency_contact_count", { playerId: child.id }));
+  // Nobody but his family and the office is answered, so a refusal is "not hers to do", not a failed read.
+  const ownSignIn = useOnce(self || left ? null : `own_signin:${child.id}`, again,
+    () => api(`/api/players/${child.id}/own-signin`).catch((e) => (e?.status === 403 || e?.status === 404 ? OFF : null)));
   const t = todoOf({ child, matches: read, answers, now, self,
     lifts: liftsOff ? OFF : lifts, requests: liftsOff ? OFF : requests,
-    day: self || !day ? OFF : day, consents, publicName, contacts });
+    day: self || !day ? OFF : day, consents, publicName, ownSignIn, contacts });
   const record = self ? null : recordOf({ child, publicName, consents, now });
   return { t, record };
 }
@@ -150,7 +154,7 @@ const rowTestId = (row) => (row.rule === "R1" || row.rule === "R2" ? `todo-row-$
  * "Later", as before.
  * @param {{todo: ReturnType<typeof useTodoList>, matches: any[], onOpen: (m: any) => void,
  *          lead?: string | null, onDayRetry?: () => void,
- *          onDoor?: (panel: "consents" | "ring" | "terms") => void}} p
+ *          onDoor?: (panel: "consents" | "ring" | "terms" | "signin") => void}} p
  */
 export function TodoCard({ todo, matches, onOpen, lead = null, onDayRetry, onDoor }) {
   const [showLater, setShowLater] = useState(false);

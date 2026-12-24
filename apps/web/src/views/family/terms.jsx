@@ -23,7 +23,7 @@
 import { useEffect, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
-import { profile } from "../../lib/session.js";
+import { profile, refreshProfile } from "../../lib/session.js";
 import { useOnline } from "../../lib/useOnline.js";
 import {
   AGREE_KEPT_WORDS, CONNECT_TO_AGREE, GUARDIAN_TERMS_VERSION, agreeRefusalWords, agreedWords, gateWords, notAgreeingWords,
@@ -65,6 +65,9 @@ export function AgreeTerms({ child, w, onAgreed, onClose }) {
       await api(`/api/players/${child.id}/guardians/consent`, { method: "POST",
         body: { guardianId: profile()?.user?.id, consentVersion: GUARDIAN_TERMS_VERSION } });
       setSent(true);
+      // What she may open hangs on her agreement, and the profile held is from before it. She has agreed
+      // whether or not this read arrives.
+      await refreshProfile().catch(() => {});
       onAgreed?.();
     } catch (e) {
       setSaid(agreeRefusalWords(e, name));

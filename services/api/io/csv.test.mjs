@@ -10,7 +10,7 @@
  *
  *   node services/api/io/csv.test.mjs
  */
-import { parseCsv, toCsv, neutralise, mapRows,
+import { EXCEL_SEP, parseCsv, toCsv, neutralise, mapRows,
          asText, asDate, asInt, asOneOf, asEmail, asPhone } from "./csv.mjs";
 
 let pass = 0, fail = 0;
@@ -197,6 +197,37 @@ group("G. The field parsers refuse rather than guess");
   ok("text refuses over-length", /120 characters/.test(t(asText(120), "x".repeat(121))));
 }
 
+group("G2. The file an Excel set to South Africa saves");
+{
+  const spec = { full_name: { required: true }, born: { parse: asDate }, hometown: {} };
+  const file = "\uFEFFfull_name;born;hometown\r\nA Botha;2011/04/07;Durban, KZN\r\n\"B; Nel\";2011-06-01;\r\n;;\r\n";
+  const m = mapRows(parseCsv(file), spec);
+  ok("semicolons, a byte-order mark and Windows line ends read clean", m.errors.length === 0 && m.rows.length === 2);
+  ok("...2011/04/07 is the seventh of April", m.rows[0]?.values.born === "2011-04-07");
+  ok("...a comma stays inside its cell", m.rows[0]?.values.hometown === "Durban, KZN");
+  ok("...and a quoted semicolon inside its own", m.rows[1]?.values.full_name === "B; Nel");
+  ok("a semicolon further down does not change a comma file",
+     parseCsv("full_name,hometown\nA Botha,x;y;z;w\n").rows[0][1] === "x;y;z;w");
+  ok("a mark inside the header's quotes is not counted",
+     parseCsv('"a;b;c",d\n1,2\n').header.join("|") === "a;b;c|d");
+
+  const bad = mapRows(parseCsv("full_name;born\nA Botha;07/04/2011\nB Nel;40640\nC Roe;2011/02/30\nD Fox;2011/4-07\n"), spec);
+  ok("07/04/2011 is still refused, on its line", bad.errors[0]?.line === 2 && /ambiguous/.test(bad.errors[0].message));
+  ok("a date Excel saved as a number is refused, saying so",
+     bad.errors[1]?.line === 3 && /^is 40640, which is a date Excel saved as a number/.test(bad.errors[1].message));
+  ok("a day that is not in the calendar is refused with slashes too", bad.errors[2]?.line === 4 && /not a real date/.test(bad.errors[2].message));
+  ok("two marks in one date are not a date", bad.errors[3]?.line === 5 && bad.rows.length === 0);
+
+  // The template's first line: Excel takes it away, Google Sheets hands it back.
+  for (const first of [EXCEL_SEP, '"sep=,",\n', "sep=,;\r\n"]) {
+    const p = parseCsv(first + "full_name,born\nA Botha,07/04/2011\n");
+    ok(`${JSON.stringify(first)} is read past`, p.header[0] === "full_name" && p.rows.length === 1);
+    ok("...and the line is still the one in the margin", mapRows(p, spec).errors[0]?.line === 3);
+  }
+  ok("an exported cell cannot start a formula after a semicolon", neutralise("Durban;=1+1") === "Durban;'=1+1"
+     && neutralise('x; "@SUM(1)') === "x;' \"@SUM(1)" && neutralise("knee; rest") === "knee; rest");
+}
+
 group("H. The template a school downloads is a file the importer accepts");
 {
   // GET /api/import/players/template sends the header and this one row. Its
@@ -212,6 +243,15 @@ group("H. The template a school downloads is a file the importer accepts");
   ok("...with no column the importer does not read", mapped.unknown.length === 0);
   const checked = def.resolve?.(mapped.rows[0].values, null);
   ok("...and a new player from it passes the birth-date rule", checked?.ok === true);
+
+  // A birth year that does not fit the side is said at Check, and refuses nothing.
+  const { sideAgeWarning } = await import("./import-api.mjs");
+  const warn = (/** @type {unknown} */ born, /** @type {unknown} */ team) => sideAgeWarning(born, team, "2026-12-24");
+  ok("born in 2021, in the U15A: said, with his age", /^2021-05-03 makes him 4 on 1 January 2026, which is young for the U15A\. Check the year/.test(warn("2021-05-03", "U15A") ?? ""));
+  ok("too old for his side: said", /makes him 16 on 1 January 2026, which is old for the U15A/.test(warn("2009-01-02", "U15A") ?? ""));
+  ok("his own age group, and two years up: nothing", ["2010-05-03", "2011-06-01", "2012-02-01"].every((b) => warn(b, "U15A") === null));
+  ok("an open side takes a school's boys, and not a four-year-old", warn("2009-02-02", "1XI") === null && /makes him 4 /.test(warn("2021-05-03", "1XI") ?? ""));
+  ok("no date, no side, or a side it cannot read: nothing", warn(null, "U15A") === null && warn("2021-05-03", null) === null && warn("2021-05-03", "x") === null);
 
   // db/117 (Kameel, 22 October 2026): the day a boy joined the side the row
   // names, read as a date and never guessed, and handed to the database's

@@ -913,6 +913,8 @@ const MATCH_ROUTES = [
   // Naming the side. The two safeguarding triggers on match_squad fire here,
   // and had no way to fire at all before this route existed.
   [/^\/api\/matches\/([^/]+)\/squad$/,             "POST", squad.select],
+  // Who that save would refuse, asked before the coach picks. Keeps nothing.
+  [/^\/api\/matches\/([^/]+)\/squad\/check$/,       "POST", squad.check],
   // Who captains an end today (db/194, SEASON_ROLLOVER SR-6): the scorer's
   // tap on the pad, through the one door the coach's save also calls.
   [/^\/api\/matches\/([^/]+)\/captain$/,           "POST", squad.captain],

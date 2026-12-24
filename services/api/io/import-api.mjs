@@ -22,7 +22,8 @@
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { createHash } from "node:crypto";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_REFUSED_BY_DB, isEighteenOn, majorityOn } from "@scrbrd/policy/date-of-birth";
-import { parseCsv, mapRows, asText, asDate, asInt, asOneOf, asEmail, asPhone } from "./csv.mjs";
+import { ageAtCutoff, parseTeam } from "@scrbrd/policy/teams";
+import { EXCEL_SEP, parseCsv, mapRows, asText, asDate, asInt, asOneOf, asEmail, asPhone } from "./csv.mjs";
 /** @import { Pool, Db, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
 /** @import { ColumnSpec, RowError } from "./csv.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
@@ -123,6 +124,28 @@ const ABOUT_THE_LINE = new Set(["player_is_an_adult", "player_date_of_birth_requ
  */
 export const unusableAddress = (email) =>
   `${email} cannot be used for this guardian. Leave this line out, or ask the school office.`;
+
+/** How many years under a side's limit a boy may be before the date is worth a second look: playing up two is ordinary. */
+const YOUNG_BY = 3;
+/** The ages an open side (1XI) is drawn from, a prep school's included. */
+const OPEN_AGES = Object.freeze({ min: 10, max: 19 });
+
+/**
+ * A date of birth that does not fit the side on the same line, as a sentence;
+ * null when it does, or when either is not there. A second look and never a
+ * refusal: whether he may play is asked when he is picked.
+ * @param {unknown} born YYYY-MM-DD @param {unknown} team @param {string} today YYYY-MM-DD, the school's day
+ */
+export function sideAgeWarning(born, team, today) {
+  const t = parseTeam(team);
+  const year = today.slice(0, 4);
+  const age = t && born ? ageAtCutoff(String(born), today, "school") : null;
+  if (!t || age === null) return null;
+  const { min, max } = t.kind === "open" ? OPEN_AGES : { min: t.age - YOUNG_BY + 1, max: t.age };
+  if (age >= min && age <= max) return null;
+  return `${born} makes him ${age < 1 ? "under 1" : age} on 1 January ${year}, which is ${age > max ? "old" : "young"} for the ${team}. `
+    + "Check the year and the side. It is not refused.";
+}
 
 /**
  * A date of birth in the players import for a boy already on the roster,
@@ -662,6 +685,8 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
               message: `He turns 18 on ${majorityOn(String(values.born))}. The school office will be asked to confirm this date.` });
           }
         }
+        const odd = def.adults && today ? sideAgeWarning(values.born, values.team_code, today) : null;
+        if (odd) warnings.push({ line, column: "born", message: odd });
         if (def.adults) await client.query(`select set_config('app.born_ticked', $1, true)`, [ticked ? "on" : ""]);
         if (checked.warning) {
           warnings.push({ line, column: "id_number",
@@ -771,7 +796,9 @@ export function importRoutes({ pool, secret }) {
       });
       // A header and one example row. An empty template teaches nothing about
       // the date format, which is the field schools get wrong.
-      res.end("﻿" + def.template.join(",") + "\r\n" +
+      // Which mark the file uses comes first, so it opens in columns in an Excel
+      // set to South Africa too.
+      res.end(EXCEL_SEP + def.template.join(",") + "\r\n" +
               (def.example ?? "") + "\r\n");
     },
   };

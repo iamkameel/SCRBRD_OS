@@ -105,6 +105,10 @@ group("The readiness chips: Today's four words, the ones not done first");
   ok("nothing on record: four chips, each saying so",
      none.length === 4 && none.every((c) => !c.on) && none.find((c) => c.key === "squad").words === "Team sheet · nothing on record", none);
   ok("...officials name the duty nobody holds", /No .* on record/.test(none.find((c) => c.key === "officials").words), none.find((c) => c.key === "officials").words);
+  const ump = readinessChips([], { holds: (c) => roleGrants("official", c) });
+  ok("the umpire is told the sheet and the bus are not shown to him, never that there is none", ump.find((c) => c.key === "squad").words === "Team sheet · not shown to you"
+     && ump.find((c) => c.key === "transport").words === "Transport · not shown to you" && ump.find((c) => c.key === "ground").words === "Ground report · nothing on record", ump);
+  ok("...and a coach, whose none is none, is told so", readinessChips([], { holds: (c) => roleGrants("coach", c) }).filter((c) => /nothing on record$/.test(c.words)).length === 3);
   const some = readinessChips([{ duty: "squad" }, { duty: "ground" }]);
   ok("the done ones go last", eq(some.map((c) => c.key), ["transport", "officials", "squad", "ground"]), some.map((c) => c.key));
   ok("...and say on record", some.find((c) => c.key === "squad").words === "Team sheet · on record");

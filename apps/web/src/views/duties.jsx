@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { D, themed } from "../design/tokens.js";
 import { useLive } from "../lib/live.js";
+import { holdsAsHeld } from "../lib/held.js";
+import { emptyWords } from "../lib/readyChips.js";
 import { Card, EmptyState } from "../ui/primitives.jsx";
 import { ScorersLine, useScorers } from "../ui/scorersLine.jsx";
 
@@ -16,7 +18,8 @@ import { ScorersLine, useScorers } from "../ui/scorersLine.jsx";
  *
  * `match_duties` returns only what is ON RECORD, so every row is something
  * somebody actually did. The slots below are what a fixture could have, and a
- * slot with no row reads "nothing on record" — NOT "pending". Pending claims
+ * slot with no row reads "nothing on record" (or "not shown to you", where this
+ * reader is sent none whatever is on record: lib/readyChips.js) — NOT "pending". Pending claims
  * somebody is expected, and nothing in this schema says how many umpires a
  * fixture ought to have or whether a bus was ever needed. A roster that
  * printed "Umpire 2 — pending" would be inventing an obligation and then
@@ -102,7 +105,7 @@ function DutyRoster({ matchId, role }) {
             <div style={{ flex: "0 0 130px", fontFamily: D.body, fontSize: "12px", color: D.textSecondary }}>{slot.label}</div>
             {here.length === 0
               ? <span data-testid={`duty-${slot.key}-none`}
-                      style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>nothing on record</span>
+                      style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>{emptyWords(slot.key, (cap) => holdsAsHeld(role, cap))}</span>
               : <div style={{ flex: 1, minWidth: "160px", display: "grid", gap: "2px" }}>
                   {here.map(lapsedOff).map((r, i) => (
                     <div key={`${r.duty}-${i}`} style={{ display: "flex", alignItems: "baseline", gap: "8px", flexWrap: "wrap" }}>

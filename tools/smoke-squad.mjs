@@ -55,6 +55,9 @@ const login = async (email) => (await api("/api/auth/dev-login", {
 const pick = (match, token, side, players) =>
   api(`/api/matches/${match}/squad`, { method: "POST", token, body: { side, players } });
 
+const check = (match, token, side, playerIds) =>
+  api(`/api/matches/${match}/squad/check`, { method: "POST", token, body: { side, playerIds } });
+
 const pool = new pg.Pool({ connectionString: DB });
 const q = async (t, p) => (await pool.query(t, p)).rows;
 const live = async (match) =>
@@ -88,6 +91,15 @@ try {
   ok("...and says what is missing", /verified guardian link and consent/.test(unregistered.body?.detail ?? ""));
   ok("...and nothing was written", (await live(m.id)).length === 0);
 
+  // The same answer before anybody is picked, in one word, and nothing kept.
+  const asked = await check(m.id, head, "home", [...u13.map((p) => p.id), P_1XI]);
+  ok("asked first, each boy the save would refuse is named with the reason", asked.status === 200
+     && u13.every((p) => asked.body.cannot.find((c) => c.playerId === p.id)?.why === "terms")
+     && asked.body.cannot.find((c) => c.playerId === P_1XI)?.why === "too_old");
+  ok("...as a word: no name, no age, no state of his record",
+     asked.body.cannot.every((c) => Object.keys(c).sort().join() === "playerId,why") && !/pending|unlinked|Khumalo|January/.test(JSON.stringify(asked.body)));
+  ok("...and asking wrote nothing", (await q(`select count(*)::int n from match_squad where match_id = $1`, [m.id]))[0].n === 0);
+
   group("Register them, through the routes a registrar actually has");
   await q(`insert into app_user (id, school_id, email, name, role)
            values ($1,$2,'squad.parent@example.invalid','A Parent','parent')`, [GUARDIAN, HIL]);
@@ -100,6 +112,7 @@ try {
   const good = await pick(m.id, head, "home", squad);
   ok("now the side is accepted", good.status === 200);
   ok("...and all three are on it", good.body?.selected === 3);
+  ok("asked again, the question clears them", (await check(m.id, head, "home", u13.map((p) => p.id))).body?.cannot?.length === 0);
   ok("...in the batting order given", (await live(m.id)).map((r) => r.batting_no).join() === "1,2,3");
 
   group("A fifteen-year-old is still not selected for a U13 match");
@@ -144,7 +157,20 @@ try {
   ok("he cannot be re-selected while unregistered",
      (await pick(m.id, head, "home", squad)).status === 400);
 
+  const live0 = JSON.stringify(await q(`select * from match_squad where match_id = $1 order by player_id`, [m.id]));
+  ok("the question says it too, with the side standing",
+     JSON.stringify((await check(m.id, head, "home", u13.map((p) => p.id))).body?.cannot) === JSON.stringify([{ playerId: u13[0].id, why: "terms" }]));
+  ok("...and leaves the sheet as it stood, row for row",
+     JSON.stringify(await q(`select * from match_squad where match_id = $1 order by player_id`, [m.id])) === live0);
+
   group("Naming a side is authorised like everything else");
+  for (const [who, token, status] of [["medical staff", medic, 403], ["another school's office", wes, 403], ["an unsigned request", null, 401]]) {
+    const r = await check(m.id, token, "home", [u13[0].id, u13[1].id]);
+    ok(`${who} may not ask who can be picked (${status}), and learns nothing`, r.status === status && !r.body?.cannot);
+  }
+  ok("nor may this school ask about another school's boy", (await check(m.id, head, "home", [u13[1].id, WES_OLD])).status === 403);
+  ok("a question about no boy, or an id that is none, is a 400",
+     (await check(m.id, head, "home", [])).status === 400 && (await check(m.id, head, "home", ["x"])).status === 400 && (await check(m.id, head, "home", null)).status === 400);
   ok("medical staff cannot pick a team",
      (await pick(m.id, medic, "home", squad.slice(1))).status === 403);
   ok("another school's office cannot pick this side",

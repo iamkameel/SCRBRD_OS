@@ -274,6 +274,13 @@ try {
     });
     ok("at 390 the office's list stays where it was: after the side's other business", order.left != null && order.rows != null && order.left > order.rows
       && (order.lifts == null || order.left > order.lifts), order);
+    // The boy's own panel says his age where his date of birth is on file and this reader may read it.
+    const dated = (await q(`select p.id, extract(year from age(sa_today(), p.born))::int as years from player p where p.born is not null and p.id = any($1::uuid[]) limit 1`,
+      [await p.page.$$eval('[data-testid^="squad-open-"]', (els) => els.map((e) => e.getAttribute("data-testid").replace("squad-open-", "")))]))[0];
+    if (dated) await openRow(p.page, dated.id);
+    const aged = dated ? await p.page.locator(`[data-testid="squad-row-${dated.id}"] [data-testid="squad-panel"]`).innerText({ timeout: 4000 }).catch(() => "") : "";
+    if (SHOTS && dated) await p.page.locator(`[data-testid="squad-row-${dated.id}"]`).screenshot({ path: `${SHOTS}/squad-age-390.png` });
+    ok("a boy's panel shows the office his age, from the date on file", !!dated && new RegExp(`Age ${dated.years}\\b`).test(aged) && new RegExp(`${dated.years}\\s+AGE`).test(aged), aged.slice(0, 200));
     await p.ctx.close();
   }
 

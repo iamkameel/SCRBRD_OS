@@ -534,6 +534,8 @@ const SUITES = [
   // name each Back shows, a direct link naming the fixed parent, the Match Centre's address round trip, no child's
   // name kept; the pad's key and its result screen's "Back to …".
   ["back-stack", "apps/web/test/back-stack.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The staff register's template, and its file reader held to the server's (it was in no runner until 24 Dec 2026).
+  ["staff-register", "apps/web/test/staff-register.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["office", "apps/web/test/office.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // PLATFORM_CONTROLS §7, slice 5: the platform's home. §7's order, each section under its destination's capability,
   // the not-yet sections as one honest grey line, the landing rule, /app/platform, the deck lazy and last, the floors.
