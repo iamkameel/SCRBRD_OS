@@ -3588,8 +3588,10 @@ export const READ_QUERIES = {
    * a person.
    */
   ground_conditions: {
+    // The two days as text: a `date` handed over as an instant is a day out on a server east of Greenwich, and the
+    // screen that files this record sends the days back as it read them.
     text: `select ground_id, moisture_pct, grass_mm, roller, outfield,
-                  drainage_min, last_rolled, last_mown, notes, reported_at
+                  drainage_min, last_rolled::text as last_rolled, last_mown::text as last_mown, notes, reported_at
              from ground_condition
             where ($1::uuid is null or ground_id = $1)`,
     params: q => [q?.groundId || null],

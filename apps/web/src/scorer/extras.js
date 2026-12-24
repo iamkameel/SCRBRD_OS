@@ -29,8 +29,8 @@ import { givesFreeHit } from "@scrbrd/scoring";
 export const EXTRAS = Object.freeze([
   { kind: "Wd", label: "Wide", runs: [0, 1, 2, 3, 4], likely: 0 },
   { kind: "Nb", label: "No ball", runs: [0, 1, 2, 3, 4, 5, 6], likely: 0 },
-  { kind: "B", label: "Bye", runs: [1, 2, 3, 4], likely: 1 },
-  { kind: "LB", label: "Leg bye", runs: [1, 2, 3, 4], likely: 1 },
+  { kind: "B", label: "Bye", runs: [1, 2, 3, 4, 5], likely: 1 },
+  { kind: "LB", label: "Leg bye", runs: [1, 2, 3, 4, 5], likely: 1 },
 ]);
 export const extraOf = (kind) => EXTRAS.find((e) => e.kind === kind) ?? null;
 
@@ -69,6 +69,15 @@ export const nbNotBoundary = (nb, runs) => nb?.notBoundary === true && nb.from =
  * free hit cannot disagree. It used to say a height no-ball or a beamer.
  */
 export const nbFreeHit = (type) => givesFreeHit({ type: "Nb", nbType: type });
+
+/**
+ * Does the one-run penalty of a wide or a no-ball win it on its own? Then the
+ * match ended on the call (Law 16.5.1): no run after it is anyone's, and no
+ * wicket falls, so the panels offer neither.
+ * @param {{runs?: number, target?: number | null, complete?: boolean} | null | undefined} inn
+ */
+export const winsOnCall = (inn) => inn?.target != null && !inn.complete && (inn.runs ?? 0) + 1 >= inn.target;
+export const winsOnCallWords = (kind) => `The ${kind === "Nb" ? "no ball" : "wide"} wins it. The match is over on the call, so nothing after it counts.`;
 
 /**
  * The runs of an extra, in words: its key's accessible name and the

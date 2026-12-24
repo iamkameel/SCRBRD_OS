@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import {
-  deriveInnings, inningsStart, batters as battersEvent, bowler as bowlerEvent,
+  deriveInnings, foldName, inningsStart, batters as battersEvent, bowler as bowlerEvent,
   ball as ballEvent, revision as revisionEvent, retire as retireEvent, sealInnings,
   newEventId, KIND, battingFirst, tossFromRow, firstInningsSides, fromRow,
   CAPTURE_PROFILE, batHandOf,
@@ -87,10 +87,12 @@ import { BallDot, Btn, CaptureProfilePicker, Card, GS, Glass, Lbl } from "./ui.j
 import { Icon } from "../ui/icons.jsx";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { hapticTick } from "./haptic.js";
+import { useTalkingPad } from "./useTalkingPad.js";
 import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
 import { CaptainSheet } from "./captainSheet.jsx";
-import { openingEvents } from "./opening.js";
+import { chaseOvers, openingEvents } from "./opening.js";
+import { winsOnCall } from "./extras.js";
 
 /** " — WICKET: Stumped" after a wide or a no-ball that carries a wicket (Law 22.9, 21.17), else nothing; a free hit's save says so. */
 const extraWicketWords=(b)=>!isWicketBall(b)?"":b.freeHitSaved
@@ -388,6 +390,19 @@ function SyncPill({ sync, storage, onOpenHeld }) {
   return pill({ title: `${S.title}${storage ? ` · ${storage}` : ""}`, "aria-label": `Sync status: ${S.label}. ${S.title}` });
 }
 
+/** One tap to stop the pad talking (SCRBRD-043), there only while it is on. In the sync
+ *  line, whose height it keeps: 28 drawn, tapped at 44, as the refused pill beside it is. */
+function MuteKey({ onMute }) {
+  return (
+    <button type="button" onClick={onMute} className="pressBtn" data-testid="pad-mute" aria-label="Mute: stop saying each ball"
+      style={{display:"inline-flex",alignItems:"center",flexShrink:0,minHeight:"44px",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm} auto`,
+        padding:`0 0 0 ${T.space.sm}`,background:"none",border:"none",cursor:"pointer"}}>
+      <span style={{display:"inline-flex",alignItems:"center",minHeight:"28px",padding:`0 ${T.space.md}`,boxSizing:"border-box",borderRadius:T.radius.pill,
+        background:T.surface.raised,border:`1px solid ${T.line.strong}`,...T.role.body,lineHeight:"24px",fontWeight:600,color:T.content.primary}}>Mute</span>
+    </button>
+  );
+}
+
 /* ═══════════════════════════════════════════════════════
    MAIN APP
 ═══════════════════════════════════════════════════════ */
@@ -512,6 +527,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // rewritten as each flash plays: a reader that announces only the latest
   // text would lose all but the last (Recognition R2 review, S2).
   const[moment,setMoment]=useState("");
+  // Who a change of ends put on strike, for a screen reader; the ball's own line stays the ball's.
+  const[strikeSaid,setStrikeSaid]=useState("");
   // Milestone queue — the board shows one at a time
   const milestoneQRef=useRef([]);
   const playMoment=(cfg)=>setEventOverlay(cfg);
@@ -521,6 +538,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(!q.length)return;
     milestoneQRef.current=q.slice(1);
     setEventOverlay(q[0]);
+    // While the pad says each ball aloud (SCRBRD-043) the four or the wicket is
+    // already said: only a milestone, which it never says, is left for here.
+    if(talk.talking)q=q.filter(c=>c.isMilestone);
     setMoment(ballWords(q));
   };
   /** No moment left to play or to say: an undone ball's (S1). */
@@ -530,7 +550,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     setMoment("");
   };
   // Free hit: true after a height/front-foot no-ball
-  const[freeHit,setFreeHit]=useState(false);
+  // The free-hit banner the scorer tapped away, by how many balls the innings had: the next ball asks the fold again.
+  const[freeHitSeen,setFreeHitSeen]=useState(null);
   // Undo truncates the event log; there is no snapshot stack to keep.
   // Drag-to-reorder cards
   const[cardOrder,setCardOrder]=useState(["scoring","partnership","commentary"]);
@@ -686,6 +707,11 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // What the charts draw, from that fold and this log (chartData.js, GA-I05).
   const chartProj = useMemo(() => projectMatch(innings, { events, overs: match?.overs }), [innings, events, match?.overs]);
   eventsRef.current = events;
+  // The talking pad (SCRBRD-043): says what the book holds after each thing the
+  // scorer records. Every log the scorer's own act makes goes through
+  // talk.own(); one read from disk or taken from the server does not, and is
+  // never spoken for.
+  const talk = useTalkingPad({ events, innings, off: demo });
 
   // What the pill says, from what PadSync last said. `local` is a pad that
   // holds no token — with no signal, signed out, refused, or handed over;
@@ -806,7 +832,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       }));
       for (const e of stamped) mintedRef.current.add(e.id);
       cp[at] = [...(cp[at] ?? []), ...stamped];
-      return cp;
+      return talk.own(cp);
     });
   };
   const emit = (...evs) => emitAt(curIn, ...evs);
@@ -818,6 +844,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const project = (...evs) => projectPad(events, curIn, evs, scoringCtxRef.current);
 
   const inn=innings[curIn];
+  // The fold's free hit, never a copy: undo and a reload move it as they move the score (SCORING_RULES §6).
+  const freeHit=!!inn?.freeHit&&!inn.complete;
   // What the sync banner needs from the pad (P4, P5): each kept event in
   // words, with the innings' names; one of the pad's events by id; and the
   // board as it stood when a take-over note appeared, held while it shows.
@@ -1945,10 +1973,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     emit(nb);
     setSelSeg(null);setModal(null);scoreKeyRef.current++;
     hapticTick();
-    // The free hit is the fold's (a front-foot no-ball is followed by one,
-    // SCORING_RULES §6; Kameel, 28 Oct 2026), read from the projection as
-    // after any ball.
-    setFreeHit(project(nb).freeHit);
   };
 
   // A wicket on a wide or a no-ball (Law 22.9, 21.17): the extra's own
@@ -2123,7 +2147,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         const cp=[...prev], evs=[...(cp[inn]??[])];
         evs.splice(Math.min(at,evs.length),0,target);
         cp[inn]=evs;
-        return cp;
+        return talk.own(cp,"back");
       });
       const w=outbox.withdraw(undone.withdraw).then(ok=>ok,()=>false).then(ok=>{
         withdrawalsRef.current.delete(w);
@@ -2132,7 +2156,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       });
       withdrawalsRef.current.add(w);
     }
-    if(undone.action!=="none")setEvents(undone.log);
+    if(undone.action!=="none")setEvents(talk.own(undone.log));
     // The undone ball's moments go with it: a milestone still queued (a
     // four's FIFTY! behind its FOUR!) must not flash, or be said, for a ball
     // that is no longer there (Recognition R2 review, S1).
@@ -2163,7 +2187,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const discardHeldEvents=async(keys)=>{
     const outbox=syncRef.current?.engine;
     if(!outbox)return;
-    setEvents(prev=>withoutEvents(prev,keys));
+    setEvents(prev=>talk.own(withoutEvents(prev,keys)));
     for(const k of keys)await outbox.discardHeld(k);
   };
   const recordHeldAgain=async(keys)=>{
@@ -2175,7 +2199,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(!scope.length||recordAgainRefusal(events,outbox.held,scope,scoringCtxRef.current))return;
     const {log}=recordAgain(events,outbox.held,scope,
       ()=>{const id=newEventId(deviceIdRef.current,matchIdRef.current??"local");mintedRef.current.add(id);return id;});
-    setEvents(log);
+    setEvents(talk.own(log));
     for(const h of scope)await outbox.discardHeld(h.idempotencyKey);
   };
 
@@ -2308,7 +2332,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // Runs that did not reach the rope are no FOUR or SIX card (F7).
     const q=momentQueue({ballValue:type==="run"&&!notBoundary?value:null,miles,modalPending:endedInnings||endedOver});
     playBall(q);
-    setFreeHit(after.freeHit);
     if(endedInnings)setModal("inningsReview");
     else if(endedOver){setModalCtx({lastBowlerId});setModal("newOver");}
   };
@@ -2404,7 +2427,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       const miles=ballMilestones({events,curIn,evs:[ev],ctx:scoringCtxRef.current,before,after,namer:nameSide});
       playBall(momentQueue({wicket:wicketMomentCfg(stood),miles,modalPending:true}));
     }
-    setFreeHit(after.freeHit);
     if(endedInnings)setModal("inningsReview");
     // A free hit saved the batter: nobody comes in. The sheet closes (it
     // stayed open, a second Confirm away from a second ball), or the over's
@@ -2534,6 +2556,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // it. With differences left for the umpires, this is the break Kameel
   // named (23:25): the flag says so on both pads, and on this one, the
   // scorer's own tap, the card opens with them.
+  // The same two batters, swapped: who is on strike, put right. The pair, the
+  // partnership and every figure stay as they are (replay.mjs BATTERS).
+  const changeEnds=()=>{
+    if(padLock||!inn?.striker||!inn.nonStriker)return;
+    const ev=battersEvent({striker:inn.nonStriker,nonStriker:inn.striker});
+    if(asks(ev))return;
+    emit(ev);
+    setStrikeSaid(`${foldName(inn,ev.striker,"The other batter")} is on strike.`);
+  };
   const markDrinks=()=>{
     const ev=drinksEvent({innings:curIn});
     if(asks(ev))return;
@@ -2693,12 +2724,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       <NoBallSheet
         edition={lawsEdition({innings,events})} freeHits={inn?.freeHits!==false}
         onConfirm={(nbType,runs,nbRuns,wicket,notBoundary=false)=>wicket?openExtraWicket("Nb",runs,nbType,nbRuns,notBoundary):recordNoBall(nbType,runs,nbRuns,notBoundary)}
-        onClose={()=>setModal(null)}/>
+        onClose={()=>setModal(null)} wins={winsOnCall(inn)}/>
     );
 
     if(modal==="wide")return (
       <WideSheet
-        edition={lawsEdition({innings,events})}
+        edition={lawsEdition({innings,events})} wins={winsOnCall(inn)}
         onConfirm={(runs,wicket)=>{if(wicket)openExtraWicket("Wd",runs);else{setModal(null);recordWide(runs);}}}
         onClose={()=>setModal(null)}/>
     );
@@ -3053,11 +3084,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       );
     }
 
+    const chase=chaseOvers(innings[0],innings[1]?.overs||match?.overs||20);
     if(modal==="innings2")return (
       <Innings2Sheet
         target={(innings[0]?.runs||0)+1}
         teamName={nameSide(innings[1]?.battingTeam||innings[0]?.bowlingTeam||match?.team2)||""}
-        overs={match?.overs||20}
+        overs={chase.overs} cutFrom={chase.cutFrom}
         declared={innings[1]?.declaredProfile??innings[0]?.declaredProfile??null}
         note={innings[1]?.penaltyCarried>0
           ?`${nameSide(innings[1].battingTeam)} start their innings on ${innings[1].penaltyCarried} (penalty runs).`
@@ -3096,7 +3128,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             bowlingSquad: innings[1]?.bowlingSquad?.length ? innings[1].bowlingSquad : (innings[0]?.squad ?? []),
             twelfthMan: innings[1]?.twelfthMan ?? null,
             // SCRBRD-130 R1: the umpires' figures when the break gave them.
-            overs: umpires?.overs ?? (innings[1]?.overs || match?.overs || 20),
+            overs: umpires?.overs ?? chase.overs,
             target: umpires?.target ?? ((innings[0]?.runs || 0) + 1),
             // What the break chose (SCRBRD-039). Left off when nothing was
             // chosen: absence keeps whatever innings[1] already declared.
@@ -3305,7 +3337,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   return (
     <SideNameContext.Provider value={nameSide}>
       <GS/>
-      {freeHit&&<FreeHitBanner onDismiss={()=>setFreeHit(false)}/>}
+      {freeHit&&freeHitSeen!==(inn.ballLog?.length??0)&&<FreeHitBanner onDismiss={()=>setFreeHitSeen(inn.ballLog?.length??0)}/>}
       {inn?.complete&&!inningsClosed&&!modal&&<InningsOverBanner onReview={()=>setModal("inningsReview")}/>}
       {renderModal()}
       <div style={{minHeight:"100vh",background:T.surface.canvas,paddingBottom:"72px"}}>
@@ -3363,6 +3395,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             const act={
               "pad-basic-scoring":()=>{toggleBasic();close();},
               "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
+              "pad-say":()=>{talk.set(!talk.on,inn);},
               "pad-display":()=>{close();setModal("display");},
               "pad-captains":()=>{close();setModal("captains");},
               "pad-play-stopped":()=>{close();setModal("stop");},
@@ -3372,6 +3405,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-declare":()=>{close();setModal("declare");},
               "pad-penalty":()=>{close();setModal("penalty");},
               "pad-short-run":()=>{close();setModal("shortRun");},
+              "pad-changed-ends":()=>{close();changeEnds();},
               "pad-not-boundary":()=>{close();if(guardReady())setModal("notBoundary");},
               "pad-suspend":()=>{close();setModal("suspend");},
               "pad-retire-hurt":()=>{close();setModal("retire");},
@@ -3381,8 +3415,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-practice-save":()=>{close();saveScorecard();},
             };
             return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
-              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,suspensions:suspensions.length,
-              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint}).map(g=>(
+              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,offStrike:inn?.striker&&inn.nonStriker?foldName(inn,inn.nonStriker,"the other batter"):null,suspensions:suspensions.length,
+              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint,say:{on:talk.on,voice:talk.hasVoice()}}).map(g=>(
               <MenuSection key={g.title} title={g.title}>
                 {g.items.map(it=>(
                   <MenuItem key={it.id} testid={it.id} label={it.label} hint={it.hint} checked={it.checked}
@@ -3399,9 +3433,11 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               a missed delivery cannot be reconstructed later.
               aria-live="polite" waits for a pause rather than interrupting,
               and the text is written to be heard rather than read: "142 for
-              3, 14.2 overs" is what a scorer would say out loud. */}
+              3, 14.2 overs" is what a scorer would say out loud.
+              Off while the pad says it out loud itself (SCRBRD-043): once,
+              not twice. Still there to be read. */}
           {inn&&(
-            <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            <div className="sr-only" role="status" aria-live={talk.talking?"off":"polite"} aria-atomic="true">
               {`${inn.runs} for ${inn.wickets}, ${fmtOv(inn.balls)} overs`}
             </div>
           )}
@@ -3419,11 +3455,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
               <div className="pad-pin-line" data-testid="pad-state">
                 {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
+                {talk.on&&<MuteKey onMute={()=>talk.set(false)}/>}
               </div>
             </div>
             {/* The moment's words, heard and not seen: the flash is on the
                 board, the celebration on the spectators' screens. */}
             <div className="sr-only" role="status" aria-live="polite" data-testid="pad-moment">{moment}</div>
+            <div className="sr-only" role="status" aria-live="polite" data-testid="pad-strike-said">{strikeSaid}</div>
             {/* TWO_PHONES R3: the pen-holder is told his scoring stands when
                 another phone's balls were set aside here. Not pinned: it is
                 news of the other phone, not whether these balls are safe, and
