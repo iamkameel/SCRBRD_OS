@@ -26,10 +26,10 @@
 --      Each notes the capability (second_step_shut()), so the API can say so. The two
 --      about shares ask before they look, so the answer is one for everybody: a person
 --      with nothing shared is asked for the step like a person with something.
+--        player_never_public_set(), _end()   the never-public mark: a printed code reads it,
+--                                            and changing it asks for the phone
 --   4. Notices. The step hides a notice that needs a guarded capability.
 --        second_step_hides_notice(notice)   does the step, alone, hide it from the caller?
---        second_step_notices_waiting()      how many it hides from the caller, unread, by
---                                           kind (safeguarding, injury, other); nothing else
 --        notice_may_reach(person, notice)   may her phone be told? Yes for a notice she can
 --                                           read, or that only the step hides; the caller's
 --                                           own answer alone
@@ -90,6 +90,16 @@ INSERT INTO _v211_bodies VALUES
    || E'   ORDER BY sh.shared_at DESC'),
   ('ground_screen_names(uuid)', 'b1650f84970e328811d1f8607ca52d4d', '5b05c7c2db5e7a547457520b80863e47', 1,
    'AND NOT app_can(''player.public.withhold''', 'AND NOT app_can_held(''player.public.withhold'''),
+  ('player_never_public_set(uuid,text)', '0293c8445d7de6e6838f398d4eedd5a3', '9d5cefdf66e69677b0efbf11bfa4e9fc', 1,
+   E'''not_permitted''; RETURN;\n  END IF;', E'''not_permitted''; RETURN;\n  END IF;\n'
+   || E'  -- db/211: a printed code opens the mark, and does not change it.\n'
+   || E'  IF current_setting(''app.step_by'', true) = ''code'' AND NOT second_step_shut(''player.public.withhold'') THEN\n'
+   || E'    RETURN QUERY SELECT false, ''not_permitted''; RETURN;\n  END IF;'),
+  ('player_never_public_end(uuid)', 'c49ea337331495a28886811038ab9e08', '9de5d20e01cdea2e87836f953805daed', 1,
+   E'''not_permitted''; RETURN;\n  END IF;', E'''not_permitted''; RETURN;\n  END IF;\n'
+   || E'  -- db/211: a printed code opens the mark, and does not change it.\n'
+   || E'  IF current_setting(''app.step_by'', true) = ''code'' AND NOT second_step_shut(''player.public.withhold'') THEN\n'
+   || E'    RETURN QUERY SELECT false, ''not_permitted''; RETURN;\n  END IF;'),
   ('assignment_suspended(uuid)', '5330de7f473fd9d7047e43267b283e32', '47dc99eb781121713612f94e1dc90dca', 1,
    'app_can(''user.role.assign''', 'app_can_held(''user.role.assign'''),
   ('official_conflict(uuid,uuid)', 'c9570693b1547c7c06993d05bb04484d', '75e910f4a80b3d8a35d9a2946e087806', 1,
@@ -241,20 +251,6 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 COMMENT ON FUNCTION second_step_hides_notice(uuid) IS
   'Would the caller read this notice had she passed the second step, and can she not now (db/211)? Yes or no, of the caller alone.';
 
-CREATE OR REPLACE FUNCTION second_step_notices_waiting() RETURNS TABLE (kind text, waiting integer) AS $$
-  SELECT CASE WHEN n.kind IN ('safeguarding', 'injury') THEN n.kind ELSE 'other' END, count(*)::integer
-    FROM notification n
-   WHERE coalesce(current_setting('app.second_step', true), '') IN ('not_set_up', 'waiting', 'stale', 'fresh')
-     AND n.required_capability IN (SELECT rc.capability FROM role_capability rc WHERE rc.second_step)
-     AND n.retracted_at IS NULL AND (n.expires_at IS NULL OR n.expires_at > now())
-     AND (n.recipient_id IS NULL OR n.recipient_id = app_user_id())
-     AND NOT EXISTS (SELECT 1 FROM notification_read r WHERE r.notification_id = n.id AND r.person_id = app_user_id())
-     AND second_step_hides_notice(n.id)
-   GROUP BY 1
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
-COMMENT ON FUNCTION second_step_notices_waiting() IS
-  'How many unread notices the second step hides from the caller, by kind: safeguarding, injury or other (db/211). No title, no name, no id.';
-
 -- As the caller, so notification's own policies answer the first half.
 CREATE OR REPLACE FUNCTION notice_may_reach(p_person uuid, p_notice uuid) RETURNS boolean AS $$
   SELECT coalesce(p_person = app_user_id(), false)
@@ -295,7 +291,7 @@ DO $grants$
 DECLARE f text; r text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'second_step_passed()', 'safeguarding_upward_held(text,uuid)',
-                           'safeguarding_authority_held(text,uuid)', 'second_step_hides_notice(uuid)', 'second_step_notices_waiting()',
+                           'safeguarding_authority_held(text,uuid)', 'second_step_hides_notice(uuid)',
                            'notice_may_reach(uuid,uuid)', 'push_notice_plain(uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -303,7 +299,7 @@ BEGIN
     END LOOP;
   END LOOP;
 END $grants$;
-GRANT EXECUTE ON FUNCTION app_can_list(text, uuid, text, uuid, uuid), second_step_hides_notice(uuid), second_step_notices_waiting(),
+GRANT EXECUTE ON FUNCTION app_can_list(text, uuid, text, uuid, uuid), second_step_hides_notice(uuid),
                           notice_may_reach(uuid, uuid), push_notice_plain(uuid) TO scrbrd_app;
 COMMENT ON FUNCTION app_can_held(text, uuid, text, uuid, uuid) IS
   'app_can() but for the second step: does the caller hold it, whether or not she has passed? (db/209) Its callers are app_can() and its two copies, and db/211''s: injury_write_refusal(), ground_screen_names(), assignment_suspended(), official_conflict(), audit_log(), app_can_list(), safeguarding_authority_held(), safeguarding_upward_held() and second_step_hides_notice(). Another needs its own line, with its reason, in the proof (db/99 §191), and app_can() itself wherever a record opens.';
@@ -326,7 +322,7 @@ BEGIN
     IF h ~ '\m(app_can|safeguarding_upward)\(' OR h !~ 'app_can_held\(' THEN RAISE EXCEPTION 'db/211: % still asks for the step', f; END IF;
   END LOOP;
   FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'safeguarding_upward_held(text,uuid)', 'safeguarding_authority_held(text,uuid)',
-                           'second_step_hides_notice(uuid)', 'second_step_notices_waiting()', 'push_notice_plain(uuid)'] LOOP
+                           'second_step_hides_notice(uuid)', 'push_notice_plain(uuid)'] LOOP
     IF NOT (SELECT prosecdef AND array_to_string(proconfig, ',') = 'search_path=pg_catalog, public, pg_temp'
               FROM pg_proc WHERE oid = f::regprocedure) THEN
       RAISE EXCEPTION 'db/211: % is not a definer with its search_path pinned', f;
@@ -335,7 +331,7 @@ BEGIN
   FOREACH f IN ARRAY ARRAY['app_can_held(text,uuid,text,uuid,uuid)', 'second_step_passed()', 'safeguarding_upward_held(text,uuid)', 'safeguarding_authority_held(text,uuid)'] LOOP
     IF has_function_privilege('scrbrd_app', f, 'EXECUTE') THEN RAISE EXCEPTION 'db/211: the application may call %', f; END IF;
   END LOOP;
-  FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'second_step_hides_notice(uuid)', 'second_step_notices_waiting()',
+  FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'second_step_hides_notice(uuid)',
                            'notice_may_reach(uuid,uuid)', 'push_notice_plain(uuid)', 'ground_screen_names(uuid)', 'my_safeguarding_shares()',
                            'safeguarding_share_open(uuid)', 'injury_review_record(uuid,text,boolean,date,date,text)',
                            'audit_log(uuid,text[],timestamptz,timestamptz,text,integer)'] LOOP

@@ -27,23 +27,28 @@
 --        second_step_codes_print      second_step_code_use
 --        second_step_lost             second_step_lost_for
 --        second_step_owner_confirm    second_step_turn_on
+--        second_step_mine_roles
 --      SQL checks no signature: each function's comment says what the API must have
 --      checked first. p_session is always the id in the caller's own signed token.
 --   4. A role given again starts waiting (a trigger on role_assignment).
 --
 -- WHO CONFIRMS (second_step_confirm_refusal())
---   medical, schooladmin, sportsadmin, directorofsport   the school's principal; the
---                                                        owner where every principal there is ruled out
+--   medical, schooladmin, sportsadmin, directorofsport   the school's principal; the owner
+--                                                        where every principal there is ruled
+--                                                        out, or while there is none at all
 --   principal, platformadmin, competitionadmin           the owner
 --   superadmin                                           a second one; if none can, the owner's key secret
 --   dso, the first there ever                            the owner
 --   dso, after that                                      another confirmed DSO there
 --   dso, at a school with two and neither confirmed as its DSO  the union's confirmed DSO
+--   dso, at a union or the federation, no other there able      the owner; its office is told
 --   any other role                                       nobody, until a file says who
 -- The confirmer holds that role confirmed, passed by key within 15 minutes, and is
 -- ruled out for: herself; an appointment she made or decided; a person whose sign-in
--- code she issued, or whose sign-in she confirmed, in the last 30 days. The last three
--- do not hold the owner while he is the only one (Kameel, 24 Dec 2026).
+-- code she issued, or whose sign-in she confirmed, in the last 30 days. An appointment
+-- does not hold the owner while he is the only one; the other three do, and his list
+-- says why (Kameel, 24 Dec 2026).
+-- second_step_confirmer() is the same table, asked the other way: whose call to wait for.
 --
 -- THE UNION here is the body school_union() answers: the province's, and the federation
 -- where the province has none. Neither has a principal: turning the step on there wants
@@ -297,10 +302,10 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION second_step_ruled_out(p_confirmer uuid, p_person uuid, p_role text, p_school uuid) RETURNS text AS $$
   SELECT CASE
     WHEN p_confirmer = p_person THEN 'yourself'
-    -- While there is one owner and no other, the three below do not hold him: he
-    -- appoints a school's first people, and nobody else could confirm them.
-    WHEN second_step_confirmed(p_confirmer, 'superadmin', NULL) AND second_step_only_owner(p_confirmer) THEN NULL
-    WHEN EXISTS (SELECT 1 FROM second_step_roles(p_person) r
+    -- While there is one owner and no other, having appointed somebody does not hold him:
+    -- he appoints a school's first people, and nobody else could confirm them.
+    WHEN NOT (second_step_only_owner(p_confirmer) AND EXISTS (SELECT 1 FROM second_step_roles(p_confirmer) o WHERE o.role = 'superadmin' AND o.school_id IS NULL))
+     AND EXISTS (SELECT 1 FROM second_step_roles(p_person) r
                   WHERE r.role = p_role AND r.school_id IS NOT DISTINCT FROM p_school
                     AND (r.made_by = p_confirmer
                          OR EXISTS (SELECT 1 FROM role_request q WHERE q.assignment_id = r.assignment_id AND q.decided_by = p_confirmer))) THEN 'you_appointed'
@@ -317,6 +322,54 @@ CREATE OR REPLACE FUNCTION second_step_above(p_school uuid) RETURNS uuid AS $$
    WHERE s.id = p_school AND s.kind = 'school'
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- Whose call this person waits for, in this role at this school: principal, superadmin,
+-- dso (another officer there), or union or federation (its officer). Null: nobody could
+-- confirm it today. It counts somebody who could but whose own phone is not ready yet.
+CREATE OR REPLACE FUNCTION second_step_confirmer(p_person uuid, p_role text, p_school uuid) RETURNS text AS $$
+DECLARE
+  v_union uuid := second_step_above(p_school); v_kind text := (SELECT s.kind FROM school s WHERE s.id = p_school);
+  v_owner text; v_dso text;
+BEGIN
+  SELECT 'superadmin' INTO v_owner WHERE EXISTS (
+    SELECT 1 FROM (SELECT DISTINCT a.person_id FROM role_assignment a WHERE a.role = 'superadmin' AND a.active) x
+     WHERE EXISTS (SELECT 1 FROM second_step_roles(x.person_id) r WHERE r.role = 'superadmin' AND r.school_id IS NULL)
+       AND second_step_ruled_out(x.person_id, p_person, p_role, p_school) IS NULL);
+
+  IF p_role IN ('medical', 'schooladmin', 'sportsadmin', 'directorofsport') THEN
+    RETURN CASE second_step_principal_can(p_person, p_role, p_school) WHEN true THEN 'principal' WHEN false THEN v_owner END;
+  ELSIF p_role IN ('principal', 'platformadmin', 'competitionadmin', 'superadmin') THEN
+    RETURN v_owner;
+  ELSIF p_role = 'dso' THEN
+    IF NOT EXISTS (SELECT 1 FROM second_step_confirmation c WHERE c.role = 'dso' AND c.school_id = p_school) THEN RETURN v_owner; END IF;
+    SELECT 'dso' INTO v_dso WHERE EXISTS (SELECT 1 FROM dso_people_at(p_school) d WHERE second_step_ruled_out(d.person_id, p_person, p_role, p_school) IS NULL);
+    IF second_step_officer_can(p_person, p_school) THEN RETURN 'dso'; END IF;
+    IF v_kind IN ('union', 'federation') THEN RETURN v_owner; END IF;
+    IF v_union IS NULL OR EXISTS (SELECT 1 FROM dso_people_at(p_school) d WHERE second_step_confirmed(d.person_id, 'dso', p_school)) THEN RETURN v_dso; END IF;
+    IF (SELECT count(*) FROM dso_people_at(p_school)) < 2 THEN RETURN NULL; END IF;
+    RETURN (SELECT s.kind FROM school s WHERE s.id = v_union
+              AND EXISTS (SELECT 1 FROM dso_people_at(v_union) d WHERE second_step_ruled_out(d.person_id, p_person, p_role, p_school) IS NULL));
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Has the school a principal who could confirm her? False: every one is ruled out, or
+-- there is none at all. Null: its only one is suspended, and nobody stands in for him.
+CREATE OR REPLACE FUNCTION second_step_principal_can(p_person uuid, p_role text, p_school uuid) RETURNS boolean AS $$
+  SELECT CASE WHEN count(*) = 0 THEN false
+              ELSE bool_or(second_step_ruled_out(x.person_id, p_person, p_role, p_school) IS NULL)
+                     FILTER (WHERE EXISTS (SELECT 1 FROM second_step_roles(x.person_id) r WHERE r.role = 'principal' AND r.school_id = p_school)) END
+    FROM (SELECT DISTINCT a.person_id FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
+           WHERE a.role = 'principal' AND a.school_id = p_school AND a.active AND a.expires_at IS NULL
+             AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+             AND (a.valid_until IS NULL OR a.valid_until >  sa_today())) x
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Has she a colleague, an officer there whose own phone is confirmed, who could confirm her?
+CREATE OR REPLACE FUNCTION second_step_officer_can(p_person uuid, p_school uuid) RETURNS boolean AS $$
+  SELECT EXISTS (SELECT 1 FROM dso_people_at(p_school) d
+                  WHERE second_step_confirmed(d.person_id, 'dso', p_school) AND second_step_ruled_out(d.person_id, p_person, 'dso', p_school) IS NULL)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- The table at the head of this file: why p_confirmer may not confirm p_person in this
 -- role at this school; null: she may, once she has passed.
 CREATE OR REPLACE FUNCTION second_step_confirm_refusal(p_confirmer uuid, p_person uuid, p_role text, p_school uuid) RETURNS text AS $$
@@ -330,11 +383,8 @@ BEGIN
   IF p_role IN ('medical', 'schooladmin', 'sportsadmin', 'directorofsport') THEN
     IF NOT second_step_confirmed(p_confirmer, 'principal', p_school) THEN
       IF NOT v_owner THEN RETURN 'not_yours_to_confirm'; END IF;
-      -- The owner, only where there is a principal and every one of them is ruled out.
-      IF NOT coalesce((SELECT bool_and(second_step_ruled_out(x.person_id, p_person, p_role, p_school) IS NOT NULL)
-                         FROM (SELECT DISTINCT a.person_id FROM role_assignment a
-                                WHERE a.role = 'principal' AND a.school_id = p_school AND a.active) x
-                        WHERE EXISTS (SELECT 1 FROM second_step_roles(x.person_id) r WHERE r.role = 'principal' AND r.school_id = p_school)), false) THEN
+      -- The owner, only where every principal is ruled out, or there is none at all.
+      IF second_step_principal_can(p_person, p_role, p_school) IS DISTINCT FROM false THEN
         RETURN 'the_principal_confirms';
       END IF;
     END IF;
@@ -345,7 +395,10 @@ BEGIN
   ELSIF p_role = 'dso' THEN
     IF NOT EXISTS (SELECT 1 FROM second_step_confirmation c WHERE c.role = 'dso' AND c.school_id = p_school) THEN
       IF NOT v_owner THEN RETURN 'the_owner_confirms_the_first'; END IF;
-    ELSIF NOT second_step_confirmed(p_confirmer, 'dso', p_school) THEN
+    ELSIF NOT second_step_confirmed(p_confirmer, 'dso', p_school)
+      -- A union's officer, or the federation's, by the owner: only while no other there could.
+      AND NOT (v_owner AND EXISTS (SELECT 1 FROM school s WHERE s.id = p_school AND s.kind IN ('union', 'federation'))
+               AND NOT second_step_officer_can(p_person, p_school)) THEN
       IF v_union IS NULL OR NOT second_step_confirmed(p_confirmer, 'dso', v_union) THEN RETURN 'not_yours_to_confirm'; END IF;
       IF (SELECT count(*) FROM dso_people_at(p_school)) < 2 THEN RETURN 'two_officers_first'; END IF;
       IF EXISTS (SELECT 1 FROM dso_people_at(p_school) d WHERE second_step_confirmed(d.person_id, 'dso', p_school)) THEN
@@ -480,12 +533,26 @@ COMMENT ON FUNCTION second_step_challenge_start(uuid, text, text) IS
   'Keeps the hash of a challenge for this session (db/212). THE API must have made it itself, from 32 random bytes, and hashed it with the server''s secret.';
 
 CREATE OR REPLACE FUNCTION second_step_key_mine()
-RETURNS TABLE (credential_id text, public_key bytea, sign_counter bigint, waiting boolean) AS $$
-  SELECT k.credential_id, k.public_key, k.sign_counter, k.waiting FROM second_step_key k
+RETURNS TABLE (credential_id text, public_key bytea, sign_counter bigint, waiting boolean, digits_until timestamptz) AS $$
+  SELECT k.credential_id, k.public_key, k.sign_counter, k.waiting, 
+         -- Of the key that stands or the one that waits, whichever her screen last showed.
+         (SELECT max(x.digits_until) FROM second_step_key x WHERE x.person_id = k.person_id AND x.ended_at IS NULL AND x.digits_hash IS NOT NULL AND x.digits_until > now())
+    FROM second_step_key k
    WHERE NOT app_pad_scoped() AND k.id = second_step_key_now(app_user_id())
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION second_step_key_mine() IS
-  'The caller''s own key, to check a signature with (db/212): the one second_step_pass() will accept. Nothing in it is secret.';
+  'The caller''s own key, to check a signature with (db/212): the one second_step_pass() will accept, and until when its six digits are good. Nothing in it is secret.';
+
+CREATE OR REPLACE FUNCTION second_step_mine_roles() RETURNS TABLE (role text, school_id uuid, school text, confirmer text, confirmed boolean) AS $$
+  SELECT DISTINCT r.role, r.school_id, s.name, second_step_confirmer(app_user_id(), r.role, r.school_id),
+         EXISTS (SELECT 1 FROM second_step_confirmation c
+                  WHERE c.key_id = second_step_key_now(app_user_id()) AND c.ended_at IS NULL AND c.role = r.role AND c.school_id IS NOT DISTINCT FROM r.school_id)
+    FROM second_step_roles(app_user_id()) r LEFT JOIN school s ON s.id = r.school_id
+   WHERE NOT app_pad_scoped()
+   ORDER BY s.name NULLS FIRST, r.role
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+COMMENT ON FUNCTION second_step_mine_roles() IS
+  'The caller''s own roles that the step asks, whether her phone is confirmed for each, and whose call confirms it (db/212): a role''s name, or union or federation for its officer, never a person''s; null when nobody could confirm it today.';
 
 CREATE OR REPLACE FUNCTION second_step_pass(p_session uuid, p_challenge text, p_credential text, p_counter bigint)
 RETURNS TABLE (ok boolean, reason text, passed_until timestamptz) AS $$
@@ -606,27 +673,34 @@ END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, 
 
 CREATE OR REPLACE FUNCTION second_step_waiting()
 RETURNS TABLE (key_id uuid, person_id uuid, name text, role text, school_id uuid, school text,
-               appointed_by text, appointed_at timestamptz, key_made_at timestamptz, device_name text) AS $$
+               appointed_by text, appointed_at timestamptz, key_made_at timestamptz, device_name text,
+               number_live boolean, first_officer boolean, refusal text) AS $$
   SELECT DISTINCT ON (k.made_at, k.id, r.role, r.school_id)
-         k.id, u.id, u.name, r.role, r.school_id, s.name, b.name, r.made_at, k.made_at, k.device_name
+         k.id, u.id, u.name, r.role, r.school_id, s.name, b.name, r.made_at, k.made_at, k.device_name,
+         k.digits_hash IS NOT NULL AND k.digits_until > now(),
+         r.role = 'dso' AND NOT EXISTS (SELECT 1 FROM second_step_confirmation c WHERE c.role = 'dso' AND c.school_id = r.school_id),
+         no.why
     FROM second_step_key k
     JOIN app_user u ON u.id = k.person_id
    CROSS JOIN LATERAL second_step_roles(k.person_id) r
     LEFT JOIN school s ON s.id = r.school_id
     LEFT JOIN app_user b ON b.id = r.made_by
+   CROSS JOIN LATERAL (SELECT second_step_confirm_refusal(app_user_id(), k.person_id, r.role, r.school_id) AS why) no
    WHERE k.ended_at IS NULL AND NOT app_pad_scoped()
      AND NOT EXISTS (SELECT 1 FROM second_step_confirmation c
                       WHERE c.key_id = k.id AND c.ended_at IS NULL AND c.role = r.role AND c.school_id IS NOT DISTINCT FROM r.school_id)
-     AND second_step_confirm_refusal(app_user_id(), k.person_id, r.role, r.school_id) IS NULL
+     -- Ruled out, she is not shown it: somebody else is. The only owner is, and why: nobody else may be able to.
+     AND (no.why IS NULL OR (no.why IN ('you_issued_a_code', 'you_confirmed_the_sign_in')
+                             AND second_step_confirmed(app_user_id(), 'superadmin', NULL) AND second_step_only_owner(app_user_id())))
    ORDER BY k.made_at, k.id, r.role, r.school_id, r.made_at DESC
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION second_step_waiting() IS
-  'The keys the caller may confirm, each for one role at one school (db/212). Listing asks no pass; confirming does. THE API need check nothing more than the caller''s own token.';
+  'The keys the caller may confirm, each for one role at one school (db/212): whether its six digits are good now, and whether she would be the school''s first officer. The only owner is shown, with `refusal`, one he is ruled out for. Listing asks no pass; confirming does. THE API need check nothing more than the caller''s own token.';
 
 CREATE OR REPLACE FUNCTION second_step_confirm(p_session uuid, p_key uuid, p_role text, p_school uuid, p_digits text)
 RETURNS TABLE (ok boolean, reason text, tries_left int) AS $$
 #variable_conflict use_column
-DECLARE v_me uuid := app_user_id(); v_no text; v_wrong int; v_union boolean; k second_step_key%ROWTYPE;
+DECLARE v_me uuid := app_user_id(); v_no text; v_wrong int; v_union boolean; v_owner boolean; k second_step_key%ROWTYPE;
   v_body text := (SELECT s.kind FROM school s WHERE s.id = second_step_above(p_school));   -- union, or federation
 BEGIN
   IF NOT second_step_session(p_session) THEN RETURN QUERY SELECT false, 'not_signed_in', NULL::int; RETURN; END IF;
@@ -655,8 +729,20 @@ BEGIN
   -- The union's way in, asked before the confirmation makes the answer no.
   v_union := p_role = 'dso' AND NOT second_step_confirmed(v_me, 'dso', p_school)
              AND EXISTS (SELECT 1 FROM second_step_confirmation c WHERE c.role = 'dso' AND c.school_id = p_school);
+  -- At a union or the federation, where nobody is above but the owner.
+  v_owner := v_union AND v_body IS NULL;
   IF NOT second_step_key_confirm(p_key, p_role, p_school, v_me, NULL) THEN RETURN QUERY SELECT false, 'already_confirmed', NULL::int; RETURN; END IF;
-  IF v_union THEN
+  IF v_owner THEN
+    -- Its office: whoever gives accounts there.
+    PERFORM second_step_tell(o.person_id, 'SCRBRD''s owner confirmed a safeguarding officer''s phone',
+      'The owner confirmed ' || (SELECT u.name FROM app_user u WHERE u.id = k.person_id) || second_step_school_words(p_school)
+        || ' on a call, because no other officer there could. If this surprises you, ring the owner today.')
+      FROM (SELECT DISTINCT a.person_id FROM role_assignment a
+             WHERE a.school_id = p_school AND a.active AND a.expires_at IS NULL AND a.person_id NOT IN (k.person_id, v_me)
+               AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
+               AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
+               AND EXISTS (SELECT 1 FROM role_capability rc WHERE rc.role = a.role AND rc.capability = 'user.invite')) o;
+  ELSIF v_union THEN
     PERFORM second_step_tell(d.person_id, 'The ' || v_body || ' confirmed a safeguarding officer''s phone',
       'The ' || v_body || '''s safeguarding officer confirmed ' || (SELECT u.name FROM app_user u WHERE u.id = k.person_id) || second_step_school_words(p_school)
         || ', because neither of your school''s officers had a phone confirmed for it. If this surprises you, ring the ' || v_body || ' today.')
@@ -846,15 +932,15 @@ CREATE OR REPLACE FUNCTION pg_temp._v212_fns() RETURNS TABLE (fn text, app boole
   SELECT p.oid::regprocedure::text,
          p.proname = ANY (ARRAY['second_step_challenge_start', 'second_step_key_mine', 'second_step_pass', 'second_step_key_record', 'second_step_digits_renew',
                                 'second_step_lock', 'second_step_waiting', 'second_step_confirm', 'second_step_refuse', 'second_step_owner_confirm',
-                                'second_step_codes_print', 'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on'])
+                                'second_step_codes_print', 'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on', 'second_step_mine_roles'])
     FROM pg_proc p
    WHERE p.pronamespace = 'public'::regnamespace
      AND p.proname = ANY (ARRAY['second_step_challenge_start', 'second_step_key_mine', 'second_step_pass', 'second_step_key_record', 'second_step_digits_renew',
                                 'second_step_lock', 'second_step_waiting', 'second_step_confirm', 'second_step_refuse', 'second_step_owner_confirm',
-                                'second_step_codes_print', 'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on',
+                                'second_step_codes_print', 'second_step_code_use', 'second_step_lost', 'second_step_lost_for', 'second_step_turn_on', 'second_step_mine_roles',
                                 'second_step_confirmation_kept', 'second_step_same', 'second_step_hold', 'second_step_session', 'second_step_key_passed',
                                 'second_step_roles', 'second_step_confirmed', 'second_step_standing_key', 'second_step_key_now', 'second_step_only_owner', 'second_step_ruled_out',
-                                'second_step_above', 'second_step_confirm_refusal', 'second_step_log', 'second_step_tell', 'second_step_school_words', 'second_step_challenge_take',
+                                'second_step_above', 'second_step_confirm_refusal', 'second_step_confirmer', 'second_step_principal_can', 'second_step_officer_can', 'second_step_log', 'second_step_tell', 'second_step_school_words', 'second_step_challenge_take',
                                 'second_step_key_end', 'second_step_code_take', 'second_step_role_again', 'second_step_lone_owner', 'second_step_key_confirm'])
 $$ LANGUAGE sql STABLE;
 DO $grants$
@@ -872,8 +958,8 @@ END $grants$;
 DO $check$
 DECLARE f record; t text;
 BEGIN
-  IF (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns()) <> '15 of 37' THEN
-    RAISE EXCEPTION 'db/212: % functions, not 15 of 37', (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns());
+  IF (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns()) <> '16 of 41' THEN
+    RAISE EXCEPTION 'db/212: % functions, not 16 of 41', (SELECT count(*) FILTER (WHERE app) || ' of ' || count(*) FROM pg_temp._v212_fns());
   END IF;
   FOR f IN SELECT x.*, p.* FROM pg_temp._v212_fns() x JOIN pg_proc p ON p.oid = x.fn::regprocedure LOOP
     IF NOT coalesce('search_path=pg_catalog, public, pg_temp' = ANY (f.proconfig), false)

@@ -38,14 +38,13 @@
     {"route":"/api/read/users","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/people.jsx#PeoplePanel"},
     {"route":"/api/register/:id","covered":["user.role.assign"],"roles":["directorofsport","platformadmin","principal","schooladmin","superadmin"],"component":"apps/web/src/views/staffRegister.jsx#RegisterList"},
     {"route":"/api/register/:id/redact","covered":["user.role.assign"],"roles":["directorofsport","platformadmin","principal","schooladmin","superadmin"],"component":"apps/web/src/views/staffRegister.jsx#RegisterList"},
-    {"route":"/api/safeguarding/concerns/:id","covered":["safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#Concern"},
+    {"route":"/api/safeguarding/concerns/:id","covered":["safeguarding.concern.manage","safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#Concern"},
     {"route":"/api/safeguarding/concerns/:id/family","covered":["safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#Family"},
     {"route":"/api/safeguarding/inbox","covered":["safeguarding.concern.read"],"roles":["dso"],"component":"apps/web/src/views/SafeguardingView.jsx#SafeguardingLive"},
     {"route":"/api/safeguarding/shares","covered":["safeguarding.concern.read"],"roles":["competitionadmin","directorofsport","dso","medical","platformadmin","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/SafeguardingView.jsx#SafeguardingLive"},
     {"route":"/api/safeguarding/shares/:id","covered":["safeguarding.concern.read"],"roles":["competitionadmin","directorofsport","dso","medical","platformadmin","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/SafeguardingView.jsx#SharedWithMe"},
     {"route":"/api/schools/:id/coming-of-age","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/comingofage.jsx#SchoolComingOfAge"},
     {"route":"/api/schools/:id/date-of-birth/followups","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/afteracorrection.jsx#AfterCorrectionRows"},
-    {"route":"/api/schools/:id/date-of-birth/links","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"none: no screen asks for it"},
-    {"route":"/api/second-step/notices","covered":["medical.nature.read","safeguarding.concern.read"],"roles":["directorofsport","dso","medical","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/ui/covered.jsx#Covered"}
+    {"route":"/api/schools/:id/date-of-birth/links","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"none: no screen asks for it"}
   ]
 }

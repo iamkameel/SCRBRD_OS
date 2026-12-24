@@ -1495,7 +1495,6 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/schools\/([0-9a-f-]{36})\/safeguarding-phone$/, "POST", safeguarding.setPhone],
   [/^\/api\/safeguarding\/receipts$/,                    "GET",  safeguarding.receipts],
   [/^\/api\/safeguarding\/inbox$/,                       "GET",  safeguarding.inbox],
-  [/^\/api\/second-step\/notices$/,                      "GET",  safeguarding.waiting],
   [/^\/api\/safeguarding\/concerns\/([^/]+)$/,           "GET",  safeguarding.open],
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/family$/,   "GET",  safeguarding.family],
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/notes$/,    "POST", safeguarding.note],
