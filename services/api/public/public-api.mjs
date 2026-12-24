@@ -100,6 +100,7 @@
 import pg from "pg";
 import { isIP } from "node:net";
 import { ANON, withPrincipal } from "../auth/auth.mjs";
+import { dbConfig } from "../db-tls.mjs";
 import { ROBOTS } from "@scrbrd/policy/public";
 import { projectLog } from "./redact.mjs";
 import { resultFromRow, resultWords, parReport, formatKind, dlsTable, DLS_STATUS, PAR_AT_LABEL, PAR_AT_METHOD, PAR_TRACK, RRR_TREND } from "@scrbrd/scoring";
@@ -1294,7 +1295,7 @@ function listen(url, noted) {
   };
   const connect = async () => {
     if (closed) return;
-    const c = new pg.Client({ connectionString: url });
+    const c = new pg.Client(dbConfig(url));
     client = c;
     c.on("error", () => { c.end().catch(() => {}); retry(); });
     c.on("end", retry);

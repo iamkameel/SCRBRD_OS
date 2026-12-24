@@ -77,6 +77,20 @@ export function liftRoutes({ pool, secret }) {
   };
   /** One verdict function by name, with its arguments. @param {any} client @param {string} sql @param {unknown[]} args */
   const call = async (client, sql, args) => verdict((await client.query(sql, args)).rows[0]);
+  /**
+   * A family's yes to a seat. The answer is judged after the transaction has
+   * committed: a yes refused by the one-adult-one-child rule also ends the
+   * seat (db/206), and a rollback would leave it standing.
+   * @param {"lift_seat_reconfirm" | "lift_seat_guardian_yes"} fn @returns {Handler}
+   */
+  const seatYes = (fn) => async (req, res) => {
+    try {
+      const seat = id(req.params.id);
+      verdict(await runAsPrincipal(pool, secret, req.headers?.authorization,
+        async (client) => (await client.query(`select * from ${fn}($1)`, [seat])).rows[0]));
+      res.json({ ok: true });
+    } catch (/** @type {any} */ e) { fail(res, e); }
+  };
 
   return {
     // GET /api/lifts/standing?schoolId= — may I drive here, and if not why, in
@@ -242,10 +256,11 @@ export function liftRoutes({ pool, secret }) {
     }),
 
     // POST /api/lift-seats/:id/reconfirm — a family says yes to the lift as it now stands.
-    reconfirm: handle(async (client, req) => {
-      await call(client, `select * from lift_seat_reconfirm($1)`, [id(req.params.id)]);
-      return { ok: true };
-    }),
+    // A seat he took himself that now waits (db/206) is answered by the same tap.
+    reconfirm: seatYes("lift_seat_reconfirm"),
+
+    // POST /api/lift-seats/:id/guardian-yes — his guardian keeps the seat he took himself (REDATING §6.1).
+    guardianYes: seatYes("lift_seat_guardian_yes"),
 
     // ── Phase 2: the day (db/76) ──────────────────────────────────────
     // None of these is module-gated: a lift on the road is seen through,

@@ -84,7 +84,7 @@ export const linkRow = (r) => ({
 const FOLLOWUP_COLS = `f.item_id, f.player_id, f.full_name, f.team_code, f.what, f.thing_id,
                        to_char(f.before_on, 'YYYY-MM-DD') as before_on, to_char(f.after_on, 'YYYY-MM-DD') as after_on,
                        f.guardian_name, f.fixture, to_char(f.fixture_on, 'YYYY-MM-DD') as fixture_on, f.fixture_side,
-                       to_char(f.was, 'YYYY-MM-DD') as was, to_char(f.became, 'YYYY-MM-DD') as became, f.changed_at`;
+                       to_char(f.was, 'YYYY-MM-DD') as was, to_char(f.became, 'YYYY-MM-DD') as became, f.changed_at, f.consent, f.meet_at`;
 
 /**
  * One row of born_followups() (db/188), the office's "After a correction".
@@ -96,6 +96,8 @@ export const followupRow = (r) => ({
   guardianName: r.guardian_name ?? null, fixture: r.fixture ?? null, fixtureOn: r.fixture_on ?? null,
   fixtureSide: r.fixture_side ?? null,
   was: r.was ?? null, became: r.became ?? null, changedAt: r.changed_at ?? null,
+  // db/206: which consent fell, and when the car leaves for a seat that waits.
+  consent: r.consent ?? null, meetAt: r.meet_at ?? null,
 });
 
 /**

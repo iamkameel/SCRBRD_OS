@@ -447,7 +447,15 @@ export function secondAccountRoutes({ pool, secret }) {
       // A party to the match's own book (the pen-holder, a scorer of the
       // log, a phone with balls set aside) reads no check book here (db/183
       // F1): the database already withholds its rows from him; this says so.
-      const accounts = (await readAccounts(client, req.params.id)).filter((a) => !(v.scoredThisMatch && a.kind === "check"));
+      // A check book with no ball in it has nothing to settle (db/205): its rows
+      // hold no result, so it asks for no decision here. The rows are untouched.
+      const { rows: e } = await client.query(
+        `with book as materialized (
+           select distinct device_id, scorer_user_id from ball_event_quarantine where match_id = $1 and kind = 'check')
+         select device_id from book group by device_id having bool_and(check_book_empty($1, scorer_user_id))`, [req.params.id]);
+      const empty = new Set(e.map((r) => r.device_id));
+      const accounts = (await readAccounts(client, req.params.id)).filter((a) =>
+        !(a.kind === "check" && (v.scoredThisMatch || (a.open > 0 && empty.has(a.deviceId)))));
       // Who decided the check book's rows (db/183), for staff: the decider's
       // name, whether as the appointed umpire, and what else he is at this
       // fixture ("also coach of …", Kameel 2 Dec 23:35). Never public.
