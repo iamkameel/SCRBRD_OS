@@ -22,8 +22,9 @@ const itemOf = (s, id) => padMenuGroups(s).flatMap((g) => g.items).find((i) => i
 
 const inn = (over = {}) => ({ runs: 87, wickets: 3, complete: false, sealed: false, freeHits: true, ...over });
 const base = { inn: inn(), superOver: false, stopped: false, practice: false, pilot: false, fixture: true, bookFlagged: false,
-  keeper: "S Naidoo", suspensions: 0, basic: true, pro: false, basicHint: "One tap a ball." };
-const PHONE = "This phone: pad-basic-scoring pad-pro-mode pad-display";
+  keeper: "S Naidoo", suspensions: 0, basic: true, pro: false, basicHint: "One tap a ball.",
+  say: { on: false, voice: true } };
+const PHONE = "This phone: pad-basic-scoring pad-pro-mode pad-say pad-display";
 const FIELD = "On the field: pad-retire-hurt pad-keeper pad-not-boundary pad-penalty pad-short-run pad-suspend";
 
 group("The groups, in the design's order");
@@ -40,6 +41,12 @@ group("First innings of a fixture");
   ok("...with none named, the question", itemOf({ ...base, keeper: null }, "pad-keeper").hint === "Who is keeping wicket? A stumping is his alone.");
   ok("...the two ways of scoring are switches, Basic on", itemOf(base, "pad-basic-scoring").checked === true && itemOf(base, "pad-pro-mode").checked === false);
   ok("...Basic Scoring's hint is the pad's own", itemOf(base, "pad-basic-scoring").hint === "One tap a ball.");
+  ok("...Say each ball is a switch, off", itemOf(base, "pad-say").checked === false && itemOf(base, "pad-say").disabled === false);
+  ok("...on when it is on", itemOf({ ...base, say: { on: true, voice: true } }, "pad-say").checked === true);
+  const dumb = itemOf({ ...base, say: { on: false, voice: false } }, "pad-say");
+  ok("...no voice of the phone's own: it stays off, and says so", dumb.disabled === true && dumb.checked === false
+     && dumb.hint === "This phone has no English voice of its own, so it cannot say the balls.");
+  ok("...and the demo has none", !itemOf({ ...base, demo: true }, "pad-say"));
   ok("...Display and feel is an action, not a switch", itemOf(base, "pad-display").checked === undefined);
 }
 
@@ -111,7 +118,7 @@ group("Labels and hints are the ones the menu always had");
     "pad-penalty": "Penalty runs", "pad-short-run": "Short run", "pad-suspend": "Umpire suspended the bowler",
     "pad-suspend-report": "Umpires' report", "pad-play-stopped": "Play stopped", "pad-drinks": "Drinks",
     "revise-innings": "Revise overs or target", "pad-declare": "Declare the innings", "pad-captains": "Captains today",
-    "pad-basic-scoring": "Basic Scoring", "pad-pro-mode": "Pro mode — full capture", "pad-display": "Display and feel",
+    "pad-basic-scoring": "Basic Scoring", "pad-pro-mode": "Pro mode — full capture", "pad-say": "Say each ball", "pad-display": "Display and feel",
     "pad-play-resume": "Resume play", "pad-practice-weather": "Weather", "pad-practice-save": "Save the scorecard",
   }), words);
 }
@@ -141,6 +148,7 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
     "pad-suspend-report": '{close();setModal("suspendReport");}',
     "pad-practice-weather": '{close();setModal("practiceWeather");}',
     "pad-practice-save": "{close();saveScorecard();}",
+    "pad-say": "{talk.set(!talk.on,inn);}",
     "pad-display": '{close();setModal("display");}',
   };
   for (const [id, h] of Object.entries(HANDLERS)) ok(`${id}: ${h}`, body.includes(`"${id}":()=>${h},`));

@@ -87,6 +87,7 @@ import { BallDot, Btn, CaptureProfilePicker, Card, GS, Glass, Lbl } from "./ui.j
 import { Icon } from "../ui/icons.jsx";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { hapticTick } from "./haptic.js";
+import { useTalkingPad } from "./useTalkingPad.js";
 import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
 import { CaptainSheet } from "./captainSheet.jsx";
@@ -388,6 +389,19 @@ function SyncPill({ sync, storage, onOpenHeld }) {
   return pill({ title: `${S.title}${storage ? ` · ${storage}` : ""}`, "aria-label": `Sync status: ${S.label}. ${S.title}` });
 }
 
+/** One tap to stop the pad talking (SCRBRD-043), there only while it is on. In the sync
+ *  line, whose height it keeps: 28 drawn, tapped at 44, as the refused pill beside it is. */
+function MuteKey({ onMute }) {
+  return (
+    <button type="button" onClick={onMute} className="pressBtn" data-testid="pad-mute" aria-label="Mute: stop saying each ball"
+      style={{display:"inline-flex",alignItems:"center",flexShrink:0,minHeight:"44px",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm} auto`,
+        padding:`0 0 0 ${T.space.sm}`,background:"none",border:"none",cursor:"pointer"}}>
+      <span style={{display:"inline-flex",alignItems:"center",minHeight:"28px",padding:`0 ${T.space.md}`,boxSizing:"border-box",borderRadius:T.radius.pill,
+        background:T.surface.raised,border:`1px solid ${T.line.strong}`,...T.role.body,lineHeight:"24px",fontWeight:600,color:T.content.primary}}>Mute</span>
+    </button>
+  );
+}
+
 /* ═══════════════════════════════════════════════════════
    MAIN APP
 ═══════════════════════════════════════════════════════ */
@@ -521,7 +535,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(!q.length)return;
     milestoneQRef.current=q.slice(1);
     setEventOverlay(q[0]);
-    setMoment(ballWords(q));
+    // While the pad says each ball aloud (SCRBRD-043) the four or the wicket is
+    // already said: only a milestone, which it never says, is left for here.
+    setMoment(ballWords(talk.talking?q.filter(c=>c.isMilestone):q));
   };
   /** No moment left to play or to say: an undone ball's (S1). */
   const dropMoments=()=>{
@@ -686,6 +702,11 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // What the charts draw, from that fold and this log (chartData.js, GA-I05).
   const chartProj = useMemo(() => projectMatch(innings, { events, overs: match?.overs }), [innings, events, match?.overs]);
   eventsRef.current = events;
+  // The talking pad (SCRBRD-043): says what the book holds after each thing the
+  // scorer records. Every log the scorer's own act makes goes through
+  // talk.own(); one read from disk or taken from the server does not, and is
+  // never spoken for.
+  const talk = useTalkingPad({ events, innings, off: demo });
 
   // What the pill says, from what PadSync last said. `local` is a pad that
   // holds no token — with no signal, signed out, refused, or handed over;
@@ -806,7 +827,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       }));
       for (const e of stamped) mintedRef.current.add(e.id);
       cp[at] = [...(cp[at] ?? []), ...stamped];
-      return cp;
+      return talk.own(cp);
     });
   };
   const emit = (...evs) => emitAt(curIn, ...evs);
@@ -2123,7 +2144,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         const cp=[...prev], evs=[...(cp[inn]??[])];
         evs.splice(Math.min(at,evs.length),0,target);
         cp[inn]=evs;
-        return cp;
+        return talk.own(cp,"back");
       });
       const w=outbox.withdraw(undone.withdraw).then(ok=>ok,()=>false).then(ok=>{
         withdrawalsRef.current.delete(w);
@@ -2132,7 +2153,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       });
       withdrawalsRef.current.add(w);
     }
-    if(undone.action!=="none")setEvents(undone.log);
+    if(undone.action!=="none")setEvents(talk.own(undone.log));
     // The undone ball's moments go with it: a milestone still queued (a
     // four's FIFTY! behind its FOUR!) must not flash, or be said, for a ball
     // that is no longer there (Recognition R2 review, S1).
@@ -2163,7 +2184,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const discardHeldEvents=async(keys)=>{
     const outbox=syncRef.current?.engine;
     if(!outbox)return;
-    setEvents(prev=>withoutEvents(prev,keys));
+    setEvents(prev=>talk.own(withoutEvents(prev,keys)));
     for(const k of keys)await outbox.discardHeld(k);
   };
   const recordHeldAgain=async(keys)=>{
@@ -2175,7 +2196,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(!scope.length||recordAgainRefusal(events,outbox.held,scope,scoringCtxRef.current))return;
     const {log}=recordAgain(events,outbox.held,scope,
       ()=>{const id=newEventId(deviceIdRef.current,matchIdRef.current??"local");mintedRef.current.add(id);return id;});
-    setEvents(log);
+    setEvents(talk.own(log));
     for(const h of scope)await outbox.discardHeld(h.idempotencyKey);
   };
 
@@ -3363,6 +3384,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             const act={
               "pad-basic-scoring":()=>{toggleBasic();close();},
               "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
+              "pad-say":()=>{talk.set(!talk.on,inn);},
               "pad-display":()=>{close();setModal("display");},
               "pad-captains":()=>{close();setModal("captains");},
               "pad-play-stopped":()=>{close();setModal("stop");},
@@ -3382,7 +3404,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             };
             return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
               fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,suspensions:suspensions.length,
-              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint}).map(g=>(
+              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint,say:{on:talk.on,voice:talk.hasVoice()}}).map(g=>(
               <MenuSection key={g.title} title={g.title}>
                 {g.items.map(it=>(
                   <MenuItem key={it.id} testid={it.id} label={it.label} hint={it.hint} checked={it.checked}
@@ -3399,9 +3421,11 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               a missed delivery cannot be reconstructed later.
               aria-live="polite" waits for a pause rather than interrupting,
               and the text is written to be heard rather than read: "142 for
-              3, 14.2 overs" is what a scorer would say out loud. */}
+              3, 14.2 overs" is what a scorer would say out loud.
+              Off while the pad says it out loud itself (SCRBRD-043): once,
+              not twice. Still there to be read. */}
           {inn&&(
-            <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            <div className="sr-only" role="status" aria-live={talk.talking?"off":"polite"} aria-atomic="true">
               {`${inn.runs} for ${inn.wickets}, ${fmtOv(inn.balls)} overs`}
             </div>
           )}
@@ -3419,6 +3443,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
               <div className="pad-pin-line" data-testid="pad-state">
                 {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
+                {talk.on&&<MuteKey onMute={()=>talk.set(false)}/>}
               </div>
             </div>
             {/* The moment's words, heard and not seen: the flash is on the

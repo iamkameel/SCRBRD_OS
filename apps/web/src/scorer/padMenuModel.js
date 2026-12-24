@@ -8,7 +8,7 @@
  *   On the field  what the umpires or the players just did
  *   The innings   a stoppage, a break, the overs or the target, a declaration
  *   This match    the captains (a fixture), the weather and the file (a practice)
- *   This phone    how I score, and Display and feel
+ *   This phone    how I score, Say each ball, and Display and feel
  *
  * Each item's `id` is its data-testid. The menu records nothing: the pad maps
  * each id to the handler it already had (engine.jsx), so moving an item here
@@ -24,6 +24,8 @@
  *   keeper         the keeper's name, or null
  *   suspensions    how many suspensions this match has
  *   demo           the demo (/app/demo): nothing that is kept on the phone or filed
+ *   say            the talking pad (SCRBRD-043): `on`, and `voice`, whether this
+ *                  phone has an English voice of its own. Not in the demo
  *   basic, pro     the two ways of scoring, on or off; basicHint its words
  */
 export const PAD_MENU_GROUPS = ["On the field", "The innings", "This match", "This phone"];
@@ -69,6 +71,9 @@ export function padMenuGroups(s) {
   const phone = [
     { id: "pad-basic-scoring", label: "Basic Scoring", checked: !!s.basic, hint: s.basicHint },
     { id: "pad-pro-mode", label: "Pro mode — full capture", checked: !!s.pro, hint: "Approach, shot and the exact point, with the scorecards beside the pad." },
+    !s.demo && { id: "pad-say", label: "Say each ball", checked: !!s.say?.on, disabled: !s.say?.voice,
+      hint: s.say?.voice ? "Hear each ball and the score as it goes in the book. Never a name. Kept on this phone."
+        : "This phone has no English voice of its own, so it cannot say the balls." },
     !s.demo && { id: "pad-display", label: "Display and feel", hint: "Appearance, colours and the buzz on every ball. Kept on this phone." },
   ];
   return [["On the field", field], ["The innings", innings], ["This match", match], ["This phone", phone]]
