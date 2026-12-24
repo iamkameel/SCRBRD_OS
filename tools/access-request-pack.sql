@@ -1,0 +1,36 @@
+-- Rows about ONE child that no office screen shows, for a family's access request
+-- (docs/pilot/ACCESS_REQUEST_RUNBOOK.md section 6). Read only. Run by SCRBRD at the school's written ask;
+-- the school notes the read in the request's entry.
+-- Put in the child's id, and the asker's account id ('' if he or she has no account).
+-- It leaves out, on purpose: safeguarding, coaching notes, targets, skill scores, conduct, nets load
+-- (shown only where shared), notices sent to anybody but the asker, and every recorded reason.
+-- For an asker with no live, verified link: leave out 'contact', and any line dated from today on.
+-- The free text it does return (an availability note, a notice) can name others: read each line.
+with ask as (select '<his id>'::uuid boy, '<asker''s account id, or empty>' asker)
+select x.* from ask, lateral (
+  select 'notice' part, n.published_at::date "on", n.title || coalesce(': ' || n.body, '') line from notification n
+    where n.subject_person_id = boy and n.required_capability not like 'safeguarding%'
+      and (n.recipient_id::text = asker or (asker <> '' and n.recipient_id is null and n.kind = 'injury'))
+  union all select 'lift', m.starts_at::date, concat_ws(', ', s.leg, s.state, 'driver ' || u.name) from lift_seat s
+    join lift_offer o on o.id = s.offer_id join match m on m.id = o.match_id join app_user u on u.id = o.driver_id where s.player_id = boy
+  union all select 'availability', m.starts_at::date, concat_ws(', ', a.status, 'by ' || case when a.declared_by::text = asker then 'you'
+      when a.declared_by in (select id from app_user where player_id = boy) then 'the pupil' when a.declared_by in (select r.person_id
+      from role_assignment r join assignment_subject g on g.assignment_id = r.id where r.role = 'guardian' and g.player_id = boy)
+      then case when asker = '' then 'a guardian' else 'the other guardian' end else 'the school' end, a.note)
+    from (select match_id, player_id, status, note, declared_by from match_availability
+          union all select match_id, player_id, status, note, declared_by from match_availability_history) a
+    join match m on m.id = a.match_id where a.player_id = boy
+  union all select 'team sheet', m.starts_at::date, concat_ws(', ', 'v ' || m.opponent, 'batting ' || q.batting_no, case when q.captain then 'captain' end, case when q.withdrawn then 'withdrawn' end)
+    from match_squad q join match m on m.id = q.match_id where q.player_id = boy
+  union all select 'contact', null::date, concat_ws(', ', p.address, p.houseatschool, p.email, p.phone) from player p where p.id = boy
+  union all select 'training', z.starts_at::date, z.title || ', ' || a.status from training_attendance a join training_session z on z.id = a.session_id where a.player_id = boy
+  union all select 'nominated', n.created_at::date, n.kind from recognition_nomination n where n.nominee_player_id = boy
+  union all select 'side', t.joined_on, t.team_code || coalesce(' until ' || t.left_on, '') from team_membership t where t.player_id = boy
+  union all select 'health monitoring', h.given_on, 'yes' || coalesce(', ended ' || h.ended_on, '') from health_monitoring_consent h where h.player_id = boy
+  union all select 'own sign-in', p.given_at::date, p.answer from pupil_signin_consent p where p.player_id = boy
+  union all select 'bowling limit passed', b.bowled_on, concat_ws(' ', b.kind, b.overs, 'of', b.allowed) from bowling_breach b where b.bowler_id = boy and b.retracted_at is null
+  union all select 'kit', e.issued_on, k.label || coalesce(', returned ' || e.returned_on, '') from equipment_issue e join equipment k on k.id = e.equipment_id where e.player_id = boy
+  union all select 'name or ID corrected', c.at::date, 'ID number' from player_id_number_change c where c.player_id = boy
+  union all select 'name or ID corrected', c.changed_at::date, 'account name' from account_name_change c where c.player_id = boy
+  union all select 'left the school', d.left_on, d.kind from player_departure d where d.player_id = boy
+) x order by 1, 2;
