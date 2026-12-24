@@ -6,6 +6,7 @@ import { Icon } from "../ui/icons.jsx";
 import {
   awardRefusal, pendingCredits, reasonWords, reasonsFor, refusalWords, shortRunRefusal, whereTheRunsGo,
 } from "./penalty.js";
+import { umpiresMark } from "./delivery.js";
 import { DISALLOWED_REASONS, NOT_IN_OVER_REASONS, disallowedEvents, notInOverEvents, pairRefusal } from "./penalty.js";
 import { FACES_NEXT, lawsEdition } from "@scrbrd/scoring";
 import { Sheet } from "./ui.jsx";
@@ -216,7 +217,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
     // The fielding captain's choice: after short running, 4th Edition only.
     const chooses = fourth && why === "short_running";
     const facesNext = chooses ? faces : null;
-    const bowled = { type: delivery, value: 0, ...crease, ...(kind ? { nbType: kind } : {}), ...(facesNext ? { facesNext } : {}) };
+    const bowled = { type: delivery, value: 0, ...crease, ...umpiresMark(innings[curIn], delivery), ...(kind ? { nbType: kind } : {}), ...(facesNext ? { facesNext } : {}) };
     const code = why === "short_running"
       ? shortRunRefusal(match, curIn, bowled, ctx)
       : pairRefusal(match, curIn, disallowedEvents(curIn, bowled, why), ctx);

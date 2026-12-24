@@ -528,8 +528,8 @@ export function deriveCommentary(events = [], options = {}) {
     /** @type {{over: number, wicketsAtStart: number} | null} */ let overDue = null;
     let wicketsAtOverStart = 0;
     /** The last over told as ended, in case the umpire has one more ball in it.
-     *  @type {{over: number, item: CommentaryItem, maidenOf: string | null, wicketsAtStart: number} | null} */
-    let toldOver = null;
+     *  @type {{last: {over: number, item: CommentaryItem, maidenOf: string | null, wicketsAtStart: number} | null}} */
+    const toldOver = { last: null };
     /** @type {Map<string, number>} */ const maidens = new Map();
     /** @type {Map<number, string>} */ const overBowler = new Map();
     /** @type {{at: number, balls: number} | null} */ let lastAnnounce = null;
@@ -564,7 +564,7 @@ export function deriveCommentary(events = [], options = {}) {
       const balls = logged?.balls ?? [];
       // The over the umpire had one more ball to come in was told as ended:
       // it is told once, as it ended.
-      const told = toldOver?.over === over ? toldOver : null;
+      const told = toldOver.last?.over === over ? toldOver.last : null;
       if (told) {
         const at = out.indexOf(told.item);
         if (at >= 0) out.splice(at, 1);
@@ -593,7 +593,7 @@ export function deriveCommentary(events = [], options = {}) {
         if (need > 0 && left > 0) parts.push(`Need ${need} off ${left}.`);
       }
       push(told ? told.item.key : key, over, Math.max(6, fair), COMMENTARY_KIND.OVER_END, parts.join(" "));
-      toldOver = { over, item: out[out.length - 1], maidenOf: maiden ? bowlerId : null, wicketsAtStart: overDue.wicketsAtStart };
+      toldOver.last = { over, item: out[out.length - 1], maidenOf: maiden ? bowlerId : null, wicketsAtStart: overDue.wicketsAtStart };
       overDue = null;
       wicketsAtOverStart = s.wickets;
     };
@@ -613,7 +613,7 @@ export function deriveCommentary(events = [], options = {}) {
       // them too). It gives the figures as they stood before that next thing.
       // One more ball in the over (Law 17.5): it has not ended after all.
       if (ev.kind === KIND.OVER_CALL && ev.call === OVER_CALL.ONE_MORE && inn.overReopened) {
-        wicketsAtOverStart = overDue?.wicketsAtStart ?? toldOver?.wicketsAtStart ?? wicketsAtOverStart;
+        wicketsAtOverStart = overDue?.wicketsAtStart ?? toldOver.last?.wicketsAtStart ?? wicketsAtOverStart;
         overDue = null;
       } else if (ev.kind !== KIND.PENALTY && ev.kind !== KIND.DRINKS && ev.kind !== KIND.OVER_CALL && ev.kind !== KIND.BATTING_SIDE) flushOver(prev, inn);
 
@@ -865,7 +865,7 @@ export function deriveCommentary(events = [], options = {}) {
         case KIND.OVER_CALL: {
           const said = inn.overCalls[inn.overCalls.length - 1];
           if (ev.call !== OVER_CALL.OVER || said?.call !== OVER_CALL.OVER || said.over !== lastBall?.over) break;
-          if (overDue == null && toldOver?.over !== said.over) overDue = { over: said.over, wicketsAtStart: wicketsAtOverStart };
+          if (overDue == null && toldOver.last?.over !== said.over) overDue = { over: said.over, wicketsAtStart: wicketsAtOverStart };
           break;
         }
 

@@ -10,6 +10,8 @@ import { Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { batterChoices, bowlerChoices, unavailableWords } from "./prompts.js";
 import { KeeperRow } from "./keeperSheet.jsx";
+import { NoMoreBatters, UmpireCalls } from "./battingSide.jsx";
+import { absentWords } from "./umpiresOver.js";
 import { OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, offSide } from "./side.js";
 import { Proposal, useProposal } from "./rainSheet.jsx";
 import { extraOf, NB_FROM, nbFreeHit, nbNotBoundary, winsOnCallWords } from "./extras.js";
@@ -644,7 +646,7 @@ const entry = (p) => (typeof p === "string" ? { id: p, name: p } : { id: p?.id ?
 // to his record, so the checks the side passed would not follow him. There
 // `onlyNamed` is said, the typed field waits behind OffSideEntry, and a boy
 // typed in is marked where his figures are shown.
-function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null,opening=false}){
+function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null,opening=false,noMore=null,onNoMore=null}){
   const[timedOut,setTimedOut]=useState(false);
   const[consentFor,setConsentFor]=useState(/** @type {string|null} */(null));
   const send=timedOut&&onTimedOut?(id)=>{setTimedOut(false);onTimedOut(id);}:onSend;
@@ -823,6 +825,7 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
           </details>
         )}
         <Sep sx={{marginBottom:"12px"}}/>
+        {onNoMore&&<NoMoreBatters offer={noMore} onConfirm={onNoMore}/>}
         {typed?<CustomBatEntry onSend={send}/>
           :<OffSideEntry line={onlyNamed}><CustomBatEntry onSend={send}/></OffSideEntry>}
         {footer&&<p data-testid="batting-footer" style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.4,color:T.content.secondary,margin:"12px 0 0"}}>{footer}</p>}
@@ -1165,7 +1168,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
  * anyone, and passes it on: onConfirm(id, reason).
  */
 function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,lastBowlerName,refuses,why=null,onSuspended=null,onClose,onConfirm:confirm,midOver=false,capWordsFor=null,
-  keeper=null,keeperChoices=[],onKeeper=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null}){
+  keeper=null,keeperChoices=[],onKeeper=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null,calls=null,onCall=null}){
   const[name,setName]=useState("");
   const[filter,setFilter]=useState("");
   const[reason,setReason]=useState(null);
@@ -1206,6 +1209,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
         {/* Who is keeping (SCRBRD-126): asked with the opening bowler and at
             each over's start, never in the way of the bowler. A change
             mid-over is the pad menu's "Change keeper". */}
+        {onCall&&<UmpireCalls calls={calls} onCall={onCall}/>}
         {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} onKeeper={onKeeper}/>}
         {midOver&&(
           <div data-testid="bowler-change-reason" style={{marginBottom:"14px"}}>
@@ -1431,7 +1435,7 @@ const END_REASON_TEXT = Object.freeze({
   [INNINGS_END_REASON.ABANDONED]: "Abandoned",
 });
 
-function InningsReviewSheet({inn,inningsNo,label=null,onConfirm,onFixLastBall,onClose}){
+function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onSide=null,onNotLast=null,onConfirm,onFixLastBall,onClose}){
   const notOut=(inn?.batsmen||[]).filter(b=>b.status==="batting");
   // Only bowlers who actually bowled. A name with no balls against it is a
   // squad entry, not a spell, and reading one back as "0-0 off 0" invites the
@@ -1457,7 +1461,9 @@ function InningsReviewSheet({inn,inningsNo,label=null,onConfirm,onFixLastBall,on
           <div style={{marginTop:"10px"}}>
             <Badge color={D.amber} data-testid="review-reason">{reason}</Badge>
           </div>
+          {absentWords(inn)&&<div data-testid="review-absent" style={{fontFamily:T.type.body,fontSize:"14px",color:T.content.secondary,marginTop:"8px"}}>{absentWords(inn)}</div>}
         </div>
+        {onCall&&<UmpireCalls calls={calls} onCall={onCall}/>}
 
         <Lbl sx={{marginBottom:"4px"}}>At the crease</Lbl>
         {notOut.length===0
@@ -1494,6 +1500,12 @@ function InningsReviewSheet({inn,inningsNo,label=null,onConfirm,onFixLastBall,on
             onClick={onFixLastBall} data-testid="review-fix">
             Take back the last ball
           </Btn>
+          {onNotLast&&<Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}} onClick={onNotLast} data-testid="review-not-last">
+            There is another batter to come
+          </Btn>}
+          {onSide&&<Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}} onClick={onSide} data-testid="review-side">
+            {`${inn?.sideSize??11} are batting. Not right?`}
+          </Btn>}
         </div>
         <div style={{fontFamily:T.type.body,fontSize:"12px",color:T.content.tertiary,textAlign:"center",marginTop:"10px",lineHeight:1.4}}>
           Once closed, changing this innings needs a correction the scorer cannot approve alone.

@@ -41,7 +41,7 @@ import { refusalWords } from "../lib/handover.js";
 import { withoutEvents, recordAgain, recordAgainRefusal, heldInOrder, undoOnPad, reconcile, padLogFrom, withOrphans, describeEvent } from "@scrbrd/sync";
 import { HeldSheet } from "./held.jsx";
 import { awardEvent, awardRefusal, foldPad, pendingCredits, projectPad } from "./penalty.js";
-import { crease, deliveryEvents, noBallEvent, extraWicketEvent } from "./delivery.js";
+import { crease, deliveryEvents, noBallEvent, extraWicketEvent, umpiresMark } from "./delivery.js";
 import { PenaltySheet } from "./penaltySheet.jsx";
 import { ReportOffer, SuspendSheet } from "./suspendSheet.jsx";
 import { RetireSheet } from "./retireSheet.jsx";
@@ -91,6 +91,8 @@ import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
 import { CaptainSheet } from "./captainSheet.jsx";
 import { chaseOvers, openingEvents } from "./opening.js";
+import { noMoreBatters, sideOf, umpireCalls } from "./umpiresOver.js";
+import { BattingSideSheet } from "./battingSide.jsx";
 import { winsOnCall } from "./extras.js";
 
 /** " — WICKET: Stumped" after a wide or a no-ball that carries a wicket (Law 22.9, 21.17), else nothing; a free hit's save says so. */
@@ -645,6 +647,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const [sideSource, setSideSourceState] = useState(null);
   const sideSourceRef = useRef(null);
   const setSideSource = (v) => { sideSourceRef.current = v; setSideSourceState(v); };
+  // What an end's list is (Law 13.4; events.mjs SideList): the side its coach
+  // named, or a roster, or nothing, which says nothing about how many came.
+  const listOfEnd = (end) => (sideSourceRef.current?.[end] === "named" ? "named" : "listed");
   // The sides read again, for a log the pad did not open itself: only where
   // each came from is taken — the squads are the log's.
   const learnSides = (cfg, gone) => {
@@ -1202,6 +1207,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           const log = [toss ? [inningsStart({
             ...firstInningsSides({ batsFirst: toss.batsFirst, fixture: resume.cfg,
               homeSquad: homeSquadRef.current, awaySquad: awaySquadRef.current }),
+            side: listOfEnd(toss.batsFirst),
             overs: resume.cfg.overs ?? 20,
             // A fixture that carries a declaration passes it on: Pro mode, which
             // its coach asked for before the toss (db/170), declares full, the
@@ -1651,7 +1657,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       battingTeam:inn.battingTeam, bowlingTeam:inn.bowlingTeam,
       teamKey:inn.teamKey, bowlingTeamKey:inn.bowlingTeamKey,
       squad:inn.squad, bowlingSquad:inn.bowlingSquad, twelfthMan:inn.twelfthMan,
-      overs:inn.overs, target:inn.target, captureProfile,
+      overs:inn.overs, target:inn.target, captureProfile, side:inn.side??undefined,
       // A super over's marker stays on the innings_start that re-declares it
       // (SCRBRD-114 phase 3b): without it the Laws read a third match innings.
       superOver:inn.superOver??undefined,
@@ -1702,6 +1708,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // two first-innings starts would be two different sides in.
     const open={...inningsStart({
       ...firstInningsSides({batsFirst,fixture:match,homeSquad:homeSquadRef.current,awaySquad:awaySquadRef.current}),
+      side:listOfEnd(batsFirst),
       overs:match.overs??20,
       // Pro mode (db/170) declares what the fixture's coach asked for; a
       // fixture that asks nothing declares quick, runs first, as the opening
@@ -1776,6 +1783,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       const cp=[...prev];
       cp[0]=[...inn0,{...inningsStart({
         ...firstInningsSides({batsFirst,fixture,homeSquad:homeIn?cur.squad:cur.bowlingSquad,awaySquad:homeIn?cur.bowlingSquad:cur.squad}),
+        side:listOfEnd(batsFirst),
         overs:cur.overs??fixture.overs??20,
         captureProfile:cur.declaredProfile??undefined,
       }),innings:0,id}];
@@ -2290,7 +2298,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // who was chosen to face next (`facesNext`) where the Laws give a choice.
     const evs=deliveryEvents({curIn,before,freeHit,type,value,shot,seg,zone,approach,placement,shortRun,nbType,facesNext,disallowed,notInOver,notBoundary});
     const after=project(...evs);
-    const endedOver=after.balls>before.balls&&after.balls%6===0;
+    const endedOver=after.bowler==null;   // by the sixth ball, or the umpire's count (Law 17.5)
     const endedInnings=after.complete;
     const lastBowlerId=before?.bowler||null; // cleared by the projection at over end
 
@@ -2374,7 +2382,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       // Who fielded it, as references (RECOGNITION R12, P2): the catcher, the
       // keeper on a stumping, the run out's one or two. Only when named.
       ...(extra.fielders?{fielders:extra.fielders}:{}),
-      ...crease(inn),
+      ...crease(inn),...umpiresMark(inn,"W"),
       ...(extra.dismissed?{dismissed:extra.dismissed}:{}),
       ...(extra.outAt?{outAt:extra.outAt}:{}),
       // Whose the runs completed were, when not off the bat (the Laws audit,
@@ -2385,7 +2393,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       ...(extra.facesNext?{facesNext:extra.facesNext}:{})});
     const before=inn;
     const after=project(ev);
-    const endedOver=after.balls>before.balls&&after.balls%6===0;
+    const endedOver=after.bowler==null;   // by the sixth ball, or the umpire's count (Law 17.5)
     const endedInnings=after.complete;
     const stood=after.wickets>before.wickets; // a free hit can save the batter
 
@@ -2543,6 +2551,28 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     emit(ev);
     setStrikeSaid(`${foldName(inn,ev.striker,"The other batter")} is on strike.`);
   };
+  // The umpire's count of the over (Law 17.5), on the new-over sheet, the
+  // innings' review and the menu: his word is one event, and undone like any.
+  const calls=umpireCalls({innings,events},curIn);
+  const umpireSays=(ev)=>{
+    if(!ev||asks(ev))return;
+    const after=project(ev);
+    const lastBowlerId=ev.bowler;
+    emit(ev);
+    setModalCtx({lastBowlerId});
+    if(after.complete)setModal("inningsReview");
+    else if(after.bowler!=null)setModal(null);
+    else setModal(after.striker==null||after.nonStriker==null?"newBatsmanThenOver":"newOver");
+  };
+  // The side as it is (Law 13.4): nobody left to come in, or how many there are.
+  const noMore=noMoreBatters({innings,events},curIn);
+  const sideSays=(ev)=>{
+    if(!ev||asks(ev))return;
+    const after=project(ev);
+    emit(ev);
+    if(after.complete)setModal("inningsReview");
+    else setModal(after.striker==null||after.nonStriker==null?"newBatsman":null);
+  };
   const markDrinks=()=>{
     const ev=drinksEvent({innings:curIn});
     if(asks(ev))return;
@@ -2683,6 +2713,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // bowling end: not where the coach named the side (side.js mayType) — there
   // only behind the sheet's "Not in the named side?". Every innings of the
   // match, super overs too: the sides do not change ends.
+  // What the list of the side about to bat is, for its innings_start: what an
+  // innings of theirs already says, else the fixture's own end.
+  const listOf=(teamKey)=>innings.find(x=>x?.side!=null&&x.teamKey===teamKey)?.side
+    ??(fixtureLive?listOfEnd(teamKey===(match?.teamKey1??match?.team1)?"home":"away"):undefined);
   const typedAt=(end)=>{const e=fixtureEnd(end);return mayType(e&&sideSource?sideSource[e]:null);};
   const battingTyped=typedAt("batting"),bowlingTyped=typedAt("bowling");
   const fieldingTwelfth=(()=>{const e=fixtureEnd("bowling");return !bowlingTyped&&e?(sideSource?.twelfth?.[e]??null):null;})();
@@ -2934,6 +2968,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       const isThenOver=modal==="newBatsmanThenOver";
       return (
         <BattingOrderSheet
+          noMore={noMore} onNoMore={isSuperOver(inn)?null:sideSays}
           squad={getSquad()}
           batsmen={inn?.batsmen||[]}
           teamKey={inn?.teamKey}
@@ -2964,6 +2999,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       return (
         <NewOverSheet
           ovNum={Math.floor((inn?.balls||0)/6)} inn={inn}
+          calls={calls} onCall={umpireSays}
           prevBowlers={inn?.bowlers||[]}
           bowlingSquad={inn?.bowlingSquad||[]}
           bowlingTeamKey={inn?.bowlingTeamKey}
@@ -3011,9 +3047,18 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       <InningsReviewSheet
         inn={inn} inningsNo={curIn+1}
         label={isSuperOver(inn)?`${superOverTitle(inn.superOver)}, ${pairPlace(innings,curIn)} innings`:null}
+        calls={calls} onCall={umpireSays}
+        onNotLast={!isSuperOver(inn)&&inn?.endReason===INNINGS_END_REASON.ALL_OUT&&!inn.lastIn&&(inn.sideSize??11)<11
+          ?()=>sideSays(sideOf({innings,events},curIn,{size:inn.sideSize+1,absent:inn.absent.map(p=>p.id)})):null}
+        onSide={!isSuperOver(inn)&&inn?.endReason!==INNINGS_END_REASON.OVERS?()=>setModal("side"):null}
         onConfirm={closeInnings}
         onFixLastBall={()=>{undoLastBall();setModal(null);}}
         onClose={()=>setModal(null)}/>
+    );
+
+    if(modal==="side"&&inn)return (
+      <BattingSideSheet inn={inn} team={nameSide(inn.battingTeam)} ask={(said)=>sideOf({innings,events},curIn,said)}
+        onConfirm={sideSays} onClose={()=>setModal(null)}/>
     );
 
     if(modal==="declare"&&inn)return (
@@ -3036,7 +3081,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             if(!p)return;
             emit(inningsStart({battingTeam:p.battingTeam,bowlingTeam:p.bowlingTeam,teamKey:p.teamKey,bowlingTeamKey:p.bowlingTeamKey,
               squad:p.squad,bowlingSquad:p.bowlingSquad,twelfthMan:p.twelfthMan,
-              overs:innings[curIn]?.overs||innings[0]?.overs||match?.overs||20,
+              overs:innings[curIn]?.overs||innings[0]?.overs||match?.overs||20, side:listOf(p.teamKey),
               captureProfile:captureProfile??undefined}));
             setModal("opener");
           }}/>
@@ -3055,7 +3100,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           onStart={(captureProfile,umpires)=>{
             emit(inningsStart({battingTeam:p.battingTeam,bowlingTeam:p.bowlingTeam,teamKey:p.teamKey,bowlingTeamKey:p.bowlingTeamKey,
               squad:p.squad,bowlingSquad:p.bowlingSquad,twelfthMan:p.twelfthMan,
-              overs:umpires?.overs??(innings[2]?.overs||match?.overs||20),
+              overs:umpires?.overs??(innings[2]?.overs||match?.overs||20), side:listOf(p.teamKey),
               target:umpires?.target??p.target,captureProfile:captureProfile??undefined}));
             setModal("opener");
           }}/>
@@ -3105,6 +3150,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             squad: innings[1]?.squad?.length ? innings[1].squad : (innings[0]?.bowlingSquad ?? []),
             bowlingSquad: innings[1]?.bowlingSquad?.length ? innings[1].bowlingSquad : (innings[0]?.squad ?? []),
             twelfthMan: innings[1]?.twelfthMan ?? null,
+            side: listOf(innings[1]?.teamKey || innings[0]?.bowlingTeamKey || match?.teamKey2 || match?.team2),
             // SCRBRD-130 R1: the umpires' figures when the break gave them.
             overs: umpires?.overs ?? chase.overs,
             target: umpires?.target ?? ((innings[0]?.runs || 0) + 1),
@@ -3382,6 +3428,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-declare":()=>{close();setModal("declare");},
               "pad-penalty":()=>{close();setModal("penalty");},
               "pad-short-run":()=>{close();setModal("shortRun");},
+              "pad-umpire-over":()=>{close();umpireSays(calls.over);},
+              "pad-one-more":()=>{close();umpireSays(calls.oneMore);},
+              "pad-side":()=>{close();setModal("side");},
               "pad-changed-ends":()=>{close();changeEnds();},
               "pad-not-boundary":()=>{close();if(guardReady())setModal("notBoundary");},
               "pad-suspend":()=>{close();setModal("suspend");},
@@ -3392,7 +3441,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-practice-save":()=>{close();saveScorecard();},
             };
             return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
-              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,offStrike:inn?.striker&&inn.nonStriker?foldName(inn,inn.nonStriker,"the other batter"):null,suspensions:suspensions.length,
+              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,offStrike:inn?.striker&&inn.nonStriker?foldName(inn,inn.nonStriker,"the other batter"):null,suspensions:suspensions.length,overCall:!!calls.over,oneMoreBall:!!calls.oneMore,
               basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint}).map(g=>(
               <MenuSection key={g.title} title={g.title}>
                 {g.items.map(it=>(

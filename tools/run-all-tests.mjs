@@ -106,6 +106,7 @@ const SUITES = [
   // 24 Dec 2026: the umpire's over (Law 17.5) and a side that isn't eleven (Law 13.4).
   ["umpires-over", "packages/scoring/test/umpires-over.test.mjs"],
   ["batting-side", "packages/scoring/test/batting-side.test.mjs"],
+  ["umpires-over-pad", "apps/web/test/umpires-over.test.mjs"],
   // ── end SCRBRD-130 R1 ──
   // ── SCRBRD-130 R3 (db/74): venue par — the floor pinned with SQL, par at a point ──
   ["venue",    "packages/scoring/test/venue.test.mjs"],

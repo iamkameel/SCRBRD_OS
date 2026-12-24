@@ -1010,7 +1010,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         if (ev.call === OVER_CALL.OVER && (inn.balls % 6 !== 0 || inn.overReopened)) {
           inn.overCalls = [...inn.overCalls, { over: overOf(inn), call: OVER_CALL.OVER, balls: fairInOver() }];
           endByUmpire(bowlerFor(inn.bowler));
-        } else if (ev.call === OVER_CALL.ONE_MORE && inn.balls % 6 === 0 && !inn.overReopened) {
+        } else if (ev.call === OVER_CALL.ONE_MORE && inn.balls > 0 && inn.balls % 6 === 0 && !inn.overReopened) {
           inn.overReopened = true;
           inn.overCalls = [...inn.overCalls, { over: overOf(inn), call: OVER_CALL.ONE_MORE, balls: fairInOver() }];
           rotate();

@@ -155,7 +155,7 @@ export function lateStart(events, derive, ctx = {}) {
   const balls = inn?.balls ?? 0;
   const waiting = !inn?.complete && (balls % 6 !== 0 || inn?.overReopened === true);
   const fromSeq = Math.max(0, ...evs.map((e) => (Number.isInteger(e.seq) ? e.seq : 0)));
-  return { waiting, over: inn?.complete ? 1 : Math.floor(balls / 6) + (waiting ? 2 : 1), innings: inn?.complete ? last + 1 : last, fromSeq };
+  return { waiting, over: inn?.complete ? 1 : Math.floor((balls - (inn?.overReopened ? 1 : 0)) / 6) + (waiting ? 2 : 1), innings: inn?.complete ? last + 1 : last, fromSeq };
 }
 
 /**

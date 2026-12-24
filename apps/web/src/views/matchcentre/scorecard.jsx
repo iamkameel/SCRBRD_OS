@@ -368,7 +368,7 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
             padding: `${T.space.sm} ${T.space.md}`, minHeight: "44px", borderBottom: `1px solid ${T.line.subtle}` }}>
             <span role="rowheader" style={{ display: "grid", gap: "2px" }}>
               <span style={{ ...T.role.body, fontSize: "15px", fontWeight: 600, color: T.content.primary }}>{p.name}{kept.has(p.id) && <KeeperMark/>}</span>
-              <span style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary }}>Did not bat</span>
+              <span style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary }}>{inn.absent?.some((a) => a.id === p.id) ? "Absent" : "Did not bat"}</span>
             </span>
             <Figs values={batFold.shown.map(() => "–")} strong={-1}/>
           </div>

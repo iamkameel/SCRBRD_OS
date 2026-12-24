@@ -65,7 +65,7 @@ group("C. By wickets");
     const p = new Pad({ overs: 1, ...o }).runs(1, 1, 1, 1, 1, 1).seal().chase();
     for (const s of said) p.must(s);
     p.runs(6, 1);
-    return p.m.result.text;
+    return p.m.result?.text ?? "";
   };
   ok("nine named: won by 8 wickets", chase({ b: squadOf("B", 9) }) === "B won by 8 wickets", chase({ b: squadOf("B", 9) }));
   ok("a roster of nine is no count: by 10", chase({ b: squadOf("B", 9), side: "listed" }) === "B won by 10 wickets");
@@ -73,7 +73,7 @@ group("C. By wickets");
   ok("eleven named and ten there: by 9", chase({}, [S.battingSide({ size: 10, absent: ["B11"] })]) === "B won by 9 wickets");
   const p = new Pad({ overs: 1 }).runs(1, 1, 1, 1, 1, 1).seal().chase().runs(6, 1);
   p.must(S.battingSide({ size: 10 }));
-  ok("said at the review, after the winning run, it is by 9", p.m.result.text === "B won by 9 wickets");
+  ok("said at the review, after the winning run, it is by 9", p.m.result?.text === "B won by 9 wickets");
 }
 
 group("D. What the Laws refuse");
@@ -105,7 +105,7 @@ group("E. A match already on record reads as it did");
 group("F. The whole match");
 {
   const p = umpiresMatch({ a: squadOf("A", 11), b: squadOf("B", 10) });
-  ok("ten boys chase and win off a wide", /^B won by 8 wickets/.test(p.m.result.text), p.m.result.text);
+  ok("ten boys chase and win off a wide", /^B won by 8 wickets/.test(p.m.result?.text ?? ""), p.m.result?.text);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

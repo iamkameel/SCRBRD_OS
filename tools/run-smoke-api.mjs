@@ -112,6 +112,10 @@ const WALKS = [
   // the fourth chases, the result by wickets; a follow-on innings win
   // refuses a fourth innings.
   "two-day",
+  // 24 Dec 2026 (db/218): the umpire's over (Law 17.5) and a side that isn't
+  // eleven (Law 13.4) on the real write path, the fold and SQL held to one
+  // answer on one whole match and six random ones; the door's refusals.
+  "umpires-over",
   // ── SCRBRD-114 phase 3c (db/72): knockout progression ──
   // A cup drawn by the planner and published; the semi-finals played; the
   // final made from their winners with a row for each side; a correction

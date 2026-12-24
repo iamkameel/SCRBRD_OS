@@ -198,9 +198,13 @@ group("D. Phase 1's locks, beside phase 2");
      && persistMod.isPracticeId("practice-x") && !persistMod.isPilotId("practice-x") && !persistMod.isPilotId("77777777-0000-0000-0000-000000000002"));
 }
 
-group("E. One list, on the phone and in db/151");
+group("E. One list, on the phone and in the database (db/151's, as db/218 left it)");
 {
-  const sql = readFileSync(join(import.meta.dirname, "../../../db/151_pilot_match.sql"), "utf8");
+  // db/218 writes two of the three again, and gives pilot_screen() one more yes/no key where it stands.
+  const file = (/** @type {string} */ f) => readFileSync(join(import.meta.dirname, "../../../db", f), "utf8");
+  const [, was, now] = /\('pilot_screen\(uuid,jsonb\)', '(''captainConsent''.*?\))', '(''captainConsent''.*?\))'\)/.exec(file("218_umpires_over.sql")) ?? [];
+  const unquote = (/** @type {string} */ t) => t.replaceAll("''", "'");
+  const sql = file("218_umpires_over.sql") + file("151_pilot_match.sql").replace(unquote(was), unquote(now));
   const body = (/** @type {string} */ fn) => sql.slice(sql.indexOf(`FUNCTION ${fn}(`), sql.indexOf("$$ LANGUAGE", sql.indexOf(`FUNCTION ${fn}(`)));
   /** Every `WHEN 'x' THEN ARRAY[...]` of a CASE, as {x: [...]}. @param {string} t */
   const cases = (t) => Object.fromEntries([...t.matchAll(/WHEN '([A-Za-z_]+)' THEN ARRAY\[([^\]]*)\]/g)]
@@ -209,7 +213,7 @@ group("E. One list, on the phone and in db/151");
   const closed = cases(body("pilot_closed"));
   const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, [...a[k]].sort()]))
     === JSON.stringify(Object.keys(b).sort().map((k) => [k, [...b[k]].sort()]));
-  ok("KIND_KEYS is pilot_kind_keys(), kind for kind and key for key", Object.keys(keys).length === 13 && same(keys, KIND_KEYS),
+  ok("KIND_KEYS is pilot_kind_keys(), kind for kind and key for key", Object.keys(keys).length === 15 && same(keys, KIND_KEYS),
      JSON.stringify(Object.keys(keys)));
   ok("CLOSED is pilot_closed(), key for key and code for code", Object.keys(closed).length >= 15 && same(closed, CLOSED),
      JSON.stringify(Object.keys(closed)));

@@ -97,6 +97,10 @@ group("C. Golden: the same answers open the events origin/main's code opened");
   const key = (/** @type {string} */ path, /** @type {any} */ a) => `${path}:${a.wonBy}-${a.decision}`;
   const against = (/** @type {string} */ path, /** @type {any} */ a, /** @type {any} */ events) => {
     const want = golden[key(path, a)];
+    // One key since (24 Dec 2026, Law 13.4): the scorer's own list is the side.
+    const starts = events.flat().filter((/** @type {any} */ e) => e.kind === "innings_start");
+    ok(`${path}, ${a.wonBy} ${a.decision}: each innings says whether its list is the side`, starts.length === 2 && starts.every((/** @type {any} */ e) => e.side === (e.squad.length >= 2 ? "named" : "listed")));
+    for (const e of starts) delete e.side;
     ok(`${path}, ${a.wonBy} won and chose to ${a.decision}: the opening events origin/main wrote`,
        !!want && sameEvents(events, want), JSON.stringify(timeless(events)).slice(0, 300));
   };

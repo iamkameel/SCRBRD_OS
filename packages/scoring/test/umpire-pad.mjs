@@ -10,17 +10,17 @@ import * as S from "../src/index.mjs";
 export const squadOf = (p, k) => Array.from({ length: k }, (_, i) => ({ id: `${p}${i + 1}`, name: `${p}${i + 1}` }));
 
 export class Pad {
-  /** @param {{overs?: number, a?: any[], b?: any[], side?: any, ctx?: any, prefix?: string, t0?: number}} [o] */
-  constructor({ overs = 20, a = squadOf("A", 11), b = squadOf("B", 11), side = "named", ctx = {}, prefix = "u", t0 = Date.parse("2026-12-24T08:00:00Z") } = {}) {
+  /** @param {{overs?: number, a?: any[], b?: any[], side?: any, ctx?: any, prefix?: string, t0?: number, names?: string[]}} [o] */
+  constructor({ overs = 20, a = squadOf("A", 11), b = squadOf("B", 11), side = "named", ctx = {}, prefix = "u", t0 = Date.parse("2026-12-24T08:00:00Z"), names = ["A", "B"] } = {}) {
     /** @type {any[]} */ this.log = [];
-    this.cur = 0; this.ctx = ctx; this.n = 0; this.prefix = prefix; this.t0 = t0; this.side = side; this.overs = overs;
+    this.cur = 0; this.ctx = ctx; this.n = 0; this.prefix = prefix; this.t0 = t0; this.side = side; this.overs = overs; this.names = names;
     this.squads = [a, b];
     /** @type {any[][]} */ this.queue = [a.slice(2), b.slice(2)];
     this.open(overs, null);
   }
   /** @param {number} overs @param {number | null} target */
   open(overs, target) {
-    const bat = this.squads[this.cur], bowl = this.squads[1 - this.cur], names = ["A", "B"];
+    const bat = this.squads[this.cur], bowl = this.squads[1 - this.cur], names = this.names;
     this.must(S.inningsStart({ battingTeam: names[this.cur], bowlingTeam: names[1 - this.cur], squad: bat, bowlingSquad: bowl,
                                overs, target, ...(this.side ? { side: this.side } : {}) }));
     this.must(S.batters({ striker: bat[0].id, nonStriker: bat[1].id }));
@@ -102,5 +102,39 @@ export function umpiresMatch(o = {}) {
   p.next();
   p.ball({ type: "Wd", value: 0 });
   p.seal();
+  return p;
+}
+
+/**
+ * A match scored by a hand that does everything at random, the umpire's calls,
+ * a side put right and the undo key among it, seeded: what the fold and SQL are
+ * held to beyond the one match somebody thought of.
+ * @param {number} seed  @param {ConstructorParameters<typeof Pad>[0]} [o]
+ */
+export function randomMatch(seed, o = {}) {
+  let x = seed * 7919 + 17;
+  const rnd = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
+  const p = new Pad({ overs: 5, side: rnd() < 0.7 ? "named" : "listed", ...o });
+  const play = () => {
+    for (let k = 0; k < 90 && !p.inn.complete; k++) {
+      const i = p.inn;
+      if ((i.striker == null || i.nonStriker == null) && !p.queue[p.cur].length) { p.must(S.battingSide({ last: true })); break; }
+      p.next();
+      const r = rnd();
+      if (r < 0.12) p.ball({ type: "W", dismissal: rnd() < 0.5 ? "bowled" : "run_out" });
+      else if (r < 0.2) p.ball({ type: "Wd", value: rnd() < 0.3 ? 1 : 0 });
+      else if (r < 0.26) p.ball({ type: "Nb", value: rnd() < 0.5 ? 4 : 0, nbType: "front_foot" });
+      else if (r < 0.32) p.ball({ type: "LB", value: 1 });
+      else p.ball({ value: [0, 0, 0, 1, 1, 2, 4][Math.floor(rnd() * 7)] });
+      const call = rnd();
+      if (call < 0.07) p.push(S.overCall({ call: "over", bowler: p.inn.bowler }));
+      else if (call < 0.4) p.push(S.overCall({ call: "one_more", bowler: p.inn.ballLog.at(-1).bowlerId }));
+      else if (call < 0.43) p.push(S.battingSide({ size: 6 + Math.floor(rnd() * 5) }));
+      else if (call < 0.5) p.undo();
+    }
+    if (p.inn.complete) p.seal();
+  };
+  play();
+  if (p.inn.sealed) { p.chase({ overs: 5 }); play(); }
   return p;
 }

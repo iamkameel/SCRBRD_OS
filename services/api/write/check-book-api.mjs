@@ -34,7 +34,7 @@
 import { fromRow, voidedIds, KIND } from "@scrbrd/scoring";
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { checkBatch, columnsFor, vocabularyRefusal, valueRefusal, FINGERPRINT_OF, EVENT_COLUMNS, matchFoldContext, heldColumns } from "./events-api.mjs";
-import { slotted, facts, ballLabel, nextLabel, deliveryWords } from "./second-account.mjs";
+import { slotted, facts, deliveryWords } from "./second-account.mjs";
 /** @import { Pool, IdHandler, IdRequest, RouteDeps, DressedError } from "../api-types.mjs" */
 
 const BPO = 6;
