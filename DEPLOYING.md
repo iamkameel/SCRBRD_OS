@@ -5003,11 +5003,14 @@ functions and the policy then answer as they do for everybody else.
   child, by whom, on what day, and what to do if it is wrong. Where the principal
   made the link or is the parent linked, or the school has no principal on the
   platform, the director of sport is told instead. The person linked is not told,
-  and a refused link tells nobody.
+  and a refused link tells nobody. No pupil's account is told of a link.
 - **A sign-in code issued by one person for another** sends one notice each to the
   account's owner and to the director of sport, or to the principal where the
   director issued it or it is hers (or there is no director). It never holds the
   code. The owner's own recovery code tells nobody.
+- **A notice that names a child is written about him**, so it is read by whoever may
+  read of him that day, and a parent's goes when her link does. A parent who has not
+  agreed the terms yet reads hers once she has.
 - **A Designated Safeguarding Officer's reads of the reading log and the audit log**
   are filed as safeguarding rows, so the school's DSOs see them and nobody else
   does, whatever else that person is at the school. Everybody else's reads, and a
