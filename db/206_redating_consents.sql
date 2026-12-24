@@ -235,15 +235,13 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- ── 4 · After a change: what waits, and what fell (§6.1) ───────────
 CREATE OR REPLACE FUNCTION born_reread(p_change uuid) RETURNS void AS $$
-DECLARE c player_born_change%ROWTYPE; r record; g uuid; v_left date; v_name text;
+DECLARE c player_born_change%ROWTYPE; r record; g uuid; v_left date;
 BEGIN
   SELECT * INTO c FROM player_born_change x WHERE x.id = p_change;
   IF NOT FOUND OR c.became IS NULL OR (c.how <> 'confirmed' AND (c.was IS NULL OR c.was = c.became)) THEN RETURN; END IF;
-  SELECT p.full_name INTO v_name FROM player p WHERE p.id = c.player_id;
-
   IF NOT adult_by(c.player_id, sa_today()) THEN
     -- His seats first: the stamp below ends his own word.
-    FOR r IN SELECT ls.id, ls.offer_id, ls.match_id FROM lift_seat ls JOIN lift_offer o ON o.id = ls.offer_id
+    FOR r IN SELECT ls.id, ls.offer_id FROM lift_seat ls JOIN lift_offer o ON o.id = ls.offer_id
               WHERE ls.player_id = c.player_id AND lift_seat_waits(ls)
                 AND NOT EXISTS (SELECT 1 FROM player_born_change_item i WHERE i.thing_id = ls.id AND i.what = 'seat_waits' AND i.settled_at IS NULL)
               ORDER BY o.meet_at, ls.id LOOP
@@ -251,7 +249,8 @@ BEGIN
       VALUES (c.id, c.player_id, c.school_id, 'seat_waits', r.id);
       FOR g IN SELECT x FROM lift_guardians_of(c.player_id) x LOOP
         PERFORM lift_notify(r.offer_id, g, c.player_id, 'A seat on a lift waits for your yes',
-          v_name || ' has a seat on a lift ' || lift_fixture_words(r.match_id) || '. Say yes to keep it.');
+          -- Names nobody: a lift notice never does (db/70, db/99's privacy proof).
+          lift_offer_words(r.offer_id) || ' has a seat he took himself. Say yes to keep it.');
       END LOOP;
     END LOOP;
     PERFORM lift_self_settle(c.player_id);

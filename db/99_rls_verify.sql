@@ -1657,6 +1657,14 @@ DECLARE
 BEGIN
   INSERT INTO school (code, name, kind, province) VALUES ('V62C', 'Verify Sixty-Two Cricket Club', 'club', 'KwaZulu-Natal')
   RETURNING id INTO CLUB;
+  -- A club that asks for no confirmed date, as every one before db/188: with the
+  -- flag on, an unconfirmed date dates nobody's link (db/206).
+  DECLARE v_was text := current_setting('app.user_id', true);
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    UPDATE school SET born_confirm_only = false WHERE id = CLUB;
+    PERFORM set_config('app.user_id', coalesce(v_was, ''), true);
+  END;
   ids := ids || jsonb_build_object('club', CLUB);
 
   FOR r IN SELECT * FROM (VALUES
