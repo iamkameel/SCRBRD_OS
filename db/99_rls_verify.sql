@@ -29963,6 +29963,8 @@ BEGIN
   INSERT INTO role_assignment_change (assignment_id, person_id, role, school_id, team_code, changed_by, was, became) VALUES (a, p_ended, 'coach', H, '1XI', C, '{}', '{}');
   INSERT INTO role_assignment_ending (assignment_id, person_id, role, school_id, team_code, reason, ended_by) VALUES (a, p_ended, 'coach', H, '1XI', 'Verify 211: moved to another side.', C);
   INSERT INTO account_status_change (user_id, school_id, active, reason, changed_by) VALUES (p_ended, H, true, 'Verify 211: planted to be read', C);
+  INSERT INTO account_name_change (user_id, school_id, was, became, reason, changed_by) VALUES (p_ended, H, 'V211 Was', 'V211 Is', 'Verify 211: planted to be read', C);
+  PERFORM _v85_pad(p_ended, 'v211-device');
   PERFORM _v209_suspend(p_ended);
   IF NOT EXISTS (SELECT 1 FROM safeguarding_concern c WHERE c.reference = 'SG-V209-0209') THEN PERFORM _v209_concern(); END IF;
   SELECT c.id INTO k FROM safeguarding_concern c WHERE c.reference = 'SG-V209-0209';
@@ -41746,7 +41748,7 @@ $v49$;
   --   (gate)     the DSO (audit.read, not the office's key) reads his own
   --              appointment and no other grant; a coach (no audit.read)
   --              reads nothing; Hilton's office reads nothing at Verify 080
-  --   (door)     role_assignment_read is still the reader the branch mirrors
+  --   (door)     role_assignment_read is still the reader the branch mirrors (app_can_list(): app_can_held(), db/211)
   --   (logged)   the office's read is on the record, naming the pupil
   --
   -- Falsified, each once, by replacing audit_log() in the database (as the
@@ -41795,7 +41797,7 @@ $v49$;
     -- (door) the reader mirrored is still role_assignment's own
     SELECT string_agg(regexp_replace(p.qual, '\s+', ' ', 'g'), ' | ') INTO v_txt FROM pg_policies p
      WHERE p.schemaname = 'public' AND p.tablename = 'role_assignment' AND p.cmd = 'SELECT' AND p.permissive = 'PERMISSIVE';
-    PERFORM _assert(v_txt = '((person_id = app_user_id()) OR app_can(''user.role.assign''::text, school_id, team_code, NULL::uuid, NULL::uuid))',
+    PERFORM _assert(v_txt = '((person_id = app_user_id()) OR app_can_list(''user.role.assign''::text, school_id, team_code, NULL::uuid, NULL::uuid))',
       format('db/80 (door): role_assignment''s reader is now %s; move audit_log()''s grant gate with it', v_txt));
 
     -- The office reads Verify 080.
@@ -69478,6 +69480,24 @@ $m130$;
   --              is on _v211_list() with its reason; a new one, a changed one and one
   --              that is gone each fail, and each rule is true of its members
   --
+  -- FALSIFIED (this section seen red under each, 24 Dec 2026):
+  --   each of the five listings and refusals that ask app_can_held(), the
+  --     anonymous concern, and each of the eight read policies, put back to
+  --     asking for the step                                       → (stale)
+  --   a review that does not ask; a share opened, or listed, with
+  --     no pass                                                   → (stale)
+  --   a covered share not marked                                  → (marks)
+  --   a share that is not hers marked                             → (off)
+  --   app_can_list() answering for any capability                 → (list_)
+  --   the step hiding what she does not hold, what is another's,
+  --     or what is named to her; the count of one taken back or
+  --     read; an answer about somebody else; the phone told only
+  --     of what the policies show; a send written for anybody, or
+  --     only for what the policies show                           → (notices)
+  --   push_notice_plain() answering a person                      → (nameless)
+  --   a new definer, a new caller of app_can_held(), a new policy
+  --     on app_can_list(), one renamed                            → (list), in the section
+  --
   DECLARE
     z jsonb := '{}'; j jsonb; nn jsonb; k text; u uuid; s uuid; got text; want text; before jsonb; after jsonb; r record; n int; n2 int; pub text; ph uuid;
     ROLES constant text[] := ARRAY['principal', 'schooladmin', 'directorofsport', 'medical', 'dso', 'coach'];
@@ -69508,7 +69528,7 @@ $m130$;
     END LOOP;
     -- The sample means something: each answer is a yes for somebody.
     FOR k, got IN SELECT * FROM (VALUES ('principal', 'role_assignment'), ('principal', 'role_assignment_change'), ('principal', 'role_assignment_ending'),
-        ('principal', 'duty_suspension'), ('schooladmin', 'account_status_change'), ('principal', 'assignment_subject'), ('principal', 'role_request'),
+        ('principal', 'duty_suspension'), ('schooladmin', 'account_status_change'), ('schooladmin', 'account_name_change'), ('schooladmin', 'pad_resume_credential'), ('principal', 'assignment_subject'), ('principal', 'role_request'),
         ('principal', 'assignment_suspended'), ('principal', 'official_conflict'), ('principal', 'audit_log'), ('medical', 'injury_record'),
         ('medical', 'injury_review_record'), ('coach', 'concern_raise'), ('dso', 'concern_anonymous'), ('principal', 'my_shares'), ('principal', 'share_open'),
         ('schooladmin', 'ground_screen_names')) x(a, b) LOOP
