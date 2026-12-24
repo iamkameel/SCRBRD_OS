@@ -94,7 +94,7 @@ export function matchesPerson(p, { role = "all", status = "all", q = "" }, { lab
 const carriesPlatform = (role) => (ROLE_CAPABILITIES[role] ?? []).some((c) => PLATFORM_ONLY.includes(c));
 
 /** The question the office's acts below ask: db/81's auth_office_refusal(), over what this reader can see. */
-function mayActOn(person, me) {
+export function mayActOn(person, me) {
   if (!person || !me?.user?.id || person.id === me.user.id) return false;
   const mine = me.assignments ?? [];
   const at = (a, school) => a.school == null || (school != null && a.school === school);

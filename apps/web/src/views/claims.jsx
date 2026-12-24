@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { Covered } from "../ui/covered.jsx";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
+import { couldNotRead } from "../lib/readState.js";
+import { actWords } from "../lib/secondStep.js";
 import { CLAIM_DONE, CLAIM_WITHHELD, describeClaim, signInWords } from "../lib/signins.js";
 
 // ══════════════════════════════════════════════════════
@@ -30,8 +33,10 @@ import { CLAIM_DONE, CLAIM_WITHHELD, describeClaim, signInWords } from "../lib/s
 //
 //  A LISTED PARENT (db/215, Kameel 24 Dec 2026: "Yes, principal or director of
 //  sport can do it too"). The principal sees a parent's row and no other's. No
-//  parent's row offers a code. Whoever listed her, and a principal or director
-//  who is family, reads the row with a sentence in place of the answers.
+//  parent's row offers a code. Whoever listed her, and anybody who is family,
+//  reads the row with a sentence in place of the answers. Each row says what
+//  there is to judge by: her boys, who listed her and when, and whether Google
+//  has opened the account before (lib/signins.js claimFacts()).
 // ══════════════════════════════════════════════════════
 
 const sub = () => ({ fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textSecondary });
@@ -61,6 +66,11 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
             <div style={sub()}>{c.provider} says the person signing in is <span data-testid="claim-google" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.google}</span>
               {c.sameAddress ? " (the same address)" : " (a different address: check before you confirm)"}</div>
           </>}
+      {c.facts.length > 0 && (
+        <ul data-testid="claim-facts" style={{ ...sub(), margin: "4px 0", paddingLeft: "18px", color: D.textPrimary, overflowWrap: "anywhere" }}>
+          {c.facts.map((f) => <li key={f}>{f}</li>)}
+        </ul>
+      )}
       <div style={sub()}>Asked {c.asked}{c.askedAgain ? `, and again ${c.askedAgain}` : ""}</div>
       {c.inactive && <div data-testid="claim-inactive" style={{ ...sub(), color: textOn(D.amber) }}>This account was deactivated. Look harder before you confirm.</div>}
       {c.heldBack && <div data-testid="claim-held-back" style={{ ...sub(), marginTop: "6px", maxWidth: "62ch", color: D.textPrimary }}>{c.heldBack}</div>}
@@ -81,8 +91,10 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
  * it again; `onIssueCode({ id, name })` is the People tab's own code issue
  * (POST /api/auth/invite, naming the account by its id), whose card shows the
  * code once. `codes`: may this reader issue one at all (user.invite).
+ * `locked`: the second sign-in step keeps the list shut (its `step`), and
+ * `error`: it could not be read. Neither is "Nothing is waiting".
  */
-export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, codes = true, post = api }) {
+export function ClaimsPanel({ rows, loading, locked = false, step = null, error = null, onChanged, onIssueCode, codes = true, post = api }) {
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
   const act = async (c, what) => {
@@ -91,7 +103,7 @@ export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, codes = tru
       await post(`/api/auth/claims/${encodeURIComponent(c.id)}/${what}`, { method: "POST" });
       setNote({ tone: "ok", text: CLAIM_DONE[what === "confirm" ? "confirmed" : "declined"] });
       onChanged?.();
-    } catch (e) { setNote({ tone: "error", text: signInWords(e) }); }
+    } catch (e) { setNote({ tone: "error", text: actWords(e, signInWords(e)) }); }
     setBusy(null);
   };
   const list = rows ?? [];
@@ -106,7 +118,9 @@ export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, codes = tru
           : "A parent the school listed has signed in with Google. Somebody who did not list them looks before it opens anything. If it is them, confirm."}
       </div>
       {loading && list.length === 0 && <div style={sub()}>Reading the list…</div>}
-      {!loading && list.length === 0 && <div data-testid="claims-none" style={sub()}>Nothing is waiting.</div>}
+      {!loading && locked && <Covered step={step} compact onRetry={onChanged} testId="claims-covered"/>}
+      {!loading && !locked && error && <div role="alert" data-testid="claims-unread" style={{ ...sub(), color: D.textPrimary }}>{couldNotRead("the list")}.</div>}
+      {!loading && !locked && !error && list.length === 0 && <div data-testid="claims-none" style={sub()}>Nothing is waiting.</div>}
       {list.length > 0 && (
         <ul style={{ margin: 0, padding: 0, display: "grid", gap: "8px" }}>
           {list.map((c) => (

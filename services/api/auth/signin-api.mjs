@@ -194,7 +194,7 @@ export const SIGN_IN_REFUSALS = {
   // child does not also confirm whose Google account opens hers.
   // db/215 (Kameel, 24 Dec 2026): the principal and the director of sport may, too.
   guardian_link_yours:    [403, "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office."],
-  guardian_own_family:    [403, "This parent is linked to your own child, so you don't answer for them. Ask the school office, or the principal or director of sport who isn't family."],
+  guardian_own_family:    [403, "This parent is linked to your own child, so you don't answer for them. Ask somebody who isn't family: a colleague at the office, the principal or the director of sport."],
   guardian_has_sign_in:   [409, "This parent already signs in with a Google account. She can add another herself, on Me. If she has lost the first, the office removes it, and then somebody who did not list her confirms this one."],
   cannot_disable_yourself:[403, "You cannot disable or enable your own account. Ask a colleague at the office."],
   stale_sign_in:          [401, "For your security, sign in with Google again, then add it."],
@@ -352,8 +352,10 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     }),
 
     // GET /api/auth/users/:id/sign-ins — the office's view of one account.
+    // Part of each address, enough to know which it is (db/215 sign_in_part()).
     accountSignIns: signedIn(async (req, client) => {
-      const { rows } = await client.query(`select * from account_sign_ins($1)`, [idOf(req)]);
+      const { rows } = await client.query(
+        `select id, provider, sign_in_part(email_at_link) as email_at_link, linked_at, linked_how, last_sign_in_at, revoked_at from account_sign_ins($1)`, [idOf(req)]);
       return { ok: true, rows };
     }),
 

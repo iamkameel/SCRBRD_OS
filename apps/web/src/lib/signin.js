@@ -37,7 +37,7 @@ import { deviceId } from "./device.js";
 
 /** Words for the refusals, by the server's code. A code with no entry still says something. */
 export const EXCHANGE_WORDS = {
-  identity_revoked: "That Google account was removed from the sign-in methods for this account. Ask your school office for a sign-in code.",
+  identity_revoked: "That Google account was removed from the sign-in methods for this account, so it can't open it any more. Ask your school office. If you work at the school, they can give you a sign-in code.",
   account_inactive: "This account is not active. Ask your school office.",
   missing_device: "This browser could not be recognised. Reload the page and try again.",
   email_unverified: "Google has not verified that email address, so it cannot be used to sign in. Verify it with Google, or use a code from your school office.",

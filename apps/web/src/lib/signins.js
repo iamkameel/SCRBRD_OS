@@ -61,18 +61,52 @@ export function isLastLive(rows, id) {
 export const SIGN_IN_WORDS = Object.freeze({
   unreachable: "Could not reach SCRBRD. Check your connection and try again; nothing was changed.",
   refused: "That was not done. Nothing was changed.",
+  unread: "How they sign in could not be read just now. Close this and try again.",
 });
 
-/** @param {any} e */
-export function signInWords(e) {
+/** @param {any} e @param {"unread" | null} [otherwise]  what to say of a read, which changes nothing */
+export function signInWords(e, otherwise = null) {
   if (e?.detail) return e.detail;
+  if (otherwise) return SIGN_IN_WORDS[otherwise];
   if (e?.status === undefined || e?.status === null) return SIGN_IN_WORDS.unreachable;
   return SIGN_IN_WORDS.refused;
 }
 
+/** Somebody else's sign-in, on People: since when, and how it came to be. @param {ReturnType<typeof describeSignIn>} d */
+export const accountSignInLine = (d) => [d.live ? d.added && `Since ${d.added}` : `Removed ${d.removed}`,
+  d.live && (d.lastUsed ? `last used ${d.lastUsed}` : "not used yet")].filter(Boolean).join(" · ");
+
+/**
+ * What removing somebody's sign-in does, said before the tap. The Google account
+ * stays shut out (db/81 auth_identity_sign_in()), and a parent is never given a
+ * code (db/198), so her way back is another address on the family list.
+ * @param {string} name @param {{ last: boolean, parent: boolean }} p
+ */
+export const removeSignInWords = (name, { last, parent }) =>
+  `This signs ${name} out everywhere, on every device, and they are told. This Google account can't open their account again.`
+  + (!last ? "" : parent ? " To let them back in, add another Google address of theirs to the family list." : " To let them back in, issue them a sign-in code.");
+
+/**
+ * What there is to judge a waiting sign-in by (db/215): whose parent, who listed
+ * her and when, and whether Google has opened the account before.
+ * @param {any} c @returns {string[]}
+ */
+export function claimFacts(c) {
+  const lines = [], boys = /** @type {{ name: string, side: string | null }[]} */ (c.boys ?? []);
+  if (c.parent && boys.length) {
+    const said = boys.map((b) => (b.side ? `${b.name} (${b.side})` : b.name));
+    lines.push(`${c.asking ? "Asks to be linked to" : "Linked to"} ${said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said.at(-1)}` : said[0]}`);
+  }
+  if (c.listed_by) lines.push(`Listed by ${c.listed_by}${c.listed_on ? ` on ${day(c.listed_on)}` : ""}`);
+  if (c.google === "first") lines.push(c.parent ? "This would be her first sign-in" : "No Google account has opened this account before");
+  if (c.google === "has") lines.push("Another Google account already opens this account");
+  if (c.google === "removed") lines.push("The Google account that opened this account before was removed");
+  return lines;
+}
+
 /**
  * The claims list: one line a person at the office reads.
- * @param {{ id: string, user_id: string, account_name: string, account_email: string, account_active: boolean, presented_email: string, provider: string, requested_at: string, last_requested_at?: string | null, parent?: boolean | null, withheld?: string | null }} c
+ * @param {{ id: string, user_id: string, account_name: string, account_email: string, account_active: boolean, presented_email: string, provider: string, requested_at: string, last_requested_at?: string | null, parent?: boolean | null, withheld?: string | null, asking?: boolean | null, boys?: { name: string, side: string | null }[] | null, listed_by?: string | null, listed_on?: string | null, google?: string | null }} c
  */
 export function describeClaim(c) {
   return {
@@ -93,6 +127,7 @@ export function describeClaim(c) {
     addressesWithheld: c.account_email == null || c.presented_email == null,
     // A parent's: never given a code (db/198).
     parent: c.parent === true,
+    facts: claimFacts(c),
     // db/215: why this reader does not answer her, in words; null where she may.
     heldBack: c.withheld ? CLAIM_HELD_BACK[c.withheld] ?? CLAIM_HELD_BACK.guardian_link_yours : null,
     // A different address is worth a second look. The same one is the usual case.
@@ -107,7 +142,7 @@ export const CLAIM_WITHHELD = "This is a pupil's account. Its addresses are show
 /** Said on a parent's claim to somebody who may answer the school's others (db/215): the server's own two sentences. @type {Record<string, string>} */
 export const CLAIM_HELD_BACK = Object.freeze({
   guardian_link_yours: "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office.",
-  guardian_own_family: "This parent is linked to your own child, so you don't answer for them. Ask the school office, or the principal or director of sport who isn't family.",
+  guardian_own_family: "This parent is linked to your own child, so you don't answer for them. Ask somebody who isn't family: a colleague at the office, the principal or the director of sport.",
 });
 
 /** The claims this reader can answer: what the People tab counts. @param {any[]} rows */

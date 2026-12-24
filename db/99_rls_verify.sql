@@ -30611,7 +30611,7 @@ BEGIN
     ARRAY['office2', 'schooladmin', S::text, '', ''], ARRAY['coach', 'coach', S::text, 'U13A', ''], ARRAY['sports', 'sportsadmin', S::text, '', ''],
     ARRAY['dso', 'dso', S::text, '', ''], ARRAY['nexthead', 'principal', T::text, '', ''], ARRAY['nextdos', 'directorofsport', T::text, '', '']])
     || jsonb_build_object('school', S, 'next', T, 'owner', '88888888-0000-0000-0000-000000000022');
-  FOREACH k IN ARRAY ARRAY['boy', 'boytwo', 'boyhead', 'boydos', 'boylone', 'awayboy'] LOOP
+  FOREACH k IN ARRAY ARRAY['boy', 'boytwo', 'boyhead', 'boydos', 'boyoffice2', 'boyowner', 'boylone', 'boymany', 'boypart', 'awayboy'] LOOP
     INSERT INTO player (school_id, team_code, full_name, playing_role, born)
     VALUES (CASE k WHEN 'awayboy' THEN T ELSE S END, 'U13A', 'Verify TwoFifteen ' || initcap(k), 'batter', make_date(extract(year FROM sa_today())::int - 12, 1, 1)) RETURNING id INTO b;
     ids := ids || jsonb_build_object(k, b);
@@ -30677,6 +30677,31 @@ CREATE OR REPLACE FUNCTION _v215_state(p_claim uuid) RETURNS text AS $$
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v215_claim(p_tag text) RETURNS SETOF pending_claim AS $$ SELECT * FROM pending_claim WHERE provider_uid = 'v215-' || p_tag $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v215_roles(p_user uuid) RETURNS SETOF role_assignment AS $$ SELECT * FROM role_assignment WHERE person_id = p_user AND active $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What she has been told of her own account, how often, and the part of the address in it, in order.
+CREATE OR REPLACE FUNCTION _v215_hers(p_user uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(x.t, '; ' ORDER BY x.t), '') FROM (
+    SELECT n.title || ' ' || count(*) || ' ' || min(substring(n.body from '\([^)]*\)')) AS t FROM notification n
+     WHERE n.recipient_id = p_user AND n.subject_id = p_user AND n.subject_person_id IS NULL AND n.title LIKE '%your account' GROUP BY n.title) x
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE TEMP TABLE _v215_words (w0 text);
+GRANT SELECT, INSERT ON _v215_words TO PUBLIC;
+-- An account that made itself with Google: its name is the one Google gave.
+CREATE OR REPLACE FUNCTION _v215_self(z jsonb, p_tag text) RETURNS uuid AS $$
+DECLARE u uuid;
+BEGIN
+  INSERT INTO app_user (school_id, email, name, role) VALUES ((z->>'school')::uuid, 'v215.' || p_tag || '@example.invalid', 'V215 ' || p_tag, 'none') RETURNING id INTO u;
+  INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) VALUES (u, 'google.com', 'v215-' || p_tag, 'v215.' || p_tag || '@example.invalid', 'new_account');
+  RETURN u;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v215_link_told(p_user uuid) RETURNS text AS $$
+  SELECT min(n.body) FROM notification n JOIN assignment_subject l ON l.id = n.subject_id JOIN role_assignment a ON a.id = l.assignment_id
+   WHERE a.person_id = p_user AND n.title = 'A parent or guardian was linked'
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Who was told that an account's claims were declined three times: once each.
+CREATE OR REPLACE FUNCTION _v215_declines(z jsonb, p_user uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg((SELECT min(k.key) FROM jsonb_each_text(z) k WHERE k.value = n.recipient_id::text), ' '), '')
+    FROM notification n WHERE n.subject_id = p_user AND n.title = 'Google sign-ins were declined three times'
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/215 (section 194) helpers ──────────────────────────────────────
 
 
@@ -71476,11 +71501,19 @@ $m130$;
   --             from Monday, one with a role next door, a pupil's account, one that
   --             is switched off, one with no boy here, an adult who is no parent
   --   (himself) a suspended, borrowed or team-bound principal; a platform one
-  --   (family)  not the other parent of his own boy: told so, addresses kept from
-  --             him, now and after his link has ended
+  --   (family)  not the other parent of his own boy, whatever role he holds, the
+  --             office and the owner's key too: told so, addresses kept from him, now
+  --             and after his link has ended
   --   (code)    no code for a parent, to any of them, and nothing of her sign-ins
   --   (told)    somebody hears in every case, can read it, and is never the one who
-  --             confirmed; the title names nobody
+  --             confirmed; the title names nobody; she is told herself; and each is
+  --             sent by itself, the fifth in a day as the first
+  --   (judge)   each row says whose parent she is, who listed her and on what day, and
+  --             whether Google has opened the account before; to nobody else a word
+  --   (part)    a name Google gave comes with part of its address, never all of it
+  --   (third)   the third decline of one account's claims, and no other, tells the
+  --             principal; the director of sport where the principal declined it
+  --   (removed) the person whose sign-in the office removed is told
   --   (step)    asked for by the second step, and not opened by a printed code
   --
   -- FALSIFIED (this section seen red under each, 24 Dec 2026):
@@ -71577,8 +71610,56 @@ $m130$;
       PERFORM _v215_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', z->>k));
     END LOOP;
 
+    -- (judge)
+    d := _v215_parent(z, 'judge', 'boy', 'office'); u := _v215_of(d);
+    PERFORM _v215_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, created_by) SELECT id, %L, ''parent'', ''pending'', %L FROM role_assignment WHERE person_id = %L', z->>'boytwo', z->>'office', u));
+    FOREACH k IN ARRAY ARRAY['head', 'dos', 'office2', 'office', 'coach', 'nexthead'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      SELECT a.google || ' ' || a.listed_by || ' ' || (a.listed_on = sa_today()) || ' ' || a.asking || ' ' || (SELECT string_agg(p.full_name || ' ' || p.team_code, ', ' ORDER BY p.full_name) FROM player p WHERE p.id = ANY (a.boys))
+        INTO got FROM pending_claim_about(u) a;
+      PERFORM _assert(got IS NOT DISTINCT FROM CASE WHEN k NOT IN ('coach', 'nexthead') THEN 'first V215 office true false Verify TwoFifteen Boy U13A, Verify TwoFifteen Boytwo U13A' END, format('§194 (judge): %s reads beside her claim: %s', k, got));
+    END LOOP;
+    PERFORM _assert(_v215_act(z, 'head', d, true) = 'ok' AND _v215_act(z, 'office2', _v215_again(d, 'v215-judge-again'), true) = 'guardian_has_sign_in', '§194 (judge): not let in');
+    PERFORM _as((z->>'office')::uuid);
+    PERFORM _assert((SELECT a.google FROM pending_claim_about(u) a) = 'has', '§194 (judge): an account Google opens is not said to be');
+
+    -- (told) of her own account, each by itself, however many in the day.
+    PERFORM _assert(_v215_hers(u) = 'A Google sign-in was added to your account 1 (v...@example.invalid)', format('§194 (told): she is told of her own account: %s', _v215_hers(u)));
+    FOR n IN 1..5 LOOP
+      d := _v215_parent(z, 'many' || n, 'boymany' , 'office');
+      PERFORM _v215_act(z, 'head', d, true);
+      PERFORM _assert(_v215_hers(_v215_of(d)) LIKE 'A Google sign-in was added to your account 1 %'
+                      AND (SELECT count(*) > 0 AND bool_and(m.body LIKE 'V215 many' || n || ' (v...@example.invalid), linked to %') FROM _v215_notices(_v215_of(d)) m), format('§194 (told): number %s of the day', n));
+    END LOOP;
+
+    -- (removed)
+    PERFORM _as((z->>'office')::uuid);
+    SELECT coalesce(r.reason, 'ok') INTO got FROM account_sign_ins(u) i, LATERAL auth_identity_revoke(i.id) r;
+    PERFORM _assert(got = 'ok' AND _v215_hers(u) = 'A Google sign-in was added to your account 1 (v...@example.invalid); A sign-in was removed from your account 1 (v...@example.invalid)', format('§194 (removed): %s, and she is told: %s', got, _v215_hers(u)));
+    PERFORM _as((z->>'office')::uuid);
+    PERFORM _assert((SELECT a.google FROM pending_claim_about(u) a) = 'removed', '§194 (judge): an account whose sign-in was removed is not said to be');
+
+    -- (part) a link told of an account that made itself with Google.
+    INSERT INTO _v215_words SELECT sign_in_part('naledi.long@gmail.com');
+    PERFORM _assert((SELECT w0 FROM _v215_words) = 'n...@gmail.com', '§194 (part): the part of an address shown');
+    u := _v215_self(z, 'self');
+    PERFORM _v215_link(z, u, 'boypart', 'office');
+    PERFORM _assert(_v215_link_told(u) LIKE 'V215 self (v...@example.invalid) was linked to %', format('§194 (part): %s', _v215_link_told(u)));
+    u := _v215_of(_v215_parent(z, 'enrolled', 'boypart', 'office'));
+    PERFORM _assert(_v215_link_told(u) LIKE 'V215 enrolled was linked to %', format('§194 (part): a name the school gave: %s', _v215_link_told(u)));
+
+    -- (third)
+    FOREACH k IN ARRAY ARRAY['office2', 'head'] LOOP
+      d := _v215_parent(z, 'third' || k, 'boypart', 'office'); u := _v215_of(d);
+      FOR n IN 1..4 LOOP
+        PERFORM _assert(_v215_act(z, k, CASE n WHEN 1 THEN d ELSE _v215_again(d, 'v215-third-' || k || n) END, false) = 'ok', '§194 (third): not declined');
+        got := _v215_declines(z, u);
+        PERFORM _assert(got = CASE WHEN n < 3 THEN '' WHEN k = 'head' THEN 'dos' ELSE 'head' END, format('§194 (third): after %s declined by %s, told: [%s]', n, k, got));
+      END LOOP;
+    END LOOP;
+
     -- (family)
-    FOREACH k IN ARRAY ARRAY['head', 'dos'] LOOP
+    FOREACH k IN ARRAY ARRAY['head', 'dos', 'office2', 'owner'] LOOP
       PERFORM _v215_link(z, (z->>k)::uuid, 'boy' || k, 'office');
       c := _v215_parent(z, 'family' || k, 'boy' || k, 'office');
       FOR n IN 1..2 LOOP
@@ -71627,7 +71708,7 @@ $m130$;
     PERFORM _v215_do(format('DELETE FROM assignment_subject WHERE player_id = %L', z->>'boylone'));
     PERFORM _v215_link(z, (z->>'office2')::uuid, 'boylone', 'office');
     c := _v215_parent(z, 'dadtwo', 'boylone', 'office'); u := _v215_of(c);
-    PERFORM _assert(_v215_act(z, 'office2', c, true) = 'ok' AND _v215_told(z, u) = 'head', format('§194 (told): let in by the other parent, at the office, told: [%s]', _v215_told(z, u)));
+    PERFORM _assert(_v215_act(z, 'office2', c, true) = 'guardian_own_family' AND _v215_act(z, 'dos', c, true) = 'ok' AND _v215_told(z, u) = 'office2', format('§194 (told): the other parent works at the office, told: [%s]', _v215_told(z, u)));
 
     -- (step)
     c := _v215_parent(z, 'step', 'boytwo', 'office');

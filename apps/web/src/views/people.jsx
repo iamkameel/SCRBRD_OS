@@ -8,7 +8,7 @@ import { useLive } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { humanDay } from "../lib/format.js";
-import { accountAction, disableIsOneWay, liveRoles, matchesPerson, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
+import { accountAction, disableIsOneWay, liveRoles, matchesPerson, mayActOn, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
 import { Avatar } from "../ui/primitives.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { Icon } from "../ui/icons.jsx";
@@ -18,6 +18,7 @@ import { EndRoleButton } from "./endrole.jsx";
 // Account lifecycle slice 1 (db/85): disabling and enabling an account, decided by the server.
 import { AccountButton } from "./accountactive.jsx";
 // db/203: correcting an adult's name, decided by the server.
+import { SignInsButton } from "./accountsignins.jsx";
 import { RenameButton, renamedWords } from "./accountname.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -343,6 +344,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                 {coding === p.id ? "Issuing…" : "Sign-in code"}
               </FormBtn>
             )}
+            {live && mayActOn(p, me) && <SignInsButton person={p} parent={liveRoles(p).some((r) => r.role === "guardian")}/>}
             {live && mayRename(p, me) && <RenameButton person={p} onRenamed={renamed}/>}
             <AccountButton person={p} action={live ? accountAction(p, me) : null} oneWay={live && disableIsOneWay(p, me)}
                            onChanged={(active) => accountChanged(p, active)}/>

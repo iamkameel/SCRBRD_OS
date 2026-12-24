@@ -1,5 +1,5 @@
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
-import { isCovered } from "../lib/secondStep.js";
+import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import pkg from "../../package.json";
 import { ROLES, ROLE_FAMILIES, ROLE_IDENTITY } from "../design/roles.js";
@@ -400,7 +400,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
       </div>
       <div data-testid="settings-panel-users">
         {canClaims && signedIn() && (
-          <ClaimsPanel rows={claims.rows} loading={claims.loading} onChanged={() => setNonce((n) => n + 1)} onIssueCode={issueCodeFor} codes={canCode}/>
+          <ClaimsPanel rows={claims.rows} loading={claims.loading} locked={claims.error === NEEDED || isCovered(claims)} step={claims.step} error={claims.error}
+            onChanged={() => setNonce((n) => n + 1)} onIssueCode={issueCodeFor} codes={canCode}/>
         )}
         {/* db/168: a pupil under 18 who said "I am a pupil here". The office and the principal answer it. */}
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <PupilClaimsPanel players={PLAYERS}/>}

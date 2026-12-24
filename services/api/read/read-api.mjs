@@ -2795,7 +2795,11 @@ export const READ_QUERIES = {
 
   sign_in_claims: {
     text: `select c.id, c.user_id, c.account_name, c.account_email, c.account_active, c.school_id,
-                  c.presented_email, c.provider, c.requested_at, c.last_requested_at, a.parent, a.withheld
+                  c.presented_email, c.provider, c.requested_at, c.last_requested_at, a.parent, a.withheld,
+                  a.asking, a.listed_by, a.listed_on, a.google,
+                  -- Her boys, by name and side, as this reader's own policy on player lets him read them.
+                  (select coalesce(json_agg(json_build_object('name', p.full_name, 'side', p.team_code) order by p.full_name), '[]'::json)
+                     from player p where p.id = any (a.boys)) as boys
              from pending_claims() c left join lateral pending_claim_about(c.user_id) a on true`,
   },
 

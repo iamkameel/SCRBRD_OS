@@ -2,7 +2,7 @@
 --  215 · The principal or the director of sport lets a listed parent in
 -- ══════════════════════════════════════════════════════════════════
 --
--- HAND-WRITTEN. One capability, four functions, and five bodies edited: no table,
+-- HAND-WRITTEN. One capability, seven functions, and seven bodies edited: no table,
 -- column, policy, role or trigger changes, and no row about a person is written.
 --
 -- Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too." A
@@ -35,24 +35,38 @@
 --                                request (db/198), whatever role she holds. Decline
 --                                asks it now as Confirm does: the answer, yes or no,
 --                                is somebody else's.
---          guardian_own_family   a principal or a director of sport who is, or was,
---                                a parent of the same boy. The addresses are kept
---                                from him as well.
+--          guardian_own_family   anybody who is, or was, a parent of the same boy,
+--                                whatever role he holds: the office too. The
+--                                addresses are kept from him as well.
 --        + pending_claim_about(user)   what the list says of a row beside its
---          addresses: is it a parent's (so no code), and which of the two above
---          holds the caller back. Nothing to anybody who may not answer it.
+--          addresses: is it a parent's (so no code), which of the two above holds
+--          the caller back, and what there is to judge by: the boys she is linked
+--          to (or, with no link yet, asks for) by id, so that the read names only
+--          those the caller may read; who listed her and on what day; and whether
+--          a Google account has opened the account before. Nothing to anybody who
+--          may not answer it.
 --        ~ pending_claim_confirm()   a parent's FIRST sign-in only, whoever asks:
 --          guardian_has_sign_in where her account has one that works. She adds a
 --          second herself (Me); one she has lost, the office removes first.
 --   4. SOMEBODY ELSE ALWAYS HEARS.  ~ guardian_claim_notice(): the boy's other
 --      guardians, else his principal, as before; else whoever made the link (at the
 --      office, the director of sport, or the owner), else the office, else the director of sport, else the
---      owner. Never the person who confirmed, at any step.
+--      owner. Never the person who confirmed, at any step. And SHE is told, of her
+--      own account. Each of these is sent by itself, however many there are in a
+--      day: db/210's daily count is of links and codes, and never of these.
+--        ~ pending_claim_decline()   the third decline of one account's claims tells
+--          the principal, or the director of sport where the principal declined it
+--        ~ auth_identity_revoke()    the person whose sign-in the office removed is told
+--        + account_told(user, title, body)   one notice to one person of his own account
+--        + sign_in_part(address)     n...@gmail.com
+--        + sign_in_shown(user, own)  the same, of the account's newest Google sign-in
+--        ~ guardian_link_told()      a name Google gave (the account made itself) is
+--          said with part of its address; so is every name in the notice above
 --   5. THE SECOND STEP (db/209). The office's confirm is an act behind it
 --      (user.invite), so this is too: asked for, and a printed code does not open it.
 --        ~ second_step_open()   the act is on its list
 --
--- An earlier file that writes one of these five, pasted again after this, puts back
+-- An earlier file that writes one of these seven, pasted again after this, puts back
 -- its own body: paste this file again after it. db/198's own check refuses to be
 -- pasted after this.
 --
@@ -84,7 +98,7 @@ INSERT INTO _v215_edits VALUES
    'IF auth_guardian_account(c.user_id) AND guardian_link_made_by(c.user_id, v_me) THEN
     RETURN QUERY SELECT false, ''guardian_link_yours''; RETURN;
   END IF;',
-   '-- db/215: nor does a principal or a director of sport who is a parent of the same boy.
+   '-- db/215: nor does anybody who is a parent of the same boy, whatever role he holds.
   v_why := guardian_signin_withheld(c.user_id);
   IF v_why IS NOT NULL THEN RETURN QUERY SELECT false, v_why; RETURN; END IF;
   -- db/215: her first sign-in, and no other.
@@ -98,6 +112,28 @@ INSERT INTO _v215_edits VALUES
   -- db/215: whoever may not confirm a parent does not turn her away either.
   v_why := guardian_signin_withheld(c.user_id);
   IF v_why IS NOT NULL THEN RETURN QUERY SELECT false, v_why; RETURN; END IF;'),
+  ('pending_claim_decline(uuid)', NULL,
+   'PERFORM auth_identity_log(''auth.claim_declined'', c.user_id);',
+   'PERFORM auth_identity_log(''auth.claim_declined'', c.user_id);
+  -- db/215: the third time one account''s claims are turned away, a head of the school hears.
+  IF (SELECT count(*) FROM pending_claim x WHERE x.user_id = c.user_id AND x.resolved_how = ''declined'') = 3 THEN
+    INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
+    SELECT u.school_id, NULL, ''school'', ''system'', ''medium'', ''Google sign-ins were declined three times'',
+           ''Three requests to open '' || CASE WHEN person_is_pupil(u.id) AND u.player_id IS NULL THEN ''a pupil''''s account'' ELSE u.name || ''''''s account'' END
+             || '' with a Google account have been declined, the last on '' || to_char(sa_today(), ''FMDD FMMonth YYYY'') || '' by '' || actor_words(app_user_id())
+             || ''. The address on record may be wrong, or somebody else may be trying to get in. Ask the school office which.'',
+           ''news.read'', false, ''system'', u.id, h, u.player_id
+      FROM app_user u, unnest(school_head_told(u.school_id, ''principal'', ARRAY[u.id, app_user_id()])) h WHERE u.id = c.user_id;
+  END IF;'),
+  ('auth_identity_revoke(uuid)', '28235bbf1445b3b390094ae3dc5b00a2',
+   'PERFORM auth_identity_log(''auth.identity_revoked'', i.user_id);',
+   'PERFORM auth_identity_log(''auth.identity_revoked'', i.user_id);
+  -- db/215: and the person whose it was is told.
+  PERFORM account_told(i.user_id, ''A sign-in was removed from your account'',
+    ''The school removed a Google sign-in ('' || sign_in_part(i.email_at_link) || '') from your SCRBRD account on '' || to_char(sa_today(), ''FMDD FMMonth YYYY'')
+      || '', and every device was signed out. If you did not expect this, ask the school office.'');'),
+  ('guardian_link_told()', 'a2e83cedc58c27b10dd680d0f8c823dd',
+   '''An account'') || '' was linked to ''', '''An account'') || sign_in_shown(v_who, true) || '' was linked to '''),
   ('second_step_open(uuid,text,uuid,timestamptz,text)', 'ca7ccd36d055a61d9ce0c852892e586c',
    'ARRAY[''user.role.assign'', ''user.invite'', ''guardian.link.manage'',', 'ARRAY[''user.role.assign'', ''user.invite'', ''guardian.signin.confirm'', ''guardian.link.manage'',');
 
@@ -188,28 +224,60 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 COMMENT ON FUNCTION guardian_signin_refusal(uuid) IS
   'Who may answer an account''s Google sign-in claims: NULL, or why not (db/215). auth_office_refusal(), and for a parent''s account alone a holder of guardian.signin.confirm at its school.';
 
+-- A name Google gave is anybody's to choose: part of the address goes with it.
+CREATE OR REPLACE FUNCTION sign_in_part(p_address text) RETURNS text AS $$
+  SELECT left(p_address, 1) || '...@' || split_part(p_address, '@', 2)
+$$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
+COMMENT ON FUNCTION sign_in_part(text) IS 'Part of an address, enough to know one''s own by: n...@gmail.com (db/215).';
+
+-- p_own: only where the account made itself with Google, so its name is Google's.
+CREATE OR REPLACE FUNCTION sign_in_shown(p_user uuid, p_own boolean) RETURNS text AS $$
+  SELECT coalesce((SELECT ' (' || sign_in_part(x.email_at_link) || ')' FROM auth_identity x
+                    WHERE x.user_id = p_user AND x.revoked_at IS NULL AND (NOT p_own OR x.linked_how = 'new_account')
+                    ORDER BY x.linked_at DESC, x.id LIMIT 1), '')
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- One person, of his own account, at his own school. An account with no school has nobody to tell it.
+CREATE OR REPLACE FUNCTION account_told(p_user uuid, p_title text, p_body text) RETURNS void AS $$
+  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                            required_capability, is_public, subject_kind, subject_id, recipient_id)
+  SELECT u.school_id, NULL, 'school', 'system', 'medium', p_title, p_body, 'news.read', false, 'system', u.id, u.id
+    FROM app_user u WHERE u.id = p_user AND u.school_id IS NOT NULL
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 CREATE OR REPLACE FUNCTION guardian_signin_withheld(p_user uuid) RETURNS text AS $$
   SELECT CASE
     WHEN NOT auth_guardian_account(p_user) THEN NULL
     -- A parent of the same boy, now or before: a link that was refused is not one.
-    WHEN EXISTS (SELECT 1 FROM role_assignment m
-                  WHERE m.person_id = app_user_id() AND m.active AND m.role IN ('principal', 'directorofsport')
-                    AND (m.valid_until IS NULL OR m.valid_until > sa_today()))
-         AND EXISTS (SELECT 1 FROM guardian_signin_boys(p_user) b
-                      WHERE b IN (SELECT l.player_id FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id
-                                   WHERE a.person_id = app_user_id() AND a.role = 'guardian' AND l.verification_state <> 'rejected'
-                                  UNION SELECT guardian_signin_boys(app_user_id())))
+    -- Whatever else he holds at the school, or on the platform.
+    WHEN EXISTS (SELECT 1 FROM guardian_signin_boys(p_user) b
+                  WHERE b IN (SELECT l.player_id FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id
+                               WHERE a.person_id = app_user_id() AND a.role = 'guardian' AND l.verification_state <> 'rejected'
+                              UNION SELECT guardian_signin_boys(app_user_id())))
       THEN 'guardian_own_family'
     WHEN guardian_link_made_by(p_user, app_user_id()) THEN 'guardian_link_yours' END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION guardian_signin_withheld(uuid) IS
   'Why the caller, who may answer a school''s claims, does not answer this parent''s: guardian_link_yours or guardian_own_family, or NULL (db/215).';
 
-CREATE OR REPLACE FUNCTION pending_claim_about(p_user uuid) RETURNS TABLE (parent boolean, withheld text) AS $$
-  SELECT auth_guardian_account(p_user), guardian_signin_withheld(p_user) WHERE guardian_signin_refusal(p_user) IS NULL
+DROP FUNCTION IF EXISTS pending_claim_about(uuid);
+CREATE FUNCTION pending_claim_about(p_user uuid)
+RETURNS TABLE (parent boolean, withheld text, boys uuid[], asking boolean, listed_by text, listed_on date, google text) AS $$
+  WITH link AS (
+    SELECT l.player_id, coalesce(nullif(l.created_by, p_user), l.verified_by) AS by_, sa_date(l.created_at) AS on_
+      FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id
+     WHERE a.person_id = p_user AND a.role = 'guardian' AND a.active AND l.verification_state IN ('pending', 'verified')
+       AND (l.valid_until IS NULL OR l.valid_until > sa_today()))
+  SELECT auth_guardian_account(p_user), guardian_signin_withheld(p_user),
+         ARRAY(SELECT b FROM guardian_signin_boys(p_user) b ORDER BY b), NOT EXISTS (SELECT 1 FROM link),
+         (SELECT string_agg(DISTINCT actor_words(k.by_), ' and ') FROM link k), (SELECT max(k.on_) FROM link k),
+         CASE WHEN NOT EXISTS (SELECT 1 FROM auth_identity x WHERE x.user_id = p_user) THEN 'first'
+              WHEN EXISTS (SELECT 1 FROM auth_identity x WHERE x.user_id = p_user AND x.revoked_at IS NULL) THEN 'has'
+              ELSE 'removed' END
+   WHERE guardian_signin_refusal(p_user) IS NULL
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION pending_claim_about(uuid) IS
-  'Beside a row of pending_claims(): is the account a parent''s, and is the caller held back from answering it (db/215). No row to anybody who may not read the claim.';
+  'Beside a row of pending_claims(): is the account a parent''s, is the caller held back from answering it, and what there is to judge by: her boys by id, who listed her and when, and whether Google has opened the account before (db/215). No row to anybody who may not read the claim.';
 
 
 -- ── 3 · Somebody else always hears ─────────────────────────────────
@@ -252,7 +320,7 @@ BEGIN
       INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                                 required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
       VALUES (b.school_id, NULL, 'school', 'system', 'medium', 'A sign-in added to a parent''s account',
-              v_who || ', linked to ' || b.full_name || ' at ' || b.school || ' as a parent or guardian, can now sign in'
+              v_who || sign_in_shown(p_user, false) || ', linked to ' || b.full_name || ' at ' || b.school || ' as a parent or guardian, can now sign in'
                 || ' with a Google account the school confirmed on ' || v_day || '. '
                 || CASE WHEN v_family THEN 'If you do not know of this, tell the school office.'
                         ELSE 'He has no other guardian on record to tell. If the school did not expect this, the office removes the sign-in on People.' END,
@@ -260,6 +328,9 @@ BEGIN
       n := n + 1;
     END LOOP;
   END LOOP;
+  -- And she is: her own account, whoever else heard.
+  PERFORM account_told(p_user, 'A Google sign-in was added to your account',
+    'The school let a Google account' || sign_in_shown(p_user, false) || ' open your SCRBRD account on ' || v_day || '. If that was not you, tell the school office.');
   RETURN n;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -290,21 +361,23 @@ DO $grants$
 DECLARE f text; r text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['guardian_signin_boys(uuid)', 'guardian_signin_refusal(uuid)', 'guardian_signin_withheld(uuid)',
-                           'pending_claim_about(uuid)', 'guardian_claim_notice(uuid)'] LOOP
+                           'pending_claim_about(uuid)', 'guardian_claim_notice(uuid)', 'sign_in_part(text)', 'sign_in_shown(uuid,boolean)',
+                           'account_told(uuid,text,text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     FOREACH r IN ARRAY ARRAY['scrbrd_app', 'anon', 'authenticated', 'service_role'] LOOP
       IF to_regrole(r) IS NOT NULL THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
     END LOOP;
   END LOOP;
 END $grants$;
-GRANT EXECUTE ON FUNCTION pending_claim_about(uuid) TO scrbrd_app;
+GRANT EXECUTE ON FUNCTION pending_claim_about(uuid), sign_in_part(text) TO scrbrd_app;
 
 DO $check$
 DECLARE r record; got text;
 BEGIN
   FOR r IN SELECT p.*, x.app FROM (VALUES ('guardian_signin_boys(uuid)', false), ('guardian_signin_refusal(uuid)', false), ('guardian_signin_withheld(uuid)', false),
                                           ('guardian_claim_notice(uuid)', false), ('second_step_open(uuid,text,uuid,timestamptz,text)', false),
-                                          ('pending_claim_about(uuid)', true), ('pending_claims()', true), ('pending_claim_confirm(uuid)', true),
+                                          ('sign_in_shown(uuid,boolean)', false), ('account_told(uuid,text,text)', false), ('guardian_link_told()', false),
+                                          ('auth_identity_revoke(uuid)', true), ('pending_claim_about(uuid)', true), ('pending_claims()', true), ('pending_claim_confirm(uuid)', true),
                                           ('pending_claim_decline(uuid)', true)) x (fn, app) JOIN pg_proc p ON p.oid = x.fn::regprocedure LOOP
     IF NOT r.prosecdef OR r.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, public, pg_temp'] THEN
       RAISE EXCEPTION 'db/215: % is not a definer with its search_path pinned', r.proname;
