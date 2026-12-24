@@ -523,7 +523,7 @@ try {
      idsOf("On the field") === "pad-retire-hurt,pad-keeper,pad-not-boundary,pad-penalty,pad-short-run,pad-suspend", idsOf("On the field"));
   ok("...The innings: play stopped, drinks, revise", idsOf("The innings") === "pad-play-stopped,pad-drinks,revise-innings", idsOf("The innings"));
   ok("...This match: the captains", idsOf("This match") === "pad-captains", idsOf("This match"));
-  ok("...This phone: Basic Scoring, Pro mode, Display and feel", idsOf("This phone") === "pad-basic-scoring,pad-pro-mode,pad-display", idsOf("This phone"));
+  ok("...This phone: Basic Scoring, Pro mode, Say each ball, Display and feel", idsOf("This phone") === "pad-basic-scoring,pad-pro-mode,pad-say,pad-display", idsOf("This phone"));
   ok("...every row 48 or more", menu.every((g) => g.short === 0), menu.map((g) => `${g.title}:${g.short}`).join());
   ok("...On the field is whole on screen without a scroll", await page.evaluate(() => {
     const p = document.querySelector('[data-testid="pad-menu-panel"]'), last = p?.querySelector('[data-testid="pad-suspend"]');
