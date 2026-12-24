@@ -80,7 +80,7 @@ function deviceName(attached) {
 /**
  * Set this phone up, or another by its square code: the browser offers both.
  * @param {{ id: string, name: string, email?: string | null }} me
- * @returns {Promise<{ digits: string, digitsUntil: string, signedOut: boolean }>}
+ * @returns {Promise<{ digits: string, digitsUntil: string }>}
  */
 export async function setUpPhone(me) {
   if (!able()) throw new StepError(SAY.none, "none");

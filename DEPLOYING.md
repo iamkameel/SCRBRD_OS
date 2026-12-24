@@ -320,7 +320,10 @@ the route stays closed, and the start-up log says `same_as_recovery`.
 
 Do this alone, on the owner's own computer, in a terminal he closes afterwards:
 
-1. Make it: `openssl rand -hex 16`. It is on the screen this once. **Write it on
+1. Make it: `openssl rand -hex 16`, which is 128 random bits in 32 characters. Never a
+   word, a date or a phrase of his own: the server sees only the hash and cannot tell a
+   weak one. With no hash set, or with the recovery secret's, the route does not start.
+   It is on the screen this once. **Write it on
    paper**, in fours. Never copy it, photograph it, or put it in a chat or a
    password manager that also holds the recovery secret.
 2. `clear`, then make the hash by typing it back **from the paper**. That checks the
@@ -5097,6 +5100,9 @@ set up a passkey yet, and **no answer changes on the paste**.
   `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
   `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
   without them; no gate calls it yet.
+- **`second_step_kept()`** answers what the caller holds that is shut to her now, from her
+  appointments alone. The API says "locked" from it, so the word never depends on
+  whether there is a record.
 - **What it costs while off**: about 10 ms on a school's whole player read (409 boys,
   roughly 200 ms before), and nothing that can be measured on a live score.
 
@@ -5105,9 +5111,10 @@ No route and no screen changes. Its proof is db/99 §187.
 To paste:
 
 - **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It locks `role_capability` and `auth_session` for a
-  moment, and stops, changing nothing, if one of the bodies it edits is not the one it
-  expects. It can be pasted again, and the second run changes nothing.
+  or the SQL Editor's single run), with no match being scored. It locks `auth_session`
+  and `role_capability` for a moment, first thing and in the order a request takes them,
+  and stops, changing nothing, if one of the bodies it edits is not the one it expects.
+  **"deadlock detected"**: nothing changed. Paste it again. It can be pasted again, and the second run changes nothing.
 - **Earlier files after it.** db/129 and db/187 refuse to be pasted again: they pin
   `app_can()`. db/206 and db/207 can still be pasted again. **db/85 and db/203 go in
   without a word and put back a body without the step** (`app_session_begin()`,
@@ -5178,7 +5185,8 @@ everywhere, and **no answer changes on the paste**. Once it is on:
 - **Never asked:** recording a new injury, raising a concern, and reading the staff
   list and its roles. Reviewing or clearing an injury is asked, and answers
   `second_step_needed`.
-- **Now asked:** opening what a safeguarding officer shared.
+- **Now asked:** opening what a safeguarding officer shared. The step is asked before a
+  share is looked for, so a person with none is told the same.
 - **The ground screen** names a side as it did.
 - **Notices.** One the step hides is counted for its reader by kind (safeguarding,
   injury or other), with no title, name or id: `second_step_notices_waiting()`. Her
@@ -5194,8 +5202,10 @@ a new one, or a changed one, fails the run until somebody has read it.
 To paste:
 
 - **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It locks nine tables for a moment, and stops,
-  changing nothing, if a function or policy it edits is not the one it expects. It can
+  or the SQL Editor's single run), with no match being scored. It locks `auth_session`
+  and the nine tables for a moment, first thing, and stops, changing nothing, if a
+  function or policy it edits is not the one it expects. **"deadlock detected"**: nothing
+  changed. Paste it again. It can
   be pasted again, and the second run changes nothing. db/209 can be pasted again after
   it.
 - **An earlier file that writes one of the same functions or policies**, pasted again
@@ -5224,19 +5234,25 @@ under `/api/second-step/` call it (below), and no screen shows it yet.
   and the owner's secret are kept only as hashes.
 - **Who confirms whom** is the table at the head of the file. A confirmation is for one
   role at one school and is never deleted; a role given again waits again.
-- **Ending a key signs that person out everywhere and ends her scoring pad's
+- **A key lost or refused signs that person out everywhere and ends her scoring pad's
   credential** (`second_step_key_ended`, a new reason in the checks of `auth_epoch` and
-  `pad_resume_credential`). A new phone confirmed in place of an old one ends the old
-  one. So never during play.
+  `pad_resume_credential`). So never during play. One replaced, by a second try at
+  setting up or by a new phone confirmed over the old, signs nobody out and ends no pad:
+  she touches her phone again before a private record opens.
+- **The union's part** (both of a school's officers locked out, and switching off an
+  officer's lost phone) is the federation's where a province has no union.
 - **On the log** as `second_step`, and as `safeguarding.second_step` for anyone who holds
   a DSO appointment: those rows only that school's DSOs read.
 - Its proof is db/99 §190.
 
 To paste:
 
-- **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It stops, changing nothing, if one of the two checks
-  is not the one it expects. It can be pasted again, and so can db/209 after it. db/85
+- **After db/209 and db/211, as the schema owner, as one run** (`psql -1 -v
+  ON_ERROR_STOP=1 -f`, or the SQL Editor's single run), with no match being scored. It
+  locks `auth_session`, `auth_epoch`, `pad_resume_credential` and `role_assignment` for a
+  moment, first thing, and stops, changing nothing, if db/211 is missing or one of the
+  two checks is not the one it expects. **"deadlock detected"**: nothing changed. Paste
+  it again. It can be pasted again, and so can db/209 after it. db/85
   after it needs db/209 again, as before.
 - **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
   212. An older API runs on it unchanged.
@@ -5252,7 +5268,8 @@ To turn it on, once its screens are out (`second_step_turn_on()`):
 
 - The **owner** does it, signed in, with his own key confirmed and passed within 15
   minutes: the platform first, then a school at a time.
-- It refuses a school without a confirmed principal and two confirmed DSOs, and answers
+- It refuses a school without a confirmed principal and two confirmed DSOs, and a union
+  or the federation without two confirmed DSOs (neither has a principal), and answers
   with the name and role of everybody else there whom nobody has confirmed. They are
   shut out of private records until somebody does.
 

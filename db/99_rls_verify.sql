@@ -29928,7 +29928,9 @@ CREATE OR REPLACE FUNCTION _v209_open(p_role text, p_school uuid) RETURNS text A
 $$ LANGUAGE sql STABLE;
 -- Is what second_step_kept() names of the caller all her role is asked for, less these?
 CREATE OR REPLACE FUNCTION _v209_kept(p_role text, p_open text) RETURNS boolean AS $$
-  SELECT string_to_array(second_step_kept(), ',') = ARRAY(SELECT c FROM unnest(string_to_array(_v209_guarded(p_role), ' ')) c
+  -- A principal acts on her school's accounts by name (account_principal_at()), and that is asked for as user.invite.
+  SELECT string_to_array(second_step_kept(), ',') = ARRAY(SELECT DISTINCT c FROM unnest(string_to_array(_v209_guarded(p_role), ' ')
+                                                             || CASE p_role WHEN 'principal' THEN ARRAY['user.invite'] ELSE '{}' END) c
                                                            WHERE c <> ALL (string_to_array(p_open, ' ')) ORDER BY c)
 $$ LANGUAGE sql STABLE;
 -- What a printed code opens of them: the records, and none of the acts.

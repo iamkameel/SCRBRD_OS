@@ -5,8 +5,12 @@
  * their own phone) before one opens. While it is not passed the server still
  * answers, with less in it, and says so in two headers:
  *
- *   scrbrd-second-step: not_set_up | waiting | stale | fresh
+ *   scrbrd-second-step: not_set_up | waiting | stale | code | fresh
  *   scrbrd-covered: medical.nature.read,discipline.read
+ *
+ * `code` is somebody who passed with a printed code, met by what only the phone
+ * opens. `covered` is what this answer's route can keep shut of what she holds,
+ * whether there is a record or not.
  *
  * So a list with nothing in it can mean "covered" and not "none", and no
  * screen may draw the one as the other. lib/api.js keeps the two beside each
@@ -18,12 +22,16 @@
  *
  * PURE but for the note beside each answer and the one slot below. No React.
  */
-import { coveredSentence } from "./readState.js";
+import { CODE_CANT, coveredSentence } from "./readState.js";
 
 /** @typedef {{ state: string, covered: string[] }} SecondStep */
 
 /** What a refusal of an act says, beside the act. */
 export const LOCKED_ACT = "Locked. Touch your phone to do this.";
+/** The last act refused, was it refused of a printed code? Said for the screens whose words are kept by error code. */
+let ofCode = false;
+/** What a refused act says, as the last one was refused. */
+export const lockedAct = () => (ofCode ? CODE_CANT : LOCKED_ACT);
 export const NEEDED = "second_step_needed";
 
 /** The two headers of one answer, or null when it says nothing. @param {{ get: (name: string) => string | null } | null | undefined} headers @returns {SecondStep | null} */
@@ -62,7 +70,7 @@ export const stepNeeded = (e) => (e?.code === NEEDED ? stepOf(e) ?? { state: "st
 export const keptError = (from) => `${NEEDED}:${stepIn(from)?.state ?? "stale"}`;
 
 /** What to say beside an act: the locked words where the step refused it, else the screen's own. @param {any} e @param {string} said */
-export const actWords = (e, said) => (e?.code === NEEDED ? LOCKED_ACT : said);
+export const actWords = (e, said) => (e?.code === NEEDED ? stepOf(e)?.state === "code" ? CODE_CANT : LOCKED_ACT : said);
 
 /**
  * Who confirms a phone, in the words of "Waiting for … to confirm your phone.":
@@ -113,8 +121,8 @@ export function stepPassed(iso) {
 export function stepShut(why) { clearTimeout(timer); until = 0; tell(why); }
 /** Another sign-in, or none: what one session passed is never another's. */
 export function stepForget() { if (until) stepShut("ended"); }
-/** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. */
-export function stepRefusedAct() { if (until) stepShut("ended"); tell("refused"); }
+/** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. A printed code still opens what it opened. @param {SecondStep | null} [step] */
+export function stepRefusedAct(step) { ofCode = step?.state === "code"; if (until && !ofCode) stepShut("ended"); tell("refused"); }
 
 /** "about 12 minutes left", never a clock. @param {number} at @param {number} [now] */
 export function leftWords(at, now = Date.now()) {

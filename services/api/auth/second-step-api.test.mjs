@@ -161,7 +161,7 @@ function world({ env = { SECOND_STEP_RP_ID: RP, SECOND_STEP_ORIGINS: ORIGIN }, n
       case "second_step_key_record":
         if (!take("set_up")) return row({ ok: false, reason: "challenge" });
         db.key = { credential_id: params[2], public_key: params[3], sign_counter: params[4], waiting: true };
-        return row({ ok: true, reason: null, digits_until: new Date(), signed_out: false });
+        return row({ ok: true, reason: null, digits_until: new Date() });
       case "second_step_pass":
         if (!take("pass")) return row({ ok: false, reason: "challenge" });
         if (params[3] <= db.key.sign_counter) return row({ ok: false, reason: "counter" });

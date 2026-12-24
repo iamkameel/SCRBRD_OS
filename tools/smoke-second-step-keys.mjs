@@ -106,7 +106,6 @@ try {
   /** Set up, and confirmed by the six digits on a call. */
   const throughCall = async (who, by) => {
     const up = await who.setUp();
-    if (up.body.signedOut) await who.signIn();
     return confirm(by, await waitingFor(by, who), up.body.digits);
   };
 
@@ -130,7 +129,7 @@ try {
     const early = await step("owner-confirm", boss.token, { secret: OWNER_SECRET });
     ok("before a phone is set up, the right secret does nothing", early.status === 409 && early.body.error === "set_up_first", early);
     const up = await boss.setUp();
-    ok("set up, with six digits", up.status === 200 && /^[0-9]{6}$/.test(up.body.digits) && up.body.signedOut === false && up.cache === "no-store", up);
+    ok("set up, with six digits", up.status === 200 && /^[0-9]{6}$/.test(up.body.digits) && up.cache === "no-store", up);
     const mine = await get("key", boss.token);
     ok("his key waits", mine.body.setUp === true && mine.body.waiting === true && mine.body.credentialId === boss.phone.credentialId, mine);
     ok("it passes already", (await boss.pass()).status === 200);

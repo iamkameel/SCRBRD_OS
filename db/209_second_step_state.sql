@@ -308,7 +308,10 @@ CREATE OR REPLACE FUNCTION second_step_kept() RETURNS text AS $$
 BEGIN
   IF coalesce(current_setting('app.second_step', true), '') NOT IN ('not_set_up', 'waiting', 'stale', 'fresh') THEN RETURN ''; END IF;
   RETURN (SELECT coalesce(string_agg(DISTINCT rc.capability, ',' ORDER BY rc.capability), '')
-            FROM role_assignment a JOIN role_capability rc ON rc.role = a.role AND rc.second_step
+            FROM role_assignment a
+           CROSS JOIN LATERAL (SELECT q.capability FROM role_capability q WHERE q.role = a.role AND q.second_step
+                               -- By name, and by no capability: account_principal_at().
+                               UNION SELECT 'user.invite' WHERE a.role = 'principal' AND a.expires_at IS NULL) rc
            WHERE a.person_id = app_user_id() AND a.active
              AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
              AND (a.valid_until IS NULL OR a.valid_until >  sa_today())

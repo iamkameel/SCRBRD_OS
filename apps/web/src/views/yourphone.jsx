@@ -34,7 +34,7 @@ export function YourPhone({ onSignOut }) {
   const who = whoIsAsked().assignments, owner = isOwner(/** @type {any} */ (who));
   const confirmer = confirmerWords([], who);
   const [mine, setMine] = useState(/** @type {any} */ (null)), [said, setSaid] = useState(""), [busy, setBusy] = useState("");
-  const [shown, setShown] = useState(/** @type {{ digits: string, digitsUntil: string, signedOut?: boolean } | null} */ (null));
+  const [shown, setShown] = useState(/** @type {{ digits: string, digitsUntil: string } | null} */ (null));
   const [codes, setCodes] = useState(/** @type {string[] | null} */ (null)), [gone, setGone] = useState(false);
   const read = useCallback(() => step("key").then((k) => { setMine(k); setSaid(""); }, (e) => setSaid(saidOf(e))), []);
   useEffect(() => { read(); }, [read]);
@@ -84,7 +84,6 @@ export function YourPhone({ onSignOut }) {
               <span className="sr-only" data-testid="phone-digits-spoken">{oneByOne(shown.digits)}</span>
               <span aria-hidden="true" data-testid="phone-digits-shown" style={{ display: "block", margin: "10px 0", fontFamily: D.mono, fontSize: "44px", lineHeight: 1.1, fontWeight: 700, letterSpacing: "0.04em", color: D.textPrimary, whiteSpace: "nowrap" }}>{inThrees(shown.digits)}</span>
               <p style={SMALL()}>Good for 15 minutes, until {clockWords(shown.digitsUntil)}. Read them only to somebody whose voice you know.</p>
-              {shown.signedOut && <p style={P()}>This took the place of a phone that was waiting, so you were signed out everywhere. Stay on this page for the call, then sign in again.</p>}
             </div>
           ) : <p style={P()}>Your phone is set up. It opens nothing until it is confirmed on a call.</p>}
           <p style={P()} data-testid="phone-who">{owner ? "Another owner confirms it. If there is none, type your secret on the Platform page." : `Waiting for ${confirmer} to ring you and confirm it.`}</p>

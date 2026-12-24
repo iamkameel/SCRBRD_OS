@@ -710,6 +710,16 @@ decision.
 An answered request to add a school is deleted 90 days after the answer (Kameel, 15 Nov).
 An unanswered request lapses after 90 days and is deleted 90 days after it lapses (Kameel, 15 Nov).
 
+**The second sign-in step's rows have no period yet** (db/209, db/212). A person's keys, who confirmed
+them for which role and at which school, her printed codes and her wrong tries name her by id, and the
+school by its, and are kept for good: a confirmation is ended, never deleted, because "the first
+safeguarding officer a school ever confirmed" is read from those rows. Nothing about them is deleted with
+the account or the school, so either deletion is refused while they stand. The purge must decide: how long
+a former member of staff's keys and confirmations are kept after her last role ends; whether they are then
+deleted or minimised to the role, the school and the dates without the person; what keeps "this school has
+had a confirmed officer" true if they go; and that codes and wrong tries, which prove nothing later, go
+with the account's sign-ins.
+
 ### 6.3 The account's own end
 
 140 §3.8's `account_erase()` is the terminal state, as designed and decided (D10 there): `active = false`,

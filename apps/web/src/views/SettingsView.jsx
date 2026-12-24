@@ -1,4 +1,4 @@
-import { CoveredWhere } from "../ui/covered.jsx";
+import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { isCovered } from "../lib/secondStep.js";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import pkg from "../../package.json";
@@ -1079,7 +1079,7 @@ function ScoutingConsentSection({ role, players: offered }) {
   const [nudge, setNudge] = useState(0);
   const [said, setSaid] = useState("");
   const players = offered.filter((p) => readsScoutingOf(p));
-  const rows = useLive("scouting_consent", role, nudge).rows;
+  const read = useLive("scouting_consent", role, nudge), rows = read.rows;
   const decided = new Map(rows.map((r) => [r.playerId, r]));
   const set = async (playerId, granted) => {
     setSaid("");
@@ -1091,6 +1091,7 @@ function ScoutingConsentSection({ role, players: offered }) {
       <CardHead title="Seen by scouts"
         sub="Only an accredited scout, only with a family's yes, and only ever the cricket record. A boy nobody has decided for is not shown — there is no default yes here."/>
       {said && <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: textOn(D.rose), marginBottom: "8px" }}>{said}</div>}
+      {players.length > 0 && <CoveredWhere from={read} compact onRetry={() => setNudge((n) => n + 1)} testId="scouting-covered"/>}
       {players.length === 0
         ? <EmptyState icon="telescope" message={offered.length === 0 ? "No player to decide for."
             : "Not yours to see. A boy's scouting decision is read by his family, his school's office and his own coach."}/>
@@ -1103,7 +1104,7 @@ function ScoutingConsentSection({ role, players: offered }) {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textPrimary, fontWeight: 600 }}>{p.name}</div>
                   <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
-                    {c ? `${c.lapsed ? "lapsed: the link of the person who said yes has ended" : c.state} ${c.decidedAt ?? ""}${c.decidedBy ? ` · ${c.decidedBy}` : ""}`.trim() : "no decision recorded"}
+                    {c ? `${c.lapsed ? "lapsed: the link of the person who said yes has ended" : c.state} ${c.decidedAt ?? ""}${c.decidedBy ? ` · ${c.decidedBy}` : ""}`.trim() : isCovered(read) ? <CoveredField from={read}/> : "no decision recorded"}
                   </div>
                 </div>
                 <span data-testid={`scouting-state-${p.id}`}
@@ -1156,7 +1157,7 @@ function PassportTab({ role, only = null }) {
   const { rows: allPlayers } = useLive("players", role);
   const onlyIds = only ? new Set(only.map((c) => c.id)) : null;
   const players = onlyIds ? allPlayers.filter((p) => onlyIds.has(p.id)) : allPlayers;
-  const rows = useLive("passport_consents", role, nudge).rows.filter((r) => !onlyIds || onlyIds.has(r.playerId));
+  const consents = useLive("passport_consents", role, nudge), rows = consents.rows.filter((r) => !onlyIds || onlyIds.has(r.playerId));
   // Who at a union looked (db/124): his family's alone, so drawn for a family,
   // a guardian's and the boy's own on his self-access link alike (S4 Q1). A
   // selector's list appearances (db/125 'list') are grouped per reader per SA
@@ -1229,8 +1230,9 @@ function PassportTab({ role, only = null }) {
         <div data-testid="passport-own-record" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "8px" }}>{OWN_RECORD_WORDS}</div>
       )}
       {said && <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: textOn(D.rose), marginBottom: "8px" }}>{said}</div>}
+      <CoveredWhere from={consents} compact onRetry={() => setNudge((n) => n + 1)} testId="passport-consents-covered"/>
       {rows.length === 0
-        ? <EmptyState icon="stamp" message={PASSPORT_NONE[passportConsentReader() ?? "none"]}/>
+        ? !isCovered(consents) && <EmptyState icon="stamp" message={PASSPORT_NONE[passportConsentReader() ?? "none"]}/>
         : [...open, ...closed].map((r) => (
           <div key={r.id} data-testid={`passport-consent-${r.id}`} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 0", borderTop: `1px solid ${D.border}`, opacity: r.withdrawnAt ? 0.6 : 1 }}>
             <div style={{ flex: 1, minWidth: 0 }}>

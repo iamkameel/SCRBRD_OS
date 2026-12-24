@@ -270,8 +270,7 @@ export function secondStepRoutes({ pool, secret, env = process.env, trustProxyHo
           [session, stepHash("challenge", c.got.challenge, secret), c.got.credentialId, c.got.publicKey, c.got.counter,
            typeof body.deviceName === "string" ? body.deviceName.slice(0, 80).replace(/\p{C}/gu, " ") : null, stepHash("digits", digits, secret)]);
         if (r.reason === "key_known") return refused("key_refused", r.reason);
-        // signedOut: it took the place of one that waited, and that ended every session of hers.
-        return r.ok ? { ok: true, digits, digitsUntil: r.digits_until, signedOut: r.signed_out } : no(r.reason);
+        return r.ok ? { ok: true, digits, digitsUntil: r.digits_until } : no(r.reason);
       }),
 
       pass: withAddress(async ({ client, session, body }, to) => {

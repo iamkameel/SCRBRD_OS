@@ -1946,7 +1946,7 @@ for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...
 }
 
 // Each request with its own note of the second sign-in step, and its headers.
-const server = createServer((req, res) => withStepHeaders(res, () => answer(req, res)));
+const server = createServer((req, res) => withStepHeaders(req, res, () => answer(req, res)));
 
 /** @param {IncomingMessage} req @param {ServerResponse} res @returns {Promise<unknown>} */
 async function answer(req, res) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { D, T } from "../design/tokens.js";
-import { LOCKED_ACT, onStep, setAsk, stepOf } from "../lib/secondStep.js";
+import { lockedAct, onStep, setAsk, stepOf } from "../lib/secondStep.js";
 import { offerAsk, step } from "../lib/phoneStep.js";
 import { refresh } from "../lib/notifications.js";
 import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
@@ -57,7 +57,7 @@ export function StepHost({ role, onLocked }) {
     <div role="region" aria-label="Locked" data-testid="step-act"
       style={{ position: "fixed", left: "16px", right: "16px", bottom: "calc(88px + env(safe-area-inset-bottom, 0px))", zIndex: 300, maxWidth: "560px", margin: "0 auto",
         background: T.surface.overlay, border: `1px solid ${T.line.strong}`, borderRadius: T.radius.lg, boxShadow: T.elevation.lg, padding: "12px 14px", display: "grid", gap: "10px" }}>
-      <p role="status" style={{ margin: 0, fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textPrimary }}>{LOCKED_ACT} What you typed is still there: press it again once it is open.</p>
+      <p role="status" style={{ margin: 0, fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textPrimary }}>{lockedAct()} What you typed is still there: press it again once it is open.</p>
       <span style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
         <StepAsk testId="step-act" onPassed={back}/>
         <StepButton testId="step-act-close" onClick={() => { setAct(false); back(); }}>Not now</StepButton>

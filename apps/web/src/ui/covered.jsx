@@ -57,20 +57,22 @@ export function Covered({ step, onRetry, compact = false, onBoard = false, testI
     return () => { off = true; };
   }, [officer]);
   const [, drawAgain] = useState(0);
+  const [passed, setPassed] = useState(false);
   const box = useRef(/** @type {HTMLDivElement | null} */ (null));
   const retry = useRef(onRetry);
   retry.current = onRetry;
   useEffect(() => onStep((news) => {
     if (news === "passed") {
       if (box.current?.contains(document.activeElement)) keepPlace(box.current);
+      setPassed(true);
       retry.current?.();
     }
     if (news !== "refused") drawAgain((n) => n + 1);
   }), []);
   if (!step) return null;
   // Passed, on a screen with no re-read of its own: say how to see it.
-  const opened = step.state === "stale" && passedUntil() > 0 && !onRetry;
-  const ask = step.state === "stale" && !opened ? getAsk() : null;
+  const opened = !onRetry && (step.state === "stale" ? passedUntil() > 0 : step.state === "code" && passed);
+  const ask = ["stale", "code"].includes(step.state) && !opened ? getAsk() : null;
   const ink = onBoard ? T.board.figure : D.textPrimary;
   const more = noticesWords(waiting);
   return (

@@ -127,6 +127,9 @@ export const couldNotRead = (what) => `Couldn't load ${lower(what) || "this"}`;
 /** @param {number} n */
 export const readsFailed = (n) => `${n} read${n === 1 ? "" : "s"} failed`;
 
+/** Passed with a printed code, and only the phone opens this. */
+export const CODE_CANT = "A printed code can't do this. Touch your phone.";
+
 /**
  * What stands where a record is kept shut by the second sign-in step, by the
  * step's state. `by` is who confirms a phone, where the screen knows.
@@ -135,7 +138,7 @@ export const readsFailed = (n) => `${n} read${n === 1 ? "" : "s"} failed`;
 export function coveredSentence(step, by) {
   if (step === "not_set_up") return "Set up your phone to open this.";
   if (step === "waiting") return by ? `Waiting for ${by} to confirm your phone.` : "Waiting for your phone to be confirmed.";
-  return "Locked. Touch your phone to open this.";
+  return step === "code" ? CODE_CANT : "Locked. Touch your phone to open this.";
 }
 
 /**
