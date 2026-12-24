@@ -60,6 +60,7 @@ Before match 1:
 - [ ] Every boy playing has a parent's agreement
 - [ ] Two scorers have each scored a practice match and done one handover
 - [ ] Two people who can confirm a result, named
+- [ ] Kameel has taken one backup on his own Mac, and it restored (`BACKUP_RESTORE.md`, section 2)
 - [ ] The readiness check green (`tools/demo/matchday-check.mjs`)
 - [ ] Go or no-go, Kameel's, the day before
 
