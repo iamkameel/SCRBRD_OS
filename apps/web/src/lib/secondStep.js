@@ -111,6 +111,8 @@ export function stepPassed(iso) {
 }
 /** No longer passed. @param {"locked" | "away" | "ended"} why */
 export function stepShut(why) { clearTimeout(timer); until = 0; tell(why); }
+/** Another sign-in, or none: what one session passed is never another's. */
+export function stepForget() { if (until) stepShut("ended"); }
 /** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. */
 export function stepRefusedAct() { if (until) stepShut("ended"); tell("refused"); }
 

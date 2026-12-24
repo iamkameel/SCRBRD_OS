@@ -23,7 +23,7 @@
  * network down; sync is what needs it.
  */
 
-import { NEEDED, noteStep, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
+import { NEEDED, noteStep, stepForget, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
 
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
 // an arbitrary port without rebuilding it. It is read once, at module load,
@@ -54,7 +54,7 @@ let _reachable = null;   // null = not yet asked
 
 // A new sign-in, or none, starts with nothing shared (readShared below): what
 // one person read is never another's answer.
-export function setToken(t) { const next = t || null; if (next !== _token) forgetReads(); _token = next; }
+export function setToken(t) { const next = t || null; if (next !== _token) { forgetReads(); stepForget(); } _token = next; }
 export function getToken() { return _token; }
 export function signedIn() { return _token != null; }
 

@@ -344,15 +344,19 @@ try {
   ok("...and the rail counted its minutes only while they were true", (await words(o, "lock-now")).includes("minutes left"));
 
   group("An officer at a locked screen is given the union's number");
-  const [union] = await q("select id, safeguarding_phone as was from school where id = school_union($1)", [HIL]);
-  await q("update school set safeguarding_phone = '031 555 0100' where id = $1", [union.id]);
+  await q("insert into school (code, name, kind, province, safeguarding_phone) select 'WALKUN', 'Walk Union', 'union', province, '031 555 0100' from school where id = $1", [HIL]);
   try {
+    const post = async (path, body, token) => (await fetch(`${API}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json();
+    const { token } = await post("/api/auth/dev-login", { email: "parent@example.invalid", deviceId: "device-second-step-phone" });
+    const raised = await post("/api/safeguarding/concerns", { schoolId: HIL, aboutKind: "child", nature: ["other"], certainty: "suspicion", howLearned: "told",
+      subjectPlayerId: "aaaaaaaa-0000-0000-0000-000000000005", account: "An invented concern, raised for this walk alone, long enough to be taken." }, token);
+    ok("something waits behind it", !!raised.reference, JSON.stringify(raised));
     const dso = await open("dso@example.invalid", PHONE, null);
     await nav(dso.page, "safeguarding"); await see(dso.page, "sg-inbox-covered");
     ok("there, to tap", await says(dso.page, "sg-inbox-covered", /ring .* on 031 555 0100/), await words(dso.page, "sg-inbox-covered"));
     await floors(dso.page, "sg-inbox-covered", "the officer's covered face"); await shot(dso.page, "13-union");
     await dso.ctx.close();
-  } finally { await q("update school set safeguarding_phone = $2 where id = $1", [union.id, union.was]); }
+  } finally { await q("delete from school where code = 'WALKUN'"); }
 
   group("Printed codes");
   await yourPhone(m); await until(m, "confirmed"); await press(m, "phone-print"); await see(m, "phone-codes-sheet");
